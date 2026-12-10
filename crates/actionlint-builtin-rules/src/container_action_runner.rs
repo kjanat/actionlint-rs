@@ -1,5 +1,5 @@
 use actionlint_diagnostic::Severity;
-use actionlint_project_model::{Action, ActionDeclaration, ActionInterface, Project};
+use actionlint_project_model::{Action, ActionDeclaration, Project};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep,
     UsesStepView,
@@ -23,12 +23,6 @@ pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode:
 )
 .measured_on_github();
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ActionKind {
-    Container,
-    OtherOrUndetermined,
-}
-
 impl Rule for ContainerActionRunner {
     type Subject = UsesStep;
 
@@ -47,21 +41,23 @@ impl Rule for ContainerActionRunner {
         context: &RuleContext<'project, UsesStep>,
         report: &mut Reporter,
     ) {
-        let kind = match (&subject.uses.reference, context.callee()) {
-            (UsesReference::ContainerImage { .. }, _) => ActionKind::Container,
-            (_, Resolution::Resolved(action)) => kind_of_action(context.project(), action),
+        let runs_in_a_container = match (&subject.uses.reference, context.callee()) {
+            (UsesReference::ContainerImage { .. }, _) => true,
+            (_, Resolution::Resolved(action)) => {
+                action_runs_in_a_container(context.project(), action)
+            }
             (
                 _,
                 Resolution::DependsOnCallerCheckout
                 | Resolution::Unavailable(_)
                 | Resolution::Unresolved,
-            ) => ActionKind::OtherOrUndetermined,
+            ) => false,
         };
         let guarded = !matches!(
             static_condition(subject.uses_step.condition.as_ref()),
             StaticCondition::Absent | StaticCondition::ConstantTrue
         );
-        if kind != ActionKind::Container || guarded {
+        if !runs_in_a_container || guarded {
             return;
         }
         let uses = &subject.uses.text;
@@ -100,26 +96,13 @@ impl Rule for ContainerActionRunner {
     }
 }
 
-fn kind_of_action(project: &Project, action: &Action) -> ActionKind {
+fn action_runs_in_a_container(project: &Project, action: &Action) -> bool {
     match &action.declaration {
         ActionDeclaration::DockerfileWithoutManifest { .. }
-        | ActionDeclaration::ContainerImageInUses { .. } => ActionKind::Container,
-        ActionDeclaration::ManifestFile { .. } => match project.action_interface(action) {
-            ActionInterface::Declared { manifest } => {
-                match manifest.runs.as_ref().map(|runs| &runs.execution) {
-                    Some(ActionExecution::Container(_)) => ActionKind::Container,
-                    Some(
-                        ActionExecution::Composite(_)
-                        | ActionExecution::JavaScript(_)
-                        | ActionExecution::Plugin(_)
-                        | ActionExecution::Undetermined,
-                    )
-                    | None => ActionKind::OtherOrUndetermined,
-                }
-            }
-            ActionInterface::Undeclared | ActionInterface::ManifestUnavailable => {
-                ActionKind::OtherOrUndetermined
-            }
-        },
+        | ActionDeclaration::ContainerImageInUses { .. } => true,
+        ActionDeclaration::ManifestFile { .. } => project
+            .manifest_of_action(action)
+            .and_then(|manifest| manifest.runs.as_ref())
+            .is_some_and(|runs| matches!(runs.execution, ActionExecution::Container(_))),
     }
 }

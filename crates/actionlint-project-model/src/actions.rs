@@ -1,5 +1,5 @@
 use actionlint_source_text::SourceId;
-use actionlint_workflow_model::{ActionManifest, RepositoryReference};
+use actionlint_workflow_model::RepositoryReference;
 
 use crate::documents::DocumentId;
 
@@ -34,11 +34,4 @@ pub enum ActionDeclaration {
     ManifestFile { manifest: DocumentId },
     DockerfileWithoutManifest { dockerfile: SourceId },
     ContainerImageInUses { image: String },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum ActionInterface<'project> {
-    Declared { manifest: &'project ActionManifest },
-    Undeclared,
-    ManifestUnavailable,
 }

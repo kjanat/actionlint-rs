@@ -1,9 +1,9 @@
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionExecutionFileKey, ActionIdentity, ActionInterface,
-    DocumentKind, DocumentOrigin, DocumentRole, InvocationKind, JobReference, Project,
-    ProjectBuilder, ProjectBuilderError, ReferenceUnavailability, RepositoryFileMode,
-    RepositoryFileScope, RepositoryPathPresence, StepReference, UnavailableReference,
-    UnknownRepositoryPathPresence, UsesCaller, UsesResolution, UsesSiteId, action_execution_files,
+    Action, ActionDeclaration, ActionExecutionFileKey, ActionIdentity, DocumentKind,
+    DocumentOrigin, DocumentRole, InvocationKind, JobReference, Project, ProjectBuilder,
+    ProjectBuilderError, ReferenceUnavailability, RepositoryFileMode, RepositoryFileScope,
+    RepositoryPathPresence, StepReference, UnavailableReference, UnknownRepositoryPathPresence,
+    UsesCaller, UsesResolution, UsesSiteId, action_execution_files,
     repository_path_in_action_directory,
 };
 use actionlint_source_text::{SourceId, SourceText};
@@ -244,7 +244,7 @@ fn uses_site_named(builder: &ProjectBuilder, specification: &str) -> UsesSiteId 
 }
 
 #[test]
-fn actions_resolutions_and_interfaces() {
+fn actions_resolutions_and_manifests() {
     let mut builder = ProjectBuilder::new();
     let workflow = builder
         .add_document(
@@ -384,26 +384,19 @@ fn actions_resolutions_and_interfaces() {
             .map(|found| found.id),
         expected: None
     );
-    let interface = |action| project.action_interface(project.action(action).unwrap());
+    let manifest_of = |action| project.manifest_of_action(project.action(action).unwrap());
     let declared_manifest = project
         .document(manifest)
         .and_then(|document| document.action_manifest())
         .unwrap();
     similar_asserts::assert_eq!(
         actual: [
-            interface(declared),
-            interface(unavailable),
-            interface(from_dockerfile),
-            interface(from_registry),
+            manifest_of(declared),
+            manifest_of(unavailable),
+            manifest_of(from_dockerfile),
+            manifest_of(from_registry),
         ],
-        expected: [
-            ActionInterface::Declared {
-                manifest: declared_manifest
-            },
-            ActionInterface::ManifestUnavailable,
-            ActionInterface::Undeclared,
-            ActionInterface::Undeclared,
-        ]
+        expected: [Some(declared_manifest), None, None, None]
     );
 }
 

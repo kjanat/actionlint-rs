@@ -1,6 +1,5 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
-use actionlint_project_model::ActionInterface;
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep,
     UsesStepView,
@@ -33,8 +32,7 @@ impl Rule for RequiredInput {
         let Resolution::Resolved(action) = context.callee() else {
             return;
         };
-        let ActionInterface::Declared { manifest } = context.project().action_interface(action)
-        else {
+        let Some(manifest) = context.project().manifest_of_action(action) else {
             return;
         };
         let Some(supplied) = supplied_input_names(subject.inputs) else {
