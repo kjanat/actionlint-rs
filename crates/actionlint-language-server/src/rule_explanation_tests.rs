@@ -1,6 +1,6 @@
 use crate::{
-    RuleCodeEvidence, RuleCodeFamilyListing, RuleCodeListing, RuleListing, RulesListing,
-    builtin_rule_listings, render_rules_listing, rule_explanation,
+    RuleCodeFamilyListing, RuleCodeListing, RuleListing, RulesListing, builtin_rule_listings,
+    render_rules_listing, rule_explanation,
 };
 use indoc::indoc;
 
@@ -29,14 +29,6 @@ fn code_severity_and_effect(rule: &RuleListing) -> Vec<(&str, &str, &str)> {
                 code.effect_on_github_run,
             )
         })
-        .collect()
-}
-
-fn evidence_of_code(rule: &RuleListing, code: &str) -> Vec<Vec<RuleCodeEvidence>> {
-    rule.codes
-        .iter()
-        .filter(|listed| listed.code == code)
-        .map(|listed| listed.evidence.clone())
         .collect()
 }
 
@@ -121,7 +113,7 @@ fn the_listing_states_each_code_of_a_rule_with_its_default_severity_and_effect_o
 }
 
 #[test]
-fn the_listing_of_a_rule_disabled_by_default_states_its_subject_and_a_code_without_evidence() {
+fn the_listing_of_a_rule_disabled_by_default_states_its_subject_and_its_code() {
     let listing = builtin_rule_listings().unwrap();
     let join_literal = builtin_rule(&listing, "join-literal");
     similar_asserts::assert_eq!(
@@ -137,7 +129,6 @@ fn the_listing_of_a_rule_disabled_by_default_states_its_subject_and_a_code_witho
                 code: "join-of-string-literal".to_owned(),
                 default_severity: "information",
                 effect_on_github_run: THE_RUN_IS_UNAFFECTED,
-                evidence: Vec::new(),
             }],
         )
     );
@@ -155,7 +146,6 @@ fn the_listing_of_shellcheck_states_its_code_family_and_no_fixed_code() {
                 prefix: "SC".to_owned(),
                 pattern: "SC<letters><digits>".to_owned(),
                 effect_on_github_run: THE_RUN_IS_UNAFFECTED,
-                evidence: Vec::new(),
             }],
         )
     );
@@ -168,7 +158,6 @@ fn the_explanation_states_a_code_family_by_its_pattern_with_the_severity_of_each
         prefix: "PYI".to_owned(),
         pattern: "PYI<letters><digits>".to_owned(),
         effect_on_github_run: THE_RUN_IS_UNAFFECTED,
-        evidence: vec![RuleCodeEvidence::DeclaredByPlugin],
     }];
     let listing = RulesListing {
         rules: vec![wrapped_tool],
@@ -193,7 +182,6 @@ fn the_explanation_states_a_code_family_by_its_pattern_with_the_severity_of_each
                       subject: Job, which occurs in each job
                       codes: PYI<letters><digits> (the severity of each finding)
                         effect on the run: the run is unaffected
-                        evidence: declared by its plugin
                 "#}
                 .to_owned()
             ),
@@ -202,63 +190,21 @@ fn the_explanation_states_a_code_family_by_its_pattern_with_the_severity_of_each
 }
 
 #[test]
-fn the_listing_links_the_probe_file_and_the_run_of_a_code_measured_on_github() {
-    let listing = builtin_rule_listings().unwrap();
-    similar_asserts::assert_eq!(
-        actual: evidence_of_code(&builtin_rule(&listing, "job-id"), "invalid-job-id"),
-        expected: [vec![RuleCodeEvidence::MeasuredOnGithub {
-            file: "https://github.com/kjanat/actionlint-rs/blob/6ad04fd3029d3a201316d75bcc1b29c97090be86/.github/workflows/probe-job-id-of-100-characters.yml".to_owned(),
-            run: "https://github.com/kjanat/actionlint-rs/actions/runs/48044193334".to_owned(),
-            outcome: "GitHub rejected the workflow file at load",
-            github_message: None,
-        }]]
-    );
-}
-
-#[test]
-fn a_measurement_on_github_serializes_under_the_key_measured_on_github() {
-    let evidence = RuleCodeEvidence::MeasuredOnGithub {
-        file: "https://github.com/octo/lab/blob/0123456789abcdef0123456789abcdef01234567/.github/workflows/probe-made-up.yml".to_owned(),
-        run: "https://github.com/octo/lab/actions/runs/7".to_owned(),
-        outcome: "GitHub rejected the workflow file at load",
-        github_message: None,
-    };
-    similar_asserts::assert_eq!(
-        actual: serde_json::to_value(&evidence).unwrap(),
-        expected: serde_json::json!({
-            "measured_on_github": {
-                "file": "https://github.com/octo/lab/blob/0123456789abcdef0123456789abcdef01234567/.github/workflows/probe-made-up.yml",
-                "run": "https://github.com/octo/lab/actions/runs/7",
-                "outcome": "GitHub rejected the workflow file at load",
-                "github_message": null
-            }
-        })
-    );
-}
-
-#[test]
-fn the_explanation_renders_a_measurement_on_github_as_its_outcome_its_probe_file_and_its_run() {
+fn the_explanation_states_the_effect_on_the_run_of_each_code() {
     let listing = RulesListing {
         rules: vec![rule_listed_by_hand(
             "made-up-rule",
             true,
             vec![
                 RuleCodeListing {
-                    code: "measured-code".to_owned(),
+                    code: "failing-code".to_owned(),
                     default_severity: "error",
                     effect_on_github_run: THE_RUN_FAILS_AT_LOAD_OR_STARTUP,
-                    evidence: vec![RuleCodeEvidence::MeasuredOnGithub {
-                        file: "https://github.com/octo/lab/blob/0123456789abcdef0123456789abcdef01234567/.github/workflows/probe-made-up.yml".to_owned(),
-                        run: "https://github.com/octo/lab/actions/runs/7".to_owned(),
-                        outcome: "GitHub rejected the workflow file at load",
-                        github_message: None,
-                    }],
                 },
                 RuleCodeListing {
-                    code: "unmeasured-code".to_owned(),
+                    code: "harmless-code".to_owned(),
                     default_severity: "warning",
                     effect_on_github_run: THE_RUN_IS_UNAFFECTED,
-                    evidence: Vec::new(),
                 },
             ],
         )],
@@ -270,13 +216,9 @@ fn the_explanation_renders_a_measurement_on_github_as_its_outcome_its_probe_file
                 made-up-rule (enabled by default)
                   Describe made-up-rule
                   subject: Job, which occurs in each job
-                  code: measured-code (error)
+                  code: failing-code (error)
                     effect on the run: the run fails at load or startup
-                    evidence, measured on GitHub:
-                      - GitHub rejected the workflow file at load
-                        probe file: https://github.com/octo/lab/blob/0123456789abcdef0123456789abcdef01234567/.github/workflows/probe-made-up.yml
-                        run: https://github.com/octo/lab/actions/runs/7
-                  code: unmeasured-code (warning)
+                  code: harmless-code (warning)
                     effect on the run: the run is unaffected
             "#}
             .to_owned()
@@ -295,7 +237,6 @@ fn the_rules_listing_separates_rules_by_a_blank_line_and_states_which_are_enable
                     code: "first-code".to_owned(),
                     default_severity: "error",
                     effect_on_github_run: THE_RUN_FAILS_AT_LOAD_OR_STARTUP,
-                    evidence: vec![RuleCodeEvidence::DeclaredByPlugin],
                 }],
             ),
             rule_listed_by_hand(
@@ -305,7 +246,6 @@ fn the_rules_listing_separates_rules_by_a_blank_line_and_states_which_are_enable
                     code: "second-code".to_owned(),
                     default_severity: "information",
                     effect_on_github_run: THE_RUN_IS_UNAFFECTED,
-                    evidence: Vec::new(),
                 }],
             ),
         ],

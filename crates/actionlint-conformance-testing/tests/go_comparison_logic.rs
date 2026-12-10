@@ -51,7 +51,7 @@ fn assessed(category: AssessmentCategory) -> AssessmentFinding {
     AssessmentFinding {
         category,
         rationale: "a reason".to_owned(),
-        evidence: vec!["evidence".to_owned()],
+        sources: vec!["source".to_owned()],
     }
 }
 
@@ -237,7 +237,7 @@ fn parsed(groups: serde_json::Value) -> Result<RecordedGoDifferences, RecordedGo
 fn recorded_differences_are_validated() {
     let difference =
         serde_json::json!({ "input": { "only_go": [{ "line": 1, "column": 1, "rule": "a" }] } });
-    let finding = serde_json::json!({ "category": "reference-gap", "rationale": "why", "evidence": ["proof"] });
+    let finding = serde_json::json!({ "category": "reference-gap", "rationale": "why", "sources": ["proof"] });
     similar_asserts::assert_eq!(
         actual: parsed(serde_json::json!([{ "findings": [finding], "differences": difference }]))
             .map(drop),
@@ -260,7 +260,7 @@ fn recorded_differences_are_validated() {
     );
     similar_asserts::assert_eq!(
         actual: parsed(serde_json::json!([{
-            "findings": [{ "category": "reference-gap", "rationale": " ", "evidence": ["proof"] }],
+            "findings": [{ "category": "reference-gap", "rationale": " ", "sources": ["proof"] }],
             "differences": difference
         }])),
         expected: Err(RecordedGoDifferencesError::BlankRationale { group_index: 0 })
@@ -270,7 +270,7 @@ fn recorded_differences_are_validated() {
             "findings": [{ "category": "reference-gap", "rationale": "why" }],
             "differences": difference
         }])),
-        expected: Err(RecordedGoDifferencesError::AssessmentWithoutEvidence {
+        expected: Err(RecordedGoDifferencesError::AssessmentWithoutSources {
             group_index: 0,
             category: AssessmentCategory::ReferenceGap
         })
@@ -285,10 +285,10 @@ fn recorded_differences_are_validated() {
     );
     similar_asserts::assert_eq!(
         actual: parsed(serde_json::json!([{
-            "findings": [{ "category": "reference-gap", "rationale": "why", "evidence": [""] }],
+            "findings": [{ "category": "reference-gap", "rationale": "why", "sources": [""] }],
             "differences": difference
         }])),
-        expected: Err(RecordedGoDifferencesError::BlankEvidence { group_index: 0 })
+        expected: Err(RecordedGoDifferencesError::BlankSource { group_index: 0 })
     );
     similar_asserts::assert_eq!(
         actual: parse_recorded_go_differences("{"),

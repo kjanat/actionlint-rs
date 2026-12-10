@@ -5,10 +5,7 @@ use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
     ProjectBuilder, UsesResolution,
 };
-use actionlint_rule_api::{
-    DeclaredCode, GithubProbeMeasurement, GithubProbeOutcome, GithubProbePush, GithubRunEffect,
-    PinnedSourceLine, RuleDeclaration, RunEffectEvidence,
-};
+use actionlint_rule_api::{DeclaredCode, GithubRunEffect, RuleDeclaration, RunEffectMeasurement};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_suppression_policy::{
     CallChainOutcome, RemoteFindingVisibility, SuppressionPolicy, apply_policy, call_chain_outcome,
@@ -323,16 +320,18 @@ fn calling_project() -> CallingProject {
     }
 }
 
-fn declaration(effect: GithubRunEffect) -> RuleDeclaration {
+fn declaration(effect: GithubRunEffect, measurement: RunEffectMeasurement) -> RuleDeclaration {
+    let mut code = DeclaredCode::new(
+        DiagnosticCode::new("remote-failure").unwrap(),
+        Severity::Error,
+        effect,
+    );
+    code.effect_measurement = measurement;
     RuleDeclaration::new(
         RuleId::new("remote-check").unwrap(),
         "test rule",
         "DocumentFile",
-        vec![DeclaredCode::new(
-            DiagnosticCode::new("remote-failure").unwrap(),
-            Severity::Error,
-            effect,
-        )],
+        vec![code],
         Vec::new(),
     )
     .unwrap()
@@ -362,9 +361,10 @@ fn remote_finding(origin: DocumentId, calls: &[Location]) -> Diagnostic {
 fn blocking_per_call<'job>(
     calling: &CallingProject,
     effect: GithubRunEffect,
+    measurement: RunEffectMeasurement,
     jobs: &[&'job str],
 ) -> Vec<(&'job str, Vec<Blocking>)> {
-    let rules = [declaration(effect)];
+    let rules = [declaration(effect, measurement)];
     jobs.iter()
         .map(|job| {
             let outcome = apply_policy(
@@ -390,18 +390,6 @@ fn blocking_per_call<'job>(
         })
         .collect()
 }
-
-const MEASURED: RunEffectEvidence = RunEffectEvidence::MeasuredOnGithub {
-    measurements: &[GithubProbeMeasurement::new(
-        GithubProbePush {
-            repository: "kjanat/actionlint-rs",
-            commit: "2c1224374f02a962afccc78042d8d9202dcb4f56",
-        },
-        ".github/workflows/probe-unknown-key-at-workflow-root.yml",
-        48019666809,
-        GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-    )],
-};
 
 #[test]
 fn each_call_chain_has_the_outcome_its_conditions_give() {
@@ -445,7 +433,8 @@ fn a_remote_failure_reached_by_a_step_blocks_only_through_a_call_that_always_run
     similar_asserts::assert_eq!(
         actual: blocking_per_call(
             &calling,
-            GithubRunEffect::StepOrJobFailsWhenReached(MEASURED),
+            GithubRunEffect::StepOrJobFailsWhenReached,
+            RunEffectMeasurement::MeasuredOnGithub,
             &jobs
         ),
         expected: [
@@ -487,7 +476,8 @@ fn a_remote_workflow_load_failure_blocks_through_every_call_and_an_action_one_th
     similar_asserts::assert_eq!(
         actual: blocking_per_call(
             &calling,
-            GithubRunEffect::RunFailsAtLoadOrStartup(MEASURED),
+            GithubRunEffect::RunFailsAtLoadOrStartup,
+            RunEffectMeasurement::MeasuredOnGithub,
             &jobs
         ),
         expected: [
@@ -505,23 +495,23 @@ fn a_remote_workflow_load_failure_blocks_through_every_call_and_an_action_one_th
 #[test]
 fn a_remote_failure_without_a_measurement_or_a_call_never_blocks() {
     let calling = calling_project();
-    let runner_source = RunEffectEvidence::ActionsRunnerSource(PinnedSourceLine {
-        repository: "actions/runner",
-        commit: "34c96b712197f3952e87e3c45135824c8d3b96ab",
-        file: "src/Runner.Worker/Handlers/ContainerActionHandler.cs",
-        line: 36,
-    });
     let jobs: Vec<&str> = EXPECTED_OUTCOMES.iter().map(|(job, _)| *job).collect();
-    for effect in [
-        GithubRunEffect::RunFailsAtLoadOrStartup(runner_source),
-        GithubRunEffect::NoEffectOnTheRun,
+    for (effect, measurement) in [
+        (
+            GithubRunEffect::RunFailsAtLoadOrStartup,
+            RunEffectMeasurement::NotMeasured,
+        ),
+        (
+            GithubRunEffect::NoEffectOnTheRun,
+            RunEffectMeasurement::MeasuredOnGithub,
+        ),
     ] {
         let reported_without_blocking: Vec<_> = jobs
             .iter()
             .map(|job| (*job, vec![Blocking::ReportedWithoutBlocking]))
             .collect();
         similar_asserts::assert_eq!(
-            actual: blocking_per_call(&calling, effect, &jobs),
+            actual: blocking_per_call(&calling, effect, measurement, &jobs),
             expected: reported_without_blocking
         );
         let mut established = Vec::new();
@@ -530,7 +520,7 @@ fn a_remote_failure_without_a_measurement_or_a_call_never_blocks() {
             .filter_map(|(_, outcome)| outcome)
         {
             for origin in [DocumentKind::Workflow, DocumentKind::ActionManifest] {
-                if caller_establishes_the_failure(effect, origin, outcome) {
+                if caller_establishes_the_failure(effect, measurement, origin, outcome) {
                     established.push((origin, outcome));
                 }
             }
@@ -539,9 +529,10 @@ fn a_remote_failure_without_a_measurement_or_a_call_never_blocks() {
     }
     let outcome = apply_policy(
         &calling.project,
-        &[declaration(GithubRunEffect::RunFailsAtLoadOrStartup(
-            MEASURED,
-        ))],
+        &[declaration(
+            GithubRunEffect::RunFailsAtLoadOrStartup,
+            RunEffectMeasurement::MeasuredOnGithub,
+        )],
         vec![remote_finding(calling.inner, &[])],
         &Completeness::complete(),
         &SuppressionPolicy::default(),
@@ -561,7 +552,10 @@ fn a_remote_failure_without_a_measurement_or_a_call_never_blocks() {
 #[test]
 fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_every_finding_is_shown() {
     let calling = calling_project();
-    let rules = [declaration(GithubRunEffect::NoEffectOnTheRun)];
+    let rules = [declaration(
+        GithubRunEffect::NoEffectOnTheRun,
+        RunEffectMeasurement::NotMeasured,
+    )];
     let finding = || {
         vec![remote_finding(
             calling.inner,
@@ -596,9 +590,10 @@ fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_every_findin
     );
     let failing = apply_policy(
         &calling.project,
-        &[declaration(GithubRunEffect::RunFailsAtLoadOrStartup(
-            MEASURED,
-        ))],
+        &[declaration(
+            GithubRunEffect::RunFailsAtLoadOrStartup,
+            RunEffectMeasurement::MeasuredOnGithub,
+        )],
         finding(),
         &Completeness::complete(),
         &SuppressionPolicy::default(),

@@ -3,8 +3,7 @@ use std::fmt::{self, Write};
 
 use actionlint::diagnostic::{InvalidIdentifier, Severity};
 use actionlint::rule_api::{
-    GithubProbeMeasurement, GithubRunEffect, InvalidRuleDeclaration, PinnedSourceLine,
-    RuleDeclaration, RunEffectEvidence, subject_description,
+    GithubRunEffect, InvalidRuleDeclaration, RuleDeclaration, subject_description,
 };
 use actionlint::{
     RuleEnablement, builtin_rule_enablement, builtin_rule_set, go_rule_correspondence,
@@ -17,23 +16,6 @@ pub struct RuleCodeListing {
     pub code: String,
     pub default_severity: &'static str,
     pub effect_on_github_run: &'static str,
-    pub evidence: Vec<RuleCodeEvidence>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum RuleCodeEvidence {
-    MeasuredOnGithub {
-        file: String,
-        run: String,
-        outcome: &'static str,
-        github_message: Option<&'static str>,
-    },
-    SourceLine {
-        source: &'static str,
-        permalink: String,
-    },
-    DeclaredByPlugin,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -41,7 +23,6 @@ pub struct RuleCodeFamilyListing {
     pub prefix: String,
     pub pattern: String,
     pub effect_on_github_run: &'static str,
-    pub evidence: Vec<RuleCodeEvidence>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -87,42 +68,12 @@ pub fn severity_name(severity: Severity) -> &'static str {
 
 pub(crate) fn effect_on_github_run_name(effect: GithubRunEffect) -> &'static str {
     match effect {
-        GithubRunEffect::RunFailsAtLoadOrStartup(_) => "the run fails at load or startup",
-        GithubRunEffect::StepOrJobFailsWhenReached(_) => "the step or job fails when reached",
-        GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(_) => {
+        GithubRunEffect::RunFailsAtLoadOrStartup => "the run fails at load or startup",
+        GithubRunEffect::StepOrJobFailsWhenReached => "the step or job fails when reached",
+        GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing => {
             "the run succeeds while the step or job does nothing"
         }
         GithubRunEffect::NoEffectOnTheRun => "the run is unaffected",
-    }
-}
-
-fn measurement_evidence(measurement: &GithubProbeMeasurement) -> RuleCodeEvidence {
-    RuleCodeEvidence::MeasuredOnGithub {
-        file: measurement.file_permalink(),
-        run: measurement.run_link(),
-        outcome: measurement.outcome.description(),
-        github_message: measurement.github_message,
-    }
-}
-
-fn source_line(source: &'static str, line: PinnedSourceLine) -> Vec<RuleCodeEvidence> {
-    vec![RuleCodeEvidence::SourceLine {
-        source,
-        permalink: line.permalink(),
-    }]
-}
-
-pub(crate) fn run_effect_evidence_description(
-    evidence: RunEffectEvidence,
-) -> Vec<RuleCodeEvidence> {
-    match evidence {
-        RunEffectEvidence::MeasuredOnGithub { measurements } => {
-            measurements.iter().map(measurement_evidence).collect()
-        }
-        RunEffectEvidence::ActionsRunnerSource(line) => source_line("the runner source", line),
-        RunEffectEvidence::Schema(line) => source_line("the workflow schema", line),
-        RunEffectEvidence::GoImplementation(line) => source_line("the Go implementation", line),
-        RunEffectEvidence::DeclaredByPlugin => vec![RuleCodeEvidence::DeclaredByPlugin],
     }
 }
 
@@ -143,11 +94,6 @@ fn listing(declaration: &RuleDeclaration, enablement: &RuleEnablement) -> RuleLi
                 code: declared.code.to_string(),
                 default_severity: severity_name(declared.default_severity),
                 effect_on_github_run: effect_on_github_run_name(declared.effect_on_github_run),
-                evidence: declared
-                    .effect_on_github_run
-                    .evidence()
-                    .map(run_effect_evidence_description)
-                    .unwrap_or_default(),
             })
             .collect(),
         code_families: declaration
@@ -157,11 +103,6 @@ fn listing(declaration: &RuleDeclaration, enablement: &RuleEnablement) -> RuleLi
                 prefix: family.prefix.clone(),
                 pattern: family.pattern(),
                 effect_on_github_run: effect_on_github_run_name(family.effect_on_github_run),
-                evidence: family
-                    .effect_on_github_run
-                    .evidence()
-                    .map(run_effect_evidence_description)
-                    .unwrap_or_default(),
             })
             .collect(),
     }
@@ -186,7 +127,7 @@ fn enablement_word(enabled: bool) -> &'static str {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuleCodeDetail {
     Severity,
-    SeverityEffectAndEvidence,
+    SeverityAndEffect,
 }
 
 pub fn render_rule_listing(rule: &RuleListing, detail: RuleCodeDetail, text: &mut String) {
@@ -204,13 +145,12 @@ pub fn render_rule_listing(rule: &RuleListing, detail: RuleCodeDetail, text: &mu
     );
     for code in &rule.codes {
         let _ = write!(text, "  code: {} ({})", code.code, code.default_severity);
-        if detail == RuleCodeDetail::SeverityEffectAndEvidence {
+        if detail == RuleCodeDetail::SeverityAndEffect {
             let _ = write!(
                 text,
                 "\n    effect on the run: {}",
                 code.effect_on_github_run
             );
-            render_evidence(&code.evidence, text);
         }
         text.push('\n');
     }
@@ -220,47 +160,14 @@ pub fn render_rule_listing(rule: &RuleListing, detail: RuleCodeDetail, text: &mu
             "  codes: {} (the severity of each finding)",
             family.pattern
         );
-        if detail == RuleCodeDetail::SeverityEffectAndEvidence {
+        if detail == RuleCodeDetail::SeverityAndEffect {
             let _ = write!(
                 text,
                 "\n    effect on the run: {}",
                 family.effect_on_github_run
             );
-            render_evidence(&family.evidence, text);
         }
         text.push('\n');
-    }
-}
-
-fn render_evidence(evidence: &[RuleCodeEvidence], text: &mut String) {
-    let mut measured_heading_written = false;
-    for evidence in evidence {
-        match evidence {
-            RuleCodeEvidence::MeasuredOnGithub {
-                file,
-                run,
-                outcome,
-                github_message,
-            } => {
-                if !measured_heading_written {
-                    text.push_str("\n    evidence, measured on GitHub:");
-                    measured_heading_written = true;
-                }
-                let _ = write!(text, "\n      - {outcome}");
-                let _ = write!(text, "\n        probe file: {file}");
-                let _ = write!(text, "\n        run: {run}");
-                if let Some(message) = github_message {
-                    let _ = write!(text, "\n        GitHub said \"{message}\"");
-                }
-            }
-            RuleCodeEvidence::SourceLine { source, permalink } => {
-                let _ = write!(text, "\n    evidence, {source}:");
-                let _ = write!(text, "\n      {permalink}");
-            }
-            RuleCodeEvidence::DeclaredByPlugin => {
-                text.push_str("\n    evidence: declared by its plugin");
-            }
-        }
     }
 }
 
@@ -281,7 +188,7 @@ pub fn rule_explanation(listing: &RulesListing, rule: &str) -> Option<String> {
     let mut text = String::new();
     match found {
         Some(found) => {
-            render_rule_listing(found, RuleCodeDetail::SeverityEffectAndEvidence, &mut text);
+            render_rule_listing(found, RuleCodeDetail::SeverityAndEffect, &mut text);
         }
         None => {
             let _ = writeln!(text, "{rule} (a rule id of the Go implementation)");
@@ -312,87 +219,24 @@ pub fn rule_explanation(listing: &RulesListing, rule: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use actionlint::rule_api::{GithubProbeOutcome, GithubProbePush};
-
     use super::*;
 
-    const PUSH: GithubProbePush = GithubProbePush {
-        repository: "octo/lab",
-        commit: "0123456789abcdef0123456789abcdef01234567",
-    };
-
-    const MEASUREMENTS: [GithubProbeMeasurement; 2] = [
-        GithubProbeMeasurement::new(
-            PUSH,
-            ".github/workflows/probe-a.yml",
-            1,
-            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-        ),
-        GithubProbeMeasurement::new(
-            PUSH,
-            ".github/workflows/probe-b.yml",
-            2,
-            GithubProbeOutcome::StepFailed,
-        )
-        .with_github_message("Process completed with exit code 126."),
-    ];
-
     #[test]
-    fn every_kind_of_evidence_and_effect_has_a_description() {
+    fn every_effect_on_the_run_has_a_description() {
         similar_asserts::assert_eq!(
-            actual: effect_on_github_run_name(GithubRunEffect::StepOrJobFailsWhenReached(
-                RunEffectEvidence::DeclaredByPlugin
-            )),
-            expected: "the step or job fails when reached"
-        );
-        let evidence: Vec<RuleCodeEvidence> = [
-            RunEffectEvidence::MeasuredOnGithub {
-                measurements: &MEASUREMENTS,
-            },
-            RunEffectEvidence::ActionsRunnerSource(PinnedSourceLine {
-                repository: "actions/runner",
-                commit: "1111111111111111111111111111111111111111",
-                file: "src/a.cs",
-                line: 4,
-            }),
-            RunEffectEvidence::Schema(PinnedSourceLine {
-                repository: "actions/languageservices",
-                commit: "2222222222222222222222222222222222222222",
-                file: "b.ts",
-                line: 5,
-            }),
-            RunEffectEvidence::GoImplementation(PinnedSourceLine {
-                repository: "kjanat/actionlint",
-                commit: "3333333333333333333333333333333333333333",
-                file: "d.go",
-                line: 7,
-            }),
-            RunEffectEvidence::DeclaredByPlugin,
-        ]
-        .into_iter()
-        .flat_map(run_effect_evidence_description)
-        .collect();
-        let mut text = String::new();
-        render_evidence(&evidence, &mut text);
-        similar_asserts::assert_eq!(
-            actual: text,
-            expected: concat!(
-                "\n    evidence, measured on GitHub:",
-                "\n      - GitHub rejected the workflow file at load",
-                "\n        probe file: https://github.com/octo/lab/blob/0123456789abcdef0123456789abcdef01234567/.github/workflows/probe-a.yml",
-                "\n        run: https://github.com/octo/lab/actions/runs/1",
-                "\n      - the step failed",
-                "\n        probe file: https://github.com/octo/lab/blob/0123456789abcdef0123456789abcdef01234567/.github/workflows/probe-b.yml",
-                "\n        run: https://github.com/octo/lab/actions/runs/2",
-                "\n        GitHub said \"Process completed with exit code 126.\"",
-                "\n    evidence, the runner source:",
-                "\n      https://github.com/actions/runner/blob/1111111111111111111111111111111111111111/src/a.cs#L4",
-                "\n    evidence, the workflow schema:",
-                "\n      https://github.com/actions/languageservices/blob/2222222222222222222222222222222222222222/b.ts#L5",
-                "\n    evidence, the Go implementation:",
-                "\n      https://github.com/kjanat/actionlint/blob/3333333333333333333333333333333333333333/d.go#L7",
-                "\n    evidence: declared by its plugin",
-            )
+            actual: [
+                GithubRunEffect::RunFailsAtLoadOrStartup,
+                GithubRunEffect::StepOrJobFailsWhenReached,
+                GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
+                GithubRunEffect::NoEffectOnTheRun,
+            ]
+            .map(effect_on_github_run_name),
+            expected: [
+                "the run fails at load or startup",
+                "the step or job fails when reached",
+                "the run succeeds while the step or job does nothing",
+                "the run is unaffected",
+            ]
         );
     }
 }

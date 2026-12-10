@@ -1,9 +1,7 @@
-use crate::github_probe_runs;
-use crate::pinned_sources;
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
     ContainerOrService, ContainerOrServiceView, ContainerRole, GithubRunEffect, Reporter, Rule,
-    RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
+    RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{Container, Templated};
@@ -13,26 +11,21 @@ pub struct ContainerImage;
 pub const SERVICE_CONTAINER_WITHOUT_IMAGE: RuleCode = RuleCode::new(
     "service-container-without-image",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::SERVICE_WITHOUT_IMAGE_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY: RuleCode = RuleCode::new(
     "job-container-mapping-without-image-key",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::JOB_CONTAINER_WITHOUT_IMAGE_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const EMPTY_IMAGE_AFTER_DOCKER_PREFIX: RuleCode = RuleCode::new(
     "empty-image-after-docker-prefix",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
-        "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
-        1214,
-    )),
+    GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
 const DOCKER_PREFIX: &str = "docker://";
@@ -93,13 +86,7 @@ impl Rule for ContainerImage {
     }
 }
 
-/// GitHub rejects a job container mapping without an `image` key.
-///
-/// - container without image: GitHub rejected the workflow file at load
-///   ([probe file][job-container-without-image], [run][job-container-without-image-run])
-///
-/// [job-container-without-image]: https://github.com/kjanat/actionlint-rs/blob/6ad04fd3029d3a201316d75bcc1b29c97090be86/.github/workflows/probe-job-container-without-image.yml
-/// [job-container-without-image-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48044191166
+/// GitHub rejects a workflow file with a job container mapping without an `image` key at load.
 fn report_missing_image_key(role: ContainerRole<'_>, span: Span, report: &mut Reporter) {
     match role {
         ContainerRole::JobContainer => report.report(

@@ -7,7 +7,7 @@ use actionlint_project_model::{
     ActionDeclaration, DocumentId, DocumentKind, Project, UsesCaller, UsesResolution, UsesSite,
     step_sequences_of, steps_in_sequence,
 };
-use actionlint_rule_api::GithubRunEffect;
+use actionlint_rule_api::{GithubRunEffect, RunEffectMeasurement};
 use actionlint_workflow_model::{
     Condition, EmbeddedExpression, Job, JobKind, StepExecution, StepSequenceOwner, Templated,
 };
@@ -45,17 +45,18 @@ impl CallChainOutcome {
 
 pub fn caller_establishes_the_failure(
     effect: GithubRunEffect,
+    measurement: RunEffectMeasurement,
     origin: DocumentKind,
     outcome: CallChainOutcome,
 ) -> bool {
-    if !effect.fails_the_run_as_measured_on_github() {
+    if !effect.fails_the_run() || measurement == RunEffectMeasurement::NotMeasured {
         return false;
     }
     match (effect, origin, outcome) {
-        (GithubRunEffect::RunFailsAtLoadOrStartup(_), DocumentKind::Workflow, _)
+        (GithubRunEffect::RunFailsAtLoadOrStartup, DocumentKind::Workflow, _)
         | (_, _, CallChainOutcome::EveryCallInTheChainRuns) => true,
         (
-            GithubRunEffect::RunFailsAtLoadOrStartup(_),
+            GithubRunEffect::RunFailsAtLoadOrStartup,
             DocumentKind::ActionManifest,
             CallChainOutcome::FailureToleratedByContinueOnErrorOfStep
             | CallChainOutcome::FailureToleratedByContinueOnErrorOfJob
@@ -63,8 +64,8 @@ pub fn caller_establishes_the_failure(
             | CallChainOutcome::CallSkippedByConstantCondition,
         )
         | (
-            GithubRunEffect::StepOrJobFailsWhenReached(_)
-            | GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(_)
+            GithubRunEffect::StepOrJobFailsWhenReached
+            | GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing
             | GithubRunEffect::NoEffectOnTheRun,
             _,
             CallChainOutcome::FailureToleratedByContinueOnErrorOfStep

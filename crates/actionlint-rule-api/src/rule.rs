@@ -4,158 +4,32 @@ use crate::context::RuleContext;
 use crate::reporter::Reporter;
 use crate::subject::{Subject, SubjectView};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct PinnedSourceLine {
-    pub repository: &'static str,
-    pub commit: &'static str,
-    pub file: &'static str,
-    pub line: u32,
-}
-
-impl PinnedSourceLine {
-    pub fn permalink(&self) -> String {
-        format!(
-            "https://github.com/{}/blob/{}/{}#L{}",
-            self.repository, self.commit, self.file, self.line
-        )
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct GithubProbePush {
-    pub repository: &'static str,
-    pub commit: &'static str,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum GithubProbeOutcome {
-    WorkflowFileRejectedAtLoad,
-    RunFailedAtStartup,
-    RunFailedBeforeAnyJobRan,
-    JobFailedBeforeItsSteps,
-    StepFailed,
-    RunCancelledWhileItsJobWaitedForARunner,
-    WorkflowRan,
-}
-
-impl GithubProbeOutcome {
-    pub fn description(self) -> &'static str {
-        match self {
-            Self::WorkflowFileRejectedAtLoad => "GitHub rejected the workflow file at load",
-            Self::RunFailedAtStartup => "the run failed at startup",
-            Self::RunFailedBeforeAnyJobRan => "the run failed before any job ran",
-            Self::JobFailedBeforeItsSteps => "the job failed before its steps ran",
-            Self::StepFailed => "the step failed",
-            Self::RunCancelledWhileItsJobWaitedForARunner => {
-                "the run was cancelled while its job waited for a runner"
-            }
-            Self::WorkflowRan => "the workflow ran",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub struct GithubProbeMeasurement {
-    pub push: GithubProbePush,
-    pub workflow_file: &'static str,
-    pub run: u64,
-    pub outcome: GithubProbeOutcome,
-    pub github_message: Option<&'static str>,
-}
-
-impl GithubProbeMeasurement {
-    pub const fn new(
-        push: GithubProbePush,
-        workflow_file: &'static str,
-        run: u64,
-        outcome: GithubProbeOutcome,
-    ) -> Self {
-        Self {
-            push,
-            workflow_file,
-            run,
-            outcome,
-            github_message: None,
-        }
-    }
-
-    pub const fn with_github_message(self, github_message: &'static str) -> Self {
-        Self {
-            github_message: Some(github_message),
-            ..self
-        }
-    }
-
-    pub fn file_permalink(&self) -> String {
-        format!(
-            "https://github.com/{}/blob/{}/{}",
-            self.push.repository, self.push.commit, self.workflow_file
-        )
-    }
-
-    pub fn run_link(&self) -> String {
-        format!(
-            "https://github.com/{}/actions/runs/{}",
-            self.push.repository, self.run
-        )
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum RunEffectEvidence {
-    MeasuredOnGithub {
-        measurements: &'static [GithubProbeMeasurement],
-    },
-    ActionsRunnerSource(PinnedSourceLine),
-    Schema(PinnedSourceLine),
-    GoImplementation(PinnedSourceLine),
-    DeclaredByPlugin,
-}
-
-impl RunEffectEvidence {
-    pub fn is_measured_on_github(self) -> bool {
-        match self {
-            Self::MeasuredOnGithub { .. } => true,
-            Self::ActionsRunnerSource(_)
-            | Self::Schema(_)
-            | Self::GoImplementation(_)
-            | Self::DeclaredByPlugin => false,
-        }
-    }
-}
-
+/// What a finding of a code does to a run on GitHub.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GithubRunEffect {
-    RunFailsAtLoadOrStartup(RunEffectEvidence),
-    StepOrJobFailsWhenReached(RunEffectEvidence),
-    RunSucceedsWhileTheStepOrJobDoesNothing(RunEffectEvidence),
+    /// GitHub rejects the workflow file at load, or the run fails at startup before any job.
+    RunFailsAtLoadOrStartup,
+    /// The step or job fails when the run reaches it.
+    StepOrJobFailsWhenReached,
+    /// The run succeeds, and the step or job does nothing.
+    RunSucceedsWhileTheStepOrJobDoesNothing,
     NoEffectOnTheRun,
 }
 
 impl GithubRunEffect {
     pub fn fails_the_run(self) -> bool {
         match self {
-            Self::RunFailsAtLoadOrStartup(_) | Self::StepOrJobFailsWhenReached(_) => true,
-            Self::RunSucceedsWhileTheStepOrJobDoesNothing(_) | Self::NoEffectOnTheRun => false,
+            Self::RunFailsAtLoadOrStartup | Self::StepOrJobFailsWhenReached => true,
+            Self::RunSucceedsWhileTheStepOrJobDoesNothing | Self::NoEffectOnTheRun => false,
         }
     }
+}
 
-    pub fn evidence(self) -> Option<RunEffectEvidence> {
-        match self {
-            Self::RunFailsAtLoadOrStartup(evidence)
-            | Self::StepOrJobFailsWhenReached(evidence)
-            | Self::RunSucceedsWhileTheStepOrJobDoesNothing(evidence) => Some(evidence),
-            Self::NoEffectOnTheRun => None,
-        }
-    }
-
-    pub fn fails_the_run_as_measured_on_github(self) -> bool {
-        self.fails_the_run()
-            && self
-                .evidence()
-                .is_some_and(RunEffectEvidence::is_measured_on_github)
-    }
+/// Whether a probe on GitHub showed the effect of a code on the run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RunEffectMeasurement {
+    MeasuredOnGithub,
+    NotMeasured,
 }
 
 /// What the text under a finding of a code is to the reader of the finding.
@@ -174,6 +48,7 @@ pub struct RuleCode {
     pub default_severity: Severity,
     pub reported_text: Option<ReportedText>,
     pub effect_on_github_run: GithubRunEffect,
+    pub effect_measurement: RunEffectMeasurement,
 }
 
 impl RuleCode {
@@ -187,6 +62,15 @@ impl RuleCode {
             default_severity,
             effect_on_github_run,
             reported_text: None,
+            effect_measurement: RunEffectMeasurement::NotMeasured,
+        }
+    }
+
+    /// A probe on GitHub showed the effect of this code on the run.
+    pub const fn measured_on_github(self) -> Self {
+        Self {
+            effect_measurement: RunEffectMeasurement::MeasuredOnGithub,
+            ..self
         }
     }
 

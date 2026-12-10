@@ -13,7 +13,7 @@ code. Steps 1 to 9 of the order of work have code on `master`.
   pipeline below.
 - `pkg/` runs the same pipeline in the browser through the `actionlint` facade.
 - `crates/actionlint-conformance-testing` holds four oracles:
-  - 79 workflows that GitHub loaded or rejected, each with its run id.
+  - 79 workflows that GitHub loaded or rejected, each with GitHub's verdict.
   - The verdict of YamlDotNet.Signed 5.3.0 on 844 YAML inputs.
   - 713 fixtures of `actions/languageservices`, `actions/runner`, SchemaStore
     and the YAML Test Suite, with an assessment per difference.
@@ -25,7 +25,7 @@ code. Steps 1 to 9 of the order of work have code on `master`.
 The Go implementation at `upstream/actionlint` is a source of GitHub behaviour.
 Each ported item arrives with the test data or the cited source that proves it.
 
-| Ported with its evidence                                                  | Where the evidence lives in `upstream/actionlint`               |
+| Ported with its source                                                    | Where the source lives in `upstream/actionlint`                 |
 | ------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | Branch, tag and path filter glob matching                                 | the `glob` rule and its tests                                   |
 | Expression evaluation, coercion, number parsing, `fromJSON`               | `docs/expression-behavior.md`, `tests/conformance/expressions`  |
@@ -230,7 +230,7 @@ origin.
 A diagnostic in a remote document lists the calls in project files that reach
 the document as reported-through locations. A diagnostic of an invocation lists
 the calls of that invocation only. The policy blocks the check on a remote
-diagnostic whose code fails the GitHub run by a measurement on GitHub, when a
+diagnostic whose code a probe on GitHub showed to fail the run, when a
 call chain establishes the failure. A load or startup failure of a remote
 workflow blocks through every call. Any other measured failure blocks through a
 chain whose calls all run, with no constant false condition, runtime condition
@@ -275,13 +275,12 @@ impl<'p, S: Subject> RuleContext<'p, S> {
   return. A subject outside a call site sets `Callee` to `NotACallSite`.
 - `RuleMetadata` lists the rule id and its codes. Each `RuleCode` carries its
   default severity and its `GithubRunEffect`: the run fails at load or startup,
-  the step or job fails when reached, or the run is unaffected. A failing effect
-  holds its `RunEffectEvidence`: measurements on GitHub, each with its probe
-  file at a commit, its run, the outcome and GitHub's message, an
-  `actions/runner` source line, a schema line or a Go implementation line. A
-  plugin code without
-  an effect is unaffected, and a failing plugin code has the evidence
-  `DeclaredByPlugin`.
+  the step or job fails when reached, the run succeeds while the step or job
+  does
+  nothing, or the run is unaffected. `.measured_on_github()` marks a code whose
+  effect a probe on GitHub showed. A plugin code without an effect is
+  unaffected,
+  and a plugin code is never marked as measured.
 - A rule that wraps a tool declares a `RuleCodeFamily` next to its codes: a
   prefix of capital letters, possibly empty, and a `GithubRunEffect`. A code of
   the family is the prefix, then capital letters, then digits, such as
@@ -484,8 +483,8 @@ Each step ends when its exit condition holds in CI.
   the Go implementation. A test records each disagreement with an assessment.
 - **Probes:** a probe is one workflow file under
   `crates/actionlint-conformance-testing/probes/github/<date>-<topic>/` that
-  varies one thing and triggers on `push` to `probe/**`. GitHub's verdict and
-  run id go into `tests/pipeline_against_github_probes.rs`.
+  varies one thing and triggers on `push` to `probe/**`. GitHub's verdict goes
+  into `tests/pipeline_against_github_probes.rs`.
 - **Browser build:** the facade and the host crates build for
   `wasm32-unknown-unknown`. Native HTTP, Git, file system and plugin hosting are
   native-only through `cfg(not(target_arch = "wasm32"))`.

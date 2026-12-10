@@ -1,8 +1,7 @@
-use crate::github_probe_runs;
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     BlockView, GithubRunEffect, PermissionsBlock, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata, RunEffectEvidence,
+    RuleMetadata,
 };
 use actionlint_workflow_lowering::{
     LoweringProblem, LoweringProblemKind, PERMISSION_SCOPES, ValueDomain, permission_levels_of,
@@ -19,21 +18,16 @@ pub struct Permissions;
 pub const UNKNOWN_PERMISSION_SCOPE: RuleCode = RuleCode::new(
     "unknown-permission-scope",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::UNKNOWN_PERMISSION_SCOPE_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const INVALID_PERMISSION_LEVEL: RuleCode = RuleCode::new(
     "invalid-permission-level",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::MODELS_PERMISSION_WRITE_PROBE,
-            github_probe_runs::PERMISSION_LEVEL_ADMIN_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub(crate) fn is_permissions_problem(problem: &LoweringProblem) -> bool {
     matches!(

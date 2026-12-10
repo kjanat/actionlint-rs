@@ -6,13 +6,11 @@ use actionlint_expression_semantics::{
 use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    RunEffectEvidence,
 };
 use actionlint_semantic_facts::{ExpressionMeaning, ExpressionOccurrence, FilledValueDefinition};
 
 use crate::context_availability::site_description;
 use crate::expression_rule_support::{analyzed_problems, source_span};
-use crate::{github_probe_runs, pinned_sources};
 
 pub struct ExpressionType;
 
@@ -38,19 +36,15 @@ pub const OPERAND_TYPE_MISMATCH: RuleCode = RuleCode::new(
 pub const RESULT_TYPE_MISMATCH: RuleCode = RuleCode::new(
     "result-type",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(pinned_sources::actions_runner_line(
-        "src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs",
-        360,
-    )),
+    GithubRunEffect::StepOrJobFailsWhenReached,
 );
 
 pub const INPUT_DEFAULT_RESULT_TYPE_MISMATCH: RuleCode = RuleCode::new(
     "input-default-result-type",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::BOOLEAN_INPUT_DEFAULT_FROM_A_STRING_INPUT_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 impl Rule for ExpressionType {
     type Subject = Expression;
@@ -465,14 +459,8 @@ fn filled_field_message(
     .with_help(format!("{field} needs {needed}"))
 }
 
-/// GitHub fails the calling run for a boolean input whose default expression gives a string.
-///
-/// - `default: ${{ inputs.text }}`: the run failed before any job ran
-///   ([probe file][boolean-input-default-from-a-string-input],
-///   [run][boolean-input-default-from-a-string-input-run])
-///
-/// [boolean-input-default-from-a-string-input]: https://github.com/kjanat/actionlint-rs/blob/e5d324183b4376aea15bb68a6114701164723a64/.github/workflows/probe-boolean-input-default-from-a-string-input.yml
-/// [boolean-input-default-from-a-string-input-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48098935433
+/// GitHub fails the calling run before any job for a boolean input whose default expression,
+/// such as `default: ${{ inputs.text }}`, gives a string.
 fn input_default_message(fills: FilledValueDefinition) -> DiagnosticWording {
     let input_type = if fills == FilledValueDefinition::BooleanInputDefault {
         "boolean"

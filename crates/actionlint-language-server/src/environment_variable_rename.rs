@@ -418,13 +418,9 @@ fn block(
 
 /// A workflow's `env` reaches the jobs of its own file and no workflow they call.
 ///
-/// - a workflow `env` variable read in a job of the file and in a called workflow: the workflow
-///   ran ([probe file][workflow-env-in-a-called-workflow],
-///   [run][workflow-env-in-a-called-workflow-run]). The caller printed `[caller-value]` for the
-///   variable and the `env` context, and the callee printed `[unset]` and `[]`.
-///
-/// [workflow-env-in-a-called-workflow]: https://github.com/kjanat/action-ref-lab/blob/2dc393c306c24ac384052f4c22e69f0c7faaad37/.github/workflows/probe-workflow-env-in-a-called-workflow.yml
-/// [workflow-env-in-a-called-workflow-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48316837617
+/// For a workflow `env` variable read in a job of the file and in a called workflow, the caller
+/// printed `[caller-value]` for the variable and the `env` context, and the callee printed
+/// `[unset]` and `[]`.
 fn job_chain<'project>(
     workflow: &'project Workflow,
     job: &'project Job,
