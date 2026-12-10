@@ -1,0 +1,11 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - shell: frobnicate
+        run: echo probe

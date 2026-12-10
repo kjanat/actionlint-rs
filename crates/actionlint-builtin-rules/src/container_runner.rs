@@ -11,15 +11,13 @@ pub const CONTAINER_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode::new(
     "container-on-runner-without-linux",
     Severity::Error,
     GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
+);
 
 pub const CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode::new(
     "container-on-runner-without-docker-daemon",
     Severity::Error,
     GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
+);
 
 impl Rule for ContainerRunner {
     type Subject = ContainerOrService;

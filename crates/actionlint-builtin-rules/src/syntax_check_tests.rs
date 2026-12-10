@@ -299,7 +299,7 @@ fn key_and_shape_problems_have_messages() {
             },
             stated_with_help(
                 "additional-yaml-document",
-                "another YAML document starts here, and the runner rejects an action manifest with more than one document",
+                "another YAML document starts here, and the runner fails the step that uses this action",
                 "remove this document or move it to its own file",
             ),
         ),
@@ -388,23 +388,32 @@ fn key_and_shape_problems_have_messages() {
         (
             DialectViolation::AnchorNotSupported,
             DocumentKind::ActionManifest,
-            "GitHub Actions rejects YAML anchors in an action manifest",
+            "file-dialect-violation-in-action-manifest",
+            "the runner rejects YAML anchors in an action manifest and fails the step that uses the action",
         ),
         (
             DialectViolation::AliasNotSupported,
             DocumentKind::ActionManifest,
-            "GitHub Actions rejects YAML aliases in an action manifest",
+            "file-dialect-violation-in-action-manifest",
+            "the runner rejects YAML aliases in an action manifest and fails the step that uses the action",
+        ),
+        (
+            DialectViolation::MergeKeyNotSupported,
+            DocumentKind::ActionManifest,
+            "file-dialect-violation-in-action-manifest",
+            "the runner rejects YAML merge keys in an action manifest and fails the step that uses the action",
         ),
         (
             DialectViolation::MergeKeyNotSupported,
             DocumentKind::Workflow,
+            "file-dialect-violation",
             "GitHub Actions rejects YAML merge keys in a workflow file",
         ),
     ];
     similar_asserts::assert_eq!(
         actual: violations
             .iter()
-            .map(|(violation, document, _)| {
+            .map(|(violation, document, _, _)| {
                 (
                     *violation,
                     *document,
@@ -417,12 +426,8 @@ fn key_and_shape_problems_have_messages() {
             .collect::<Vec<_>>(),
         expected: violations
             .iter()
-            .map(|(violation, document, message)| {
-                (
-                    *violation,
-                    *document,
-                    stated("file-dialect-violation", message),
-                )
+            .map(|(violation, document, code, message)| {
+                (*violation, *document, stated(code, message))
             })
             .collect::<Vec<_>>()
     );

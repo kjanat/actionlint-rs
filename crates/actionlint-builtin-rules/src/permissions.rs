@@ -19,15 +19,13 @@ pub const UNKNOWN_PERMISSION_SCOPE: RuleCode = RuleCode::new(
     "unknown-permission-scope",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const INVALID_PERMISSION_LEVEL: RuleCode = RuleCode::new(
     "invalid-permission-level",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub(crate) fn is_permissions_problem(problem: &LoweringProblem) -> bool {
     matches!(

@@ -50,8 +50,7 @@ pub const INVALID_RUNNER_GROUP_NAME: RuleCode = RuleCode::new(
     "invalid-runner-group-name",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RunnerImage {

@@ -11,8 +11,7 @@ pub const WORKFLOW_FILE_IS_SYMBOLIC_LINK: RuleCode = RuleCode::new(
     "workflow-file-is-symbolic-link",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 impl Rule for SymbolicLinkWorkflow {
     type Subject = DocumentFile;

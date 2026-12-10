@@ -25,13 +25,6 @@ impl GithubRunEffect {
     }
 }
 
-/// Whether a probe on GitHub showed the effect of a code on the run.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum RunEffectMeasurement {
-    MeasuredOnGithub,
-    NotMeasured,
-}
-
 /// What the text under a finding of a code is to the reader of the finding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ReportedText {
@@ -48,7 +41,6 @@ pub struct RuleCode {
     pub default_severity: Severity,
     pub reported_text: Option<ReportedText>,
     pub effect_on_github_run: GithubRunEffect,
-    pub effect_measurement: RunEffectMeasurement,
 }
 
 impl RuleCode {
@@ -62,15 +54,6 @@ impl RuleCode {
             default_severity,
             effect_on_github_run,
             reported_text: None,
-            effect_measurement: RunEffectMeasurement::NotMeasured,
-        }
-    }
-
-    /// A probe on GitHub showed the effect of this code on the run.
-    pub const fn measured_on_github(self) -> Self {
-        Self {
-            effect_measurement: RunEffectMeasurement::MeasuredOnGithub,
-            ..self
         }
     }
 

@@ -28,8 +28,7 @@ pub const CONSTANT_FALSE_CONDITION: RuleCode = RuleCode::new(
     "constant-false-condition",
     Severity::Warning,
     GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
-)
-.measured_on_github();
+);
 
 impl Rule for IfCondition {
     type Subject = Condition;

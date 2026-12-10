@@ -41,43 +41,37 @@ pub const REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED: RuleCode = RuleCode::new(
     "required-input-not-supplied",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const INPUT_NOT_DECLARED_BY_WORKFLOW: RuleCode = RuleCode::new(
     "input-not-declared-by-workflow",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode::new(
     "input-value-does-not-match-input-type",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const REQUIRED_SECRET_NOT_SUPPLIED: RuleCode = RuleCode::new(
     "required-secret-not-supplied",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const SECRET_NOT_DECLARED_BY_WORKFLOW: RuleCode = RuleCode::new(
     "secret-not-declared-by-workflow",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS: RuleCode = RuleCode::new(
     "called-workflow-requests-more-permissions",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 /// GitHub fails the run at startup when a called job asks for more cache access than the caller
 /// grants, also through a nested call, such as a `cache-mode: read` caller that calls a job with
@@ -86,29 +80,25 @@ pub const CALLED_WORKFLOW_REQUESTS_MORE_CACHE_ACCESS: RuleCode = RuleCode::new(
     "called-workflow-requests-more-cache-access",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const REUSABLE_WORKFLOW_FILE_NOT_FOUND: RuleCode = RuleCode::new(
     "reusable-workflow-file-not-found",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER: RuleCode = RuleCode::new(
     "called-workflow-lacks-workflow-call-trigger",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const REUSABLE_WORKFLOW_CALL_CYCLE: RuleCode = RuleCode::new(
     "reusable-workflow-call-cycle",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 /// A top-level workflow can nest ten calls, and GitHub rejects the eleventh at load.
 pub const MAXIMUM_NESTED_REUSABLE_WORKFLOW_CALLS: usize = 10;
@@ -117,8 +107,7 @@ pub const REUSABLE_WORKFLOW_NESTED_TOO_DEEPLY: RuleCode = RuleCode::new(
     "reusable-workflow-nested-too-deeply",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ParameterKind {

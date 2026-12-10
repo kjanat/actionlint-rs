@@ -29,8 +29,7 @@ pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS: RuleCode = RuleCode::new(
     "queue-maximum-with-cancel-in-progress",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 /// GitHub loads a workflow whose expression gives `queue: max` together with
 /// `cancel-in-progress: true`, and fails the run at startup before any job.
@@ -48,8 +47,7 @@ pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS_IN_EXPRESSION: RuleCode = RuleCo
     "queue-maximum-with-cancel-in-progress-in-expression",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 const MAXIMUM_GROUP_LENGTH: usize = 400;
 

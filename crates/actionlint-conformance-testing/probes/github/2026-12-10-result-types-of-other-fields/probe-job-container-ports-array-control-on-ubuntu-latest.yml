@@ -1,0 +1,13 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container:
+      image: alpine:3
+      ports: ${{ fromJSON('["8080"]') }}
+    steps:
+      - run: echo probe

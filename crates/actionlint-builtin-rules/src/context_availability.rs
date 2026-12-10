@@ -13,15 +13,13 @@ pub const CONTEXT_NOT_AVAILABLE: RuleCode = RuleCode::new(
     "unavailable-context",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const FUNCTION_NOT_AVAILABLE: RuleCode = RuleCode::new(
     "unavailable-function",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 impl Rule for ContextAvailability {
     type Subject = Expression;
