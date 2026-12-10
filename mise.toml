@@ -108,6 +108,17 @@ run = [
   "pnpm run test:harness",
   "pnpm run test:layers",
   "pnpm run test:renovate",
+  "pnpm --filter ./editors/vscode run test:unit",
+]
+
+[tasks."test:vscode"]
+depends = ["wasm"]
+run     = [
+  "cargo build --bin actionlint",
+  "pnpm --filter ./editors/vscode run typecheck",
+  "pnpm --filter ./editors/vscode run test:unit",
+  "pnpm --filter ./editors/vscode run test:web-host",
+  "xvfb-run -a pnpm --filter ./editors/vscode run test:node-host",
 ]
 
 [tasks.wasm]

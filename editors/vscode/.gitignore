@@ -1,0 +1,5 @@
+dist/
+.vscode-test/
+.vscode-test-web/
+*.vsix
+dist-integration-tests/

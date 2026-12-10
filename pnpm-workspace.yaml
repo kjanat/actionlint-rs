@@ -1,2 +1,5 @@
+packages:
+  - editors/vscode
 allowBuilds:
   "@kprint/kprint": true
+  "@playwright/browser-chromium": true

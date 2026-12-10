@@ -1,0 +1,110 @@
+{
+	"name": "actionlint-rs",
+	"displayName": "actionlint",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Lint GitHub Actions workflows and action manifests with actionlint-rs",
+	"categories": [
+		"Linters"
+	],
+	"keywords": [
+		"github-actions",
+		"workflow",
+		"action",
+		"lint",
+		"lsp"
+	],
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/kjanat/actionlint-rs",
+		"directory": "editors/vscode"
+	},
+	"license": "GPL-3.0-or-later",
+	"publisher": "kjanat",
+	"type": "module",
+	"main": "./dist/node/extension.cjs",
+	"browser": "./dist/web/extension.cjs",
+	"scripts": {
+		"build": "tsdown",
+		"test:node-host": "tsdown && tsdown --config tsdown.integration-tests.config.ts && node test/integration/run-in-the-node-extension-host.ts",
+		"test:unit": "node --test 'test/unit/**/*.test.ts'",
+		"test:web-host": "tsdown && tsdown --config tsdown.integration-tests.config.ts && node test/integration/run-in-the-web-extension-host.ts",
+		"typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
+		"vscode:prepublish": "node -e \"console.error('editors/vscode is unpublished: the vscode:prepublish script refuses to package or publish it'); process.exit(1)\""
+	},
+	"contributes": {
+		"commands": [
+			{
+				"command": "actionlint.restartServer",
+				"title": "Restart Language Server",
+				"category": "actionlint"
+			},
+			{
+				"command": "actionlint.showOutputChannel",
+				"title": "Show Output",
+				"category": "actionlint"
+			},
+			{
+				"command": "actionlint.showAnalysisNotes",
+				"title": "Show Analysis Notes",
+				"category": "actionlint"
+			}
+		],
+		"configuration": {
+			"title": "actionlint",
+			"properties": {
+				"actionlint.server.path": {
+					"type": "string",
+					"default": "",
+					"scope": "machine-overridable",
+					"markdownDescription": "Absolute path to the `actionlint` binary of actionlint-rs. When it is empty, the extension uses the binary bundled with it, then `actionlint` on `PATH`, then the WebAssembly language server."
+				},
+				"actionlint.trace.server": {
+					"type": "string",
+					"enum": [
+						"off",
+						"messages",
+						"verbose"
+					],
+					"default": "off",
+					"scope": "window",
+					"description": "Trace the messages between VS Code and the actionlint language server in the actionlint output channel."
+				}
+			}
+		}
+	},
+	"activationEvents": [
+		"workspaceContains:**/.github/workflows/*.yml",
+		"workspaceContains:**/.github/workflows/*.yaml",
+		"workspaceContains:**/action.yml",
+		"workspaceContains:**/action.yaml",
+		"workspaceContains:**/.github/actionlint.yaml",
+		"workspaceContains:**/.github/actionlint.yml",
+		"workspaceContains:**/.github/actionlint.json",
+		"workspaceContains:**/.github/actionlint.jsonc",
+		"workspaceContains:**/.github/actionlint.toml",
+		"onLanguage:github-actions-workflow"
+	],
+	"devDependencies": {
+		"@types/node": "^26.6.11",
+		"@types/vscode": "1.146.0",
+		"@vscode/test-electron": "^3.1.0",
+		"@vscode/test-web": "^0.0.81",
+		"tsdown": "^0.23.9",
+		"typescript": "^7.0.2",
+		"vscode-languageclient": "^12.0.0"
+	},
+	"engines": {
+		"vscode": "^1.146.0"
+	},
+	"capabilities": {
+		"virtualWorkspaces": true,
+		"untrustedWorkspaces": {
+			"supported": "limited",
+			"description": "In an untrusted workspace the extension runs the WebAssembly language server. It starts no program, ignores actionlint.server.path from the workspace settings and runs no plugins. Diagnostics, quick fixes, hovers and renames work.",
+			"restrictedConfigurations": [
+				"actionlint.server.path"
+			]
+		}
+	}
+}

@@ -1,0 +1,8 @@
+**
+!dist/node/*.cjs
+!dist/web/*.cjs
+!dist/web/*.js
+!dist/*.wasm
+!server/**
+!package.json
+!README.md
