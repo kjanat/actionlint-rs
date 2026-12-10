@@ -11,37 +11,30 @@ use crate::github_probe_runs;
 
 pub struct ContextAvailability;
 
-pub const CONTEXT_NOT_AVAILABLE: RuleCode = RuleCode {
-    name: "unavailable-context",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::UNAVAILABLE_CONTEXT_PROBE],
-        },
-    ),
-};
+pub const CONTEXT_NOT_AVAILABLE: RuleCode = RuleCode::new(
+    "unavailable-context",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::UNAVAILABLE_CONTEXT_PROBE],
+    }),
+);
 
-pub const FUNCTION_NOT_AVAILABLE: RuleCode = RuleCode {
-    name: "unavailable-function",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::UNAVAILABLE_FUNCTION_PROBE],
-        },
-    ),
-};
+pub const FUNCTION_NOT_AVAILABLE: RuleCode = RuleCode::new(
+    "unavailable-function",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::UNAVAILABLE_FUNCTION_PROBE],
+    }),
+);
 
 impl Rule for ContextAvailability {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "context-availability",
-        description: "Report contexts and functions that GitHub does not provide where the expression occurs",
-        codes: &[&CONTEXT_NOT_AVAILABLE, &FUNCTION_NOT_AVAILABLE],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "context-availability",
+        "Report contexts and functions that GitHub does not provide where the expression occurs",
+        &[&CONTEXT_NOT_AVAILABLE, &FUNCTION_NOT_AVAILABLE],
+    );
 
     fn check<'project>(
         &self,

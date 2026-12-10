@@ -7,22 +7,20 @@ use actionlint_workflow_model::{ActionExecution, ActionOutput, ActionOutputValue
 
 pub struct CompositeActionOutputValue;
 
-pub const COMPOSITE_OUTPUT_WITHOUT_VALUE: RuleCode = RuleCode {
-    name: "composite-output-without-value",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const COMPOSITE_OUTPUT_WITHOUT_VALUE: RuleCode = RuleCode::new(
+    "composite-output-without-value",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for CompositeActionOutputValue {
     type Subject = ActionOutputDeclaration;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "composite-action-output-value",
-        description: "Report composite action outputs that lack a \"value\" key",
-        codes: &[&COMPOSITE_OUTPUT_WITHOUT_VALUE],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "composite-action-output-value",
+        "Report composite action outputs that lack a \"value\" key",
+        &[&COMPOSITE_OUTPUT_WITHOUT_VALUE],
+    );
 
     /// The runner sets a composite output only from its `value` entry.
     ///

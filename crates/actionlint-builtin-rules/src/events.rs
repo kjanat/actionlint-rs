@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, ReportedTextTag, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    RunEffectEvidence, Trigger,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
+    Trigger,
 };
 use actionlint_workflow_lowering::{activity_types_of, configuration_keys_of};
 use actionlint_workflow_model::{
@@ -16,33 +16,31 @@ use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_avail
 
 pub struct Events;
 
-pub const ACTIVITY_TYPE_NOT_OF_EVENT: RuleCode = RuleCode {
-    name: "activity-type-not-of-event",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[ReportedTextTag::UnusedOrIgnored],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const ACTIVITY_TYPE_NOT_OF_EVENT: RuleCode = RuleCode::new(
+    "activity-type-not-of-event",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+)
+.reporting_text_without_effect();
 
-pub const FILTER_NOT_OF_EVENT: RuleCode = RuleCode {
-    name: "filter-not-of-event",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[ReportedTextTag::UnusedOrIgnored],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const FILTER_NOT_OF_EVENT: RuleCode = RuleCode::new(
+    "filter-not-of-event",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+)
+.reporting_text_without_effect();
 
-pub const FILTER_WITH_ITS_IGNORE_FILTER: RuleCode = RuleCode {
-    name: "filter-with-its-ignore-filter",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const FILTER_WITH_ITS_IGNORE_FILTER: RuleCode = RuleCode::new(
+    "filter-with-its-ignore-filter",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const WORKFLOW_RUN_WITHOUT_WORKFLOWS: RuleCode = RuleCode {
-    name: "workflow-run-without-workflows",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const WORKFLOW_RUN_WITHOUT_WORKFLOWS: RuleCode = RuleCode::new(
+    "workflow-run-without-workflows",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 /// GitHub rejects `workflow_run` with `workflows: []`.
 ///
@@ -52,16 +50,13 @@ pub const WORKFLOW_RUN_WITHOUT_WORKFLOWS: RuleCode = RuleCode {
 ///
 /// [empty-workflows-filter]: https://github.com/kjanat/actionlint-rs/blob/84cdb1bc0eac4c2c31a6bd154bfd6fda2cc127fd/.github/workflows/probe-empty-workflows-filter.yml
 /// [empty-workflows-filter-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48080440478
-pub const EMPTY_WORKFLOWS_FILTER: RuleCode = RuleCode {
-    name: "empty-workflows-filter",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::EMPTY_WORKFLOWS_FILTER_PROBE],
-        },
-    ),
-};
+pub const EMPTY_WORKFLOWS_FILTER: RuleCode = RuleCode::new(
+    "empty-workflows-filter",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::EMPTY_WORKFLOWS_FILTER_PROBE],
+    }),
+);
 
 /// GitHub rejects `schedule: []`.
 ///
@@ -71,23 +66,19 @@ pub const EMPTY_WORKFLOWS_FILTER: RuleCode = RuleCode {
 ///
 /// [empty-schedule-sequence]: https://github.com/kjanat/actionlint-rs/blob/84cdb1bc0eac4c2c31a6bd154bfd6fda2cc127fd/.github/workflows/probe-empty-schedule-sequence.yml
 /// [empty-schedule-sequence-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48080438051
-pub const SCHEDULE_WITHOUT_ENTRIES: RuleCode = RuleCode {
-    name: "schedule-without-entries",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::EMPTY_SCHEDULE_SEQUENCE_PROBE],
-        },
-    ),
-};
+pub const SCHEDULE_WITHOUT_ENTRIES: RuleCode = RuleCode::new(
+    "schedule-without-entries",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::EMPTY_SCHEDULE_SEQUENCE_PROBE],
+    }),
+);
 
-pub const TOO_MANY_WORKFLOW_DISPATCH_INPUTS: RuleCode = RuleCode {
-    name: "too-many-workflow-dispatch-inputs",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const TOO_MANY_WORKFLOW_DISPATCH_INPUTS: RuleCode = RuleCode::new(
+    "too-many-workflow-dispatch-inputs",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 /// workflow_dispatch takes at most 25 inputs:
 /// https://github.blog/changelog/2025-12-04-actions-workflow-dispatch-workflows-now-support-25-inputs
@@ -105,10 +96,10 @@ const FILTER_PAIRS: [(TriggerFilterKind, TriggerFilterKind); 3] = [
 impl Rule for Events {
     type Subject = Trigger;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "events",
-        description: "Check the activity types and filters of each trigger against what its event supports",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "events",
+        "Check the activity types and filters of each trigger against what its event supports",
+        &[
             &ACTIVITY_TYPE_NOT_OF_EVENT,
             &FILTER_NOT_OF_EVENT,
             &FILTER_WITH_ITS_IGNORE_FILTER,
@@ -117,8 +108,7 @@ impl Rule for Events {
             &EMPTY_WORKFLOWS_FILTER,
             &SCHEDULE_WITHOUT_ENTRIES,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

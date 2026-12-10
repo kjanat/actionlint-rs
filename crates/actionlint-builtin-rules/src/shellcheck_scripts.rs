@@ -114,12 +114,12 @@ const COMPOSITE_ONLY_RUNTIME_ENVIRONMENT_NAMES: &[&str] = &["GITHUB_ACTION_PATH"
 impl<Backend: RunScriptDiagnostics + 'static> Rule for ShellCheckScripts<Backend> {
     type Subject = RunStep;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: crate::SHELLCHECK_RULE_ID,
-        description: "Check bash and sh run scripts with ShellCheck",
-        codes: &[],
-        code_families: &[&SHELLCHECK_CODES],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        crate::SHELLCHECK_RULE_ID,
+        "Check bash and sh run scripts with ShellCheck",
+        &[],
+    )
+    .with_code_families(&[&SHELLCHECK_CODES]);
 
     fn check<'project>(
         &self,

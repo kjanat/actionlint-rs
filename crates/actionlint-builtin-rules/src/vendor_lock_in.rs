@@ -11,24 +11,23 @@ use actionlint_workflow_model::{
 
 pub struct VendorLockIn;
 
-pub const REPOSITORY_URL_IN_USES: RuleCode = RuleCode {
-    name: "repository-url-in-uses",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        pinned_sources::actions_runner_line("src/Runner.Worker/ActionManager.cs", 1698),
-    ),
-};
+pub const REPOSITORY_URL_IN_USES: RuleCode = RuleCode::new(
+    "repository-url-in-uses",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(pinned_sources::actions_runner_line(
+        "src/Runner.Worker/ActionManager.cs",
+        1698,
+    )),
+);
 
 impl Rule for VendorLockIn {
     type Subject = UsesReference;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "vendor-lock-in",
-        description: "Report uses references that name a repository by URL",
-        codes: &[&REPOSITORY_URL_IN_USES],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "vendor-lock-in",
+        "Report uses references that name a repository by URL",
+        &[&REPOSITORY_URL_IN_USES],
+    );
 
     /// The runner reads `{owner}/{repo}[/path]@ref` without a host, so a URL names a repository
     /// that does not exist.

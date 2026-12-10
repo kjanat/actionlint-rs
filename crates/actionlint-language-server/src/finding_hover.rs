@@ -147,7 +147,7 @@ mod tests {
                         .to_owned(),
                 },
             ],
-            reported_text_tags: &[],
+            reported_text: None,
         };
         similar_asserts::assert_eq!(
             actual: rendered_hover(&[effect_on_github(&catalogued)], HoverTextFormat::PlainText),

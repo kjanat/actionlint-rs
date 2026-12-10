@@ -30,40 +30,34 @@ pub struct RunnerLabel {
     pub repository_runner_labels: RepositoryRunnerLabels,
 }
 
-pub const CONFLICTING_RUNNER_LABELS: RuleCode = RuleCode {
-    name: "conflicting-runner-labels",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const CONFLICTING_RUNNER_LABELS: RuleCode = RuleCode::new(
+    "conflicting-runner-labels",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const UNKNOWN_RUNNER_LABEL: RuleCode = RuleCode {
-    name: "unknown-runner-label",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const UNKNOWN_RUNNER_LABEL: RuleCode = RuleCode::new(
+    "unknown-runner-label",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const EMPTY_RUNNER_LABEL_LIST: RuleCode = RuleCode {
-    name: "empty-runner-label-list",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const EMPTY_RUNNER_LABEL_LIST: RuleCode = RuleCode::new(
+    "empty-runner-label-list",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const INVALID_RUNNER_GROUP_NAME: RuleCode = RuleCode {
-    name: "invalid-runner-group-name",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::RUNNER_GROUP_WITH_UNKNOWN_PREFIX_PROBE,
-                github_probe_runs::RUNNER_GROUP_WITHOUT_NAME_PROBE,
-            ],
-        },
-    ),
-};
+pub const INVALID_RUNNER_GROUP_NAME: RuleCode = RuleCode::new(
+    "invalid-runner-group-name",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[
+            github_probe_runs::RUNNER_GROUP_WITH_UNKNOWN_PREFIX_PROBE,
+            github_probe_runs::RUNNER_GROUP_WITHOUT_NAME_PROBE,
+        ],
+    }),
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RunnerImage {
@@ -166,17 +160,16 @@ fn images_of_label(label: &str) -> Option<&'static [RunnerImage]> {
 impl Rule for RunnerLabel {
     type Subject = RunsOn;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "runner-label",
-        description: "Report runner labels that no single runner image carries together, labels outside the hosted labels and repository.runners, and runner group names with an unknown prefix",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "runner-label",
+        "Report runner labels that no single runner image carries together, labels outside the hosted labels and repository.runners, and runner group names with an unknown prefix",
+        &[
             &CONFLICTING_RUNNER_LABELS,
             &UNKNOWN_RUNNER_LABEL,
             &INVALID_RUNNER_GROUP_NAME,
             &EMPTY_RUNNER_LABEL_LIST,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

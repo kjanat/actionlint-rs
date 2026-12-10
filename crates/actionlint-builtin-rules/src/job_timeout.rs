@@ -54,40 +54,36 @@ impl JobTimeoutLimits {
     }
 }
 
-pub const JOB_WITHOUT_TIMEOUT: RuleCode = RuleCode {
-    name: "job-without-timeout",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const JOB_WITHOUT_TIMEOUT: RuleCode = RuleCode::new(
+    "job-without-timeout",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const TIMEOUT_BELOW_CONFIGURED_MINIMUM: RuleCode = RuleCode {
-    name: "timeout-below-configured-minimum",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const TIMEOUT_BELOW_CONFIGURED_MINIMUM: RuleCode = RuleCode::new(
+    "timeout-below-configured-minimum",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const TIMEOUT_ABOVE_CONFIGURED_MAXIMUM: RuleCode = RuleCode {
-    name: "timeout-above-configured-maximum",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const TIMEOUT_ABOVE_CONFIGURED_MAXIMUM: RuleCode = RuleCode::new(
+    "timeout-above-configured-maximum",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for JobTimeout {
     type Subject = Job;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "job-timeout",
-        description: "Require timeout-minutes on every job that runs steps, within configured bounds",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "job-timeout",
+        "Require timeout-minutes on every job that runs steps, within configured bounds",
+        &[
             &JOB_WITHOUT_TIMEOUT,
             &TIMEOUT_BELOW_CONFIGURED_MINIMUM,
             &TIMEOUT_ABOVE_CONFIGURED_MAXIMUM,
         ],
-        code_families: &[],
-    };
+    );
 
     /// A job without timeout-minutes runs for up to 360 minutes:
     /// <https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idtimeout-minutes>

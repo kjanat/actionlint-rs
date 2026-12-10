@@ -11,12 +11,11 @@ use actionlint_rule_api::{
     DocumentFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RuleSet,
 };
 
-const CHECKED_CODE: RuleCode = RuleCode {
-    name: "checked",
-    default_severity: Severity::Information,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+const CHECKED_CODE: RuleCode = RuleCode::new(
+    "checked",
+    Severity::Information,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 struct CountsCheckedDocuments {
     checked_documents: Arc<AtomicUsize>,
@@ -25,12 +24,8 @@ struct CountsCheckedDocuments {
 impl Rule for CountsCheckedDocuments {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "counts-checked-documents",
-        description: "test rule",
-        codes: &[&CHECKED_CODE],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("counts-checked-documents", "test rule", &[&CHECKED_CODE]);
 
     fn check<'project>(
         &self,

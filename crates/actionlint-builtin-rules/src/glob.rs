@@ -13,55 +13,49 @@ use crate::syntax_check::code_point;
 
 pub struct Glob;
 
-pub const INVALID_FILTER_PATTERN: RuleCode = RuleCode {
-    name: "invalid-filter-pattern",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::FILTER_PATTERN_EMPTY_CHARACTER_CLASS_PROBE,
-                github_probe_runs::FILTER_PATTERN_PLUS_AFTER_WILDCARD_PROBE,
-                github_probe_runs::FILTER_PATTERN_QUESTION_MARK_AFTER_WILDCARD_PROBE,
-                github_probe_runs::FILTER_PATTERN_RANGE_OF_LETTER_AND_DIGIT_PROBE,
-                github_probe_runs::FILTER_PATTERN_RANGE_WITHOUT_END_PROBE,
-                github_probe_runs::FILTER_PATTERN_REVERSED_RANGE_PROBE,
-                github_probe_runs::FILTER_PATTERN_UNDERSCORE_IN_CHARACTER_CLASS_PROBE,
-                github_probe_runs::FILTER_PATTERN_UNTERMINATED_CHARACTER_CLASS_PROBE,
-            ],
-        },
-    ),
-};
+pub const INVALID_FILTER_PATTERN: RuleCode = RuleCode::new(
+    "invalid-filter-pattern",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[
+            github_probe_runs::FILTER_PATTERN_EMPTY_CHARACTER_CLASS_PROBE,
+            github_probe_runs::FILTER_PATTERN_PLUS_AFTER_WILDCARD_PROBE,
+            github_probe_runs::FILTER_PATTERN_QUESTION_MARK_AFTER_WILDCARD_PROBE,
+            github_probe_runs::FILTER_PATTERN_RANGE_OF_LETTER_AND_DIGIT_PROBE,
+            github_probe_runs::FILTER_PATTERN_RANGE_WITHOUT_END_PROBE,
+            github_probe_runs::FILTER_PATTERN_REVERSED_RANGE_PROBE,
+            github_probe_runs::FILTER_PATTERN_UNDERSCORE_IN_CHARACTER_CLASS_PROBE,
+            github_probe_runs::FILTER_PATTERN_UNTERMINATED_CHARACTER_CLASS_PROBE,
+        ],
+    }),
+);
 
 /// GitHub ran a workflow with each of these patterns in the runs that
 /// tests/pipeline_against_github_probes.rs records for 2026-12-08-run-effect-evidence.
-pub const FILTER_PATTERN_THAT_MATCHES_NOTHING: RuleCode = RuleCode {
-    name: "filter-pattern-that-matches-nothing",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const FILTER_PATTERN_THAT_MATCHES_NOTHING: RuleCode = RuleCode::new(
+    "filter-pattern-that-matches-nothing",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const NO_INCLUDING_FILTER_PATTERN: RuleCode = RuleCode {
-    name: "no-including-filter-pattern",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const NO_INCLUDING_FILTER_PATTERN: RuleCode = RuleCode::new(
+    "no-including-filter-pattern",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for Glob {
     type Subject = TriggerFilter;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "glob",
-        description: "Validate branch, tag, path and workflow name filter patterns, and require an including pattern in an inclusion filter",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "glob",
+        "Validate branch, tag, path and workflow name filter patterns, and require an including pattern in an inclusion filter",
+        &[
             &INVALID_FILTER_PATTERN,
             &FILTER_PATTERN_THAT_MATCHES_NOTHING,
             &NO_INCLUDING_FILTER_PATTERN,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

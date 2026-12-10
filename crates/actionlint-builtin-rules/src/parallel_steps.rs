@@ -2,8 +2,7 @@ use crate::github_probe_runs;
 use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, Job, ReportedTextTag, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    RunEffectEvidence,
+    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
 };
 use actionlint_workflow_model::{
     Job as JobDeclaration, JobKind, ParallelSteps as ParallelGroup, Spanned, Step, StepExecution,
@@ -19,88 +18,69 @@ pub struct ParallelSteps;
 ///
 /// [background-inside-parallel-group]: https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-background-inside-parallel-group.yml
 /// [background-inside-parallel-group-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48170481975
-pub const BACKGROUND_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode {
-    name: "background-inside-parallel-group",
-    default_severity: Severity::Information,
-    reported_text_tags: &[ReportedTextTag::UnusedOrIgnored],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const BACKGROUND_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode::new(
+    "background-inside-parallel-group",
+    Severity::Information,
+    GithubRunEffect::NoEffectOnTheRun,
+)
+.reporting_text_without_effect();
 
-pub const WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode {
-    name: "wait-or-cancel-inside-parallel-group",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::CANCEL_INSIDE_PARALLEL_GROUP_PROBE,
-                github_probe_runs::WAIT_INSIDE_PARALLEL_GROUP_PROBE,
-            ],
-        },
-    ),
-};
+pub const WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode::new(
+    "wait-or-cancel-inside-parallel-group",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[
+            github_probe_runs::CANCEL_INSIDE_PARALLEL_GROUP_PROBE,
+            github_probe_runs::WAIT_INSIDE_PARALLEL_GROUP_PROBE,
+        ],
+    }),
+);
 
-pub const NESTED_PARALLEL_GROUP: RuleCode = RuleCode {
-    name: "nested-parallel-group",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::NESTED_PARALLEL_GROUP_PROBE],
-        },
-    ),
-};
+pub const NESTED_PARALLEL_GROUP: RuleCode = RuleCode::new(
+    "nested-parallel-group",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::NESTED_PARALLEL_GROUP_PROBE],
+    }),
+);
 
-pub const WAIT_ALL_SET_TO_FALSE: RuleCode = RuleCode {
-    name: "wait-all-set-to-false",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::WAIT_ALL_FALSE_PROBE],
-        },
-    ),
-};
+pub const WAIT_ALL_SET_TO_FALSE: RuleCode = RuleCode::new(
+    "wait-all-set-to-false",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::WAIT_ALL_FALSE_PROBE],
+    }),
+);
 
-pub const REFERENCE_TO_RESERVED_STEP_ID: RuleCode = RuleCode {
-    name: "reference-to-reserved-step-id",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::WAIT_ON_RESERVED_STEP_ID_PROBE],
-        },
-    ),
-};
+pub const REFERENCE_TO_RESERVED_STEP_ID: RuleCode = RuleCode::new(
+    "reference-to-reserved-step-id",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::WAIT_ON_RESERVED_STEP_ID_PROBE],
+    }),
+);
 
-pub const STEP_REFERENCES_ITSELF: RuleCode = RuleCode {
-    name: "step-references-itself",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::WAIT_ON_ITSELF_PROBE],
-        },
-    ),
-};
+pub const STEP_REFERENCES_ITSELF: RuleCode = RuleCode::new(
+    "step-references-itself",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::WAIT_ON_ITSELF_PROBE],
+    }),
+);
 
-pub const REFERENCE_TO_UNKNOWN_STEP: RuleCode = RuleCode {
-    name: "reference-to-unknown-step",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::WAIT_ON_UNKNOWN_STEP_PROBE],
-        },
-    ),
-};
+pub const REFERENCE_TO_UNKNOWN_STEP: RuleCode = RuleCode::new(
+    "reference-to-unknown-step",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::WAIT_ON_UNKNOWN_STEP_PROBE],
+    }),
+);
 
-pub const REFERENCE_TO_STEP_NOT_IN_BACKGROUND: RuleCode = RuleCode {
-    name: "reference-to-step-not-in-background",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const REFERENCE_TO_STEP_NOT_IN_BACKGROUND: RuleCode = RuleCode::new(
+    "reference-to-step-not-in-background",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ReferenceKind {
@@ -131,10 +111,10 @@ struct EarlierStep<'project> {
 impl Rule for ParallelSteps {
     type Subject = Job;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "parallel-steps",
-        description: "Validate background steps, their wait and cancel references, and parallel step groups",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "parallel-steps",
+        "Validate background steps, their wait and cancel references, and parallel step groups",
+        &[
             &BACKGROUND_INSIDE_PARALLEL_GROUP,
             &WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP,
             &NESTED_PARALLEL_GROUP,
@@ -144,8 +124,7 @@ impl Rule for ParallelSteps {
             &REFERENCE_TO_UNKNOWN_STEP,
             &REFERENCE_TO_STEP_NOT_IN_BACKGROUND,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

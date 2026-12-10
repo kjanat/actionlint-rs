@@ -14,29 +14,23 @@ use actionlint_workflow_model::{
 
 pub struct ConcurrencyGroup;
 
-pub const MISSING_CONCURRENCY_GROUP: RuleCode = RuleCode {
-    name: "missing-concurrency-group",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        pinned_sources::actions_runner_line(
-            "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
-            681,
-        ),
-    ),
-};
+pub const MISSING_CONCURRENCY_GROUP: RuleCode = RuleCode::new(
+    "missing-concurrency-group",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
+        "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
+        681,
+    )),
+);
 
-pub const CONCURRENCY_GROUP_TOO_LONG: RuleCode = RuleCode {
-    name: "concurrency-group-too-long",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        pinned_sources::actions_runner_line(
-            "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
-            686,
-        ),
-    ),
-};
+pub const CONCURRENCY_GROUP_TOO_LONG: RuleCode = RuleCode::new(
+    "concurrency-group-too-long",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
+        "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
+        686,
+    )),
+);
 
 /// GitHub rejects `queue: max` together with `cancel-in-progress: true`.
 ///
@@ -46,16 +40,13 @@ pub const CONCURRENCY_GROUP_TOO_LONG: RuleCode = RuleCode {
 ///
 /// [concurrency-queue-max-with-cancel-in-progress]: https://github.com/kjanat/actionlint-rs/blob/d5f3e0df18c13c7219f7bcbe649f7ab223dd0c2e/.github/workflows/probe-concurrency-queue-max-with-cancel-in-progress.yml
 /// [concurrency-queue-max-with-cancel-in-progress-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48078557610
-pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS: RuleCode = RuleCode {
-    name: "queue-maximum-with-cancel-in-progress",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::CONCURRENCY_QUEUE_MAX_WITH_CANCEL_IN_PROGRESS_PROBE],
-        },
-    ),
-};
+pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS: RuleCode = RuleCode::new(
+    "queue-maximum-with-cancel-in-progress",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::CONCURRENCY_QUEUE_MAX_WITH_CANCEL_IN_PROGRESS_PROBE],
+    }),
+);
 
 /// GitHub loads a workflow whose expression gives `queue: max` together with
 /// `cancel-in-progress: true`, and fails the run at startup before any job.
@@ -73,11 +64,10 @@ pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS: RuleCode = RuleCode {
 /// [whole-expression-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48323965175
 /// [control]: https://github.com/kjanat/action-ref-lab/blob/2eeb8588d813b2be2c6f5f9739b17518d2415844/.github/workflows/probe-control-cancel-in-progress-false-from-an-expression-with-queue-max.yml
 /// [control-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48323965177
-pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS_IN_EXPRESSION: RuleCode = RuleCode {
-    name: "queue-maximum-with-cancel-in-progress-in-expression",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS_IN_EXPRESSION: RuleCode = RuleCode::new(
+"queue-maximum-with-cancel-in-progress-in-expression",
+Severity::Error,
+GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[
                 github_probe_runs::CANCEL_IN_PROGRESS_TRUE_FROM_AN_EXPRESSION_WITH_QUEUE_MAX_PROBE,
@@ -85,24 +75,23 @@ pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS_IN_EXPRESSION: RuleCode = RuleCo
             ],
         },
     ),
-};
+);
 
 const MAXIMUM_GROUP_LENGTH: usize = 400;
 
 impl Rule for ConcurrencyGroup {
     type Subject = ConcurrencyBlock;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "concurrency-group",
-        description: "Require a concurrency group name of at most 400 characters",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "concurrency-group",
+        "Require a concurrency group name of at most 400 characters",
+        &[
             &MISSING_CONCURRENCY_GROUP,
             &CONCURRENCY_GROUP_TOO_LONG,
             &QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS,
             &QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS_IN_EXPRESSION,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

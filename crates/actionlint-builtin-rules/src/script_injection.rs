@@ -12,19 +12,17 @@ use crate::expression_rule_support::{quoted_list, source_span};
 
 pub struct ScriptInjection;
 
-pub const UNTRUSTED_INTERPOLATION: RuleCode = RuleCode {
-    name: "untrusted-interpolation",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const UNTRUSTED_INTERPOLATION: RuleCode = RuleCode::new(
+    "untrusted-interpolation",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const SECRET_INTERPOLATION: RuleCode = RuleCode {
-    name: "secret-interpolation",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const SECRET_INTERPOLATION: RuleCode = RuleCode::new(
+    "secret-interpolation",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 const GITHUB_SCRIPT_ACTION_PREFIX: &str = "actions/github-script@";
 
@@ -40,12 +38,11 @@ pub(crate) enum ScriptPlacement {
 impl Rule for ScriptInjection {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "script-injection",
-        description: "Report untrusted input and secrets that the runner pastes into script text",
-        codes: &[&UNTRUSTED_INTERPOLATION, &SECRET_INTERPOLATION],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "script-injection",
+        "Report untrusted input and secrets that the runner pastes into script text",
+        &[&UNTRUSTED_INTERPOLATION, &SECRET_INTERPOLATION],
+    );
 
     fn check<'project>(
         &self,

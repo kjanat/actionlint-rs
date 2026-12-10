@@ -17,24 +17,22 @@ use crate::source_text_edits::{
 
 pub struct ObjectRenderedAsText;
 
-pub const OBJECT_OR_ARRAY_IN_TEXT: RuleCode = RuleCode {
-    name: "object-or-array-in-text",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const OBJECT_OR_ARRAY_IN_TEXT: RuleCode = RuleCode::new(
+    "object-or-array-in-text",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 const READ_A_PROPERTY_OR_CONVERT: &str = "read a property of it, or pass it through toJSON()";
 
 impl Rule for ObjectRenderedAsText {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "object-rendered-as-text",
-        description: "Report an object or an array that a ${{ }} inside text renders as the word Object or Array",
-        codes: &[&OBJECT_OR_ARRAY_IN_TEXT],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "object-rendered-as-text",
+        "Report an object or an array that a ${{ }} inside text renders as the word Object or Array",
+        &[&OBJECT_OR_ARRAY_IN_TEXT],
+    );
 
     /// The runner converts an object or an array to the name of its kind.
     ///

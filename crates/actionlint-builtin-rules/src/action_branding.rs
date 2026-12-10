@@ -8,12 +8,11 @@ use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_avail
 
 pub struct ActionBrandingCheck;
 
-pub const UNKNOWN_BRANDING_ICON: RuleCode = RuleCode {
-    name: "unknown-branding-icon",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const UNKNOWN_BRANDING_ICON: RuleCode = RuleCode::new(
+    "unknown-branding-icon",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 /// The icons follow `brandingIcons` in the Go implementation. They are Feather Icons v4.28.0
 /// without the icons GitHub excludes at
@@ -285,12 +284,11 @@ const BRANDING_ICONS: &[&str] = &[
 impl Rule for ActionBrandingCheck {
     type Subject = ActionBranding;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "action-branding",
-        description: "Validate the branding icon of an action manifest against the icons GitHub Marketplace shows",
-        codes: &[&UNKNOWN_BRANDING_ICON],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "action-branding",
+        "Validate the branding icon of an action manifest against the icons GitHub Marketplace shows",
+        &[&UNKNOWN_BRANDING_ICON],
+    );
 
     fn check<'project>(
         &self,

@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_rule_api::{
-    ActionExecution, GithubRunEffect, ProposedFix, ReportedTextTag, Reporter, Rule, RuleCode,
-    RuleContext, RuleMetadata,
+    ActionExecution, GithubRunEffect, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata,
 };
 use actionlint_workflow_model::{ActionExecution as ExecutionDeclaration, ActionRuns, NodeRuntime};
 
@@ -9,22 +9,21 @@ use crate::source_text_edits::verbatim_scalar_replacement;
 
 pub struct ActionRuntime;
 
-pub const RUNTIME_REPLACED_BY_NODE24: RuleCode = RuleCode {
-    name: "runtime-replaced-by-node24",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[ReportedTextTag::Deprecated],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const RUNTIME_REPLACED_BY_NODE24: RuleCode = RuleCode::new(
+    "runtime-replaced-by-node24",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+)
+.reporting_deprecated_text();
 
 impl Rule for ActionRuntime {
     type Subject = ActionExecution;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "action-runtime",
-        description: "Report JavaScript action runtimes that the runner no longer runs",
-        codes: &[&RUNTIME_REPLACED_BY_NODE24],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "action-runtime",
+        "Report JavaScript action runtimes that the runner no longer runs",
+        &[&RUNTIME_REPLACED_BY_NODE24],
+    );
 
     fn check<'project>(
         &self,

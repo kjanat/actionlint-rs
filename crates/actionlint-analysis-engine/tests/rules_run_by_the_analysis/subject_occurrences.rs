@@ -10,12 +10,8 @@ struct ReportsEveryJobAtItsId;
 impl Rule for ReportsEveryJobAtItsId {
     type Subject = Job;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reports-every-job",
-        description: "test rule",
-        codes: &[&OBSERVED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("reports-every-job", "test rule", &[&OBSERVED]);
 
     fn check<'project>(
         &self,
@@ -32,12 +28,8 @@ struct ReportsEveryStep;
 impl Rule for ReportsEveryStep {
     type Subject = Step;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reports-every-step",
-        description: "test rule",
-        codes: &[&OBSERVED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("reports-every-step", "test rule", &[&OBSERVED]);
 
     fn check<'project>(
         &self,

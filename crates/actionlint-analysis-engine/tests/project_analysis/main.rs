@@ -10,24 +10,18 @@ use actionlint_rule_api::{
 use actionlint_source_text::{ByteOffset, Span};
 use indoc::indoc;
 
-const FILE_CODE: RuleCode = RuleCode {
-    name: "file",
-    default_severity: Severity::Information,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+const FILE_CODE: RuleCode = RuleCode::new(
+    "file",
+    Severity::Information,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 struct ReportsFilesBackwards;
 
 impl Rule for ReportsFilesBackwards {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reports-files",
-        description: "test rule",
-        codes: &[&FILE_CODE],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new("reports-files", "test rule", &[&FILE_CODE]);
 
     fn check<'project>(
         &self,
@@ -254,19 +248,14 @@ fn each_unavailable_reference_leaves_a_note_with_its_reason_at_its_uses() {
     );
 }
 
-const ERROR_CODE: RuleCode = RuleCode {
-    name: "error",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+const ERROR_CODE: RuleCode =
+    RuleCode::new("error", Severity::Error, GithubRunEffect::NoEffectOnTheRun);
 
-const WARNING_CODE: RuleCode = RuleCode {
-    name: "warning",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+const WARNING_CODE: RuleCode = RuleCode::new(
+    "warning",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 struct ReportsAtTheFirstOccurrenceOfText {
     code: &'static RuleCode,
@@ -276,12 +265,11 @@ struct ReportsAtTheFirstOccurrenceOfText {
 impl Rule for ReportsAtTheFirstOccurrenceOfText {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reports-at-text",
-        description: "test rule",
-        codes: &[&ERROR_CODE, &WARNING_CODE],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "reports-at-text",
+        "test rule",
+        &[&ERROR_CODE, &WARNING_CODE],
+    );
 
     fn check<'project>(
         &self,
@@ -391,12 +379,7 @@ struct SkipsEveryDocument;
 impl Rule for SkipsEveryDocument {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "skips-every-document",
-        description: "test rule",
-        codes: &[],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new("skips-every-document", "test rule", &[]);
 
     fn check<'project>(
         &self,

@@ -29,30 +29,26 @@ pub struct InsertedMapping;
 /// [step-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326233111
 /// [control]: https://github.com/kjanat/action-ref-lab/blob/ebd49028a3cf050282143658d522c355b572fc3f/.github/workflows/probe-control.yml
 /// [control-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326232650
-pub const EMPTY_KEY_IN_INSERTED_MAPPING: RuleCode = RuleCode {
-    name: "empty-key-in-inserted-mapping",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::INSERT_WITH_EMPTY_KEY_PROBE,
-                github_probe_runs::EMPTY_INSERTED_KEY_IN_JOB_ENV_PROBE,
-                github_probe_runs::EMPTY_INSERTED_KEY_IN_STEP_ENV_PROBE,
-            ],
-        },
-    ),
-};
+pub const EMPTY_KEY_IN_INSERTED_MAPPING: RuleCode = RuleCode::new(
+    "empty-key-in-inserted-mapping",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[
+            github_probe_runs::INSERT_WITH_EMPTY_KEY_PROBE,
+            github_probe_runs::EMPTY_INSERTED_KEY_IN_JOB_ENV_PROBE,
+            github_probe_runs::EMPTY_INSERTED_KEY_IN_STEP_ENV_PROBE,
+        ],
+    }),
+);
 
 impl Rule for InsertedMapping {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "inserted-mapping",
-        description: "Report the value of a ${{ insert }} key that GitHub cannot insert",
-        codes: &[&EMPTY_KEY_IN_INSERTED_MAPPING],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "inserted-mapping",
+        "Report the value of a ${{ insert }} key that GitHub cannot insert",
+        &[&EMPTY_KEY_IN_INSERTED_MAPPING],
+    );
 
     fn check<'project>(
         &self,

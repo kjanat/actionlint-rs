@@ -11,42 +11,38 @@ use actionlint_workflow_model::{
 
 pub struct UnpinnedReference;
 
-pub const ACTION_NOT_PINNED_TO_COMMIT: RuleCode = RuleCode {
-    name: "action-not-pinned-to-commit",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const ACTION_NOT_PINNED_TO_COMMIT: RuleCode = RuleCode::new(
+    "action-not-pinned-to-commit",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const REUSABLE_WORKFLOW_NOT_PINNED_TO_COMMIT: RuleCode = RuleCode {
-    name: "reusable-workflow-not-pinned-to-commit",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const REUSABLE_WORKFLOW_NOT_PINNED_TO_COMMIT: RuleCode = RuleCode::new(
+    "reusable-workflow-not-pinned-to-commit",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const CONTAINER_IMAGE_NOT_PINNED_TO_DIGEST: RuleCode = RuleCode {
-    name: "container-image-not-pinned-to-digest",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const CONTAINER_IMAGE_NOT_PINNED_TO_DIGEST: RuleCode = RuleCode::new(
+    "container-image-not-pinned-to-digest",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 const PIN_TO_FULL_COMMIT: &str = "pin it to a full commit SHA of 40 or 64 hexadecimal digits";
 
 impl Rule for UnpinnedReference {
     type Subject = UsesReference;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "unpinned-reference",
-        description: "Require full commit SHAs for actions and reusable workflows, and digests for container images",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "unpinned-reference",
+        "Require full commit SHAs for actions and reusable workflows, and digests for container images",
+        &[
             &ACTION_NOT_PINNED_TO_COMMIT,
             &REUSABLE_WORKFLOW_NOT_PINNED_TO_COMMIT,
             &CONTAINER_IMAGE_NOT_PINNED_TO_DIGEST,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

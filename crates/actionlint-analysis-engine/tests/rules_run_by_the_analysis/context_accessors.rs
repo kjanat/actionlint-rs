@@ -18,12 +18,8 @@ struct ReportsTheOwnerOfEveryStep;
 impl Rule for ReportsTheOwnerOfEveryStep {
     type Subject = Step;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reports-the-step-owner",
-        description: "test rule",
-        codes: &[&OBSERVED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("reports-the-step-owner", "test rule", &[&OBSERVED]);
 
     fn check<'project>(
         &self,
@@ -107,12 +103,8 @@ struct ReportsTheInheritedEnvironmentNames;
 impl Rule for ReportsTheInheritedEnvironmentNames {
     type Subject = Step;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reports-inherited-environment",
-        description: "test rule",
-        codes: &[&OBSERVED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("reports-inherited-environment", "test rule", &[&OBSERVED]);
 
     fn check<'project>(
         &self,
@@ -191,12 +183,8 @@ struct ReportsThePrecedingStepIds;
 impl Rule for ReportsThePrecedingStepIds {
     type Subject = Step;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reports-preceding-steps",
-        description: "test rule",
-        codes: &[&OBSERVED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("reports-preceding-steps", "test rule", &[&OBSERVED]);
 
     fn check<'project>(
         &self,
@@ -285,12 +273,8 @@ struct ReportsTheCalleeDocument;
 impl Rule for ReportsTheCalleeDocument {
     type Subject = UsesStep;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reports-the-callee",
-        description: "test rule",
-        codes: &[&OBSERVED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("reports-the-callee", "test rule", &[&OBSERVED]);
 
     fn check<'project>(
         &self,

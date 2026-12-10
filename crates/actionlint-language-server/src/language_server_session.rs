@@ -4,7 +4,7 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use actionlint::rule_api::ReportedTextTag;
+use actionlint::rule_api::ReportedText;
 use actionlint::source_text::{SourceId, SourceText};
 use actionlint::{AnalysisCancellationRequester, CheckError};
 use lsp_types::notification::{
@@ -365,10 +365,10 @@ fn code_action_literal_support(parameters: &InitializeParams) -> CodeActionLiter
     }
 }
 
-fn editor_tag(tag: ReportedTextTag) -> DiagnosticTag {
-    match tag {
-        ReportedTextTag::UnusedOrIgnored => DiagnosticTag::UNNECESSARY,
-        ReportedTextTag::Deprecated => DiagnosticTag::DEPRECATED,
+fn editor_tag(reported_text: ReportedText) -> DiagnosticTag {
+    match reported_text {
+        ReportedText::WithoutEffect => DiagnosticTag::UNNECESSARY,
+        ReportedText::Deprecated => DiagnosticTag::DEPRECATED,
     }
 }
 
@@ -878,10 +878,9 @@ impl LanguageServerSession {
         let tags: Vec<DiagnosticTag> = self
             .rule_codes
             .code(&published.rule, &published.code)
-            .map(|catalogued| catalogued.reported_text_tags)
-            .unwrap_or_default()
-            .iter()
-            .map(|tag| editor_tag(*tag))
+            .and_then(|catalogued| catalogued.reported_text)
+            .map(editor_tag)
+            .into_iter()
             .filter(|tag| self.diagnostic_tags_the_client_shows.contains(tag))
             .collect();
         let related_information = match self.related_information_delivery {

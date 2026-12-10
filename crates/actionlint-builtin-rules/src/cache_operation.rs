@@ -36,21 +36,18 @@ pub struct CacheOperation;
 /// [caller-read-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326279522
 /// [control]: https://github.com/kjanat/action-ref-lab/blob/36ad02dd929489005fc13dfdb5ce5a5c30a423be/.github/workflows/probe-cache-save-without-cache-mode.yml
 /// [control-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326279506
-pub const CACHE_OPERATION_BLOCKED_BY_CACHE_MODE: RuleCode = RuleCode {
-    name: "cache-operation-blocked-by-cache-mode",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::CACHE_SAVE_UNDER_READ_CACHE_MODE_PROBE,
-                github_probe_runs::CACHE_RESTORE_UNDER_WRITE_ONLY_CACHE_MODE_PROBE,
-                github_probe_runs::CACHE_UNDER_NONE_CACHE_MODE_PROBE,
-                github_probe_runs::CALLER_READ_CACHE_MODE_CALLS_A_SAVING_WORKFLOW_PROBE,
-            ],
-        },
-    ),
-};
+pub const CACHE_OPERATION_BLOCKED_BY_CACHE_MODE: RuleCode = RuleCode::new(
+    "cache-operation-blocked-by-cache-mode",
+    Severity::Warning,
+    GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[
+            github_probe_runs::CACHE_SAVE_UNDER_READ_CACHE_MODE_PROBE,
+            github_probe_runs::CACHE_RESTORE_UNDER_WRITE_ONLY_CACHE_MODE_PROBE,
+            github_probe_runs::CACHE_UNDER_NONE_CACHE_MODE_PROBE,
+            github_probe_runs::CALLER_READ_CACHE_MODE_CALLS_A_SAVING_WORKFLOW_PROBE,
+        ],
+    }),
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct CacheAccess {
@@ -174,12 +171,11 @@ fn blocked_operation(
 impl Rule for CacheOperation {
     type Subject = UsesStep;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "cache-operation",
-        description: "Report a cache action whose restore or save the cache-mode of its job blocks",
-        codes: &[&CACHE_OPERATION_BLOCKED_BY_CACHE_MODE],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "cache-operation",
+        "Report a cache action whose restore or save the cache-mode of its job blocks",
+        &[&CACHE_OPERATION_BLOCKED_BY_CACHE_MODE],
+    );
 
     fn check<'project>(
         &self,

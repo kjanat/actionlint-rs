@@ -135,21 +135,54 @@ impl GithubRunEffect {
     }
 }
 
-/// A property of the text a finding points at, which an editor shows on that text.
+/// What the text under a finding of a code is to the reader of the finding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum ReportedTextTag {
-    /// GitHub or the linter ignores the text, or nothing uses it.
-    UnusedOrIgnored,
-    /// The text uses a deprecated feature.
+pub enum ReportedText {
+    /// GitHub or the linter ignores the text, or nothing uses it. An editor fades it.
+    WithoutEffect,
+    /// The text uses a deprecated feature. An editor strikes it through.
     Deprecated,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct RuleCode {
     pub name: &'static str,
     pub default_severity: Severity,
-    pub reported_text_tags: &'static [ReportedTextTag],
+    pub reported_text: Option<ReportedText>,
     pub effect_on_github_run: GithubRunEffect,
+}
+
+impl RuleCode {
+    pub const fn new(
+        name: &'static str,
+        default_severity: Severity,
+        effect_on_github_run: GithubRunEffect,
+    ) -> Self {
+        Self {
+            name,
+            default_severity,
+            effect_on_github_run,
+            reported_text: None,
+        }
+    }
+
+    /// A finding of this code points at text that GitHub or the linter ignores, or that nothing
+    /// uses.
+    pub const fn reporting_text_without_effect(self) -> Self {
+        Self {
+            reported_text: Some(ReportedText::WithoutEffect),
+            ..self
+        }
+    }
+
+    /// A finding of this code points at text that uses a deprecated feature.
+    pub const fn reporting_deprecated_text(self) -> Self {
+        Self {
+            reported_text: Some(ReportedText::Deprecated),
+            ..self
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -181,11 +214,37 @@ pub(crate) fn code_family_pattern(prefix: &str) -> String {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct RuleMetadata {
     pub id: &'static str,
     pub description: &'static str,
     pub codes: &'static [&'static RuleCode],
     pub code_families: &'static [&'static RuleCodeFamily],
+}
+
+impl RuleMetadata {
+    pub const fn new(
+        id: &'static str,
+        description: &'static str,
+        codes: &'static [&'static RuleCode],
+    ) -> Self {
+        Self {
+            id,
+            description,
+            codes,
+            code_families: &[],
+        }
+    }
+
+    pub const fn with_code_families(
+        self,
+        code_families: &'static [&'static RuleCodeFamily],
+    ) -> Self {
+        Self {
+            code_families,
+            ..self
+        }
+    }
 }
 
 pub trait Rule {

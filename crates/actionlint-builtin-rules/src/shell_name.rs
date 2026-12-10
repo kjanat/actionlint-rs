@@ -20,84 +20,72 @@ use actionlint_workflow_model::{Spanned, Templated};
 
 pub struct ShellName;
 
-pub const UNKNOWN_SHELL_NAME: RuleCode = RuleCode {
-    name: "unknown-shell-name",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        pinned_sources::actions_runner_line("src/Runner.Worker/Handlers/ScriptHandler.cs", 245),
-    ),
-};
+pub const UNKNOWN_SHELL_NAME: RuleCode = RuleCode::new(
+    "unknown-shell-name",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(pinned_sources::actions_runner_line(
+        "src/Runner.Worker/Handlers/ScriptHandler.cs",
+        245,
+    )),
+);
 
-pub const SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER: RuleCode = RuleCode {
-    name: "shell-arguments-without-script-placeholder",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        pinned_sources::actions_runner_line("src/Runner.Worker/Handlers/ScriptHandler.cs", 245),
-    ),
-};
+pub const SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER: RuleCode = RuleCode::new(
+    "shell-arguments-without-script-placeholder",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(pinned_sources::actions_runner_line(
+        "src/Runner.Worker/Handlers/ScriptHandler.cs",
+        245,
+    )),
+);
 
-pub const UNKNOWN_SHELL_OPTION: RuleCode = RuleCode {
-    name: "unknown-shell-option",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::BASH_UNKNOWN_LONG_OPTION_PROBE,
-                github_probe_runs::BASH_UNKNOWN_SHORT_OPTION_PROBE,
-            ],
-        },
-    ),
-};
+pub const UNKNOWN_SHELL_OPTION: RuleCode = RuleCode::new(
+    "unknown-shell-option",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[
+            github_probe_runs::BASH_UNKNOWN_LONG_OPTION_PROBE,
+            github_probe_runs::BASH_UNKNOWN_SHORT_OPTION_PROBE,
+        ],
+    }),
+);
 
-pub const INVALID_SHELL_OPTION_VALUE: RuleCode = RuleCode {
-    name: "invalid-shell-option-value",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::BASH_SET_OPTION_VALUE_WITH_DASH_PROBE,
-                github_probe_runs::BASH_SET_OPTION_VALUE_WITH_DASH_IN_DEFAULTS_PROBE,
-                github_probe_runs::BASH_UNKNOWN_SHOPT_OPTION_PROBE,
-                github_probe_runs::BASH_SCRIPT_PATH_AS_SET_OPTION_VALUE_PROBE,
-            ],
-        },
-    ),
-};
+pub const INVALID_SHELL_OPTION_VALUE: RuleCode = RuleCode::new(
+    "invalid-shell-option-value",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[
+            github_probe_runs::BASH_SET_OPTION_VALUE_WITH_DASH_PROBE,
+            github_probe_runs::BASH_SET_OPTION_VALUE_WITH_DASH_IN_DEFAULTS_PROBE,
+            github_probe_runs::BASH_UNKNOWN_SHOPT_OPTION_PROBE,
+            github_probe_runs::BASH_SCRIPT_PATH_AS_SET_OPTION_VALUE_PROBE,
+        ],
+    }),
+);
 
-pub const MISSING_SHELL_OPTION_VALUE: RuleCode = RuleCode {
-    name: "missing-shell-option-value",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::BASH_SET_OPTION_AFTER_THE_SCRIPT_PATH_PROBE],
-        },
-    ),
-};
+pub const MISSING_SHELL_OPTION_VALUE: RuleCode = RuleCode::new(
+    "missing-shell-option-value",
+    Severity::Error,
+    GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::BASH_SET_OPTION_AFTER_THE_SCRIPT_PATH_PROBE],
+    }),
+);
 
-pub const SHELL_OPTION_WITHOUT_ITS_FILE_NAME: RuleCode = RuleCode {
-    name: "shell-option-without-its-file-name",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        pinned_sources::go_implementation_line("internal/model/commands/invocation.go", 368),
-    ),
-};
+pub const SHELL_OPTION_WITHOUT_ITS_FILE_NAME: RuleCode = RuleCode::new(
+    "shell-option-without-its-file-name",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(pinned_sources::go_implementation_line(
+        "internal/model/commands/invocation.go",
+        368,
+    )),
+);
 
-pub const LONG_SHELL_OPTION_AFTER_SHORT_OPTION: RuleCode = RuleCode {
-    name: "long-shell-option-after-short-option",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::BASH_LONG_OPTION_AFTER_SHORT_OPTION_PROBE],
-        },
-    ),
-};
+pub const LONG_SHELL_OPTION_AFTER_SHORT_OPTION: RuleCode = RuleCode::new(
+    "long-shell-option-after-short-option",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::BASH_LONG_OPTION_AFTER_SHORT_OPTION_PROBE],
+    }),
+);
 
 const SCRIPT_PATH_PLACEHOLDER: &str = "{0}";
 
@@ -116,10 +104,10 @@ const SHELLS_ON_MAC_OS_OR_LINUX: &[&str] = &["bash", "pwsh", "python", "sh"];
 impl Rule for ShellName {
     type Subject = ShellSelection;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "shell-name",
-        description: "Validate shells chosen for run steps against the runner's built-in shells",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "shell-name",
+        "Validate shells chosen for run steps against the runner's built-in shells",
+        &[
             &UNKNOWN_SHELL_NAME,
             &SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER,
             &UNKNOWN_SHELL_OPTION,
@@ -128,8 +116,7 @@ impl Rule for ShellName {
             &SHELL_OPTION_WITHOUT_ITS_FILE_NAME,
             &LONG_SHELL_OPTION_AFTER_SHORT_OPTION,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

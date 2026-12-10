@@ -11,23 +11,23 @@ use actionlint_workflow_model::{UsesReference, UsesSpecification};
 
 pub struct MissingLocalAction;
 
-pub const LOCAL_ACTION_NOT_FOUND: RuleCode = RuleCode {
-    name: "local-action-not-found",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        pinned_sources::actions_runner_line("src/Runner.Worker/ActionManager.cs", 912),
-    ),
-};
+pub const LOCAL_ACTION_NOT_FOUND: RuleCode = RuleCode::new(
+    "local-action-not-found",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(pinned_sources::actions_runner_line(
+        "src/Runner.Worker/ActionManager.cs",
+        912,
+    )),
+);
 
-pub const LOCAL_ACTION_BEFORE_CHECKOUT: RuleCode = RuleCode {
-    name: "local-action-before-checkout",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        pinned_sources::actions_runner_line("src/Runner.Worker/ActionManager.cs", 912),
-    ),
-};
+pub const LOCAL_ACTION_BEFORE_CHECKOUT: RuleCode = RuleCode::new(
+    "local-action-before-checkout",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(pinned_sources::actions_runner_line(
+        "src/Runner.Worker/ActionManager.cs",
+        912,
+    )),
+);
 
 /// A local action directory spelled in another case than the repository spells it fails the step
 /// on Linux and runs on Windows.
@@ -50,43 +50,36 @@ pub const LOCAL_ACTION_BEFORE_CHECKOUT: RuleCode = RuleCode {
 /// [matches-on-ubuntu-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48324342242
 /// [matches-on-windows]: https://github.com/kjanat/action-ref-lab/blob/faab2cac367d8848c4d95cc92d84ba42b08d2fdf/.github/workflows/probe-local-action-case-matches-on-windows.yml
 /// [matches-on-windows-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48324342254
-pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS: RuleCode = RuleCode {
-    name: "local-action-directory-case-differs",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::LOCAL_ACTION_CASE_DIFFERS_ON_UBUNTU_PROBE],
-        },
-    ),
-};
+pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS: RuleCode = RuleCode::new(
+    "local-action-directory-case-differs",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::LOCAL_ACTION_CASE_DIFFERS_ON_UBUNTU_PROBE],
+    }),
+);
 
 /// The macOS runner is unmeasured, so a macOS job and a job of unknown platform get this code.
-pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS_ON_AN_UNDETERMINED_PLATFORM: RuleCode = RuleCode {
-    name: "local-action-directory-case-differs-on-an-undetermined-platform",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::LOCAL_ACTION_CASE_DIFFERS_ON_UBUNTU_PROBE],
-        },
-    ),
-};
+pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS_ON_AN_UNDETERMINED_PLATFORM: RuleCode = RuleCode::new(
+    "local-action-directory-case-differs-on-an-undetermined-platform",
+    Severity::Warning,
+    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::LOCAL_ACTION_CASE_DIFFERS_ON_UBUNTU_PROBE],
+    }),
+);
 
 impl Rule for MissingLocalAction {
     type Subject = UsesStep;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "missing-local-action",
-        description: "Report local action references that name no action",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "missing-local-action",
+        "Report local action references that name no action",
+        &[
             &LOCAL_ACTION_NOT_FOUND,
             &LOCAL_ACTION_BEFORE_CHECKOUT,
             &LOCAL_ACTION_DIRECTORY_CASE_DIFFERS,
             &LOCAL_ACTION_DIRECTORY_CASE_DIFFERS_ON_AN_UNDETERMINED_PLATFORM,
         ],
-        code_families: &[],
-    };
+    );
 
     /// The runner fails with "Can't find 'action.yml', 'action.yaml' or 'Dockerfile'".
     ///

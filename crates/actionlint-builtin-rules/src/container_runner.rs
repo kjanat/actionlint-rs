@@ -8,48 +8,41 @@ use actionlint_semantic_facts::RunnerOperatingSystem;
 
 pub struct ContainerRunner;
 
-pub const CONTAINER_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode {
-    name: "container-on-runner-without-linux",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::JOB_CONTAINER_ON_WINDOWS_PROBE,
-                github_probe_runs::SERVICE_CONTAINER_ON_WINDOWS_PROBE,
-                github_probe_runs::JOB_CONTAINER_ON_MACOS_PROBE,
-            ],
-        },
-    ),
-};
+pub const CONTAINER_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode::new(
+    "container-on-runner-without-linux",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[
+            github_probe_runs::JOB_CONTAINER_ON_WINDOWS_PROBE,
+            github_probe_runs::SERVICE_CONTAINER_ON_WINDOWS_PROBE,
+            github_probe_runs::JOB_CONTAINER_ON_MACOS_PROBE,
+        ],
+    }),
+);
 
-pub const CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode {
-    name: "container-on-runner-without-docker-daemon",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::INSERT_EXPRESSION_IN_JOB_CONTAINER_ENV_PROBE,
-                github_probe_runs::JOB_CONTAINER_ON_UBUNTU_SLIM_PROBE,
-                github_probe_runs::SERVICE_CONTAINER_ON_UBUNTU_SLIM_PROBE,
-            ],
-        },
-    ),
-};
+pub const CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode::new(
+    "container-on-runner-without-docker-daemon",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[
+            github_probe_runs::INSERT_EXPRESSION_IN_JOB_CONTAINER_ENV_PROBE,
+            github_probe_runs::JOB_CONTAINER_ON_UBUNTU_SLIM_PROBE,
+            github_probe_runs::SERVICE_CONTAINER_ON_UBUNTU_SLIM_PROBE,
+        ],
+    }),
+);
 
 impl Rule for ContainerRunner {
     type Subject = ContainerOrService;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "container-runner",
-        description: "Require a Linux runner with a Docker daemon for job and service containers",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "container-runner",
+        "Require a Linux runner with a Docker daemon for job and service containers",
+        &[
             &CONTAINER_ON_RUNNER_WITHOUT_LINUX,
             &CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

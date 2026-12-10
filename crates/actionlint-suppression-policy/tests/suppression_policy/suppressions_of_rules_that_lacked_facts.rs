@@ -52,12 +52,11 @@ fn unused_suppressions(project: &Project, rules: &RuleSet) -> Vec<UnusedSuppress
     .collect()
 }
 
-const NEVER_REPORTED: RuleCode = RuleCode {
-    name: "never-reported",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+const NEVER_REPORTED: RuleCode = RuleCode::new(
+    "never-reported",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 fn skip_a_script_that_calls_write_output(subject: &RunStepView<'_>, report: &mut Reporter) {
     let calls_write_output = subject
@@ -75,12 +74,8 @@ struct FirstRuleThatSkipsPowerShellScripts;
 impl Rule for FirstRuleThatSkipsPowerShellScripts {
     type Subject = RunStep;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "first-script-check",
-        description: "test rule",
-        codes: &[&NEVER_REPORTED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("first-script-check", "test rule", &[&NEVER_REPORTED]);
 
     fn check<'project>(
         &self,
@@ -97,12 +92,8 @@ struct SecondRuleThatSkipsPowerShellScripts;
 impl Rule for SecondRuleThatSkipsPowerShellScripts {
     type Subject = RunStep;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "second-script-check",
-        description: "test rule",
-        codes: &[&NEVER_REPORTED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("second-script-check", "test rule", &[&NEVER_REPORTED]);
 
     fn check<'project>(
         &self,

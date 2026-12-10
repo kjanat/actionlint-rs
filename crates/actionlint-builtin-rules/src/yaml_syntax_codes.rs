@@ -14,12 +14,11 @@ const ACTION_MANIFEST_YAML_PARSER: RunEffectEvidence = pinned_sources::actions_r
 );
 
 const fn rejected_by_github(name: &'static str, evidence: RunEffectEvidence) -> RuleCode {
-    RuleCode {
+    RuleCode::new(
         name,
-        default_severity: Severity::Error,
-        reported_text_tags: &[],
-        effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(evidence),
-    }
+        Severity::Error,
+        GithubRunEffect::RunFailsAtLoadOrStartup(evidence),
+    )
 }
 
 const fn measured_on_github(measurements: &'static [GithubProbeMeasurement]) -> RunEffectEvidence {
@@ -27,21 +26,11 @@ const fn measured_on_github(measurements: &'static [GithubProbeMeasurement]) -> 
 }
 
 const fn stops_the_linter(name: &'static str) -> RuleCode {
-    RuleCode {
-        name,
-        default_severity: Severity::Error,
-        reported_text_tags: &[],
-        effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-    }
+    RuleCode::new(name, Severity::Error, GithubRunEffect::NoEffectOnTheRun)
 }
 
 const fn accepted_by_github(name: &'static str, default_severity: Severity) -> RuleCode {
-    RuleCode {
-        name,
-        default_severity,
-        reported_text_tags: &[],
-        effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-    }
+    RuleCode::new(name, default_severity, GithubRunEffect::NoEffectOnTheRun)
 }
 
 pub const UNTERMINATED_QUOTED_SCALAR: RuleCode =

@@ -11,23 +11,21 @@ use actionlint_workflow_model::{
 
 pub struct MixedTypeMatrixFilters;
 
-pub const MATRIX_FILTER_COMPARES_DIFFERENT_TYPES: RuleCode = RuleCode {
-    name: "matrix-filter-compares-different-types",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const MATRIX_FILTER_COMPARES_DIFFERENT_TYPES: RuleCode = RuleCode::new(
+    "matrix-filter-compares-different-types",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for MixedTypeMatrixFilters {
     type Subject = MatrixStrategy;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "mixed-type-matrix-filters",
-        description: "Report a matrix include or exclude value whose scalar type differs from the \
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "mixed-type-matrix-filters",
+        "Report a matrix include or exclude value whose scalar type differs from the \
                       vector values it is compared with",
-        codes: &[&MATRIX_FILTER_COMPARES_DIFFERENT_TYPES],
-        code_families: &[],
-    };
+        &[&MATRIX_FILTER_COMPARES_DIFFERENT_TYPES],
+    );
 
     /// The runner matches an include or exclude value with the loose equality of expressions.
     ///

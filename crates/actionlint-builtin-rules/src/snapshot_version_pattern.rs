@@ -10,28 +10,22 @@ use crate::glob::filter_problem_description;
 
 pub struct SnapshotVersionPattern;
 
-pub const INVALID_SNAPSHOT_VERSION_PATTERN: RuleCode = RuleCode {
-    name: "invalid-snapshot-version-pattern",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::SNAPSHOT_VERSION_WITH_UNCLOSED_CHARACTER_CLASS_PROBE,
-            ],
-        },
-    ),
-};
+pub const INVALID_SNAPSHOT_VERSION_PATTERN: RuleCode = RuleCode::new(
+    "invalid-snapshot-version-pattern",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::SNAPSHOT_VERSION_WITH_UNCLOSED_CHARACTER_CLASS_PROBE],
+    }),
+);
 
 impl Rule for SnapshotVersionPattern {
     type Subject = Job;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "snapshot-version-pattern",
-        description: "Validate the filter pattern syntax of snapshot.version",
-        codes: &[&INVALID_SNAPSHOT_VERSION_PATTERN],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "snapshot-version-pattern",
+        "Validate the filter pattern syntax of snapshot.version",
+        &[&INVALID_SNAPSHOT_VERSION_PATTERN],
+    );
 
     fn check<'project>(
         &self,

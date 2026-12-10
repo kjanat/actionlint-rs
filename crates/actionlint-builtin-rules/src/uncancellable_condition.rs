@@ -10,12 +10,11 @@ use actionlint_workflow_model::{Condition as ConditionValue, EmbeddedExpression,
 
 pub struct UncancellableCondition;
 
-pub const JOB_RUNS_AFTER_CANCELLATION: RuleCode = RuleCode {
-    name: "job-runs-after-cancellation",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const JOB_RUNS_AFTER_CANCELLATION: RuleCode = RuleCode::new(
+    "job-runs-after-cancellation",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Truth {
@@ -59,12 +58,11 @@ const HELP: &str = "use !cancelled() unless the job must clean up or report afte
 impl Rule for UncancellableCondition {
     type Subject = Condition;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "uncancellable-condition",
-        description: "Report job conditions that call always() and can be true after the workflow is cancelled",
-        codes: &[&JOB_RUNS_AFTER_CANCELLATION],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "uncancellable-condition",
+        "Report job conditions that call always() and can be true after the workflow is cancelled",
+        &[&JOB_RUNS_AFTER_CANCELLATION],
+    );
 
     /// The status semantics follow `conditionContextTruth` in the Go implementation.
     ///
