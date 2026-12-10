@@ -538,8 +538,6 @@ Each step ends when its exit condition holds in CI.
 
 ## Unresolved questions
 
-- fujo 0.3.0: with a default command, `--help` lists no subcommands.
-  It has no flag groups and no `--help=TOPIC`.
 - wasmtime doubles the release binary to 15.1 MB and CI to about 7 minutes. Keep
   plugin hosting in the default build?
 - Publish crates on crates.io under `actionlint-*`?
