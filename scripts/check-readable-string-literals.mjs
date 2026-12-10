@@ -6,22 +6,18 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const directoriesWithRustSources = ['crates', 'examples'];
 const mostEscapedLineBreaksInOneStringLiteral = 1;
 
-export function stringLiteralsWithSeveralEscapedLineBreaks(rustSource) {
-	const findings = [];
+export function commentsStringsAndCharactersIn(rustSource) {
+	const pieces = [];
 	let index = 0;
-	let line = 1;
 	const length = rustSource.length;
 	const isIdentifierCharacter = (character) => /[A-Za-z0-9_]/.test(character ?? '');
-	const advanceTo = (end) => {
-		for (; index < end && index < length; index++) {
-			if (rustSource[index] === '\n') line++;
-		}
-	};
 	while (index < length) {
 		const character = rustSource[index];
 		if (rustSource.startsWith('//', index)) {
 			const lineEnd = rustSource.indexOf('\n', index);
-			advanceTo(lineEnd < 0 ? length : lineEnd);
+			const end = lineEnd < 0 ? length : lineEnd;
+			pieces.push({ kind: 'comment', start: index, end, contentStart: index + 2, contentEnd: end });
+			index = end;
 			continue;
 		}
 		if (rustSource.startsWith('/*', index)) {
@@ -38,7 +34,14 @@ export function stringLiteralsWithSeveralEscapedLineBreaks(rustSource) {
 					cursor++;
 				}
 			}
-			advanceTo(cursor);
+			pieces.push({
+				kind: 'comment',
+				start: index,
+				end: cursor,
+				contentStart: index + 2,
+				contentEnd: Math.max(index + 2, cursor - 2),
+			});
+			index = cursor;
 			continue;
 		}
 		if ('rbc'.includes(character) && !isIdentifierCharacter(rustSource[index - 1])) {
@@ -52,12 +55,15 @@ export function stringLiteralsWithSeveralEscapedLineBreaks(rustSource) {
 			}
 			if (rustSource[cursor] === '"' && prefix.includes('r')) {
 				const closing = `"${'#'.repeat(hashes)}`;
-				const end = rustSource.indexOf(closing, cursor + 1);
-				advanceTo(end < 0 ? length : end + closing.length);
+				const closingStart = rustSource.indexOf(closing, cursor + 1);
+				const contentEnd = closingStart < 0 ? length : closingStart;
+				const end = closingStart < 0 ? length : closingStart + closing.length;
+				pieces.push({ kind: 'raw string', start: index, end, contentStart: cursor + 1, contentEnd });
+				index = end;
 				continue;
 			}
 			if (rustSource[cursor] === '"' && hashes === 0) {
-				advanceTo(cursor);
+				index = cursor;
 				continue;
 			}
 		}
@@ -65,37 +71,55 @@ export function stringLiteralsWithSeveralEscapedLineBreaks(rustSource) {
 			if (rustSource[index + 1] === '\\') {
 				const end = rustSource.indexOf("'", index + 3);
 				if (end >= 0 && end <= index + 12) {
-					advanceTo(end + 1);
+					pieces.push({ kind: 'character', start: index, end: end + 1, contentStart: index + 1, contentEnd: end });
+					index = end + 1;
 					continue;
 				}
 			}
 			if (rustSource[index + 2] === "'") {
-				advanceTo(index + 3);
+				pieces.push({
+					kind: 'character',
+					start: index,
+					end: index + 3,
+					contentStart: index + 1,
+					contentEnd: index + 2,
+				});
+				index += 3;
 				continue;
 			}
 			index++;
 			continue;
 		}
 		if (character === '"') {
-			const startLine = line;
 			let cursor = index + 1;
-			let escapedLineBreaks = 0;
 			while (cursor < length && rustSource[cursor] !== '"') {
-				if (rustSource[cursor] === '\\') {
-					if (rustSource[cursor + 1] === 'n') escapedLineBreaks++;
-					cursor += 2;
-				} else {
-					cursor++;
-				}
+				cursor += rustSource[cursor] === '\\' ? 2 : 1;
 			}
-			if (escapedLineBreaks > mostEscapedLineBreaksInOneStringLiteral) {
-				findings.push({ line: startLine, escapedLineBreaks });
-			}
-			advanceTo(cursor + 1);
+			const contentEnd = Math.min(cursor, length);
+			const end = Math.min(cursor + 1, length);
+			pieces.push({ kind: 'string', start: index, end, contentStart: index + 1, contentEnd });
+			index = end;
 			continue;
 		}
-		if (character === '\n') line++;
 		index++;
+	}
+	return pieces;
+}
+
+export function stringLiteralsWithSeveralEscapedLineBreaks(rustSource) {
+	const findings = [];
+	for (const piece of commentsStringsAndCharactersIn(rustSource)) {
+		if (piece.kind !== 'string') continue;
+		let escapedLineBreaks = 0;
+		for (let cursor = piece.contentStart; cursor < piece.contentEnd; cursor++) {
+			if (rustSource[cursor] !== '\\') continue;
+			if (rustSource[cursor + 1] === 'n') escapedLineBreaks++;
+			cursor++;
+		}
+		if (escapedLineBreaks > mostEscapedLineBreaksInOneStringLiteral) {
+			const line = rustSource.slice(0, piece.start).split('\n').length;
+			findings.push({ line, escapedLineBreaks });
+		}
 	}
 	return findings;
 }

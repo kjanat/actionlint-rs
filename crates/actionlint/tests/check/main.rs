@@ -4,10 +4,10 @@ use std::path::{Path, PathBuf};
 
 use actionlint::diagnostic::{Blocking, RuleId, RuleNamespace};
 use actionlint::{
-    AnalysisReport, CheckError, CheckVerdict, CheckedProject, CompiledComponentStorage,
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, PluginCallFailure, PluginFailure,
-    PluginFailureCause, PluginLimits, PluginReference, PluginRuntime, check_paths,
-    check_paths_with_plugins, check_verdict, load_plugins,
+    CheckError, CheckVerdict, CheckedProject, CompiledComponentStorage, InMemoryFileSystem,
+    InMemoryRemoteRepositoryFiles, PluginCallFailure, PluginFailure, PluginFailureCause,
+    PluginLimits, PluginReference, PluginRuntime, check_paths, check_paths_with_plugins,
+    check_verdict, load_plugins,
 };
 use actionlint_host_interfaces::{
     CommitId, CommittedFileLocation, DirectoryEntry, DirectoryEntryKind,
@@ -438,13 +438,10 @@ fn the_verdict_ranks_rule_defects_over_plugin_failures_over_error_diagnostics() 
         expected: CheckVerdict::PluginFailures,
     );
     let mut defective = failed_plugin.clone();
-    defective[0].analysis = AnalysisReport {
-        rule_defects: vec![actionlint_rule_api::RuleDefect::UndeclaredCode {
-            rule: RuleId::new("shell-name").unwrap(),
-            code: "missing".to_owned(),
-        }],
-        ..defective[0].analysis.clone()
-    };
+    defective[0].analysis.rule_defects = vec![actionlint_rule_api::RuleDefect::UndeclaredCode {
+        rule: RuleId::new("shell-name").unwrap(),
+        code: "missing".to_owned(),
+    }];
     similar_asserts::assert_eq!(
         actual: check_verdict(&defective),
         expected: CheckVerdict::RuleDefects,

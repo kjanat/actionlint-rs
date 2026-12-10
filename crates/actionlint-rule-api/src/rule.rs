@@ -55,6 +55,7 @@ impl GithubProbeOutcome {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct GithubProbeMeasurement {
     pub push: GithubProbePush,
     pub workflow_file: &'static str,
@@ -64,6 +65,28 @@ pub struct GithubProbeMeasurement {
 }
 
 impl GithubProbeMeasurement {
+    pub const fn new(
+        push: GithubProbePush,
+        workflow_file: &'static str,
+        run: u64,
+        outcome: GithubProbeOutcome,
+    ) -> Self {
+        Self {
+            push,
+            workflow_file,
+            run,
+            outcome,
+            github_message: None,
+        }
+    }
+
+    pub const fn with_github_message(self, github_message: &'static str) -> Self {
+        Self {
+            github_message: Some(github_message),
+            ..self
+        }
+    }
+
     pub fn file_permalink(&self) -> String {
         format!(
             "https://github.com/{}/blob/{}/{}",

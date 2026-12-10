@@ -37,42 +37,40 @@ impl Subject for ShellSelection {
                 continue;
             };
             if let Some(selection) = default_shell(workflow.defaults.as_ref()) {
-                occurrences.push(Occurrence {
-                    view: ShellSelectionView {
+                occurrences.push(Occurrence::new(
+                    ShellSelectionView {
                         selection,
                         site: ShellSelectionSite::WorkflowDefaults,
                     },
-                    scope: Scope {
+                    Scope {
                         document,
                         owner: ScopeOwner::Workflow { workflow },
                         alias_uses: &workflow.alias_uses,
                     },
-                    inherited: RunnerKnowledge::UNDETERMINED,
-                    preceding: NothingPrecedes,
-                    callee: NotACallSite,
-                    called_through: Vec::new(),
-                });
+                    RunnerKnowledge::UNDETERMINED,
+                    NothingPrecedes,
+                    NotACallSite,
+                ));
             }
             for job in workflow.jobs.iter().flat_map(|jobs| &jobs.jobs) {
                 let JobKind::StepRunning(step_running) = &job.kind else {
                     continue;
                 };
                 if let Some(selection) = default_shell(step_running.defaults.as_ref()) {
-                    occurrences.push(Occurrence {
-                        view: ShellSelectionView {
+                    occurrences.push(Occurrence::new(
+                        ShellSelectionView {
                             selection,
                             site: ShellSelectionSite::JobDefaults,
                         },
-                        scope: Scope {
+                        Scope {
                             document,
                             owner: ScopeOwner::Job { workflow, job },
                             alias_uses: &job.alias_uses,
                         },
-                        inherited: runner_knowledge_of_job(job),
-                        preceding: NothingPrecedes,
-                        callee: NotACallSite,
-                        called_through: Vec::new(),
-                    });
+                        runner_knowledge_of_job(job),
+                        NothingPrecedes,
+                        NotACallSite,
+                    ));
                 }
             }
         }
@@ -84,17 +82,19 @@ impl Subject for ShellSelection {
                 continue;
             };
             for invocation in facts.step_sequence_invocations(site.document, site.owner) {
-                occurrences.push(Occurrence {
-                    view: ShellSelectionView {
-                        selection,
-                        site: ShellSelectionSite::RunStep { step: site.step },
-                    },
-                    scope: step_scope(&site),
-                    inherited: invocation.runner,
-                    preceding: NothingPrecedes,
-                    callee: NotACallSite,
-                    called_through: invocation.called_through,
-                });
+                occurrences.push(
+                    Occurrence::new(
+                        ShellSelectionView {
+                            selection,
+                            site: ShellSelectionSite::RunStep { step: site.step },
+                        },
+                        step_scope(&site),
+                        invocation.runner,
+                        NothingPrecedes,
+                        NotACallSite,
+                    )
+                    .with_called_through(invocation.called_through),
+                );
             }
         }
         occurrences.sort_by_key(|occurrence: &Occurrence<'project, Self>| {

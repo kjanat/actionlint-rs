@@ -24,12 +24,38 @@ pub type Preceding<'project, S> = <S as Subject>::Preceding<'project>;
 pub type Callee<'project, S> = <S as Subject>::Callee<'project>;
 
 pub struct Occurrence<'project, S: Subject + ?Sized> {
-    pub view: S::View<'project>,
-    pub scope: Scope<'project>,
-    pub inherited: S::Inherited<'project>,
-    pub preceding: S::Preceding<'project>,
-    pub callee: S::Callee<'project>,
-    pub called_through: Vec<UsesLocation>,
+    pub(crate) view: S::View<'project>,
+    pub(crate) scope: Scope<'project>,
+    pub(crate) inherited: S::Inherited<'project>,
+    pub(crate) preceding: S::Preceding<'project>,
+    pub(crate) callee: S::Callee<'project>,
+    pub(crate) called_through: Vec<UsesLocation>,
+}
+
+impl<'project, S: Subject + ?Sized> Occurrence<'project, S> {
+    pub fn new(
+        view: S::View<'project>,
+        scope: Scope<'project>,
+        inherited: S::Inherited<'project>,
+        preceding: S::Preceding<'project>,
+        callee: S::Callee<'project>,
+    ) -> Self {
+        Self {
+            view,
+            scope,
+            inherited,
+            preceding,
+            callee,
+            called_through: Vec::new(),
+        }
+    }
+
+    pub fn with_called_through(self, called_through: Vec<UsesLocation>) -> Self {
+        Self {
+            called_through,
+            ..self
+        }
+    }
 }
 
 pub trait CalleeAvailability {

@@ -1,0 +1,234 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { commentsStringsAndCharactersIn } from './check-readable-string-literals.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const directoriesWithRustSources = ['crates', 'examples/plugins'];
+const directoriesThatHoldNoSourceOfOurs = new Set(['target', 'upstream']);
+export const mostLiteralsThatGiveOneFieldAnEmptyValue = 5;
+
+const generatedFilesAndTheCommandThatWritesThem = new Map([
+	['crates/actionlint-semantic-facts/src/event_payload_table.rs', 'mise run record:event-payloads'],
+	['crates/actionlint-workflow-lowering/src/loose_mapping_definitions.rs', 'mise run record:loose-mappings'],
+]);
+
+const emptyValues = new Set([
+	'None',
+	'&[]',
+	'[]',
+	'Vec::new()',
+	'vec![]',
+	'String::new()',
+	'""',
+	'BTreeMap::new()',
+	'BTreeSet::new()',
+	'HashMap::new()',
+	'Default::default()',
+]);
+
+const wordsBeforeATypeDefinitionOrBlock = new Set([
+	'struct',
+	'enum',
+	'union',
+	'trait',
+	'impl',
+	'for',
+	'mod',
+	'fn',
+	'type',
+	'where',
+	'dyn',
+	'as',
+	'match',
+	'if',
+	'while',
+	'in',
+	'else',
+	'let',
+	'macro_rules',
+]);
+
+function codeWithoutCommentsAndStringContents(rustSource) {
+	const characters = rustSource.split('');
+	for (const piece of commentsStringsAndCharactersIn(rustSource)) {
+		const [from, to, replacement] = piece.kind === 'comment'
+			? [piece.start, piece.end, ' ']
+			: [piece.contentStart, piece.contentEnd, 'x'];
+		for (let index = from; index < to; index++) {
+			if (characters[index] !== '\n') characters[index] = replacement;
+		}
+	}
+	return characters.join('');
+}
+
+function closingBraceOf(code, openingBrace) {
+	let depth = 0;
+	for (let index = openingBrace; index < code.length; index++) {
+		if (code[index] === '{') depth++;
+		else if (code[index] === '}') {
+			depth--;
+			if (depth === 0) return index;
+		}
+	}
+	return code.length;
+}
+
+function topLevelEntriesBetween(code, start, end) {
+	const entries = [];
+	let depth = 0;
+	let entryStart = start;
+	for (let index = start; index < end; index++) {
+		const character = code[index];
+		if ('([{'.includes(character)) depth++;
+		else if (')]}'.includes(character)) depth--;
+		else if (character === ',' && depth === 0) {
+			entries.push({ start: entryStart, text: code.slice(entryStart, index) });
+			entryStart = index + 1;
+		}
+	}
+	entries.push({ start: entryStart, text: code.slice(entryStart, end) });
+	return entries;
+}
+
+function rangesOfTestItems(code) {
+	const ranges = [];
+	for (const attribute of code.matchAll(/#\[cfg\((?:all\()?test\b[^\]]*\]/g)) {
+		const after = attribute.index + attribute[0].length;
+		const semicolon = code.indexOf(';', after);
+		const brace = code.indexOf('{', after);
+		if (brace < 0 || (semicolon >= 0 && semicolon < brace)) continue;
+		ranges.push([attribute.index, closingBraceOf(code, brace)]);
+	}
+	return ranges;
+}
+
+function isLiteralAPattern(code, entries, literalType, closingBrace) {
+	if (entries.some((entry) => entry.text.trim() === '..')) return true;
+	if (/\blet\s*$/.test(code.slice(Math.max(0, literalType.start - 10), literalType.start))) return true;
+	const after = code.slice(closingBrace + 1, closingBrace + 200).replace(/^[\s)\]]*/, '');
+	return /^(=>|=(?!=)|\|(?!\|))/.test(after);
+}
+
+function literalTypeBefore(code, openingBrace) {
+	const before = code.slice(Math.max(0, openingBrace - 300), openingBrace);
+	const path = /(?<![\w:])((?:[A-Za-z_]\w*::)*[A-Za-z_]\w*)\s*$/.exec(before);
+	if (path === null) return null;
+	const segments = path[1].split('::');
+	const last = segments.at(-1);
+	if (last === 'Self' || !/^[A-Z]/.test(last) || !/[a-z]/.test(last)) return null;
+	const pathStart = openingBrace - before.length + path.index;
+	const preceding = /([A-Za-z_]\w*|\S+)\s*$/.exec(code.slice(Math.max(0, pathStart - 40), pathStart));
+	if (preceding !== null) {
+		if (wordsBeforeATypeDefinitionOrBlock.has(preceding[1])) return null;
+		if (preceding[1].endsWith('->')) return null;
+	}
+	const enumName = segments.at(-2);
+	const typeName = enumName !== undefined && /^[A-Z]/.test(enumName) ? `${enumName}::${last}` : last;
+	return { typeName, start: pathStart };
+}
+
+function emptyFieldInitialisersIn(rustSource) {
+	const code = codeWithoutCommentsAndStringContents(rustSource);
+	const testRanges = rangesOfTestItems(code);
+	const lineStarts = [0];
+	for (let index = 0; index < code.length; index++) if (code[index] === '\n') lineStarts.push(index + 1);
+	const lineOf = (offset) => {
+		let low = 0;
+		let high = lineStarts.length - 1;
+		while (low < high) {
+			const middle = Math.ceil((low + high) / 2);
+			if (lineStarts[middle] <= offset) low = middle;
+			else high = middle - 1;
+		}
+		return low + 1;
+	};
+	const initialisers = [];
+	for (let openingBrace = code.indexOf('{'); openingBrace >= 0; openingBrace = code.indexOf('{', openingBrace + 1)) {
+		const literalType = literalTypeBefore(code, openingBrace);
+		if (literalType === null) continue;
+		const closingBrace = closingBraceOf(code, openingBrace);
+		const entries = topLevelEntriesBetween(code, openingBrace + 1, closingBrace);
+		if (isLiteralAPattern(code, entries, literalType, closingBrace)) continue;
+		for (const entry of entries) {
+			const field = /^(\s*)([a-z_][a-z0-9_]*)\s*:\s*([^]*?)\s*$/.exec(entry.text);
+			if (field === null || !emptyValues.has(field[3].replace(/\s+/g, ''))) continue;
+			const offset = entry.start + field[1].length;
+			initialisers.push({
+				typeName: literalType.typeName,
+				fieldName: field[2],
+				line: lineOf(offset),
+				inTestCode: testRanges.some(([from, to]) => from <= offset && offset <= to),
+			});
+		}
+	}
+	return initialisers;
+}
+
+function isTestFile(path) {
+	const segments = path.split(/[\\/]/);
+	const fileName = basename(path);
+	return segments.includes('tests') || fileName === 'tests.rs' || fileName.endsWith('_tests.rs');
+}
+
+export function fieldsRepeatedAsEmpty(rustFiles) {
+	const groups = new Map();
+	for (const { path, text } of rustFiles) {
+		const testFile = isTestFile(path);
+		for (const initialiser of emptyFieldInitialisersIn(text)) {
+			const code = testFile || initialiser.inTestCode ? 'test' : 'product';
+			const key = [code, initialiser.typeName, initialiser.fieldName].join('\u0000');
+			if (!groups.has(key)) {
+				groups.set(key, {
+					code,
+					typeName: initialiser.typeName,
+					fieldName: initialiser.fieldName,
+					places: [],
+				});
+			}
+			groups.get(key).places.push({ path, line: initialiser.line });
+		}
+	}
+	return [...groups.values()]
+		.filter((group) => group.places.length > mostLiteralsThatGiveOneFieldAnEmptyValue)
+		.map((group) => ({ ...group, count: group.places.length }))
+		.sort((left, right) => right.count - left.count || left.typeName.localeCompare(right.typeName));
+}
+
+function rustSourceFilesBelow(directory) {
+	const files = [];
+	for (const entry of readdirSync(directory, { withFileTypes: true })) {
+		const path = join(directory, entry.name);
+		if (entry.isDirectory()) {
+			if (directoriesThatHoldNoSourceOfOurs.has(entry.name)) continue;
+			files.push(...rustSourceFilesBelow(path));
+		} else if (entry.name.endsWith('.rs')) {
+			files.push(path);
+		}
+	}
+	return files;
+}
+
+function main() {
+	const rustFiles = directoriesWithRustSources
+		.flatMap((directory) => rustSourceFilesBelow(join(root, directory)))
+		.sort()
+		.map((file) => relative(root, file).split(sep).join('/'))
+		.filter((path) => !generatedFilesAndTheCommandThatWritesThem.has(path))
+		.map((path) => ({ path, text: readFileSync(join(root, path), 'utf8') }));
+	const offenders = fieldsRepeatedAsEmpty(rustFiles);
+	if (offenders.length === 0) return;
+	for (const offender of offenders) {
+		const places = offender.places.slice(0, 3).map((place) => `${place.path}:${place.line}`).join(', ');
+		console.error(
+			`${offender.code} code: ${offender.typeName}.${offender.fieldName} is empty in ${offender.count} literals (${places}); give ${offender.typeName} a constructor with the required values and a method that sets ${offender.fieldName}`,
+		);
+	}
+	console.error(
+		`\n${offenders.length} fields are given an empty value in more than ${mostLiteralsThatGiveOneFieldAnEmptyValue} literals of one type.`,
+	);
+	process.exitCode = 1;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();

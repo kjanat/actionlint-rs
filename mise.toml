@@ -69,6 +69,7 @@ run = [
   "pnpm run check:layers",
   "node scripts/check-readable-string-literals.mjs",
   "node scripts/check-binary-under-test-use.mjs",
+  "node scripts/check-fields-repeated-as-empty.mjs",
   "cargo clippy -p actionlint-webassembly-bindings --lib --target wasm32-unknown-unknown -- -D warnings",
   "cargo clippy -p actionlint -p actionlint-host-interfaces -p actionlint-project-discovery -p actionlint-reference-resolution -p actionlint-configuration -p actionlint-plugin-registry -p actionlint-language-server --lib --target wasm32-unknown-unknown -- -D warnings",
 ]

@@ -19,10 +19,7 @@ struct ExpressionCase {
     expectation: CaseExpectation,
 }
 
-const EVERY_CONTEXT_AND_FUNCTION: SiteAvailability = SiteAvailability {
-    contexts: &ContextName::ALL,
-    special_functions: &[],
-};
+const EVERY_CONTEXT_AND_FUNCTION: SiteAvailability = SiteAvailability::new(&ContextName::ALL);
 
 /// The workflow template reader rejects an empty expression, as a test case of the language
 /// services expects.

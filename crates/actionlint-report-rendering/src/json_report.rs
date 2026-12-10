@@ -248,9 +248,9 @@ pub(crate) fn json_rule_defect(defect: &RuleDefect) -> JsonRuleDefect {
             rule: rule.to_string(),
             defect: defect.to_string(),
         },
-        RuleDefect::Panicked { rule, message } => JsonRuleDefect::Panicked {
+        RuleDefect::Panicked { rule, payload } => JsonRuleDefect::Panicked {
             rule: rule.to_string(),
-            message: message.clone(),
+            message: payload.text().map(str::to_owned),
         },
     }
 }
