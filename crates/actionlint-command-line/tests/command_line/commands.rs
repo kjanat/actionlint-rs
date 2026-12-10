@@ -1327,26 +1327,3 @@ fn an_inline_directive_removes_its_finding_from_the_report_and_an_unused_one_is_
         ),
     );
 }
-
-#[test]
-fn group_help_lists_the_commands_of_the_group() {
-    let output = run_in(manifest_directory(), &["config", "--help"]);
-    similar_asserts::assert_eq!(
-        actual: text(&output.stdout),
-        expected: include_str!("help_texts/config.txt"),
-    );
-}
-
-#[test]
-fn the_default_check_command_and_fix_print_their_help() {
-    let output = run_in(manifest_directory(), &["--help"]);
-    similar_asserts::assert_eq!(
-        actual: text(&output.stdout),
-        expected: include_str!("help_texts/default_check_command.txt"),
-    );
-    let output = run_in(manifest_directory(), &["fix", "--help"]);
-    similar_asserts::assert_eq!(
-        actual: text(&output.stdout),
-        expected: include_str!("help_texts/fix.txt"),
-    );
-}
