@@ -5064,8 +5064,8 @@
 			]
 		},
 		{
-			"id": "bounded/go-codes/script-interpolation/unknown-script-value-scalar-outside-data-argument.yml",
-			"source": "tests/fixtures/go-codes/script-interpolation/unknown-script-value-scalar-outside-data-argument.yml",
+			"id": "bounded/go-codes/script-interpolation/unknown-script-value-scalar-pasted-into-script-text.yml",
+			"source": "tests/fixtures/go-codes/script-interpolation/unknown-script-value-scalar-pasted-into-script-text.yml",
 			"source_sha256": "2d0896558de49df81d205f3321088078c5a1ef16818dc8a4ea92887f3e08b8c4",
 			"configuration": null,
 			"configuration_sha256": null,

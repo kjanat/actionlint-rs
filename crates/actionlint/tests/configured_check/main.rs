@@ -11,7 +11,7 @@ use actionlint::builtin_rules::{
 };
 use actionlint::configuration::ResolvedLintSettings;
 use actionlint::diagnostic::{IncompletenessNote, RuleId, Severity};
-use actionlint::script_analysis::ScriptLanguage;
+use actionlint::script_analysis::{CustomShell, CustomShells, ScriptLanguage};
 use actionlint::source_text::{ByteOffset, SourceId, Span};
 use actionlint::{
     AnalysisCancellationRequester, AnalysisCancelled, CONFIGURATION_VARIABLE, CheckEnvironment,
@@ -646,7 +646,7 @@ fn named_files_are_checked_with_the_configuration_of_the_current_directory_even_
 }
 
 #[test]
-fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_and_the_job_timeout_limits()
+fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_job_timeout_limits_and_the_shells()
  {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
@@ -657,6 +657,9 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_and_th
                   runners: ['gpu-*']
                   variables: { DEPLOY_REGION: null, STAGE: production }
                   secrets: [DEPLOY_KEY]
+                shells:
+                  - command: actions-shell rust-script {0}
+                    language: rust
                 lint:
                   rules:
                     conventions:
@@ -688,6 +691,10 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_and_th
                 TimeoutMinutes::new(60.0)
             )
             .unwrap(),
+            custom_shells: CustomShells::new(vec![CustomShell::new(
+                "actions-shell rust-script {0}",
+                ScriptLanguage::new("rust").unwrap()
+            )]),
         },
     );
     let without_configuration = effective_settings(
@@ -1353,16 +1360,12 @@ fn a_script_that_fails_to_parse_gets_no_skipped_note_of_rshellcheck_beside_its_s
         actual: actual,
         expected: vec![
             ("every rule at its default", true, Vec::new()),
-            ("rshellcheck disabled", false, rules(&["rshellcheck:invalid-output-file"])),
-            (
-                "rshellcheck lowered to a warning",
-                false,
-                rules(&["rshellcheck:invalid-output-file"])
-            ),
+            ("rshellcheck disabled", false, Vec::new()),
+            ("rshellcheck lowered to a warning", false, Vec::new()),
             (
                 "rshellcheck disabled and rshellcheck:errexit-status enabled",
                 false,
-                rules(&["rshellcheck:errexit-status", "rshellcheck:invalid-output-file"])
+                rules(&["rshellcheck:errexit-status"])
             ),
         ]
     );
@@ -1377,10 +1380,18 @@ fn an_ignore_of_an_rshellcheck_rule_on_a_script_that_fails_to_parse_is_no_unused
           build:
             runs-on: ubuntu-latest
             steps:
-              - run: | # ignore[rshellcheck:invalid-output-file]
+              - run: | # ignore[rshellcheck:errexit-status]
                   echo "unterminated
     "#};
-    let checked = checked_with_rshellcheck(workflow, "lint: {}\n");
+    let checked = checked_with_rshellcheck(
+        workflow,
+        indoc! {r#"
+            lint:
+              rules:
+                suspicious:
+                  rshellcheck:errexit-status: warn
+        "#},
+    );
     let shows_a_parse_error_of_rshellcheck =
         checked.analysis.diagnostics.iter().any(|diagnostic| {
             diagnostic.rule().as_str() == "rshellcheck" && diagnostic.severity() == Severity::Error
@@ -1399,7 +1410,7 @@ fn an_ignore_of_an_rshellcheck_rule_on_a_script_that_fails_to_parse_is_no_unused
 }
 
 #[test]
-fn errexit_status_and_workflow_command_syntax_of_rshellcheck_stay_silent_until_the_configuration_enables_them()
+fn errexit_status_of_rshellcheck_and_workflow_command_syntax_stay_silent_until_the_configuration_enables_them()
  {
     let workflow = indoc! {r#"
         on: push
@@ -1418,7 +1429,10 @@ fn errexit_status_and_workflow_command_syntax_of_rshellcheck_stay_silent_until_t
             .analysis
             .diagnostics
             .iter()
-            .filter(|diagnostic| diagnostic.rule().namespace() == Some("rshellcheck"))
+            .filter(|diagnostic| {
+                diagnostic.rule().namespace() == Some("rshellcheck")
+                    || diagnostic.rule().as_str() == "workflow-command-syntax"
+            })
             .map(|diagnostic| (diagnostic.rule().to_string(), diagnostic.code().to_string()))
             .collect()
     };
@@ -1430,14 +1444,14 @@ fn errexit_status_and_workflow_command_syntax_of_rshellcheck_stay_silent_until_t
                   rules:
                     suspicious:
                       rshellcheck:errexit-status: warn
-                      rshellcheck:workflow-command-syntax: true
+                      workflow-command-syntax: true
             "#}),
         ],
         expected: [
             Vec::new(),
             vec![
                 (
-                    "rshellcheck:workflow-command-syntax".to_owned(),
+                    "workflow-command-syntax".to_owned(),
                     "unknown-workflow-command".to_owned()
                 ),
                 (

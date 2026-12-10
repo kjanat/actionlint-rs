@@ -14,11 +14,10 @@ layer = 4
 crate-type = ["cdylib"]
 
 [dependencies]
-actionlint-expression-syntax           = { workspace = true }
-actionlint-github-runner-compatibility = { workspace = true }
-actionlint-plugin-sdk                  = { workspace = true }
-rshellcheck-core                       = { workspace = true }
-serde_json                             = { workspace = true }
+actionlint-expression-syntax = { workspace = true }
+actionlint-plugin-sdk        = { workspace = true }
+rshellcheck-core             = { workspace = true }
+serde_json                   = { workspace = true }
 
 [dev-dependencies]
 actionlint-diagnostic      = { workspace = true }

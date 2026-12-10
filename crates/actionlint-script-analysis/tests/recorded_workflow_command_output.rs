@@ -1,10 +1,8 @@
-use actionlint_plugin_sdk::types::ShellDialect;
-use serde_json::Value;
-
-use crate::literal_script_output::{
-    LiteralStandardOutput, StandardOutputRest, literal_standard_output,
+use actionlint_script_analysis::{
+    ScriptReaderLanguage, ShellDialect, WorkflowCommandLineProblem, WorkflowCommandReader,
+    WrittenText, literal_standard_output_lines, read_script,
 };
-use crate::workflow_commands::{WorkflowCommandLineProblem, WorkflowCommandReader};
+use serde_json::Value;
 
 /// The runner's `ActionCommand.TryParseV2` read each line of this capture, and the capture
 /// records whether it parsed a command.
@@ -107,7 +105,7 @@ fn recorded_lines(standard_output: &str) -> Vec<String> {
 }
 
 #[test]
-fn literal_output_is_a_prefix_of_the_recorded_output_and_finds_its_problems() {
+fn the_heuristic_literal_output_is_a_prefix_of_the_recorded_output_and_finds_its_problems() {
     let mut outputs_that_differ_from_the_recording = Vec::new();
     let mut finding_counts_that_differ_from_the_recording = Vec::new();
     let mut fewer_findings_than_recorded = Vec::new();
@@ -115,17 +113,22 @@ fn literal_output_is_a_prefix_of_the_recorded_output_and_finds_its_problems() {
         let name = text_field(&record, "name");
         let recorded = recorded_lines(text_field(&record, "stdout"));
         let recorded_findings = record["findings"].as_u64().unwrap();
-        let LiteralStandardOutput::Lines { lines, rest } =
-            literal_standard_output(text_field(&record, "script"), ShellDialect::Bash).unwrap()
-        else {
-            panic!("{name}: the script holds no template");
-        };
-        let modeled: Vec<String> = lines.into_iter().map(|line| line.text).collect();
-        let recorded_part: Vec<String> = match rest {
-            StandardOutputRest::Nothing => recorded.clone(),
-            StandardOutputRest::OutputOutsideTheLiteralForms => {
-                recorded.iter().take(modeled.len()).cloned().collect()
-            }
+        let writes = read_script(
+            text_field(&record, "script"),
+            ScriptReaderLanguage::PosixShell(ShellDialect::Bash),
+        )
+        .standard_output;
+        let stops_at_unknown_output = writes
+            .iter()
+            .any(|write| write.text == WrittenText::Unknown);
+        let modeled: Vec<String> = literal_standard_output_lines(&writes)
+            .into_iter()
+            .map(|line| line.text)
+            .collect();
+        let recorded_part: Vec<String> = if stops_at_unknown_output {
+            recorded.iter().take(modeled.len()).cloned().collect()
+        } else {
+            recorded.clone()
         };
         if recorded_part != modeled {
             outputs_that_differ_from_the_recording.push((
@@ -142,9 +145,10 @@ fn literal_output_is_a_prefix_of_the_recorded_output_and_finds_its_problems() {
                 .count(),
         )
         .unwrap();
-        let counts_agree = match rest {
-            StandardOutputRest::Nothing => findings == recorded_findings,
-            StandardOutputRest::OutputOutsideTheLiteralForms => findings <= recorded_findings,
+        let counts_agree = if stops_at_unknown_output {
+            findings <= recorded_findings
+        } else {
+            findings == recorded_findings
         };
         if !counts_agree {
             finding_counts_that_differ_from_the_recording.push((

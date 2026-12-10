@@ -652,9 +652,9 @@ fn disabled_rules_drop_their_diagnostics_and_their_selectors_stay_quiet() {
 #[test]
 fn a_disabled_rule_leaves_no_skipped_rule_note_and_a_shared_note_keeps_its_enabled_rules() {
     let script_rules = [
+        "executable-bit",
         "rshellcheck",
         "rshellcheck:errexit-status",
-        "rshellcheck:invalid-output-file",
     ];
     let rule_id = |text: &str| match text.split_once(':') {
         Some((plugin, local)) => RuleId::in_namespace(
@@ -721,7 +721,7 @@ fn a_disabled_rule_leaves_no_skipped_rule_note_and_a_shared_note_keeps_its_enabl
             ("rshellcheck with its own severity", owned(&script_rules)),
             (
                 "rshellcheck and rshellcheck:errexit-status disabled",
-                owned(&["rshellcheck:invalid-output-file"]),
+                owned(&["executable-bit"]),
             ),
             ("every script rule disabled", Vec::new()),
         ],

@@ -1,0 +1,102 @@
+mod csharp;
+mod go_language;
+mod javascript;
+mod literal_text;
+mod perl;
+mod php;
+mod posix_shell;
+mod powershell;
+mod python;
+mod ruby;
+mod rust_language;
+mod windows_command_prompt;
+
+use actionlint_script_analysis::{
+    EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReaderLanguage,
+    ScriptReading, UnlistedEnvironmentReadForm, WrittenText, read_script,
+};
+
+#[derive(Debug, PartialEq, Eq)]
+struct ReadingTexts<'script> {
+    variables: Vec<(EnvironmentVariableAccess, &'script str)>,
+    unlisted: Vec<(UnlistedEnvironmentReadForm, &'script str)>,
+    printed: Vec<(Option<String>, &'script str)>,
+    runner_files: Vec<(
+        RunnerFile,
+        RunnerFileWriteMode,
+        Option<String>,
+        &'script str,
+    )>,
+}
+
+fn literal(text: &WrittenText) -> Option<String> {
+    match text {
+        WrittenText::Literal(text) => Some(text.clone()),
+        WrittenText::Unknown => None,
+    }
+}
+
+fn texts_of<'script>(script: &'script str, reading: &ScriptReading) -> ReadingTexts<'script> {
+    ReadingTexts {
+        variables: reading
+            .environment_variables
+            .iter()
+            .map(|mention| (mention.access, &script[mention.name_byte_range.clone()]))
+            .collect(),
+        unlisted: reading
+            .unlisted_environment_reads
+            .iter()
+            .map(|read| (read.form, &script[read.byte_range.clone()]))
+            .collect(),
+        printed: reading
+            .standard_output
+            .iter()
+            .map(|write| (literal(&write.text), &script[write.byte_range.clone()]))
+            .collect(),
+        runner_files: reading
+            .runner_file_writes
+            .iter()
+            .map(|write| {
+                (
+                    write.file,
+                    write.mode,
+                    literal(&write.text),
+                    &script[write.destination_byte_range.clone()],
+                )
+            })
+            .collect(),
+    }
+}
+
+fn read(script: &str, language: ScriptReaderLanguage) -> ReadingTexts<'_> {
+    texts_of(script, &read_script(script, language))
+}
+
+fn reads(names: &[&'static str]) -> Vec<(EnvironmentVariableAccess, &'static str)> {
+    names
+        .iter()
+        .map(|name| (EnvironmentVariableAccess::Read, *name))
+        .collect()
+}
+
+fn printed(text: &str, source: &'static str) -> (Option<String>, &'static str) {
+    (Some(text.to_owned()), source)
+}
+
+fn appended(
+    file: RunnerFile,
+    text: &str,
+    destination: &'static str,
+) -> (
+    RunnerFile,
+    RunnerFileWriteMode,
+    Option<String>,
+    &'static str,
+) {
+    (
+        file,
+        RunnerFileWriteMode::Append,
+        Some(text.to_owned()),
+        destination,
+    )
+}

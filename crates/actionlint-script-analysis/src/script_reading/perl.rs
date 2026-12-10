@@ -1,0 +1,261 @@
+use std::ops::Range;
+
+use super::source_tokens::{
+    EscapeStyle, InterpolationStyle, LanguageSyntax, RunnerFileBindings, RunnerFileReference,
+    TokenCursor, mention_string_name, open_handle, open_runner_file, quoted, runner_file_path,
+    statement_end, tokens, write_mode,
+};
+use super::{
+    EnvironmentVariableAccess, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm,
+    WrittenText,
+};
+
+const SYNTAX: LanguageSyntax = LanguageSyntax {
+    line_comments: &["#"],
+    block_comments: &[("\n=pod", "\n=cut")],
+    strings: &[
+        quoted(
+            "",
+            "'",
+            "'",
+            EscapeStyle::BackslashBeforeQuoteOrBackslash,
+            InterpolationStyle::NoInterpolation,
+        ),
+        quoted(
+            "",
+            "\"",
+            "\"",
+            EscapeStyle::Backslash,
+            InterpolationStyle::PerlSigil,
+        ),
+    ],
+    word_sigils: b"$@%",
+    prefixes_are_case_insensitive: false,
+};
+
+pub(crate) fn read(text: &str) -> ScriptReading {
+    let tokens = tokens(text, &SYNTAX);
+    let cursor = TokenCursor::new(&tokens);
+    let mut reading = ScriptReading::default();
+    for index in 0..tokens.len() {
+        read_environment_access(text, &cursor, index, &mut reading);
+    }
+    let mut bindings = RunnerFileBindings::default();
+    for index in 0..tokens.len() {
+        read_output(&cursor, index, &mut reading, &mut bindings);
+    }
+    reading
+}
+
+fn assigned_at(cursor: &TokenCursor<'_>, index: usize) -> bool {
+    cursor.is_punctuation(index, b'=')
+        && !cursor.is_punctuation(index + 1, b'=')
+        && !cursor.is_punctuation(index + 1, b'~')
+}
+
+fn read_environment_access(
+    text: &str,
+    cursor: &TokenCursor<'_>,
+    index: usize,
+    reading: &mut ScriptReading,
+) {
+    if cursor.is_word(index, "eval") && !cursor.is_punctuation(index + 1, b'{') {
+        reading.unlisted(
+            UnlistedEnvironmentReadForm::EvaluatedCode,
+            cursor.range(index),
+        );
+        return;
+    }
+    if cursor.is_word(index, "%ENV") {
+        reading.unlisted(
+            UnlistedEnvironmentReadForm::WholeEnvironment,
+            cursor.range(index),
+        );
+        return;
+    }
+    if !cursor.is_word(index, "$ENV") || !cursor.is_punctuation(index + 1, b'{') {
+        return;
+    }
+    let closes = cursor.is_punctuation(index + 3, b'}');
+    let access =
+        if assigned_at(cursor, index + 4) || cursor.is_word(index.wrapping_sub(1), "delete") {
+            EnvironmentVariableAccess::Set
+        } else {
+            EnvironmentVariableAccess::Read
+        };
+    let mentioned = closes
+        && match (cursor.word(index + 2), cursor.text(index + 2)) {
+            (Some(name), _) if !name.starts_with('$') => {
+                reading.mention(name, cursor.range(index + 2), access);
+                true
+            }
+            (_, Some(literal)) => mention_string_name(reading, text, literal, access),
+            _ => false,
+        };
+    if !mentioned {
+        reading.unlisted(
+            UnlistedEnvironmentReadForm::ComputedName,
+            cursor.range(index).start..cursor.range(index + 2).end,
+        );
+    }
+}
+
+fn print_arguments(cursor: &TokenCursor<'_>, start: usize) -> Vec<Range<usize>> {
+    let (start, end) = if cursor.is_punctuation(start, b'(') {
+        match cursor.arguments(start) {
+            Some((arguments, _)) => return arguments,
+            None => (start, start),
+        }
+    } else {
+        (start, statement_end(cursor, start))
+    };
+    let mut arguments = Vec::new();
+    let mut argument_start = start;
+    for index in start..end {
+        if cursor.is_punctuation(index, b',') {
+            arguments.push(argument_start..index);
+            argument_start = index + 1;
+        }
+    }
+    if argument_start < end {
+        arguments.push(argument_start..end);
+    }
+    arguments
+}
+
+fn concatenated(cursor: &TokenCursor<'_>, arguments: &[Range<usize>]) -> WrittenText {
+    let mut text = String::new();
+    for argument in arguments {
+        match cursor.literal_value(argument.clone()) {
+            WrittenText::Literal(value) => text.push_str(&value),
+            WrittenText::Unknown => return WrittenText::Unknown,
+        }
+    }
+    WrittenText::Literal(text)
+}
+
+fn read_output(
+    cursor: &TokenCursor<'_>,
+    index: usize,
+    reading: &mut ScriptReading,
+    bindings: &mut RunnerFileBindings,
+) {
+    if cursor.is_word(index, "open") {
+        let start = if cursor.is_punctuation(index + 1, b'(') {
+            index + 2
+        } else {
+            index + 1
+        };
+        let handle_index = if cursor.is_word(start, "my") {
+            start + 1
+        } else {
+            start
+        };
+        if let Some(handle) = cursor.word(handle_index)
+            && cursor.is_punctuation(handle_index + 1, b',')
+            && let Some(mode) = cursor
+                .text(handle_index + 2)
+                .and_then(|mode| mode.value.as_deref())
+            && cursor.is_punctuation(handle_index + 3, b',')
+        {
+            let path_end = statement_end(cursor, handle_index + 4);
+            let path_end = (handle_index + 4..path_end)
+                .find(|position| {
+                    cursor.is_word(*position, "or") || cursor.is_punctuation(*position, b'|')
+                })
+                .unwrap_or(path_end);
+            let appends = match mode.trim() {
+                ">>" => true,
+                ">" => false,
+                _ => return,
+            };
+            if let Some(file) =
+                runner_file_path(cursor, reading, bindings, handle_index + 4..path_end)
+            {
+                open_runner_file(
+                    reading,
+                    bindings,
+                    handle,
+                    file,
+                    write_mode(appends),
+                    cursor.range(index),
+                );
+            }
+        }
+        return;
+    }
+    if (cursor.is_word(index, "my") || cursor.is_word(index, "our"))
+        && let Some(variable) = cursor.word(index + 1)
+        && cursor.is_punctuation(index + 2, b'=')
+    {
+        let end = statement_end(cursor, index + 3);
+        if let Some(file) = runner_file_path(cursor, reading, bindings, index + 3..end) {
+            bindings.bind(variable, RunnerFileReference::Path(file));
+        }
+        return;
+    }
+    let adds_newline = match cursor.word(index) {
+        Some("print") => false,
+        Some("say") => true,
+        _ => return,
+    };
+    let mut start = index + 1;
+    let parenthesized = cursor.is_punctuation(start, b'(');
+    if parenthesized {
+        start += 1;
+    }
+    let mut destination_file = None;
+    if cursor.is_word(start, "STDERR") {
+        return;
+    }
+    if cursor.is_word(start, "STDOUT") {
+        start += 1;
+    } else if cursor.is_punctuation(start, b'{')
+        && cursor.is_punctuation(start + 2, b'}')
+        && let Some(file) = open_handle(cursor, reading, bindings, start + 1..start + 2)
+    {
+        destination_file = Some(file);
+        start += 3;
+    } else if let Some(word) = cursor.word(start)
+        && word.starts_with('$')
+        && !cursor.is_punctuation(start + 1, b',')
+        && !cursor.is_punctuation(start + 1, b';')
+    {
+        match open_handle(cursor, reading, bindings, start..start + 1) {
+            Some(file) => {
+                destination_file = Some(file);
+                start += 1;
+            }
+            None if cursor.text(start + 1).is_some() => return,
+            None => {}
+        }
+    }
+    let arguments = if parenthesized {
+        cursor
+            .arguments(index + 1)
+            .map(|(arguments, _)| {
+                arguments
+                    .into_iter()
+                    .map(|argument| argument.start.max(start)..argument.end)
+                    .filter(|argument| !argument.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default()
+    } else {
+        print_arguments(cursor, start)
+    };
+    let mut text = concatenated(cursor, &arguments);
+    if adds_newline && let WrittenText::Literal(value) = &mut text {
+        value.push('\n');
+    }
+    let range = match (arguments.first(), arguments.last()) {
+        (Some(first), Some(last)) => {
+            cursor.source_range(first.clone()).start..cursor.source_range(last.clone()).end
+        }
+        _ => cursor.range(index),
+    };
+    match destination_file {
+        Some(file) => reading.write_runner_file(file, RunnerFileWriteMode::Append, text, range),
+        None => reading.print(text, range),
+    }
+}
