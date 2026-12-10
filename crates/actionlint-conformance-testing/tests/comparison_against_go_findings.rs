@@ -16,16 +16,16 @@ struct GoComparisonRun {
     report: GoComparisonReport,
 }
 
-static GO_COMPARISON_RUN: LazyLock<GoComparisonRun> = LazyLock::new(|| {
+static GO_COMPARISON_RUN: LazyLock<Result<GoComparisonRun, String>> = LazyLock::new(|| {
     let observed = observe_go_comparison(
         &repository_root(),
         &conformance_crate_directory().join(RECORDED_GO_FINDINGS_FILE),
     )
-    .unwrap_or_else(|error| {
-        panic!(
+    .map_err(|error| {
+        format!(
             "{error:?}. {PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION}, and run `mise run record:go-findings` after a pin or fixture change"
         )
-    });
+    })?;
     let differences: BTreeMap<ComparisonInputIdentifier, FindingDifferences> = observed
         .into_iter()
         .map(|(input, observation)| (input, observation.differences))
@@ -33,15 +33,21 @@ static GO_COMPARISON_RUN: LazyLock<GoComparisonRun> = LazyLock::new(|| {
     let recorded = read_recorded_go_differences(
         &conformance_crate_directory().join(RECORDED_GO_DIFFERENCES_FILE),
     )
-    .unwrap();
+    .map_err(|error| format!("{RECORDED_GO_DIFFERENCES_FILE}: {error:?}"))?;
     let report = compare_with_recorded_go_differences(&differences, &recorded);
-    GoComparisonRun { recorded, report }
+    Ok(GoComparisonRun { recorded, report })
 });
+
+fn go_comparison_run() -> &'static GoComparisonRun {
+    GO_COMPARISON_RUN
+        .as_ref()
+        .unwrap_or_else(|reason| panic!("{reason}"))
+}
 
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn every_difference_from_the_go_implementation_has_a_recorded_assessment() {
-    let unrecorded = &GO_COMPARISON_RUN.report.unrecorded_differences;
+    let unrecorded = &go_comparison_run().report.unrecorded_differences;
     assert!(
         unrecorded.is_empty(),
         "{} inputs have differences without an entry in {RECORDED_GO_DIFFERENCES_FILE}. `cargo run -p actionlint-conformance-testing --example go_comparison_differences` prints them with messages:\n{}",
@@ -53,7 +59,7 @@ fn every_difference_from_the_go_implementation_has_a_recorded_assessment() {
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn every_recorded_difference_is_still_observed() {
-    let report = &GO_COMPARISON_RUN.report;
+    let report = &go_comparison_run().report;
     assert!(
         report.stale_records.is_empty(),
         "these recorded differences are gone. Remove them from {RECORDED_GO_DIFFERENCES_FILE}:\n{}",
@@ -69,7 +75,7 @@ fn every_recorded_difference_is_still_observed() {
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn matching_inputs_and_differences_per_category() {
-    let run = &*GO_COMPARISON_RUN;
+    let run = go_comparison_run();
     println!(
         "{} of {} inputs match the Go implementation, and the recorded differences form {} assessment groups",
         run.report.matching_inputs,

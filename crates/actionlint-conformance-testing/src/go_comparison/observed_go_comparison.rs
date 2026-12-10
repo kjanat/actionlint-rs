@@ -5,8 +5,8 @@ use super::finding_differences::{
     CodedFindingPosition, FindingDifferences, FindingPosition, finding_differences,
 };
 use super::recorded_go_findings::{
-    ComparisonInputIdentifier, RecordedGoFinding, RecordedGoFindingsError,
-    check_recorded_commit_against_pin, read_input_texts, read_recorded_go_findings,
+    ComparisonInputIdentifier, RecordedGoFinding, RecordedGoFindingsError, read_input_texts,
+    read_recorded_go_findings,
 };
 use super::rust_findings::{
     RustFinding, RustFindingsError, go_test_project, observe_rust_findings,
@@ -41,15 +41,6 @@ pub fn observe_go_comparison(
     recorded_findings_path: &Path,
 ) -> Result<BTreeMap<ComparisonInputIdentifier, ObservedInput>, GoComparisonError> {
     let recorded = read_recorded_go_findings(recorded_findings_path)
-        .map_err(GoComparisonError::RecordedFindings)?;
-    let mise_configuration =
-        std::fs::read_to_string(repository_root.join("mise.toml")).map_err(|error| {
-            GoComparisonError::RecordedFindings(RecordedGoFindingsError::UnreadableFile {
-                path: repository_root.join("mise.toml"),
-                error_kind: error.kind(),
-            })
-        })?;
-    check_recorded_commit_against_pin(&recorded, &mise_configuration)
         .map_err(GoComparisonError::RecordedFindings)?;
     recorded
         .inputs

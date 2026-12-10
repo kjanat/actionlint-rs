@@ -1,5 +1,5 @@
 {
-	"upstream_actionlint_commit": "603c16478d8ab8e98119a4743af5b6a55dbcae88",
+	"upstream_actionlint_commit": "8512f5c5ff5f94f29063212904499398416d87dd",
 	"rows": [
 		{
 			"rule": "action-branding",
@@ -228,7 +228,7 @@
 				"action-runtime/runtime-replaced-by-node24"
 			],
 			"fixture": "tests/fixtures/go-codes/action-runtime/runtime-deprecated-node16/.github/workflows/test.yml",
-			"note": "Project fixture: the workflow calls ./greet, whose index.js exists. Go reports at the calling uses, Rust in greet/action.yml. Local help suffix from check.go:467."
+			"note": "Project fixture: the workflow calls ./greet, whose index.js exists. Go reports at the calling uses, Rust in greet/action.yml. Local help suffix from check.go:463."
 		},
 		{
 			"rule": "action-runtime",
@@ -375,7 +375,7 @@
 				"collection-comparison/collection-identity-comparison"
 			],
 			"fixture": "tests/fixtures/go-codes/collection-comparison/collection-comparison-in-action-manifest/action.yml",
-			"note": "In an action manifest through expression-semantics.go:48 and :65; wrapper check.go:333."
+			"note": "In an action manifest through expression-semantics.go:48 and :65; wrapper check.go:330."
 		},
 		{
 			"rule": "collection-comparison",
@@ -476,7 +476,7 @@
 				"context-availability/unavailable-context"
 			],
 			"fixture": "tests/fixtures/go-codes/context-availability/expression-context-input-default-composite/action.yml",
-			"note": "Composite-only hint appended to check.go:261."
+			"note": "Composite-only hint appended to check.go:258."
 		},
 		{
 			"rule": "context-availability",
@@ -512,7 +512,7 @@
 				"context-availability/unavailable-context"
 			],
 			"fixture": "tests/fixtures/go-codes/context-availability/expression-context-composite-secrets/action.yml",
-			"note": "Hint for check.go:329. Rust adds script-injection/secret-interpolation 6:21."
+			"note": "Hint for check.go:326. Rust adds script-injection/secret-interpolation 6:21."
 		},
 		{
 			"rule": "context-availability",
@@ -524,7 +524,7 @@
 				"context-availability/unavailable-context"
 			],
 			"fixture": "tests/fixtures/go-codes/context-availability/expression-context-composite-needs/action.yml",
-			"note": "Hint for check.go:329. Rust adds expression-reference/unknown-property 6:27 for needs.build."
+			"note": "Hint for check.go:326. Rust adds expression-reference/unknown-property 6:27 for needs.build."
 		},
 		{
 			"rule": "context-availability",
@@ -536,7 +536,7 @@
 				"context-availability/unavailable-context"
 			],
 			"fixture": "tests/fixtures/go-codes/context-availability/expression-context-composite-vars/action.yml",
-			"note": "Hint for check.go:329."
+			"note": "Hint for check.go:326."
 		},
 		{
 			"rule": "context-availability",
@@ -548,7 +548,7 @@
 				"expression-reference/unknown-variable"
 			],
 			"fixture": "tests/fixtures/go-codes/context-availability/expression-context-composite-other/action.yml",
-			"note": "Default hint from check.go:363. A name close to an available context gets expression-reference instead (expression.go:124)."
+			"note": "Default hint from check.go:360. A name close to an available context gets expression-reference instead (expression.go:124)."
 		},
 		{
 			"rule": "context-availability",
@@ -572,7 +572,7 @@
 				"expression-reference/unknown-variable"
 			],
 			"fixture": "tests/fixtures/go-codes/context-availability/expression-context-lifecycle-condition/action.yml",
-			"note": "runs.pre-if or runs.post-if of a Docker or node action; wrapper check.go:404."
+			"note": "runs.pre-if or runs.post-if of a Docker or node action; wrapper check.go:399."
 		},
 		{
 			"rule": "context-availability",
@@ -630,7 +630,7 @@
 				"deprecated-input/deprecated-input-supplied"
 			],
 			"fixture": "tests/fixtures/go-codes/deprecated-input/deprecated-input/.github/workflows/test.yml",
-			"note": "The \": \" + deprecationMessage suffix comes from check.go:557."
+			"note": "The \": \" + deprecationMessage suffix comes from check.go:556."
 		},
 		{
 			"rule": "duplicate-workflow-name",
@@ -1608,7 +1608,7 @@
 				"expression-call/format-placeholder"
 			],
 			"fixture": "tests/fixtures/go-codes/expression-call/format-placeholder/action.yml",
-			"note": "In an action manifest through expression-semantics.go:71 and :83; wrapper check.go:333."
+			"note": "In an action manifest through expression-semantics.go:71 and :83; wrapper check.go:330."
 		},
 		{
 			"rule": "expression-call",
@@ -1692,7 +1692,7 @@
 				"expression-call/invalid-json"
 			],
 			"fixture": "tests/fixtures/go-codes/expression-call/invalid-json/action.yml",
-			"note": "In an action manifest through expression-semantics.go:69 and :83; composite step wrapper check.go:333."
+			"note": "In an action manifest through expression-semantics.go:69 and :83; composite step wrapper check.go:330."
 		},
 		{
 			"rule": "expression-call",
@@ -1881,7 +1881,7 @@
 				"expression-reference/unknown-property"
 			],
 			"fixture": "tests/fixtures/go-codes/expression-reference/unknown-property-container-runs/action.yml",
-			"note": "Undeclared input in runs.args or runs.env of a Docker action; wrapper check.go:593, inner message typecheck/name_diagnostics.go:31."
+			"note": "Undeclared input in runs.args or runs.env of a Docker action; wrapper check.go:592, inner message typecheck/name_diagnostics.go:31."
 		},
 		{
 			"rule": "expression-reference",
@@ -2025,7 +2025,7 @@
 				"expression-syntax/invalid-syntax"
 			],
 			"fixture": "tests/fixtures/go-codes/expression-syntax/expression-syntax/action.yml",
-			"note": "Composite step wrapper \"%s at %q key\" at check.go:333."
+			"note": "Composite step wrapper \"%s at %q key\" at check.go:330."
 		},
 		{
 			"rule": "expression-syntax",
@@ -2487,6 +2487,15 @@
 		},
 		{
 			"rule": "forbidden-suppression",
+			"message": " is disallowed by policy.forbidden-suppression",
+			"source": "internal/results/suppression/inline.go",
+			"classification": "missing",
+			"rust": [],
+			"fixture": "tests/fixtures/go-codes/forbidden-suppression/diagnostic-code-suppression-disallowed-by-policy.yml",
+			"note": "Built as \"inline suppression of \" + diagnostic code + this part (inline.go:278) for a selector that names only a diagnostic code (inline.go:67). Rust has no selector of a diagnostic code. It reports the selector as an unknown rule (inline-suppression/invalid-suppression-directive) and keeps the finding the selector names."
+		},
+		{
+			"rule": "forbidden-suppression",
 			"message": "configured suppression of %s is disallowed by policy.forbidden-suppression",
 			"source": "internal/results/policy/configured.go",
 			"classification": "covered",
@@ -2919,7 +2928,7 @@
 				"step-id/invalid-step-id"
 			],
 			"fixture": "tests/fixtures/go-codes/id/invalid-step-id/action.yml",
-			"note": "Prefix \"runs.steps[%d]\" in metadata of %q action from check.go:210."
+			"note": "Prefix \"runs.steps[%d]\" in metadata of %q action from check.go:207."
 		},
 		{
 			"rule": "if-cond",
@@ -2963,7 +2972,7 @@
 				"inline-suppression/invalid-suppression-directive"
 			],
 			"fixture": "tests/fixtures/go-codes/inline-suppression/text-after-closing-bracket.yml",
-			"note": "Built as \"unexpected text \" + quoted text + this part + quoted suggestion. Go reports at the trailing text (inline.go:176); Rust at the comment start."
+			"note": "Built as \"unexpected text \" + quoted text + this part + quoted suggestion. Go reports at the trailing text (inline.go:192); Rust at the comment start."
 		},
 		{
 			"rule": "inline-suppression",
@@ -2995,8 +3004,8 @@
 			"rust": [
 				"inline-suppression/invalid-suppression-directive"
 			],
-			"fixture": "tests/fixtures/go-codes/inline-suppression/unknown-suppression-rule.yml",
-			"note": "Built from \"unknown inline suppression rule \" + quoted name + \".\" (inline.go:148), an optional \" Did you mean %q?\" (inline.go:150) and this part. Go parses a bare \"ignore\" directive only when its first selector is a known rule (inline.go:76)."
+			"fixture": "tests/fixtures/go-codes/inline-suppression/empty-suppression-selector.yml",
+			"note": "Built as \"unknown inline suppression rule \" + quoted name + this part (inline.go:163). Go reaches it only with an empty selector. A selector that names no rule selects that diagnostic code of any rule (inline.go:67)."
 		},
 		{
 			"rule": "inline-suppression",
@@ -3029,7 +3038,7 @@
 				"inline-suppression/invalid-suppression-directive"
 			],
 			"fixture": "tests/fixtures/go-codes/inline-suppression/split-action-rule-with-code.yml",
-			"note": "Reported through err.Error() + \".\" at suppression/inline.go:146. Rust reports the former action rule as an unknown rule and names no replacement."
+			"note": "Reported through err.Error() + \".\" at suppression/inline.go:160. Rust reports the former action rule as an unknown rule and names no replacement."
 		},
 		{
 			"rule": "inline-suppression",
@@ -3040,7 +3049,7 @@
 				"inline-suppression/invalid-suppression-directive"
 			],
 			"fixture": "tests/fixtures/go-codes/inline-suppression/split-action-rule.yml",
-			"note": "Reported through err.Error() + \".\" at suppression/inline.go:146."
+			"note": "Reported through err.Error() + \".\" at suppression/inline.go:160."
 		},
 		{
 			"rule": "inline-suppression",
@@ -3299,7 +3308,7 @@
 				"join-literal/join-of-string-literal"
 			],
 			"fixture": "tests/fixtures/go-codes/join-literal/join-literal-in-action-manifest/action.yml",
-			"note": "Off by default on both sides. Wrapper check.go:333."
+			"note": "Off by default on both sides. Wrapper check.go:330."
 		},
 		{
 			"rule": "join-literal",
@@ -4105,7 +4114,7 @@
 				"swapped-startswith-endswith-arguments/literal-searched-for-computed-affix"
 			],
 			"fixture": "tests/fixtures/go-codes/swapped-startswith-endswith-arguments/swapped-startswith-endswith-arguments-in-action-manifest/action.yml",
-			"note": "In an action manifest through expression-semantics.go:47 and :63; wrapper check.go:333."
+			"note": "In an action manifest through expression-semantics.go:47 and :63; wrapper check.go:330."
 		},
 		{
 			"rule": "swapped-startswith-endswith-arguments",
@@ -4121,6 +4130,7 @@
 		},
 		{
 			"rule": "syntax-check",
+			"code": "yaml",
 			"message": "action metadata target must not be nil",
 			"source": "internal/model/actionmeta/decode.go",
 			"classification": "unreachable",
@@ -4129,6 +4139,7 @@
 		},
 		{
 			"rule": "syntax-check",
+			"code": "yaml",
 			"message": "duplicate %s key %q",
 			"source": "internal/model/actionmeta/decode.go",
 			"classification": "covered",
@@ -4136,10 +4147,11 @@
 				"syntax-check/duplicate-key"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/duplicate-metadata-key/action.yml",
-			"note": "Decode error of a standalone manifest; parsing/document.go:66 converts it with parser.HandleYAMLUnmarshalError, which drops any code. Case-insensitive duplicates in the root, runs and branding."
+			"note": "Decode error of a standalone manifest; parsing/document.go:66 converts it with parser.HandleYAMLUnmarshalError, which gives it code yaml (parse.go:2018). Case-insensitive duplicates in the root, runs and branding."
 		},
 		{
 			"rule": "syntax-check",
+			"code": "yaml",
 			"message": "duplicate input definition key %q",
 			"source": "internal/model/actionmeta/decode.go",
 			"classification": "covered",
@@ -4151,6 +4163,7 @@
 		},
 		{
 			"rule": "syntax-check",
+			"code": "yaml",
 			"message": "input %q is duplicated",
 			"source": "internal/model/actionmeta/decode.go",
 			"classification": "covered",
@@ -4162,6 +4175,7 @@
 		},
 		{
 			"rule": "syntax-check",
+			"code": "yaml",
 			"message": "input %q is duplicated",
 			"source": "internal/model/actionmeta/decode.go",
 			"classification": "covered",
@@ -4173,6 +4187,7 @@
 		},
 		{
 			"rule": "syntax-check",
+			"code": "yaml",
 			"message": "output %q is duplicated",
 			"source": "internal/model/actionmeta/decode.go",
 			"classification": "covered",
@@ -4184,6 +4199,7 @@
 		},
 		{
 			"rule": "syntax-check",
+			"code": "yaml",
 			"message": "yaml: %s must be mapping node but %s node was found at line:%d, col:%d",
 			"source": "internal/model/actionmeta/metadata.go",
 			"classification": "covered",
@@ -4195,6 +4211,7 @@
 		},
 		{
 			"rule": "syntax-check",
+			"code": "yaml",
 			"message": "yaml: steps must be sequence node but %s node was found at line:%d, col:%d",
 			"source": "internal/model/actionmeta/decode.go",
 			"classification": "covered",
@@ -4206,7 +4223,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "alias",
+			"code": "alias",
 			"message": "alias %q refers to an anchor not yet declared",
 			"source": "internal/model/workflows/parser/alias_projection.go",
 			"classification": "unreachable",
@@ -4215,7 +4232,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "alias",
+			"code": "alias",
 			"message": "alias name %q contains '+' which is not allowed by GitHub Actions",
 			"source": "internal/model/workflows/parser/alias_projection.go",
 			"classification": "covered",
@@ -4227,7 +4244,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "alias",
+			"code": "alias",
 			"message": "anchor %q is defined but not used",
 			"source": "internal/model/workflows/parser/alias_projection.go",
 			"classification": "covered",
@@ -4239,7 +4256,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "alias",
+			"code": "alias",
 			"message": "anchor name %q contains '+' which is not allowed by GitHub Actions",
 			"source": "internal/model/workflows/parser/alias_projection.go",
 			"classification": "covered",
@@ -4251,7 +4268,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "alias",
+			"code": "alias",
 			"message": "recursive alias %q is found. anchor was declared at line:%d, column:%d",
 			"source": "internal/model/workflows/parser/alias_projection.go",
 			"classification": "covered",
@@ -4263,7 +4280,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "bom",
+			"code": "bom",
 			"message": "a byte order mark makes GitHub read the first key with a U+FEFF prefix; remove it",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "deliberately-different",
@@ -4273,7 +4290,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "conflicting-keys",
+			"code": "conflicting-keys",
 			"message": "\"queue: max\" cannot be combined with \"cancel-in-progress: true\" in \"concurrency\" section",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4285,7 +4302,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "conflicting-keys",
+			"code": "conflicting-keys",
 			"message": "\"wait\" and \"wait-all\" cannot be specified in the same step",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4321,7 +4338,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "duplicate-key",
+			"code": "duplicate-key",
 			"message": "key %q is duplicated in %s. previously defined at %s. note that this key is case insensitive",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4333,7 +4350,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "duplicate-key",
+			"code": "duplicate-key",
 			"message": "key %q is duplicated in %s. previously defined at %s%s",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4345,7 +4362,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "empty-value",
+			"code": "empty-value",
 			"message": "%q section should not be empty",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "deliberately-different",
@@ -4355,7 +4372,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "empty-value",
+			"code": "empty-value",
 			"message": "%s should not be empty. please remove this section if it's unnecessary",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4367,7 +4384,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "empty-value",
+			"code": "empty-value",
 			"message": "%s should not be empty. please remove this section if it's unnecessary",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "deliberately-different",
@@ -4377,7 +4394,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "empty-value",
+			"code": "empty-value",
 			"message": "string should not be empty",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "deliberately-different",
@@ -4387,7 +4404,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "empty-value",
+			"code": "empty-value",
 			"message": "string should not be empty",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4399,7 +4416,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "empty-value",
+			"code": "empty-value",
 			"message": "string should not be empty",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4411,7 +4428,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "empty-value",
+			"code": "empty-value",
 			"message": "workflow is empty",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4447,7 +4464,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "expression-form",
+			"code": "expression-form",
 			"message": "expecting a single ${{...}} expression or %s, but found plain text node",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4459,7 +4476,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "flow-null",
+			"code": "flow-null",
 			"message": "GitHub Actions requires a space after ':' before an empty flow-mapping value; insert a space or write an explicit null",
 			"source": "internal/model/workflows/parser/parse_yaml_compatibility.go",
 			"classification": "deliberately-different",
@@ -4598,7 +4615,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "invalid-value",
+			"code": "invalid-value",
 			"message": "input type of workflow_dispatch event must be one of \"string\", \"number\", \"boolean\", \"choice\", \"environment\" but got %q",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4610,7 +4627,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "invalid-value",
+			"code": "invalid-value",
 			"message": "invalid float value: %q: %s",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "deliberately-different",
@@ -4620,7 +4637,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "invalid-value",
+			"code": "invalid-value",
 			"message": "invalid float value: %q: NaN is not a finite number",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "unreachable",
@@ -4629,7 +4646,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "invalid-value",
+			"code": "invalid-value",
 			"message": "invalid integer value: %q",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4641,7 +4658,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "invalid-value",
+			"code": "invalid-value",
 			"message": "invalid integer value: %q: %s",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4653,7 +4670,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "invalid-value",
+			"code": "invalid-value",
 			"message": "invalid value %q for \"queue\" in \"concurrency\" section. valid values are \"single\" and \"max\"",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4665,7 +4682,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "invalid-value",
+			"code": "invalid-value",
 			"message": "invalid value %q for input type of workflow_call event. it must be one of \"boolean\", \"number\", or \"string\"",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4677,7 +4694,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "invalid-value",
+			"code": "invalid-value",
 			"message": "the value of \"wait-all\" must be true or omitted",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4689,7 +4706,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "invalid-value",
+			"code": "invalid-value",
 			"message": "value at \"timeout-minutes\" must be greater than zero: %v",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "deliberately-different",
@@ -4699,7 +4716,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "merge-key",
+			"code": "merge-key",
 			"message": "GitHub Actions does not support YAML merge key \"<<\"",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4865,7 +4882,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "missing-key",
+			"code": "missing-key",
 			"message": "\"cron\" is missing in element of \"schedule\" section",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4877,7 +4894,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "missing-key",
+			"code": "missing-key",
 			"message": "\"defaults\" section should have \"run\" section",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4889,7 +4906,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "missing-key",
+			"code": "missing-key",
 			"message": "\"image\" is missing in %q section",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4901,7 +4918,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "missing-key",
+			"code": "missing-key",
 			"message": "\"jobs\" section is missing in workflow",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4913,7 +4930,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "missing-key",
+			"code": "missing-key",
 			"message": "\"on\" section is missing in workflow",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4925,7 +4942,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "missing-key",
+			"code": "missing-key",
 			"message": "\"runs-on\" section is missing in job %q",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4937,7 +4954,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "missing-key",
+			"code": "missing-key",
 			"message": "\"snapshot\" section must have \"image-name\" configuration",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4949,7 +4966,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "missing-key",
+			"code": "missing-key",
 			"message": "\"type\" is missing at %q input of workflow_call event",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4961,7 +4978,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "missing-key",
+			"code": "missing-key",
 			"message": "\"value\" is missing at %q output of workflow_call event",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4973,7 +4990,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "missing-key",
+			"code": "missing-key",
 			"message": "both \"username\" and \"password\" must be specified in \"credentials\" section",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4985,7 +5002,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "missing-key",
+			"code": "missing-key",
 			"message": "group name is missing in \"concurrency\" section",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -4997,7 +5014,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "missing-key",
+			"code": "missing-key",
 			"message": "name is missing in \"environment\" section",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5009,7 +5026,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "missing-key",
+			"code": "missing-key",
 			"message": "step must run script with \"run\" section or run action with \"uses\" section",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5033,7 +5050,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "multiple-documents",
+			"code": "multiple-documents",
 			"message": "GitHub Actions reads one YAML document; remove the document starting here",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5057,7 +5074,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "tag-value",
+			"code": "tag-value",
 			"message": "invalid value %q for %q tag",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5069,7 +5086,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "type-mismatch",
+			"code": "type-mismatch",
 			"message": ". alias %q refers to the anchor at line:%d, column:%d",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5081,7 +5098,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "type-mismatch",
+			"code": "type-mismatch",
 			"message": "\"on\" section value is expected to be mapping or sequence but found %s node",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5093,7 +5110,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "type-mismatch",
+			"code": "type-mismatch",
 			"message": "\"snapshot\" section value must be string or mapping but found %s node",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5105,7 +5122,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "type-mismatch",
+			"code": "type-mismatch",
 			"message": "%q is invalid for \"cache-mode\". expected one of \"read\", \"write\", \"write-only\", \"none\"",
 			"source": "internal/model/workflows/parser/cache_mode.go",
 			"classification": "covered",
@@ -5117,7 +5134,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "type-mismatch",
+			"code": "type-mismatch",
 			"message": "%q section must be sequence node but got %s node with %q tag",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5129,7 +5146,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "type-mismatch",
+			"code": "type-mismatch",
 			"message": "%s is %s node but mapping node is expected",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5141,7 +5158,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "type-mismatch",
+			"code": "type-mismatch",
 			"message": "expected bool value but found %s node with %q tag",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5153,7 +5170,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "type-mismatch",
+			"code": "type-mismatch",
 			"message": "expected boolean literal but found %s node with %q tag",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5165,7 +5182,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "type-mismatch",
+			"code": "type-mismatch",
 			"message": "expected mapping node for secrets or \"inherit\" string node but found %q node",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5177,7 +5194,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "type-mismatch",
+			"code": "type-mismatch",
 			"message": "expected scalar node for float value but found %s node with %q tag",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5189,7 +5206,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "type-mismatch",
+			"code": "type-mismatch",
 			"message": "expected scalar node for integer value but found %s node with %q tag",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5201,7 +5218,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "type-mismatch",
+			"code": "type-mismatch",
 			"message": "expected scalar node for string value but found %s node with %q tag",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5213,7 +5230,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "type-mismatch",
+			"code": "type-mismatch",
 			"message": "expected string for \"cache-mode\" but found %s node with %q tag",
 			"source": "internal/model/workflows/parser/cache_mode.go",
 			"classification": "covered",
@@ -5225,7 +5242,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "type-mismatch",
+			"code": "type-mismatch",
 			"message": "schedule event must be configured with mapping",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "deliberately-different",
@@ -5235,7 +5252,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "type-mismatch",
+			"code": "type-mismatch",
 			"message": "unexpected %s node on parsing value in matrix row",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5295,7 +5312,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "unknown-key",
+			"code": "unknown-key",
 			"message": "%q is only available for a reusable workflow call with \"uses\" but \"uses\" is not found in job %q",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "deliberately-different",
@@ -5307,7 +5324,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "unknown-key",
+			"code": "unknown-key",
 			"message": "expected %q key for %s but got %q",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5319,7 +5336,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "unknown-key",
+			"code": "unknown-key",
 			"message": "unexpected key %q for %s",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "unreachable",
@@ -5328,7 +5345,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "unknown-key",
+			"code": "unknown-key",
 			"message": "unexpected key %q for %s",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5340,7 +5357,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "unknown-key",
+			"code": "unknown-key",
 			"message": "unexpected key %q for %s. expected one of %v",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5352,7 +5369,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "unknown-key",
+			"code": "unknown-key",
 			"message": "when a reusable workflow is called with \"uses\", %q is not available. only following keys are allowed: \"name\", \"uses\", \"with\", \"secrets\", \"needs\", \"if\", \"permissions\", \"cache-mode\", \"strategy\", and \"concurrency\" in job %q",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5364,7 +5381,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "unknown-tag",
+			"code": "unknown-tag",
 			"message": "tag of a quoted or block scalar must be \"!!str\" but got %q",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5376,7 +5393,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "unknown-tag",
+			"code": "unknown-tag",
 			"message": "tag of a YAML scalar must be one of \"!!str\", \"!!bool\", \"!!int\", \"!!float\", \"!!null\" but got %q",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5388,7 +5405,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "unknown-tag",
+			"code": "unknown-tag",
 			"message": "the non-specific tag \"!\" is not supported by GitHub Actions; remove it or quote the value",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "deliberately-different",
@@ -5398,7 +5415,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "yaml",
+			"code": "yaml",
 			"message": "anchor '%s' value contains itself",
 			"source": "internal/languages/yaml/codec/cursor.go",
 			"classification": "unreachable",
@@ -5407,7 +5424,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "yaml",
+			"code": "yaml",
 			"message": "could not parse as YAML: ",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5415,11 +5432,11 @@
 				"syntax-check/missing-flow-entry-separator"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/yaml.yml",
-			"note": "the suffix is a go-yaml library message (LoadError.Message via codec.LoadDiagnostics); Go stops at the first YAML error and Rust recovers and adds unterminated-flow-collection, wrong-value-shape, sequence-entry-not-allowed and empty-job (go_differences.json group 0); the admission error at parse.go:2067 shares this wrapper"
+			"note": "the suffix is a go-yaml library message (LoadError.Message via codec.LoadDiagnostics); Go stops at the first YAML error and Rust recovers and adds unterminated-flow-collection, wrong-value-shape, sequence-entry-not-allowed and empty-job (go_differences.json group 0); the admission error at parse.go:2070 shares this wrapper"
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "yaml",
+			"code": "yaml",
 			"message": "did not find expected ',' or ']'",
 			"source": "github.com/kjanat/go-yaml/v4@v4.0.0-rc.7/internal/libyaml/parser.go",
 			"classification": "covered",
@@ -5431,7 +5448,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "yaml",
+			"code": "yaml",
 			"message": "document contains excessive aliasing",
 			"source": "github.com/kjanat/go-yaml/v4@v4.0.0-rc.7/internal/libyaml/options.go",
 			"classification": "covered",
@@ -5443,7 +5460,7 @@
 		},
 		{
 			"rule": "syntax-check",
-			"code_dropped_from_output": "yaml",
+			"code": "yaml",
 			"message": "unknown anchor '%s' referenced",
 			"source": "github.com/kjanat/go-yaml/v4@v4.0.0-rc.7/internal/libyaml/composer.go",
 			"classification": "covered",
@@ -5480,7 +5497,6 @@
 		{
 			"rule": "syntax-check",
 			"code": "yaml-tag",
-			"code_dropped_from_output": "tag-value",
 			"message": "invalid value %q for %q tag",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5493,7 +5509,6 @@
 		{
 			"rule": "syntax-check",
 			"code": "yaml-tag",
-			"code_dropped_from_output": "unknown-tag",
 			"message": "tag of a quoted or block scalar must be \"!!str\" but got %q",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5506,7 +5521,6 @@
 		{
 			"rule": "syntax-check",
 			"code": "yaml-tag",
-			"code_dropped_from_output": "unknown-tag",
 			"message": "tag of a YAML scalar must be one of \"!!str\", \"!!bool\", \"!!int\", \"!!float\", \"!!null\" but got %q",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5519,7 +5533,6 @@
 		{
 			"rule": "syntax-check",
 			"code": "yaml-tag",
-			"code_dropped_from_output": "unknown-tag",
 			"message": "the non-specific tag \"!\" is not supported by GitHub Actions; remove it or quote the value",
 			"source": "internal/model/workflows/parser/parse.go",
 			"classification": "covered",
@@ -5596,6 +5609,15 @@
 			],
 			"fixture": "tests/fixtures/go-codes/unsound-ternary/falsy-middle-operand.yml",
 			"note": "'' as the middle operand in a step env value"
+		},
+		{
+			"rule": "unused-suppression",
+			"message": ". Did you mean %q?",
+			"source": "internal/results/policy/inline.go",
+			"classification": "missing",
+			"rust": [],
+			"fixture": "tests/fixtures/go-codes/inline-suppression/unknown-suppression-rule.yml",
+			"note": "Appended to \"inline suppression of %q did not match any findings\" (inline.go:116) when the selector names no rule and a rule name is close to it (inline.go:118-119). A selector that names no rule selects that diagnostic code of any rule (suppression/inline.go:67). Rust has no selector of a diagnostic code. It reports the selector as an unknown rule (inline-suppression/invalid-suppression-directive)."
 		},
 		{
 			"rule": "unused-suppression",
@@ -5819,7 +5841,7 @@
 			"source": "internal/model/calls/metadata.go",
 			"classification": "unreachable",
 			"rust": [],
-			"note": "ParseReusableWorkflow returns a nil workflow only when admitYAMLAliasUses fails (parser/parse.go:2066), and ParseMetadata has already run the same check on the same document through parser.AdmitYAMLAliases (metadata.go:26, alias_projection.go:62) and returned its error; a codec.ParseYAML error returns at metadata.go:18. The findingError path at metadata.go:34 is unreachable for the same reason."
+			"note": "ParseReusableWorkflow returns a nil workflow only when admitYAMLAliasUses fails (parser/parse.go:2069), and ParseMetadata has already run the same check on the same document through parser.AdmitYAMLAliases (metadata.go:26, alias_projection.go:62) and returned its error; a codec.ParseYAML error returns at metadata.go:18. The findingError path at metadata.go:34 is unreachable for the same reason."
 		},
 		{
 			"rule": "workflow-call",

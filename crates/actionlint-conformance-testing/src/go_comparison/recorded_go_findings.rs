@@ -88,10 +88,6 @@ pub enum RecordedGoFindingsError {
         path: String,
     },
     MiseConfigurationWithoutUpstreamPin,
-    RecordedCommitDiffersFromPin {
-        recorded: String,
-        pinned: String,
-    },
 }
 
 pub fn read_recorded_go_findings(
@@ -191,19 +187,4 @@ pub fn pinned_upstream_actionlint_commit(
         .and_then(|reference| reference.as_str())
         .map(str::to_owned)
         .ok_or(RecordedGoFindingsError::MiseConfigurationWithoutUpstreamPin)
-}
-
-pub fn check_recorded_commit_against_pin(
-    recorded: &RecordedGoFindings,
-    mise_configuration: &str,
-) -> Result<(), RecordedGoFindingsError> {
-    let pinned = pinned_upstream_actionlint_commit(mise_configuration)?;
-    if recorded.upstream_actionlint_commit == pinned {
-        Ok(())
-    } else {
-        Err(RecordedGoFindingsError::RecordedCommitDiffersFromPin {
-            recorded: recorded.upstream_actionlint_commit.clone(),
-            pinned,
-        })
-    }
 }

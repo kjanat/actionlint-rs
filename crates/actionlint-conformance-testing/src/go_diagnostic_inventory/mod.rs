@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 pub use go_source_diagnostics::{
-    CodeVisibility, GoRuleAndCode, GoSourceDiagnostics, GoSourceLocation, GoSourceScanError,
-    UnrecognizedCodeValue, scan_go_source_diagnostics,
+    GoRuleAndCode, GoSourceDiagnostics, GoSourceLocation, GoSourceScanError, UnrecognizedCodeValue,
+    scan_go_source_diagnostics,
 };
 
 pub const RECORDED_GO_DIAGNOSTIC_INVENTORY_FILE: &str = "go_diagnostic_inventory.json";
@@ -52,8 +52,6 @@ pub struct GoDiagnosticRow {
     pub rule: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub code_dropped_from_output: Option<String>,
     pub message: Option<String>,
     pub source: Option<String>,
     pub classification: GoDiagnosticClassification,

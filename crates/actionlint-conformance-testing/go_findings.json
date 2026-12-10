@@ -1,5 +1,5 @@
 {
-	"upstream_actionlint_commit": "603c16478d8ab8e98119a4743af5b6a55dbcae88",
+	"upstream_actionlint_commit": "8512f5c5ff5f94f29063212904499398416d87dd",
 	"go_arguments": [
 		"check",
 		"--offline",
@@ -175,6 +175,7 @@
 					"line": 6,
 					"column": 10,
 					"rule": "syntax-check",
+					"code": "yaml",
 					"message": "could not parse as YAML: did not find expected ',' or ']'"
 				}
 			]
@@ -3153,6 +3154,21 @@
 			]
 		},
 		{
+			"id": "bounded/go-codes/forbidden-suppression/diagnostic-code-suppression-disallowed-by-policy.yml",
+			"source": "tests/fixtures/go-codes/forbidden-suppression/diagnostic-code-suppression-disallowed-by-policy.yml",
+			"source_sha256": "c247b1ac256b0d4a923391257da8b8da80ccb8c8f9674465eae949d8a8fbbfae",
+			"configuration": "tests/fixtures/go-codes/forbidden-suppression/diagnostic-code-suppression-disallowed-by-policy.config.yml",
+			"configuration_sha256": "2855fd0a77a402622eb18bbce747647c2b47648af796af2d934bdf31ca3e1b52",
+			"findings": [
+				{
+					"line": 7,
+					"column": 40,
+					"rule": "forbidden-suppression",
+					"message": "inline suppression of secret-interpolation is disallowed by policy.forbidden-suppression"
+				}
+			]
+		},
+		{
 			"id": "bounded/go-codes/forbidden-suppression/inline-suppression-disallowed-by-policy.yml",
 			"source": "tests/fixtures/go-codes/forbidden-suppression/inline-suppression-disallowed-by-policy.yml",
 			"source_sha256": "08be40c26e22d3acff9635c7a3462e9284ade04d1b9f096a6399004f182d1bd5",
@@ -3787,6 +3803,21 @@
 			]
 		},
 		{
+			"id": "bounded/go-codes/inline-suppression/empty-suppression-selector.yml",
+			"source": "tests/fixtures/go-codes/inline-suppression/empty-suppression-selector.yml",
+			"source_sha256": "8feea0266562d3d2aec8d413a5d7192fff8a6df006b61dc86394db8054b549f8",
+			"configuration": null,
+			"configuration_sha256": null,
+			"findings": [
+				{
+					"line": 7,
+					"column": 24,
+					"rule": "inline-suppression",
+					"message": "unknown inline suppression rule \"\". Run actionlint rules to list available rules."
+				}
+			]
+		},
+		{
 			"id": "bounded/go-codes/inline-suppression/next-line-form-after-content.yml",
 			"source": "tests/fixtures/go-codes/inline-suppression/next-line-form-after-content.yml",
 			"source_sha256": "b87ace49c7b6356551a8330ba84e1b4fe6e4d3a0a0029043257becb5533b1812",
@@ -3931,8 +3962,8 @@
 				{
 					"line": 7,
 					"column": 24,
-					"rule": "inline-suppression",
-					"message": "unknown inline suppression rule \"emtpy-run\". Did you mean \"empty-run\"? Run actionlint rules to list available rules."
+					"rule": "unused-suppression",
+					"message": "inline suppression of \"emtpy-run\" did not match any findings. Did you mean \"empty-run\"?"
 				}
 			]
 		},
@@ -4317,6 +4348,7 @@
 					"line": 10,
 					"column": 13,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "element in \"exclude\" section should not be empty. please remove this section if it's unnecessary"
 				}
 			]
@@ -5264,12 +5296,14 @@
 					"line": 7,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "anchor name \"a+b\" contains '+' which is not allowed by GitHub Actions"
 				},
 				{
 					"line": 8,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "alias name \"a+b\" contains '+' which is not allowed by GitHub Actions"
 				}
 			]
@@ -5285,12 +5319,14 @@
 					"line": 7,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "anchor \"a+b\" is defined but not used"
 				},
 				{
 					"line": 7,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "anchor name \"a+b\" contains '+' which is not allowed by GitHub Actions"
 				}
 			]
@@ -5306,12 +5342,14 @@
 					"line": 9,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"env\" section is alias node but mapping node is expected"
 				},
 				{
 					"line": 9,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "recursive alias \"step\" is found. anchor was declared at line:7, column:9"
 				}
 			]
@@ -5327,6 +5365,7 @@
 					"line": 7,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "anchor \"script\" is defined but not used"
 				}
 			]
@@ -5342,6 +5381,7 @@
 					"line": 1,
 					"column": 1,
 					"rule": "syntax-check",
+					"code": "bom",
 					"message": "a byte order mark makes GitHub read the first key with a U+FEFF prefix; remove it"
 				}
 			]
@@ -5357,6 +5397,7 @@
 					"line": 5,
 					"column": 10,
 					"rule": "syntax-check",
+					"code": "conflicting-keys",
 					"message": "\"queue: max\" cannot be combined with \"cancel-in-progress: true\" in \"concurrency\" section"
 				}
 			]
@@ -5372,6 +5413,7 @@
 					"line": 11,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "conflicting-keys",
 					"message": "\"wait\" and \"wait-all\" cannot be specified in the same step"
 				}
 			]
@@ -5419,6 +5461,7 @@
 					"line": 6,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "yaml",
 					"message": "could not parse as YAML: duplicate input definition key \"Description\""
 				}
 			]
@@ -5434,6 +5477,7 @@
 					"line": 6,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"A\" is duplicated in \"env\" section. previously defined at line:4,col:3. note that this key is case insensitive"
 				}
 			]
@@ -5449,6 +5493,7 @@
 					"line": 5,
 					"column": 3,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"a\" is duplicated in \"env\" section. previously defined at line:4,col:3. note that this key is case insensitive"
 				}
 			]
@@ -5464,6 +5509,7 @@
 					"line": 3,
 					"column": 1,
 					"rule": "syntax-check",
+					"code": "yaml",
 					"message": "could not parse as YAML: duplicate action metadata key \"Name\""
 				}
 			]
@@ -5485,6 +5531,7 @@
 					"line": 4,
 					"column": 18,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				}
 			]
@@ -5500,6 +5547,7 @@
 					"line": 6,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"strategy\" section should not be empty. please remove this section if it's unnecessary"
 				}
 			]
@@ -5515,6 +5563,7 @@
 					"line": 4,
 					"column": 3,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				}
 			]
@@ -5530,6 +5579,7 @@
 					"line": 6,
 					"column": 12,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"needs\" section should not be empty"
 				}
 			]
@@ -5545,6 +5595,7 @@
 					"line": 3,
 					"column": 11,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				}
 			]
@@ -5560,6 +5611,7 @@
 					"line": 6,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"strategy\" section should not be empty. please remove this section if it's unnecessary"
 				}
 			]
@@ -5575,6 +5627,7 @@
 					"line": 1,
 					"column": 1,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "workflow is empty"
 				}
 			]
@@ -5590,6 +5643,7 @@
 					"line": 1,
 					"column": 1,
 					"rule": "syntax-check",
+					"code": "yaml",
 					"message": "could not parse as YAML: yaml: action metadata must be mapping node but scalar node was found at line:1, col:1"
 				}
 			]
@@ -5637,6 +5691,7 @@
 					"line": 6,
 					"column": 24,
 					"rule": "syntax-check",
+					"code": "expression-form",
 					"message": "expecting a single ${{...}} expression or boolean literal \"true\" or \"false\", but found plain text node"
 				}
 			]
@@ -5652,6 +5707,7 @@
 					"line": 3,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "flow-null",
 					"message": "GitHub Actions requires a space after ':' before an empty flow-mapping value; insert a space or write an explicit null"
 				}
 			]
@@ -5667,6 +5723,7 @@
 					"line": 4,
 					"column": 3,
 					"rule": "syntax-check",
+					"code": "yaml",
 					"message": "could not parse as YAML: input \"Token\" is duplicated"
 				}
 			]
@@ -5682,6 +5739,7 @@
 					"line": 4,
 					"column": 3,
 					"rule": "syntax-check",
+					"code": "yaml",
 					"message": "could not parse as YAML: input \"Token\" is duplicated"
 				}
 			]
@@ -5857,6 +5915,7 @@
 					"line": 5,
 					"column": 10,
 					"rule": "syntax-check",
+					"code": "invalid-value",
 					"message": "invalid value \"foo\" for \"queue\" in \"concurrency\" section. valid values are \"single\" and \"max\""
 				}
 			]
@@ -5872,6 +5931,7 @@
 					"line": 6,
 					"column": 22,
 					"rule": "syntax-check",
+					"code": "invalid-value",
 					"message": "invalid float value: \".inf\": strconv.ParseFloat: parsing \".inf\": invalid syntax"
 				}
 			]
@@ -5887,6 +5947,7 @@
 					"line": 7,
 					"column": 21,
 					"rule": "syntax-check",
+					"code": "invalid-value",
 					"message": "invalid integer value: \".inf\""
 				}
 			]
@@ -5902,6 +5963,7 @@
 					"line": 7,
 					"column": 21,
 					"rule": "syntax-check",
+					"code": "invalid-value",
 					"message": "invalid integer value: \"0x1FFFFFFFF\": strconv.ParseUint: parsing \"1FFFFFFFF\": value out of range"
 				}
 			]
@@ -5917,6 +5979,7 @@
 					"line": 6,
 					"column": 22,
 					"rule": "syntax-check",
+					"code": "invalid-value",
 					"message": "value at \"timeout-minutes\" must be greater than zero: 0"
 				}
 			]
@@ -5932,6 +5995,7 @@
 					"line": 7,
 					"column": 19,
 					"rule": "syntax-check",
+					"code": "invalid-value",
 					"message": "the value of \"wait-all\" must be true or omitted"
 				}
 			]
@@ -5947,6 +6011,7 @@
 					"line": 5,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "invalid-value",
 					"message": "invalid value \"foo\" for input type of workflow_call event. it must be one of \"boolean\", \"number\", or \"string\""
 				}
 			]
@@ -5962,6 +6027,7 @@
 					"line": 5,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "invalid-value",
 					"message": "input type of workflow_dispatch event must be one of \"string\", \"number\", \"boolean\", \"choice\", \"environment\" but got \"foo\""
 				}
 			]
@@ -5977,6 +6043,7 @@
 					"line": 5,
 					"column": 3,
 					"rule": "syntax-check",
+					"code": "merge-key",
 					"message": "GitHub Actions does not support YAML merge key \"<<\""
 				}
 			]
@@ -6120,6 +6187,7 @@
 					"line": 3,
 					"column": 1,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "group name is missing in \"concurrency\" section"
 				}
 			]
@@ -6135,6 +6203,7 @@
 					"line": 6,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"image\" is missing in \"container\" section"
 				}
 			]
@@ -6150,6 +6219,7 @@
 					"line": 8,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "both \"username\" and \"password\" must be specified in \"credentials\" section"
 				}
 			]
@@ -6165,12 +6235,14 @@
 					"line": 3,
 					"column": 11,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"defaults\" section should have \"run\" section"
 				},
 				{
 					"line": 3,
 					"column": 11,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"defaults\" section should not be empty. please remove this section if it's unnecessary"
 				}
 			]
@@ -6186,6 +6258,7 @@
 					"line": 6,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "name is missing in \"environment\" section"
 				}
 			]
@@ -6201,6 +6274,7 @@
 					"line": 1,
 					"column": 1,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"jobs\" section is missing in workflow"
 				}
 			]
@@ -6216,6 +6290,7 @@
 					"line": 1,
 					"column": 1,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"on\" section is missing in workflow"
 				}
 			]
@@ -6231,6 +6306,7 @@
 					"line": 4,
 					"column": 3,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"runs-on\" section is missing in job \"test\""
 				}
 			]
@@ -6246,6 +6322,7 @@
 					"line": 3,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"cron\" is missing in element of \"schedule\" section"
 				}
 			]
@@ -6261,6 +6338,7 @@
 					"line": 6,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"snapshot\" section must have \"image-name\" configuration"
 				}
 			]
@@ -6276,6 +6354,7 @@
 					"line": 7,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "step must run script with \"run\" section or run action with \"uses\" section"
 				}
 			]
@@ -6291,6 +6370,7 @@
 					"line": 4,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"type\" is missing at \"name\" input of workflow_call event"
 				}
 			]
@@ -6306,6 +6386,7 @@
 					"line": 4,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"value\" is missing at \"name\" output of workflow_call event"
 				}
 			]
@@ -6337,6 +6418,7 @@
 					"line": 8,
 					"column": 1,
 					"rule": "syntax-check",
+					"code": "multiple-documents",
 					"message": "GitHub Actions reads one YAML document; remove the document starting here"
 				}
 			]
@@ -6368,6 +6450,7 @@
 					"line": 4,
 					"column": 3,
 					"rule": "syntax-check",
+					"code": "yaml",
 					"message": "could not parse as YAML: output \"Result\" is duplicated"
 				}
 			]
@@ -6383,6 +6466,7 @@
 					"line": 5,
 					"column": 10,
 					"rule": "syntax-check",
+					"code": "yaml",
 					"message": "could not parse as YAML: yaml: steps must be sequence node but scalar node was found at line:5, col:10"
 				}
 			]
@@ -6398,6 +6482,7 @@
 					"line": 7,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "tag-value",
 					"message": "invalid value \"echo\" for \"!!int\" tag"
 				}
 			]
@@ -6413,12 +6498,14 @@
 					"line": 8,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "recursive alias \"a\" is found. anchor was declared at line:8, column:12"
 				},
 				{
 					"line": 8,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "unexpected alias node on parsing value in matrix row"
 				}
 			]
@@ -6434,6 +6521,7 @@
 					"line": 8,
 					"column": 22,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected scalar node for float value but found mapping node with \"!!map\" tag. alias \"values\" refers to the anchor at line:3, column:6"
 				}
 			]
@@ -6449,6 +6537,7 @@
 					"line": 3,
 					"column": 13,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"always\" is invalid for \"cache-mode\". expected one of \"read\", \"write\", \"write-only\", \"none\""
 				}
 			]
@@ -6464,6 +6553,7 @@
 					"line": 3,
 					"column": 13,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected string for \"cache-mode\" but found sequence node with \"!!seq\" tag"
 				}
 			]
@@ -6479,6 +6569,7 @@
 					"line": 6,
 					"column": 22,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected scalar node for float value but found sequence node with \"!!seq\" tag"
 				}
 			]
@@ -6494,6 +6585,7 @@
 					"line": 7,
 					"column": 21,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected scalar node for integer value but found sequence node with \"!!seq\" tag"
 				}
 			]
@@ -6509,6 +6601,7 @@
 					"line": 6,
 					"column": 24,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected bool value but found scalar node with \"!!int\" tag"
 				}
 			]
@@ -6524,6 +6617,7 @@
 					"line": 5,
 					"column": 19,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected boolean literal but found scalar node with \"!!str\" tag"
 				}
 			]
@@ -6539,12 +6633,14 @@
 					"line": 2,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"on\" section value is expected to be mapping or sequence but found alias node"
 				},
 				{
 					"line": 2,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "recursive alias \"root\" is found. anchor was declared at line:1, column:1"
 				}
 			]
@@ -6560,6 +6656,7 @@
 					"line": 1,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "schedule event must be configured with mapping"
 				}
 			]
@@ -6575,6 +6672,7 @@
 					"line": 6,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected mapping node for secrets or \"inherit\" string node but found \"all\" node"
 				}
 			]
@@ -6590,6 +6688,7 @@
 					"line": 6,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"strategy\" section is sequence node but mapping node is expected"
 				}
 			]
@@ -6605,6 +6704,7 @@
 					"line": 6,
 					"column": 12,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"needs\" section must be sequence node but got mapping node with \"!!map\" tag"
 				}
 			]
@@ -6620,6 +6720,7 @@
 					"line": 6,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"snapshot\" section value must be string or mapping but found sequence node"
 				}
 			]
@@ -6635,6 +6736,7 @@
 					"line": 3,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected scalar node for string value but found sequence node with \"!!seq\" tag"
 				}
 			]
@@ -6714,6 +6816,7 @@
 					"line": 6,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "\"with\" is only available for a reusable workflow call with \"uses\" but \"uses\" is not found in job \"test\""
 				}
 			]
@@ -6729,6 +6832,7 @@
 					"line": 6,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"timeout-minute\" for \"job\" section. did you mean \"timeout-minutes\"?"
 				}
 			]
@@ -6744,6 +6848,7 @@
 					"line": 6,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"foo\" for \"job\" section. expected one of \"cache-mode\", \"cancel-timeout-minutes\", \"concurrency\", \"container\", \"continue-on-error\", \"defaults\", \"env\", \"environment\", \"if\", \"name\", \"needs\", \"outputs\", \"permissions\", \"runs-on\", \"secrets\", \"services\", \"snapshot\", \"steps\", \"strategy\", \"timeout-minutes\", \"uses\", \"with\""
 				}
 			]
@@ -6759,6 +6864,7 @@
 					"line": 3,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "expected \"inputs\" key for \"workflow_dispatch\" section but got \"foo\""
 				}
 			]
@@ -6774,6 +6880,7 @@
 					"line": 6,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "when a reusable workflow is called with \"uses\", \"runs-on\" is not available. only following keys are allowed: \"name\", \"uses\", \"with\", \"secrets\", \"needs\", \"if\", \"permissions\", \"cache-mode\", \"strategy\", and \"concurrency\" in job \"test\""
 				}
 			]
@@ -6789,6 +6896,7 @@
 					"line": 7,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "unknown-tag",
 					"message": "the non-specific tag \"!\" is not supported by GitHub Actions; remove it or quote the value"
 				}
 			]
@@ -6804,6 +6912,7 @@
 					"line": 7,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "unknown-tag",
 					"message": "tag of a YAML scalar must be one of \"!!str\", \"!!bool\", \"!!int\", \"!!float\", \"!!null\" but got \"!custom\""
 				}
 			]
@@ -6819,6 +6928,7 @@
 					"line": 7,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "unknown-tag",
 					"message": "tag of a quoted or block scalar must be \"!!str\" but got \"!!int\""
 				}
 			]
@@ -6873,6 +6983,7 @@
 					"line": 9,
 					"column": 29,
 					"rule": "syntax-check",
+					"code": "yaml",
 					"message": "could not parse as YAML: document contains excessive aliasing"
 				}
 			]
@@ -6952,6 +7063,7 @@
 					"line": 7,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "yaml",
 					"message": "could not parse as YAML: unknown anchor 'missing' referenced"
 				}
 			]
@@ -6967,6 +7079,7 @@
 					"line": 6,
 					"column": 10,
 					"rule": "syntax-check",
+					"code": "yaml",
 					"message": "could not parse as YAML: did not find expected ',' or ']'"
 				}
 			]
@@ -7523,24 +7636,28 @@
 					"line": 7,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected scalar node for string value but found mapping node with \"!!map\" tag. alias \"Runner\" refers to the anchor at line:6, column:9"
 				},
 				{
 					"line": 8,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected scalar node for string value but found mapping node with \"!!map\" tag. alias \"Runner\" refers to the anchor at line:6, column:9"
 				},
 				{
 					"line": 13,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected scalar node for string value but found mapping node with \"!!map\" tag. alias \"Runner\" refers to the anchor at line:6, column:9"
 				},
 				{
 					"line": 15,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected scalar node for string value but found mapping node with \"!!map\" tag. alias \"Wrapper\" refers to the anchor at line:12, column:9"
 				},
 				{
@@ -7563,24 +7680,28 @@
 					"line": 7,
 					"column": 19,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected boolean literal but found scalar node with \"!!str\" tag"
 				},
 				{
 					"line": 11,
 					"column": 19,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected boolean literal but found scalar node with \"!!str\" tag"
 				},
 				{
 					"line": 20,
 					"column": 21,
 					"rule": "syntax-check",
+					"code": "expression-form",
 					"message": "expecting a single ${{...}} expression or integer literal, but found plain text node"
 				},
 				{
 					"line": 24,
 					"column": 22,
 					"rule": "syntax-check",
+					"code": "expression-form",
 					"message": "expecting a single ${{...}} expression or float number literal, but found plain text node"
 				}
 			]
@@ -7596,6 +7717,7 @@
 					"line": 2,
 					"column": 1,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"NAME\" for \"workflow\" section. did you mean \"name\"?"
 				},
 				{
@@ -7608,102 +7730,119 @@
 					"line": 9,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"DESCRIPTION\" for \"inputs\" section. did you mean \"description\"?"
 				},
 				{
 					"line": 11,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"TYPES\" for \"repository_dispatch\" section. did you mean \"types\"?"
 				},
 				{
 					"line": 15,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"DESCRIPTION\" for inputs at workflow_call event. did you mean \"description\"?"
 				},
 				{
 					"line": 19,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"DESCRIPTION\" for \"secrets\" section. did you mean \"description\"?"
 				},
 				{
 					"line": 22,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"DESCRIPTION\" for outputs at workflow_call event. did you mean \"description\"?"
 				},
 				{
 					"line": 25,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"BRANCHES\" for \"push\" section. did you mean \"branches\"?"
 				},
 				{
 					"line": 28,
 					"column": 3,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"RUN\" for \"defaults\" section. did you mean \"run\"?"
 				},
 				{
 					"line": 30,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"SHELL\" for \"run\" section. did you mean \"shell\"?"
 				},
 				{
 					"line": 33,
 					"column": 3,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"GROUP\" for \"concurrency\" section. did you mean \"group\"?"
 				},
 				{
 					"line": 39,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"NAME\" for \"job\" section. did you mean \"name\"?"
 				},
 				{
 					"line": 41,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"GROUP\" for \"concurrency\" section. did you mean \"group\"?"
 				},
 				{
 					"line": 44,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"NAME\" for \"environment\" section. did you mean \"name\"?"
 				},
 				{
 					"line": 47,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"RUN\" for \"defaults\" section. did you mean \"run\"?"
 				},
 				{
 					"line": 49,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"SHELL\" for \"run\" section. did you mean \"shell\"?"
 				},
 				{
 					"line": 51,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"FAIL-FAST\" for \"strategy\" section. did you mean \"fail-fast\"?"
 				},
 				{
 					"line": 53,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"IMAGE\" for \"container\" section. did you mean \"image\"?"
 				},
 				{
 					"line": 56,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"USERNAME\" for \"credentials\" section. did you mean \"username\"?"
 				},
 				{
@@ -7716,12 +7855,14 @@
 					"line": 61,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"IMAGE\" for \"services\" section. did you mean \"image\"?"
 				},
 				{
 					"line": 64,
 					"column": 11,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"USERNAME\" for \"credentials\" section. did you mean \"username\"?"
 				},
 				{
@@ -7734,6 +7875,7 @@
 					"line": 68,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"RUN\" for step to run shell command. did you mean \"run\"?"
 				}
 			]
@@ -7765,12 +7907,14 @@
 					"line": 5,
 					"column": 10,
 					"rule": "syntax-check",
+					"code": "invalid-value",
 					"message": "invalid value \"invalid\" for \"queue\" in \"concurrency\" section. valid values are \"single\" and \"max\""
 				},
 				{
 					"line": 13,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "conflicting-keys",
 					"message": "\"queue: max\" cannot be combined with \"cancel-in-progress: true\" in \"concurrency\" section"
 				}
 			]
@@ -8083,6 +8227,7 @@
 					"line": 9,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"with\" for step to run shell command. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"run\", \"shell\", \"timeout-minutes\", \"working-directory\""
 				}
 			]
@@ -8147,12 +8292,14 @@
 					"line": 9,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"FOO\" is duplicated in \"matrix\" section. previously defined at line:8,col:9. note that this key is case insensitive"
 				},
 				{
 					"line": 12,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"runs-on\" is duplicated in \"test\" job. previously defined at line:11,col:5"
 				}
 			]
@@ -8168,12 +8315,14 @@
 					"line": 3,
 					"column": 12,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"names\" section should not be empty"
 				},
 				{
 					"line": 4,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"versions\" section should not be empty"
 				}
 			]
@@ -8204,90 +8353,105 @@
 					"line": 2,
 					"column": 13,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"schedule\" section should not be empty"
 				},
 				{
 					"line": 6,
 					"column": 18,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"options\" section should not be empty"
 				},
 				{
 					"line": 12,
 					"column": 12,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"types\" section should not be empty"
 				},
 				{
 					"line": 14,
 					"column": 12,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"types\" section should not be empty"
 				},
 				{
 					"line": 15,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"branches\" section should not be empty"
 				},
 				{
 					"line": 16,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"workflows\" section should not be empty"
 				},
 				{
 					"line": 22,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"matrix values\" section should not be empty"
 				},
 				{
 					"line": 23,
 					"column": 18,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"include\" section should not be empty"
 				},
 				{
 					"line": 24,
 					"column": 18,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"exclude\" section should not be empty"
 				},
 				{
 					"line": 26,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				},
 				{
 					"line": 28,
 					"column": 11,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				},
 				{
 					"line": 30,
 					"column": 11,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				},
 				{
 					"line": 31,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"runs-on\" section should not be empty"
 				},
 				{
 					"line": 32,
 					"column": 12,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"needs\" section should not be empty"
 				},
 				{
 					"line": 37,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"labels\" section should not be empty"
 				}
 			]
@@ -8303,6 +8467,7 @@
 					"line": 1,
 					"column": 1,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "workflow is empty"
 				}
 			]
@@ -8347,24 +8512,28 @@
 					"line": 20,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"with\" for step to run shell command. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"run\", \"shell\", \"timeout-minutes\", \"working-directory\""
 				},
 				{
 					"line": 20,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "anchor \"valid_inputs\" is defined but not used"
 				},
 				{
 					"line": 28,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"with\" section should not be empty. please remove this section if it's unnecessary"
 				},
 				{
 					"line": 28,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "anchor \"valid_inputs\" is defined but not used"
 				}
 			]
@@ -8500,12 +8669,14 @@
 					"line": 15,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "both \"username\" and \"password\" must be specified in \"credentials\" section"
 				},
 				{
 					"line": 15,
 					"column": 20,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"credentials\" section is scalar node but mapping node is expected"
 				},
 				{
@@ -8518,12 +8689,14 @@
 					"line": 38,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "both \"username\" and \"password\" must be specified in \"credentials\" section"
 				},
 				{
 					"line": 38,
 					"column": 22,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"credentials\" section is scalar node but mapping node is expected"
 				},
 				{
@@ -8605,6 +8778,7 @@
 					"line": 9,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"services\" section is scalar node but mapping node is expected"
 				},
 				{
@@ -8733,6 +8907,7 @@
 					"line": 14,
 					"column": 8,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				},
 				{
@@ -9004,84 +9179,98 @@
 					"line": 11,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"image\" is missing in \"container\" section"
 				},
 				{
 					"line": 11,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"container\" section should not be empty. please remove this section if it's unnecessary"
 				},
 				{
 					"line": 16,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				},
 				{
 					"line": 21,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"image\" is missing in \"container\" section"
 				},
 				{
 					"line": 29,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				},
 				{
 					"line": 30,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "both \"username\" and \"password\" must be specified in \"credentials\" section"
 				},
 				{
 					"line": 30,
 					"column": 19,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"credentials\" section should not be empty. please remove this section if it's unnecessary"
 				},
 				{
 					"line": 37,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "both \"username\" and \"password\" must be specified in \"credentials\" section"
 				},
 				{
 					"line": 45,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "both \"username\" and \"password\" must be specified in \"credentials\" section"
 				},
 				{
 					"line": 53,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"ports\" section must be sequence node but got scalar node with \"!!int\" tag"
 				},
 				{
 					"line": 54,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"volumes\" section must be sequence node but got scalar node with \"!!str\" tag"
 				},
 				{
 					"line": 55,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "both \"username\" and \"password\" must be specified in \"credentials\" section"
 				},
 				{
 					"line": 55,
 					"column": 20,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"credentials\" section is scalar node but mapping node is expected"
 				},
 				{
 					"line": 56,
 					"column": 12,
 					"rule": "syntax-check",
+					"code": "expression-form",
 					"message": "expecting a single ${{...}} expression or mapping value for \"env\" section, but found plain text node"
 				},
 				{
@@ -9094,18 +9283,21 @@
 					"line": 66,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"foo1\" for \"credentials\" section. expected one of \"password\", \"username\""
 				},
 				{
 					"line": 67,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"foo2\" for \"container\" section. expected one of \"credentials\", \"env\", \"image\", \"options\", \"ports\", \"volumes\""
 				},
 				{
 					"line": 72,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				},
 				{
@@ -9118,12 +9310,14 @@
 					"line": 87,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"image\" is missing in \"services\" section"
 				},
 				{
 					"line": 97,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "both \"username\" and \"password\" must be specified in \"credentials\" section"
 				},
 				{
@@ -9136,12 +9330,14 @@
 					"line": 117,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"entrypoint\" for \"container\" section. expected one of \"credentials\", \"env\", \"image\", \"options\", \"ports\", \"volumes\""
 				},
 				{
 					"line": 118,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"command\" for \"container\" section. expected one of \"credentials\", \"env\", \"image\", \"options\", \"ports\", \"volumes\""
 				}
 			]
@@ -9244,24 +9440,28 @@
 					"line": 8,
 					"column": 26,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected scalar node for float value but found scalar node with \"!!bool\" tag"
 				},
 				{
 					"line": 10,
 					"column": 26,
 					"rule": "syntax-check",
+					"code": "expression-form",
 					"message": "expecting a single ${{...}} expression or float number literal, but found plain text node"
 				},
 				{
 					"line": 12,
 					"column": 26,
 					"rule": "syntax-check",
+					"code": "invalid-value",
 					"message": "value at \"timeout-minutes\" must be greater than zero: 0"
 				},
 				{
 					"line": 14,
 					"column": 26,
 					"rule": "syntax-check",
+					"code": "invalid-value",
 					"message": "value at \"timeout-minutes\" must be greater than zero: -3.5"
 				}
 			]
@@ -9313,6 +9513,7 @@
 					"line": 22,
 					"column": 13,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				}
 			]
@@ -9328,12 +9529,14 @@
 					"line": 6,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				},
 				{
 					"line": 8,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"entrypoint\" for \"image_version\" section. expected one of \"names\", \"types\", \"versions\""
 				}
 			]
@@ -9349,6 +9552,7 @@
 					"line": 7,
 					"column": 21,
 					"rule": "syntax-check",
+					"code": "expression-form",
 					"message": "expecting a single ${{...}} expression or integer literal, but found plain text node"
 				},
 				{
@@ -9362,6 +9566,7 @@
 					"line": 19,
 					"column": 21,
 					"rule": "syntax-check",
+					"code": "expression-form",
 					"message": "expecting a single ${{...}} expression or integer literal, but found plain text node"
 				},
 				{
@@ -9572,6 +9777,7 @@
 					"line": 6,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"snapshot\" section must have \"image-name\" configuration"
 				},
 				{
@@ -9585,18 +9791,21 @@
 					"line": 10,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				},
 				{
 					"line": 12,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"image-id\" for \"snapshot\" section. expected one of \"if\", \"image-name\", \"version\""
 				},
 				{
 					"line": 20,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"snapshot\" section value must be string or mapping but found sequence node"
 				}
 			]
@@ -9612,30 +9821,35 @@
 					"line": 8,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"run\" for step to execute action. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"timeout-minutes\", \"uses\", \"with\""
 				},
 				{
 					"line": 11,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"uses\" for step to run shell command. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"run\", \"shell\", \"timeout-minutes\", \"working-directory\""
 				},
 				{
 					"line": 14,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"shell\" for step to execute action. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"timeout-minutes\", \"uses\", \"with\""
 				},
 				{
 					"line": 17,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "element of \"steps\" section should not be empty. please remove this section if it's unnecessary"
 				},
 				{
 					"line": 17,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "step must run script with \"run\" section or run action with \"uses\" section"
 				},
 				{
@@ -9648,78 +9862,91 @@
 					"line": 21,
 					"column": 11,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"steps\" section must be sequence node but got scalar node with \"!!null\" tag"
 				},
 				{
 					"line": 25,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "step must run script with \"run\" section or run action with \"uses\" section"
 				},
 				{
 					"line": 27,
 					"column": 8,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "element of \"steps\" section should not be empty. please remove this section if it's unnecessary"
 				},
 				{
 					"line": 27,
 					"column": 8,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "step must run script with \"run\" section or run action with \"uses\" section"
 				},
 				{
 					"line": 28,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "element of \"steps\" section should not be empty. please remove this section if it's unnecessary"
 				},
 				{
 					"line": 28,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "step must run script with \"run\" section or run action with \"uses\" section"
 				},
 				{
 					"line": 29,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "step must run script with \"run\" section or run action with \"uses\" section"
 				},
 				{
 					"line": 35,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"with\" section is scalar node but mapping node is expected"
 				},
 				{
 					"line": 37,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"shell\" for step to execute action. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"timeout-minutes\", \"uses\", \"with\""
 				},
 				{
 					"line": 39,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"working-directory\" for step to execute action. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"timeout-minutes\", \"uses\", \"with\""
 				},
 				{
 					"line": 41,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"with\" for step to run shell command. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"run\", \"shell\", \"timeout-minutes\", \"working-directory\""
 				},
 				{
 					"line": 45,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"foooo\" for step to execute action. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"timeout-minutes\", \"uses\", \"with\""
 				},
 				{
 					"line": 47,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"foooo\" for step to run shell command. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"run\", \"shell\", \"timeout-minutes\", \"working-directory\""
 				}
 			]
@@ -9751,12 +9978,14 @@
 					"line": 10,
 					"column": 21,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "recursive alias \"recursive_include\" is found. anchor was declared at line:8, column:18"
 				},
 				{
 					"line": 10,
 					"column": 21,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "unexpected alias node on parsing value in matrix row"
 				}
 			]
@@ -9772,6 +10001,7 @@
 					"line": 8,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "step must run script with \"run\" section or run action with \"uses\" section"
 				}
 			]
@@ -9867,6 +10097,7 @@
 					"line": 12,
 					"column": 17,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				}
 			]
@@ -9898,6 +10129,7 @@
 					"line": 8,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"working-directory\" for step to execute action. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"timeout-minutes\", \"uses\", \"with\""
 				}
 			]
@@ -9913,72 +10145,84 @@
 					"line": 7,
 					"column": 13,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				},
 				{
 					"line": 12,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"runs-on\" section should not be empty"
 				},
 				{
 					"line": 17,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				},
 				{
 					"line": 22,
 					"column": 22,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				},
 				{
 					"line": 28,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"groups\" for \"runs-on\" section. did you mean \"group\"?"
 				},
 				{
 					"line": 34,
 					"column": 13,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				},
 				{
 					"line": 40,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				},
 				{
 					"line": 46,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected scalar node for string value but found sequence node with \"!!seq\" tag"
 				},
 				{
 					"line": 52,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"labels\" section should not be empty"
 				},
 				{
 					"line": 58,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				},
 				{
 					"line": 64,
 					"column": 21,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				},
 				{
 					"line": 71,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"labels\" section must be sequence node but got mapping node with \"!!map\" tag"
 				}
 			]
@@ -10145,132 +10389,154 @@
 					"line": 9,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "tag-value",
 					"message": "invalid value \"0b10\" for \"!!int\" tag"
 				},
 				{
 					"line": 11,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "tag-value",
 					"message": "invalid value \"1_000\" for \"!!int\" tag"
 				},
 				{
 					"line": 13,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "tag-value",
 					"message": "invalid value \"yes\" for \"!!bool\" tag"
 				},
 				{
 					"line": 15,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "tag-value",
 					"message": "invalid value \"nope\" for \"!!null\" tag"
 				},
 				{
 					"line": 19,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "tag-value",
 					"message": "invalid value \"0x1F\" for \"!!float\" tag"
 				},
 				{
 					"line": 21,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "tag-value",
 					"message": "invalid value \"1.5\" for \"!!int\" tag"
 				},
 				{
 					"line": 23,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "tag-value",
 					"message": "invalid value \".inf\" for \"!!int\" tag"
 				},
 				{
 					"line": 26,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "unknown-tag",
 					"message": "tag of a quoted or block scalar must be \"!!str\" but got \"!!int\""
 				},
 				{
 					"line": 28,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "unknown-tag",
 					"message": "tag of a quoted or block scalar must be \"!!str\" but got \"!!bool\""
 				},
 				{
 					"line": 30,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "unknown-tag",
 					"message": "tag of a quoted or block scalar must be \"!!str\" but got \"!!int\""
 				},
 				{
 					"line": 33,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "unknown-tag",
 					"message": "tag of a quoted or block scalar must be \"!!str\" but got \"!!null\""
 				},
 				{
 					"line": 37,
 					"column": 13,
 					"rule": "syntax-check",
+					"code": "tag-value",
 					"message": "invalid value \"0b10\" for \"!!int\" tag"
 				},
 				{
 					"line": 44,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "unknown-tag",
 					"message": "tag of a quoted or block scalar must be \"!!str\" but got \"!!int\""
 				},
 				{
 					"line": 47,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "unknown-tag",
 					"message": "tag of a YAML scalar must be one of \"!!str\", \"!!bool\", \"!!int\", \"!!float\", \"!!null\" but got \"!!timestamp\""
 				},
 				{
 					"line": 49,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "unknown-tag",
 					"message": "tag of a YAML scalar must be one of \"!!str\", \"!!bool\", \"!!int\", \"!!float\", \"!!null\" but got \"!!binary\""
 				},
 				{
 					"line": 51,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "unknown-tag",
 					"message": "tag of a YAML scalar must be one of \"!!str\", \"!!bool\", \"!!int\", \"!!float\", \"!!null\" but got \"!foo\""
 				},
 				{
 					"line": 53,
 					"column": 16,
 					"rule": "syntax-check",
+					"code": "unknown-tag",
 					"message": "tag of a YAML scalar must be one of \"!!str\", \"!!bool\", \"!!int\", \"!!float\", \"!!null\" but got \"tag:example.com,2026:thing\""
 				},
 				{
 					"line": 74,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "tag-value",
 					"message": "invalid value \"0b10\" for \"!!int\" tag"
 				},
 				{
 					"line": 77,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "tag-value",
 					"message": "invalid value \"exclude\" for \"!!int\" tag"
 				},
 				{
 					"line": 78,
 					"column": 13,
 					"rule": "syntax-check",
+					"code": "tag-value",
 					"message": "invalid value \"0b10\" for \"!!int\" tag"
 				},
 				{
 					"line": 79,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "tag-value",
 					"message": "invalid value \"include\" for \"!!bool\" tag"
 				},
 				{
 					"line": 80,
 					"column": 13,
 					"rule": "syntax-check",
+					"code": "tag-value",
 					"message": "invalid value \"0b10\" for \"!!int\" tag"
 				}
 			]
@@ -10379,18 +10645,21 @@
 					"line": 8,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "merge-key",
 					"message": "GitHub Actions does not support YAML merge key \"<<\""
 				},
 				{
 					"line": 21,
 					"column": 11,
 					"rule": "syntax-check",
+					"code": "merge-key",
 					"message": "GitHub Actions does not support YAML merge key \"<<\""
 				},
 				{
 					"line": 27,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "merge-key",
 					"message": "GitHub Actions does not support YAML merge key \"<<\""
 				}
 			]
@@ -10421,6 +10690,7 @@
 					"line": 2,
 					"column": 1,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"jobs\" section is missing in workflow"
 				}
 			]
@@ -10436,6 +10706,7 @@
 					"line": 3,
 					"column": 1,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"on\" section is missing in workflow"
 				}
 			]
@@ -10451,30 +10722,35 @@
 					"line": 5,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"type\" is missing at \"foo\" input of workflow_call event"
 				},
 				{
 					"line": 8,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"value\" is missing at \"foo\" output of workflow_call event"
 				},
 				{
 					"line": 10,
 					"column": 10,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"defaults\" section should have \"run\" section"
 				},
 				{
 					"line": 10,
 					"column": 10,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"defaults\" section should not be empty. please remove this section if it's unnecessary"
 				},
 				{
 					"line": 12,
 					"column": 1,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "group name is missing in \"concurrency\" section"
 				},
 				{
@@ -10487,12 +10763,14 @@
 					"line": 17,
 					"column": 3,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"runs-on\" section is missing in job \"test\""
 				},
 				{
 					"line": 18,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "name is missing in \"environment\" section"
 				}
 			]
@@ -10538,6 +10816,7 @@
 					"line": 3,
 					"column": 6,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"jobs\" section should not be empty. please remove this section if it's unnecessary"
 				}
 			]
@@ -10708,24 +10987,28 @@
 					"line": 9,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"shell\" for step to wait for background steps. expected one of \"continue-on-error\", \"id\", \"name\", \"wait\", \"wait-all\""
 				},
 				{
 					"line": 10,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"if\" for step to wait for background steps. expected one of \"continue-on-error\", \"id\", \"name\", \"wait\", \"wait-all\""
 				},
 				{
 					"line": 11,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"env\" for step to wait for background steps. expected one of \"continue-on-error\", \"id\", \"name\", \"wait\", \"wait-all\""
 				},
 				{
 					"line": 13,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"timeout-minutes\" for step to wait for background steps. expected one of \"continue-on-error\", \"id\", \"name\", \"wait\", \"wait-all\""
 				},
 				{
@@ -10738,90 +11021,105 @@
 					"line": 16,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"working-directory\" for step to cancel background steps. expected one of \"cancel\", \"continue-on-error\", \"id\", \"name\""
 				},
 				{
 					"line": 17,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"if\" for step to cancel background steps. expected one of \"cancel\", \"continue-on-error\", \"id\", \"name\""
 				},
 				{
 					"line": 18,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"env\" for step to cancel background steps. expected one of \"cancel\", \"continue-on-error\", \"id\", \"name\""
 				},
 				{
 					"line": 20,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"timeout-minutes\" for step to cancel background steps. expected one of \"cancel\", \"continue-on-error\", \"id\", \"name\""
 				},
 				{
 					"line": 24,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "expected \"parallel\" key for step to run steps in parallel but got \"shell\""
 				},
 				{
 					"line": 25,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "expected \"parallel\" key for step to run steps in parallel but got \"id\""
 				},
 				{
 					"line": 26,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "expected \"parallel\" key for step to run steps in parallel but got \"name\""
 				},
 				{
 					"line": 27,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "expected \"parallel\" key for step to run steps in parallel but got \"if\""
 				},
 				{
 					"line": 28,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "expected \"parallel\" key for step to run steps in parallel but got \"continue-on-error\""
 				},
 				{
 					"line": 29,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "expected \"parallel\" key for step to run steps in parallel but got \"timeout-minutes\""
 				},
 				{
 					"line": 30,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "expected \"parallel\" key for step to run steps in parallel but got \"env\""
 				},
 				{
 					"line": 34,
 					"column": 13,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "step must run script with \"run\" section or run action with \"uses\" section"
 				},
 				{
 					"line": 36,
 					"column": 17,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected scalar node for string value but found sequence node with \"!!seq\" tag"
 				},
 				{
 					"line": 38,
 					"column": 19,
 					"rule": "syntax-check",
+					"code": "invalid-value",
 					"message": "the value of \"wait-all\" must be true or omitted"
 				},
 				{
 					"line": 39,
 					"column": 19,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected boolean literal but found scalar node with \"!!str\" tag"
 				},
 				{
@@ -10834,6 +11132,7 @@
 					"line": 42,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "conflicting-keys",
 					"message": "\"wait\" and \"wait-all\" cannot be specified in the same step"
 				}
 			]
@@ -10864,42 +11163,49 @@
 					"line": 9,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"env\" section is alias node but mapping node is expected"
 				},
 				{
 					"line": 9,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "recursive alias \"recursive1\" is found. anchor was declared at line:7, column:9"
 				},
 				{
 					"line": 11,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected scalar node for string value but found alias node with \"\" tag"
 				},
 				{
 					"line": 11,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "recursive alias \"recursive2\" is found. anchor was declared at line:4, column:9"
 				},
 				{
 					"line": 15,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "element of \"steps\" section is alias node but mapping node is expected"
 				},
 				{
 					"line": 15,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "recursive alias \"recursive2\" is found. anchor was declared at line:4, column:9"
 				},
 				{
 					"line": 15,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "step must run script with \"run\" section or run action with \"uses\" section"
 				}
 			]
@@ -10974,6 +11280,7 @@
 					"line": 1,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "schedule event must be configured with mapping"
 				}
 			]
@@ -10989,6 +11296,7 @@
 					"line": 1,
 					"column": 6,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "schedule event must be configured with mapping"
 				}
 			]
@@ -11016,12 +11324,14 @@
 					"line": 10,
 					"column": 17,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				},
 				{
 					"line": 11,
 					"column": 13,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				}
 			]
@@ -11154,6 +11464,7 @@
 					"line": 8,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "yaml",
 					"message": "could not parse as YAML: unknown anchor 'default_env' referenced"
 				}
 			]
@@ -11169,78 +11480,91 @@
 					"line": 3,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "expected \"inputs\" key for \"workflow_dispatch\" section but got \"invalid_key\""
 				},
 				{
 					"line": 6,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"invalid_key\" for \"inputs\" section. expected one of \"default\", \"description\", \"options\", \"required\", \"type\""
 				},
 				{
 					"line": 8,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "expected \"types\" key for \"repository_dispatch\" section but got \"invalid_key\""
 				},
 				{
 					"line": 10,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"invalid_key\" for \"push\" section. expected one of \"branches\", \"branches-ignore\", \"paths\", \"paths-ignore\", \"tags\", \"tags-ignore\", \"types\", \"workflows\""
 				},
 				{
 					"line": 15,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"invalid_key\" for inputs at workflow_call event. expected one of \"default\", \"description\", \"required\", \"type\""
 				},
 				{
 					"line": 18,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"invalid_key\" for \"secrets\" section. expected one of \"description\", \"required\""
 				},
 				{
 					"line": 22,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"invalid_key\" for outputs at workflow_call event. expected one of \"description\", \"value\""
 				},
 				{
 					"line": 23,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"invalid_key\" for \"workflow_call\" section. expected one of \"inputs\", \"outputs\", \"secrets\""
 				},
 				{
 					"line": 27,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"invalid_key\" for \"run\" section. expected one of \"shell\", \"working-directory\""
 				},
 				{
 					"line": 28,
 					"column": 3,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "expected \"run\" key for \"defaults\" section but got \"invalid_key\""
 				},
 				{
 					"line": 32,
 					"column": 3,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"invalid_key\" for \"concurrency\" section. expected one of \"cancel-in-progress\", \"group\", \"queue\""
 				},
 				{
 					"line": 38,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"invalid_key\" for \"environment\" section. expected one of \"deployment\", \"name\", \"url\""
 				},
 				{
 					"line": 40,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"invalid_key\" for \"strategy\" section. expected one of \"fail-fast\", \"matrix\", \"max-parallel\""
 				},
 				{
@@ -11253,36 +11577,42 @@
 					"line": 46,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"invalid_key\" for \"credentials\" section. expected one of \"password\", \"username\""
 				},
 				{
 					"line": 47,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"invalid_key\" for \"container\" section. expected one of \"credentials\", \"env\", \"image\", \"options\", \"ports\", \"volumes\""
 				},
 				{
 					"line": 50,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"invalid_key\" for \"runs-on\" section. expected one of \"group\", \"labels\""
 				},
 				{
 					"line": 53,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"invalid_key\" for step to run shell command. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"run\", \"shell\", \"timeout-minutes\", \"working-directory\""
 				},
 				{
 					"line": 54,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"invalid_key\" for \"job\" section. expected one of \"cache-mode\", \"cancel-timeout-minutes\", \"concurrency\", \"container\", \"continue-on-error\", \"defaults\", \"env\", \"environment\", \"if\", \"name\", \"needs\", \"outputs\", \"permissions\", \"runs-on\", \"secrets\", \"services\", \"snapshot\", \"steps\", \"strategy\", \"timeout-minutes\", \"uses\", \"with\""
 				},
 				{
 					"line": 56,
 					"column": 1,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"invalid_key\" for \"workflow\" section. expected one of \"cache-mode\", \"concurrency\", \"defaults\", \"description\", \"env\", \"jobs\", \"name\", \"on\", \"permissions\", \"run-name\""
 				}
 			]
@@ -11298,36 +11628,42 @@
 					"line": 2,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "anchor \"anchor\" is defined but not used"
 				},
 				{
 					"line": 6,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "anchor \"anchor\" is defined but not used"
 				},
 				{
 					"line": 12,
 					"column": 12,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "anchor \"anchor\" is defined but not used"
 				},
 				{
 					"line": 24,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "anchor \"default_env\" is defined but not used"
 				},
 				{
 					"line": 24,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "expression-form",
 					"message": "expecting a single ${{...}} expression or mapping value for \"env\" section, but found plain text node"
 				},
 				{
 					"line": 27,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "anchor \"step\" is defined but not used"
 				}
 			]
@@ -11343,48 +11679,56 @@
 					"line": 6,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"FOO\" is duplicated in \"inputs\" section. previously defined at line:4,col:7. note that this key is case insensitive"
 				},
 				{
 					"line": 10,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"FOO\" is duplicated in \"secrets\" section. previously defined at line:9,col:7. note that this key is case insensitive"
 				},
 				{
 					"line": 14,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"FOO\" is duplicated in \"outputs\" section. previously defined at line:12,col:7. note that this key is case insensitive"
 				},
 				{
 					"line": 19,
 					"column": 3,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"FOO\" is duplicated in \"env\" section. previously defined at line:18,col:3. note that this key is case insensitive"
 				},
 				{
 					"line": 26,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"VERSION_NAME\" is duplicated in \"matrix\" section. previously defined at line:25,col:9. note that this key is case insensitive"
 				},
 				{
 					"line": 32,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"REDIS\" is duplicated in \"services\" section. previously defined at line:30,col:7. note that this key is case insensitive"
 				},
 				{
 					"line": 38,
 					"column": 11,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"foo\" is duplicated in \"env\" section. previously defined at line:37,col:11. note that this key is case insensitive"
 				},
 				{
 					"line": 42,
 					"column": 11,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"FOO\" is duplicated in \"with\" section. previously defined at line:41,col:11. note that this key is case insensitive"
 				},
 				{
@@ -11397,12 +11741,14 @@
 					"line": 47,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"FOO_input\" is duplicated in \"with\" section. previously defined at line:46,col:7. note that this key is case insensitive"
 				},
 				{
 					"line": 50,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"FOO_secret\" is duplicated in \"secrets\" section. previously defined at line:49,col:7. note that this key is case insensitive"
 				}
 			]
@@ -11440,42 +11786,49 @@
 					"line": 5,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"type\" is missing at \"input0\" input of workflow_call event"
 				},
 				{
 					"line": 6,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"type\" is missing at \"input1\" input of workflow_call event"
 				},
 				{
 					"line": 13,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "invalid-value",
 					"message": "invalid value \"unknown\" for input type of workflow_call event. it must be one of \"boolean\", \"number\", or \"string\""
 				},
 				{
 					"line": 14,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"type\" is missing at \"input4\" input of workflow_call event"
 				},
 				{
 					"line": 16,
 					"column": 19,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected boolean literal but found scalar node with \"!!str\" tag"
 				},
 				{
 					"line": 20,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"unknown\" for inputs at workflow_call event. expected one of \"default\", \"description\", \"required\", \"type\""
 				},
 				{
 					"line": 21,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"input0\" is duplicated in \"inputs\" section. previously defined at line:5,col:7. note that this key is case insensitive"
 				},
 				{
@@ -11494,24 +11847,28 @@
 					"line": 35,
 					"column": 11,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected scalar node for string value but found mapping node with \"!!map\" tag"
 				},
 				{
 					"line": 41,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"unknown\" for \"secrets\" section. expected one of \"description\", \"required\""
 				},
 				{
 					"line": 42,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"secret1\" is duplicated in \"secrets\" section. previously defined at line:39,col:7. note that this key is case insensitive"
 				},
 				{
 					"line": 45,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"unknown\" for \"workflow_call\" section. expected one of \"inputs\", \"outputs\", \"secrets\""
 				},
 				{
@@ -11549,6 +11906,7 @@
 					"line": 7,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected mapping node for secrets or \"inherit\" string node but found \"foo\" node"
 				}
 			]
@@ -11564,24 +11922,28 @@
 					"line": 6,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "when a reusable workflow is called with \"uses\", \"steps\" is not available. only following keys are allowed: \"name\", \"uses\", \"with\", \"secrets\", \"needs\", \"if\", \"permissions\", \"cache-mode\", \"strategy\", and \"concurrency\" in job \"call1\""
 				},
 				{
 					"line": 10,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "\"with\" is only available for a reusable workflow call with \"uses\" but \"uses\" is not found in job \"call2\""
 				},
 				{
 					"line": 17,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "\"secrets\" is only available for a reusable workflow call with \"uses\" but \"uses\" is not found in job \"call3\""
 				},
 				{
 					"line": 24,
 					"column": 10,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				},
 				{
@@ -11644,30 +12006,35 @@
 					"line": 6,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"value\" is missing at \"missing-value\" output of workflow_call event"
 				},
 				{
 					"line": 8,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"value\" is missing at \"missing-all\" output of workflow_call event"
 				},
 				{
 					"line": 12,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"unknown-section\" for outputs at workflow_call event. expected one of \"description\", \"value\""
 				},
 				{
 					"line": 16,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"duplicate-key\" is duplicated in \"outputs\" section. previously defined at line:13,col:7. note that this key is case insensitive"
 				},
 				{
 					"line": 21,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "string should not be empty"
 				}
 			]
@@ -11718,6 +12085,7 @@
 					"line": 10,
 					"column": 18,
 					"rule": "syntax-check",
+					"code": "empty-value",
 					"message": "\"options\" section should not be empty"
 				},
 				{
@@ -11766,6 +12134,7 @@
 					"line": 47,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "invalid-value",
 					"message": "input type of workflow_dispatch event must be one of \"string\", \"number\", \"boolean\", \"choice\", \"environment\" but got \"unknown\""
 				},
 				{
@@ -11888,6 +12257,7 @@
 					"line": 2,
 					"column": 8,
 					"rule": "syntax-check",
+					"code": "yaml",
 					"message": "could not parse as YAML: block sequence entries are not allowed in this context"
 				}
 			]
@@ -11911,6 +12281,7 @@
 					"line": 6,
 					"column": 17,
 					"rule": "syntax-check",
+					"code": "yaml",
 					"message": "could not parse as YAML: mapping values are not allowed in this context"
 				}
 			]
@@ -12225,6 +12596,7 @@
 					"line": 9,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "yaml",
 					"message": "could not parse as YAML: unknown anchor 'credentials' referenced"
 				}
 			]
@@ -12549,6 +12921,7 @@
 					"line": 12,
 					"column": 3,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"TEST\" is duplicated in \"jobs\" section. previously defined at line:3,col:3. note that this key is case insensitive"
 				}
 			]
@@ -12602,6 +12975,7 @@
 					"line": 3,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"branch\" for \"push\" section. expected one of \"branches\", \"branches-ignore\", \"paths\", \"paths-ignore\", \"tags\", \"tags-ignore\", \"types\", \"workflows\""
 				},
 				{
@@ -12677,12 +13051,14 @@
 					"line": 3,
 					"column": 3,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"runs-on\" section is missing in job \"test\""
 				},
 				{
 					"line": 8,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "duplicate-key",
 					"message": "key \"VERSION_NAME\" is duplicated in \"matrix\" section. previously defined at line:7,col:9. note that this key is case insensitive"
 				}
 			]
@@ -12932,12 +13308,14 @@
 					"line": 6,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"default\" for \"job\" section. did you mean \"defaults\"?"
 				},
 				{
 					"line": 12,
 					"column": 9,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"Shell\" for step to run shell command. did you mean \"shell\"?"
 				}
 			]
@@ -12953,6 +13331,7 @@
 					"line": 6,
 					"column": 18,
 					"rule": "syntax-check",
+					"code": "expression-form",
 					"message": "expecting a single ${{...}} expression or boolean literal \"true\" or \"false\", but found plain text node"
 				},
 				{
@@ -12966,6 +13345,7 @@
 					"line": 13,
 					"column": 26,
 					"rule": "syntax-check",
+					"code": "expression-form",
 					"message": "expecting a single ${{...}} expression or float number literal, but found plain text node"
 				}
 			]
@@ -13018,6 +13398,7 @@
 					"line": 4,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"branch\" for \"push\" section. expected one of \"branches\", \"branches-ignore\", \"paths\", \"paths-ignore\", \"tags\", \"tags-ignore\", \"types\", \"workflows\""
 				},
 				{
@@ -13063,6 +13444,7 @@
 					"line": 20,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "invalid-value",
 					"message": "invalid value \"object\" for input type of workflow_call event. it must be one of \"boolean\", \"number\", or \"string\""
 				},
 				{
@@ -13144,6 +13526,7 @@
 					"line": 6,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "when a reusable workflow is called with \"uses\", \"runs-on\" is not available. only following keys are allowed: \"name\", \"uses\", \"with\", \"secrets\", \"needs\", \"if\", \"permissions\", \"cache-mode\", \"strategy\", and \"concurrency\" in job \"job1\""
 				},
 				{
@@ -13156,6 +13539,7 @@
 					"line": 12,
 					"column": 5,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "\"with\" is only available for a reusable workflow call with \"uses\" but \"uses\" is not found in job \"job3\""
 				}
 			]
@@ -13171,6 +13555,7 @@
 					"line": 6,
 					"column": 15,
 					"rule": "syntax-check",
+					"code": "invalid-value",
 					"message": "input type of workflow_dispatch event must be one of \"string\", \"number\", \"boolean\", \"choice\", \"environment\" but got \"text\""
 				},
 				{
@@ -13268,24 +13653,28 @@
 					"line": 18,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "anchor \"credentials\" is defined but not used"
 				},
 				{
 					"line": 18,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "expression-form",
 					"message": "expecting a single ${{...}} expression or mapping value for \"env\" section, but found plain text node"
 				},
 				{
 					"line": 22,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"env\" section is alias node but mapping node is expected"
 				},
 				{
 					"line": 22,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "alias",
 					"message": "recursive alias \"recursive\" is found. anchor was declared at line:19, column:9"
 				}
 			]
@@ -13313,6 +13702,7 @@
 					"line": 13,
 					"column": 11,
 					"rule": "syntax-check",
+					"code": "unknown-key",
 					"message": "unexpected key \"email\" for \"credentials\" section. expected one of \"password\", \"username\""
 				}
 			]
@@ -14127,6 +14517,7 @@
 					"line": 4,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"type\" is missing at \"empty_input\" input of workflow_call event"
 				}
 			]
@@ -14142,6 +14533,7 @@
 					"line": 3,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"secrets\" section is scalar node but mapping node is expected"
 				}
 			]
@@ -14157,6 +14549,7 @@
 					"line": 3,
 					"column": 14,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "\"outputs\" section is scalar node but mapping node is expected"
 				}
 			]
@@ -14187,6 +14580,7 @@
 					"line": 1,
 					"column": 1,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"on\" section is missing in workflow"
 				}
 			]
@@ -14936,6 +15330,7 @@
 					"line": 43,
 					"column": 44,
 					"rule": "syntax-check",
+					"code": "type-mismatch",
 					"message": "expected scalar node for string value but found sequence node with \"!!seq\" tag"
 				}
 			]
@@ -14991,6 +15386,7 @@
 					"line": 4,
 					"column": 7,
 					"rule": "syntax-check",
+					"code": "missing-key",
 					"message": "\"type\" is missing at \"broken_input\" input of workflow_call event"
 				}
 			]
