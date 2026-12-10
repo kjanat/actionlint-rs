@@ -1,5 +1,6 @@
-use crate::common::{ProjectFixture, findings, texts};
-use indoc::indoc;
+use crate::common::{ProjectFixture, applied_fix, applied_workflow_fixes, findings, texts};
+use actionlint_diagnostic::FixApplicability;
+use indoc::{formatdoc, indoc};
 
 const RULE: &str = "uses-reference";
 
@@ -275,4 +276,33 @@ fn a_step_that_names_a_workflow_file_finds_no_action() {
             ),
         ]
     );
+}
+
+#[test]
+fn a_docker_image_with_an_empty_tag_loses_its_colon() {
+    let workflow = |image: &str| {
+        formatdoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: {image}
+        "#}
+    };
+    for (written, fixed) in [
+        ("'docker://alpine:'", "'docker://alpine'"),
+        ("\"docker://alpine:\"", "\"docker://alpine\""),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: applied_workflow_fixes(&workflow(written), RULE),
+            expected: [applied_fix(
+                "Delete \":\"",
+                FixApplicability::NeedsReview,
+                &workflow(fixed),
+                &[],
+            )],
+            "{written}"
+        );
+    }
 }

@@ -92,11 +92,17 @@ impl LineRange {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirectiveSelector {
+    pub selector: SuppressionSelector,
+    pub written_at: Vec<Span>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SuppressionDirective {
     pub comment: Span,
     pub placement: DirectivePlacement,
     pub lines: LineRange,
-    pub selectors: Vec<SuppressionSelector>,
+    pub selectors: Vec<DirectiveSelector>,
     pub reason: Option<String>,
 }
 
@@ -164,13 +170,16 @@ pub fn directives_of(document: &ProjectDocument, rules: &[RuleDeclaration]) -> D
     let mut found = DocumentDirectives::default();
     let layout = document.layout();
     for comment in &layout.comments {
-        let Some(text) = document.source().slice(comment.text_span).map(str::trim) else {
+        let Some(untrimmed) = document.source().slice(comment.text_span) else {
             continue;
         };
+        let text = untrimmed.trim();
         if !looks_like_directive(text) || reads_as_prose(text, rules) {
             continue;
         }
-        match parse_directive(document, comment, text, rules) {
+        let leading_whitespace = untrimmed.len() - untrimmed.trim_start().len();
+        let text_start = comment.text_span.start().to_usize() + leading_whitespace;
+        match parse_directive(document, comment, (text, text_start), rules) {
             Ok(directive) => found.directives.push(directive),
             Err(defect) => found.invalid.push(InvalidDirective {
                 comment: comment.span,
@@ -208,10 +217,33 @@ fn reads_as_prose(text: &str, rules: &[RuleDeclaration]) -> bool {
     )
 }
 
+fn words_with_offsets(text: &str) -> Vec<(usize, &str)> {
+    let mut words = Vec::new();
+    let mut start = None;
+    for (offset, character) in text.char_indices().chain([(text.len(), ' ')]) {
+        match (start, character.is_whitespace()) {
+            (Some(word_start), true) => {
+                words.push((word_start, &text[word_start..offset]));
+                start = None;
+            }
+            (None, false) => start = Some(offset),
+            (Some(_), false) | (None, true) => {}
+        }
+    }
+    words
+}
+
+fn span_of_bytes(start: usize, length: usize) -> Option<Span> {
+    Span::new(
+        ByteOffset::from_usize(start)?,
+        ByteOffset::from_usize(start + length)?,
+    )
+}
+
 fn parse_directive(
     document: &ProjectDocument,
     comment: &Comment,
-    text: &str,
+    (text, text_start): (&str, usize),
     rules: &[RuleDeclaration],
 ) -> Result<SuppressionDirective, DirectiveDefect> {
     let (declaration, reason) = match text.split_once(REASON_SEPARATOR) {
@@ -224,24 +256,26 @@ fn parse_directive(
     if reason == Some("") {
         return Err(DirectiveDefect::EmptyReason);
     }
-    let (command, selectors) = if let Some(inside) = declaration.strip_prefix(BRACKET_PREFIX) {
-        let Some((content, after)) = inside.split_once(']') else {
-            return Err(DirectiveDefect::UnclosedBracket);
+    let (command, selectors, selectors_offset) =
+        if let Some(inside) = declaration.strip_prefix(BRACKET_PREFIX) {
+            let Some((content, after)) = inside.split_once(']') else {
+                return Err(DirectiveDefect::UnclosedBracket);
+            };
+            if content.contains('[') {
+                return Err(DirectiveDefect::UnclosedBracket);
+            }
+            if !after.trim().is_empty() {
+                return Err(DirectiveDefect::TextAfterBracket {
+                    text: after.trim().to_owned(),
+                });
+            }
+            (BARE_COMMAND, content, BRACKET_PREFIX.len())
+        } else {
+            match declaration.split_once([' ', '\t']) {
+                Some((command, selectors)) => (command, selectors, command.len() + 1),
+                None => (declaration, "", declaration.len()),
+            }
         };
-        if content.contains('[') {
-            return Err(DirectiveDefect::UnclosedBracket);
-        }
-        if !after.trim().is_empty() {
-            return Err(DirectiveDefect::TextAfterBracket {
-                text: after.trim().to_owned(),
-            });
-        }
-        (BARE_COMMAND, content)
-    } else {
-        declaration
-            .split_once([' ', '\t'])
-            .unwrap_or((declaration, ""))
-    };
     let placement = if SAME_LINE_COMMANDS.contains(&command) {
         DirectivePlacement::SameLine
     } else if NEXT_LINE_COMMANDS.contains(&command) {
@@ -273,18 +307,25 @@ fn parse_directive(
             next
         }
     };
-    let mut parsed: Vec<SuppressionSelector> = Vec::new();
+    let mut parsed: Vec<DirectiveSelector> = Vec::new();
+    let mut group_offset = text_start + selectors_offset;
     for group in selectors.split(',') {
-        let names: Vec<&str> = group.split_whitespace().collect();
+        let names = words_with_offsets(group);
         if names.is_empty() {
             return Err(DirectiveDefect::NoSelector);
         }
-        for name in names {
+        for (name_offset, name) in names {
             let selector = parse_selector(name, rules)?;
-            if !parsed.contains(&selector) {
-                parsed.push(selector);
+            let written_at = span_of_bytes(group_offset + name_offset, name.len());
+            match parsed.iter_mut().find(|known| known.selector == selector) {
+                Some(known) => known.written_at.extend(written_at),
+                None => parsed.push(DirectiveSelector {
+                    selector,
+                    written_at: written_at.into_iter().collect(),
+                }),
             }
         }
+        group_offset += group.len() + 1;
     }
     Ok(SuppressionDirective {
         comment: comment.span,

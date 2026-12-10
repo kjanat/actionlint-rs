@@ -11,11 +11,16 @@ use actionlint_semantic_facts::{
 };
 use actionlint_workflow_model::{Job, MappingKey, RawValue, RawValueKind, StepSequenceOwner};
 
+use crate::source_text_edits::{
+    expression_wrapped_in_function_fix, report_with_fix_when_available,
+};
+
 pub struct ObjectRenderedAsText;
 
 pub const OBJECT_OR_ARRAY_IN_TEXT: RuleCode = RuleCode {
     name: "object-or-array-in-text",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
@@ -39,7 +44,7 @@ impl Rule for ObjectRenderedAsText {
     fn check<'project>(
         &self,
         subject: &ExpressionOccurrence<'project>,
-        _context: &RuleContext<'project, Expression>,
+        context: &RuleContext<'project, Expression>,
         report: &mut Reporter,
     ) {
         if subject.placement != ExpressionPlacement::PartOfInterpolatedText {
@@ -48,12 +53,14 @@ impl Rule for ObjectRenderedAsText {
         let ExpressionMeaning::Analyzed(analysis) = &subject.meaning else {
             return;
         };
+        let to_json = expression_wrapped_in_function_fix(context, subject.expression, "toJSON");
         let rendered = match &analysis.value_type {
             ValueType::Object(_) => "Object",
             ValueType::Array(_) => "Array",
             ValueType::Any => {
                 if let Some(rendered) = kind_rendered_in_some_matrix_combination(subject) {
-                    report.report(
+                    report_with_fix_when_available(
+                        report,
                         &OBJECT_OR_ARRAY_IN_TEXT,
                         subject.expression.delimited_span,
                         DiagnosticWording::stating(format!(
@@ -61,13 +68,15 @@ impl Rule for ObjectRenderedAsText {
                             rendered.to_ascii_lowercase()
                         ))
                         .with_help(READ_A_PROPERTY_OR_CONVERT),
+                        to_json,
                     );
                 }
                 return;
             }
             ValueType::Null | ValueType::Boolean | ValueType::Number | ValueType::String => return,
         };
-        report.report(
+        report_with_fix_when_available(
+            report,
             &OBJECT_OR_ARRAY_IN_TEXT,
             subject.expression.delimited_span,
             DiagnosticWording::stating(format!(
@@ -75,6 +84,7 @@ impl Rule for ObjectRenderedAsText {
                 analysis.value_type
             ))
             .with_help(READ_A_PROPERTY_OR_CONVERT),
+            to_json,
         );
     }
 }

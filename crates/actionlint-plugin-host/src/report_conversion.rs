@@ -141,6 +141,7 @@ mod tests {
             vec![DeclaredCode {
                 code: DiagnosticCode::new("declared").unwrap(),
                 default_severity: Severity::Warning,
+                reported_text_tags: &[],
                 effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
             }],
             vec![DeclaredCodeFamily {

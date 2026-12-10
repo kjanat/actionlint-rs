@@ -18,6 +18,7 @@ pub struct StepId;
 pub const INVALID_STEP_ID: RuleCode = RuleCode {
     name: "invalid-step-id",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         pinned_sources::actions_runner_line("src/Sdk/WorkflowParser/Conversion/IdBuilder.cs", 136),
     ),
@@ -26,6 +27,7 @@ pub const INVALID_STEP_ID: RuleCode = RuleCode {
 pub const RESERVED_STEP_ID_PREFIX: RuleCode = RuleCode {
     name: "reserved-step-id-prefix",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         pinned_sources::actions_runner_line("src/Sdk/WorkflowParser/Conversion/IdBuilder.cs", 141),
     ),
@@ -34,6 +36,7 @@ pub const RESERVED_STEP_ID_PREFIX: RuleCode = RuleCode {
 pub const DUPLICATE_STEP_ID: RuleCode = RuleCode {
     name: "duplicate-step-id",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::DUPLICATE_STEP_ID_IGNORING_CASE_PROBE],

@@ -15,6 +15,7 @@ pub struct MissingFile;
 pub const EXECUTION_FILE_MISSING: RuleCode = RuleCode {
     name: "execution-file-missing",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::EXECUTION_FILE_MISSING_PROBE],
@@ -25,6 +26,7 @@ pub const EXECUTION_FILE_MISSING: RuleCode = RuleCode {
 pub const EXECUTION_FILE_IS_UNBUILT_OUTPUT: RuleCode = RuleCode {
     name: "execution-file-is-unbuilt-output",
     default_severity: Severity::Information,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

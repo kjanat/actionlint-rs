@@ -17,6 +17,7 @@ const fn rejected_by_github(name: &'static str, evidence: RunEffectEvidence) -> 
     RuleCode {
         name,
         default_severity: Severity::Error,
+        reported_text_tags: &[],
         effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(evidence),
     }
 }
@@ -29,6 +30,7 @@ const fn stops_the_linter(name: &'static str) -> RuleCode {
     RuleCode {
         name,
         default_severity: Severity::Error,
+        reported_text_tags: &[],
         effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
     }
 }
@@ -37,6 +39,7 @@ const fn accepted_by_github(name: &'static str, default_severity: Severity) -> R
     RuleCode {
         name,
         default_severity,
+        reported_text_tags: &[],
         effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
     }
 }

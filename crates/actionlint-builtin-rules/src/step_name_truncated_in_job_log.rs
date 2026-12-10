@@ -10,6 +10,7 @@ pub struct StepNameTruncatedInJobLog;
 pub const STEP_NAME_WIDER_THAN_JOB_LOG_LINE: RuleCode = RuleCode {
     name: "step-name-wider-than-job-log-line",
     default_severity: Severity::Information,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

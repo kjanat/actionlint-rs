@@ -12,6 +12,7 @@ pub struct UnsoundTernary;
 pub const FALSY_MIDDLE_OPERAND: RuleCode = RuleCode {
     name: "falsy-middle-operand",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

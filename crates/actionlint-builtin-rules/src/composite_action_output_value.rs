@@ -10,6 +10,7 @@ pub struct CompositeActionOutputValue;
 pub const COMPOSITE_OUTPUT_WITHOUT_VALUE: RuleCode = RuleCode {
     name: "composite-output-without-value",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

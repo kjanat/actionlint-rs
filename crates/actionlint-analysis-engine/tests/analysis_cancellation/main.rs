@@ -14,6 +14,7 @@ use actionlint_rule_api::{
 const CHECKED_CODE: RuleCode = RuleCode {
     name: "checked",
     default_severity: Severity::Information,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

@@ -13,6 +13,7 @@ pub struct LocalActionPreHook;
 pub const PRE_HOOK_OF_LOCAL_ACTION_SKIPPED: RuleCode = RuleCode {
     name: "pre-hook-of-local-action-skipped",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

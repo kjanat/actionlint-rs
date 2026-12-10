@@ -16,6 +16,7 @@ pub struct StringConditions;
 pub const BARE_STRING_CONDITION: RuleCode = RuleCode {
     name: "bare-string-condition",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

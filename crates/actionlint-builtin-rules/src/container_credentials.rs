@@ -11,12 +11,14 @@ pub struct ContainerCredentials;
 pub const HARDCODED_CONTAINER_PASSWORD: RuleCode = RuleCode {
     name: "hardcoded-container-password",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const INCOMPLETE_REGISTRY_CREDENTIALS: RuleCode = RuleCode {
     name: "incomplete-registry-credentials",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

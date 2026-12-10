@@ -9,6 +9,7 @@ use actionlint_source_text::{ByteOffset, Span};
 const SHARED_CODE: RuleCode = RuleCode {
     name: "shared",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

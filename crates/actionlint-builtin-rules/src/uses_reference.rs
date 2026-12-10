@@ -1,11 +1,14 @@
+use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 use crate::{github_probe_runs, pinned_sources};
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
-    ScopeOwner, UsesReference, UsesReferenceSite, UsesReferenceView,
+    GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata, RunEffectEvidence, ScopeOwner, UsesReference, UsesReferenceSite,
+    UsesReferenceView,
 };
+use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{
-    RepositoryReference, RepositoryReferenceDefect, StepSequenceOwner,
+    RepositoryReference, RepositoryReferenceDefect, Spanned, StepSequenceOwner,
     UnresolvableRepositoryReference, UsesReference as UsesReferenceKind,
 };
 
@@ -14,6 +17,7 @@ pub struct UsesReferenceCheck;
 pub const UNRESOLVABLE_REPOSITORY_REFERENCE: RuleCode = RuleCode {
     name: "unresolvable-repository-reference",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[
@@ -30,6 +34,7 @@ pub const UNRESOLVABLE_REPOSITORY_REFERENCE: RuleCode = RuleCode {
 pub const UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE: RuleCode = RuleCode {
     name: "unresolvable-reusable-workflow-reference",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::JOB_USES_WHITESPACE_IN_REPOSITORY_PATH_PROBE],
@@ -54,6 +59,7 @@ pub const UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE: RuleCode = RuleCode {
 pub const EMPTY_DOCKER_IMAGE_TAG: RuleCode = RuleCode {
     name: "empty-docker-image-tag",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::DOCKER_IMAGE_EMPTY_TAG_PROBE],
@@ -65,6 +71,7 @@ pub const EMPTY_DOCKER_IMAGE_TAG: RuleCode = RuleCode {
 pub const CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE: RuleCode = RuleCode {
     name: "character-not-allowed-in-docker-image",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::DOCKER_IMAGE_PERCENT_IN_NAME_PROBE],
@@ -81,6 +88,7 @@ pub const CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE: RuleCode = RuleCode {
 pub const STEP_USES_NAMES_A_WORKFLOW_FILE: RuleCode = RuleCode {
     name: "step-uses-names-a-workflow-file",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         pinned_sources::actions_runner_line("src/Runner.Worker/ActionManager.cs", 1544),
     ),
@@ -126,7 +134,18 @@ impl Rule for UsesReferenceCheck {
                             }
                         };
                         if let Some((code, wording)) = docker_image_defect(image, consequence) {
-                            report.report(code, subject.specification.text.span, wording);
+                            let fix = if code == &EMPTY_DOCKER_IMAGE_TAG {
+                                empty_tag_deletion(context, &subject.specification.text)
+                            } else {
+                                None
+                            };
+                            report_with_fix_when_available(
+                                report,
+                                code,
+                                subject.specification.text.span,
+                                wording,
+                                fix,
+                            );
                         }
                     }
                     UsesReferenceSite::ReusableWorkflowCall { .. } => {}
@@ -215,6 +234,36 @@ fn docker_image_defect(
             ))
             .with_help("write the tag after \":\", or remove \":\""),
         )
+    })
+}
+
+fn empty_tag_deletion(
+    context: &RuleContext<'_, UsesReference>,
+    uses: &Spanned<String>,
+) -> Option<ProposedFix> {
+    let written = editable_source_text(context, uses.span)?;
+    let closing_quote = match written.chars().next()? {
+        quote @ ('\'' | '"') => {
+            let inside = written.strip_prefix(quote)?.strip_suffix(quote)?;
+            (inside == uses.value).then_some(1)?
+        }
+        _ => (written == uses.value).then_some(0)?,
+    };
+    if !uses.value.ends_with(':') || uses.value.contains(['\\', '\n', '\'', '"']) {
+        return None;
+    }
+    let colon_end = uses.span.end().to_usize() - closing_quote;
+    let colon = Span::new(
+        ByteOffset::from_usize(colon_end - 1)?,
+        ByteOffset::from_usize(colon_end)?,
+    )?;
+    Some(ProposedFix {
+        title: "Delete \":\"".to_owned(),
+        applicability: FixApplicability::NeedsReview,
+        edits: vec![ProposedEdit {
+            span: colon,
+            replacement: String::new(),
+        }],
     })
 }
 

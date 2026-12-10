@@ -21,6 +21,7 @@ pub struct ErrexitStatus;
 pub const STATUS_READ_AFTER_ERREXIT_COMMAND: RuleCode = RuleCode {
     name: "status-read-after-errexit-command",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

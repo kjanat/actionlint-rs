@@ -32,6 +32,7 @@ pub struct InsertedMapping;
 pub const EMPTY_KEY_IN_INSERTED_MAPPING: RuleCode = RuleCode {
     name: "empty-key-in-inserted-mapping",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[

@@ -19,6 +19,9 @@ use actionlint_workflow_model::{
 use crate::cache_operation::{cache_access, cache_mode_spelling};
 use crate::github_probe_runs;
 use crate::permission_levels::{access_of, all_permission_scopes};
+use crate::source_text_edits::{
+    close_spelling_rename, expression_wrapped_in_function_fix, report_with_fix_when_available,
+};
 use crate::workflow_call_interface::{expected_value_of_input_type, literal_matches_input_type};
 
 pub struct WorkflowCall;
@@ -38,6 +41,7 @@ pub struct WorkflowCall;
 pub const REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED: RuleCode = RuleCode {
     name: "required-input-not-supplied",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::REQUIRED_INPUT_NOT_SUPPLIED_PROBE],
@@ -48,6 +52,7 @@ pub const REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED: RuleCode = RuleCode {
 pub const INPUT_NOT_DECLARED_BY_WORKFLOW: RuleCode = RuleCode {
     name: "input-not-declared-by-workflow",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::INPUT_NOT_DECLARED_BY_WORKFLOW_PROBE],
@@ -58,6 +63,7 @@ pub const INPUT_NOT_DECLARED_BY_WORKFLOW: RuleCode = RuleCode {
 pub const INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode {
     name: "input-value-does-not-match-input-type",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[
@@ -84,6 +90,7 @@ pub const INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode {
 pub const REQUIRED_SECRET_NOT_SUPPLIED: RuleCode = RuleCode {
     name: "required-secret-not-supplied",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::REQUIRED_SECRET_NOT_SUPPLIED_PROBE],
@@ -94,6 +101,7 @@ pub const REQUIRED_SECRET_NOT_SUPPLIED: RuleCode = RuleCode {
 pub const SECRET_NOT_DECLARED_BY_WORKFLOW: RuleCode = RuleCode {
     name: "secret-not-declared-by-workflow",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::SECRET_NOT_DECLARED_BY_WORKFLOW_PROBE],
@@ -104,6 +112,7 @@ pub const SECRET_NOT_DECLARED_BY_WORKFLOW: RuleCode = RuleCode {
 pub const CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS: RuleCode = RuleCode {
     name: "called-workflow-requests-more-permissions",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::PERMISSIONS_THROUGH_INTERMEDIATE_PROBE],
@@ -126,6 +135,7 @@ pub const CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS: RuleCode = RuleCode {
 pub const CALLED_WORKFLOW_REQUESTS_MORE_CACHE_ACCESS: RuleCode = RuleCode {
     name: "called-workflow-requests-more-cache-access",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[
@@ -139,6 +149,7 @@ pub const CALLED_WORKFLOW_REQUESTS_MORE_CACHE_ACCESS: RuleCode = RuleCode {
 pub const REUSABLE_WORKFLOW_FILE_NOT_FOUND: RuleCode = RuleCode {
     name: "reusable-workflow-file-not-found",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::CALL_OF_A_MISSING_WORKFLOW_FILE_PROBE],
@@ -149,6 +160,7 @@ pub const REUSABLE_WORKFLOW_FILE_NOT_FOUND: RuleCode = RuleCode {
 pub const CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER: RuleCode = RuleCode {
     name: "called-workflow-lacks-workflow-call-trigger",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::CALL_OF_A_PUSH_ONLY_WORKFLOW_PROBE],
@@ -159,6 +171,7 @@ pub const CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER: RuleCode = RuleCode {
 pub const REUSABLE_WORKFLOW_CALL_CYCLE: RuleCode = RuleCode {
     name: "reusable-workflow-call-cycle",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::CALL_CYCLE_PROBE],
@@ -182,6 +195,7 @@ pub const MAXIMUM_NESTED_REUSABLE_WORKFLOW_CALLS: usize = 10;
 pub const REUSABLE_WORKFLOW_NESTED_TOO_DEEPLY: RuleCode = RuleCode {
     name: "reusable-workflow-nested-too-deeply",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[
@@ -377,7 +391,13 @@ impl Rule for WorkflowCall {
         }
         let contract = trigger.contract();
         check_input_types(report, uses, &contract, subject.call.inputs.as_ref());
-        check_expression_input_types(report, uses, &contract, &subject.expression_input_values);
+        check_expression_input_types(
+            context,
+            report,
+            uses,
+            &contract,
+            &subject.expression_input_values,
+        );
         let inputs: Vec<DeclaredParameter<'_>> = contract
             .inputs
             .iter()
@@ -387,6 +407,7 @@ impl Rule for WorkflowCall {
             })
             .collect();
         check_parameters(
+            context,
             report,
             uses,
             ParameterKind::Input,
@@ -409,7 +430,14 @@ impl Rule for WorkflowCall {
                 required: secret.required,
             })
             .collect();
-        check_parameters(report, uses, ParameterKind::Secret, &secrets, &passed);
+        check_parameters(
+            context,
+            report,
+            uses,
+            ParameterKind::Secret,
+            &secrets,
+            &passed,
+        );
     }
 }
 
@@ -569,6 +597,7 @@ fn expression_type_converts_to_input_type(
 }
 
 fn check_expression_input_types(
+    context: &RuleContext<'_, ReusableWorkflowCall>,
     report: &mut Reporter,
     uses: &Spanned<String>,
     contract: &CallableContract<'_>,
@@ -592,18 +621,23 @@ fn check_expression_input_types(
                 uses.value,
                 supplied.value_type
             ));
-            let wording = match (&supplied.value_type, input_type) {
+            let (wording, fix) = match (&supplied.value_type, input_type) {
                 (
                     ValueType::String,
                     WorkflowCallInputType::Number | WorkflowCallInputType::Boolean,
-                ) => statement
-                    .with_help("wrap the expression in fromJSON(...) to read the text as JSON"),
-                _ => statement,
+                ) => (
+                    statement
+                        .with_help("wrap the expression in fromJSON(...) to read the text as JSON"),
+                    expression_wrapped_in_function_fix(context, supplied.expression, "fromJSON"),
+                ),
+                _ => (statement, None),
             };
-            report.report(
+            report_with_fix_when_available(
+                report,
                 &INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE,
                 supplied.expression.delimited_span,
                 wording,
+                fix,
             );
         }
     }
@@ -626,6 +660,7 @@ fn supplied_parameters<Value>(mapping: Option<&TemplatedMapping<Value>>) -> Supp
 }
 
 fn check_parameters(
+    context: &RuleContext<'_, ReusableWorkflowCall>,
     report: &mut Reporter,
     uses: &Spanned<String>,
     kind: ParameterKind,
@@ -666,12 +701,23 @@ fn check_parameters(
                 .join(", ")
         ),
     };
+    let declared_names_not_supplied: Vec<&str> = declared_names
+        .iter()
+        .copied()
+        .filter(|declared| {
+            !supplied
+                .names
+                .iter()
+                .any(|name| equals_ordinal_ignore_case(declared, &name.value))
+        })
+        .collect();
     for name in &supplied.names {
         let is_declared = declared_names
             .iter()
             .any(|declared| equals_ordinal_ignore_case(declared, &name.value));
         if !is_declared {
-            report.report(
+            report_with_fix_when_available(
+                report,
                 kind.undeclared_code(),
                 name.span,
                 DiagnosticWording::stating(format!(
@@ -679,6 +725,12 @@ fn check_parameters(
                     name.value
                 ))
                 .with_help(declared_list.as_str()),
+                close_spelling_rename(
+                    context,
+                    name.span,
+                    &name.value,
+                    declared_names_not_supplied.iter().copied(),
+                ),
             );
         }
     }

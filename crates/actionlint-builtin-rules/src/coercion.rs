@@ -21,12 +21,14 @@ pub struct Coercion;
 pub const COMPARISON_RELIES_ON_COERCION: RuleCode = RuleCode {
     name: "comparison-relies-on-coercion",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const ARGUMENT_CONVERTED_TO_STRING: RuleCode = RuleCode {
     name: "argument-converted-to-string",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

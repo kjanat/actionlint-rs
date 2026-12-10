@@ -20,6 +20,7 @@ pub struct ExecutableBit;
 pub const SCRIPT_WITHOUT_EXECUTABLE_BIT: RuleCode = RuleCode {
     name: "script-without-executable-bit",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::SCRIPT_WITHOUT_EXECUTABLE_BIT_PROBE],

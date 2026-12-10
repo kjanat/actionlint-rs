@@ -14,6 +14,7 @@ pub struct ExpressionSyntax;
 pub const INVALID_EXPRESSION_SYNTAX: RuleCode = RuleCode {
     name: "invalid-syntax",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         pinned_sources::actions_runner_line("src/Sdk/Expressions/ExpressionParser.cs", 44),
     ),
@@ -22,6 +23,7 @@ pub const INVALID_EXPRESSION_SYNTAX: RuleCode = RuleCode {
 pub const EXPRESSION_EXCEEDS_MAXIMUM_LENGTH: RuleCode = RuleCode {
     name: "expression-exceeds-maximum-length",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         pinned_sources::actions_runner_line("src/Sdk/Expressions/ExpressionParser.cs", 445),
     ),

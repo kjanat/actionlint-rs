@@ -1,11 +1,14 @@
 use std::ops::Range;
 
 use crate::script_shell::shell_argument_platform;
+use crate::source_text_edits::{
+    close_spelling_rename, report_with_fix_when_available, verbatim_scalar_replacement,
+};
 use crate::{github_probe_runs, pinned_sources};
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
-    ShellSelection, ShellSelectionView,
+    GithubRunEffect, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    RunEffectEvidence, ShellSelection, ShellSelectionView,
 };
 use actionlint_script_analysis::{
     InvalidShellArgument, InvalidShellArguments, ShellCommandOrigin, ShellDialect, ShellInvocation,
@@ -20,6 +23,7 @@ pub struct ShellName;
 pub const UNKNOWN_SHELL_NAME: RuleCode = RuleCode {
     name: "unknown-shell-name",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         pinned_sources::actions_runner_line("src/Runner.Worker/Handlers/ScriptHandler.cs", 245),
     ),
@@ -28,6 +32,7 @@ pub const UNKNOWN_SHELL_NAME: RuleCode = RuleCode {
 pub const SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER: RuleCode = RuleCode {
     name: "shell-arguments-without-script-placeholder",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         pinned_sources::actions_runner_line("src/Runner.Worker/Handlers/ScriptHandler.cs", 245),
     ),
@@ -36,6 +41,7 @@ pub const SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER: RuleCode = RuleCode {
 pub const UNKNOWN_SHELL_OPTION: RuleCode = RuleCode {
     name: "unknown-shell-option",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[
@@ -49,6 +55,7 @@ pub const UNKNOWN_SHELL_OPTION: RuleCode = RuleCode {
 pub const INVALID_SHELL_OPTION_VALUE: RuleCode = RuleCode {
     name: "invalid-shell-option-value",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[
@@ -64,6 +71,7 @@ pub const INVALID_SHELL_OPTION_VALUE: RuleCode = RuleCode {
 pub const MISSING_SHELL_OPTION_VALUE: RuleCode = RuleCode {
     name: "missing-shell-option-value",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::BASH_SET_OPTION_AFTER_THE_SCRIPT_PATH_PROBE],
@@ -74,6 +82,7 @@ pub const MISSING_SHELL_OPTION_VALUE: RuleCode = RuleCode {
 pub const SHELL_OPTION_WITHOUT_ITS_FILE_NAME: RuleCode = RuleCode {
     name: "shell-option-without-its-file-name",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         pinned_sources::go_implementation_line("internal/model/commands/invocation.go", 368),
     ),
@@ -82,6 +91,7 @@ pub const SHELL_OPTION_WITHOUT_ITS_FILE_NAME: RuleCode = RuleCode {
 pub const LONG_SHELL_OPTION_AFTER_SHORT_OPTION: RuleCode = RuleCode {
     name: "long-shell-option-after-short-option",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::BASH_LONG_OPTION_AFTER_SHORT_OPTION_PROBE],
@@ -164,7 +174,8 @@ impl Rule for ShellName {
                         invalid.byte_range_in_command.clone(),
                     );
                     let (code, wording) = invalid_arguments_wording(&invalid);
-                    report.report(code, span, wording);
+                    let fix = invalid_arguments_fix(context, span, &invalid.problem);
+                    report_with_fix_when_available(report, code, span, wording, fix);
                 }
                 ShellInvocation::ReadsRunBlockAsScriptFile { .. }
                 | ShellInvocation::Unsupported(_) => {}
@@ -182,7 +193,9 @@ impl Rule for ShellName {
             RunnerPlatform::Windows => " on Windows",
             RunnerPlatform::Undetermined => "",
         };
-        report.report(
+        let fix = close_spelling_rename(context, selection.span, text, available.iter().copied());
+        report_with_fix_when_available(
+            report,
             &UNKNOWN_SHELL_NAME,
             selection.span,
             DiagnosticWording::stating(format!(
@@ -192,8 +205,38 @@ impl Rule for ShellName {
                 "use one of {} or a command with {SCRIPT_PATH_PLACEHOLDER} for the script path",
                 quoted_list(available)
             )),
+            fix,
         );
     }
+}
+
+fn invalid_arguments_fix(
+    context: &RuleContext<'_, ShellSelection>,
+    span: Span,
+    problem: &InvalidShellArgument,
+) -> Option<ProposedFix> {
+    let (written, replacement, close) = match problem {
+        InvalidShellArgument::UnknownLongOption { written, closest } => {
+            let close = (*closest)?;
+            let option_name = written.trim_start_matches('-');
+            let dashes = written.get(..written.len() - option_name.len())?;
+            (written, format!("{dashes}{}", close.candidate), close)
+        }
+        InvalidShellArgument::InvalidOptionValue { value, closest, .. } => {
+            let close = (*closest)?;
+            (value, close.candidate.to_owned(), close)
+        }
+        InvalidShellArgument::UnknownShortOption { .. }
+        | InvalidShellArgument::MissingOptionNameListsTheOptions { .. }
+        | InvalidShellArgument::MissingFileName { .. }
+        | InvalidShellArgument::LongOptionAfterShortOption { .. } => return None,
+    };
+    let edit = verbatim_scalar_replacement(context, span, written, replacement.clone())?;
+    Some(ProposedFix {
+        title: format!("Rename \"{written}\" to \"{replacement}\""),
+        applicability: close.difference.rename_applicability(),
+        edits: vec![edit],
+    })
 }
 
 fn shells_on(platform: RunnerPlatform) -> &'static [&'static str] {
@@ -230,7 +273,7 @@ fn invalid_arguments_wording(
             &UNKNOWN_SHELL_OPTION,
             DiagnosticWording::stating(format!("\"{written}\" is not an option of {shell}"))
                 .with_help(match closest {
-                    Some(closest) => format!("write --{closest}"),
+                    Some(closest) => format!("write --{}", closest.candidate),
                     None => format!("remove it, or use a long option that {shell} --help lists"),
                 }),
         ),
@@ -250,7 +293,7 @@ fn invalid_arguments_wording(
                     "\"{value}\" is not a {group_name} option of {shell}"
                 ))
                 .with_help(match closest {
-                    Some(closest) => format!("write {option} {closest}"),
+                    Some(closest) => format!("write {option} {}", closest.candidate),
                     None => format!("use a name that {listing_command} lists in {shell}"),
                 }),
             )

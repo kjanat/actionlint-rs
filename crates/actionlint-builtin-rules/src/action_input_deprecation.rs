@@ -9,6 +9,7 @@ pub struct ActionInputDeprecation;
 pub const EMPTY_DEPRECATION_MESSAGE: RuleCode = RuleCode {
     name: "empty-deprecation-message",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

@@ -22,6 +22,7 @@ pub struct StepLocalEnvReference;
 pub const ENV_DECLARED_ONLY_BY_AN_EARLIER_STEP: RuleCode = RuleCode {
     name: "env-declared-only-by-an-earlier-step",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

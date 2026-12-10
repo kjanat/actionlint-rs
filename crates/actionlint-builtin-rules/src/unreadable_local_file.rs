@@ -10,12 +10,14 @@ pub struct UnreadableLocalFile;
 pub const LOCAL_ACTION_UNREADABLE: RuleCode = RuleCode {
     name: "local-action-unreadable",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const LOCAL_WORKFLOW_UNREADABLE: RuleCode = RuleCode {
     name: "local-workflow-unreadable",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

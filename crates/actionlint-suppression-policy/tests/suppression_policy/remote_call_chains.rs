@@ -331,6 +331,7 @@ fn declaration(effect: GithubRunEffect) -> RuleDeclaration {
         vec![DeclaredCode {
             code: DiagnosticCode::new("remote-failure").unwrap(),
             default_severity: Severity::Error,
+            reported_text_tags: &[],
             effect_on_github_run: effect,
         }],
         Vec::new(),

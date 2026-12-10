@@ -55,6 +55,7 @@ fn unused_suppressions(project: &Project, rules: &RuleSet) -> Vec<UnusedSuppress
 const NEVER_REPORTED: RuleCode = RuleCode {
     name: "never-reported",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

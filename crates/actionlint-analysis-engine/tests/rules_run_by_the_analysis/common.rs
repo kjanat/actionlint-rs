@@ -6,6 +6,7 @@ use actionlint_rule_api::{GithubRunEffect, RuleCode};
 pub const OBSERVED: RuleCode = RuleCode {
     name: "observed",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

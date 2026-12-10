@@ -8,13 +8,18 @@ use actionlint_workflow_lowering::{
     LoweringProblem, LoweringProblemKind, PERMISSION_SCOPES, ValueDomain, permission_levels_of,
     permission_scope_name,
 };
-use actionlint_workflow_model::{MappingPosition, Permissions as PermissionsDeclaration};
+use actionlint_workflow_model::{
+    MappingPosition, PermissionGrant, Permissions as PermissionsDeclaration,
+};
+
+use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
 
 pub struct Permissions;
 
 pub const UNKNOWN_PERMISSION_SCOPE: RuleCode = RuleCode {
     name: "unknown-permission-scope",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::UNKNOWN_PERMISSION_SCOPE_PROBE],
@@ -25,6 +30,7 @@ pub const UNKNOWN_PERMISSION_SCOPE: RuleCode = RuleCode {
 pub const INVALID_PERMISSION_LEVEL: RuleCode = RuleCode {
     name: "invalid-permission-level",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[
@@ -68,33 +74,56 @@ impl Rule for Permissions {
         let within_block = problems.iter().filter(|problem| {
             subject.block.span.contains_span(problem.span) && is_permissions_problem(problem)
         });
+        let granted_scopes: Vec<&str> = match &subject.block.grant {
+            PermissionGrant::PerScope(scopes) => scopes
+                .iter()
+                .map(|granted| permission_scope_name(granted.scope.value))
+                .collect(),
+            PermissionGrant::ReadAll | PermissionGrant::WriteAll => Vec::new(),
+        };
         for problem in within_block {
             match &problem.kind {
-                LoweringProblemKind::UnknownKey { key, .. } => report.report(
-                    &UNKNOWN_PERMISSION_SCOPE,
-                    problem.span,
-                    DiagnosticWording::stating(format!("\"{key}\" is not a permission scope"))
-                        .with_help(format!(
-                            "the scopes are {}",
-                            quoted_list(PERMISSION_SCOPES.iter().map(|(_, name)| *name))
-                        )),
-                ),
+                LoweringProblemKind::UnknownKey { key, .. } => {
+                    let wording =
+                        DiagnosticWording::stating(format!("\"{key}\" is not a permission scope"))
+                            .with_help(format!(
+                                "the scopes are {}",
+                                quoted_list(PERMISSION_SCOPES.iter().map(|(_, name)| *name))
+                            ));
+                    let ungranted_scopes = PERMISSION_SCOPES
+                        .iter()
+                        .map(|(_, name)| *name)
+                        .filter(|name| !granted_scopes.contains(name));
+                    report_with_fix_when_available(
+                        report,
+                        &UNKNOWN_PERMISSION_SCOPE,
+                        problem.span,
+                        wording,
+                        close_spelling_rename(context, problem.span, key, ungranted_scopes),
+                    );
+                }
                 LoweringProblemKind::DisallowedValue {
                     domain: ValueDomain::PermissionLevel { scope },
                     found,
                     ..
-                } => report.report(
-                    &INVALID_PERMISSION_LEVEL,
-                    problem.span,
-                    DiagnosticWording::stating(format!(
+                } => {
+                    let levels = permission_levels_of(*scope);
+                    let wording = DiagnosticWording::stating(format!(
                         "\"{found}\" is not an access level of {}",
                         permission_scope_name(*scope)
                     ))
                     .with_help(format!(
                         "it accepts {}",
-                        quoted_list(permission_levels_of(*scope).iter().copied())
-                    )),
-                ),
+                        quoted_list(levels.iter().copied())
+                    ));
+                    report_with_fix_when_available(
+                        report,
+                        &INVALID_PERMISSION_LEVEL,
+                        problem.span,
+                        wording,
+                        close_spelling_rename(context, problem.span, found, levels.iter().copied()),
+                    );
+                }
                 LoweringProblemKind::DisallowedValue { .. }
                 | LoweringProblemKind::MissingRequiredKey { .. }
                 | LoweringProblemKind::MissingOneOfKeys { .. }

@@ -1,7 +1,9 @@
 use crate::github_probe_runs;
+use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
+    GithubRunEffect, Job, ReportedTextTag, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    RunEffectEvidence,
 };
 use actionlint_workflow_model::{
     Job as JobDeclaration, JobKind, ParallelSteps as ParallelGroup, Spanned, Step, StepExecution,
@@ -20,12 +22,14 @@ pub struct ParallelSteps;
 pub const BACKGROUND_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode {
     name: "background-inside-parallel-group",
     default_severity: Severity::Information,
+    reported_text_tags: &[ReportedTextTag::UnusedOrIgnored],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode {
     name: "wait-or-cancel-inside-parallel-group",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[
@@ -39,6 +43,7 @@ pub const WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode {
 pub const NESTED_PARALLEL_GROUP: RuleCode = RuleCode {
     name: "nested-parallel-group",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::NESTED_PARALLEL_GROUP_PROBE],
@@ -49,6 +54,7 @@ pub const NESTED_PARALLEL_GROUP: RuleCode = RuleCode {
 pub const WAIT_ALL_SET_TO_FALSE: RuleCode = RuleCode {
     name: "wait-all-set-to-false",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::WAIT_ALL_FALSE_PROBE],
@@ -59,6 +65,7 @@ pub const WAIT_ALL_SET_TO_FALSE: RuleCode = RuleCode {
 pub const REFERENCE_TO_RESERVED_STEP_ID: RuleCode = RuleCode {
     name: "reference-to-reserved-step-id",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::WAIT_ON_RESERVED_STEP_ID_PROBE],
@@ -69,6 +76,7 @@ pub const REFERENCE_TO_RESERVED_STEP_ID: RuleCode = RuleCode {
 pub const STEP_REFERENCES_ITSELF: RuleCode = RuleCode {
     name: "step-references-itself",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::WAIT_ON_ITSELF_PROBE],
@@ -79,6 +87,7 @@ pub const STEP_REFERENCES_ITSELF: RuleCode = RuleCode {
 pub const REFERENCE_TO_UNKNOWN_STEP: RuleCode = RuleCode {
     name: "reference-to-unknown-step",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::WAIT_ON_UNKNOWN_STEP_PROBE],
@@ -89,6 +98,7 @@ pub const REFERENCE_TO_UNKNOWN_STEP: RuleCode = RuleCode {
 pub const REFERENCE_TO_STEP_NOT_IN_BACKGROUND: RuleCode = RuleCode {
     name: "reference-to-step-not-in-background",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
@@ -140,7 +150,7 @@ impl Rule for ParallelSteps {
     fn check<'project>(
         &self,
         subject: &&'project JobDeclaration,
-        _context: &RuleContext<'project, Job>,
+        context: &RuleContext<'project, Job>,
         report: &mut Reporter,
     ) {
         let JobKind::StepRunning(job) = &subject.kind else {
@@ -149,16 +159,20 @@ impl Rule for ParallelSteps {
         let Some(steps) = &job.steps else {
             return;
         };
-        check_sequence(&steps.items, report);
+        check_sequence(context, &steps.items, report);
     }
 }
 
-fn check_sequence(items: &[StepSequenceItem], report: &mut Reporter) {
+fn check_sequence(
+    context: &RuleContext<'_, Job>,
+    items: &[StepSequenceItem],
+    report: &mut Reporter,
+) {
     let mut earlier: Vec<EarlierStep<'_>> = Vec::new();
     for item in items {
         match item {
             StepSequenceItem::Step(step) => {
-                check_step_references(step, &earlier, report);
+                check_step_references(context, step, &earlier, report);
                 if let Some(id) = &step.id {
                     earlier.push(EarlierStep {
                         id: &id.value,
@@ -188,18 +202,30 @@ fn execution_of(step: &Step) -> Execution {
     }
 }
 
-fn check_step_references(step: &Step, earlier: &[EarlierStep<'_>], report: &mut Reporter) {
+fn check_step_references(
+    context: &RuleContext<'_, Job>,
+    step: &Step,
+    earlier: &[EarlierStep<'_>],
+    report: &mut Reporter,
+) {
     match &step.execution {
         StepExecution::WaitForBackgroundSteps(wait) => {
             if let Some(Templated::Literal(targets)) = &wait.step_ids {
                 for target in &targets.value {
-                    check_reference(ReferenceKind::Wait, target, step, earlier, report);
+                    check_reference(context, ReferenceKind::Wait, target, step, earlier, report);
                 }
             }
         }
         StepExecution::CancelBackgroundStep(cancel) => {
             if let Some(Templated::Literal(target)) = &cancel.step_id {
-                check_reference(ReferenceKind::Cancel, target, step, earlier, report);
+                check_reference(
+                    context,
+                    ReferenceKind::Cancel,
+                    target,
+                    step,
+                    earlier,
+                    report,
+                );
             }
         }
         StepExecution::WaitForAllBackgroundSteps(wait_all) => {
@@ -231,6 +257,7 @@ fn check_step_references(step: &Step, earlier: &[EarlierStep<'_>], report: &mut 
 ///
 /// [validate-target-step-id]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/steps.ts#L299
 fn check_reference(
+    context: &RuleContext<'_, Job>,
     kind: ReferenceKind,
     target: &Spanned<String>,
     step: &Step,
@@ -262,13 +289,21 @@ fn check_reference(
         return;
     }
     match earlier.iter().rev().find(|earlier| earlier.id == name) {
-        None => report.report(
-            &REFERENCE_TO_UNKNOWN_STEP,
-            target.span,
-            format!(
-                "{key} refers to \"{name}\", and no earlier step of this step list has that ID, so GitHub Actions rejects the workflow"
-            ),
-        ),
+        None => {
+            let earlier_background_steps = earlier
+                .iter()
+                .filter(|earlier| earlier.execution == Execution::InBackground)
+                .map(|earlier| earlier.id);
+            report_with_fix_when_available(
+                report,
+                &REFERENCE_TO_UNKNOWN_STEP,
+                target.span,
+                format!(
+                    "{key} refers to \"{name}\", and no earlier step of this step list has that ID, so GitHub Actions rejects the workflow"
+                ),
+                close_spelling_rename(context, target.span, name, earlier_background_steps),
+            );
+        }
         // The runner ignores a target without a background task.
         //
         // - `wait`: [`BackgroundStepCoordinator.cs`, lines 312 to 314][wait-target]

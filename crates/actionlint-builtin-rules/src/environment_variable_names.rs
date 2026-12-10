@@ -12,6 +12,7 @@ pub struct EnvironmentVariableNames;
 pub const INVALID_ENVIRONMENT_VARIABLE_NAME: RuleCode = RuleCode {
     name: "invalid-environment-variable-name",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

@@ -402,6 +402,7 @@ pub(crate) fn validated_description(
                     .map(|name| DeclaredCode {
                         code: name,
                         default_severity: severity_of(code.default_severity),
+                        reported_text_tags: &[],
                         effect_on_github_run: effect_on_github_run_of(code.effect_on_github_run),
                     })
                     .map_err(InvalidRuleDeclaration::InvalidCode)

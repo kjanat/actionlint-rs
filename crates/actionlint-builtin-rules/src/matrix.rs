@@ -19,6 +19,7 @@ pub struct Matrix;
 pub const EMPTY_MATRIX_VECTOR: RuleCode = RuleCode {
     name: "empty-matrix-vector",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::MATRIX_VECTOR_WITHOUT_VALUES_PROBE],
@@ -29,6 +30,7 @@ pub const EMPTY_MATRIX_VECTOR: RuleCode = RuleCode {
 pub const MATRIX_WITHOUT_VECTOR: RuleCode = RuleCode {
     name: "matrix-without-vector",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::MATRIX_WITH_EMPTY_INCLUDE_ONLY_PROBE],
@@ -39,6 +41,7 @@ pub const MATRIX_WITHOUT_VECTOR: RuleCode = RuleCode {
 pub const EMPTY_MATRIX_INCLUDE_ENTRY: RuleCode = RuleCode {
     name: "empty-matrix-include-entry",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         pinned_sources::actions_runner_line(
             "src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs",
@@ -50,6 +53,7 @@ pub const EMPTY_MATRIX_INCLUDE_ENTRY: RuleCode = RuleCode {
 pub const EMPTY_MATRIX_EXCLUDE_ENTRY: RuleCode = RuleCode {
     name: "empty-matrix-exclude-entry",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         pinned_sources::actions_runner_line(
             "src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs",
@@ -61,6 +65,7 @@ pub const EMPTY_MATRIX_EXCLUDE_ENTRY: RuleCode = RuleCode {
 pub const UNKNOWN_MATRIX_EXCLUDE_KEY: RuleCode = RuleCode {
     name: "unknown-matrix-exclude-key",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         pinned_sources::actions_runner_line(
             "src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs",
@@ -72,12 +77,14 @@ pub const UNKNOWN_MATRIX_EXCLUDE_KEY: RuleCode = RuleCode {
 pub const DUPLICATE_MATRIX_VALUE: RuleCode = RuleCode {
     name: "duplicate-matrix-value",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const EXCLUDE_MATCHES_NO_COMBINATION: RuleCode = RuleCode {
     name: "exclude-matches-no-combination",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

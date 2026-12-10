@@ -11,7 +11,7 @@ use actionlint_project_model::{
     DocumentId, DocumentKind, DocumentOrigin, Project, ProjectDocument, step_sequences_of,
     steps_in_sequence,
 };
-use actionlint_rule_api::{GithubRunEffect, RuleDeclaration};
+use actionlint_rule_api::{GithubRunEffect, ReportedTextTag, RuleCode, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{Document, JobKind, StepExecution, Templated};
 
@@ -25,10 +25,37 @@ pub const INLINE_SUPPRESSION_RULE: &str = "inline-suppression";
 pub const UNUSED_SUPPRESSION_RULE: &str = "unused-suppression";
 pub const FORBIDDEN_SUPPRESSION_RULE: &str = "forbidden-suppression";
 
-const INVALID_SUPPRESSION_DIRECTIVE: &str = "invalid-suppression-directive";
-const UNUSED_SUPPRESSION_SELECTOR: &str = "unused-suppression-selector";
-const UNUSED_CONFIGURED_IGNORE: &str = "unused-configured-ignore";
-const FORBIDDEN_SUPPRESSION: &str = "forbidden-suppression";
+pub const INVALID_SUPPRESSION_DIRECTIVE: RuleCode = RuleCode {
+    name: "invalid-suppression-directive",
+    default_severity: Severity::Error,
+    reported_text_tags: &[],
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+};
+pub const UNUSED_SUPPRESSION_SELECTOR: RuleCode = RuleCode {
+    name: "unused-suppression-selector",
+    default_severity: Severity::Information,
+    reported_text_tags: &[ReportedTextTag::UnusedOrIgnored],
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+};
+pub const UNUSED_CONFIGURED_IGNORE: RuleCode = RuleCode {
+    name: "unused-configured-ignore",
+    default_severity: Severity::Information,
+    reported_text_tags: &[ReportedTextTag::UnusedOrIgnored],
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+};
+pub const FORBIDDEN_SUPPRESSION: RuleCode = RuleCode {
+    name: "forbidden-suppression",
+    default_severity: Severity::Error,
+    reported_text_tags: &[],
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+};
+
+pub const SUPPRESSION_POLICY_RULE_CODES: [(&str, &RuleCode); 4] = [
+    (INLINE_SUPPRESSION_RULE, &INVALID_SUPPRESSION_DIRECTIVE),
+    (UNUSED_SUPPRESSION_RULE, &UNUSED_SUPPRESSION_SELECTOR),
+    (UNUSED_SUPPRESSION_RULE, &UNUSED_CONFIGURED_IGNORE),
+    (FORBIDDEN_SUPPRESSION_RULE, &FORBIDDEN_SUPPRESSION),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RuleState {
@@ -323,7 +350,7 @@ pub fn apply_policy(
             outcome.diagnostics.push(Diagnostic::new(
                 identifiers.inline_suppression.clone(),
                 identifiers.invalid_suppression_directive.clone(),
-                Severity::Error,
+                INVALID_SUPPRESSION_DIRECTIVE.default_severity,
                 location_in(document, invalid.comment),
                 defect_wording(&invalid.defect),
             ));
@@ -531,8 +558,11 @@ fn matching_directives(
         if !directive_use.directive.lines.overlaps(lines) {
             continue;
         }
-        for (index, selector) in directive_use.directive.selectors.iter().enumerate() {
-            if !selector.selects(diagnostic.rule(), diagnostic.code()) {
+        for (index, written) in directive_use.directive.selectors.iter().enumerate() {
+            if !written
+                .selector
+                .selects(diagnostic.rule(), diagnostic.code())
+            {
                 continue;
             }
             if let Some(count) = directive_use.matches_per_selector.get_mut(index) {
@@ -646,17 +676,19 @@ fn report_directive_use(
         .selectors
         .iter()
         .zip(&directive_use.matches_per_selector)
-        .all(|(selector, matches)| unused(selector, *matches));
+        .all(|(written, matches)| unused(&written.selector, *matches));
     let mut removal = every_selector_unused
         .then(|| directive_removal(directive_use.document, &directive_use.directive))
         .flatten();
     let mut forbidden: Vec<String> = Vec::new();
-    for (selector, matches) in directive_use
+    for (index, (written, matches)) in directive_use
         .directive
         .selectors
         .iter()
         .zip(&directive_use.matches_per_selector)
+        .enumerate()
     {
+        let selector = &written.selector;
         match forbidden_reporting(policy, selector) {
             Some(
                 ForbiddenSuppressionReporting::ReportSuppressionAndKeepFinding
@@ -672,7 +704,7 @@ fn report_directive_use(
             let diagnostic = Diagnostic::new(
                 identifiers.unused_suppression.clone(),
                 identifiers.unused_suppression_selector.clone(),
-                Severity::Information,
+                UNUSED_SUPPRESSION_SELECTOR.default_severity,
                 location,
                 DiagnosticWording::stating(format!(
                     "suppression of {} matches no diagnostic on {line_description}",
@@ -680,7 +712,12 @@ fn report_directive_use(
                 ))
                 .with_help("remove it"),
             );
-            diagnostics.push(match removal.take() {
+            let fix = if every_selector_unused {
+                removal.take()
+            } else {
+                selector_removal(directive_use.document, &directive_use.directive, index)
+            };
+            diagnostics.push(match fix {
                 Some(fix) => diagnostic.with_fix(fix),
                 None => diagnostic,
             });
@@ -690,7 +727,7 @@ fn report_directive_use(
         diagnostics.push(Diagnostic::new(
             identifiers.forbidden_suppression.clone(),
             identifiers.forbidden_suppression_code.clone(),
-            Severity::Error,
+            FORBIDDEN_SUPPRESSION.default_severity,
             location,
             DiagnosticWording::stating(format!(
                 "the suppression policy forbids suppressing {}",
@@ -772,6 +809,59 @@ fn directive_removal(document: &ProjectDocument, directive: &SuppressionDirectiv
     .ok()
 }
 
+fn selector_removal(
+    document: &ProjectDocument,
+    directive: &SuppressionDirective,
+    removed: usize,
+) -> Option<Fix> {
+    let source = document.source();
+    let mut written: Vec<(Span, bool)> = directive
+        .selectors
+        .iter()
+        .enumerate()
+        .flat_map(|(index, selector)| {
+            selector
+                .written_at
+                .iter()
+                .map(move |span| (*span, index == removed))
+        })
+        .collect();
+    written.sort_by_key(|(span, _)| span.start());
+    let first = written.first()?.0;
+    let last = written.last()?.0;
+    let removed_text = source.slice(
+        directive
+            .selectors
+            .get(removed)?
+            .written_at
+            .first()
+            .copied()?,
+    )?;
+    let kept: Vec<(usize, Span)> = written
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, is_removed))| !is_removed)
+        .map(|(position, (span, _))| (position, *span))
+        .collect();
+    let mut replacement = String::new();
+    for (kept_position, (position, span)) in kept.iter().enumerate() {
+        replacement.push_str(source.slice(*span)?);
+        if kept_position + 1 < kept.len() {
+            let next = written.get(position + 1)?.0;
+            replacement.push_str(source.slice(Span::new(span.end(), next.start())?)?);
+        }
+    }
+    Fix::new(
+        format!("Remove \"{removed_text}\" from the suppression comment"),
+        FixApplicability::Safe,
+        vec![TextEdit {
+            location: location_in(document, Span::new(first.start(), last.end())?),
+            replacement,
+        }],
+    )
+    .ok()
+}
+
 fn report_configured_ignore(
     ignore: &ConfiguredIgnore,
     matches: usize,
@@ -786,7 +876,7 @@ fn report_configured_ignore(
         ) => diagnostics.push(Diagnostic::new(
             identifiers.forbidden_suppression.clone(),
             identifiers.forbidden_suppression_code.clone(),
-            Severity::Error,
+            FORBIDDEN_SUPPRESSION.default_severity,
             ignore.declared_at,
             DiagnosticWording::stating(format!(
                 "the suppression policy forbids ignoring {}",
@@ -808,7 +898,7 @@ fn report_configured_ignore(
         diagnostics.push(Diagnostic::new(
             identifiers.unused_suppression.clone(),
             identifiers.unused_configured_ignore.clone(),
-            Severity::Information,
+            UNUSED_CONFIGURED_IGNORE.default_severity,
             ignore.declared_at,
             DiagnosticWording::stating(format!(
                 "ignore of {} for {} matches no diagnostic",
@@ -865,10 +955,10 @@ impl PolicyIdentifiers {
             inline_suppression: RuleId::new(INLINE_SUPPRESSION_RULE)?,
             unused_suppression: RuleId::new(UNUSED_SUPPRESSION_RULE)?,
             forbidden_suppression: RuleId::new(FORBIDDEN_SUPPRESSION_RULE)?,
-            invalid_suppression_directive: DiagnosticCode::new(INVALID_SUPPRESSION_DIRECTIVE)?,
-            unused_suppression_selector: DiagnosticCode::new(UNUSED_SUPPRESSION_SELECTOR)?,
-            unused_configured_ignore: DiagnosticCode::new(UNUSED_CONFIGURED_IGNORE)?,
-            forbidden_suppression_code: DiagnosticCode::new(FORBIDDEN_SUPPRESSION)?,
+            invalid_suppression_directive: DiagnosticCode::new(INVALID_SUPPRESSION_DIRECTIVE.name)?,
+            unused_suppression_selector: DiagnosticCode::new(UNUSED_SUPPRESSION_SELECTOR.name)?,
+            unused_configured_ignore: DiagnosticCode::new(UNUSED_CONFIGURED_IGNORE.name)?,
+            forbidden_suppression_code: DiagnosticCode::new(FORBIDDEN_SUPPRESSION.name)?,
         })
     }
 }

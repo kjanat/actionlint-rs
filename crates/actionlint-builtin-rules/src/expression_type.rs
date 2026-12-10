@@ -5,8 +5,8 @@ use actionlint_expression_semantics::{
 };
 use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
-    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    RunEffectEvidence,
+    Expression, GithubRunEffect, ReportedTextTag, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata, RunEffectEvidence,
 };
 use actionlint_semantic_facts::{ExpressionMeaning, ExpressionOccurrence, FilledValueDefinition};
 
@@ -19,24 +19,28 @@ pub struct ExpressionType;
 pub const ARGUMENT_TYPE_MISMATCH: RuleCode = RuleCode {
     name: "argument-type",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const ARGUMENT_CONTENT_UNUSED: RuleCode = RuleCode {
     name: "argument-content-unused",
     default_severity: Severity::Warning,
+    reported_text_tags: &[ReportedTextTag::UnusedOrIgnored],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const OPERAND_TYPE_MISMATCH: RuleCode = RuleCode {
     name: "operand-type",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const RESULT_TYPE_MISMATCH: RuleCode = RuleCode {
     name: "result-type",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         pinned_sources::actions_runner_line(
             "src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs",
@@ -48,6 +52,7 @@ pub const RESULT_TYPE_MISMATCH: RuleCode = RuleCode {
 pub const INPUT_DEFAULT_RESULT_TYPE_MISMATCH: RuleCode = RuleCode {
     name: "input-default-result-type",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::BOOLEAN_INPUT_DEFAULT_FROM_A_STRING_INPUT_PROBE],

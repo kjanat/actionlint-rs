@@ -15,6 +15,7 @@ pub struct CollectionComparison;
 pub const COLLECTION_IDENTITY_COMPARISON: RuleCode = RuleCode {
     name: "collection-identity-comparison",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

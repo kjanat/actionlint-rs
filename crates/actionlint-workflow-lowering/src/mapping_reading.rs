@@ -388,6 +388,16 @@ impl Lowerer {
             span: classified.span,
             values: Vec::new(),
         };
+        let valid_keys_in_the_mapping: Vec<&'static str> = classified
+            .literal_entries
+            .iter()
+            .filter_map(|entry| {
+                valid_keys
+                    .iter()
+                    .find(|valid| comparison.matches(&entry.key.value, valid))
+                    .copied()
+            })
+            .collect();
         for entry in classified.literal_entries {
             match valid_keys
                 .iter()
@@ -402,6 +412,7 @@ impl Lowerer {
                             key: entry.key.value.clone(),
                             position,
                             valid_keys,
+                            valid_keys_in_the_mapping: valid_keys_in_the_mapping.clone(),
                             acceptance,
                         },
                     );

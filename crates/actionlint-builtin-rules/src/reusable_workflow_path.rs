@@ -11,6 +11,7 @@ pub struct ReusableWorkflowPath;
 pub const REUSABLE_WORKFLOW_NOT_A_YAML_FILE: RuleCode = RuleCode {
     name: "reusable-workflow-not-a-yaml-file",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::REUSABLE_WORKFLOW_NOT_A_YAML_FILE_PROBE],
@@ -21,6 +22,7 @@ pub const REUSABLE_WORKFLOW_NOT_A_YAML_FILE: RuleCode = RuleCode {
 pub const REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY: RuleCode = RuleCode {
     name: "reusable-workflow-outside-workflows-directory",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[
@@ -39,6 +41,7 @@ pub const REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY: RuleCode = RuleCode {
 pub const JOB_USES_NAMES_NO_WORKFLOW: RuleCode = RuleCode {
     name: "job-uses-names-no-workflow",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::JOB_USES_CONTAINER_IMAGE_PROBE],

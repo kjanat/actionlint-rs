@@ -1,10 +1,11 @@
+use actionlint_diagnostic::FixApplicability;
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, ProjectBuilder,
+    Action, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, Project, ProjectBuilder,
     UsesResolution,
 };
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 
-use crate::common::{ProjectFixture, findings, texts};
+use crate::common::{ProjectFixture, applied_fix, applied_fixes, findings, texts};
 
 const RULE: &str = "unknown-input";
 
@@ -489,4 +490,85 @@ fn a_step_resolved_to_a_reusable_workflow_has_no_action_callee() {
         .resolve_uses(location, UsesResolution::ReusableWorkflow(workflow))
         .unwrap();
     similar_asserts::assert_eq!(actual: findings(&builder.build(), RULE), expected: []);
+}
+
+fn workflow_passing_inputs(with: &str) -> String {
+    formatdoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: ./local
+                with:
+                  {with}: x
+    "#}
+}
+
+fn project_calling_the_local_action(workflow: &str) -> Project {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow("workflow.yml", workflow);
+    let local = fixture.manifest(
+        "local/action.yml",
+        indoc! {r#"
+            name: Local
+            description: d
+            inputs:
+              fetch-depth:
+                description: how deep
+              token-a:
+                description: first
+              token-b:
+                description: second
+            runs:
+              using: node24
+              main: index.js
+        "#},
+    );
+    fixture.resolve_all_to_manifest("./local", local, "local");
+    fixture.build()
+}
+
+#[test]
+fn an_undeclared_input_close_to_one_declared_input_is_renamed() {
+    let applied = |with: &str| {
+        applied_fixes(
+            "workflow.yml",
+            &workflow_passing_inputs(with),
+            project_calling_the_local_action,
+            RULE,
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: applied("fetch_depth"),
+        expected: [applied_fix(
+            r#"Rename "fetch_depth" to "fetch-depth""#,
+            FixApplicability::Safe,
+            &workflow_passing_inputs("fetch-depth"),
+            &[]
+        )]
+    );
+    similar_asserts::assert_eq!(
+        actual: applied("fetch-dept"),
+        expected: [applied_fix(
+            r#"Rename "fetch-dept" to "fetch-depth""#,
+            FixApplicability::NeedsReview,
+            &workflow_passing_inputs("fetch-depth"),
+            &[]
+        )]
+    );
+}
+
+#[test]
+fn an_undeclared_input_equally_close_to_two_declared_inputs_gets_no_rename() {
+    let workflow = workflow_passing_inputs("token-c");
+    let project = project_calling_the_local_action(&workflow);
+    similar_asserts::assert_eq!(
+        actual: texts(&findings(&project, RULE)),
+        expected: [("workflow.yml", "input-not-declared-by-action", "token-c")]
+    );
+    similar_asserts::assert_eq!(
+        actual: applied_fixes("workflow.yml", &workflow, project_calling_the_local_action, RULE),
+        expected: []
+    );
 }

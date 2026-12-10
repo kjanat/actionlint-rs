@@ -1,9 +1,12 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    GithubRunEffect, Job, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata,
 };
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{Job as JobDeclaration, JobKind, Templated};
+
+use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct JobTimeout {
@@ -54,18 +57,21 @@ impl JobTimeoutLimits {
 pub const JOB_WITHOUT_TIMEOUT: RuleCode = RuleCode {
     name: "job-without-timeout",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const TIMEOUT_BELOW_CONFIGURED_MINIMUM: RuleCode = RuleCode {
     name: "timeout-below-configured-minimum",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const TIMEOUT_ABOVE_CONFIGURED_MAXIMUM: RuleCode = RuleCode {
     name: "timeout-above-configured-maximum",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
@@ -88,7 +94,7 @@ impl Rule for JobTimeout {
     fn check<'project>(
         &self,
         subject: &&'project JobDeclaration,
-        _context: &RuleContext<'project, Job>,
+        context: &RuleContext<'project, Job>,
         report: &mut Reporter,
     ) {
         let JobKind::StepRunning(job) = &subject.kind else {
@@ -101,6 +107,7 @@ impl Rule for JobTimeout {
             None => {}
             Some(Templated::Literal(timeout)) => {
                 self.report_timeout_outside_the_limits(
+                    context,
                     subject,
                     timeout.value,
                     timeout.span,
@@ -125,36 +132,52 @@ impl Rule for JobTimeout {
 impl JobTimeout {
     fn report_timeout_outside_the_limits(
         &self,
+        context: &RuleContext<'_, Job>,
         job: &JobDeclaration,
         timeout: f64,
         span: Span,
         report: &mut Reporter,
     ) {
         let job_name = &job.id.value;
+        let set_to_the_bound = |bound: f64| {
+            let written = editable_source_text(context, span)?;
+            (written.parse::<f64>().ok() == Some(timeout)).then(|| ProposedFix {
+                title: format!("Replace \"{written}\" with \"{bound}\""),
+                applicability: FixApplicability::NeedsReview,
+                edits: vec![ProposedEdit {
+                    span,
+                    replacement: bound.to_string(),
+                }],
+            })
+        };
         if let Some(minimum) = self.limits.minimum
             && timeout < minimum.minutes()
         {
             let minimum = minimum.minutes();
-            report.report(
+            report_with_fix_when_available(
+                report,
                 &TIMEOUT_BELOW_CONFIGURED_MINIMUM,
                 span,
                 DiagnosticWording::stating(format!(
                     "job \"{job_name}\" sets timeout-minutes to {timeout}, below the configured min-minutes of {minimum}"
                 ))
                 .with_help(format!("raise timeout-minutes to at least {minimum}")),
+                set_to_the_bound(minimum),
             );
         }
         if let Some(maximum) = self.limits.maximum
             && timeout > maximum.minutes()
         {
             let maximum = maximum.minutes();
-            report.report(
+            report_with_fix_when_available(
+                report,
                 &TIMEOUT_ABOVE_CONFIGURED_MAXIMUM,
                 span,
                 DiagnosticWording::stating(format!(
                     "job \"{job_name}\" sets timeout-minutes to {timeout}, above the configured max-minutes of {maximum}"
                 ))
                 .with_help(format!("lower timeout-minutes to at most {maximum}")),
+                set_to_the_bound(maximum),
             );
         }
     }

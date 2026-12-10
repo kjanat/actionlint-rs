@@ -13,6 +13,7 @@ pub struct CacheCallUnrestricted;
 pub const REUSABLE_WORKFLOW_CALL_WITHOUT_CACHE_MODE: RuleCode = RuleCode {
     name: "reusable-workflow-call-without-cache-mode",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

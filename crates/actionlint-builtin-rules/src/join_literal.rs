@@ -19,6 +19,7 @@ pub struct JoinLiteral;
 pub const JOIN_OF_STRING_LITERAL: RuleCode = RuleCode {
     name: "join-of-string-literal",
     default_severity: Severity::Information,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

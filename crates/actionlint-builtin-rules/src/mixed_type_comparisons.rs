@@ -15,6 +15,7 @@ pub struct MixedTypeComparisons;
 pub const STRING_COMPARED_WITH_NUMBER_OR_BOOLEAN: RuleCode = RuleCode {
     name: "string-compared-with-number-or-boolean",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

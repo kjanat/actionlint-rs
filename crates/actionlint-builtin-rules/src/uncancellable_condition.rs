@@ -13,6 +13,7 @@ pub struct UncancellableCondition;
 pub const JOB_RUNS_AFTER_CANCELLATION: RuleCode = RuleCode {
     name: "job-runs-after-cancellation",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

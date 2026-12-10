@@ -17,12 +17,14 @@ pub struct WorkflowRunNames;
 pub const WORKFLOW_PATTERN_MATCHES_NO_WORKFLOW: RuleCode = RuleCode {
     name: "workflow-pattern-matches-no-workflow",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const WORKFLOW_PATTERNS_EXCLUDE_EVERY_WORKFLOW: RuleCode = RuleCode {
     name: "workflow-patterns-exclude-every-workflow",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

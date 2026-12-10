@@ -11,6 +11,7 @@ pub struct ContainerRunner;
 pub const CONTAINER_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode {
     name: "container-on-runner-without-linux",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[
@@ -25,6 +26,7 @@ pub const CONTAINER_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode {
 pub const CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode {
     name: "container-on-runner-without-docker-daemon",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[

@@ -295,6 +295,7 @@ fn runs_problems_name_the_runtime_position() {
                     key: "main".to_owned(),
                     position: MappingPosition::ContainerActionRuns,
                     valid_keys: recognised_keys(MappingPosition::ContainerActionRuns),
+                    valid_keys_in_the_mapping: vec!["using", "pre-if"],
                     acceptance: GithubAcceptance::Rejected,
                 }
             ),

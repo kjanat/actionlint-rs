@@ -25,6 +25,7 @@ use indoc::indoc;
 const FIRST: RuleCode = RuleCode {
     name: "first-code",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         RunEffectEvidence::ActionsRunnerSource(PinnedSourceLine {
             repository: "actions/runner",
@@ -38,6 +39,7 @@ const FIRST: RuleCode = RuleCode {
 const UNDECLARED: RuleCode = RuleCode {
     name: "undeclared-code",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
@@ -102,6 +104,7 @@ macro_rules! declared_rule {
 const BAD_CODE: RuleCode = RuleCode {
     name: "-bad",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
@@ -134,6 +137,7 @@ fn a_rule_runs_on_every_occurrence_of_its_subject() {
         expected: [DeclaredCode {
             code: DiagnosticCode::new("first-code").unwrap(),
             default_severity: Severity::Warning,
+            reported_text_tags: &[],
             effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
                 RunEffectEvidence::ActionsRunnerSource(PinnedSourceLine {
                     repository: "actions/runner",
@@ -242,6 +246,7 @@ fn a_rule_declaration_built_at_run_time_rejects_a_code_declared_twice() {
     let code = DeclaredCode {
         code: DiagnosticCode::new("only-code").unwrap(),
         default_severity: Severity::Error,
+        reported_text_tags: &[],
         effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
             RunEffectEvidence::MeasuredOnGithub {
                 measurements: &[UNKNOWN_KEY_AT_WORKFLOW_ROOT],
@@ -373,6 +378,7 @@ fn a_rule_declaration_rejects_an_invalid_prefix_overlapping_families_and_a_fixed
                 .map(|code| DeclaredCode {
                     code: DiagnosticCode::new(code).unwrap(),
                     default_severity: Severity::Error,
+                    reported_text_tags: &[],
                     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
                 })
                 .collect(),
@@ -827,6 +833,7 @@ fn a_rule_that_reads_an_unavailable_callee_records_an_incomplete_analysis_at_the
 const AT_EVERY_STEP: RuleCode = RuleCode {
     name: "at-every-step",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
@@ -978,6 +985,7 @@ fn a_finding_in_a_shared_composite_action_lists_the_calls_only_when_the_rule_rea
 const CHECKED: RuleCode = RuleCode {
     name: "checked",
     default_severity: Severity::Information,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
@@ -1120,6 +1128,7 @@ fn a_request_in_the_last_subject_of_a_rule_stops_the_run_before_the_next_rule() 
 const MARKED_TEXT: RuleCode = RuleCode {
     name: "marked-text",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

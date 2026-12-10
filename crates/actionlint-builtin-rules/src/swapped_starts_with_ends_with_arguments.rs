@@ -15,6 +15,7 @@ pub struct SwappedStartsWithEndsWithArguments;
 pub const LITERAL_SEARCHED_FOR_COMPUTED_AFFIX: RuleCode = RuleCode {
     name: "literal-searched-for-computed-affix",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

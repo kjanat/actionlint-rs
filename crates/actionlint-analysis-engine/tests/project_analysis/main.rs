@@ -13,6 +13,7 @@ use indoc::indoc;
 const FILE_CODE: RuleCode = RuleCode {
     name: "file",
     default_severity: Severity::Information,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
@@ -256,12 +257,14 @@ fn each_unavailable_reference_leaves_a_note_with_its_reason_at_its_uses() {
 const ERROR_CODE: RuleCode = RuleCode {
     name: "error",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 const WARNING_CODE: RuleCode = RuleCode {
     name: "warning",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

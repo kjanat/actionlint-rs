@@ -198,6 +198,7 @@ fn key_and_shape_problems_have_messages() {
                 key: "nmae".to_owned(),
                 position: MappingPosition::StepRunningJob,
                 valid_keys: &["name"],
+                valid_keys_in_the_mapping: Vec::new(),
                 acceptance: GithubAcceptance::Rejected,
             },
             stated_with_help(
@@ -211,6 +212,7 @@ fn key_and_shape_problems_have_messages() {
                 key: "extra".to_owned(),
                 position: MappingPosition::Branding,
                 valid_keys: &[],
+                valid_keys_in_the_mapping: Vec::new(),
                 acceptance: GithubAcceptance::Ignored,
             },
             stated(

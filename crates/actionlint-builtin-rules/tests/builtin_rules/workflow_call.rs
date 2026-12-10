@@ -1,5 +1,9 @@
-use crate::common::{Finding, ProjectFixture, findings, texts};
-use indoc::indoc;
+use crate::common::{
+    AppliedFix, Finding, ProjectFixture, applied_fix, applied_fixes, findings, texts,
+};
+use actionlint_diagnostic::FixApplicability;
+use actionlint_project_model::Project;
+use indoc::{formatdoc, indoc};
 
 const RULE: &str = "workflow-call";
 
@@ -521,4 +525,96 @@ fn a_workflow_that_was_not_found_at_its_reference_has_no_contract_to_check() {
     );
     fixture.record_nothing_found("./gone.yml");
     similar_asserts::assert_eq!(actual: findings(&fixture.build(), RULE), expected: []);
+}
+
+const REUSABLE_WITH_INPUTS_AND_SECRETS: &str = indoc! {r#"
+    on:
+      workflow_call:
+        inputs:
+          retry-count:
+            type: number
+          label-a:
+            type: string
+          label-b:
+            type: string
+        secrets:
+          deploy_token:
+            required: false
+"#};
+
+fn project_calling_the_reusable_workflow(caller: &str) -> Project {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow("caller.yml", caller);
+    let reusable = fixture.workflow("reusable.yml", REUSABLE_WITH_INPUTS_AND_SECRETS);
+    fixture.resolve_jobs_to_workflow("./reusable.yml", reusable);
+    fixture.build()
+}
+
+fn caller_passing(with: &str, secrets: &str) -> String {
+    formatdoc! {r#"
+        on: push
+        jobs:
+          call:
+            uses: ./reusable.yml
+            with:
+              {with}
+            secrets:
+              {secrets}
+    "#}
+}
+
+fn applied_caller_fixes(caller: &str) -> Vec<AppliedFix> {
+    applied_fixes(
+        "caller.yml",
+        caller,
+        project_calling_the_reusable_workflow,
+        RULE,
+    )
+}
+
+#[test]
+fn an_undeclared_input_or_secret_close_to_one_declared_name_is_renamed() {
+    similar_asserts::assert_eq!(
+        actual: applied_caller_fixes(&caller_passing("retry_count: 3", "deploy-tokn: x")),
+        expected: [
+            applied_fix(
+                r#"Rename "retry_count" to "retry-count""#,
+                FixApplicability::Safe,
+                &caller_passing("retry-count: 3", "deploy-tokn: x"),
+                &["secret-not-declared-by-workflow"]
+            ),
+            applied_fix(
+                r#"Rename "deploy-tokn" to "deploy_token""#,
+                FixApplicability::NeedsReview,
+                &caller_passing("retry_count: 3", "deploy_token: x"),
+                &["input-not-declared-by-workflow"]
+            ),
+        ]
+    );
+}
+
+#[test]
+fn an_undeclared_input_equally_close_to_two_declared_inputs_gets_no_rename() {
+    let caller = caller_passing("label-c: x", "deploy_token: x");
+    similar_asserts::assert_eq!(
+        actual: texts(&findings(&project_calling_the_reusable_workflow(&caller), RULE)),
+        expected: [("caller.yml", "input-not-declared-by-workflow", "label-c")]
+    );
+    similar_asserts::assert_eq!(actual: applied_caller_fixes(&caller), expected: []);
+}
+
+#[test]
+fn a_string_expression_for_a_number_input_is_wrapped_in_from_json_after_review() {
+    similar_asserts::assert_eq!(
+        actual: applied_caller_fixes(&caller_passing(
+            "retry-count: ${{ github.run_number }}",
+            "deploy_token: x"
+        )),
+        expected: [applied_fix(
+            r#"Write "${{ fromJSON(github.run_number) }}""#,
+            FixApplicability::NeedsReview,
+            &caller_passing("retry-count: ${{ fromJSON(github.run_number) }}", "deploy_token: x"),
+            &[]
+        )]
+    );
 }

@@ -4,9 +4,10 @@ use actionlint_project_model::{
 use indoc::{formatdoc, indoc};
 
 use crate::common::{
-    OwnedFindingTexts, ProjectFixture, findings, manifest_findings, owned_texts, texts,
-    workflow_findings,
+    OwnedFindingTexts, ProjectFixture, applied_fix, applied_fixes, findings, manifest_findings,
+    owned_texts, texts, workflow_findings,
 };
+use actionlint_diagnostic::FixApplicability;
 
 fn job_step(runs_on: &str, steps: &str) -> String {
     formatdoc!(
@@ -494,4 +495,78 @@ fn a_registry_image_without_the_docker_prefix_is_an_error_in_a_remote_manifest()
             "alpine:3"
         )]
     );
+}
+
+fn workflow_using_local_action(uses: &str) -> String {
+    formatdoc! {r#"
+        on: push
+        jobs:
+          linux:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v6
+              - uses: {uses}
+    "#}
+}
+
+fn project_where_the_repository_spells_the_directory(
+    workflow: &str,
+    directory_in_repository: &str,
+) -> actionlint_project_model::Project {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow("workflow.yml", workflow);
+    for uses in ["./Probe-Case-Action", "./tools/./Setup", "./Tools/../setup"] {
+        if workflow.contains(uses) {
+            fixture.record_unavailable(
+                uses,
+                &ReferenceUnavailability::LocalDirectoryMatchesOnlyWithoutCase {
+                    directory_in_repository: directory_in_repository.to_owned(),
+                },
+            );
+        }
+    }
+    fixture.build()
+}
+
+#[test]
+fn a_local_action_path_spelled_in_another_case_is_respelled_as_the_repository_spells_it() {
+    let applied = |uses: &str, directory_in_repository: &str| {
+        applied_fixes(
+            "workflow.yml",
+            &workflow_using_local_action(uses),
+            |text| project_where_the_repository_spells_the_directory(text, directory_in_repository),
+            "missing-local-action",
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: applied("./Probe-Case-Action", "probe-case-action"),
+        expected: [applied_fix(
+            r#"Write "./probe-case-action""#,
+            FixApplicability::Safe,
+            &workflow_using_local_action("./probe-case-action"),
+            &[]
+        )]
+    );
+    similar_asserts::assert_eq!(
+        actual: applied("./tools/./Setup", "tools/setup"),
+        expected: [applied_fix(
+            r#"Write "./tools/./setup""#,
+            FixApplicability::Safe,
+            &workflow_using_local_action("./tools/./setup"),
+            &[]
+        )]
+    );
+    let climbing = workflow_using_local_action("./Tools/../setup");
+    similar_asserts::assert_eq!(
+        actual: texts(&findings(
+            &project_where_the_repository_spells_the_directory(&climbing, "setup"),
+            "missing-local-action"
+        )),
+        expected: [(
+            "workflow.yml",
+            "local-action-directory-case-differs",
+            "./Tools/../setup"
+        )]
+    );
+    similar_asserts::assert_eq!(actual: applied("./Tools/../setup", "setup"), expected: []);
 }

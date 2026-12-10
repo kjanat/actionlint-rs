@@ -1,10 +1,10 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_expression_semantics::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_project_model::{ProjectDocument, UsesResolution, UsesSiteId};
 use actionlint_rule_api::{
-    DocumentFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    RunEffectEvidence,
+    DocumentFile, GithubRunEffect, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata, RunEffectEvidence,
 };
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{
@@ -14,18 +14,21 @@ use actionlint_workflow_model::{
 };
 
 use crate::github_probe_runs;
+use crate::source_text_edits::{report_with_fix_when_available, verbatim_scalar_replacement};
 
 pub struct NumericValues;
 
 pub const MAX_PARALLEL_TRUNCATED: RuleCode = RuleCode {
     name: "truncated",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const MAX_PARALLEL_NOT_POSITIVE: RuleCode = RuleCode {
     name: "non-positive",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
@@ -58,6 +61,7 @@ pub const MAX_PARALLEL_NOT_POSITIVE: RuleCode = RuleCode {
 pub const MAX_PARALLEL_OUT_OF_RANGE: RuleCode = RuleCode {
     name: "max-parallel-out-of-range",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[
@@ -77,6 +81,7 @@ pub const MAX_PARALLEL_OUT_OF_RANGE: RuleCode = RuleCode {
 pub const TRAILING_ZERO_FLOAT: RuleCode = RuleCode {
     name: "trailing-zero-float",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
@@ -443,11 +448,21 @@ impl NumberWalk<'_, '_> {
                 format!("YAML reads the unquoted {spelling} as a number without its trailing zeros")
             }
         };
-        self.report.report(
+        let quoted = format!("\"{spelling}\"");
+        let fix = verbatim_scalar_replacement(self.context, span, spelling, quoted).map(|edit| {
+            ProposedFix {
+                title: format!("Quote \"{spelling}\""),
+                applicability: FixApplicability::Safe,
+                edits: vec![edit],
+            }
+        });
+        report_with_fix_when_available(
+            self.report,
             &TRAILING_ZERO_FLOAT,
             span,
             DiagnosticWording::stating(statement)
                 .with_help(format!("quote it to keep \"{spelling}\"")),
+            fix,
         );
     }
 

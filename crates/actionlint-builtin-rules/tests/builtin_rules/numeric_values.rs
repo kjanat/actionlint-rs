@@ -1,6 +1,8 @@
 use crate::common::{
-    Finding, ProjectFixture, findings, manifest_findings, texts, workflow_findings,
+    Finding, ProjectFixture, applied_fix, applied_workflow_fixes, findings, manifest_findings,
+    texts, workflow_findings,
 };
+use actionlint_diagnostic::FixApplicability;
 use indoc::indoc;
 
 const RULE: &str = "numeric-values";
@@ -310,4 +312,81 @@ fn max_parallel_outside_the_range_github_loads_is_rejected_at_load() {
             ),
         ]
     );
+}
+
+#[test]
+fn an_unquoted_decimal_with_a_trailing_zero_is_quoted_unless_an_alias_repeats_it() {
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(
+            indoc! {r#"
+                on: push
+                env:
+                  PYTHON: 3.10
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    strategy:
+                      matrix:
+                        version: [3.10, 3.9]
+                    steps:
+                      - run: echo
+            "#},
+            RULE,
+        ),
+        expected: [
+            applied_fix(
+                "Quote \"3.10\"",
+                FixApplicability::Safe,
+                indoc! {r#"
+                    on: push
+                    env:
+                      PYTHON: "3.10"
+                    jobs:
+                      test:
+                        runs-on: ubuntu-latest
+                        strategy:
+                          matrix:
+                            version: [3.10, 3.9]
+                        steps:
+                          - run: echo
+                "#},
+                &[TRAILING],
+            ),
+            applied_fix(
+                "Quote \"3.10\"",
+                FixApplicability::Safe,
+                indoc! {r#"
+                    on: push
+                    env:
+                      PYTHON: 3.10
+                    jobs:
+                      test:
+                        runs-on: ubuntu-latest
+                        strategy:
+                          matrix:
+                            version: ["3.10", 3.9]
+                        steps:
+                          - run: echo
+                "#},
+                &[TRAILING],
+            ),
+        ]
+    );
+    let aliased = indoc! {r#"
+        on: push
+        env:
+          PYTHON: &python 3.10
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            env:
+              AGAIN: *python
+            steps:
+              - run: echo
+    "#};
+    similar_asserts::assert_eq!(
+        actual: codes_and_texts(&workflow_findings(aliased, RULE)),
+        expected: [(TRAILING, "3.10")]
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(aliased, RULE), expected: []);
 }

@@ -11,6 +11,7 @@ pub struct WorkflowEntryJob;
 pub const NO_JOB_WITHOUT_NEEDS: RuleCode = RuleCode {
     name: "no-job-without-needs",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         pinned_sources::actions_runner_line(
             "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
