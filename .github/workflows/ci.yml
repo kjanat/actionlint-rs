@@ -11,6 +11,8 @@ env: { "${{ insert }}": "${{ fromjson(vars.CI || '{}') }}" }
 jobs:
   check:
     runs-on: ubuntu-26.04
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v7
       - uses: kjanat/mise-action@v6
