@@ -1,6 +1,6 @@
 use actionlint_plugin_sdk::types::{
     self, CheckResult, Document, DocumentKind, Fix, FixApplicability, GithubRunEffect, Occurrence,
-    Report, Severity, SkippedAnalysis, Span, SpannedText, StepExecution, StepOwner, SubjectKind,
+    Report, RuleSubject, Severity, SkippedAnalysis, Span, SpannedText, StepExecution, StepOwner,
     TextEdit,
 };
 use actionlint_plugin_sdk::{
@@ -138,7 +138,8 @@ impl Rule for UnquotedScripts {
 
     const METADATA: RuleMetadata =
         RuleMetadata::new("unquoted-scripts", "a wrapped tool checks scripts", &[])
-            .with_code_families(&[&TYPE_STUB_CODES]);
+            .with_code_families(&[&TYPE_STUB_CODES])
+            .reading_script_languages(&["bash", "sh"]);
 
     fn check(
         &self,
@@ -201,7 +202,7 @@ fn job(id: &str) -> Occurrence {
 }
 
 #[test]
-fn the_description_lists_every_rule_with_its_subject_and_codes() {
+fn the_description_lists_every_rule_with_its_subject_its_script_languages_and_codes() {
     let declared =
         |id: &str, description: &str, subject, code: &str, severity, effect_on_github_run| {
             types::RuleDeclaration {
@@ -224,7 +225,7 @@ fn the_description_lists_every_rule_with_its_subject_and_codes() {
                 declared(
                     "step-name-required",
                     "steps have names",
-                    SubjectKind::Step,
+                    RuleSubject::Step,
                     "unnamed",
                     Severity::Warning,
                     None
@@ -232,7 +233,7 @@ fn the_description_lists_every_rule_with_its_subject_and_codes() {
                 declared(
                     "document-not-empty",
                     "documents have content",
-                    SubjectKind::DocumentFile,
+                    RuleSubject::DocumentFile,
                     "empty",
                     Severity::Error,
                     Some(GithubRunEffect::RunFailsAtLoadOrStartup)
@@ -240,7 +241,7 @@ fn the_description_lists_every_rule_with_its_subject_and_codes() {
                 declared(
                     "short-job-ids",
                     "job ids are short",
-                    SubjectKind::Job,
+                    RuleSubject::Job,
                     "long-id",
                     Severity::Information,
                     None
@@ -248,7 +249,7 @@ fn the_description_lists_every_rule_with_its_subject_and_codes() {
                 types::RuleDeclaration {
                     id: "wrapped-type-stub-checker".to_owned(),
                     description: "a wrapped tool checks type stubs".to_owned(),
-                    subject: SubjectKind::DocumentFile,
+                    subject: RuleSubject::DocumentFile,
                     codes: Vec::new(),
                     code_families: vec![types::RuleCodeFamily {
                         prefix: "PYI".to_owned(),
@@ -258,7 +259,7 @@ fn the_description_lists_every_rule_with_its_subject_and_codes() {
                 types::RuleDeclaration {
                     id: "unquoted-scripts".to_owned(),
                     description: "a wrapped tool checks scripts".to_owned(),
-                    subject: SubjectKind::RunScript,
+                    subject: RuleSubject::RunScript(vec!["bash".to_owned(), "sh".to_owned()]),
                     codes: Vec::new(),
                     code_families: vec![types::RuleCodeFamily {
                         prefix: "PYI".to_owned(),
@@ -459,9 +460,13 @@ fn run_script() -> types::RunScript {
         text: String::new(),
         segments: Vec::new(),
         templates: Vec::new(),
-        shell: types::EffectiveShell::Undetermined(
-            types::UndeterminedShell::CompositeStepWithoutShell,
-        ),
+        language: "bash".to_owned(),
+        shell: types::ShellCommand {
+            command_line: "bash".to_owned(),
+            origin: types::ShellOrigin::Step,
+            interpreter: "bash".to_owned(),
+            sh_family: None,
+        },
         platform: types::RunnerPlatform::LinuxOrMacos,
         environment: types::EnvironmentNames {
             names: Vec::new(),
@@ -501,10 +506,10 @@ fn each_subject_accepts_only_its_own_occurrences() {
         actual: accepted(|occurrence, document| RunScript::view_of(occurrence, document).is_some()),
         expected: [false, false, false, true]
     );
-    similar_asserts::assert_eq!(actual: DocumentFile::KIND, expected: SubjectKind::DocumentFile);
-    similar_asserts::assert_eq!(actual: Job::KIND, expected: SubjectKind::Job);
-    similar_asserts::assert_eq!(actual: Step::KIND, expected: SubjectKind::Step);
-    similar_asserts::assert_eq!(actual: RunScript::KIND, expected: SubjectKind::RunScript);
+    similar_asserts::assert_eq!(
+        actual: [DocumentFile::NAME, Job::NAME, Step::NAME, RunScript::NAME],
+        expected: ["document-file", "job", "step", "run-script"]
+    );
 }
 
 #[test]

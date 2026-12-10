@@ -24,6 +24,7 @@ pub use actionlint_fix_application as fix_application;
 pub use actionlint_project_model as project_model;
 pub use actionlint_report_rendering as report_rendering;
 pub use actionlint_rule_api as rule_api;
+pub use actionlint_script_analysis as script_analysis;
 pub use actionlint_source_text as source_text;
 pub use actionlint_suppression_policy::{
     REMOTE_FINDING_VISIBILITY_NAMES, RemoteFindingVisibility, RuleEnablement, RuleState,
@@ -52,6 +53,7 @@ pub use actionlint_host_interfaces::{GitCommandLine, NativeFileSystem};
 #[cfg(not(target_arch = "wasm32"))]
 pub use actionlint_plugin_host::{
     PluginCallFailure, PluginFailureCause, PluginLoadError, PluginProtocolViolation,
+    UncheckedScriptReason,
 };
 pub use actionlint_plugin_registry::{PluginReference, PluginResolutionError};
 pub use actionlint_project_model::RepositoryFileScope;

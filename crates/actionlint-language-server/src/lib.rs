@@ -45,6 +45,6 @@ pub use crate::published_diagnostics::{
 pub use crate::rule_explanation::{
     RuleCodeDetail, RuleCodeFamilyListing, RuleCodeListing, RuleListing, RuleListingError,
     RulesListing, builtin_rule_listings, render_rule_listing, render_rules_listing,
-    rule_explanation, severity_name,
+    rule_explanation, rule_listings_of, rule_listings_with_plugin_rules, severity_name,
 };
 pub use crate::snapshot_analysis::{AnalysisSnapshot, CompletedAnalysis, analyze_snapshot};

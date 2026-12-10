@@ -9,7 +9,8 @@ pub use crate::configuration_file::{
     ForbiddenSuppressionOptions, ForbiddenSuppressionReport, IgnoreDeclaration, LocalActionSource,
     LocalPluginDeclaration, NO_PLUGIN_OPTIONS, NetworkSettings, ParsedConfigurationFile,
     RULE_LEVEL_NAMES, RULE_PRESET_NAMES, RepositorySettings, RuleLevel, RuleOptions, RulePreset,
-    RuleSettingDeclaration, Spanned, duration_text, parse_configuration_file, parse_duration,
+    RuleSettingDeclaration, ShellDeclaration, Spanned, duration_text, parse_configuration_file,
+    parse_duration,
 };
 pub use crate::configuration_file_location::{
     CONFIGURATION_DIRECTORY, CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat,

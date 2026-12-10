@@ -13,6 +13,7 @@ use actionlint_rule_api::{
     DeclaredCode, DeclaredCodeFamily, GithubRunEffect, InvalidRuleDeclaration, RuleDeclaration,
     Subject,
 };
+use actionlint_script_analysis::ScriptLanguage;
 use sha2::{Digest, Sha256};
 use wasmtime::component::{Component, Linker, ResourceTable};
 use wasmtime::{Cache, CacheConfig, Config, Engine, ResourceLimiter, Store, Trap};
@@ -20,7 +21,7 @@ use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
 use crate::bindings::actionlint::plugin::types::{
-    self, CheckResult, Document, Occurrence, PluginDescription, SubjectKind,
+    self, CheckResult, Document, Occurrence, PluginDescription, RuleSubject,
 };
 use crate::bindings::{Plugin, PluginPre};
 use crate::failures::{PluginCallFailure, PluginLoadError};
@@ -92,9 +93,26 @@ pub struct PluginHost {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PluginRuleSubject {
+    DocumentFile,
+    Job,
+    Step,
+    RunScript { languages: Vec<ScriptLanguage> },
+}
+
+impl PluginRuleSubject {
+    pub fn reads_script_language(&self, language: &ScriptLanguage) -> bool {
+        match self {
+            Self::RunScript { languages } => languages.contains(language),
+            Self::DocumentFile | Self::Job | Self::Step => false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadedPluginRule {
     pub local_id: String,
-    pub subject: SubjectKind,
+    pub subject: PluginRuleSubject,
     pub declaration: RuleDeclaration,
 }
 
@@ -406,13 +424,46 @@ fn effect_on_github_run_of(effect: Option<types::GithubRunEffect>) -> GithubRunE
     }
 }
 
-pub(crate) fn subject_name(subject: SubjectKind) -> &'static str {
+pub(crate) fn subject_name(subject: &PluginRuleSubject) -> &'static str {
     match subject {
-        SubjectKind::DocumentFile => actionlint_rule_api::DocumentFile::NAME,
-        SubjectKind::Job => actionlint_rule_api::Job::NAME,
-        SubjectKind::Step => actionlint_rule_api::Step::NAME,
-        SubjectKind::RunScript => actionlint_rule_api::RunScript::NAME,
+        PluginRuleSubject::DocumentFile => actionlint_rule_api::DocumentFile::NAME,
+        PluginRuleSubject::Job => actionlint_rule_api::Job::NAME,
+        PluginRuleSubject::Step => actionlint_rule_api::Step::NAME,
+        PluginRuleSubject::RunScript { .. } => actionlint_rule_api::RunScript::NAME,
     }
+}
+
+fn plugin_rule_subject(
+    plugin: &RuleNamespace,
+    rule: &RuleId,
+    subject: RuleSubject,
+) -> Result<PluginRuleSubject, PluginLoadError> {
+    Ok(match subject {
+        RuleSubject::DocumentFile => PluginRuleSubject::DocumentFile,
+        RuleSubject::Job => PluginRuleSubject::Job,
+        RuleSubject::Step => PluginRuleSubject::Step,
+        RuleSubject::RunScript(names) if names.is_empty() => {
+            return Err(PluginLoadError::RunScriptRuleWithoutLanguages {
+                plugin: plugin.clone(),
+                rule: rule.clone(),
+            });
+        }
+        RuleSubject::RunScript(names) => PluginRuleSubject::RunScript {
+            languages: names
+                .into_iter()
+                .map(|name| {
+                    ScriptLanguage::new(&name).map_err(|error| {
+                        PluginLoadError::InvalidScriptLanguage {
+                            plugin: plugin.clone(),
+                            rule: rule.clone(),
+                            language: name.clone(),
+                            error,
+                        }
+                    })
+                })
+                .collect::<Result<_, _>>()?,
+        },
+    })
 }
 
 fn plugin_rule_id(plugin: &RuleNamespace, local: &RuleId) -> RuleId {
@@ -471,17 +522,28 @@ pub(crate) fn validated_description(
                 effect_on_github_run: effect_on_github_run_of(family.effect_on_github_run),
             })
             .collect();
+        let subject = plugin_rule_subject(&name, &id, declared.subject)?;
+        let script_languages = match &subject {
+            PluginRuleSubject::RunScript { languages } => languages
+                .iter()
+                .map(|language| language.as_str().to_owned())
+                .collect(),
+            PluginRuleSubject::DocumentFile | PluginRuleSubject::Job | PluginRuleSubject::Step => {
+                Vec::new()
+            }
+        };
         let declaration = RuleDeclaration::new(
             id,
             declared.description,
-            subject_name(declared.subject),
+            subject_name(&subject),
             codes,
             code_families,
         )
-        .map_err(invalid)?;
+        .map_err(invalid)?
+        .reading_script_languages(script_languages);
         rules.push(LoadedPluginRule {
             local_id: declared.id,
-            subject: declared.subject,
+            subject,
             declaration,
         });
     }
@@ -511,7 +573,7 @@ mod tests {
         }
     }
 
-    fn rule(id: &str, subject: SubjectKind, codes: Vec<types::RuleCode>) -> types::RuleDeclaration {
+    fn rule(id: &str, subject: RuleSubject, codes: Vec<types::RuleCode>) -> types::RuleDeclaration {
         types::RuleDeclaration {
             id: id.to_owned(),
             description: format!("{id} description"),
@@ -519,6 +581,15 @@ mod tests {
             codes,
             code_families: Vec::new(),
         }
+    }
+
+    fn run_script_subject(languages: &[&str]) -> RuleSubject {
+        RuleSubject::RunScript(
+            languages
+                .iter()
+                .map(|language| (*language).to_owned())
+                .collect(),
+        )
     }
 
     fn description(name: &str, rules: Vec<types::RuleDeclaration>) -> PluginDescription {
@@ -537,17 +608,17 @@ mod tests {
                 vec![
                     rule(
                         "whole-file",
-                        SubjectKind::DocumentFile,
+                        RuleSubject::DocumentFile,
                         vec![code("information", types::Severity::Information)],
                     ),
                     rule(
                         "every-job",
-                        SubjectKind::Job,
+                        RuleSubject::Job,
                         vec![code("warning", types::Severity::Warning)],
                     ),
                     rule(
                         "every-step",
-                        SubjectKind::Step,
+                        RuleSubject::Step,
                         vec![code("error", types::Severity::Error)],
                     ),
                 ],
@@ -607,8 +678,12 @@ mod tests {
             description(
                 "rshellcheck",
                 vec![
-                    rule("rshellcheck", SubjectKind::RunScript, Vec::new()),
-                    rule("other", SubjectKind::RunScript, Vec::new()),
+                    rule(
+                        "rshellcheck",
+                        run_script_subject(&["bash", "sh"]),
+                        Vec::new(),
+                    ),
+                    rule("other", run_script_subject(&["python"]), Vec::new()),
                 ],
             ),
         )
@@ -633,6 +708,78 @@ mod tests {
     }
 
     #[test]
+    fn a_run_script_rule_reads_the_script_languages_it_declares_and_needs_one_valid_name() {
+        let (_, rules) = validated_description(
+            "plugin.wasm",
+            description(
+                "example",
+                vec![
+                    rule("scripts", run_script_subject(&["bash", "sh"]), Vec::new()),
+                    rule("steps", RuleSubject::Step, Vec::new()),
+                ],
+            ),
+        )
+        .unwrap();
+        let language = |name: &str| ScriptLanguage::new(name).unwrap();
+        let read: Vec<(&PluginRuleSubject, &[String], [bool; 3])> = rules
+            .iter()
+            .map(|rule| {
+                (
+                    &rule.subject,
+                    rule.declaration.script_languages(),
+                    [
+                        rule.subject.reads_script_language(&language("bash")),
+                        rule.subject.reads_script_language(&language("sh")),
+                        rule.subject.reads_script_language(&language("pwsh")),
+                    ],
+                )
+            })
+            .collect();
+        similar_asserts::assert_eq!(
+            actual: read,
+            expected: [
+                (
+                    &PluginRuleSubject::RunScript {
+                        languages: vec![language("bash"), language("sh")],
+                    },
+                    &["bash".to_owned(), "sh".to_owned()][..],
+                    [true, true, false],
+                ),
+                (&PluginRuleSubject::Step, &[][..], [false, false, false]),
+            ]
+        );
+        let example = RuleNamespace::new("example").unwrap();
+        let scripts = RuleId::in_namespace(&example, &RuleId::new("scripts").unwrap());
+        let invalid = |languages: &[&str]| {
+            validated_description(
+                "plugin.wasm",
+                description(
+                    "example",
+                    vec![rule("scripts", run_script_subject(languages), Vec::new())],
+                ),
+            )
+            .unwrap_err()
+        };
+        similar_asserts::assert_eq!(
+            actual: [invalid(&[]), invalid(&["bash", "Python"])],
+            expected: [
+                PluginLoadError::RunScriptRuleWithoutLanguages {
+                    plugin: example.clone(),
+                    rule: scripts.clone(),
+                },
+                PluginLoadError::InvalidScriptLanguage {
+                    plugin: example,
+                    rule: scripts,
+                    language: "Python".to_owned(),
+                    error: actionlint_script_analysis::InvalidScriptLanguage::UnexpectedCharacter(
+                        'P'
+                    ),
+                },
+            ]
+        );
+    }
+
+    #[test]
     fn a_declared_effect_on_the_github_run_maps_to_the_rule_api_effect() {
         let (_, rules) = validated_description(
             "plugin.wasm",
@@ -640,7 +787,7 @@ mod tests {
                 "example",
                 vec![rule(
                     "every-step",
-                    SubjectKind::Step,
+                    RuleSubject::Step,
                     vec![
                         code_with_effect(
                             "load",
@@ -680,7 +827,7 @@ mod tests {
 
     #[test]
     fn a_declared_code_family_keeps_its_prefix_and_maps_its_effect_on_the_github_run() {
-        let mut declared = rule("wrapped-tool", SubjectKind::Step, Vec::new());
+        let mut declared = rule("wrapped-tool", RuleSubject::Step, Vec::new());
         declared.code_families = vec![
             types::RuleCodeFamily {
                 prefix: "PYI".to_owned(),
@@ -730,7 +877,7 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: invalid(description(
                 "example",
-                vec![rule("example:nested", SubjectKind::Step, Vec::new())]
+                vec![rule("example:nested", RuleSubject::Step, Vec::new())]
             )),
             expected: invalid_rule(InvalidRuleDeclaration::InvalidRuleId(
                 RuleId::new("example:nested").unwrap_err()
@@ -740,8 +887,8 @@ mod tests {
             actual: invalid(description(
                 "example",
                 vec![
-                    rule("twice", SubjectKind::Step, Vec::new()),
-                    rule("twice", SubjectKind::Job, Vec::new()),
+                    rule("twice", RuleSubject::Step, Vec::new()),
+                    rule("twice", RuleSubject::Job, Vec::new()),
                 ]
             )),
             expected: invalid_rule(InvalidRuleDeclaration::DuplicateRuleId(in_example("twice")))
@@ -751,7 +898,7 @@ mod tests {
                 "example",
                 vec![rule(
                     "bad-code",
-                    SubjectKind::Step,
+                    RuleSubject::Step,
                     vec![code("-bad", types::Severity::Error)]
                 )]
             )),
@@ -764,7 +911,7 @@ mod tests {
                 "example",
                 vec![rule(
                     "code-twice",
-                    SubjectKind::Step,
+                    RuleSubject::Step,
                     vec![
                         code("same", types::Severity::Error),
                         code("same", types::Severity::Warning)

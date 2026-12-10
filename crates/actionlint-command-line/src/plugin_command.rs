@@ -11,6 +11,9 @@ use actionlint::{
     ConfigurationChoice, ConfiguredPlugin, NativeFileSystem, PluginLimits, PluginRuntime,
     load_configuration, load_plugins,
 };
+use actionlint_language_server::{
+    RuleCodeDetail, RuleListing, render_rule_listing, rule_listings_of,
+};
 use fujo::{CliError, Command, arg, flag, group};
 use serde::Serialize;
 
@@ -205,10 +208,57 @@ fn list_command() -> Command {
         })
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+struct InspectedPlugin {
+    plugin: String,
+    rules: Vec<RuleListing>,
+}
+
+fn inspect_command() -> Command {
+    let component = arg::path("component").describe("WebAssembly component file of the plugin");
+    Command::new("inspect")
+        .describe("Load a plugin component and list its rules with their subjects, script languages and codes")
+        .inputs(component)
+        .action(|context, component: &PathBuf, ()| {
+            let plugins = load_plugins(
+                &[ConfiguredPlugin::component(
+                    component.clone(),
+                    NO_PLUGIN_OPTIONS.to_owned(),
+                )],
+                &PluginRuntime::in_user_cache_directory(PluginLimits::default()),
+            )
+            .map_err(|error| operational_failure("PLUGIN_FAILED", error))?;
+            let Some(name) = plugins.names().into_iter().next() else {
+                return Err(operational_failure(
+                    "PLUGIN_FAILED",
+                    "the component declares no plugin",
+                ));
+            };
+            let inspected = InspectedPlugin {
+                plugin: name,
+                rules: rule_listings_of(&plugins.declarations())
+                    .map_err(|error| operational_failure("INVALID_RULES", error))?
+                    .rules,
+            };
+            if context.out.options().json {
+                context.out.json(&inspected)?;
+            } else {
+                let mut text = format!("plugin {}\n", inspected.plugin);
+                for rule in &inspected.rules {
+                    text.push('\n');
+                    render_rule_listing(rule, RuleCodeDetail::SeverityAndEffect, &mut text);
+                }
+                context.out.raw_stdout(&text);
+            }
+            Ok(())
+        })
+}
+
 pub fn plugin_command() -> Command {
     group("plugin")
-        .describe("List, install and remove plugins in the configuration file")
+        .describe("List, install, inspect and remove plugins")
         .command(list_command())
         .command(install_command())
+        .command(inspect_command())
         .command(remove_command())
 }

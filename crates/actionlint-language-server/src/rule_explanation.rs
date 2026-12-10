@@ -34,6 +34,7 @@ pub struct RuleListing {
     pub enabled_by_default: bool,
     pub codes: Vec<RuleCodeListing>,
     pub code_families: Vec<RuleCodeFamilyListing>,
+    pub script_languages: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -105,14 +106,29 @@ pub(crate) fn listing(declaration: &RuleDeclaration, enablement: &RuleEnablement
                 effect_on_github_run: effect_on_github_run_name(family.effect_on_github_run),
             })
             .collect(),
+        script_languages: declaration.script_languages().to_vec(),
     }
 }
 
 pub fn builtin_rule_listings() -> Result<RulesListing, RuleListingError> {
-    let rules = builtin_rule_set().map_err(RuleListingError::InvalidRuleDeclaration)?;
+    rule_listings_with_plugin_rules(&[])
+}
+
+pub fn rule_listings_with_plugin_rules(
+    plugin_rules: &[RuleDeclaration],
+) -> Result<RulesListing, RuleListingError> {
+    let mut declarations = builtin_rule_set()
+        .map_err(RuleListingError::InvalidRuleDeclaration)?
+        .declarations();
+    declarations.extend_from_slice(plugin_rules);
+    rule_listings_of(&declarations)
+}
+
+pub fn rule_listings_of(
+    declarations: &[RuleDeclaration],
+) -> Result<RulesListing, RuleListingError> {
     let enablement = builtin_rule_enablement().map_err(RuleListingError::InvalidRuleIdentifier)?;
-    let mut rules: Vec<RuleListing> = rules
-        .declarations()
+    let mut rules: Vec<RuleListing> = declarations
         .iter()
         .map(|declaration| listing(declaration, &enablement))
         .collect();
@@ -143,6 +159,13 @@ pub fn render_rule_listing(rule: &RuleListing, detail: RuleCodeDetail, text: &mu
         "  subject: {}, which occurs in {}",
         rule.subject, rule.subject_occurs_in
     );
+    if !rule.script_languages.is_empty() {
+        let _ = writeln!(
+            text,
+            "  script languages: {}",
+            rule.script_languages.join(", ")
+        );
+    }
     for code in &rule.codes {
         let _ = write!(text, "  code: {} ({})", code.code, code.default_severity);
         if detail == RuleCodeDetail::SeverityAndEffect {

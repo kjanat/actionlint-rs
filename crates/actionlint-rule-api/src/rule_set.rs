@@ -149,6 +149,7 @@ pub struct RuleDeclaration {
     subject: &'static str,
     codes: Vec<DeclaredCode>,
     code_families: Vec<DeclaredCodeFamily>,
+    script_languages: Vec<String>,
 }
 
 impl RuleDeclaration {
@@ -206,7 +207,15 @@ impl RuleDeclaration {
             subject,
             codes,
             code_families,
+            script_languages: Vec::new(),
         })
+    }
+
+    pub fn reading_script_languages(self, script_languages: Vec<String>) -> Self {
+        Self {
+            script_languages,
+            ..self
+        }
     }
 
     fn from_metadata(
@@ -257,6 +266,10 @@ impl RuleDeclaration {
 
     pub fn code_families(&self) -> &[DeclaredCodeFamily] {
         &self.code_families
+    }
+
+    pub fn script_languages(&self) -> &[String] {
+        &self.script_languages
     }
 
     pub fn code_declaration(&self, name: &str) -> Option<CodeDeclaration<'_>> {

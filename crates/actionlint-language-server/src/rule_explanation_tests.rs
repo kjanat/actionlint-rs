@@ -5,7 +5,7 @@ use actionlint::rule_api::{DeclaredCodeFamily, GithubRunEffect, RuleDeclaration}
 use crate::rule_explanation::listing;
 use crate::{
     RuleCodeFamilyListing, RuleCodeListing, RuleListing, RulesListing, builtin_rule_listings,
-    render_rules_listing, rule_explanation,
+    render_rules_listing, rule_explanation, rule_listings_with_plugin_rules,
 };
 use indoc::indoc;
 
@@ -57,6 +57,7 @@ fn rule_listed_by_hand(
         enabled_by_default,
         codes,
         code_families: Vec::new(),
+        script_languages: Vec::new(),
     }
 }
 
@@ -140,7 +141,8 @@ fn the_listing_of_a_rule_disabled_by_default_states_its_subject_and_its_code() {
 }
 
 #[test]
-fn the_listing_of_a_rule_with_a_code_family_states_the_family_and_no_fixed_code() {
+fn the_listing_of_a_script_rule_with_a_code_family_states_the_family_its_languages_and_no_fixed_code()
+ {
     let declaration = RuleDeclaration::new(
         RuleId::new("rshellcheck").unwrap(),
         "Check bash and sh run scripts with ShellCheck",
@@ -151,10 +153,11 @@ fn the_listing_of_a_rule_with_a_code_family_states_the_family_and_no_fixed_code(
             effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
         }],
     )
-    .unwrap();
+    .unwrap()
+    .reading_script_languages(vec!["bash".to_owned(), "sh".to_owned()]);
     let listed = listing(&declaration, &builtin_rule_enablement().unwrap());
     similar_asserts::assert_eq!(
-        actual: (listed.codes, listed.code_families),
+        actual: (listed.codes, listed.code_families, listed.script_languages),
         expected: (
             Vec::new(),
             vec![RuleCodeFamilyListing {
@@ -162,6 +165,54 @@ fn the_listing_of_a_rule_with_a_code_family_states_the_family_and_no_fixed_code(
                 pattern: "SC<letters><digits>".to_owned(),
                 effect_on_github_run: THE_RUN_IS_UNAFFECTED,
             }],
+            vec!["bash".to_owned(), "sh".to_owned()],
+        )
+    );
+}
+
+#[test]
+fn the_listing_states_the_script_languages_of_a_rule_after_its_subject() {
+    let mut script_rule = rule_listed_by_hand("script-rule", true, Vec::new());
+    script_rule.script_languages = vec!["bash".to_owned(), "sh".to_owned()];
+    similar_asserts::assert_eq!(
+        actual: render_rules_listing(&RulesListing {
+            rules: vec![script_rule]
+        }),
+        expected: indoc! {r#"
+            script-rule (enabled by default)
+              Describe script-rule
+              subject: Job, which occurs in each job
+              script languages: bash, sh
+        "#}
+    );
+}
+
+#[test]
+fn the_listing_with_plugin_rules_holds_the_builtin_rules_and_the_plugin_rules_in_order_of_id() {
+    let plugin_rule = RuleDeclaration::new(
+        RuleId::new("aaa-plugin").unwrap(),
+        "A plugin rule",
+        "RunScript",
+        Vec::new(),
+        Vec::new(),
+    )
+    .unwrap()
+    .reading_script_languages(vec!["python".to_owned()]);
+    let listing = rule_listings_with_plugin_rules(&[plugin_rule]).unwrap();
+    let first: Vec<(&str, &[String])> = listing
+        .rules
+        .iter()
+        .take(2)
+        .map(|rule| (rule.rule.as_str(), rule.script_languages.as_slice()))
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: (first, listing.rules.len()),
+        expected: (
+            vec![
+                ("aaa-plugin", &["python".to_owned()][..]),
+                ("action-branding", &[][..]),
+            ],
+            builtin_rule_listings().unwrap().rules.len() + 1,
         )
     );
 }
