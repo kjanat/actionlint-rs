@@ -16,17 +16,65 @@ pub(crate) struct ShellVariableMention {
     pub(crate) form: ShellVariableMentionForm,
 }
 
-pub(crate) fn shell_variable_mentions_by_text(script: &str) -> Vec<ShellVariableMention> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputedNameRead {
+    IndirectExpansion,
+    CommandReadingVariablesByName(String),
+    VariableListing(String),
+    UnsetOfAComputedName,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ShellComputedNameRead {
+    pub(crate) read: ComputedNameRead,
+    pub(crate) byte_range: Range<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct ShellVariableMentions {
+    pub(crate) mentions: Vec<ShellVariableMention>,
+    pub(crate) computed_name_reads: Vec<ShellComputedNameRead>,
+}
+
+const COMMANDS_READING_VARIABLES_BY_NAME: [&str; 4] = ["eval", "printenv", "env", "envsubst"];
+
+const COMMANDS_LISTING_VARIABLES_WITH_P: [&str; 3] = ["declare", "typeset", "export"];
+
+const UNSET: &str = "unset";
+
+const WORDS_BEFORE_A_COMMAND: [&str; 10] = [
+    "builtin", "command", "exec", "then", "do", "else", "if", "elif", "while", "until",
+];
+
+/// Bash removes a backslash before a line break, outside single quotes, before it splits words.
+///
+/// - [Bash Reference Manual, Escape Character][escape]
+///
+/// [escape]: https://www.gnu.org/software/bash/manual/html_node/Escape-Character.html
+const LINE_CONTINUATION: &[u8] = b"\\\n";
+
+struct ScannedName {
+    end: usize,
+    name: String,
+    split_by_line_continuation: bool,
+}
+
+pub(crate) fn shell_variable_mentions_by_text(script: &str) -> ShellVariableMentions {
     let template_ranges = template_expression_ranges(script);
     let bytes = script.as_bytes();
-    let mut mentions = Vec::new();
-    let mut mention = |name_range: Range<usize>, form| {
-        mentions.push(ShellVariableMention {
-            name: script[name_range.clone()].to_owned(),
+    let mut found = ShellVariableMentions::default();
+    let mut mention = |name_range: Range<usize>, scanned: ScannedName, form| {
+        found.mentions.push(ShellVariableMention {
+            name: scanned.name,
             byte_range: name_range,
-            form,
+            form: if scanned.split_by_line_continuation {
+                ShellVariableMentionForm::OtherForm
+            } else {
+                form
+            },
         });
     };
+    let mut computed_name_reads: Vec<ShellComputedNameRead> = Vec::new();
     let mut index = 0;
     while index < bytes.len() {
         if let Some(range) = template_ranges.iter().find(|range| range.start == index) {
@@ -35,19 +83,28 @@ pub(crate) fn shell_variable_mentions_by_text(script: &str) -> Vec<ShellVariable
         }
         let byte = bytes[index];
         if byte == b'$' {
-            index = match bytes.get(index + 1) {
-                Some(b'$') => index + 2,
+            let after_dollar = after_line_continuations(bytes, index + 1);
+            index = match bytes.get(after_dollar) {
+                Some(b'$') => after_dollar + 1,
                 Some(b'{') => {
-                    let after_brace = index + 2;
+                    let after_brace = after_dollar + 1;
+                    let indirect = bytes.get(after_brace) == Some(&b'!');
                     let prefixed = matches!(bytes.get(after_brace), Some(b'#' | b'!'));
                     let name_start = after_brace + usize::from(prefixed);
-                    match identifier_end(bytes, name_start) {
-                        Some(name_end) => {
-                            let lists_names_with_this_prefix = bytes.get(after_brace)
-                                == Some(&b'!')
-                                && matches!(bytes.get(name_end), Some(b'*' | b'@'));
+                    match scanned_name(bytes, name_start) {
+                        Some(scanned) => {
+                            let name_end = scanned.end;
+                            let lists_names_with_this_prefix =
+                                indirect && matches!(bytes.get(name_end), Some(b'*' | b'@'));
+                            if indirect && !lists_names_with_this_prefix {
+                                computed_name_reads.push(ShellComputedNameRead {
+                                    read: ComputedNameRead::IndirectExpansion,
+                                    byte_range: index..name_end,
+                                });
+                            }
                             mention(
                                 name_start..name_end,
+                                scanned,
                                 if lists_names_with_this_prefix {
                                     ShellVariableMentionForm::OtherForm
                                 } else {
@@ -59,17 +116,24 @@ pub(crate) fn shell_variable_mentions_by_text(script: &str) -> Vec<ShellVariable
                         None => after_brace,
                     }
                 }
-                Some(_) => match identifier_end(bytes, index + 1) {
-                    Some(name_end) => {
+                Some(_) => match scanned_name(bytes, after_dollar) {
+                    Some(scanned) => {
+                        let name_end = scanned.end;
+                        let split = after_dollar != index + 1;
                         mention(
-                            index + 1..name_end,
+                            after_dollar..name_end,
+                            ScannedName {
+                                split_by_line_continuation: scanned.split_by_line_continuation
+                                    || split,
+                                ..scanned
+                            },
                             ShellVariableMentionForm::PlainExpansion,
                         );
                         name_end
                     }
-                    None => index + 1,
+                    None => after_dollar,
                 },
-                None => index + 1,
+                None => after_dollar,
             };
             continue;
         }
@@ -77,31 +141,149 @@ pub(crate) fn shell_variable_mentions_by_text(script: &str) -> Vec<ShellVariable
             index += 1;
             continue;
         }
-        let run_end = index
-            + bytes[index..]
+        let Some(scanned) = scanned_name(bytes, index) else {
+            index += bytes[index..]
                 .iter()
                 .take_while(|byte| is_identifier_byte(**byte))
                 .count();
-        if !byte.is_ascii_digit() {
-            let starts_a_word = index == 0
-                || matches!(
-                    bytes[index - 1],
-                    b' ' | b'\t' | b'\n' | b'\r' | b';' | b'&' | b'|' | b'(' | b'`'
-                );
-            let rest = &bytes[run_end..];
-            let assigns = starts_a_word && (rest.starts_with(b"=") || rest.starts_with(b"+="));
-            mention(
-                index..run_end,
-                if assigns {
-                    ShellVariableMentionForm::Assignment
-                } else {
-                    ShellVariableMentionForm::OtherForm
-                },
+            continue;
+        };
+        let run_end = scanned.end;
+        let starts_a_word = index == 0
+            || matches!(
+                bytes[index - 1],
+                b' ' | b'\t' | b'\n' | b'\r' | b';' | b'&' | b'|' | b'(' | b'`'
             );
+        if starts_a_word && at_command_position(bytes, index) {
+            computed_name_reads.extend(computed_name_read_of_command(
+                bytes,
+                &scanned.name,
+                index..run_end,
+            ));
         }
+        let rest = &bytes[run_end..];
+        let assigns = starts_a_word && (rest.starts_with(b"=") || rest.starts_with(b"+="));
+        mention(
+            index..run_end,
+            scanned,
+            if assigns {
+                ShellVariableMentionForm::Assignment
+            } else {
+                ShellVariableMentionForm::OtherForm
+            },
+        );
         index = run_end;
     }
-    mentions
+    found.computed_name_reads = computed_name_reads;
+    found
+}
+
+fn computed_name_read_of_command(
+    bytes: &[u8],
+    command: &str,
+    command_range: Range<usize>,
+) -> Option<ShellComputedNameRead> {
+    if COMMANDS_READING_VARIABLES_BY_NAME.contains(&command) {
+        return Some(ShellComputedNameRead {
+            read: ComputedNameRead::CommandReadingVariablesByName(command.to_owned()),
+            byte_range: command_range,
+        });
+    }
+    let arguments_end = command_range.end
+        + bytes[command_range.end..]
+            .iter()
+            .take_while(|byte| !matches!(byte, b'\n' | b';' | b'&' | b'|' | b')'))
+            .count();
+    let arguments = &bytes[command_range.end..arguments_end];
+    let words = || {
+        arguments
+            .split(|byte| matches!(byte, b' ' | b'\t'))
+            .filter(|word| !word.is_empty())
+    };
+    if COMMANDS_LISTING_VARIABLES_WITH_P.contains(&command)
+        && words().any(|word| word.starts_with(b"-") && word.contains(&b'p'))
+    {
+        return Some(ShellComputedNameRead {
+            read: ComputedNameRead::VariableListing(command.to_owned()),
+            byte_range: command_range.start..arguments_end,
+        });
+    }
+    if command == UNSET
+        && words().any(|word| word.strip_prefix(b"\"").unwrap_or(word).starts_with(b"$"))
+    {
+        return Some(ShellComputedNameRead {
+            read: ComputedNameRead::UnsetOfAComputedName,
+            byte_range: command_range.start..arguments_end,
+        });
+    }
+    None
+}
+
+fn at_command_position(bytes: &[u8], word_start: usize) -> bool {
+    let before = word_start
+        - bytes[..word_start]
+            .iter()
+            .rev()
+            .take_while(|byte| matches!(byte, b' ' | b'\t'))
+            .count();
+    let Some(previous) = before.checked_sub(1).map(|index| bytes[index]) else {
+        return true;
+    };
+    if matches!(
+        previous,
+        b'\n' | b';' | b'&' | b'|' | b'(' | b'`' | b'{' | b'!'
+    ) {
+        return true;
+    }
+    let previous_word_start = before
+        - bytes[..before]
+            .iter()
+            .rev()
+            .take_while(|byte| is_identifier_byte(**byte))
+            .count();
+    let previous_word = &bytes[previous_word_start..before];
+    WORDS_BEFORE_A_COMMAND
+        .iter()
+        .any(|word| word.as_bytes() == previous_word)
+        && at_command_position(bytes, previous_word_start)
+}
+
+fn after_line_continuations(bytes: &[u8], mut index: usize) -> usize {
+    while bytes[index..].starts_with(LINE_CONTINUATION) {
+        index += LINE_CONTINUATION.len();
+    }
+    index
+}
+
+fn scanned_name(bytes: &[u8], start: usize) -> Option<ScannedName> {
+    let first = *bytes.get(start)?;
+    if !(first.is_ascii_alphabetic() || first == b'_') {
+        return None;
+    }
+    let mut name = String::new();
+    let mut index = start;
+    let mut split_by_line_continuation = false;
+    loop {
+        while let Some(byte) = bytes.get(index).filter(|byte| is_identifier_byte(**byte)) {
+            name.push(char::from(*byte));
+            index += 1;
+        }
+        let continued = after_line_continuations(bytes, index);
+        if continued == index
+            || !bytes
+                .get(continued)
+                .is_some_and(|byte| is_identifier_byte(*byte))
+        {
+            break;
+        }
+        split_by_line_continuation = true;
+        index = continued;
+    }
+    Some(ScannedName {
+        end: index,
+        name,
+        split_by_line_continuation,
+    })
 }
 
 fn template_expression_ranges(script: &str) -> Vec<Range<usize>> {
@@ -119,20 +301,6 @@ fn template_expression_ranges(script: &str) -> Vec<Range<usize>> {
     ranges
 }
 
-fn identifier_end(bytes: &[u8], start: usize) -> Option<usize> {
-    let first = *bytes.get(start)?;
-    if !(first.is_ascii_alphabetic() || first == b'_') {
-        return None;
-    }
-    Some(
-        start
-            + bytes[start..]
-                .iter()
-                .take_while(|byte| is_identifier_byte(**byte))
-                .count(),
-    )
-}
-
 fn is_identifier_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
@@ -145,6 +313,7 @@ mod tests {
 
     fn forms_and_texts(script: &str) -> Vec<(ShellVariableMentionForm, &str)> {
         shell_variable_mentions_by_text(script)
+            .mentions
             .into_iter()
             .map(|mention| (mention.form, &script[mention.byte_range]))
             .collect()
@@ -220,6 +389,56 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: forms_and_texts("$A=1"),
             expected: [(PlainExpansion, "A")]
+        );
+    }
+
+    fn computed_name_reads_and_texts(script: &str) -> Vec<(ComputedNameRead, &str)> {
+        shell_variable_mentions_by_text(script)
+            .computed_name_reads
+            .into_iter()
+            .map(|computed| (computed.read, &script[computed.byte_range]))
+            .collect()
+    }
+
+    #[test]
+    fn indirect_expansions_and_commands_at_command_position_read_computed_names() {
+        use ComputedNameRead::{
+            CommandReadingVariablesByName, IndirectExpansion, UnsetOfAComputedName, VariableListing,
+        };
+        similar_asserts::assert_eq!(
+            actual: computed_name_reads_and_texts(indoc! {r#"
+                echo "${!name}" ${!PREFIX*} env
+                if printenv; then builtin eval "$x"; fi
+                export -p | sort; declare -r A=1
+                unset "$name" B
+                unset C
+            "#}),
+            expected: [
+                (IndirectExpansion, "${!name"),
+                (CommandReadingVariablesByName("printenv".to_owned()), "printenv"),
+                (CommandReadingVariablesByName("eval".to_owned()), "eval"),
+                (VariableListing("export".to_owned()), "export -p "),
+                (UnsetOfAComputedName, r#"unset "$name" B"#),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_line_continuation_inside_a_name_joins_it_in_another_form() {
+        use ShellVariableMentionForm::{OtherForm, PlainExpansion};
+        let script = concat!("echo $HEA\\\n", "D_REF $\\\n", "B ${C}\n");
+        similar_asserts::assert_eq!(
+            actual: shell_variable_mentions_by_text(script)
+                .mentions
+                .into_iter()
+                .map(|mention| (mention.form, mention.name))
+                .collect::<Vec<_>>(),
+            expected: [
+                (OtherForm, "echo".to_owned()),
+                (OtherForm, "HEAD_REF".to_owned()),
+                (OtherForm, "B".to_owned()),
+                (PlainExpansion, "C".to_owned()),
+            ]
         );
     }
 

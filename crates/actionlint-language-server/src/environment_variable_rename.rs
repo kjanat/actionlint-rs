@@ -28,7 +28,7 @@ use indoc::formatdoc;
 
 use crate::position_conversion::LANGUAGE_SERVER_COLUMN_UNIT;
 use crate::shell_variable_mentions_by_text::{
-    ShellVariableMentionForm, shell_variable_mentions_by_text,
+    ComputedNameRead, ShellVariableMentionForm, shell_variable_mentions_by_text,
 };
 
 /// The runner sets variables with these prefixes for the steps and actions it runs.
@@ -93,6 +93,10 @@ pub enum RefusalReason {
     },
     ScriptAssignsTheVariable {
         line: u32,
+    },
+    ScriptReadsComputedNames {
+        line: u32,
+        read: ComputedNameRead,
     },
     ScriptNamesTheVariableInAnotherForm {
         line: u32,
@@ -277,6 +281,7 @@ enum Obstacle {
     ScriptShellIsUnchecked(UncheckedScriptShell),
     ScriptShellStopsBeforeTheScript,
     ScriptComesFromAnExpression,
+    ScriptReadsComputedNames(ComputedNameRead),
     ExpressionReadsTheWholeEnvironment,
     ExpressionReadsAComputedKey,
     ExpressionHasSyntaxErrors,
@@ -634,12 +639,23 @@ impl<'project> EnvironmentIndex<'project> {
                 return;
             }
         }
-        for mention in shell_variable_mentions_by_text(&script.text) {
-            let source_span = ByteOffset::from_usize(mention.byte_range.start)
-                .zip(ByteOffset::from_usize(mention.byte_range.end))
+        let source_span_of = |byte_range: &std::ops::Range<usize>| {
+            ByteOffset::from_usize(byte_range.start)
+                .zip(ByteOffset::from_usize(byte_range.end))
                 .and_then(|(start, end)| Span::new(start, end))
                 .and_then(|span| script.source_map.source_span_of(span))
-                .unwrap_or(script_span);
+                .unwrap_or(script_span)
+        };
+        let found = shell_variable_mentions_by_text(&script.text);
+        for computed in found.computed_name_reads {
+            self.obstacles.push(ScopedObstacle {
+                chain: chain.clone(),
+                span: source_span_of(&computed.byte_range),
+                obstacle: Obstacle::ScriptReadsComputedNames(computed.read),
+            });
+        }
+        for mention in found.mentions {
+            let source_span = source_span_of(&mention.byte_range);
             let kind = match mention.form {
                 ShellVariableMentionForm::PlainExpansion
                     if name_span_in_source(self.source, source_span, &mention.name)
@@ -972,6 +988,10 @@ impl<'project> EnvironmentIndex<'project> {
             Obstacle::ScriptComesFromAnExpression => {
                 RefusalReason::ScriptComesFromAnExpression { line }
             }
+            Obstacle::ScriptReadsComputedNames(read) => RefusalReason::ScriptReadsComputedNames {
+                line,
+                read: read.clone(),
+            },
             Obstacle::ExpressionReadsTheWholeEnvironment => {
                 RefusalReason::ExpressionReadsTheWholeEnvironment { line }
             }
@@ -1198,6 +1218,24 @@ fn refusal_wording(refusal: &RenameRefusal) -> DiagnosticWording {
             "the run script on line {line} assigns or declares \"{variable}\""
         ))
         .with_help(by_hand),
+        RefusalReason::ScriptReadsComputedNames { line, read } => {
+            let read = match read {
+                ComputedNameRead::IndirectExpansion => {
+                    "reads a variable through an indirect expansion".to_owned()
+                }
+                ComputedNameRead::CommandReadingVariablesByName(command) => {
+                    format!("runs \"{command}\", which reads variables by name")
+                }
+                ComputedNameRead::VariableListing(command) => {
+                    format!("lists variables with \"{command}\"")
+                }
+                ComputedNameRead::UnsetOfAComputedName => {
+                    "unsets a variable whose name is computed".to_owned()
+                }
+            };
+            DiagnosticWording::stating(format!("the run script on line {line} {read}"))
+                .with_help(by_hand)
+        }
         RefusalReason::ScriptNamesTheVariableInAnotherForm { line } => {
             DiagnosticWording::stating(format!(
                 "the run script on line {line} names \"{variable}\" in a form the server cannot rename"
