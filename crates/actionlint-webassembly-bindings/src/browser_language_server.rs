@@ -17,7 +17,7 @@ use actionlint_host_interfaces::{
 use actionlint_language_server::{
     AnalysisNote, AnalysisSnapshot, ClientMessageOutcome, JsonRpcMessage, JsonRpcNotification,
     JsonRpcRequest, JsonRpcResponse, LanguageServerSession, LanguageServerSessionError, RequestId,
-    ResponseOutcome, analyze_snapshot,
+    ResponseOutcome, WithoutRemoteDocumentFiles, analyze_snapshot,
 };
 use serde::{Deserialize, Serialize};
 
@@ -253,6 +253,7 @@ impl BrowserLanguageServer {
             &CommandLineSettings::default(),
             &snapshot,
             &self.notes_of_the_host,
+            &WithoutRemoteDocumentFiles,
         );
         self.session.complete_analysis(completed)?;
         let requests: Vec<RemoteRequest> = unanswered
