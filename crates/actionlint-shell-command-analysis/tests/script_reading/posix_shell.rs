@@ -237,3 +237,27 @@ fn a_backslash_c_escape_ends_the_output_of_echo_and_printf() {
         )
     );
 }
+
+#[test]
+fn shell_options_list_no_variables_and_the_listing_forms_of_the_builtins_do() {
+    let script = indoc! {r#"
+        set -eu
+        set -o pipefail
+        export -n NAME
+        set
+        export -p
+        declare -x
+    "#};
+    let reading = read(script, BASH);
+    similar_asserts::assert_eq!(
+        actual: (reading.unlisted, reading.printed),
+        expected: (
+            vec![
+                (UnlistedEnvironmentReadForm::EnvironmentListingCommand, "set"),
+                (UnlistedEnvironmentReadForm::EnvironmentListingCommand, "export -p"),
+                (UnlistedEnvironmentReadForm::EnvironmentListingCommand, "declare -x"),
+            ],
+            vec![(None, "set"), (None, "export"), (None, "declare")]
+        )
+    );
+}
