@@ -664,6 +664,16 @@ fn refusal_cases() -> Vec<RefusalCase> {
                     env:
                       HEAD_REF: a
                     steps:
+                      - shell: python -c pass {0}
+                        run: print(1)
+            "#},
+            "the run script on line 10 runs under shell \"python -c pass {0}\", where an option hands the interpreter a program in place of the script",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
                       - shell: sh -o pipefail {0}
                         run: echo hi
             "#},
