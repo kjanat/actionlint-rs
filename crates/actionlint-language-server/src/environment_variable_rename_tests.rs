@@ -695,6 +695,57 @@ fn refusal_cases() -> Vec<RefusalCase> {
                     env:
                       HEAD_REF: a
                     steps:
+                      - run: |
+                          name="${PREFIX}REF"; echo "${!name}"
+            "#},
+            "the run script on line 10 reads a variable through an indirect expansion",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: |
+                          env | sort
+            "#},
+            "the run script on line 10 runs \"env\", which reads variables by name",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: |
+                          declare -p
+            "#},
+            "the run script on line 10 lists variables with \"declare\"",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: |
+                          unset "$name"
+            "#},
+            "the run script on line 10 unsets a variable whose name is computed",
+        ),
+        script_case(
+            concat!(
+                "env:\n",
+                "  HEAD_REF: a\n",
+                "steps:\n",
+                "  - run: |\n",
+                "      echo $HEA\\\n",
+                "      D_REF\n",
+            ),
+            "the run script on line 10 names \"HEAD_REF\" in a form the server cannot rename",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
                       - run: echo ${{ github.event_name == 'push' && '$HEAD_REF' || '' }}
             "#},
             "an expression on line 9 writes \"HEAD_REF\" into the run script as text",
