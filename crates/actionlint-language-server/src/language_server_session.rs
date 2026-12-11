@@ -214,6 +214,7 @@ fn server_capabilities() -> ServerCapabilities {
                 CodeActionKind::QUICKFIX,
                 CodeActionKind::new(NEEDS_REVIEW_FIX_KIND),
                 CodeActionKind::new(FIX_ALL_KIND),
+                CodeActionKind::REFACTOR_REWRITE,
             ]),
             ..CodeActionOptions::default()
         })),
@@ -1171,44 +1172,68 @@ impl LanguageServerSession {
         let Ok(path) = path_of_file_uri(&parameters.text_document.uri) else {
             return Ok(Vec::new());
         };
-        let Some(file) = self.published.files.iter().find(|file| file.path == path) else {
-            return Ok(Vec::new());
-        };
+        let file = self.published.files.iter().find(|file| file.path == path);
         let only = parameters.context.only.as_deref();
         let mut actions = Vec::new();
-        for published in file.diagnostics.iter().filter(|published| {
-            published.validity == PublishedValidity::MatchesTheCurrentText
-                && ranges_touch(published.diagnostic.range, parameters.range)
-        }) {
+        let mut offered_edits: Vec<Vec<TextEdit>> = Vec::new();
+        for published in file
+            .into_iter()
+            .flat_map(|file| &file.diagnostics)
+            .filter(|published| {
+                published.validity == PublishedValidity::MatchesTheCurrentText
+                    && ranges_touch(published.diagnostic.range, parameters.range)
+            })
+        {
             let diagnostic = self.editor_diagnostic(published)?;
-            actions.extend(
-                published
-                    .fixes
-                    .iter()
-                    .filter(|fix| {
-                        fix.validity == PublishedValidity::MatchesTheCurrentText
-                            && kind_is_requested(&fix.kind, only)
-                    })
-                    .map(|fix| {
-                        CodeActionOrCommand::CodeAction(CodeAction {
-                            title: fix.title.clone(),
-                            kind: Some(fix.kind.clone()),
-                            diagnostics: Some(vec![diagnostic.clone()]),
-                            edit: Some(self.workspace_edit(fix)),
-                            command: None,
-                            is_preferred: Some(fix.preferred == FixPreference::PreferredSafeFix),
-                            disabled: None,
-                            data: None,
-                        })
-                    }),
-            );
+            for fix in published.fixes.iter().filter(|fix| {
+                fix.validity == PublishedValidity::MatchesTheCurrentText
+                    && kind_is_requested(&fix.kind, only)
+            }) {
+                offered_edits.push(fix.edits.iter().flat_map(text_edits_of).collect());
+                actions.push(CodeActionOrCommand::CodeAction(CodeAction {
+                    title: fix.title.clone(),
+                    kind: Some(fix.kind.clone()),
+                    diagnostics: Some(vec![diagnostic.clone()]),
+                    edit: Some(self.workspace_edit(fix)),
+                    command: None,
+                    is_preferred: Some(fix.preferred == FixPreference::PreferredSafeFix),
+                    disabled: None,
+                    data: None,
+                }));
+            }
+        }
+        for rewrite in self.published.rewrites.iter().filter(|rewrite| {
+            rewrite.path == path
+                && rewrite.validity == PublishedValidity::MatchesTheCurrentText
+                && ranges_touch(rewrite.range, parameters.range)
+                && kind_is_requested(&rewrite.rewrite.kind, only)
+        }) {
+            let edits: Vec<TextEdit> = rewrite
+                .rewrite
+                .edits
+                .iter()
+                .flat_map(text_edits_of)
+                .collect();
+            if offered_edits.contains(&edits) {
+                continue;
+            }
+            actions.push(CodeActionOrCommand::CodeAction(CodeAction {
+                title: rewrite.rewrite.title.clone(),
+                kind: Some(rewrite.rewrite.kind.clone()),
+                diagnostics: None,
+                edit: Some(self.workspace_edit(&rewrite.rewrite)),
+                command: None,
+                is_preferred: None,
+                disabled: None,
+                data: None,
+            }));
         }
         let fix_all_kind = CodeActionKind::new(FIX_ALL_KIND);
         let fix_all_is_requested = only.is_some() && kind_is_requested(&fix_all_kind, only);
         if fix_all_is_requested
             && self.code_action_literal_support
                 == CodeActionLiteralSupport::ClientAcceptsCodeActionLiterals
-            && let Some(fix_all) = fix_all_of(file)
+            && let Some(fix_all) = file.and_then(fix_all_of)
         {
             actions.push(CodeActionOrCommand::CodeAction(CodeAction {
                 title: FIX_ALL_TITLE.to_owned(),
@@ -1719,6 +1744,7 @@ mod tests {
                 }])],
             }],
             hover_targets: Vec::new(),
+            rewrites: Vec::new(),
             unplaced: Vec::new(),
             notes: Vec::new(),
         };
@@ -1803,6 +1829,7 @@ mod tests {
                 diagnostics: Vec::new(),
             }],
             hover_targets: Vec::new(),
+            rewrites: Vec::new(),
             unplaced: Vec::new(),
             notes: Vec::new(),
         };
@@ -1997,6 +2024,7 @@ mod tests {
                 }])],
             }],
             hover_targets: Vec::new(),
+            rewrites: Vec::new(),
             unplaced: Vec::new(),
             notes: Vec::new(),
         };

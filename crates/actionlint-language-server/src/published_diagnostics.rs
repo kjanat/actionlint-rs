@@ -18,6 +18,7 @@ use crate::analysis_notes::AnalysisNote;
 use crate::callee_hover::{HoverTargetContent, described_uses_locations};
 use crate::finding_syntax_context::{FindingSyntaxContext, ParsedYamlText};
 use crate::position_conversion::lsp_range;
+use crate::uses_rewrites::{DescribedRewrite, uses_rewrites};
 
 pub const DIAGNOSTIC_SOURCE: &str = "actionlint";
 pub const REPORTED_THROUGH_MESSAGE: &str = "the finding is reported through this location";
@@ -91,6 +92,17 @@ pub struct PublishedHoverTarget {
     pub validity: PublishedValidity,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct PublishedRewrite {
+    pub path: PathBuf,
+    pub range: Range,
+    pub origin_text: String,
+    pub syntax_context: FindingSyntaxContext,
+    pub depends_on: BTreeSet<PathBuf>,
+    pub rewrite: PublishedFix,
+    pub validity: PublishedValidity,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextUnderRange {
     pub range: Range,
@@ -115,6 +127,7 @@ pub struct UnplacedDiagnostic {
 pub struct PublishedAnalysis {
     pub files: Vec<PublishedFile>,
     pub hover_targets: Vec<PublishedHoverTarget>,
+    pub rewrites: Vec<PublishedRewrite>,
     pub unplaced: Vec<UnplacedDiagnostic>,
     pub notes: Vec<AnalysisNote>,
 }
@@ -334,6 +347,60 @@ fn published_fix(
     })
 }
 
+fn published_rewrite(
+    documents: &mut ParsedProjectDocuments<'_>,
+    rewrite: &DescribedRewrite,
+    uri_of: &dyn Fn(&Path) -> Option<Uri>,
+) -> Result<PublishedRewrite, UnplacedLocationReason> {
+    let project = documents.project;
+    let origin = place(project, rewrite.location, uri_of)?;
+    let edits = rewrite
+        .edits
+        .iter()
+        .map(|edit| {
+            place(
+                project,
+                Location {
+                    source: rewrite.location.source,
+                    span: edit.span,
+                },
+                uri_of,
+            )
+            .map(|placed| TrackedTextEdit {
+                edit: TextEdit {
+                    range: placed.range,
+                    new_text: edit.replacement.clone(),
+                },
+                replaced_text: placed.text,
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(PublishedRewrite {
+        depends_on: files_a_location_depends_on(
+            project,
+            rewrite.location,
+            std::iter::empty(),
+            &origin.path,
+        ),
+        syntax_context: documents.syntax_context_of(rewrite.location),
+        rewrite: PublishedFix {
+            title: rewrite.title.clone(),
+            kind: CodeActionKind::REFACTOR_REWRITE,
+            preferred: FixPreference::NeedsReview,
+            edits: vec![FileEdits {
+                path: origin.path.clone(),
+                uri: origin.uri,
+                edits,
+            }],
+            validity: PublishedValidity::MatchesTheCurrentText,
+        },
+        path: origin.path,
+        range: origin.range,
+        origin_text: origin.text,
+        validity: PublishedValidity::MatchesTheCurrentText,
+    })
+}
+
 struct ParsedProjectDocuments<'project> {
     project: &'project Project,
     parsed: BTreeMap<SourceId, ParsedYamlText<'project>>,
@@ -426,6 +493,7 @@ pub fn published_analysis(
 ) -> PublishedAnalysis {
     let mut files: BTreeMap<PathBuf, PublishedFile> = BTreeMap::new();
     let mut hover_targets = Vec::new();
+    let mut rewrites: Vec<PublishedRewrite> = Vec::new();
     let mut unplaced = Vec::new();
     for checked in projects {
         let mut documents = ParsedProjectDocuments {
@@ -465,6 +533,19 @@ pub fn published_analysis(
                 validity: PublishedValidity::MatchesTheCurrentText,
             });
         }
+        for rewrite in uses_rewrites(&checked.project) {
+            let Ok(published) = published_rewrite(&mut documents, &rewrite, uri_of) else {
+                continue;
+            };
+            let already_published = rewrites.iter().any(|earlier| {
+                earlier.path == published.path
+                    && earlier.range == published.range
+                    && earlier.rewrite.title == published.rewrite.title
+            });
+            if !already_published {
+                rewrites.push(published);
+            }
+        }
         for diagnostic in &checked.analysis.diagnostics {
             match published_diagnostic(&mut documents, diagnostic, uri_of) {
                 Ok((path, uri, published)) => files
@@ -487,6 +568,7 @@ pub fn published_analysis(
     PublishedAnalysis {
         files: files.into_values().collect(),
         hover_targets,
+        rewrites,
         unplaced,
         notes: Vec::new(),
     }

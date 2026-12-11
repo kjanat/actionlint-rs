@@ -68,7 +68,7 @@ impl From<LanguageServerSessionError> for LanguageServerError {
 enum ServerEvent {
     ClientMessage(Message),
     ClientConnectionClosed,
-    AnalysisCompleted(CompletedAnalysis),
+    AnalysisCompleted(Box<CompletedAnalysis>),
     AnalysisWorkerStopped,
 }
 
@@ -203,7 +203,7 @@ impl LanguageServer<'_> {
                     }
                 }
                 ServerEvent::AnalysisCompleted(completed) => {
-                    self.analysis_completed(completed)?;
+                    self.analysis_completed(*completed)?;
                 }
                 ServerEvent::AnalysisWorkerStopped => {
                     return Err(LanguageServerError::AnalysisWorkerStopped);
@@ -230,7 +230,9 @@ fn start_analysis_thread<Host: LanguageServerHost>(
             events: events.clone(),
         };
         let completed = analyze_snapshot(&host.check_environment(), &settings, &snapshot, &[]);
-        events.send(ServerEvent::AnalysisCompleted(completed)).ok();
+        events
+            .send(ServerEvent::AnalysisCompleted(Box::new(completed)))
+            .ok();
     });
 }
 

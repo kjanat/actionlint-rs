@@ -21,6 +21,7 @@ mod rule_explanation;
 mod rule_explanation_tests;
 mod snapshot_analysis;
 mod text_change_mapping;
+mod uses_rewrites;
 
 pub use crate::analysis_notes::{AnalysisNote, analysis_notes};
 pub use crate::file_uri::{FileUriProblem, file_uri_of_path, path_of_file_uri};
