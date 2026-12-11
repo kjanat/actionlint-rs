@@ -22,7 +22,12 @@ fn a_node_script_reads_variables_destructures_the_environment_and_appends_to_fil
         console.log(`version=${VERSION}`);
     "#};
     let reading = read(script, JAVASCRIPT);
-    let mut variables = reads(&["VERSION", "TOKEN", "REGION", "HOME"]);
+    let mut variables = vec![
+        (EnvironmentVariableAccess::OtherForm, "VERSION"),
+        (EnvironmentVariableAccess::Read, "TOKEN"),
+        (EnvironmentVariableAccess::OtherForm, "REGION"),
+    ];
+    variables.extend(reads(&["HOME"]));
     variables.push((EnvironmentVariableAccess::Set, "MODE"));
     variables.extend(reads(&["GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"]));
     similar_asserts::assert_eq!(actual: reading.variables, expected: variables);
@@ -81,7 +86,7 @@ fn computed_keys_spreads_and_eval_are_unlisted_reads() {
     similar_asserts::assert_eq!(
         actual: (reading.variables, reading.unlisted),
         expected: (
-            reads(&["A"]),
+            vec![(EnvironmentVariableAccess::OtherForm, "A")],
             vec![
                 (UnlistedEnvironmentReadForm::ComputedName, "process.env["),
                 (UnlistedEnvironmentReadForm::WholeEnvironment, "process.env"),
@@ -110,4 +115,38 @@ fn a_template_literal_reads_the_variables_of_its_expressions_and_a_template_behi
             ]
         )
     );
+}
+
+#[test]
+fn only_the_global_console_prints_and_a_path_binding_follows_its_variable() {
+    let script = indoc! {r#"
+        obj.console.log('::notice title=x');
+        let p = process.env.GITHUB_OUTPUT;
+        p = 'other.txt';
+        fs.appendFileSync(p, 'bad\n');
+        const n = fs.appendFileSync(process.env.GITHUB_ENV, 'A=1\n');
+        fs.appendFileSync(n ?? 'other.txt', 'bad\n');
+    "#};
+    let reading = read(script, JAVASCRIPT);
+    similar_asserts::assert_eq!(
+        actual: (reading.printed, reading.runner_files),
+        expected: (
+            vec![],
+            vec![appended(RunnerFile::Environment, "A=1\n", "process.env.GITHUB_ENV")]
+        )
+    );
+}
+
+#[test]
+fn a_regular_expression_literal_is_neither_code_nor_a_string() {
+    let script = indoc! {r#"
+        const quote = /"/;
+        console.log(process.env.HEAD_REF);
+        const pattern = /process.env.OTHER/g;
+        const half = total / 2 / count;
+        function f() { return /"[/]/; } // a "comment
+        /* a "block */ const s = '/';
+        console.log(process.env.TAIL_REF);
+    "#};
+    similar_asserts::assert_eq!(actual: read(script, JAVASCRIPT).variables, expected: reads(&["HEAD_REF", "TAIL_REF"]));
 }

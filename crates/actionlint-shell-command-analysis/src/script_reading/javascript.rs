@@ -40,10 +40,11 @@ const SYNTAX: LanguageSyntax = LanguageSyntax {
 };
 
 pub(crate) fn read(text: &str) -> ScriptReading {
-    let tokens = tokens(text, &SYNTAX);
+    let code = without_regular_expressions(text);
+    let tokens = tokens(&code, &SYNTAX);
     let cursor = TokenCursor::new(&tokens);
     let mut reading = ScriptReading::default();
-    let code_tokens = tokens_with_interpolated_code(text, &SYNTAX);
+    let code_tokens = tokens_with_interpolated_code(&code, &SYNTAX);
     let code_cursor = TokenCursor::new(&code_tokens);
     for index in 0..code_tokens.len() {
         read_environment_access(text, &code_cursor, index, &mut reading);
@@ -53,6 +54,106 @@ pub(crate) fn read(text: &str) -> ScriptReading {
         read_output(&cursor, index, &mut reading, &mut bindings);
     }
     reading
+}
+
+const WORDS_BEFORE_AN_EXPRESSION: [&str; 13] = [
+    "return",
+    "typeof",
+    "case",
+    "do",
+    "else",
+    "in",
+    "of",
+    "void",
+    "yield",
+    "await",
+    "delete",
+    "new",
+    "instanceof",
+];
+
+/// A `/` starts a regular expression literal where an expression can start, and divides after an
+/// operand.
+///
+/// - [ECMAScript, Lexical grammar, Goal symbols][goal-symbols]
+///
+/// [goal-symbols]: https://tc39.es/ecma262/#sec-ecmascript-language-lexical-grammar
+fn without_regular_expressions(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut code = bytes.to_vec();
+    let mut index = 0;
+    let mut last_significant: Option<usize> = None;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        let rest = &text[index..];
+        if rest.starts_with("//") {
+            index += rest.find('\n').unwrap_or(rest.len());
+            continue;
+        }
+        if let Some(comment) = rest.strip_prefix("/*") {
+            index += comment.find("*/").map_or(rest.len(), |end| end + 4);
+            continue;
+        }
+        if matches!(byte, b'\'' | b'"' | b'`') {
+            index += 1;
+            while index < bytes.len() && bytes[index] != byte {
+                index += if bytes[index] == b'\\' { 2 } else { 1 };
+            }
+            last_significant = Some(index.min(bytes.len().saturating_sub(1)));
+            index += 1;
+            continue;
+        }
+        if byte == b'/' && starts_an_expression(text, last_significant) {
+            let start = index;
+            index += 1;
+            let mut in_class = false;
+            while index < bytes.len() && bytes[index] != b'\n' {
+                match bytes[index] {
+                    b'\\' => index += 1,
+                    b'[' => in_class = true,
+                    b']' => in_class = false,
+                    b'/' if !in_class => break,
+                    _ => {}
+                }
+                index += 1;
+            }
+            index = (index + 1).min(bytes.len());
+            while index < bytes.len() && bytes[index].is_ascii_alphabetic() {
+                index += 1;
+            }
+            for blanked in &mut code[start..index] {
+                if *blanked != b'\n' {
+                    *blanked = b' ';
+                }
+            }
+            last_significant = Some(index - 1);
+            continue;
+        }
+        if !byte.is_ascii_whitespace() {
+            last_significant = Some(index);
+        }
+        index += 1;
+    }
+    String::from_utf8(code).unwrap_or_else(|_| text.to_owned())
+}
+
+fn starts_an_expression(text: &str, last_significant: Option<usize>) -> bool {
+    let Some(last) = last_significant else {
+        return true;
+    };
+    let bytes = text.as_bytes();
+    let byte = bytes[last];
+    if matches!(byte, b')' | b']' | b'}' | b'\'' | b'"' | b'`') {
+        return false;
+    }
+    if !(byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$')) {
+        return true;
+    }
+    let word_start = bytes[..=last]
+        .iter()
+        .rposition(|byte| !(byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$')))
+        .map_or(0, |position| position + 1);
+    WORDS_BEFORE_AN_EXPRESSION.contains(&&text[word_start..=last])
 }
 
 fn environment_object_end(cursor: &TokenCursor<'_>, index: usize) -> Option<usize> {
@@ -205,10 +306,15 @@ fn read_destructured_names(
             continue;
         }
         if let Some(name) = cursor.word(property.start) {
+            let names_its_binding = !cursor.is_punctuation(property.start + 1, b':');
             reading.mention(
                 name,
                 cursor.range(property.start),
-                EnvironmentVariableAccess::Read,
+                if names_its_binding {
+                    EnvironmentVariableAccess::OtherForm
+                } else {
+                    EnvironmentVariableAccess::Read
+                },
             );
         } else if let Some(literal) = cursor.text(property.start) {
             mention_string_name(reading, text, literal, EnvironmentVariableAccess::Read);
@@ -233,17 +339,22 @@ fn read_output(
     reading: &mut ScriptReading,
     bindings: &mut RunnerFileBindings,
 ) {
-    if matches!(cursor.word(index), Some("const" | "let" | "var"))
-        && let Some(variable) = cursor.word(index + 1)
-        && cursor.is_punctuation(index + 2, b'=')
+    let declared = matches!(cursor.word(index), Some("const" | "let" | "var"));
+    let variable_index = if declared { index + 1 } else { index };
+    if let Some(variable) = cursor.word(variable_index)
+        && (declared || !cursor.is_punctuation(index.wrapping_sub(1), b'.'))
+        && cursor.is_punctuation(variable_index + 1, b'=')
+        && !cursor.is_punctuation(variable_index + 2, b'=')
     {
-        let end = statement_end(cursor, index + 3);
-        if let Some(file) = runner_file_path(cursor, reading, bindings, index + 3..end) {
-            bindings.bind(variable, RunnerFileReference::Path(file));
+        let value = variable_index + 2..statement_end(cursor, variable_index + 2);
+        match runner_file_path(cursor, reading, bindings, value) {
+            Some(file) => bindings.bind(variable, RunnerFileReference::Path(file)),
+            None => bindings.unbind(variable),
         }
         return;
     }
     if cursor.sequence(index, &["console", "."])
+        && !cursor.is_punctuation(index.wrapping_sub(1), b'.')
         && matches!(cursor.word(index + 2), Some("log" | "info" | "debug"))
         && let Some((arguments, _)) = cursor.arguments(index + 3)
     {
