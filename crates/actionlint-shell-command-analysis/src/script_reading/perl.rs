@@ -136,6 +136,13 @@ fn concatenated(cursor: &TokenCursor<'_>, arguments: &[Range<usize>]) -> Written
     WrittenText::Literal(text)
 }
 
+fn is_a_bareword_filehandle(word: &str) -> bool {
+    word.starts_with(|character: char| character.is_ascii_uppercase())
+        && word.chars().all(|character| {
+            character.is_ascii_uppercase() || character.is_ascii_digit() || character == '_'
+        })
+}
+
 fn read_output(
     cursor: &TokenCursor<'_>,
     index: usize,
@@ -218,12 +225,23 @@ fn read_output(
     }
     if cursor.is_word(start, "STDOUT") {
         start += 1;
-    } else if cursor.is_punctuation(start, b'{')
-        && cursor.is_punctuation(start + 2, b'}')
-        && let Some(file) = open_handle(cursor, reading, bindings, start + 1..start + 2)
+    } else if cursor.is_punctuation(start, b'{') {
+        let Some(close) =
+            (start + 1..cursor.tokens.len()).find(|index| cursor.is_punctuation(*index, b'}'))
+        else {
+            return;
+        };
+        let inside = start + 1..close;
+        match open_handle(cursor, reading, bindings, inside.clone()) {
+            Some(file) => destination_file = Some(file),
+            None if cursor.contains_word(inside, "STDOUT") => {}
+            None => return,
+        }
+        start = close + 1;
+    } else if cursor.word(start).is_some_and(is_a_bareword_filehandle)
+        && cursor.text(start + 1).is_some()
     {
-        destination_file = Some(file);
-        start += 3;
+        return;
     } else if let Some(word) = cursor.word(start)
         && word.starts_with('$')
         && !cursor.is_punctuation(start + 1, b',')

@@ -83,3 +83,21 @@ fn a_read_only_open_and_a_reassigned_variable_end_the_runner_file_binding() {
         expected: vec![appended(RunnerFile::Output, "bad\n", "\"bad\\n\"")]
     );
 }
+
+#[test]
+fn a_print_to_another_filehandle_prints_nothing_to_standard_output() {
+    let script = indoc! {r#"
+        open(my $log, '>', 'log.txt') or die;
+        print {$log} "hello\n";
+        print LOG "hello\n";
+        print {*STDOUT} "a\n";
+        print "::notice::b\n";
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PERL).printed,
+        expected: vec![
+            printed("a\n", "\"a\\n\""),
+            printed("::notice::b\n", "\"::notice::b\\n\""),
+        ]
+    );
+}
