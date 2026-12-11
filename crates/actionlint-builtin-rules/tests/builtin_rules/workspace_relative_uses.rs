@@ -1,6 +1,6 @@
 use crate::common::{
-    applied_fix, applied_manifest_fixes, applied_workflow_fixes, manifest_findings,
-    workflow_findings,
+    ProjectFixture, applied_fix, applied_manifest_fixes, applied_workflow_fixes, findings,
+    manifest_findings, workflow_findings,
 };
 use actionlint_diagnostic::FixApplicability;
 use indoc::indoc;
@@ -136,5 +136,60 @@ fn a_workspace_path_before_any_checkout_offers_the_action_repository_to_review()
             &workflow.replace("./local", "$/local"),
             &[],
         )]
+    );
+}
+
+#[test]
+fn a_workspace_path_after_a_checkout_with_default_inputs_is_no_finding_even_after_other_steps() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v6
+              - run: npm ci
+              - uses: ./first
+              - uses: ./second
+    "#};
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(workflow, RULE),
+        expected: []
+    );
+}
+
+#[test]
+fn a_workspace_path_that_local_actions_maps_to_a_source_directory_is_no_finding() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: self-hosted
+                steps:
+                  - uses: ./generated
+                  - uses: ./unmapped
+        "#},
+    );
+    fixture.manifest(
+        "action.yml",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - uses: ./generated
+        "#},
+    );
+    fixture.local_action_source("generated", "actions/source");
+    similar_asserts::assert_eq!(
+        actual: findings(&fixture.build(), RULE)
+            .iter()
+            .map(|finding| (finding.document.as_str(), finding.text.as_str()))
+            .collect::<Vec<_>>(),
+        expected: [("workflow.yml", "./unmapped")]
     );
 }
