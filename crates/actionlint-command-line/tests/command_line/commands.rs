@@ -1320,6 +1320,28 @@ fn plugin_install_without_a_configuration_file_writes_one_and_answers_json_as_an
 }
 
 #[test]
+fn plugin_install_in_a_subdirectory_writes_the_component_path_from_the_project_root() {
+    let tree = repository_with_the_example_plugin_file("commands-plugin-install-subdirectory");
+    tree.write("src/README.md", "");
+    let installed = run_in(&tree.path("src"), &["plugin", "install", "../example.wasm"]);
+    similar_asserts::assert_eq!(
+        actual: streams_and_exit_code(&installed),
+        expected: (
+            "declared plugin example in .github/actionlint.toml\n",
+            "",
+            Some(0),
+        ),
+    );
+    similar_asserts::assert_eq!(
+        actual: (
+            text(&run_in(tree.root(), &["plugin", "list"]).stdout),
+            tree.path("src/.github").exists(),
+        ),
+        expected: ("example example.wasm\n", false),
+    );
+}
+
+#[test]
 fn plugin_install_with_the_config_flag_edits_the_named_file() {
     let tree = repository_with_the_example_plugin_file("commands-plugin-install-config-flag");
     tree.write("settings/shared.toml", CONFIGURATION_WITH_COMMENTS);
