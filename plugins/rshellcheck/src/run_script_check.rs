@@ -8,6 +8,7 @@ use actionlint_plugin_sdk::types::{
 use rshellcheck_core::Shell;
 
 use crate::options::Options;
+use crate::script_fixes::shellcheck_fix;
 use crate::shellcheck_diagnosis::ShellCheckRun;
 use crate::startup_line::{exported_names, startup_line};
 use crate::template_variants::{
@@ -49,7 +50,12 @@ pub(crate) fn script_span(script: &RunScript, byte_range: Range<usize>) -> Span 
         .unwrap_or(script.span)
 }
 
-pub(crate) fn check_run_script(script: &RunScript, options: &Options, report: &mut Reporter) {
+pub(crate) fn check_run_script(
+    script: &RunScript,
+    document_text: &str,
+    options: &Options,
+    report: &mut Reporter,
+) {
     let Some((dialect, shell_options)) = script_file_shell(script, report) else {
         return;
     };
@@ -71,10 +77,15 @@ pub(crate) fn check_run_script(script: &RunScript, options: &Options, report: &m
             minimum_severity: options.minimum_severity,
         },
     );
-    report_diagnosis(script, diagnosis, report);
+    report_diagnosis(script, document_text, diagnosis, report);
 }
 
-fn report_diagnosis(script: &RunScript, diagnosis: TemplatedDiagnosis, report: &mut Reporter) {
+fn report_diagnosis(
+    script: &RunScript,
+    document_text: &str,
+    diagnosis: TemplatedDiagnosis,
+    report: &mut Reporter,
+) {
     if let Some(internal_error) = diagnosis.dataflow_stop {
         report.skip(
             script.step,
@@ -93,11 +104,20 @@ fn report_diagnosis(script: &RunScript, diagnosis: TemplatedDiagnosis, report: &
             .description
             .strip_suffix('.')
             .unwrap_or(&finding.description);
-        report.report_family_code(
+        let fixes = finding
+            .fix
+            .as_deref()
+            .and_then(|replacements| {
+                shellcheck_fix(script, document_text, finding.code, replacements)
+            })
+            .into_iter()
+            .collect();
+        report.report_family_code_with_fixes(
             &format!("SC{}", finding.code),
             severity_of(finding.severity),
             span,
             format!("{description}{}", condition_suffix(&reported_when)),
+            fixes,
         );
     }
 }
@@ -275,6 +295,7 @@ mod tests {
         let mut report = Reporter::default();
         report_diagnosis(
             &script,
+            "",
             TemplatedDiagnosis {
                 findings: vec![TemplatedFinding {
                     finding: Finding {
@@ -282,6 +303,7 @@ mod tests {
                         severity: rshellcheck_core::Severity::WarningC,
                         code: 2154,
                         description: "Placed outside the script.".to_owned(),
+                        fix: None,
                     },
                     reported_when: ReportedWhen::Always,
                 }],
