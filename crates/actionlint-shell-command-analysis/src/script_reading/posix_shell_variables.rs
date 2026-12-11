@@ -124,7 +124,9 @@ impl ShellScriptTextScanner<'_> {
         let mut pending_here_documents: Vec<PendingHereDocument> = Vec::new();
         let mut index = start;
         let mut at_word_start = true;
+        let mut at_command_start = true;
         let mut open_parentheses = 0_usize;
+        let mut open_case_commands = 0_usize;
         while index < end {
             if let Some(template) = self
                 .template_expression_ranges
@@ -137,11 +139,25 @@ impl ShellScriptTextScanner<'_> {
             }
             let byte = self.bytes[index];
             let next_byte = self.bytes.get(index + 1).copied();
+            if context == QuotingContext::Unquoted && byte == b'\\' && next_byte == Some(b'\n') {
+                index += 2;
+                continue;
+            }
+            if context == QuotingContext::Unquoted && command_text && at_command_start {
+                if self.reserved_word_at(index, b"case") {
+                    open_case_commands += 1;
+                } else if self.reserved_word_at(index, b"esac") {
+                    open_case_commands = open_case_commands.saturating_sub(1);
+                }
+            }
             let starts_the_next_word = context == QuotingContext::Unquoted
                 && matches!(
                     byte,
                     b' ' | b'\t' | b'\n' | b'\r' | b';' | b'&' | b'|' | b'(' | b'`'
                 );
+            let blank = context == QuotingContext::Unquoted && matches!(byte, b' ' | b'\t');
+            let starts_the_next_command = context == QuotingContext::Unquoted
+                && matches!(byte, b'\n' | b';' | b'&' | b'|' | b'(' | b')');
             index = match (context, byte) {
                 (QuotingContext::Unquoted, b'(')
                     if command_text
@@ -158,6 +174,7 @@ impl ShellScriptTextScanner<'_> {
                     open_parentheses -= 1;
                     index + 1
                 }
+                (QuotingContext::Unquoted, b')') if open_case_commands > 0 => index + 1,
                 (QuotingContext::Unquoted, b')')
                     if substitution_end == SubstitutionEnd::ClosingParenthesis =>
                 {
@@ -242,8 +259,19 @@ impl ShellScriptTextScanner<'_> {
                 _ => index + 1,
             };
             at_word_start = starts_the_next_word;
+            if !blank {
+                at_command_start = starts_the_next_command;
+            }
         }
         end
+    }
+
+    fn reserved_word_at(&self, index: usize, word: &[u8]) -> bool {
+        self.bytes[index..].starts_with(word)
+            && !self
+                .bytes
+                .get(index + word.len())
+                .is_some_and(|byte| is_identifier_byte(*byte))
     }
 
     fn mention(
@@ -952,6 +980,40 @@ mod tests {
                 (OtherForm, "echo"),
                 (OtherForm, "bar"),
             ]
+        );
+    }
+
+    #[test]
+    fn a_line_continuation_keeps_the_word_start_before_it() {
+        use ShellVariableMentionForm::{OtherForm, PlainExpansion};
+        similar_asserts::assert_eq!(
+            actual: forms_and_texts(concat!(
+                "echo \\\n",
+                "# $COMMENTED\n",
+                "echo a\\\n",
+                "#$JOINED\n",
+            )),
+            expected: [
+                (OtherForm, "echo"),
+                (OtherForm, "echo"),
+                (OtherForm, "a"),
+                (PlainExpansion, "JOINED"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_case_pattern_inside_a_command_substitution_leaves_the_substitution_open() {
+        let script = indoc! {r#"
+            echo "$(case 'x"' in x*) printf '%s' '$HEAD_REF';; esac)"
+            echo "$(case y in (y) echo;; esac) $BASE_REF"
+        "#};
+        similar_asserts::assert_eq!(
+            actual: forms_and_texts(script)
+                .into_iter()
+                .filter(|(form, _)| *form == ShellVariableMentionForm::PlainExpansion)
+                .collect::<Vec<_>>(),
+            expected: [(ShellVariableMentionForm::PlainExpansion, "BASE_REF")]
         );
     }
 }
