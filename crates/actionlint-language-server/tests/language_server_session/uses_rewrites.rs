@@ -27,7 +27,7 @@ const WORKFLOW_WITH_LOCAL_AND_REMOTE_REFERENCES: &str = indoc! {r#"
           - {uses: octo/setup@v1, name: In a flow mapping}
 "#};
 
-fn github_with_the_remote_setup_action() -> InMemoryRemoteRepositoryFiles {
+pub(crate) fn github_with_the_remote_setup_action() -> InMemoryRemoteRepositoryFiles {
     let repository = RemoteRepository {
         host: RemoteRepositoryHost::GitHubDotCom,
         owner: "octo".to_owned(),

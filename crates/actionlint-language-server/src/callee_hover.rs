@@ -320,7 +320,10 @@ fn named_keys<V>(mapping: &TemplatedMapping<V>) -> Vec<(&str, Span)> {
         .collect()
 }
 
-fn with_keys_of_the_caller(document: &ProjectDocument, caller: UsesCaller) -> Vec<(&str, Span)> {
+pub(crate) fn with_keys_of_the_caller(
+    document: &ProjectDocument,
+    caller: UsesCaller,
+) -> Vec<(&str, Span)> {
     let Some(model) = document.model() else {
         return Vec::new();
     };
