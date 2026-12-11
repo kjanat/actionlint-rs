@@ -7065,6 +7065,278 @@
 					]
 				}
 			}
+		},
+		{
+			"findings": [
+				{
+					"category": "intended-difference",
+					"rationale": "Go has no rule for a step that runs a local action from the runner workspace when no earlier step checks out the repository. This implementation reports such a step as information and offers $/, which runs the action from the repository of the workflow at the revision of the run without a checkout.",
+					"sources": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-11-self-repository-action-references/README.md",
+						"crates/actionlint-builtin-rules/src/workspace_relative_uses.rs"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/no_local_action_found.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/local_action_inputs.yaml": {
+					"only_rust": [
+						{
+							"line": 9,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/local_action_outputs.yaml": {
+					"only_rust": [
+						{
+							"line": 10,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/broken_local_action/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 10,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 11,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 14,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 15,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 17,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 8,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/docker_specific_inputs/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 13,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 18,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 23,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 28,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 30,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 32,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 34,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/local_action_invalid/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 8,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 9,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 11,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/local_action_invalid_runners/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 8,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 9,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 10,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 11,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 12,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 14,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/local_composite_action/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 8,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 9,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/local_docker_action/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 8,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 9,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 10,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 11,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 12,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 13,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 14,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 15,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 16,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 8,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 9,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 10,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 11,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						},
+						{
+							"line": 12,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/require_commit_hash/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 22,
+							"column": 15,
+							"rule": "workspace-relative-uses"
+						}
+					]
+				}
+			}
 		}
 	]
 }
