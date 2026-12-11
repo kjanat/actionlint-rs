@@ -904,17 +904,36 @@ impl CommandEvaluator<'_, '_> {
                     redirections,
                 },
             ] => {
+                self.open_truncated_files(redirections, None, execution);
                 let mut combined = outer.to_vec();
-                combined.extend(redirections.iter().cloned());
+                combined.extend(redirections.iter().map(appending_instead_of_truncating));
                 self.evaluate_list(commands, &combined, execution)
             }
             [Command::Simple(producer), Command::Simple(tee)]
                 if self.command_name(tee) == Some("tee") =>
             {
-                let output = self.output_of(producer);
+                self.flag_listings(producer);
                 self.flag_listings(tee);
-                let CommandOutput::Text(text, range) = output else {
-                    return output != CommandOutput::EndsTheScript;
+                let (produced, range) = match self.output_of(producer) {
+                    CommandOutput::Text(text, range) => (text, range),
+                    CommandOutput::Nothing | CommandOutput::EndsTheScript => (
+                        WrittenText::Literal(String::new()),
+                        self.pipeline_range(pipeline),
+                    ),
+                };
+                let produced = written_under(execution, produced);
+                let producer_target = self.own_runner_file_target(&producer.redirections);
+                self.open_truncated_files(
+                    &producer.redirections,
+                    producer_target.as_ref(),
+                    execution,
+                );
+                let text = match self.destination(&producer.redirections) {
+                    Some(destination) => {
+                        self.deliver(destination, produced, range.clone());
+                        written_under(execution, WrittenText::Literal(String::new()))
+                    }
+                    None => produced,
                 };
                 let mut tee_targets = Vec::new();
                 let mut appends = false;
@@ -925,7 +944,6 @@ impl CommandEvaluator<'_, '_> {
                         _ => tee_targets.push(word.clone()),
                     }
                 }
-                let text = written_under(execution, text);
                 for target in tee_targets {
                     if let Some(file) = runner_file_of_word(self.text, &target) {
                         self.reading.write_runner_file(
@@ -940,7 +958,11 @@ impl CommandEvaluator<'_, '_> {
                         );
                     }
                 }
-                self.route(text, range, &tee.redirections, outer);
+                let tee_target = self.own_runner_file_target(&tee.redirections);
+                self.open_truncated_files(&tee.redirections, tee_target.as_ref(), execution);
+                if text != WrittenText::Literal(String::new()) {
+                    self.route(text, range, &tee.redirections, outer);
+                }
                 true
             }
             commands => {
@@ -954,6 +976,28 @@ impl CommandEvaluator<'_, '_> {
                     Some(Command::Group { redirections, .. }) => redirections.clone(),
                     None => Vec::new(),
                 };
+                let last_target = self.own_runner_file_target(&last_redirections);
+                for (position, command) in commands.iter().enumerate() {
+                    let redirections = match command {
+                        Command::Simple(simple) => &simple.redirections,
+                        Command::Group { redirections, .. } => redirections,
+                    };
+                    let receiving_target = if position + 1 == commands.len() {
+                        last_target.clone()
+                    } else {
+                        let own = self.destination(redirections);
+                        let target = self.own_runner_file_target(redirections);
+                        if let Some(destination) = own {
+                            self.deliver(
+                                destination,
+                                WrittenText::Unknown,
+                                self.pipeline_range(std::slice::from_ref(command)),
+                            );
+                        }
+                        target
+                    };
+                    self.open_truncated_files(redirections, receiving_target.as_ref(), execution);
+                }
                 let range = self.pipeline_range(commands);
                 self.route(WrittenText::Unknown, range, &last_redirections, outer);
                 true
@@ -979,7 +1023,13 @@ impl CommandEvaluator<'_, '_> {
         execution: Execution,
     ) -> bool {
         self.flag_listings(command);
-        match self.output_of(command) {
+        let output = self.output_of(command);
+        let receiving_target = match output {
+            CommandOutput::Text(..) => self.own_runner_file_target(&command.redirections),
+            CommandOutput::Nothing | CommandOutput::EndsTheScript => None,
+        };
+        self.open_truncated_files(&command.redirections, receiving_target.as_ref(), execution);
+        match output {
             CommandOutput::Nothing => true,
             CommandOutput::EndsTheScript => false,
             CommandOutput::Text(text, range) => {
@@ -1007,12 +1057,56 @@ impl CommandEvaluator<'_, '_> {
                 .destination(outer)
                 .unwrap_or(OutputDestination::StandardOutput),
         };
+        self.deliver(destination, text, range);
+    }
+
+    fn deliver(&mut self, destination: OutputDestination, text: WrittenText, range: Range<usize>) {
         match destination {
             OutputDestination::StandardOutput => self.reading.print(text, range),
             OutputDestination::RunnerFile(file, mode, target) => {
                 self.reading.write_runner_file(file, mode, text, target);
             }
             OutputDestination::Elsewhere => {}
+        }
+    }
+
+    fn own_runner_file_target(&self, redirections: &[Redirection]) -> Option<Range<usize>> {
+        match self.destination(redirections) {
+            Some(OutputDestination::RunnerFile(_, _, target)) => Some(target),
+            Some(OutputDestination::StandardOutput | OutputDestination::Elsewhere) | None => None,
+        }
+    }
+
+    /// Bash truncates the file of each `>` and `&>` when it sets up the command, also when the
+    /// command writes nothing there.
+    fn open_truncated_files(
+        &mut self,
+        redirections: &[Redirection],
+        receiving_target: Option<&Range<usize>>,
+        execution: Execution,
+    ) {
+        for redirection in redirections {
+            if !matches!(
+                redirection.operator,
+                RedirectionOperator::Output | RedirectionOperator::BothOutputs
+            ) {
+                continue;
+            }
+            let Some(target) = &redirection.target else {
+                continue;
+            };
+            let Some(file) = runner_file_of_word(self.text, target) else {
+                continue;
+            };
+            if receiving_target == Some(&target.range) {
+                continue;
+            }
+            self.reading.write_runner_file(
+                file,
+                RunnerFileWriteMode::Truncate,
+                written_under(execution, WrittenText::Literal(String::new())),
+                target.range.clone(),
+            );
         }
     }
 
@@ -1263,7 +1357,10 @@ impl CommandEvaluator<'_, '_> {
         let input = command.redirections.iter().rev().find(|redirection| {
             matches!(
                 redirection.operator,
-                RedirectionOperator::HereDocument | RedirectionOperator::HereString
+                RedirectionOperator::HereDocument
+                    | RedirectionOperator::HereString
+                    | RedirectionOperator::Input
+                    | RedirectionOperator::InputDuplicate
             ) && matches!(redirection.file_descriptor, None | Some(0))
         });
         match (reads_standard_input, input) {
@@ -1296,8 +1393,34 @@ impl CommandEvaluator<'_, '_> {
                     }),
                 word.range.clone(),
             ),
+            (
+                true,
+                Some(Redirection {
+                    operator: RedirectionOperator::Input,
+                    target: Some(word),
+                    ..
+                }),
+            ) if word.literal.as_deref() == Some("/dev/null") => CommandOutput::Nothing,
             _ => CommandOutput::Text(WrittenText::Unknown, name_range.clone()),
         }
+    }
+}
+
+fn appending_instead_of_truncating(redirection: &Redirection) -> Redirection {
+    let operator = match redirection.operator {
+        RedirectionOperator::Output => RedirectionOperator::Append,
+        RedirectionOperator::BothOutputs => RedirectionOperator::BothOutputsAppended,
+        unchanged @ (RedirectionOperator::Append
+        | RedirectionOperator::OutputDuplicate
+        | RedirectionOperator::BothOutputsAppended
+        | RedirectionOperator::Input
+        | RedirectionOperator::InputDuplicate
+        | RedirectionOperator::HereDocument
+        | RedirectionOperator::HereString) => unchanged,
+    };
+    Redirection {
+        operator,
+        ..redirection.clone()
     }
 }
 
