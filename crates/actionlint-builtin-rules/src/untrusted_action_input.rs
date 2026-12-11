@@ -6,12 +6,12 @@ use actionlint_rule_api::{
     GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith,
     StepWithView,
 };
-use actionlint_workflow_model::{
-    EmbeddedExpression, InterpolatedSegment, Templated, TemplatedMappingEntry,
-};
+use actionlint_workflow_model::{Templated, TemplatedMappingEntry};
 
 use crate::expression_rule_support::{quoted_list, source_span};
-use crate::script_value_outcomes::{composite_steps, inputs_reaching, script_expressions};
+use crate::script_value_outcomes::{
+    composite_steps, embedded_expressions, inputs_reaching, pasted_script_expressions,
+};
 
 pub struct UntrustedActionInput;
 
@@ -48,7 +48,7 @@ impl Rule for UntrustedActionInput {
         let steps = composite_steps(manifest);
         let pasted_inputs: BTreeSet<String> = steps
             .iter()
-            .flat_map(|step| script_expressions(step))
+            .flat_map(|step| pasted_script_expressions(step))
             .flat_map(|expression| inputs_reaching(expression, &steps))
             .collect();
         for entry in &inputs.value.entries {
@@ -79,20 +79,5 @@ impl Rule for UntrustedActionInput {
                 }
             }
         }
-    }
-}
-
-fn embedded_expressions(value: &Templated<String>) -> Vec<&EmbeddedExpression> {
-    match value {
-        Templated::SingleExpression(expression) => vec![expression],
-        Templated::Interpolated(text) => text
-            .segments
-            .iter()
-            .filter_map(|segment| match segment {
-                InterpolatedSegment::Expression(expression) => Some(expression),
-                InterpolatedSegment::Text(_) => None,
-            })
-            .collect(),
-        Templated::Literal(_) => Vec::new(),
     }
 }
