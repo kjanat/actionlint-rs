@@ -1,0 +1,56 @@
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      level:
+        type: string
+permissions: {}
+env:
+  GREETING: hello
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [linux]
+        include:
+          - flavour: slim
+    outputs:
+      artifact: ${{ steps.pack.outputs.file }}
+    steps:
+      - id: pack
+        run: echo "file=dist.tar" >> "$GITHUB_OUTPUT"
+      - id: plain
+        run: echo plain
+      - uses: $/actions/setup
+        with:
+          version: ${{ matrix.os }}-${{ matrix.flavour }}-${{ inputs.level }}
+      - run: echo "${{ steps.plain.outputs.missing }} $GREETING ${{ env.GREETING }}"
+  call:
+    uses: ./.github/workflows/build.yml
+    with:
+      target: release
+    secrets:
+      token: ${{ github.token }}
+  report:
+    needs: [build, call]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ needs.build.outputs.artifact }} ${{ needs.call.outputs.result }}"
+  conditional:
+    needs: build
+    if: needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - id: first
+        run: echo first
+      - run: echo "${{ steps['first'].outcome }}"
+      - uses: $/actions/container
+  writes:
+    runs-on: ubuntu-latest
+    steps:
+      - id: multi
+        run: echo "notes<<EOF" >> "$GITHUB_OUTPUT"
+      - id: split
+        run: echo "cou""nt=3" >> "$GITHUB_OUTPUT"
+      - run: echo "${{ steps.multi.outputs.notes }} ${{ steps.split.outputs.count }}"

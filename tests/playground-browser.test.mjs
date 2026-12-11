@@ -146,6 +146,7 @@ test('the playground checks the sample with a remote action manifest', async () 
 test('a click on a problem selects its text, and a quick fix rewrites the file', async () => {
 	await withPlayground(async ({ page }) => {
 		const rowCountBeforeTheFix = await problemRowCount(page);
+		const codesBeforeTheFix = await problemCodes(page);
 		await page.locator('#problems .problem-row').first().click();
 		const selected = await page.evaluate(() => {
 			const editor = globalThis.monaco.editor.getEditors()[0];
@@ -155,15 +156,18 @@ test('a click on a problem selects its text, and a quick fix rewrites the file',
 
 		await page.keyboard.press('Control+.');
 		await page.getByText('Write "actions/checkout@v4"', { exact: true }).click();
-		await untilTheProblemsTabReads(page, `Problems (${rowCountBeforeTheFix - 1})`);
-		assert.strictEqual(await problemRowCount(page), rowCountBeforeTheFix - 1);
+		await untilTheProblemsTabReads(page, `Problems (${rowCountBeforeTheFix - 2})`);
 		assert.deepStrictEqual(
 			(await editorText(page)).split('\n').filter(line => line.includes('actions/checkout')),
 			['      - uses: actions/checkout@v4'],
 		);
+		const codesAfterTheFix = await problemCodes(page);
 		assert.deepStrictEqual(
-			(await problemCodes(page)).filter(code => code === 'vendor-lock-in/repository-url-in-uses'),
-			[],
+			codesBeforeTheFix.filter(code => !codesAfterTheFix.includes(code)).toSorted(),
+			[
+				'vendor-lock-in/repository-url-in-uses',
+				'workspace-relative-uses/workspace-path-without-a-known-checkout',
+			],
 		);
 	});
 });

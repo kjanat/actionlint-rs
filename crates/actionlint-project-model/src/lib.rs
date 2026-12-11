@@ -31,6 +31,7 @@ pub use crate::repository_files::{
 pub use crate::step_sequences::{step_sequences_of, steps_in_sequence};
 pub use crate::step_site_settings::{
     EffectiveShell, EffectiveWorkingDirectory, SettingOrigin, UndeterminedShell, WorkspaceCheckout,
+    checks_out_project_repository_unmodified,
 };
 pub use crate::step_sites::{StepPosition, StepSite, step_sites_of, steps_of_sequence_owner};
 pub use crate::unavailable_references::{

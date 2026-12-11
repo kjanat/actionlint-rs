@@ -345,6 +345,37 @@ pub fn environment_variable_rename(
     }))
 }
 
+pub(crate) fn environment_variable_links<'project>(
+    document: &'project ProjectDocument,
+    graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+) -> Vec<(Span, Vec<Span>)> {
+    let Some(index) = EnvironmentIndex::of(document, graph_and_expressions) else {
+        return Vec::new();
+    };
+    index
+        .mentions
+        .iter()
+        .filter(|mention| {
+            matches!(
+                mention.kind,
+                MentionKind::ExpressionRead | MentionKind::ScriptRead
+            )
+        })
+        .filter_map(|mention| match binding(&mention.chain, &mention.name) {
+            Binding::Declared(spans) => Some((
+                mention.span,
+                spans
+                    .into_iter()
+                    .map(|span| {
+                        name_span_in_source(index.source, span, &mention.name).unwrap_or(span)
+                    })
+                    .collect(),
+            )),
+            Binding::UndeterminedBlock(_) | Binding::NotDeclared => None,
+        })
+        .collect()
+}
+
 fn project_of(path: &Path, text: &str) -> Option<Project> {
     let segments: Vec<String> = path
         .iter()

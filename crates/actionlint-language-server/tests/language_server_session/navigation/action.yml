@@ -1,0 +1,13 @@
+name: Setup
+description: Sets up.
+inputs:
+  version:
+    description: The version.
+runs:
+  using: composite
+  steps:
+    - id: probe
+      run: echo "${{ inputs.version }}"
+      shell: bash
+    - run: echo "${{ steps.probe.outcome }}"
+      shell: bash

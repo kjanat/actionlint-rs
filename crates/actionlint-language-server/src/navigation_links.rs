@@ -1,0 +1,733 @@
+use std::ops::Range;
+
+use actionlint::builtin_rules::{ScriptReaderChoice, script_reader_choice};
+use actionlint::diagnostic::Location;
+use actionlint::project_model::{
+    ActionDeclaration, DocumentOrigin, Project, ProjectDocument, StepSite, UsesCaller,
+    UsesResolution, UsesSite, UsesSiteId, workflow_call_configuration,
+};
+use actionlint::rule_api::CallGraphAndTypedExpressions;
+use actionlint::source_text::{ByteOffset, SourceId, Span};
+use actionlint_expression_syntax::{Expression, ExpressionKind};
+use actionlint_script_analysis::{CustomShells, RunnerFile, WrittenText, read_script};
+use actionlint_typed_project_expressions::ExpressionOwner;
+use actionlint_workflow_model::{
+    ActionManifest, CalledWorkflowSecrets, Condition, EmbeddedExpression, Job, JobKind,
+    RunnerPlatform, StepExecution, StepSequenceOwner, Templated, TemplatedMapping,
+    TemplatedMappingEntry, TriggerConfiguration, TriggerEvent, TriggerEventName, Workflow,
+    WorkflowDispatchInputs, runner_knowledge_of_job,
+};
+
+use crate::callee_hover::with_keys_of_the_caller;
+use crate::environment_variable_rename::environment_variable_links;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DescribedLink {
+    pub reference: Location,
+    pub declaration: Location,
+}
+
+struct LinkCollector {
+    links: Vec<DescribedLink>,
+}
+
+impl LinkCollector {
+    fn link(&mut self, reference: Location, declaration: Location) {
+        let link = DescribedLink {
+            reference,
+            declaration,
+        };
+        if !self.links.contains(&link) {
+            self.links.push(link);
+        }
+    }
+
+    fn link_all(&mut self, reference: Location, declarations: impl IntoIterator<Item = Location>) {
+        for declaration in declarations {
+            self.link(reference, declaration);
+        }
+    }
+}
+
+fn at(source: SourceId, span: Span) -> Location {
+    Location { source, span }
+}
+
+fn start_of(source: SourceId) -> Location {
+    at(source, Span::empty_at(ByteOffset::new(0)))
+}
+
+fn named_keys<V>(mapping: &TemplatedMapping<V>) -> impl Iterator<Item = (&str, Span)> {
+    mapping.entries.iter().filter_map(|entry| match entry {
+        TemplatedMappingEntry::Named { name, .. } => Some((name.value.as_str(), name.span)),
+        TemplatedMappingEntry::ComputedName { .. } | TemplatedMappingEntry::Inserted { .. } => None,
+    })
+}
+
+fn string_literal_read(index: &Expression) -> Option<(String, Span)> {
+    let ExpressionKind::StringLiteral(name) = &index.kind else {
+        return None;
+    };
+    let inner = Span::new(
+        ByteOffset::new(index.span.start().to_u32() + 1),
+        ByteOffset::new(index.span.end().to_u32().saturating_sub(1)),
+    )?;
+    Some((name.clone(), inner))
+}
+
+fn context_chain(expression: &Expression) -> Option<(String, Vec<(String, Span)>)> {
+    match &expression.kind {
+        ExpressionKind::ContextAccess(identifier) => {
+            Some((identifier.case_insensitive_name(), Vec::new()))
+        }
+        ExpressionKind::PropertyDereference { receiver, property } => {
+            let (context, mut segments) = context_chain(receiver)?;
+            segments.push((property.spelling.clone(), property.span));
+            Some((context, segments))
+        }
+        ExpressionKind::IndexAccess { operand, index } => {
+            let (context, mut segments) = context_chain(operand)?;
+            segments.push(string_literal_read(index)?);
+            Some((context, segments))
+        }
+        ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::ObjectFilter { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::LogicalChain { .. }
+        | ExpressionKind::Grouping { .. }
+        | ExpressionKind::MissingAfterSyntaxError => None,
+    }
+}
+
+fn jobs_of(workflow: &Workflow) -> impl Iterator<Item = &Job> {
+    workflow.jobs.iter().flat_map(|jobs| &jobs.jobs)
+}
+
+fn job_named<'model>(workflow: &'model Workflow, name: &str) -> Option<&'model Job> {
+    jobs_of(workflow).find(|job| job.id.value.eq_ignore_ascii_case(name))
+}
+
+fn workflow_call_input_declarations(workflow: &Workflow, name: &str) -> Vec<Span> {
+    workflow_call_configuration(workflow)
+        .and_then(|trigger| trigger.configuration)
+        .and_then(|configuration| configuration.inputs.as_ref())
+        .into_iter()
+        .flat_map(|section| &section.declarations)
+        .filter(|input| input.name.value.eq_ignore_ascii_case(name))
+        .map(|input| input.name.span)
+        .collect()
+}
+
+fn input_declarations(workflow: &Workflow, name: &str) -> Vec<Span> {
+    let call = workflow_call_input_declarations(workflow, name).into_iter();
+    let dispatch = workflow
+        .triggers
+        .iter()
+        .flat_map(|triggers| &triggers.triggers)
+        .filter_map(|trigger| match &trigger.configuration {
+            TriggerConfiguration::WorkflowDispatch(configuration) => configuration.inputs.as_ref(),
+            TriggerConfiguration::Unconfigured
+            | TriggerConfiguration::Unreadable
+            | TriggerConfiguration::Webhook(_)
+            | TriggerConfiguration::Schedule(_)
+            | TriggerConfiguration::WorkflowCall(_)
+            | TriggerConfiguration::RepositoryDispatch(_) => None,
+        })
+        .flat_map(|inputs| match inputs {
+            WorkflowDispatchInputs::Declared(section) => section.declarations.as_slice(),
+            WorkflowDispatchInputs::Null { .. } => &[],
+        })
+        .filter(|input| input.name.value.eq_ignore_ascii_case(name))
+        .map(|input| input.name.span);
+    call.chain(dispatch).collect()
+}
+
+fn secret_declarations(workflow: &Workflow, name: &str) -> Vec<Span> {
+    workflow_call_configuration(workflow)
+        .and_then(|trigger| trigger.configuration)
+        .and_then(|configuration| configuration.secrets.as_ref())
+        .into_iter()
+        .flat_map(|section| &section.declarations)
+        .filter(|secret| secret.name.value.eq_ignore_ascii_case(name))
+        .map(|secret| secret.name.span)
+        .collect()
+}
+
+fn workflow_output_declarations(workflow: &Workflow, name: &str) -> Vec<Span> {
+    workflow_call_configuration(workflow)
+        .and_then(|trigger| trigger.configuration)
+        .and_then(|configuration| configuration.outputs.as_ref())
+        .into_iter()
+        .flat_map(|section| &section.declarations)
+        .filter(|output| output.name.value.eq_ignore_ascii_case(name))
+        .map(|output| output.name.span)
+        .collect()
+}
+
+fn action_input_declarations(manifest: &ActionManifest, name: &str) -> Vec<Span> {
+    manifest
+        .inputs
+        .iter()
+        .flat_map(|section| &section.declarations)
+        .filter(|input| input.id.value.eq_ignore_ascii_case(name))
+        .map(|input| input.id.span)
+        .collect()
+}
+
+fn matrix_key_declarations(job: &Job, name: &str) -> Vec<Span> {
+    let Some(Templated::Literal(strategy)) = &job.strategy else {
+        return Vec::new();
+    };
+    let Some(Templated::Literal(matrix)) = &strategy.value.matrix else {
+        return Vec::new();
+    };
+    let axes = matrix.value.axes.iter().filter_map(|entry| match entry {
+        TemplatedMappingEntry::Named { name: key, .. } => Some((key.value.as_str(), key.span)),
+        TemplatedMappingEntry::ComputedName { .. } | TemplatedMappingEntry::Inserted { .. } => None,
+    });
+    let include = matrix
+        .value
+        .include
+        .iter()
+        .filter_map(|include| match include {
+            Templated::Literal(combinations) => Some(&combinations.value),
+            Templated::SingleExpression(_) | Templated::Interpolated(_) => None,
+        })
+        .flatten()
+        .filter_map(|combination| match combination {
+            Templated::Literal(combination) => Some(&combination.value),
+            Templated::SingleExpression(_) | Templated::Interpolated(_) => None,
+        })
+        .flatten()
+        .filter_map(|entry| match entry {
+            TemplatedMappingEntry::Named { name: key, .. } => Some((key.value.as_str(), key.span)),
+            TemplatedMappingEntry::ComputedName { .. } | TemplatedMappingEntry::Inserted { .. } => {
+                None
+            }
+        });
+    axes.chain(include)
+        .filter(|(key, _)| key.eq_ignore_ascii_case(name))
+        .map(|(_, span)| span)
+        .collect()
+}
+
+fn job_output_declarations(job: &Job, name: &str) -> Vec<Span> {
+    match &job.kind {
+        JobKind::StepRunning(step_running) => step_running
+            .outputs
+            .iter()
+            .flat_map(named_keys)
+            .filter(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, span)| span)
+            .collect(),
+        JobKind::ReusableWorkflowCall(_) => Vec::new(),
+    }
+}
+
+fn same_sequence(left: StepSequenceOwner<'_>, right: StepSequenceOwner<'_>) -> bool {
+    match (left, right) {
+        (StepSequenceOwner::Job { job: left, .. }, StepSequenceOwner::Job { job: right, .. }) => {
+            left.span == right.span
+        }
+        (
+            StepSequenceOwner::CompositeAction { manifest: left },
+            StepSequenceOwner::CompositeAction { manifest: right },
+        ) => left.span == right.span,
+        (StepSequenceOwner::Job { .. }, StepSequenceOwner::CompositeAction { .. })
+        | (StepSequenceOwner::CompositeAction { .. }, StepSequenceOwner::Job { .. }) => false,
+    }
+}
+
+fn byte_span(range: &Range<usize>) -> Option<Span> {
+    Span::new(
+        ByteOffset::from_usize(range.start)?,
+        ByteOffset::from_usize(range.end)?,
+    )
+}
+
+fn output_write_spans(site: &StepSite<'_>, name: &str) -> Vec<Span> {
+    let StepExecution::RunScript(run) = &site.step.execution else {
+        return Vec::new();
+    };
+    let Some(script) = &run.script_text else {
+        return Vec::new();
+    };
+    let platform = match site.owner {
+        StepSequenceOwner::Job { job, .. } => runner_knowledge_of_job(job).platform,
+        StepSequenceOwner::CompositeAction { .. } => RunnerPlatform::Undetermined,
+    };
+    let ScriptReaderChoice::ReadsTheScriptAs(language) =
+        script_reader_choice(site.effective_shell(), platform, &CustomShells::default())
+    else {
+        return Vec::new();
+    };
+    read_script(&script.text, language)
+        .runner_file_writes
+        .into_iter()
+        .filter(|write| write.file == RunnerFile::Output)
+        .filter_map(|write| {
+            let WrittenText::Literal(text) = &write.text else {
+                return None;
+            };
+            let written_name = text.lines().find_map(|line| {
+                let written_name = line
+                    .split_once("<<")
+                    .or_else(|| line.split_once('='))
+                    .map_or("", |(written_name, _)| written_name)
+                    .trim();
+                written_name
+                    .eq_ignore_ascii_case(name)
+                    .then_some(written_name)
+            })?;
+            let written_range = name_in_script(
+                &script.text,
+                written_name,
+                write.destination_byte_range.start,
+            )
+            .unwrap_or(write.destination_byte_range.clone());
+            script.source_map.source_span_of(byte_span(&written_range)?)
+        })
+        .collect()
+}
+
+fn name_in_script(script: &str, name: &str, near: usize) -> Option<Range<usize>> {
+    script
+        .match_indices(name)
+        .map(|(start, _)| start..start + name.len())
+        .filter(|range| {
+            let before = script[..range.start].chars().next_back();
+            let after = &script[range.end..];
+            !before.is_some_and(|character| {
+                character.is_alphanumeric() || character == '_' || character == '-'
+            }) && (after.starts_with('=') || after.starts_with("<<"))
+        })
+        .min_by_key(|range| range.start.abs_diff(near))
+}
+
+struct ExpressionScope<'project> {
+    document: &'project ProjectDocument,
+    owner: ExpressionOwner<'project>,
+}
+
+impl<'project> ExpressionScope<'project> {
+    fn workflow(&self) -> Option<&'project Workflow> {
+        match self.owner {
+            ExpressionOwner::Workflow { workflow } | ExpressionOwner::Job { workflow, .. } => {
+                Some(workflow)
+            }
+            ExpressionOwner::Step(site) => match site.owner {
+                StepSequenceOwner::Job { workflow, .. } => Some(workflow),
+                StepSequenceOwner::CompositeAction { .. } => None,
+            },
+            ExpressionOwner::ActionManifest { .. } => None,
+        }
+    }
+
+    fn job(&self) -> Option<&'project Job> {
+        match self.owner {
+            ExpressionOwner::Job { job, .. } => Some(job),
+            ExpressionOwner::Step(site) => match site.owner {
+                StepSequenceOwner::Job { job, .. } => Some(job),
+                StepSequenceOwner::CompositeAction { .. } => None,
+            },
+            ExpressionOwner::Workflow { .. } | ExpressionOwner::ActionManifest { .. } => None,
+        }
+    }
+
+    fn manifest(&self) -> Option<&'project ActionManifest> {
+        match self.owner {
+            ExpressionOwner::ActionManifest { manifest } => Some(manifest),
+            ExpressionOwner::Step(site) => match site.owner {
+                StepSequenceOwner::CompositeAction { manifest } => Some(manifest),
+                StepSequenceOwner::Job { .. } => None,
+            },
+            ExpressionOwner::Workflow { .. } | ExpressionOwner::Job { .. } => None,
+        }
+    }
+
+    fn step_sequence(&self) -> Option<StepSequenceOwner<'project>> {
+        match self.owner {
+            ExpressionOwner::Step(site) => Some(site.owner),
+            ExpressionOwner::Job { workflow, job } => {
+                Some(StepSequenceOwner::Job { workflow, job })
+            }
+            ExpressionOwner::ActionManifest { manifest } => {
+                Some(StepSequenceOwner::CompositeAction { manifest })
+            }
+            ExpressionOwner::Workflow { .. } => None,
+        }
+    }
+}
+
+struct NavigationIndex<'project> {
+    project: &'project Project,
+    graph: &'project CallGraphAndTypedExpressions<'project>,
+    collector: LinkCollector,
+}
+
+impl<'project> NavigationIndex<'project> {
+    fn steps_with_id(
+        &self,
+        scope: &ExpressionScope<'project>,
+        id: &str,
+    ) -> Vec<StepSite<'project>> {
+        let Some(sequence) = scope.step_sequence() else {
+            return Vec::new();
+        };
+        self.graph
+            .call_graph()
+            .step_sites()
+            .into_iter()
+            .filter(|site| site.document.id() == scope.document.id())
+            .filter(|site| same_sequence(site.owner, sequence))
+            .filter(|site| {
+                site.step
+                    .id
+                    .as_ref()
+                    .is_some_and(|step_id| step_id.value.eq_ignore_ascii_case(id))
+            })
+            .collect()
+    }
+
+    fn called_workflow_document(
+        &self,
+        document: &ProjectDocument,
+        job: &Job,
+    ) -> Option<&'project ProjectDocument> {
+        let JobKind::ReusableWorkflowCall(call) = &job.kind else {
+            return None;
+        };
+        let uses = call.uses.as_ref()?;
+        let Some(UsesResolution::ReusableWorkflow(callee)) = self
+            .project
+            .uses_resolution(UsesSiteId::job(document.id(), uses))
+        else {
+            return None;
+        };
+        self.project.document(callee)
+    }
+
+    fn add_context_chain(
+        &mut self,
+        scope: &ExpressionScope<'project>,
+        context: &str,
+        segments: &[(Location, String)],
+    ) {
+        let source = scope.document.source().id();
+        let here = |spans: Vec<Span>| spans.into_iter().map(move |span| at(source, span));
+        match (context, segments) {
+            ("needs" | "jobs", [(reference, job_name)]) => {
+                if let Some(job) = scope
+                    .workflow()
+                    .and_then(|workflow| job_named(workflow, job_name))
+                {
+                    self.collector.link(*reference, at(source, job.id.span));
+                }
+            }
+            ("needs" | "jobs", [_, (_, outputs), (reference, output)])
+                if outputs.eq_ignore_ascii_case("outputs") =>
+            {
+                let Some(job) = scope
+                    .workflow()
+                    .and_then(|workflow| job_named(workflow, &segments[0].1))
+                else {
+                    return;
+                };
+                self.collector
+                    .link_all(*reference, here(job_output_declarations(job, output)));
+                if let Some(callee) = self.called_workflow_document(scope.document, job)
+                    && let Some(callee_workflow) = callee.workflow()
+                {
+                    let callee_source = callee.source().id();
+                    self.collector.link_all(
+                        *reference,
+                        workflow_output_declarations(callee_workflow, output)
+                            .into_iter()
+                            .map(|span| at(callee_source, span)),
+                    );
+                }
+            }
+            ("steps", [(reference, step_id)]) => {
+                let steps = self.steps_with_id(scope, step_id);
+                for site in steps {
+                    if let Some(id) = &site.step.id {
+                        self.collector.link(*reference, at(source, id.span));
+                    }
+                }
+            }
+            ("steps", [(_, step_id), (_, outputs), (reference, output)])
+                if outputs.eq_ignore_ascii_case("outputs") =>
+            {
+                for site in self.steps_with_id(scope, step_id) {
+                    let writes = output_write_spans(&site, output);
+                    if writes.is_empty() {
+                        if let Some(id) = &site.step.id {
+                            self.collector.link(*reference, at(source, id.span));
+                        }
+                    } else {
+                        self.collector.link_all(*reference, here(writes));
+                    }
+                }
+            }
+            ("inputs", [(reference, name)]) => {
+                if let Some(manifest) = scope.manifest() {
+                    self.collector
+                        .link_all(*reference, here(action_input_declarations(manifest, name)));
+                } else if let Some(workflow) = scope.workflow() {
+                    self.collector
+                        .link_all(*reference, here(input_declarations(workflow, name)));
+                }
+            }
+            ("secrets", [(reference, name)]) => {
+                if let Some(workflow) = scope.workflow() {
+                    self.collector
+                        .link_all(*reference, here(secret_declarations(workflow, name)));
+                }
+            }
+            ("matrix", [(reference, key)]) => {
+                if let Some(job) = scope.job() {
+                    self.collector
+                        .link_all(*reference, here(matrix_key_declarations(job, key)));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn add_expression(&mut self, scope: &ExpressionScope<'project>, embedded: &EmbeddedExpression) {
+        let source = scope.document.source().id();
+        for expression in embedded.expression.self_and_descendants_in_preorder() {
+            let Some((context, segments)) = context_chain(expression) else {
+                continue;
+            };
+            let Some(placed) = segments
+                .into_iter()
+                .map(|(name, span)| {
+                    embedded
+                        .source_span_of(span)
+                        .map(|span| (at(source, span), name))
+                })
+                .collect::<Option<Vec<_>>>()
+            else {
+                continue;
+            };
+            self.add_context_chain(scope, &context, &placed);
+        }
+    }
+
+    fn add_expressions(&mut self) {
+        let graph = self.graph;
+        for occurrence in graph.expressions().expression_occurrences() {
+            if occurrence.document.origin() != DocumentOrigin::ProjectFile {
+                continue;
+            }
+            let scope = ExpressionScope {
+                document: occurrence.document,
+                owner: occurrence.owner,
+            };
+            self.add_expression(&scope, occurrence.expression);
+        }
+        for occurrence in graph.expressions().condition_occurrences() {
+            if occurrence.document.origin() != DocumentOrigin::ProjectFile {
+                continue;
+            }
+            let Condition::Implicit(expression) = occurrence.condition else {
+                continue;
+            };
+            let scope = ExpressionScope {
+                document: occurrence.document,
+                owner: occurrence.owner,
+            };
+            self.add_expression(&scope, expression);
+        }
+    }
+
+    fn add_needs(&mut self, document: &ProjectDocument) {
+        let Some(workflow) = document.workflow() else {
+            return;
+        };
+        let source = document.source().id();
+        for job in jobs_of(workflow) {
+            for needed in job.needs.iter().flat_map(|needs| &needs.job_ids) {
+                if let Some(declaring) = job_named(workflow, &needed.value) {
+                    self.collector
+                        .link(at(source, needed.span), at(source, declaring.id.span));
+                }
+            }
+        }
+    }
+
+    fn add_environment_variables(&mut self, document: &'project ProjectDocument) {
+        let source = document.source().id();
+        for (reference, declarations) in environment_variable_links(document, self.graph) {
+            self.collector.link_all(
+                at(source, reference),
+                declarations.into_iter().map(|span| at(source, span)),
+            );
+        }
+    }
+
+    fn callee_declaration(&self, site: &UsesSite<'_>) -> Option<Location> {
+        match self.project.uses_resolution(site.id)? {
+            UsesResolution::Action(action) => match &self.project.action(action)?.declaration {
+                ActionDeclaration::ManifestFile { manifest } => {
+                    Some(start_of(self.project.document(*manifest)?.source().id()))
+                }
+                ActionDeclaration::DockerfileWithoutManifest { dockerfile } => {
+                    Some(start_of(*dockerfile))
+                }
+                ActionDeclaration::ContainerImageInUses { .. } => None,
+            },
+            UsesResolution::ReusableWorkflow(callee) => {
+                let document = self.project.document(callee)?;
+                let trigger_span = document
+                    .workflow()?
+                    .triggers
+                    .iter()
+                    .flat_map(|triggers| &triggers.triggers)
+                    .find(|trigger| {
+                        trigger.event.value == TriggerEventName::Known(TriggerEvent::WorkflowCall)
+                    })
+                    .map(|trigger| trigger.event.span);
+                Some(trigger_span.map_or_else(
+                    || start_of(document.source().id()),
+                    |span| at(document.source().id(), span),
+                ))
+            }
+            UsesResolution::LocalWorkflowFileMissing | UsesResolution::DependsOnCallerCheckout => {
+                None
+            }
+        }
+    }
+
+    fn callee_input_declarations(&self, site: &UsesSite<'_>, key: &str) -> Vec<Location> {
+        match self.project.uses_resolution(site.id) {
+            Some(UsesResolution::Action(action)) => {
+                let Some(action) = self.project.action(action) else {
+                    return Vec::new();
+                };
+                let ActionDeclaration::ManifestFile { manifest } = &action.declaration else {
+                    return Vec::new();
+                };
+                let Some(document) = self.project.document(*manifest) else {
+                    return Vec::new();
+                };
+                let Some(manifest) = document.action_manifest() else {
+                    return Vec::new();
+                };
+                action_input_declarations(manifest, key)
+                    .into_iter()
+                    .map(|span| at(document.source().id(), span))
+                    .collect()
+            }
+            Some(UsesResolution::ReusableWorkflow(callee)) => {
+                let Some(document) = self.project.document(callee) else {
+                    return Vec::new();
+                };
+                let Some(workflow) = document.workflow() else {
+                    return Vec::new();
+                };
+                workflow_call_input_declarations(workflow, key)
+                    .into_iter()
+                    .map(|span| at(document.source().id(), span))
+                    .collect()
+            }
+            Some(
+                UsesResolution::LocalWorkflowFileMissing | UsesResolution::DependsOnCallerCheckout,
+            )
+            | None => Vec::new(),
+        }
+    }
+
+    fn add_uses_sites(&mut self, document: &ProjectDocument) {
+        let source = document.source().id();
+        for site in self
+            .project
+            .uses_sites()
+            .into_iter()
+            .filter(|site| site.id.document == document.id())
+            .filter(|site| site.specification.alias_use_span.is_none())
+        {
+            if let Some(declaration) = self.callee_declaration(&site) {
+                self.collector
+                    .link(at(source, site.specification.text.span), declaration);
+            }
+            for (key, span) in with_keys_of_the_caller(document, site.caller) {
+                let declarations = self.callee_input_declarations(&site, key);
+                self.collector.link_all(at(source, span), declarations);
+            }
+            if let UsesCaller::Job(_) = site.caller {
+                self.add_called_workflow_secrets(document, &site);
+            }
+        }
+    }
+
+    fn add_called_workflow_secrets(&mut self, document: &ProjectDocument, site: &UsesSite<'_>) {
+        let Some(UsesResolution::ReusableWorkflow(callee)) = self.project.uses_resolution(site.id)
+        else {
+            return;
+        };
+        let Some(callee) = self.project.document(callee) else {
+            return;
+        };
+        let Some(callee_workflow) = callee.workflow() else {
+            return;
+        };
+        let Some(workflow) = document.workflow() else {
+            return;
+        };
+        let source = document.source().id();
+        let passed = jobs_of(workflow)
+            .filter_map(|job| match &job.kind {
+                JobKind::ReusableWorkflowCall(call)
+                    if call
+                        .uses
+                        .as_ref()
+                        .is_some_and(|uses| uses.text.span == site.specification.text.span) =>
+                {
+                    call.secrets.as_ref()
+                }
+                JobKind::ReusableWorkflowCall(_) | JobKind::StepRunning(_) => None,
+            })
+            .filter_map(|secrets| match secrets {
+                CalledWorkflowSecrets::Passed(mapping) => Some(mapping),
+                CalledWorkflowSecrets::Inherit { .. } => None,
+            });
+        for mapping in passed {
+            for (key, span) in named_keys(mapping) {
+                self.collector.link_all(
+                    at(source, span),
+                    secret_declarations(callee_workflow, key)
+                        .into_iter()
+                        .map(|declaration| at(callee.source().id(), declaration)),
+                );
+            }
+        }
+    }
+}
+
+pub fn navigation_links(project: &Project) -> Vec<DescribedLink> {
+    let graph = CallGraphAndTypedExpressions::new(project);
+    let mut index = NavigationIndex {
+        project,
+        graph: &graph,
+        collector: LinkCollector { links: Vec::new() },
+    };
+    index.add_expressions();
+    for document in project
+        .documents()
+        .iter()
+        .filter(|document| document.origin() == DocumentOrigin::ProjectFile)
+    {
+        index.add_needs(document);
+        index.add_environment_variables(document);
+        index.add_uses_sites(document);
+    }
+    index.collector.links
+}

@@ -16,8 +16,12 @@ use lsp_types::{
 
 use crate::analysis_notes::AnalysisNote;
 use crate::callee_hover::{HoverTargetContent, described_uses_locations};
+use crate::file_uri::file_uri_of_path;
 use crate::finding_syntax_context::{FindingSyntaxContext, ParsedYamlText};
+use crate::navigation_links::navigation_links;
 use crate::position_conversion::lsp_range;
+use crate::remote_document_files::RemoteDocumentFiles;
+use crate::uses_rewrites::{DescribedRewrite, uses_rewrites};
 
 pub const DIAGNOSTIC_SOURCE: &str = "actionlint";
 pub const REPORTED_THROUGH_MESSAGE: &str = "the finding is reported through this location";
@@ -92,6 +96,32 @@ pub struct PublishedHoverTarget {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlacedText {
+    pub path: PathBuf,
+    pub uri: Uri,
+    pub range: Range,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PublishedNavigationLink {
+    pub reference: PlacedText,
+    pub declaration: PlacedText,
+    pub validity: PublishedValidity,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PublishedRewrite {
+    pub path: PathBuf,
+    pub range: Range,
+    pub origin_text: String,
+    pub syntax_context: FindingSyntaxContext,
+    pub depends_on: BTreeSet<PathBuf>,
+    pub rewrite: PublishedFix,
+    pub validity: PublishedValidity,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextUnderRange {
     pub range: Range,
     pub text: String,
@@ -115,6 +145,8 @@ pub struct UnplacedDiagnostic {
 pub struct PublishedAnalysis {
     pub files: Vec<PublishedFile>,
     pub hover_targets: Vec<PublishedHoverTarget>,
+    pub rewrites: Vec<PublishedRewrite>,
+    pub navigation_links: Vec<PublishedNavigationLink>,
     pub unplaced: Vec<UnplacedDiagnostic>,
     pub notes: Vec<AnalysisNote>,
 }
@@ -334,6 +366,90 @@ fn published_fix(
     })
 }
 
+fn placed_text(
+    project: &Project,
+    location: Location,
+    uri_of: &dyn Fn(&Path) -> Option<Uri>,
+    remote_document_files: &dyn RemoteDocumentFiles,
+) -> Option<PlacedText> {
+    match place(project, location, uri_of) {
+        Ok(placed) => Some(PlacedText {
+            path: placed.path,
+            uri: placed.uri,
+            range: placed.range,
+            text: placed.text,
+        }),
+        Err(UnplacedLocationReason::PathHasNoFileUri(_)) => {
+            let source = project.source(location.source)?;
+            let path = remote_document_files.file_of(source.name(), source.text())?;
+            Some(PlacedText {
+                uri: file_uri_of_path(&path)?,
+                path,
+                range: lsp_range(source, location.span)?,
+                text: source.slice(location.span)?.to_owned(),
+            })
+        }
+        Err(
+            UnplacedLocationReason::SourceIsMissing
+            | UnplacedLocationReason::SpanIsNotOnCharacterBoundaries,
+        ) => None,
+    }
+}
+
+fn published_rewrite(
+    documents: &mut ParsedProjectDocuments<'_>,
+    rewrite: &DescribedRewrite,
+    uri_of: &dyn Fn(&Path) -> Option<Uri>,
+) -> Result<PublishedRewrite, UnplacedLocationReason> {
+    let project = documents.project;
+    let origin = place(project, rewrite.location, uri_of)?;
+    let edits = rewrite
+        .edits
+        .iter()
+        .map(|edit| {
+            place(
+                project,
+                Location {
+                    source: rewrite.location.source,
+                    span: edit.span,
+                },
+                uri_of,
+            )
+            .map(|placed| TrackedTextEdit {
+                edit: TextEdit {
+                    range: placed.range,
+                    new_text: edit.replacement.clone(),
+                },
+                replaced_text: placed.text,
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(PublishedRewrite {
+        depends_on: files_a_location_depends_on(
+            project,
+            rewrite.location,
+            std::iter::empty(),
+            &origin.path,
+        ),
+        syntax_context: documents.syntax_context_of(rewrite.location),
+        rewrite: PublishedFix {
+            title: rewrite.title.clone(),
+            kind: CodeActionKind::REFACTOR_REWRITE,
+            preferred: FixPreference::NeedsReview,
+            edits: vec![FileEdits {
+                path: origin.path.clone(),
+                uri: origin.uri,
+                edits,
+            }],
+            validity: PublishedValidity::MatchesTheCurrentText,
+        },
+        path: origin.path,
+        range: origin.range,
+        origin_text: origin.text,
+        validity: PublishedValidity::MatchesTheCurrentText,
+    })
+}
+
 struct ParsedProjectDocuments<'project> {
     project: &'project Project,
     parsed: BTreeMap<SourceId, ParsedYamlText<'project>>,
@@ -423,9 +539,12 @@ fn published_diagnostic(
 pub fn published_analysis(
     projects: &[CheckedProject],
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
+    remote_document_files: &dyn RemoteDocumentFiles,
 ) -> PublishedAnalysis {
     let mut files: BTreeMap<PathBuf, PublishedFile> = BTreeMap::new();
     let mut hover_targets = Vec::new();
+    let mut rewrites: Vec<PublishedRewrite> = Vec::new();
+    let mut links: Vec<PublishedNavigationLink> = Vec::new();
     let mut unplaced = Vec::new();
     for checked in projects {
         let mut documents = ParsedProjectDocuments {
@@ -465,6 +584,45 @@ pub fn published_analysis(
                 validity: PublishedValidity::MatchesTheCurrentText,
             });
         }
+        for link in navigation_links(&checked.project) {
+            let (Some(reference), Some(declaration)) = (
+                placed_text(
+                    &checked.project,
+                    link.reference,
+                    uri_of,
+                    remote_document_files,
+                ),
+                placed_text(
+                    &checked.project,
+                    link.declaration,
+                    uri_of,
+                    remote_document_files,
+                ),
+            ) else {
+                continue;
+            };
+            let published = PublishedNavigationLink {
+                reference,
+                declaration,
+                validity: PublishedValidity::MatchesTheCurrentText,
+            };
+            if !links.contains(&published) {
+                links.push(published);
+            }
+        }
+        for rewrite in uses_rewrites(&checked.project) {
+            let Ok(published) = published_rewrite(&mut documents, &rewrite, uri_of) else {
+                continue;
+            };
+            let already_published = rewrites.iter().any(|earlier| {
+                earlier.path == published.path
+                    && earlier.range == published.range
+                    && earlier.rewrite.title == published.rewrite.title
+            });
+            if !already_published {
+                rewrites.push(published);
+            }
+        }
         for diagnostic in &checked.analysis.diagnostics {
             match published_diagnostic(&mut documents, diagnostic, uri_of) {
                 Ok((path, uri, published)) => files
@@ -487,6 +645,8 @@ pub fn published_analysis(
     PublishedAnalysis {
         files: files.into_values().collect(),
         hover_targets,
+        rewrites,
+        navigation_links: links,
         unplaced,
         notes: Vec::new(),
     }
@@ -498,6 +658,7 @@ mod tests {
     use std::str::FromStr;
 
     use super::*;
+    use crate::remote_document_files::WithoutRemoteDocumentFiles;
     use actionlint::AnalysisReport;
     use actionlint::diagnostic::{
         Completeness, DiagnosticCode, DiagnosticWording, RuleId, TextEdit as FixEdit,
@@ -572,9 +733,11 @@ mod tests {
             unavailable_plugins: Vec::new(),
             hidden_remote_findings: 0,
         };
-        let published = published_analysis(std::slice::from_ref(&checked), &|path| {
-            Uri::from_str(&format!("file://{}", path.display())).ok()
-        });
+        let published = published_analysis(
+            std::slice::from_ref(&checked),
+            &|path| Uri::from_str(&format!("file://{}", path.display())).ok(),
+            &WithoutRemoteDocumentFiles,
+        );
         let range = |start: u32, end: u32| Range {
             start: lsp_types::Position {
                 line: 0,
@@ -659,7 +822,7 @@ mod tests {
                 unplaced(UnplacedLocationReason::SourceIsMissing),
             ]
         );
-        let without_uris = published_analysis(&[checked], &|_| None);
+        let without_uris = published_analysis(&[checked], &|_| None, &WithoutRemoteDocumentFiles);
         assert!(without_uris.files.is_empty());
         similar_asserts::assert_eq!(
             actual: without_uris.unplaced[0],
@@ -698,9 +861,11 @@ mod tests {
             unavailable_plugins: Vec::new(),
             hidden_remote_findings: 0,
         };
-        let published = published_analysis(&[checked], &|path| {
-            Uri::from_str(&format!("file://{}", path.display())).ok()
-        });
+        let published = published_analysis(
+            &[checked],
+            &|path| Uri::from_str(&format!("file://{}", path.display())).ok(),
+            &WithoutRemoteDocumentFiles,
+        );
         similar_asserts::assert_eq!(
             actual: published.files[0].diagnostics[0].diagnostic.message,
             expected: editor_message

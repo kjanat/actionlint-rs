@@ -404,7 +404,7 @@ fn a_local_action_directory_spelled_in_another_case_follows_the_runner_platform(
             (
                 "local-action-before-checkout".to_owned(),
                 "\"./Probe-Case-Action\" runs from the runner workspace, and no earlier step checks out a repository, so the runner finds no action there".to_owned(),
-                Some("check out the repository first".to_owned()),
+                Some("check out the repository first, or write \"$/Probe-Case-Action\" to run the action from this repository".to_owned()),
             ),
         ]
     );

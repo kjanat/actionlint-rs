@@ -358,7 +358,7 @@ fn continue_on_error_is_off(step: &Step) -> bool {
 /// - [`executable-bit-execution.go`, line 192][checkout]
 ///
 /// [checkout]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/executable-bit-execution.go#L192
-fn checks_out_project_repository_unmodified(uses_step: &UsesActionStep) -> bool {
+pub fn checks_out_project_repository_unmodified(uses_step: &UsesActionStep) -> bool {
     let Some(UsesReference::Repository(reference)) =
         uses_step.uses.as_ref().map(|uses| &uses.reference)
     else {
