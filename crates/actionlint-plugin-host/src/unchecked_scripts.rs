@@ -13,6 +13,19 @@ pub enum UncheckedScriptReason {
     JobContainerUnknown,
 }
 
+impl UncheckedScriptReason {
+    pub fn leaves_the_script_language_unknown(&self) -> bool {
+        match self {
+            Self::NoPluginReadsLanguage { .. } => false,
+            Self::UnknownShell { .. }
+            | Self::ShellSetAtRunTime { .. }
+            | Self::RunnerPlatformUnknown
+            | Self::RunDefaultsSetAtRunTime
+            | Self::JobContainerUnknown => true,
+        }
+    }
+}
+
 impl fmt::Display for UncheckedScriptReason {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

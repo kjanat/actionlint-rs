@@ -1135,6 +1135,31 @@ fn misbehaving_plugin_component() -> PathBuf {
 }
 
 #[test]
+fn a_script_rule_directive_stays_used_on_a_script_whose_shell_is_set_at_run_time() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            include_str!("fixtures/shell-set-at-run-time-under-a-plugin-rule-directive.yml"),
+        );
+    let checked = check(
+        &file_system,
+        &CommandLineSettings {
+            plugin_components: vec![misbehaving_plugin_component()],
+            ..CommandLineSettings::default()
+        },
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: findings(&checked)
+            .into_iter()
+            .filter(|(_, rule, _, _)| rule == "unused-suppression")
+            .collect::<Vec<_>>(),
+        expected: [],
+    );
+}
+
+#[test]
 fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_noted_unless_an_error_stands_there()
  {
     let file_system = InMemoryFileSystem::new()

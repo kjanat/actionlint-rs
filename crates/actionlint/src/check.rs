@@ -27,7 +27,8 @@ use actionlint_host_interfaces::{
 pub use actionlint_plugin_host::{CompiledComponentStorage, PluginFailure, PluginLimits};
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_plugin_host::{
-    LoadedPlugin, PluginComponent, PluginHost, PluginHostError, PluginLoadError, run_plugins,
+    LoadedPlugin, PluginComponent, PluginHost, PluginHostError, PluginLoadError, PluginRuleSubject,
+    run_plugins,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_plugin_registry::resolve_plugin;
@@ -334,6 +335,24 @@ fn run_check_plugins(
     let plugin_run = run_plugins(host, &plugins.loaded, project, shells);
     analysis.diagnostics.extend(plugin_run.diagnostics);
     sort_diagnostics(&mut analysis.diagnostics);
+    let script_rules: Vec<_> = plugins
+        .loaded
+        .iter()
+        .flat_map(LoadedPlugin::rules)
+        .filter(|rule| matches!(rule.subject, PluginRuleSubject::RunScript { .. }))
+        .map(|rule| rule.declaration.id())
+        .collect();
+    let script_rule_analyses: Vec<IncompleteRuleAnalysis> = plugin_run
+        .unchecked_scripts
+        .iter()
+        .filter(|script| script.reason.leaves_the_script_language_unknown())
+        .flat_map(|script| {
+            script_rules.iter().map(|rule| IncompleteRuleAnalysis {
+                rule: (*rule).clone(),
+                unchecked_location: script.location,
+            })
+        })
+        .collect();
     let diagnostics = &analysis.diagnostics;
     let unchecked_scripts = plugin_run
         .unchecked_scripts
@@ -353,6 +372,9 @@ fn run_check_plugins(
             std::mem::take(&mut analysis.completeness),
             Completeness::combined_with,
         );
+    let completeness = script_rule_analyses
+        .into_iter()
+        .fold(completeness, Completeness::with_incomplete_rule_analysis);
     analysis.completeness =
         plugin_run
             .skipped_notes

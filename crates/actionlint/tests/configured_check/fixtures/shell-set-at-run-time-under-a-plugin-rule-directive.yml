@@ -1,0 +1,8 @@
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo unchecked # actionlint:ignore misbehaving:report-shell-scripts
+        shell: ${{ vars.SHELL }}
