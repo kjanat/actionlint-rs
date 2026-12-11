@@ -16,9 +16,11 @@ use lsp_types::{
 
 use crate::analysis_notes::AnalysisNote;
 use crate::callee_hover::{HoverTargetContent, described_uses_locations};
+use crate::file_uri::file_uri_of_path;
 use crate::finding_syntax_context::{FindingSyntaxContext, ParsedYamlText};
 use crate::navigation_links::navigation_links;
 use crate::position_conversion::lsp_range;
+use crate::remote_document_files::RemoteDocumentFiles;
 use crate::uses_rewrites::{DescribedRewrite, uses_rewrites};
 
 pub const DIAGNOSTIC_SOURCE: &str = "actionlint";
@@ -368,14 +370,30 @@ fn placed_text(
     project: &Project,
     location: Location,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
+    remote_document_files: &dyn RemoteDocumentFiles,
 ) -> Option<PlacedText> {
-    let placed = place(project, location, uri_of).ok()?;
-    Some(PlacedText {
-        path: placed.path,
-        uri: placed.uri,
-        range: placed.range,
-        text: placed.text,
-    })
+    match place(project, location, uri_of) {
+        Ok(placed) => Some(PlacedText {
+            path: placed.path,
+            uri: placed.uri,
+            range: placed.range,
+            text: placed.text,
+        }),
+        Err(UnplacedLocationReason::PathHasNoFileUri(_)) => {
+            let source = project.source(location.source)?;
+            let path = remote_document_files.file_of(source.name(), source.text())?;
+            Some(PlacedText {
+                uri: file_uri_of_path(&path)?,
+                path,
+                range: lsp_range(source, location.span)?,
+                text: source.slice(location.span)?.to_owned(),
+            })
+        }
+        Err(
+            UnplacedLocationReason::SourceIsMissing
+            | UnplacedLocationReason::SpanIsNotOnCharacterBoundaries,
+        ) => None,
+    }
 }
 
 fn published_rewrite(
@@ -521,6 +539,7 @@ fn published_diagnostic(
 pub fn published_analysis(
     projects: &[CheckedProject],
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
+    remote_document_files: &dyn RemoteDocumentFiles,
 ) -> PublishedAnalysis {
     let mut files: BTreeMap<PathBuf, PublishedFile> = BTreeMap::new();
     let mut hover_targets = Vec::new();
@@ -567,8 +586,18 @@ pub fn published_analysis(
         }
         for link in navigation_links(&checked.project) {
             let (Some(reference), Some(declaration)) = (
-                placed_text(&checked.project, link.reference, uri_of),
-                placed_text(&checked.project, link.declaration, uri_of),
+                placed_text(
+                    &checked.project,
+                    link.reference,
+                    uri_of,
+                    remote_document_files,
+                ),
+                placed_text(
+                    &checked.project,
+                    link.declaration,
+                    uri_of,
+                    remote_document_files,
+                ),
             ) else {
                 continue;
             };
@@ -629,6 +658,7 @@ mod tests {
     use std::str::FromStr;
 
     use super::*;
+    use crate::remote_document_files::WithoutRemoteDocumentFiles;
     use actionlint::AnalysisReport;
     use actionlint::diagnostic::{
         Completeness, DiagnosticCode, DiagnosticWording, RuleId, TextEdit as FixEdit,
@@ -703,9 +733,11 @@ mod tests {
             unavailable_plugins: Vec::new(),
             hidden_remote_findings: 0,
         };
-        let published = published_analysis(std::slice::from_ref(&checked), &|path| {
-            Uri::from_str(&format!("file://{}", path.display())).ok()
-        });
+        let published = published_analysis(
+            std::slice::from_ref(&checked),
+            &|path| Uri::from_str(&format!("file://{}", path.display())).ok(),
+            &WithoutRemoteDocumentFiles,
+        );
         let range = |start: u32, end: u32| Range {
             start: lsp_types::Position {
                 line: 0,
@@ -790,7 +822,7 @@ mod tests {
                 unplaced(UnplacedLocationReason::SourceIsMissing),
             ]
         );
-        let without_uris = published_analysis(&[checked], &|_| None);
+        let without_uris = published_analysis(&[checked], &|_| None, &WithoutRemoteDocumentFiles);
         assert!(without_uris.files.is_empty());
         similar_asserts::assert_eq!(
             actual: without_uris.unplaced[0],
@@ -829,9 +861,11 @@ mod tests {
             unavailable_plugins: Vec::new(),
             hidden_remote_findings: 0,
         };
-        let published = published_analysis(&[checked], &|path| {
-            Uri::from_str(&format!("file://{}", path.display())).ok()
-        });
+        let published = published_analysis(
+            &[checked],
+            &|path| Uri::from_str(&format!("file://{}", path.display())).ok(),
+            &WithoutRemoteDocumentFiles,
+        );
         similar_asserts::assert_eq!(
             actual: published.files[0].diagnostics[0].diagnostic.message,
             expected: editor_message

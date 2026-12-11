@@ -22,7 +22,7 @@ use actionlint_host_interfaces::{
 };
 use actionlint_language_server::{
     AnalysisNote, AnalysisSnapshot, ClientMessageOutcome, JsonRpcMessage, LanguageServerSession,
-    ServerExit, analyze_snapshot,
+    RemoteDocumentFiles, ServerExit, WithoutRemoteDocumentFiles, analyze_snapshot,
 };
 use serde_json::{Value, json};
 
@@ -74,6 +74,7 @@ pub(crate) struct Editor {
     pub(crate) plugins: PluginSupport,
     pub(crate) remote_files: RemoteFilesOfTheHost,
     pub(crate) notes_of_the_host: Vec<AnalysisNote>,
+    pub(crate) remote_document_files: Box<dyn RemoteDocumentFiles>,
     last_request: i64,
 }
 
@@ -201,6 +202,7 @@ impl Editor {
             plugins: PluginSupport::ReportConfiguredPluginsAsUnavailable,
             remote_files: Box::new(no_remote_files),
             notes_of_the_host: Vec::new(),
+            remote_document_files: Box::new(WithoutRemoteDocumentFiles),
             last_request: 0,
         }
     }
@@ -349,6 +351,7 @@ impl Editor {
             &self.settings,
             snapshot,
             &self.notes_of_the_host,
+            &*self.remote_document_files,
         );
         self.session.complete_analysis(completed).unwrap();
         self.sent()
