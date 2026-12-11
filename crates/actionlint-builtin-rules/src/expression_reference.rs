@@ -5,7 +5,7 @@ use actionlint_expression_semantics::{
 use actionlint_expression_syntax::{Expression as SyntaxExpression, ExpressionKind};
 use actionlint_rule_api::{
     Expression, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata, RunEffectEvidence,
+    RuleMetadata,
 };
 use actionlint_semantic_facts::{
     EventPayloadCoverage, ExpressionMeaning, ExpressionOccurrence, ExpressionOwner, StepSite,
@@ -17,8 +17,6 @@ use actionlint_workflow_model::{StepSequenceOwner, TriggerEvent, Workflow};
 use actionlint_yaml_syntax::{CollectionStyle, Node, NodeKind, ScalarStyle, parse_yaml};
 
 use crate::expression_rule_support::{analyzed_problems, character_name, quoted_list, source_span};
-use crate::github_probe_runs;
-use crate::pinned_sources;
 use crate::repository_name_references::{
     RepositoryNameCheck, RepositoryNameKind, RepositoryNames, UnlistedRepositoryName,
     unlisted_repository_names,
@@ -36,10 +34,9 @@ pub struct ExpressionReference {
 pub const UNKNOWN_CONTEXT: RuleCode = RuleCode::new(
     "unknown-variable",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::UNKNOWN_VARIABLE_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const UNKNOWN_PROPERTY: RuleCode = RuleCode::new(
     "unknown-property",
@@ -56,10 +53,7 @@ pub const UNDOCUMENTED_EVENT_PROPERTY: RuleCode = RuleCode::new(
 pub const UNKNOWN_FUNCTION: RuleCode = RuleCode::new(
     "unknown-function",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
-        "src/Sdk/Expressions/ExpressionParser.cs",
-        126,
-    )),
+    GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
 pub const INVALID_CONFIGURATION_VARIABLE_NAME: RuleCode = RuleCode::new(

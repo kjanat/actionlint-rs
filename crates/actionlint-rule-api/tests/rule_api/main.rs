@@ -12,12 +12,11 @@ use actionlint_project_model::{
     UsesSiteId,
 };
 use actionlint_rule_api::{
-    CodeDeclaration, DeclaredCode, DeclaredCodeFamily, DocumentFile, GithubProbeMeasurement,
-    GithubProbeOutcome, GithubProbePush, GithubRunEffect, InvalidRuleDeclaration, NotACallSite,
-    NothingInherited, NothingPrecedes, PinnedSourceLine, ProposedEdit, ProposedFix, Reporter,
-    Resolution, Rule, RuleCode, RuleCodeFamily, RuleContext, RuleDeclaration, RuleDefect,
-    RuleMetadata, RuleSet, RunEffectEvidence, SUBJECTS, ScopeOwner, Step, UsesStep, UsesStepView,
-    subject_description,
+    CodeDeclaration, DeclaredCode, DeclaredCodeFamily, DocumentFile, GithubRunEffect,
+    InvalidRuleDeclaration, NotACallSite, NothingInherited, NothingPrecedes, ProposedEdit,
+    ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleCodeFamily, RuleContext,
+    RuleDeclaration, RuleDefect, RuleMetadata, RuleSet, RunEffectMeasurement, SUBJECTS, ScopeOwner,
+    Step, UsesStep, UsesStepView, subject_description,
 };
 use actionlint_semantic_facts::SemanticFacts;
 use indoc::indoc;
@@ -25,14 +24,7 @@ use indoc::indoc;
 const FIRST: RuleCode = RuleCode::new(
     "first-code",
     Severity::Warning,
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::ActionsRunnerSource(
-        PinnedSourceLine {
-            repository: "actions/runner",
-            commit: "34c96b712197f3952e87e3c45135824c8d3b96ab",
-            file: "src/Runner.Worker/ActionManager.cs",
-            line: 912,
-        },
-    )),
+    GithubRunEffect::StepOrJobFailsWhenReached,
 );
 
 const UNDECLARED: RuleCode = RuleCode::new(
@@ -121,14 +113,7 @@ fn a_rule_runs_on_every_occurrence_of_its_subject() {
             expected: [DeclaredCode::new(
     DiagnosticCode::new("first-code").unwrap(),
     Severity::Warning,
-    GithubRunEffect::StepOrJobFailsWhenReached(
-                    RunEffectEvidence::ActionsRunnerSource(PinnedSourceLine {
-                        repository: "actions/runner",
-                        commit: "34c96b712197f3952e87e3c45135824c8d3b96ab",
-                        file: "src/Runner.Worker/ActionManager.cs",
-                        line: 912,
-                    }),
-                ),
+    GithubRunEffect::StepOrJobFailsWhenReached,
     )]
         );
     similar_asserts::assert_eq!(
@@ -212,25 +197,13 @@ fn rule_sets_reject_invalid_declarations() {
     );
 }
 
-const UNKNOWN_KEY_AT_WORKFLOW_ROOT: GithubProbeMeasurement = GithubProbeMeasurement::new(
-    GithubProbePush {
-        repository: "kjanat/actionlint-rs",
-        commit: "2c1224374f02a962afccc78042d8d9202dcb4f56",
-    },
-    ".github/workflows/probe-unknown-key-at-workflow-root.yml",
-    48019666809,
-    GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-);
-
 #[test]
 fn a_rule_declaration_built_at_run_time_rejects_a_code_declared_twice() {
     let id = RuleId::new("built-at-run-time").unwrap();
     let code = DeclaredCode::new(
         DiagnosticCode::new("only-code").unwrap(),
         Severity::Error,
-        GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[UNKNOWN_KEY_AT_WORKFLOW_ROOT],
-        }),
+        GithubRunEffect::RunFailsAtLoadOrStartup,
     );
     let declaration = RuleDeclaration::new(
         id.clone(),
@@ -305,7 +278,7 @@ fn declared_family(prefix: &str) -> DeclaredCodeFamily {
 
 #[test]
 fn a_rule_declaration_finds_a_code_of_its_family_with_the_effect_of_the_family() {
-    let effect = GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::DeclaredByPlugin);
+    let effect = GithubRunEffect::StepOrJobFailsWhenReached;
     let family = DeclaredCodeFamily {
         prefix: "SC".to_owned(),
         effect_on_github_run: effect,
@@ -548,53 +521,52 @@ fn a_rule_reports_a_code_of_its_family_with_the_given_severity_and_a_non_member_
     );
 }
 
+const MEASURED_CODE: RuleCode = RuleCode::new(
+    "measured-code",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
+
+declared_rule!(
+    DeclaresAMeasuredCode,
+    "declares-a-measured-code",
+    &[&MEASURED_CODE, &FIRST]
+);
+
 #[test]
-fn only_a_failing_effect_measured_on_github_counts_as_measured() {
-    let measured = RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[UNKNOWN_KEY_AT_WORKFLOW_ROOT],
-    };
-    let unmeasured = [
-        RunEffectEvidence::ActionsRunnerSource(PinnedSourceLine {
-            repository: "actions/runner",
-            commit: "34c96b712197f3952e87e3c45135824c8d3b96ab",
-            file: "src/Runner.Worker/ActionManager.cs",
-            line: 912,
-        }),
-        RunEffectEvidence::Schema(PinnedSourceLine {
-            repository: "actions/languageservices",
-            commit: "8e5973b4c9a14ebd526a44799823ac168dbcd291",
-            file: "workflow-parser/src/model/converter/job/inputs.ts",
-            line: 28,
-        }),
-        RunEffectEvidence::GoImplementation(PinnedSourceLine {
-            repository: "kjanat/actionlint",
-            commit: "603c16478d8ab8e98119a4743af5b6a55dbcae88",
-            file: "docs/rules.md",
-            line: 260,
-        }),
-        RunEffectEvidence::DeclaredByPlugin,
-    ];
-    for effect in [
-        GithubRunEffect::RunFailsAtLoadOrStartup(measured),
-        GithubRunEffect::StepOrJobFailsWhenReached(measured),
-    ] {
-        assert!(effect.fails_the_run());
-        similar_asserts::assert_eq!(actual: effect.evidence(), expected: Some(measured));
-        assert!(effect.fails_the_run_as_measured_on_github());
-    }
-    for evidence in unmeasured {
-        let effect = GithubRunEffect::RunFailsAtLoadOrStartup(evidence);
-        assert!(effect.fails_the_run());
-        similar_asserts::assert_eq!(actual: effect.evidence(), expected: Some(evidence));
-        assert!(!effect.fails_the_run_as_measured_on_github());
-    }
-    assert!(!GithubRunEffect::NoEffectOnTheRun.fails_the_run());
-    similar_asserts::assert_eq!(actual: GithubRunEffect::NoEffectOnTheRun.evidence(), expected: None);
-    assert!(!GithubRunEffect::NoEffectOnTheRun.fails_the_run_as_measured_on_github());
-    let does_nothing = GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(measured);
-    assert!(!does_nothing.fails_the_run());
-    similar_asserts::assert_eq!(actual: does_nothing.evidence(), expected: Some(measured));
-    assert!(!does_nothing.fails_the_run_as_measured_on_github());
+fn a_declaration_keeps_whether_github_measured_the_effect_of_each_code() {
+    let rules = RuleSet::new().with_rule(DeclaresAMeasuredCode).unwrap();
+    let declarations = rules.declarations();
+    let measurements: Vec<Option<RunEffectMeasurement>> = ["measured-code", "first-code"]
+        .iter()
+        .map(|code| {
+            declarations[0]
+                .code_declaration(code)
+                .map(|declared| declared.effect_measurement())
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: measurements,
+        expected: [
+            Some(RunEffectMeasurement::MeasuredOnGithub),
+            Some(RunEffectMeasurement::NotMeasured),
+        ]
+    );
+}
+
+#[test]
+fn only_an_effect_that_fails_the_step_job_or_run_fails_the_run() {
+    similar_asserts::assert_eq!(
+        actual: [
+            GithubRunEffect::RunFailsAtLoadOrStartup,
+            GithubRunEffect::StepOrJobFailsWhenReached,
+            GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
+            GithubRunEffect::NoEffectOnTheRun,
+        ]
+        .map(GithubRunEffect::fails_the_run),
+        expected: [true, true, false, false]
+    );
 }
 
 struct ReportsWithFixes;

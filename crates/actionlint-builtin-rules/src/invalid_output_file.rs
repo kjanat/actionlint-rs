@@ -1,7 +1,6 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, PinnedSourceLine, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    RunEffectEvidence, RunStep, RunStepView,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
 };
 use actionlint_script_analysis::{
     RunnerFileRecordProblem, RunnerFileWrites, literal_runner_file_writes,
@@ -15,35 +14,22 @@ use crate::skipped_script_explanation::{UNPARSED_SCRIPT_EXPLANATION, skipped_scr
 
 pub struct InvalidOutputFile;
 
-const FILE_COMMAND_MANAGER: &str = "src/Runner.Worker/FileCommandManager.cs";
-
-const fn runner_line(line: u32) -> GithubRunEffect {
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::ActionsRunnerSource(
-        PinnedSourceLine {
-            repository: "actions/runner",
-            commit: "34c96b712197f3952e87e3c45135824c8d3b96ab",
-            file: FILE_COMMAND_MANAGER,
-            line,
-        },
-    ))
-}
-
 pub const LINE_WITHOUT_A_RECORD_FORM: RuleCode = RuleCode::new(
     "line-without-a-record-form",
     Severity::Error,
-    runner_line(438),
+    GithubRunEffect::StepOrJobFailsWhenReached,
 );
 
 pub const DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER: RuleCode = RuleCode::new(
     "delimited-record-without-name-or-delimiter",
     Severity::Error,
-    runner_line(413),
+    GithubRunEffect::StepOrJobFailsWhenReached,
 );
 
 pub const DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER: RuleCode = RuleCode::new(
     "delimited-record-without-closing-delimiter",
     Severity::Error,
-    runner_line(424),
+    GithubRunEffect::StepOrJobFailsWhenReached,
 );
 
 const HELP: &str =

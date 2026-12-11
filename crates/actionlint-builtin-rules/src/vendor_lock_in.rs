@@ -1,4 +1,3 @@
-use crate::pinned_sources;
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
@@ -14,10 +13,7 @@ pub struct VendorLockIn;
 pub const REPOSITORY_URL_IN_USES: RuleCode = RuleCode::new(
     "repository-url-in-uses",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(pinned_sources::actions_runner_line(
-        "src/Runner.Worker/ActionManager.cs",
-        1698,
-    )),
+    GithubRunEffect::StepOrJobFailsWhenReached,
 );
 
 impl Rule for VendorLockIn {

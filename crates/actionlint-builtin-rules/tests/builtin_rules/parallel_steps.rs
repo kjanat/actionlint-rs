@@ -111,15 +111,15 @@ fn parallel_steps_accepts_the_language_service_and_go_parallel_step_fixtures() {
     );
 }
 
-/// GitHub rejects a workflow file with an expression in `background`, and the Go implementation
-/// accepts its fixture `ok/parallel_step_refs.yaml` with one. `go_differences.json` records the
-/// difference as a reference gap.
+/// GitHub rejects a workflow file with an expression in `background` at load, and the Go
+/// implementation accepts its fixture `ok/parallel_step_refs.yaml` with one.
+/// `go_differences.json` records the difference as a reference gap.
 ///
-/// - `background: ${{ github.event_name == 'push' }}`: GitHub rejected the workflow file at load
-///   ([probe file][expression-in-background], [run][expression-in-background-run])
-///
-/// [expression-in-background]: https://github.com/kjanat/actionlint-rs/blob/d5f3e0df18c13c7219f7bcbe649f7ab223dd0c2e/.github/workflows/probe-expression-in-background.yml
-/// [expression-in-background-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48078554717
+/// ```yaml
+/// - id: maybe
+///   run: sleep 1
+///   background: ${{ github.event_name == 'push' }}
+/// ```
 #[test]
 fn an_expression_in_background_is_rejected_and_makes_no_background_step_unlike_go() {
     let fixture = include_str!("testdata/parallel_steps/ok-parallel_step_refs.yaml");

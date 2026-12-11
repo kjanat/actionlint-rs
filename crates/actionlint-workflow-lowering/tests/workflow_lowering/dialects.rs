@@ -1,9 +1,9 @@
 use actionlint_template_tree::KeyComparison;
 use actionlint_workflow_lowering::{
-    ACTION_MANIFEST_DIALECT, AdditionalYamlDocuments, DialectViolation, DocumentKind, Evidence,
+    ACTION_MANIFEST_DIALECT, AdditionalYamlDocuments, DialectViolation, DocumentKind,
     ExpectedShape, FILE_DIALECTS, FoundShape, GithubAcceptance, InsertedCollection,
-    LooseMappingDefinition, LoweringProblemKind, Support, WORKFLOW_DIALECT, file_dialect,
-    recognised_keys,
+    LooseMappingDefinition, LoweringProblemKind, ObservationSource, Support, WORKFLOW_DIALECT,
+    file_dialect, recognised_keys,
 };
 use actionlint_workflow_model::MappingPosition;
 use indoc::indoc;
@@ -31,26 +31,24 @@ fn the_dialect_table_records_what_each_document_kind_accepts() {
         expected: "2.338.0"
     );
     similar_asserts::assert_eq!(
-        actual: ACTION_MANIFEST_DIALECT.anchors_and_aliases.evidence,
-        expected: Evidence::RunnerOutput
+        actual: ACTION_MANIFEST_DIALECT.anchors_and_aliases.source,
+        expected: ObservationSource::RunnerOutput
     );
     similar_asserts::assert_eq!(
         actual: WORKFLOW_DIALECT.additional_yaml_documents.value,
         expected: AdditionalYamlDocuments::IgnoredAfterTheFirst
     );
     similar_asserts::assert_eq!(
-        actual: WORKFLOW_DIALECT.additional_yaml_documents.evidence,
-        expected: Evidence::GithubRun {
-            run_id: 48116403953
-        }
+        actual: WORKFLOW_DIALECT.additional_yaml_documents.source,
+        expected: ObservationSource::MeasuredOnGithub
     );
     similar_asserts::assert_eq!(
         actual: ACTION_MANIFEST_DIALECT.additional_yaml_documents.value,
         expected: AdditionalYamlDocuments::RejectTheFile
     );
     assert!(matches!(
-        ACTION_MANIFEST_DIALECT.additional_yaml_documents.evidence,
-        Evidence::RunnerSource {
+        ACTION_MANIFEST_DIALECT.additional_yaml_documents.source,
+        ObservationSource::RunnerSource {
             file: "src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs",
             line: 176
         }
@@ -71,12 +69,12 @@ fn the_dialect_table_records_what_each_document_kind_accepts() {
             expected: KeyComparison::AsciiCaseInsensitive
         );
         assert!(matches!(
-            dialect.key_case.evidence,
-            Evidence::RunnerSource { line: 72, .. }
+            dialect.key_case.source,
+            ObservationSource::RunnerSource { line: 72, .. }
         ));
         assert!(matches!(
-            dialect.merge_keys.evidence,
-            Evidence::GoImplementation { line: 448, .. }
+            dialect.merge_keys.source,
+            ObservationSource::GoImplementation { line: 448, .. }
         ));
     }
 }

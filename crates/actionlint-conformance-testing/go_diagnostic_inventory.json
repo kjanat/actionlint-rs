@@ -2591,7 +2591,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/glob/single-character-class.yml",
-			"note": "GitHub loads and runs the workflow (probe crates/actionlint-conformance-testing/probes/github/2026-12-08-run-effect-evidence/probe-filter-pattern-single-character-class.yml, run 48170482151, outcome WorkflowRan in tests/pipeline_against_github_probes.rs:1326) and [x] matches x as written; Rust's glob.rs:177 maps SingleCharacterClass to MatchesAsWritten"
+			"note": "GitHub loads and runs the workflow (probe crates/actionlint-conformance-testing/probes/github/2026-12-08-run-effects/probe-filter-pattern-single-character-class.yml in tests/pipeline_against_github_probes.rs) and [x] matches x as written; Rust's glob.rs:177 maps SingleCharacterClass to MatchesAsWritten"
 		},
 		{
 			"rule": "glob",
@@ -2645,7 +2645,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/glob/path-leading-space.yml",
-			"note": "GitHub loads and runs the workflow (probe crates/actionlint-conformance-testing/probes/github/2026-12-08-run-effect-evidence/probe-filter-pattern-leading-space-in-path.yml, run 48170482057, outcome WorkflowRan in tests/pipeline_against_github_probes.rs:1263) and the space matches as written; Rust's glob.rs:178 maps LeadingOrTrailingSpace to MatchesAsWritten"
+			"note": "GitHub loads and runs the workflow (probe crates/actionlint-conformance-testing/probes/github/2026-12-08-run-effects/probe-filter-pattern-leading-space-in-path.yml in tests/pipeline_against_github_probes.rs) and the space matches as written; Rust's glob.rs:178 maps LeadingOrTrailingSpace to MatchesAsWritten"
 		},
 		{
 			"rule": "glob",
@@ -3836,7 +3836,7 @@
 			"source": "internal/model/runners/runnerapi/support.go",
 			"classification": "unreachable",
 			"rust": [],
-			"note": "A runner-support finding carries the support state as its code (runner-support.go:36), and a current problem is deprecated or unsupported (support.go:108). An upcoming problem can hold the state supported, but it needs every candidate to match (support.go:112) and then gets evidence that is not current (support.go:115), so runner-support.go:38 replaces the code with the evidence kind."
+			"note": "A runner-support finding carries the support state as its code (runner-support.go:36), and a current problem is deprecated or unsupported (support.go:108). An upcoming problem can hold the state supported, but it needs every candidate to match (support.go:112) and then gets a support record that is not current (support.go:115), so runner-support.go:38 replaces the code with the kind of that record."
 		},
 		{
 			"rule": "runner-support",
@@ -3875,7 +3875,7 @@
 			"source": "internal/model/lifecycle/policy.go",
 			"classification": "unreachable",
 			"rust": [],
-			"note": "Only actionmeta/runtime.go:59 builds evidence of this kind, for an action runtime, with Current true, and the action-runtime finding takes its code from the problem code. runtime-lifecycle.go:60 reads the kind from lifecycle.NodeLifecycle (node.go), which yields support-starts or support-ends, and runner-support.go:38 reads runner support evidence."
+			"note": "Only actionmeta/runtime.go:59 builds a support record of this kind, for an action runtime, with Current true, and the action-runtime finding takes its code from the problem code. runtime-lifecycle.go:60 reads the kind from lifecycle.NodeLifecycle (node.go), which yields support-starts or support-ends, and runner-support.go:38 reads the kind of a runner support record."
 		},
 		{
 			"rule": "runtime-lifecycle",

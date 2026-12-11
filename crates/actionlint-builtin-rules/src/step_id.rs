@@ -1,45 +1,35 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
-    ScopeOwner, Step,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner, Step,
 };
 use actionlint_semantic_facts::steps_of_sequence_owner;
 use actionlint_workflow_model::Step as StepDeclaration;
 
-use crate::github_probe_runs;
 use crate::identifier_validation::{
     IdentifierDefect, describe_identifier_defect, identifier_defect,
 };
-use crate::pinned_sources;
 
 pub struct StepId;
 
 pub const INVALID_STEP_ID: RuleCode = RuleCode::new(
     "invalid-step-id",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
-        "src/Sdk/WorkflowParser/Conversion/IdBuilder.cs",
-        136,
-    )),
+    GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
 pub const RESERVED_STEP_ID_PREFIX: RuleCode = RuleCode::new(
     "reserved-step-id-prefix",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
-        "src/Sdk/WorkflowParser/Conversion/IdBuilder.cs",
-        141,
-    )),
+    GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
 pub const DUPLICATE_STEP_ID: RuleCode = RuleCode::new(
     "duplicate-step-id",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::DUPLICATE_STEP_ID_IGNORING_CASE_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 impl Rule for StepId {
     type Subject = Step;

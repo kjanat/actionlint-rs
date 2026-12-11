@@ -1,8 +1,7 @@
-use crate::github_probe_runs;
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, ReusableWorkflowCall, ReusableWorkflowCallView, Rule, RuleCode,
-    RuleContext, RuleMetadata, RunEffectEvidence,
+    RuleContext, RuleMetadata,
 };
 use actionlint_workflow_model::UsesReference;
 
@@ -11,34 +10,23 @@ pub struct ReusableWorkflowPath;
 pub const REUSABLE_WORKFLOW_NOT_A_YAML_FILE: RuleCode = RuleCode::new(
     "reusable-workflow-not-a-yaml-file",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::REUSABLE_WORKFLOW_NOT_A_YAML_FILE_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY: RuleCode = RuleCode::new(
     "reusable-workflow-outside-workflows-directory",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::JOB_USES_EXISTING_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY_PROBE,
-            github_probe_runs::REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY_PROBE,
-            github_probe_runs::DOT_OUTSIDE_PROBE,
-            github_probe_runs::DOLLAR_OUTSIDE_PROBE,
-            github_probe_runs::JOB_USES_DOLLAR_SLASH_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY_PROBE,
-            github_probe_runs::DOT_NESTED_DIRECTORY_PROBE,
-            github_probe_runs::DOLLAR_NESTED_DIRECTORY_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const JOB_USES_NAMES_NO_WORKFLOW: RuleCode = RuleCode::new(
     "job-uses-names-no-workflow",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::JOB_USES_CONTAINER_IMAGE_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 const WORKFLOW_CALL_FORMS: &str = "write owner/repo/.github/workflows/FILE.yml@REF, or \
                                    ./.github/workflows/FILE.yml for a workflow of this repository";
@@ -90,29 +78,7 @@ impl Rule for ReusableWorkflowPath {
         let uses = &subject.uses.text;
         let (directory, file) = path.rsplit_once('/').unwrap_or(("", path));
         // GitHub runs a call of `$/.github/workflows/<file>` and rejects a local call of a workflow
-        // outside `.github/workflows` or in a directory below it.
-        //
-        // - `$/` inside .github/workflows: the workflow ran ([probe file][dollar-inside],
-        //   [run][dollar-inside-run])
-        // - `./` outside .github/workflows: GitHub rejected the workflow file at load
-        //   ([probe file][dot-outside], [run][dot-outside-run])
-        // - `$/` outside .github/workflows: GitHub rejected the workflow file at load
-        //   ([probe file][dollar-outside], [run][dollar-outside-run])
-        // - `./` in a nested directory: GitHub rejected the workflow file at load
-        //   ([probe file][dot-nested-directory], [run][dot-nested-directory-run])
-        // - `$/` in a nested directory: GitHub rejected the workflow file at load
-        //   ([probe file][dollar-nested-directory], [run][dollar-nested-directory-run])
-        //
-        // [dollar-inside]: https://github.com/kjanat/actionlint-rs/blob/6ff81671e1f889d7e93da58d7d537648ad072c59/.github/workflows/probe-dollar-inside.yml
-        // [dollar-inside-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48115337569
-        // [dot-outside]: https://github.com/kjanat/actionlint-rs/blob/6ff81671e1f889d7e93da58d7d537648ad072c59/.github/workflows/probe-dot-outside.yml
-        // [dot-outside-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48115334632
-        // [dollar-outside]: https://github.com/kjanat/actionlint-rs/blob/6ff81671e1f889d7e93da58d7d537648ad072c59/.github/workflows/probe-dollar-outside.yml
-        // [dollar-outside-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48115331376
-        // [dot-nested-directory]: https://github.com/kjanat/action-ref-lab/blob/ab3db0e6e2f4a309fc7164fcb56e2634ff39feed/.github/workflows/probe-dot-nested-directory.yml
-        // [dot-nested-directory-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48116197570
-        // [dollar-nested-directory]: https://github.com/kjanat/action-ref-lab/blob/ab3db0e6e2f4a309fc7164fcb56e2634ff39feed/.github/workflows/probe-dollar-nested-directory.yml
-        // [dollar-nested-directory-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48116199801
+        // outside `.github/workflows` or in a directory below it, with `./` or `$/`.
         if !(file.ends_with(".yml") || file.ends_with(".yaml")) {
             report.report(
                 &REUSABLE_WORKFLOW_NOT_A_YAML_FILE,

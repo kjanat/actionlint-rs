@@ -1,10 +1,8 @@
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
-use crate::{github_probe_runs, pinned_sources};
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata, RunEffectEvidence, ScopeOwner, UsesReference, UsesReferenceSite,
-    UsesReferenceView,
+    RuleMetadata, ScopeOwner, UsesReference, UsesReferenceSite, UsesReferenceView,
 };
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{
@@ -17,55 +15,41 @@ pub struct UsesReferenceCheck;
 pub const UNRESOLVABLE_REPOSITORY_REFERENCE: RuleCode = RuleCode::new(
     "unresolvable-repository-reference",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::USES_WITH_SPACES_PROBE,
-            github_probe_runs::COLON_IN_REPOSITORY_PATH_PROBE,
-            github_probe_runs::DOT_SEGMENT_IN_REPOSITORY_PATH_PROBE,
-            github_probe_runs::WHITESPACE_IN_GIT_REF_PROBE,
-            github_probe_runs::STEP_USES_BUILTIN_NAME_WITH_REF_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
 
 pub const UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE: RuleCode = RuleCode::new(
     "unresolvable-reusable-workflow-reference",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::JOB_USES_WHITESPACE_IN_REPOSITORY_PATH_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 /// A `docker://` image that Docker cannot pull fails the job before its first step.
 ///
-/// - `docker://alpine:`: the job failed before its steps ran, and GitHub said
-///   "Docker pull failed with exit code 1" ([probe file][empty-tag], [run][empty-tag-run])
-/// - `docker://alpine%zz`: the job failed before its steps ran, and GitHub said
-///   "Docker pull failed with exit code 1" ([probe file][percent], [run][percent-run])
-/// - `docker://alpine:3`: the workflow ran ([probe file][control], [run][control-run])
+/// ```yaml
+/// - uses: 'docker://alpine:'
+/// - uses: docker://alpine%zz
+/// ```
 ///
-/// [empty-tag]: https://github.com/kjanat/action-ref-lab/blob/5b3e95cf8e2794a32a10706d42bd858991668fa6/.github/workflows/probe-empty-tag.yml
-/// [empty-tag-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326236515
-/// [percent]: https://github.com/kjanat/action-ref-lab/blob/5b3e95cf8e2794a32a10706d42bd858991668fa6/.github/workflows/probe-percent-in-image-name.yml
-/// [percent-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326236505
-/// [control]: https://github.com/kjanat/action-ref-lab/blob/5b3e95cf8e2794a32a10706d42bd858991668fa6/.github/workflows/probe-control.yml
-/// [control-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326236496
+/// GitHub failed the job before its steps ran with "Docker pull failed with exit code 1".
+/// `docker://alpine:3` ran.
 pub const EMPTY_DOCKER_IMAGE_TAG: RuleCode = RuleCode::new(
     "empty-docker-image-tag",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::DOCKER_IMAGE_EMPTY_TAG_PROBE],
-    }),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
 
-/// Measured with `%` in the image name; see [`EMPTY_DOCKER_IMAGE_TAG`] for the runs.
+/// GitHub fails the job before its steps for `%` in the image name, as
+/// [`EMPTY_DOCKER_IMAGE_TAG`] shows.
 pub const CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE: RuleCode = RuleCode::new(
     "character-not-allowed-in-docker-image",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::DOCKER_IMAGE_PERCENT_IN_NAME_PROBE],
-    }),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
 
 /// The runner looks for `action.yml`, `action.yaml` or `Dockerfile` in the directory that the
 /// path names, and fails the step without one.
@@ -76,10 +60,7 @@ pub const CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE: RuleCode = RuleCode::new(
 pub const STEP_USES_NAMES_A_WORKFLOW_FILE: RuleCode = RuleCode::new(
     "step-uses-names-a-workflow-file",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(pinned_sources::actions_runner_line(
-        "src/Runner.Worker/ActionManager.cs",
-        1544,
-    )),
+    GithubRunEffect::StepOrJobFailsWhenReached,
 );
 
 impl Rule for UsesReferenceCheck {

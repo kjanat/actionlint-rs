@@ -1,5 +1,3 @@
-use crate::github_probe_runs;
-use crate::pinned_sources;
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_runner_compatibility::{
     ComparisonOperator, ConditionComparison, LooseJsonValue, compare_condition_values,
@@ -7,7 +5,7 @@ use actionlint_github_runner_compatibility::{
 };
 use actionlint_rule_api::{
     GithubRunEffect, MatrixStrategy, MatrixStrategyView, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata, RunEffectEvidence,
+    RuleMetadata,
 };
 use actionlint_workflow_model::{
     MappingKey, Matrix as MatrixDeclaration, MatrixCombination, RawMappingEntry, RawValue,
@@ -19,44 +17,33 @@ pub struct Matrix;
 pub const EMPTY_MATRIX_VECTOR: RuleCode = RuleCode::new(
     "empty-matrix-vector",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::MATRIX_VECTOR_WITHOUT_VALUES_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const MATRIX_WITHOUT_VECTOR: RuleCode = RuleCode::new(
     "matrix-without-vector",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::MATRIX_WITH_EMPTY_INCLUDE_ONLY_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const EMPTY_MATRIX_INCLUDE_ENTRY: RuleCode = RuleCode::new(
     "empty-matrix-include-entry",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
-        "src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs",
-        265,
-    )),
+    GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
 pub const EMPTY_MATRIX_EXCLUDE_ENTRY: RuleCode = RuleCode::new(
     "empty-matrix-exclude-entry",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
-        "src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs",
-        437,
-    )),
+    GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
 pub const UNKNOWN_MATRIX_EXCLUDE_KEY: RuleCode = RuleCode::new(
     "unknown-matrix-exclude-key",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
-        "src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs",
-        447,
-    )),
+    GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
 pub const DUPLICATE_MATRIX_VALUE: RuleCode = RuleCode::new(
