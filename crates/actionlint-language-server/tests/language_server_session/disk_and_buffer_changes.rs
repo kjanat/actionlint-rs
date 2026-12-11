@@ -110,7 +110,19 @@ const UNDECLARED_WORKFLOW_INPUT: &[&str] = &["input-not-declared-by-workflow"];
 const REPOSITORY_URL: &[&str] = &["repository-url-in-uses"];
 
 fn code_actions_of_the_whole_caller(editor: &mut Editor, text: &str) -> Value {
-    editor.code_actions(CALLER, crate::whole_document(text))
+    let fixes: Vec<Value> = editor
+        .code_actions(CALLER, crate::whole_document(text))
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|action| {
+            action["kind"]
+                .as_str()
+                .is_some_and(|kind| kind.starts_with("quickfix"))
+        })
+        .cloned()
+        .collect();
+    Value::Array(fixes)
 }
 
 #[test]

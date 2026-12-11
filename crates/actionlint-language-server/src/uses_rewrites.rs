@@ -1,0 +1,126 @@
+use actionlint::diagnostic::Location;
+use actionlint::project_model::{DocumentOrigin, Project, UsesSite};
+use actionlint::source_text::{ByteOffset, SourceText, Span};
+use actionlint_workflow_model::{RepositoryReference, UsesReference};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RewriteEdit {
+    pub span: Span,
+    pub replacement: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DescribedRewrite {
+    pub location: Location,
+    pub title: String,
+    pub edits: Vec<RewriteEdit>,
+}
+
+fn is_full_commit_object_id(git_ref: &str) -> bool {
+    matches!(git_ref.len(), 40 | 64) && git_ref.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn span_at(start: usize, length: usize) -> Option<Span> {
+    Span::new(
+        ByteOffset::from_usize(start)?,
+        ByteOffset::from_usize(start + length)?,
+    )
+}
+
+fn verbatim_value_span(source: &SourceText, site: &UsesSite<'_>) -> Option<Span> {
+    let span = site.specification.verbatim_text_span?;
+    (source.slice(span)? == site.specification.text.value).then_some(span)
+}
+
+fn prefix_rewrite(source: &SourceText, site: &UsesSite<'_>) -> Option<DescribedRewrite> {
+    let span = verbatim_value_span(source, site)?;
+    let written = &site.specification.text.value;
+    let (path, replacement) = match &site.specification.reference {
+        UsesReference::Workspace { .. } => (written.strip_prefix("./")?, "$"),
+        UsesReference::SelfRepository { .. } => (written.strip_prefix("$/")?, "."),
+        UsesReference::Repository(_)
+        | UsesReference::UnresolvableRepository(_)
+        | UsesReference::ContainerImage { .. }
+        | UsesReference::Unknown(_) => return None,
+    };
+    Some(DescribedRewrite {
+        location: Location {
+            source: source.id(),
+            span: site.specification.text.span,
+        },
+        title: format!("Write \"{replacement}/{path}\""),
+        edits: vec![RewriteEdit {
+            span: span_at(span.start().to_usize(), 1)?,
+            replacement: replacement.to_owned(),
+        }],
+    })
+}
+
+fn pin_rewrite(
+    project: &Project,
+    source: &SourceText,
+    site: &UsesSite<'_>,
+) -> Option<DescribedRewrite> {
+    let UsesReference::Repository(RepositoryReference {
+        git_ref: Some(git_ref),
+        ..
+    }) = &site.specification.reference
+    else {
+        return None;
+    };
+    if is_full_commit_object_id(git_ref) {
+        return None;
+    }
+    let commit = project.resolved_commit(site.id)?;
+    let span = verbatim_value_span(source, site)?;
+    let written = &site.specification.text.value;
+    let ref_start = written
+        .strip_suffix(git_ref.as_str())?
+        .strip_suffix('@')?
+        .len()
+        + 1;
+    let value_end = site.specification.text.span.end().to_usize();
+    let rest_of_line = source.text().get(value_end..)?;
+    let rest_of_line = rest_of_line.split('\n').next()?;
+    if !rest_of_line.trim().is_empty() {
+        return None;
+    }
+    Some(DescribedRewrite {
+        location: Location {
+            source: source.id(),
+            span: site.specification.text.span,
+        },
+        title: format!("Pin \"{git_ref}\" to commit {commit}"),
+        edits: vec![
+            RewriteEdit {
+                span: span_at(span.start().to_usize() + ref_start, git_ref.len())?,
+                replacement: commit.to_owned(),
+            },
+            RewriteEdit {
+                span: span_at(value_end, 0)?,
+                replacement: format!(" # {git_ref}"),
+            },
+        ],
+    })
+}
+
+pub fn uses_rewrites(project: &Project) -> Vec<DescribedRewrite> {
+    let mut rewrites = Vec::new();
+    for document in project
+        .documents()
+        .iter()
+        .filter(|document| document.origin() == DocumentOrigin::ProjectFile)
+    {
+        let source = document.source();
+        for site in project
+            .uses_sites()
+            .into_iter()
+            .filter(|site| site.id.document == document.id())
+            .filter(|site| site.specification.alias_use_span.is_none())
+        {
+            rewrites.extend(prefix_rewrite(source, &site));
+            rewrites.extend(pin_rewrite(project, source, &site));
+        }
+    }
+    rewrites
+}

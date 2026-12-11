@@ -113,6 +113,17 @@ impl PublishedAnalysis {
                 }
             }
         }
+        for rewrite in &mut self.rewrites {
+            let reads_the_changed_file = rewrite.path != changed
+                && (rewrite
+                    .depends_on
+                    .iter()
+                    .any(|dependency| changed.starts_with(dependency))
+                    || configuration_governs(changed, &rewrite.path, configuration_file));
+            if reads_the_changed_file {
+                rewrite.validity = PublishedValidity::WithheldUntilTheRecheck;
+            }
+        }
         for target in &mut self.hover_targets {
             let reads_the_changed_file = target.path != changed
                 && (target
@@ -159,6 +170,31 @@ impl PublishedAnalysis {
                         fix.validity = PublishedValidity::WithheldUntilTheRecheck;
                     }
                 }
+            }
+        }
+        for rewrite in self
+            .rewrites
+            .iter_mut()
+            .filter(|rewrite| rewrite.path == path)
+            .filter(|rewrite| rewrite.validity == PublishedValidity::MatchesTheCurrentText)
+        {
+            let location = history
+                .location_in_latest_text(rewrite.range, &rewrite.origin_text)
+                .filter(|location| {
+                    let latest = latest_yaml
+                        .get_or_init(|| latest_source.as_ref().map(ParsedYamlText::of_source));
+                    rewrite
+                        .syntax_context
+                        .holds_in(latest.as_ref(), location.span)
+                });
+            let edits_followed = rewrite
+                .rewrite
+                .edits
+                .iter_mut()
+                .all(|edits| follow_edits(&history, &mut edits.edits));
+            match location {
+                Some(location) if edits_followed => rewrite.range = location.range,
+                Some(_) | None => rewrite.validity = PublishedValidity::WithheldUntilTheRecheck,
             }
         }
         for target in self
@@ -213,6 +249,13 @@ impl PublishedAnalysis {
             .filter(|target| target.path == path)
         {
             target.validity = PublishedValidity::WithheldUntilTheRecheck;
+        }
+        for rewrite in self
+            .rewrites
+            .iter_mut()
+            .filter(|rewrite| rewrite.path == path)
+        {
+            rewrite.validity = PublishedValidity::WithheldUntilTheRecheck;
         }
     }
 }
@@ -324,6 +367,7 @@ mod tests {
                 }],
             }],
             hover_targets: Vec::new(),
+            rewrites: Vec::new(),
             unplaced: Vec::new(),
             notes: Vec::new(),
         }
