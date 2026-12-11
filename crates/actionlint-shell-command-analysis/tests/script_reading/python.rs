@@ -137,3 +137,74 @@ fn only_the_runner_file_itself_or_its_escaped_spelling_names_it() {
         )]
     );
 }
+
+#[test]
+fn a_read_only_open_leaves_the_appended_runner_file_content() {
+    let script = indoc! {r#"
+        import os
+        open(os.environ["GITHUB_OUTPUT"], "a").write("bad\n")
+        with open(os.environ["GITHUB_OUTPUT"]) as check:
+            print(check.read())
+        with open(os.environ["GITHUB_OUTPUT"], mode="rb") as check:
+            check.write("ignored\n")
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PYTHON).runner_files,
+        expected: vec![(
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            Some("bad\n".to_owned()),
+            "open(os.environ[\"GITHUB_OUTPUT\"], \"a\")"
+        )]
+    );
+}
+
+#[test]
+fn an_open_mode_that_python_computes_leaves_the_runner_file_unknown() {
+    let script = indoc! {r#"
+        import os
+        with open(os.environ["GITHUB_OUTPUT"], mode) as output:
+            output.write("ok=1\n")
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PYTHON).runner_files,
+        expected: vec![
+            (RunnerFile::Output, RunnerFileWriteMode::Append, None, "open"),
+            appended(RunnerFile::Output, "ok=1\n", "output"),
+        ]
+    );
+}
+
+#[test]
+fn a_reassigned_path_variable_names_no_runner_file() {
+    let script = indoc! {r#"
+        import os
+        path = os.environ['GITHUB_OUTPUT']
+        path = 'log.txt'
+        open(path, 'a').write('debug\n')
+        output = open(os.environ['GITHUB_OUTPUT'], 'a')
+        output = open('log.txt', 'a')
+        output.write('debug\n')
+    "#};
+    similar_asserts::assert_eq!(actual: read(script, PYTHON).runner_files, expected: vec![]);
+}
+
+#[test]
+fn imported_os_functions_and_module_aliases_read_variables() {
+    let script = indoc! {r#"
+        from os import getenv, environ as variables
+        from os import (
+            putenv as set_variable,
+        )
+        import os as system
+        print(getenv('HEAD_REF'), variables['BASE_REF'], system.getenv('TOKEN'))
+        set_variable('MODE', 'release')
+    "#};
+    let reading = read(script, PYTHON);
+    let mut variables = reads(&["HEAD_REF", "BASE_REF", "TOKEN"]);
+    variables.push((EnvironmentVariableAccess::Set, "MODE"));
+    similar_asserts::assert_eq!(
+        actual: (reading.variables, reading.unlisted),
+        expected: (variables, vec![])
+    );
+}

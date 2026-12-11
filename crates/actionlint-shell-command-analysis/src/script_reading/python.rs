@@ -2,9 +2,9 @@ use std::ops::Range;
 
 use super::source_tokens::{
     EscapeStyle, InterpolationStyle, LanguageSyntax, QuotedStringSyntax, RunnerFileBindings,
-    RunnerFileReference, TokenCursor, append_marker, joined_literals, mention_string_name,
-    open_handle, open_runner_file, quoted, runner_file_path, statement_end, tokens,
-    tokens_with_interpolated_code, write_mode,
+    RunnerFileReference, TokenCursor, joined_literals, mention_string_name, open_handle,
+    open_runner_file, quoted, runner_file_path, statement_end, tokens,
+    tokens_with_interpolated_code,
 };
 use super::{
     EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReading,
@@ -82,8 +82,15 @@ pub(crate) fn read(text: &str) -> ScriptReading {
     let mut reading = ScriptReading::default();
     let code_tokens = tokens_with_interpolated_code(text, &SYNTAX);
     let code_cursor = TokenCursor::new(&code_tokens);
+    let imports = os_imports(&code_cursor, code_tokens.len());
     for index in 0..code_tokens.len() {
-        read_environment_access(text, &code_cursor, index, &mut reading);
+        if !imports
+            .statements
+            .iter()
+            .any(|statement| statement.contains(&index))
+        {
+            read_environment_access(text, &code_cursor, &imports, index, &mut reading);
+        }
     }
     let mut bindings = RunnerFileBindings::default();
     for index in 0..tokens.len() {
@@ -92,16 +99,141 @@ pub(crate) fn read(text: &str) -> ScriptReading {
     reading
 }
 
-fn environment_object_end(cursor: &TokenCursor<'_>, index: usize) -> Option<usize> {
-    if cursor.sequence(index, &["os", ".", "environ"])
-        && !cursor.is_punctuation(index.wrapping_sub(1), b'.')
-    {
-        return Some(index + 3);
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OsModuleMember {
+    Getenv,
+    Putenv,
+    Unsetenv,
+    Environ,
+}
+
+impl OsModuleMember {
+    const ALL: [(&'static str, Self); 4] = [
+        ("getenv", Self::Getenv),
+        ("putenv", Self::Putenv),
+        ("unsetenv", Self::Unsetenv),
+        ("environ", Self::Environ),
+    ];
+
+    fn named(name: &str) -> Option<Self> {
+        Self::ALL
+            .iter()
+            .find(|(member_name, _)| *member_name == name)
+            .map(|(_, member)| *member)
     }
-    if cursor.is_word(index, "environ") && !cursor.is_punctuation(index.wrapping_sub(1), b'.') {
-        return Some(index + 1);
+
+    fn access(self) -> Option<EnvironmentVariableAccess> {
+        match self {
+            Self::Getenv => Some(EnvironmentVariableAccess::Read),
+            Self::Putenv | Self::Unsetenv => Some(EnvironmentVariableAccess::Set),
+            Self::Environ => None,
+        }
     }
-    None
+}
+
+struct OsImports {
+    module_names: Vec<String>,
+    members: Vec<(String, OsModuleMember)>,
+    statements: Vec<Range<usize>>,
+}
+
+impl OsImports {
+    fn is_module(&self, name: &str) -> bool {
+        self.module_names.iter().any(|module| module == name)
+    }
+
+    fn member(&self, name: &str) -> Option<OsModuleMember> {
+        self.members
+            .iter()
+            .rev()
+            .find(|(local_name, _)| local_name == name)
+            .map(|(_, member)| *member)
+    }
+}
+
+fn os_imports(cursor: &TokenCursor<'_>, length: usize) -> OsImports {
+    let mut imports = OsImports {
+        module_names: vec!["os".to_owned()],
+        members: Vec::new(),
+        statements: Vec::new(),
+    };
+    for index in 0..length {
+        if cursor.sequence(index, &["import", "os", "as"])
+            && let Some(alias) = cursor.word(index + 3)
+        {
+            imports.module_names.push(alias.to_owned());
+            imports.statements.push(index..index + 4);
+        }
+        if cursor.sequence(index, &["from", "os", "import"]) {
+            let end = imported_members(cursor, &mut imports, index + 3);
+            imports.statements.push(index..end);
+        }
+    }
+    imports
+}
+
+fn imported_members(cursor: &TokenCursor<'_>, imports: &mut OsImports, start: usize) -> usize {
+    let parenthesized = cursor.is_punctuation(start, b'(');
+    let mut position = if parenthesized { start + 1 } else { start };
+    loop {
+        while parenthesized && cursor.is_line_break(position) {
+            position += 1;
+        }
+        if cursor.is_punctuation(position, b'*') {
+            imports.members.extend(
+                OsModuleMember::ALL
+                    .iter()
+                    .map(|(name, member)| ((*name).to_owned(), *member)),
+            );
+            return position + 1;
+        }
+        let Some(name) = cursor.word(position) else {
+            break;
+        };
+        let local_name = if cursor.is_word(position + 1, "as")
+            && let Some(alias) = cursor.word(position + 2)
+        {
+            position += 3;
+            alias
+        } else {
+            position += 1;
+            name
+        };
+        if let Some(member) = OsModuleMember::named(name) {
+            imports.members.push((local_name.to_owned(), member));
+        }
+        if !cursor.is_punctuation(position, b',') {
+            break;
+        }
+        position += 1;
+    }
+    while parenthesized && cursor.is_line_break(position) {
+        position += 1;
+    }
+    if parenthesized && cursor.is_punctuation(position, b')') {
+        position + 1
+    } else {
+        position
+    }
+}
+
+fn os_module_member_at(
+    cursor: &TokenCursor<'_>,
+    imports: &OsImports,
+    index: usize,
+) -> Option<(OsModuleMember, usize)> {
+    if cursor.is_punctuation(index.wrapping_sub(1), b'.') {
+        return None;
+    }
+    let word = cursor.word(index)?;
+    if imports.is_module(word) && cursor.is_punctuation(index + 1, b'.') {
+        let member = OsModuleMember::named(cursor.word(index + 2)?)?;
+        return Some((member, index + 3));
+    }
+    if word == "environ" {
+        return Some((OsModuleMember::Environ, index + 1));
+    }
+    Some((imports.member(word)?, index + 1))
 }
 
 fn assigned_at(cursor: &TokenCursor<'_>, index: usize) -> bool {
@@ -111,6 +243,7 @@ fn assigned_at(cursor: &TokenCursor<'_>, index: usize) -> bool {
 fn read_environment_access(
     text: &str,
     cursor: &TokenCursor<'_>,
+    imports: &OsImports,
     index: usize,
     reading: &mut ScriptReading,
 ) {
@@ -124,21 +257,15 @@ fn read_environment_access(
         );
         return;
     }
-    if cursor.sequence(index, &["os", ".", "getenv", "("])
-        || cursor.sequence(index, &["os", ".", "putenv", "("])
-        || cursor.sequence(index, &["os", ".", "unsetenv", "("])
-    {
-        let access = if cursor.is_word(index + 2, "getenv") {
-            EnvironmentVariableAccess::Read
-        } else {
-            EnvironmentVariableAccess::Set
-        };
-        mention_first_argument(text, cursor, index + 3, access, reading);
-        return;
-    }
-    let Some(end) = environment_object_end(cursor, index) else {
+    let Some((member, end)) = os_module_member_at(cursor, imports, index) else {
         return;
     };
+    if let Some(access) = member.access() {
+        if cursor.is_punctuation(end, b'(') {
+            mention_first_argument(text, cursor, end, access, reading);
+        }
+        return;
+    }
     if cursor.is_punctuation(end, b'[') {
         match cursor
             .text(end + 1)
@@ -210,22 +337,86 @@ fn mention_first_argument(
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OpenMode {
+    ReadOnly,
+    Write(RunnerFileWriteMode),
+    /// `r+` writes over the start of the file, and a computed mode is unknown until run time.
+    UnknownWrites,
+}
+
+/// Python reads the mode as letters, where `a` appends, `w` and `x` truncate and `+` adds
+/// writing to `r`.
+fn open_mode_of_letters(letters: &str) -> OpenMode {
+    if letters.contains('a') {
+        OpenMode::Write(RunnerFileWriteMode::Append)
+    } else if letters.contains('w') || letters.contains('x') {
+        OpenMode::Write(RunnerFileWriteMode::Truncate)
+    } else if letters.contains('+') {
+        OpenMode::UnknownWrites
+    } else {
+        OpenMode::ReadOnly
+    }
+}
+
+fn open_mode(cursor: &TokenCursor<'_>, arguments: &[Range<usize>]) -> OpenMode {
+    let keyword_mode =
+        arguments
+            .iter()
+            .find_map(|argument| match keyword_argument(cursor, argument) {
+                Some(("mode", value)) => Some(value),
+                _ => None,
+            });
+    let positional_mode = || {
+        arguments
+            .get(1)
+            .filter(|argument| keyword_argument(cursor, argument).is_none())
+            .cloned()
+    };
+    let Some(mode) = keyword_mode.or_else(positional_mode) else {
+        return OpenMode::ReadOnly;
+    };
+    match cursor.literal_value(mode) {
+        WrittenText::Literal(letters) => open_mode_of_letters(&letters),
+        WrittenText::Unknown => OpenMode::UnknownWrites,
+    }
+}
+
 fn opened_file(
     cursor: &TokenCursor<'_>,
     reading: &ScriptReading,
     bindings: &RunnerFileBindings,
     open: usize,
-) -> Option<(RunnerFile, RunnerFileWriteMode, usize)> {
+) -> Option<(RunnerFile, OpenMode, usize)> {
     if !cursor.is_word(open, "open") || !cursor.is_punctuation(open + 1, b'(') {
         return None;
     }
     let (arguments, after) = cursor.arguments(open + 1)?;
     let file = runner_file_path(cursor, reading, bindings, arguments.first()?.clone())?;
-    let appends = arguments
-        .iter()
-        .skip(1)
-        .any(|argument| append_marker(cursor, argument.clone()));
-    Some((file, write_mode(appends), after))
+    Some((file, open_mode(cursor, &arguments), after))
+}
+
+fn bind_opened_file(
+    reading: &mut ScriptReading,
+    bindings: &mut RunnerFileBindings,
+    handle: &str,
+    file: RunnerFile,
+    mode: OpenMode,
+    range: Range<usize>,
+) {
+    match mode {
+        OpenMode::ReadOnly => bindings.unbind(handle),
+        OpenMode::Write(mode) => open_runner_file(reading, bindings, handle, file, mode, range),
+        OpenMode::UnknownWrites => {
+            reading.write_runner_file(
+                file,
+                RunnerFileWriteMode::Append,
+                WrittenText::Unknown,
+                range,
+            );
+            bindings.bind(handle, RunnerFileReference::OpenHandle(file));
+        }
+    }
 }
 
 fn read_output(
@@ -239,7 +430,7 @@ fn read_output(
         && cursor.is_word(after, "as")
         && let Some(handle) = cursor.word(after + 1)
     {
-        open_runner_file(
+        bind_opened_file(
             reading,
             bindings,
             handle,
@@ -255,7 +446,7 @@ fn read_output(
         && !cursor.is_punctuation(index.wrapping_sub(1), b'.')
     {
         if let Some((file, mode, _)) = opened_file(cursor, reading, bindings, index + 2) {
-            open_runner_file(
+            bind_opened_file(
                 reading,
                 bindings,
                 variable,
@@ -266,8 +457,9 @@ fn read_output(
             return;
         }
         let end = statement_end(cursor, index + 2);
-        if let Some(file) = runner_file_path(cursor, reading, bindings, index + 2..end) {
-            bindings.bind(variable, RunnerFileReference::Path(file));
+        match runner_file_path(cursor, reading, bindings, index + 2..end) {
+            Some(file) => bindings.bind(variable, RunnerFileReference::Path(file)),
+            None => bindings.unbind(variable),
         }
         return;
     }
@@ -278,12 +470,22 @@ fn read_output(
         && let Some((arguments, _)) = cursor.arguments(after + 2)
         && let Some(first) = arguments.first()
     {
-        reading.write_runner_file(
-            file,
-            mode,
-            cursor.literal_value(first.clone()),
-            cursor.range(index).start..cursor.range(after - 1).end,
-        );
+        let open_range = cursor.range(index).start..cursor.range(after - 1).end;
+        match mode {
+            OpenMode::ReadOnly => {}
+            OpenMode::Write(mode) => reading.write_runner_file(
+                file,
+                mode,
+                cursor.literal_value(first.clone()),
+                open_range,
+            ),
+            OpenMode::UnknownWrites => reading.write_runner_file(
+                file,
+                RunnerFileWriteMode::Append,
+                WrittenText::Unknown,
+                open_range,
+            ),
+        }
         return;
     }
     if cursor.sequence(index, &["sys", ".", "stdout", ".", "write", "("])
