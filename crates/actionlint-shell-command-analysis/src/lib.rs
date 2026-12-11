@@ -6,7 +6,9 @@ mod shell_dialect;
 mod shell_invocation;
 mod workflow_commands;
 
-pub use crate::runner_file_records::{RunnerFileRecordProblem, runner_file_record_problem};
+pub use crate::runner_file_records::{
+    RunnerFileLineEnds, RunnerFileRecordProblem, runner_file_record_problem,
+};
 pub use crate::script_languages::{
     BUILTIN_SHELL_LANGUAGES, CustomShell, CustomShells, InvalidScriptLanguage,
     LANGUAGES_WITH_SHELL_COMMAND_OPTIONS, ScriptLanguage, ShellCommandOptionProblem, ShellLanguage,

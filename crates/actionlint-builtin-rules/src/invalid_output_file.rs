@@ -3,9 +3,10 @@ use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
 };
 use actionlint_shell_command_analysis::{
-    CustomShells, RunnerFile, RunnerFileRecordProblem, literal_runner_file_contents, read_script,
-    runner_file_record_problem,
+    CustomShells, RunnerFile, RunnerFileLineEnds, RunnerFileRecordProblem,
+    literal_runner_file_contents, read_script, runner_file_record_problem,
 };
+use actionlint_workflow_model::RunnerPlatform;
 
 use crate::run_script_source_span::source_span_of_run_script_bytes;
 use crate::script_shell::{ScriptReaderChoice, script_reader_choice};
@@ -71,12 +72,19 @@ impl Rule for InvalidOutputFile {
         ) else {
             return;
         };
+        let line_ends = match settings.runner.platform {
+            RunnerPlatform::MacOsOrLinux => RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner,
+            RunnerPlatform::Windows => {
+                RunnerFileLineEnds::CarriageReturnAndLineFeedOfAWindowsRunner
+            }
+            RunnerPlatform::Undetermined => RunnerFileLineEnds::EitherRunner,
+        };
         let reading = read_script(&script.text, language);
         for contents in literal_runner_file_contents(&reading.runner_file_writes) {
             if !RECORD_FILES.contains(&contents.file) {
                 continue;
             }
-            let Some(problem) = runner_file_record_problem(&contents.text) else {
+            let Some(problem) = runner_file_record_problem(&contents.text, line_ends) else {
                 continue;
             };
             let file = contents.file.variable_name();
