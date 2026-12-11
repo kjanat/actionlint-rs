@@ -71,3 +71,41 @@ fn an_interpolation_reads_the_variables_of_its_expression() {
     let script = "puts \"#{ENV['HEAD_REF']}\"\n";
     similar_asserts::assert_eq!(actual: read(script, RUBY).variables, expected: reads(&["HEAD_REF"]));
 }
+
+#[test]
+fn a_file_open_handle_ends_with_its_block_and_a_block_parameter_shadows_it() {
+    let script = indoc! {r#"
+        File.open(ENV['GITHUB_OUTPUT'], 'a') { |f| f.puts 'ok=1' }
+        File.open('local.txt', 'w') { |f| f.puts 'bad' }
+        File.open(ENV['GITHUB_OUTPUT'], 'a') do |out|
+          [1].each do |item|
+            out.puts 'n=1'
+          end
+          ['x'].each { |out| out.puts 'shadowed' }
+        end
+        out.puts 'stray'
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, RUBY).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "ok=1\n", "f"),
+            appended(RunnerFile::Output, "n=1\n", "out"),
+        ]
+    );
+}
+
+#[test]
+fn a_reassigned_path_variable_and_a_read_only_open_write_nothing() {
+    let script = indoc! {r#"
+        File.write(ENV['GITHUB_OUTPUT'], "bad\n", mode: 'a')
+        path = ENV['GITHUB_OUTPUT']
+        path = 'local.txt'
+        File.write(path, "debug\n")
+        File.open(ENV['GITHUB_OUTPUT']) { |f| f.write 'ignored' }
+        File.open(ENV['GITHUB_OUTPUT'], 'r') { |f| puts f.read }
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, RUBY).runner_files,
+        expected: vec![appended(RunnerFile::Output, "bad\n", "ENV['GITHUB_OUTPUT']")]
+    );
+}
