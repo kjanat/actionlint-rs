@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use actionlint_expression_syntax::{Expression, ExpressionKind};
+use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_project_model::steps_in_sequence;
 use actionlint_workflow_model::{
     ActionExecution, ActionManifest, InterpolatedSegment, Step, StepExecution, StepSequenceItems,
@@ -20,22 +20,44 @@ pub(crate) enum Outcome {
     Computed,
 }
 
+/// Which operands of `&&` count as outcomes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AndOperands {
+    Every,
+    /// `a && b` gives `b`, or a falsy `a`, which renders as an empty string, `false`, `0` or
+    /// `null` and so holds no text of its own.
+    OnlyTheLast,
+}
+
 /// `case` gives one of its branches or its fallback, and `&&` and `||` give one of their
 /// operands. `format`, `join`, `toJSON` and `fromJSON` give text made of their arguments.
 pub(crate) fn outcomes(expression: &Expression) -> Vec<Outcome> {
+    outcomes_with(expression, AndOperands::Every)
+}
+
+fn rendered_text_outcomes(expression: &Expression) -> Vec<Outcome> {
+    outcomes_with(expression, AndOperands::OnlyTheLast)
+}
+
+fn outcomes_with(expression: &Expression, and_operands: AndOperands) -> Vec<Outcome> {
     if let Some(path) = reference_path(expression) {
         return vec![Outcome::Reference(path)];
     }
+    let of = |operand: &Expression| outcomes_with(operand, and_operands);
     match &expression.kind {
         ExpressionKind::NullLiteral
         | ExpressionKind::BooleanLiteral(_)
         | ExpressionKind::IntegerLiteral(_)
         | ExpressionKind::FloatLiteral(_)
         | ExpressionKind::StringLiteral(_) => vec![Outcome::WrittenLiteral],
-        ExpressionKind::Grouping { inner } => outcomes(inner),
-        ExpressionKind::LogicalChain { operands, .. } => {
-            operands.iter().flat_map(outcomes).collect()
+        ExpressionKind::Grouping { inner } => of(inner),
+        ExpressionKind::LogicalChain {
+            operator: LogicalOperator::And,
+            operands,
+        } if and_operands == AndOperands::OnlyTheLast => {
+            operands.last().map(of).unwrap_or_default()
         }
+        ExpressionKind::LogicalChain { operands, .. } => operands.iter().flat_map(of).collect(),
         ExpressionKind::FunctionCall {
             function,
             arguments,
@@ -44,11 +66,9 @@ pub(crate) fn outcomes(expression: &Expression) -> Vec<Outcome> {
                 .iter()
                 .enumerate()
                 .filter(|(index, _)| index % 2 == 1 || *index == arguments.len() - 1)
-                .flat_map(|(_, argument)| outcomes(argument))
+                .flat_map(|(_, argument)| of(argument))
                 .collect(),
-            "format" | "join" | "tojson" | "fromjson" => {
-                arguments.iter().flat_map(outcomes).collect()
-            }
+            "format" | "join" | "tojson" | "fromjson" => arguments.iter().flat_map(of).collect(),
             _ => vec![Outcome::Computed],
         },
         ExpressionKind::ContextAccess(_)
@@ -125,7 +145,7 @@ fn collect_inputs_reaching(
     remaining_depth: usize,
     names: &mut BTreeSet<String>,
 ) {
-    for outcome in outcomes(expression) {
+    for outcome in rendered_text_outcomes(expression) {
         let Outcome::Reference(path) = outcome else {
             continue;
         };
