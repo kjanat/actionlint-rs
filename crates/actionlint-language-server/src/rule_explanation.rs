@@ -321,6 +321,22 @@ mod tests {
         commit: "0123456789abcdef0123456789abcdef01234567",
     };
 
+    const MEASUREMENTS: [GithubProbeMeasurement; 2] = [
+        GithubProbeMeasurement::new(
+            PUSH,
+            ".github/workflows/probe-a.yml",
+            1,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeMeasurement::new(
+            PUSH,
+            ".github/workflows/probe-b.yml",
+            2,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_github_message("Process completed with exit code 126."),
+    ];
+
     #[test]
     fn every_kind_of_evidence_and_effect_has_a_description() {
         similar_asserts::assert_eq!(
@@ -331,22 +347,7 @@ mod tests {
         );
         let evidence: Vec<RuleCodeEvidence> = [
             RunEffectEvidence::MeasuredOnGithub {
-                measurements: &[
-                    GithubProbeMeasurement {
-                        push: PUSH,
-                        workflow_file: ".github/workflows/probe-a.yml",
-                        run: 1,
-                        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-                        github_message: None,
-                    },
-                    GithubProbeMeasurement {
-                        push: PUSH,
-                        workflow_file: ".github/workflows/probe-b.yml",
-                        run: 2,
-                        outcome: GithubProbeOutcome::StepFailed,
-                        github_message: Some("Process completed with exit code 126."),
-                    },
-                ],
+                measurements: &MEASUREMENTS,
             },
             RunEffectEvidence::ActionsRunnerSource(PinnedSourceLine {
                 repository: "actions/runner",

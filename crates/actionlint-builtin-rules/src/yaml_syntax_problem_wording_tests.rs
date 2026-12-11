@@ -16,371 +16,347 @@ struct WordingCase {
     severity: Severity,
 }
 
+impl WordingCase {
+    fn new(
+        kind: YamlSyntaxProblemKind,
+        code: &'static str,
+        message: &'static str,
+        severity: Severity,
+    ) -> Self {
+        Self {
+            kind,
+            code,
+            message,
+            help: None,
+            severity,
+        }
+    }
+
+    fn with_help(self, help: &'static str) -> Self {
+        Self {
+            help: Some(help),
+            ..self
+        }
+    }
+}
+
 fn every_wording_case() -> Vec<WordingCase> {
     vec![
-        WordingCase {
-            kind: YamlSyntaxProblemKind::UnterminatedQuotedScalar,
-            code: "unterminated-quoted-scalar",
-            message: "quoted scalar has no closing quote",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::InvalidEscape {
+        WordingCase::new(
+            YamlSyntaxProblemKind::UnterminatedQuotedScalar,
+            "unterminated-quoted-scalar",
+            "quoted scalar has no closing quote",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::InvalidEscape {
                 sequence: "\\q".to_owned(),
             },
-            code: "invalid-escape",
-            message: "escape sequence \\q is invalid in a double-quoted scalar",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::TabInIndentation,
-            code: "tab-in-indentation",
-            message: "indentation contains U+0009",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::UnexpectedCharacter { character: '@' },
-            code: "unexpected-character",
-            message: "U+0040 cannot start a token here",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::MappingValueNotAllowed,
-            code: "mapping-value-not-allowed",
-            message: "mapping value is not allowed here",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::MappingKeyNotAllowed,
-            code: "mapping-key-not-allowed",
-            message: "explicit mapping key is not allowed here",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::SequenceEntryNotAllowed,
-            code: "sequence-entry-not-allowed",
-            message: "sequence entry is not allowed here",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::UnterminatedFlowCollection,
-            code: "unterminated-flow-collection",
-            message: "flow collection is never closed",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::UnmatchedFlowCollectionEnd { character: ']' },
-            code: "unmatched-flow-collection-end",
-            message: "U+005D closes no flow collection",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::MismatchedFlowCollectionEnd {
+            "invalid-escape",
+            "escape sequence \\q is invalid in a double-quoted scalar",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::TabInIndentation,
+            "tab-in-indentation",
+            "indentation contains U+0009",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::UnexpectedCharacter { character: '@' },
+            "unexpected-character",
+            "U+0040 cannot start a token here",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::MappingValueNotAllowed,
+            "mapping-value-not-allowed",
+            "mapping value is not allowed here",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::MappingKeyNotAllowed,
+            "mapping-key-not-allowed",
+            "explicit mapping key is not allowed here",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::SequenceEntryNotAllowed,
+            "sequence-entry-not-allowed",
+            "sequence entry is not allowed here",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::UnterminatedFlowCollection,
+            "unterminated-flow-collection",
+            "flow collection is never closed",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::UnmatchedFlowCollectionEnd { character: ']' },
+            "unmatched-flow-collection-end",
+            "U+005D closes no flow collection",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::MismatchedFlowCollectionEnd {
                 expected: ']',
                 found: '}',
             },
-            code: "mismatched-flow-collection-end",
-            message: "U+007D closes a flow collection that U+005D should close",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::InvalidBlockScalarHeader,
-            code: "invalid-block-scalar-header",
-            message: "block scalar header is invalid",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::InvalidDirective,
-            code: "invalid-directive",
-            message: "directive is invalid",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::EmptyAnchorName,
-            code: "empty-anchor-name",
-            message: "anchor has no name",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::EmptyAliasName,
-            code: "empty-alias-name",
-            message: "alias has no name",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::InvalidTag,
-            code: "invalid-tag",
-            message: "tag is invalid",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::UnterminatedVerbatimTag,
-            code: "unterminated-verbatim-tag",
-            message: "verbatim tag has no closing U+003E",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::BadIndentation,
-            code: "bad-indentation",
-            message: "content is indented inconsistently",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::MissingMappingValueIndicator,
-            code: "missing-mapping-value-indicator",
-            message: "mapping key has no value indicator",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::MissingSequenceEntryIndicator,
-            code: "missing-sequence-entry-indicator",
-            message: "sequence item has no entry indicator",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::MissingFlowEntrySeparator,
-            code: "missing-flow-entry-separator",
-            message: "flow collection entries need a separator between them",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::UnexpectedToken {
+            "mismatched-flow-collection-end",
+            "U+007D closes a flow collection that U+005D should close",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::InvalidBlockScalarHeader,
+            "invalid-block-scalar-header",
+            "block scalar header is invalid",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::InvalidDirective,
+            "invalid-directive",
+            "directive is invalid",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::EmptyAnchorName,
+            "empty-anchor-name",
+            "anchor has no name",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::EmptyAliasName,
+            "empty-alias-name",
+            "alias has no name",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::InvalidTag,
+            "invalid-tag",
+            "tag is invalid",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::UnterminatedVerbatimTag,
+            "unterminated-verbatim-tag",
+            "verbatim tag has no closing U+003E",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::BadIndentation,
+            "bad-indentation",
+            "content is indented inconsistently",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::MissingMappingValueIndicator,
+            "missing-mapping-value-indicator",
+            "mapping key has no value indicator",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::MissingSequenceEntryIndicator,
+            "missing-sequence-entry-indicator",
+            "sequence item has no entry indicator",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::MissingFlowEntrySeparator,
+            "missing-flow-entry-separator",
+            "flow collection entries need a separator between them",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::UnexpectedToken {
                 found: YamlTokenCategory::FlowEntry,
             },
-            code: "unexpected-token",
-            message: "unexpected flow entry separator",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::ContentAfterDocumentRoot,
-            code: "content-after-document-root",
-            message: "document has content after its root node",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::UndefinedAlias {
+            "unexpected-token",
+            "unexpected flow entry separator",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::ContentAfterDocumentRoot,
+            "content-after-document-root",
+            "document has content after its root node",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::UndefinedAlias {
                 name: "a".to_owned(),
             },
-            code: "undefined-alias",
-            message: "alias *a refers to no anchor",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::DuplicateAnchor {
+            "undefined-alias",
+            "alias *a refers to no anchor",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::DuplicateAnchor {
                 name: "a".to_owned(),
             },
-            code: "duplicate-anchor",
-            message: "anchor &a is defined again",
-            help: None,
-            severity: Severity::Warning,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::UnusedAnchor {
+            "duplicate-anchor",
+            "anchor &a is defined again",
+            Severity::Warning,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::UnusedAnchor {
                 name: "a".to_owned(),
             },
-            code: "unused-anchor",
-            message: "anchor &a is defined and unused",
-            help: None,
-            severity: Severity::Information,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::AliasWithProperties,
-            code: "alias-with-properties",
-            message: "alias cannot have an anchor or a tag",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::DuplicateNodeProperty {
+            "unused-anchor",
+            "anchor &a is defined and unused",
+            Severity::Information,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::AliasWithProperties,
+            "alias-with-properties",
+            "alias cannot have an anchor or a tag",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::DuplicateNodeProperty {
                 property: NodePropertyKind::Anchor,
             },
-            code: "duplicate-node-property",
-            message: "node has a second anchor",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::DuplicateNodeProperty {
+            "duplicate-node-property",
+            "node has a second anchor",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::DuplicateNodeProperty {
                 property: NodePropertyKind::Tag,
             },
-            code: "duplicate-node-property",
-            message: "node has a second tag",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::DuplicateYamlDirective,
-            code: "duplicate-yaml-directive",
-            message: "document has a second YAML directive",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::UnsupportedYamlVersion { major: 2, minor: 0 },
-            code: "unsupported-yaml-version",
-            message: "YAML version 2.0 is unsupported",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::DirectiveWithoutDocumentStart,
-            code: "directive-without-document-start",
-            message: "directive has no document start marker after it",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::UndefinedTagHandle {
+            "duplicate-node-property",
+            "node has a second tag",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::DuplicateYamlDirective,
+            "duplicate-yaml-directive",
+            "document has a second YAML directive",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::UnsupportedYamlVersion { major: 2, minor: 0 },
+            "unsupported-yaml-version",
+            "YAML version 2.0 is unsupported",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::DirectiveWithoutDocumentStart,
+            "directive-without-document-start",
+            "directive has no document start marker after it",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::UndefinedTagHandle {
                 handle: "!e!".to_owned(),
             },
-            code: "undefined-tag-handle",
-            message: "tag handle !e! is undefined",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::DuplicateTagDirective {
+            "undefined-tag-handle",
+            "tag handle !e! is undefined",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::DuplicateTagDirective {
                 handle: "!e!".to_owned(),
             },
-            code: "duplicate-tag-directive",
-            message: "tag handle !e! is declared again",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::NestingDepthLimitExceeded { limit: 2 },
-            code: "nesting-depth-limit-exceeded",
-            message: "the linter stopped reading at a nesting depth of 2, the limit of this linter",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::NodeCountLimitExceeded { limit: 3 },
-            code: "node-count-limit-exceeded",
-            message: "the linter stopped reading after 3 nodes, the limit of this linter",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::UnknownDirective {
+            "duplicate-tag-directive",
+            "tag handle !e! is declared again",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::NestingDepthLimitExceeded { limit: 2 },
+            "nesting-depth-limit-exceeded",
+            "the linter stopped reading at a nesting depth of 2, the limit of this linter",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::NodeCountLimitExceeded { limit: 3 },
+            "node-count-limit-exceeded",
+            "the linter stopped reading after 3 nodes, the limit of this linter",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::UnknownDirective {
                 name: "FOO".to_owned(),
             },
-            code: "unknown-directive",
-            message: "GitHub rejects the directive %FOO",
-            help: Some("it reads only %YAML and %TAG"),
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::NonSpecificTag,
-            code: "non-specific-tag",
-            message: "the runner rejects the non-specific tag U+0021 without a suffix",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::ColonInsideFlowPlainScalar,
-            code: "colon-inside-flow-plain-scalar",
-            message: "the runner rejects U+003A inside a plain scalar in a flow collection unless a space follows it",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { character: '.' },
-            code: "unsupported-anchor-name-character",
-            message: "GitHub rejects U+002E in an anchor or alias name",
-            help: Some("it reads only ASCII letters, digits, U+002D and U+005F"),
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::ValueIndicatorWithoutKey,
-            code: "value-indicator-without-key",
-            message: "GitHub rejects a mapping value indicator without a key before it",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::DocumentEndMarkerBeforeAnyDocument,
-            code: "document-end-marker-before-any-document",
-            message: "GitHub rejects a document end marker before the first document",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::MissingDocumentStartMarker,
-            code: "missing-document-start-marker",
-            message: "GitHub rejects a document after the first one without a document start marker",
-            help: None,
-            severity: Severity::Error,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::CommentWithoutPrecedingWhitespace,
-            code: "comment-without-preceding-whitespace",
-            message: "comment has no whitespace before it",
-            help: None,
-            severity: Severity::Warning,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::EscapedSingleQuoteInDoubleQuotedScalar,
-            code: "escaped-single-quote-in-double-quoted-scalar",
-            message: "escape sequence \\' is not YAML",
-            help: None,
-            severity: Severity::Warning,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::FlowContentLineNotIndented,
-            code: "flow-content-line-not-indented",
-            message: "flow content line is not indented past its parent block",
-            help: None,
-            severity: Severity::Warning,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::PlainScalarDashBeforeFlowIndicator,
-            code: "plain-scalar-dash-before-flow-indicator",
-            message: "plain scalar starts with U+002D before a flow indicator",
-            help: None,
-            severity: Severity::Warning,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::TagSuffixCharacterOutsideTheYamlSpecification {
-                character: ',',
-            },
-            code: "tag-suffix-character-outside-the-yaml-specification",
-            message: "tag suffix contains U+002C",
-            help: None,
-            severity: Severity::Warning,
-        },
-        WordingCase {
-            kind: YamlSyntaxProblemKind::TagHandleDeclaredInAnEarlierDocument {
+            "unknown-directive",
+            "GitHub rejects the directive %FOO",
+            Severity::Error,
+        )
+        .with_help("it reads only %YAML and %TAG"),
+        WordingCase::new(
+            YamlSyntaxProblemKind::NonSpecificTag,
+            "non-specific-tag",
+            "the runner rejects the non-specific tag U+0021 without a suffix",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::ColonInsideFlowPlainScalar,
+            "colon-inside-flow-plain-scalar",
+            "the runner rejects U+003A inside a plain scalar in a flow collection unless a space follows it",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { character: '.' },
+            "unsupported-anchor-name-character",
+            "GitHub rejects U+002E in an anchor or alias name",
+            Severity::Error,
+        )
+        .with_help("it reads only ASCII letters, digits, U+002D and U+005F"),
+        WordingCase::new(
+            YamlSyntaxProblemKind::ValueIndicatorWithoutKey,
+            "value-indicator-without-key",
+            "GitHub rejects a mapping value indicator without a key before it",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::DocumentEndMarkerBeforeAnyDocument,
+            "document-end-marker-before-any-document",
+            "GitHub rejects a document end marker before the first document",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::MissingDocumentStartMarker,
+            "missing-document-start-marker",
+            "GitHub rejects a document after the first one without a document start marker",
+            Severity::Error,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::CommentWithoutPrecedingWhitespace,
+            "comment-without-preceding-whitespace",
+            "comment has no whitespace before it",
+            Severity::Warning,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::EscapedSingleQuoteInDoubleQuotedScalar,
+            "escaped-single-quote-in-double-quoted-scalar",
+            "escape sequence \\' is not YAML",
+            Severity::Warning,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::FlowContentLineNotIndented,
+            "flow-content-line-not-indented",
+            "flow content line is not indented past its parent block",
+            Severity::Warning,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::PlainScalarDashBeforeFlowIndicator,
+            "plain-scalar-dash-before-flow-indicator",
+            "plain scalar starts with U+002D before a flow indicator",
+            Severity::Warning,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::TagSuffixCharacterOutsideTheYamlSpecification { character: ',' },
+            "tag-suffix-character-outside-the-yaml-specification",
+            "tag suffix contains U+002C",
+            Severity::Warning,
+        ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::TagHandleDeclaredInAnEarlierDocument {
                 handle: "!e!".to_owned(),
             },
-            code: "tag-handle-declared-in-an-earlier-document",
-            message: "tag handle !e! is declared in an earlier document",
-            help: None,
-            severity: Severity::Warning,
-        },
+            "tag-handle-declared-in-an-earlier-document",
+            "tag handle !e! is declared in an earlier document",
+            Severity::Warning,
+        ),
     ]
 }
 

@@ -212,16 +212,15 @@ fn rule_sets_reject_invalid_declarations() {
     );
 }
 
-const UNKNOWN_KEY_AT_WORKFLOW_ROOT: GithubProbeMeasurement = GithubProbeMeasurement {
-    push: GithubProbePush {
+const UNKNOWN_KEY_AT_WORKFLOW_ROOT: GithubProbeMeasurement = GithubProbeMeasurement::new(
+    GithubProbePush {
         repository: "kjanat/actionlint-rs",
         commit: "2c1224374f02a962afccc78042d8d9202dcb4f56",
     },
-    workflow_file: ".github/workflows/probe-unknown-key-at-workflow-root.yml",
-    run: 48019666809,
-    outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-    github_message: None,
-};
+    ".github/workflows/probe-unknown-key-at-workflow-root.yml",
+    48019666809,
+    GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+);
 
 #[test]
 fn a_rule_declaration_built_at_run_time_rejects_a_code_declared_twice() {

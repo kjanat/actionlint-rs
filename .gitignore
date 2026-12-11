@@ -4,3 +4,5 @@
 /reports/
 /upstream/
 /pkg/
+/crates/*/tools/*/bin/
+/crates/*/tools/*/obj/

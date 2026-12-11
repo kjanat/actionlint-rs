@@ -5,7 +5,7 @@ use actionlint_diagnostic::{
 };
 use actionlint_project_model::{Project, ProjectBuilder};
 use actionlint_report_rendering::{ProjectAnalysis, ReportFormat};
-use actionlint_rule_api::RuleDefect;
+use actionlint_rule_api::{PanicPayload, RuleDefect};
 use indoc::indoc;
 use serde_json::{Value, json};
 
@@ -28,8 +28,8 @@ fn json_lines_records_of_report(project: &Project, analysis: &AnalysisReport) ->
 fn json_lines_print_one_line_per_finding_and_a_summary_with_the_fields_in_a_fixed_order() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     let at_the_trigger = workflow.location_of("on: ", "push");
-    let analysis = AnalysisReport {
-        diagnostics: vec![
+    let analysis = AnalysisReport::new(Completeness::incomplete("the plugin timed out"))
+        .with_diagnostics(vec![
             sample_error(
                 at_the_trigger,
                 DiagnosticWording::stating("the trigger is wrong").with_help("write another"),
@@ -48,13 +48,11 @@ fn json_lines_print_one_line_per_finding_and_a_summary_with_the_fields_in_a_fixe
             )
             .with_blocking(Blocking::ReportedWithoutBlocking),
             sample_error(workflow.location_of("", "on"), "the key is odd"),
-        ],
-        completeness: Completeness::incomplete("the plugin timed out"),
-        rule_defects: vec![RuleDefect::UndeclaredCode {
+        ])
+        .with_rule_defects(vec![RuleDefect::UndeclaredCode {
             rule: RuleId::new("sample-rule").unwrap(),
             code: "missing-code".to_owned(),
-        }],
-    };
+        }]);
     similar_asserts::assert_eq!(
         actual: rendered_report(ReportFormat::JsonLines, &workflow.project, &analysis),
         expected: concat!(
@@ -118,35 +116,32 @@ fn the_json_lines_summary_names_each_rule_defect_and_each_note_about_incompleten
         explanation: "cannot check the run scripts under shell \"pwsh\"",
         document: "ci.yml",
     };
-    let analysis = AnalysisReport {
-        diagnostics: Vec::new(),
-        completeness: Completeness::incomplete("the plugin timed out").with_skipped_rule_note(
-            SkippedRuleNote {
-                rule: RuleId::new("shellcheck").unwrap(),
-                explanation: reason_the_rule_was_skipped.explanation.to_owned(),
-                document: reason_the_rule_was_skipped.document.to_owned(),
-                location: workflow.location_of("", "run: a"),
-            },
-        ),
-        rule_defects: vec![
-            RuleDefect::UndeclaredCode {
-                rule: RuleId::new("sample-rule").unwrap(),
-                code: "missing-code".to_owned(),
-            },
-            RuleDefect::InvalidFix {
-                rule: RuleId::new("other-rule").unwrap(),
-                defect: InvalidFix::NoEdits,
-            },
-            RuleDefect::Panicked {
-                rule: RuleId::new("loud-rule").unwrap(),
-                message: Some("index out of bounds".to_owned()),
-            },
-            RuleDefect::Panicked {
-                rule: RuleId::new("quiet-rule").unwrap(),
-                message: None,
-            },
-        ],
-    };
+    let analysis = AnalysisReport::new(
+        Completeness::incomplete("the plugin timed out").with_skipped_rule_note(SkippedRuleNote {
+            rule: RuleId::new("shellcheck").unwrap(),
+            explanation: reason_the_rule_was_skipped.explanation.to_owned(),
+            document: reason_the_rule_was_skipped.document.to_owned(),
+            location: workflow.location_of("", "run: a"),
+        }),
+    )
+    .with_rule_defects(vec![
+        RuleDefect::UndeclaredCode {
+            rule: RuleId::new("sample-rule").unwrap(),
+            code: "missing-code".to_owned(),
+        },
+        RuleDefect::InvalidFix {
+            rule: RuleId::new("other-rule").unwrap(),
+            defect: InvalidFix::NoEdits,
+        },
+        RuleDefect::Panicked {
+            rule: RuleId::new("loud-rule").unwrap(),
+            payload: PanicPayload::Text("index out of bounds".to_owned()),
+        },
+        RuleDefect::Panicked {
+            rule: RuleId::new("quiet-rule").unwrap(),
+            payload: PanicPayload::NotText,
+        },
+    ]);
     similar_asserts::assert_eq!(
         actual: json_lines_records_of_report(&workflow.project, &analysis),
         expected: [json!({
