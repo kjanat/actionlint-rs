@@ -299,3 +299,50 @@ fn a_command_that_runs_under_a_condition_writes_unknown_text_and_its_exit_ends_n
         )
     );
 }
+
+#[test]
+fn a_redirection_opens_its_file_once_whatever_the_command_prints() {
+    let script = indoc! {r#"
+        { echo 'value<<EOF'; echo 'payload'; echo 'EOF'; } > "$GITHUB_OUTPUT"
+        echo bad >> "$GITHUB_ENV"; : > "$GITHUB_ENV"
+        echo hidden 2> "$GITHUB_STATE"
+        echo bad >/dev/null | tee "$GITHUB_STEP_SUMMARY"
+        : | tee "$GITHUB_STATE"
+        grep x > "$GITHUB_PATH" | sort
+        cat <<'EOF' </dev/null
+        ::notice title=x
+        EOF
+    "#};
+    let truncated = |file, destination| {
+        (
+            file,
+            RunnerFileWriteMode::Truncate,
+            Some(String::new()),
+            destination,
+        )
+    };
+    let reading = read(script, BASH);
+    similar_asserts::assert_eq!(
+        actual: (reading.printed, reading.runner_files),
+        expected: (
+            vec![printed("hidden\n", "hidden"), (None, "grep")],
+            vec![
+                truncated(RunnerFile::Output, "\"$GITHUB_OUTPUT\""),
+                appended(RunnerFile::Output, "value<<EOF\n", "\"$GITHUB_OUTPUT\""),
+                appended(RunnerFile::Output, "payload\n", "\"$GITHUB_OUTPUT\""),
+                appended(RunnerFile::Output, "EOF\n", "\"$GITHUB_OUTPUT\""),
+                appended(RunnerFile::Environment, "bad\n", "\"$GITHUB_ENV\""),
+                truncated(RunnerFile::Environment, "\"$GITHUB_ENV\""),
+                truncated(RunnerFile::State, "\"$GITHUB_STATE\""),
+                truncated(RunnerFile::StepSummary, "\"$GITHUB_STEP_SUMMARY\""),
+                truncated(RunnerFile::State, "\"$GITHUB_STATE\""),
+                (
+                    RunnerFile::Path,
+                    RunnerFileWriteMode::Truncate,
+                    None,
+                    "\"$GITHUB_PATH\""
+                ),
+            ]
+        )
+    );
+}
