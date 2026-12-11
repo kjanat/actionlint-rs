@@ -2,7 +2,8 @@ use std::ops::Range;
 
 use super::source_tokens::{
     EscapeStyle, InterpolationStyle, LanguageSyntax, RunnerFileBindings, RunnerFileReference,
-    TokenCursor, mention_string_name, quoted, runner_file_path, tokens, write_mode,
+    TokenCursor, mention_string_name, quoted, runner_file_path, tokens,
+    tokens_with_interpolated_code, write_mode,
 };
 use super::{
     EnvironmentVariableAccess, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm,
@@ -50,8 +51,10 @@ pub(crate) fn read(text: &str) -> ScriptReading {
     let tokens = tokens(text, &SYNTAX);
     let cursor = TokenCursor::new(&tokens);
     let mut reading = ScriptReading::default();
-    for index in 0..tokens.len() {
-        read_environment_access(text, &cursor, index, &mut reading);
+    let code_tokens = tokens_with_interpolated_code(text, &SYNTAX);
+    let code_cursor = TokenCursor::new(&code_tokens);
+    for index in 0..code_tokens.len() {
+        read_environment_access(text, &code_cursor, index, &mut reading);
     }
     let mut bindings = RunnerFileBindings::default();
     let mut start = 0;

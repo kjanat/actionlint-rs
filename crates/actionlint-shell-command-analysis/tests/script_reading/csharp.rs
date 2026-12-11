@@ -60,3 +60,19 @@ fn computed_names_and_the_whole_environment_are_unlisted_reads() {
         ]
     );
 }
+
+#[test]
+fn an_interpolated_string_reads_the_variables_of_its_expressions() {
+    let script = "Console.WriteLine($\"{Environment.GetEnvironmentVariable(\"HEAD_REF\")}\");\n";
+    similar_asserts::assert_eq!(actual: read(script, CSHARP).variables, expected: reads(&["HEAD_REF"]));
+}
+
+#[test]
+fn a_reassignment_to_another_path_ends_the_runner_file_binding() {
+    let script = indoc! {r#"
+        var p = Environment.GetEnvironmentVariable("GITHUB_OUTPUT");
+        p = "other.txt";
+        File.AppendAllText(p, "bad\n");
+    "#};
+    similar_asserts::assert_eq!(actual: read(script, CSHARP).runner_files, expected: vec![]);
+}

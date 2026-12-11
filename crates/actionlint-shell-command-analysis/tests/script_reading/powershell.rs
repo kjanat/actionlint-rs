@@ -74,3 +74,20 @@ fn listings_computed_names_and_invoke_expression_are_unlisted_reads() {
         ]
     );
 }
+
+#[test]
+fn an_expandable_string_reads_the_variables_it_expands() {
+    let script = indoc! {r#"
+        Write-Output "$env:HEAD_REF"
+        Write-Output '$env:LITERAL'
+        Add-Content "$env:GITHUB_OUTPUT" 'ok=1'
+    "#};
+    let reading = read(script, POWERSHELL);
+    similar_asserts::assert_eq!(
+        actual: (reading.variables, reading.runner_files),
+        expected: (
+            reads(&["HEAD_REF", "GITHUB_OUTPUT"]),
+            vec![appended(RunnerFile::Output, "ok=1\n", "\"$env:GITHUB_OUTPUT\"")]
+        )
+    );
+}

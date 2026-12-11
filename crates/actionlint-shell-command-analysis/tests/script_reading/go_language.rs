@@ -86,3 +86,22 @@ fn computed_names_and_the_whole_environment_are_unlisted_reads() {
         ]
     );
 }
+
+#[test]
+fn a_reassignment_ends_the_handle_and_an_open_without_append_or_truncation_writes_unknown_text() {
+    let script = indoc! {r#"
+        f, _ := os.Create(os.Getenv("GITHUB_OUTPUT"))
+        f, _ = os.Create("other.txt")
+        fmt.Fprintln(f, "bad")
+        g, _ := os.OpenFile(os.Getenv("GITHUB_ENV"), os.O_WRONLY, 0644)
+        g.WriteString("A=1\n")
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, GO).runner_files,
+        expected: vec![
+            (RunnerFile::Output, RunnerFileWriteMode::Truncate, Some(String::new()), "Create"),
+            (RunnerFile::Environment, RunnerFileWriteMode::Append, None, "OpenFile"),
+            appended(RunnerFile::Environment, "A=1\n", "g"),
+        ]
+    );
+}

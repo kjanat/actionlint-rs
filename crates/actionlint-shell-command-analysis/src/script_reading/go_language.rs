@@ -2,8 +2,8 @@ use std::ops::Range;
 
 use super::source_tokens::{
     EscapeStyle, InterpolationStyle, LanguageSyntax, RunnerFileBindings, RunnerFileReference,
-    TokenCursor, append_marker, joined_literals, mention_string_name, open_handle,
-    open_runner_file, quoted, runner_file_path, statement_end, tokens, with_newline, write_mode,
+    TokenCursor, joined_literals, mention_string_name, open_handle, open_runner_file, quoted,
+    runner_file_path, statement_end, tokens, tokens_with_interpolated_code, with_newline,
 };
 use super::{
     EnvironmentVariableAccess, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm,
@@ -37,8 +37,10 @@ pub(crate) fn read(text: &str) -> ScriptReading {
     let tokens = tokens(text, &SYNTAX);
     let cursor = TokenCursor::new(&tokens);
     let mut reading = ScriptReading::default();
-    for index in 0..tokens.len() {
-        read_environment_access(text, &cursor, index, &mut reading);
+    let code_tokens = tokens_with_interpolated_code(text, &SYNTAX);
+    let code_cursor = TokenCursor::new(&code_tokens);
+    for index in 0..code_tokens.len() {
+        read_environment_access(text, &code_cursor, index, &mut reading);
     }
     let mut bindings = RunnerFileBindings::default();
     for index in 0..tokens.len() {
@@ -125,7 +127,9 @@ fn read_output(
     if let Some(variable) = cursor.word(index)
         && variable != "_"
         && !cursor.is_punctuation(index.wrapping_sub(1), b',')
-        && (cursor.is_punctuation(index + 1, b',') || cursor.sequence(index + 1, &[":", "="]))
+        && (cursor.is_punctuation(index + 1, b',')
+            || cursor.sequence(index + 1, &[":", "="])
+            || cursor.is_punctuation(index + 1, b'=') && !cursor.is_punctuation(index + 2, b'='))
     {
         let assignment = (index + 1..cursor.tokens.len().min(index + 6)).find(|position| {
             cursor.sequence(*position, &[":", "="]) || cursor.is_punctuation(*position, b'=')
@@ -140,23 +144,55 @@ fn read_output(
         };
         let end = statement_end(cursor, value_start);
         let value = value_start..end;
-        let Some(file) = runner_file_path(cursor, reading, bindings, value.clone()) else {
+        let opener = cursor.word(value_start + 2).filter(|opener| {
+            cursor.sequence(value_start, &["os", "."]) && matches!(*opener, "OpenFile" | "Create")
+        });
+        let Some(opener) = opener else {
+            match runner_file_path(cursor, reading, bindings, value) {
+                Some(file) => bindings.bind(variable, RunnerFileReference::Path(file)),
+                None => bindings.unbind(variable),
+            }
             return;
         };
-        if cursor.sequence(value_start, &["os", "."])
-            && matches!(cursor.word(value_start + 2), Some("OpenFile" | "Create"))
-        {
-            let appends = append_marker(cursor, value);
+        let arguments = cursor
+            .arguments(value_start + 3)
+            .map(|(arguments, _)| arguments)
+            .unwrap_or_default();
+        let Some(file) = arguments
+            .first()
+            .and_then(|path| runner_file_path(cursor, reading, bindings, path.clone()))
+        else {
+            bindings.unbind(variable);
+            return;
+        };
+        let flags = arguments.get(1).cloned().unwrap_or(0..0);
+        let opening = cursor.range(value_start + 2);
+        if opener == "Create" || cursor.contains_word(flags.clone(), "O_TRUNC") {
             open_runner_file(
                 reading,
                 bindings,
                 variable,
                 file,
-                write_mode(appends),
-                cursor.range(value_start + 2),
+                RunnerFileWriteMode::Truncate,
+                opening,
             );
         } else {
-            bindings.bind(variable, RunnerFileReference::Path(file));
+            if !cursor.contains_word(flags, "O_APPEND") {
+                reading.write_runner_file(
+                    file,
+                    RunnerFileWriteMode::Append,
+                    WrittenText::Unknown,
+                    opening.clone(),
+                );
+            }
+            open_runner_file(
+                reading,
+                bindings,
+                variable,
+                file,
+                RunnerFileWriteMode::Append,
+                opening,
+            );
         }
         return;
     }
