@@ -27,6 +27,10 @@ const FORMAT_ACTION: &str = indoc! {r#"
 "#};
 
 fn findings_of_a_caller_passing(with: &str) -> Vec<(String, String, String)> {
+    findings_of_a_caller_passing_to(FORMAT_ACTION, with)
+}
+
+fn findings_of_a_caller_passing_to(action: &str, with: &str) -> Vec<(String, String, String)> {
     let with: String = with
         .lines()
         .map(|line| format!("          {line}\n"))
@@ -43,7 +47,7 @@ fn findings_of_a_caller_passing(with: &str) -> Vec<(String, String, String)> {
         {with}"#};
     let mut fixture = ProjectFixture::new();
     fixture.workflow("workflow.yml", &workflow);
-    let action = fixture.manifest("format/action.yml", FORMAT_ACTION);
+    let action = fixture.manifest("format/action.yml", action);
     fixture.resolve_all_to_manifest("./format", action, "format");
     texts(&findings(&fixture.build(), RULE))
         .into_iter()
@@ -77,6 +81,28 @@ fn an_untrusted_value_for_an_input_the_action_reads_as_data_or_compares_is_no_fi
             safe: ${{ github.event.pull_request.body }}
             extraArgs: ${{ github.sha }}
         "#}),
+        expected: []
+    );
+}
+
+#[test]
+fn an_input_that_only_decides_between_literals_of_the_action_is_no_finding() {
+    let action = indoc! {r#"
+        name: Format
+        description: Format the code
+        inputs:
+          flag: {description: f}
+        runs:
+          using: composite
+          steps:
+            - shell: bash
+              run: fmt ${{ inputs.flag && '--fix' || '' }}
+    "#};
+    similar_asserts::assert_eq!(
+        actual: findings_of_a_caller_passing_to(
+            action,
+            "flag: ${{ github.event.pull_request.title }}\n"
+        ),
         expected: []
     );
 }
