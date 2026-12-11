@@ -15,7 +15,9 @@ use actionlint_rule_api::{GithubRunEffect, RuleCode, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{Document, JobKind, StepExecution, Templated};
 
-use crate::call_chain_outcome::{call_chain_outcome, caller_establishes_the_failure};
+use crate::call_chain_outcome::{
+    call_chain_outcome, caller_establishes_the_failure, outcome_through_the_origin_step,
+};
 use crate::directives::{
     DirectiveDefect, DirectivePlacement, LineRange, SuppressionDirective, SuppressionSelector,
     directives_of, line_of,
@@ -997,6 +999,14 @@ fn with_dependency_blocking(
     let effect = effect_of(rules, &diagnostic);
     let established = diagnostic.reported_through().iter().any(|call| {
         call_chain_outcome(project, *call, origin)
+            .map(|outcome| match effect {
+                GithubRunEffect::StepOrJobFailsWhenReached => {
+                    outcome_through_the_origin_step(project, outcome, origin, diagnostic.origin())
+                }
+                GithubRunEffect::RunFailsAtLoadOrStartup
+                | GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing
+                | GithubRunEffect::NoEffectOnTheRun => outcome,
+            })
             .is_some_and(|outcome| caller_establishes_the_failure(effect, origin_kind, outcome))
     });
     if established {

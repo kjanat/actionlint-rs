@@ -9,7 +9,7 @@ use actionlint_project_model::{
 };
 use actionlint_rule_api::GithubRunEffect;
 use actionlint_workflow_model::{
-    Condition, EmbeddedExpression, Job, JobKind, StepExecution, StepSequenceOwner, Templated,
+    Condition, EmbeddedExpression, Job, JobKind, Step, StepExecution, StepSequenceOwner, Templated,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -182,21 +182,12 @@ fn call_conditions<'project>(
             let found = steps_in_sequence(sequence.items)
                 .into_iter()
                 .find(|candidate| candidate.span == step.step_span)?;
-            let step_condition = match &found.execution {
-                StepExecution::UsesAction(uses) => uses.condition.as_ref(),
-                StepExecution::RunScript(_)
-                | StepExecution::WaitForBackgroundSteps(_)
-                | StepExecution::WaitForAllBackgroundSteps(_)
-                | StepExecution::CancelBackgroundStep(_)
-                | StepExecution::Ambiguous(_)
-                | StepExecution::Undetermined => None,
-            };
             let job = match sequence.owner {
                 StepSequenceOwner::Job { job, .. } => Some(job),
                 StepSequenceOwner::CompositeAction { .. } => None,
             };
             Some(CallConditions {
-                step_condition,
+                step_condition: step_condition(found),
                 step_continue_on_error: found.continue_on_error.as_ref(),
                 job,
             })
@@ -220,6 +211,54 @@ fn outcome_of_call(project: &Project, site: &UsesSite<'_>) -> CallChainOutcome {
     let Some(conditions) = call_conditions(project, site) else {
         return CallChainOutcome::CallDependsOnConditionDecidedAtRuntime;
     };
+    outcome_of_conditions(&conditions)
+}
+
+fn step_condition(step: &Step) -> Option<&Condition> {
+    match &step.execution {
+        StepExecution::UsesAction(uses) => uses.condition.as_ref(),
+        StepExecution::RunScript(run) => run.condition.as_ref(),
+        StepExecution::WaitForBackgroundSteps(_)
+        | StepExecution::WaitForAllBackgroundSteps(_)
+        | StepExecution::CancelBackgroundStep(_)
+        | StepExecution::Ambiguous(_)
+        | StepExecution::Undetermined => None,
+    }
+}
+
+pub fn outcome_through_the_origin_step(
+    project: &Project,
+    chain: CallChainOutcome,
+    origin_document: DocumentId,
+    origin: Location,
+) -> CallChainOutcome {
+    let Some(model) = project
+        .document(origin_document)
+        .and_then(|document| document.model())
+    else {
+        return chain;
+    };
+    let holding_step = step_sequences_of(model).into_iter().find_map(|sequence| {
+        let step = steps_in_sequence(sequence.items)
+            .into_iter()
+            .find(|step| step.span.contains_span(origin.span))?;
+        let job = match sequence.owner {
+            StepSequenceOwner::Job { job, .. } => Some(job),
+            StepSequenceOwner::CompositeAction { .. } => None,
+        };
+        Some(CallConditions {
+            step_condition: step_condition(step),
+            step_continue_on_error: step.continue_on_error.as_ref(),
+            job,
+        })
+    });
+    match holding_step {
+        Some(conditions) => chain.followed_by(outcome_of_conditions(&conditions)),
+        None => chain,
+    }
+}
+
+fn outcome_of_conditions(conditions: &CallConditions<'_>) -> CallChainOutcome {
     let job_continue_on_error = conditions.job.and_then(|job| match &job.kind {
         JobKind::StepRunning(step_running) => step_running.continue_on_error.as_ref(),
         JobKind::ReusableWorkflowCall(_) => None,

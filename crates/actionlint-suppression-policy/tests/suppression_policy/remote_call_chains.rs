@@ -577,3 +577,101 @@ fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_every_findin
     similar_asserts::assert_eq!(actual: failing.hidden_remote_findings, expected: 0);
     similar_asserts::assert_eq!(actual: failing.diagnostics.len(), expected: 1);
 }
+
+const GUARDED_ACTION: &str = indoc! {r#"
+    name: Guarded
+    description: d
+    runs:
+      using: composite
+      steps:
+        - if: ${{ false }}
+          run: echo skipped
+          shell: dash
+        - continue-on-error: true
+          run: echo tolerated
+          shell: bash
+        - run: echo ran
+          shell: bash
+"#};
+
+#[test]
+fn a_remote_failure_inside_a_skipped_or_tolerated_step_of_an_always_called_action_never_blocks() {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            ".github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  ordinary:
+                    runs-on: windows-latest
+                    steps:
+                      - uses: octo/guarded@v1
+            "#},
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let (guarded, guarded_action) = action(&mut builder, "guarded", GUARDED_ACTION);
+    let guarded_action = builder.add_action(guarded_action).unwrap();
+    let site = builder.uses_sites()[0].id;
+    builder
+        .resolve_uses(site, UsesResolution::Action(guarded_action))
+        .unwrap();
+    let project = builder.build();
+    let call = project
+        .uses_sites()
+        .iter()
+        .find(|site| site.specification.text.value == "octo/guarded@v1")
+        .map(|site| Location {
+            source: site.location.document.source(),
+            span: site.location.span,
+        })
+        .unwrap();
+    let finding_at = |text: &str| {
+        let start = GUARDED_ACTION.find(text).unwrap();
+        Diagnostic::new(
+            RuleId::new("remote-check").unwrap(),
+            DiagnosticCode::new("remote-failure").unwrap(),
+            Severity::Error,
+            Location {
+                source: guarded.source(),
+                span: Span::new(
+                    ByteOffset::from_usize(start).unwrap(),
+                    ByteOffset::from_usize(start + text.len()).unwrap(),
+                )
+                .unwrap(),
+            },
+            "remote failure",
+        )
+        .with_reported_through(call)
+    };
+    let outcome = apply_policy(
+        &project,
+        &[declaration(GithubRunEffect::StepOrJobFailsWhenReached)],
+        vec![
+            finding_at("dash"),
+            finding_at("echo tolerated"),
+            finding_at("echo ran"),
+        ],
+        &Completeness::complete(),
+        &SuppressionPolicy {
+            remote_findings: RemoteFindingVisibility::EveryFinding,
+            ..SuppressionPolicy::default()
+        },
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: outcome
+            .diagnostics
+            .iter()
+            .map(Diagnostic::blocking)
+            .collect::<Vec<_>>(),
+        expected: [
+            Blocking::ReportedWithoutBlocking,
+            Blocking::ReportedWithoutBlocking,
+            Blocking::BlocksTheCheck,
+        ]
+    );
+}
