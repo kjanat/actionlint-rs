@@ -975,6 +975,9 @@ impl CommandEvaluator<'_, '_> {
                 UnlistedEnvironmentReadForm::EnvironmentListingCommand,
                 range,
             ),
+            Some("unset") if arguments.iter().any(|word| word.literal.is_none()) => self
+                .reading
+                .unlisted(UnlistedEnvironmentReadForm::UnsetOfAComputedName, range),
             _ => {}
         }
     }

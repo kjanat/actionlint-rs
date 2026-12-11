@@ -119,6 +119,8 @@ fn computed_names_evaluated_code_and_listings_are_reads_the_reader_cannot_list()
         printenv
         declare -p
         printenv HOME
+        unset "$name" OTHER
+        unset LITERAL
     "#};
     similar_asserts::assert_eq!(
         actual: read(script, BASH).unlisted,
@@ -129,6 +131,7 @@ fn computed_names_evaluated_code_and_listings_are_reads_the_reader_cannot_list()
             (UnlistedEnvironmentReadForm::EnvironmentListingCommand, "env"),
             (UnlistedEnvironmentReadForm::EnvironmentListingCommand, "printenv"),
             (UnlistedEnvironmentReadForm::EnvironmentListingCommand, "declare -p"),
+            (UnlistedEnvironmentReadForm::UnsetOfAComputedName, "unset \"$name\" OTHER"),
         ]
     );
 }

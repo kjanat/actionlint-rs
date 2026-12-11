@@ -73,6 +73,7 @@ pub enum UnlistedEnvironmentReadForm {
     EvaluatedCode,
     IndirectExpansion,
     EnvironmentListingCommand,
+    UnsetOfAComputedName,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
