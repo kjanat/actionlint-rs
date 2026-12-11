@@ -1131,6 +1131,50 @@ fn rules_list_and_rules_explain_in_a_subdirectory_load_the_plugins_of_the_projec
 }
 
 #[test]
+fn rules_list_and_rules_explain_load_the_plugins_of_the_configuration_variable() {
+    let tree =
+        ScratchTree::git_repository_in_target_directory("commands-rules-configuration-variable");
+    fs::copy(
+        plugin_component(MISBEHAVING_PLUGIN),
+        tree.path("misbehaving.wasm"),
+    )
+    .unwrap();
+    tree.write(
+        "settings/plugins.yaml",
+        indoc! {r#"
+            plugins:
+              - name: misbehaving
+                component: misbehaving.wasm
+        "#},
+    );
+    let with_the_variable = |arguments: &[&str]| {
+        parsed_json(
+            &actionlint_in(tree.root())
+                .args(arguments)
+                .env("ACTIONLINT_CONFIG", "settings/plugins.yaml")
+                .output()
+                .unwrap(),
+        )
+    };
+    let listed = with_the_variable(&["rules", "list", "--json"]);
+    let explained = with_the_variable(&[
+        "rules",
+        "explain",
+        "--json",
+        "misbehaving:report-python-scripts",
+    ]);
+    let plugin_rule_listed = listed["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|rule| rule["rule"] == "misbehaving:report-python-scripts");
+    similar_asserts::assert_eq!(
+        actual: (plugin_rule_listed, explained["rule"].clone()),
+        expected: (true, json!("misbehaving:report-python-scripts")),
+    );
+}
+
+#[test]
 fn plugin_inspect_lists_the_rules_of_a_component_with_their_script_languages() {
     let component = plugin_component(MISBEHAVING_PLUGIN);
     let component = component.to_str().unwrap();

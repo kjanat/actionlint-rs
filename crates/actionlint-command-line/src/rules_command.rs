@@ -1,6 +1,6 @@
 use actionlint::{
-    CommandLineSettings, ConfiguredPlugin, NativeFileSystem, PluginLimits, PluginRuntime,
-    effective_settings, load_plugins, project_root_of_the_working_directory,
+    CommandLineSettings, ConfigurationChoice, ConfiguredPlugin, NativeFileSystem, PluginLimits,
+    PluginRuntime, effective_settings, load_plugins, project_root_of_the_working_directory,
 };
 use actionlint_language_server::{
     RulesListing, render_rules_listing, rule_explanation, rule_listings_with_plugin_rules,
@@ -8,6 +8,7 @@ use actionlint_language_server::{
 use fujo::{CliError, Command, arg, group};
 
 use crate::operational_failure::operational_failure;
+use crate::project_input_flags::configuration_choice_from_environment;
 
 fn listings() -> Result<RulesListing, CliError> {
     let project_root = project_root_of_the_working_directory(&NativeFileSystem)
@@ -15,7 +16,12 @@ fn listings() -> Result<RulesListing, CliError> {
     let settings = effective_settings(
         &NativeFileSystem,
         &project_root,
-        &CommandLineSettings::default(),
+        &CommandLineSettings {
+            configuration: configuration_choice_from_environment(
+                ConfigurationChoice::DiscoverInProjectRoot,
+            ),
+            ..CommandLineSettings::default()
+        },
         None,
     )
     .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))?;
