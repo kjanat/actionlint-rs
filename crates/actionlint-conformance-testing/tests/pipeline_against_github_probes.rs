@@ -2030,6 +2030,39 @@ const LOCAL_ACTION_PATH_CASE: ProbeDirectory = ProbeDirectory::new(
     "probe-case-action/action.yml",
 )]);
 
+const SELF_REPOSITORY_ACTION_REFERENCES: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-11-self-repository-action-references",
+    &[
+        ProbeFile::new("probe-dollar-step-without-checkout.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-dollar-step-and-dollar-in-composite-without-checkout.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-dollar-step-and-workspace-path-in-composite-without-checkout.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "missing-local-action/local-action-before-checkout",
+        )]),
+    ],
+)
+.with_files_outside_the_workflows_directory(&[
+    (
+        "probe-self-repository-inner/action.yml",
+        "probe-self-repository-inner/action.yml",
+    ),
+    (
+        "probe-self-repository-outer-dollar/action.yml",
+        "probe-self-repository-outer-dollar/action.yml",
+    ),
+    (
+        "probe-self-repository-outer-dot/action.yml",
+        "probe-self-repository-outer-dot/action.yml",
+    ),
+]);
+
 const MAX_PARALLEL_RANGE: ProbeDirectory = ProbeDirectory::new(
     "2026-12-09-max-parallel-range",
     &[
@@ -2968,7 +3001,7 @@ const YAML_STRUCTURE_ERRORS_IN_WORKFLOWS: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 72] = [
+const PROBE_DIRECTORIES: [&ProbeDirectory; 73] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -3041,6 +3074,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 72] = [
     &YAML_SCANNER_AND_TAG_ERRORS_IN_WORKFLOWS,
     &YAML_SCANNER_ERRORS_IN_WORKFLOWS,
     &YAML_STRUCTURE_ERRORS_IN_WORKFLOWS,
+    &SELF_REPOSITORY_ACTION_REFERENCES,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -3331,6 +3365,11 @@ fn the_pipeline_rejects_the_job_uses_forms_github_rejected() {
 #[test]
 fn the_pipeline_reports_the_local_action_case_that_failed_the_step_on_github() {
     assert_the_pipeline_agrees_with_github(&LOCAL_ACTION_PATH_CASE);
+}
+
+#[test]
+fn the_pipeline_runs_the_self_repository_actions_github_ran_without_a_checkout() {
+    assert_the_pipeline_agrees_with_github(&SELF_REPOSITORY_ACTION_REFERENCES);
 }
 
 #[test]

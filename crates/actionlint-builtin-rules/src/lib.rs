@@ -97,6 +97,7 @@ mod workflow_command_syntax;
 mod workflow_dispatch_input;
 mod workflow_entry_job;
 mod workflow_run_names;
+mod workspace_relative_uses;
 mod yaml_syntax_codes;
 mod yaml_syntax_problem_wording;
 #[cfg(test)]
@@ -326,6 +327,10 @@ pub use crate::workflow_run_names::{
     WORKFLOW_PATTERN_MATCHES_NO_WORKFLOW, WORKFLOW_PATTERNS_EXCLUDE_EVERY_WORKFLOW,
     WorkflowRunNames,
 };
+pub use crate::workspace_relative_uses::{
+    WORKSPACE_PATH_IN_ACTION_MANIFEST, WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT,
+    WorkspaceRelativeUses,
+};
 
 pub fn filter_pattern_problem_message(problem: FilterPatternProblemKind) -> String {
     glob::filter_problem_description(problem)
@@ -423,6 +428,7 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(ContainerActionRunner)?
         .with_rule(LocalActionPreHook)?
         .with_rule(MissingLocalAction)?
+        .with_rule(WorkspaceRelativeUses)?
         .with_rule(MissingFile)?
         .with_rule(ScriptInjection)?
         .with_rule(ScriptInterpolation)?
