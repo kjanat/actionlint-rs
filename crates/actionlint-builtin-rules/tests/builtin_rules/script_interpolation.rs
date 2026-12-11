@@ -643,3 +643,79 @@ fn a_workflow_run_script_keeps_the_finding_for_its_own_inputs() {
         expected: ["inputs.text"]
     );
 }
+
+#[test]
+fn a_composite_output_comes_from_the_caller_only_when_its_producer_writes_only_known_records() {
+    let manifest = indoc! {r#"
+        name: n
+        description: d
+        inputs:
+          label: {description: l}
+        runs:
+          using: composite
+          steps:
+            - id: known
+              shell: bash
+              run: |
+                echo "label=${{ inputs.label }}" >> "$GITHUB_OUTPUT"
+                echo 'mode=fast' >> "$GITHUB_OUTPUT"
+            - id: mixed
+              shell: bash
+              run: |
+                echo "label=${{ inputs.label }}" >> "$GITHUB_OUTPUT"
+                echo "home=$HOME" >> "$GITHUB_OUTPUT"
+            - id: printed
+              shell: bash
+              run: echo "${{ inputs.label }}"
+            - shell: bash
+              run: |
+                fmt ${{ steps.known.outputs.label }} ${{ steps.known.outputs.mode }}
+                fmt ${{ steps.mixed.outputs.label }} ${{ steps.mixed.outputs.home }}
+                fmt ${{ steps.printed.outputs.label }}
+    "#};
+    similar_asserts::assert_eq!(
+        actual: texts(&manifest_findings(manifest, RULE)),
+        expected: [
+            ("action.yml", SYNTAX, "steps.mixed.outputs.label"),
+            ("action.yml", SYNTAX, "steps.mixed.outputs.home"),
+            ("action.yml", SYNTAX, "steps.printed.outputs.label"),
+        ]
+    );
+}
+
+#[test]
+fn a_chain_of_composite_outputs_reads_each_producer_once() {
+    let producers: String = (1..=40)
+        .map(|step| {
+            let previous = step - 1;
+            formatdoc! {r#"
+                - id: s{step}
+                  shell: bash
+                  run: echo "v=${{{{ steps.s{previous}.outputs.v }}}}${{{{ steps.s{previous}.outputs.v }}}}" >> "$GITHUB_OUTPUT"
+            "#}
+        })
+        .flat_map(|step| {
+            step.lines()
+                .map(|line| format!("    {line}\n"))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let manifest = formatdoc! {r#"
+        name: n
+        description: d
+        inputs:
+          label: {{description: l}}
+        runs:
+          using: composite
+          steps:
+            - id: s0
+              shell: bash
+              run: echo "v=${{{{ inputs.label }}}}" >> "$GITHUB_OUTPUT"
+        {producers}    - shell: bash
+              run: fmt ${{{{ steps.s40.outputs.v }}}} ${{{{ github.sha }}}}
+    "#};
+    similar_asserts::assert_eq!(
+        actual: texts(&manifest_findings(&manifest, RULE)),
+        expected: [("action.yml", SYNTAX, "github.sha")]
+    );
+}

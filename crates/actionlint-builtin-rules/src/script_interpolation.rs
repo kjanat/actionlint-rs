@@ -24,10 +24,7 @@ use actionlint_workflow_model::{
 use crate::expression_rule_support::source_span;
 use crate::script_injection::{ScriptPlacement, script_placement};
 use crate::script_shell::ScriptShell;
-use crate::script_value_outcomes::{
-    composite_steps, every_outcome_comes_from_the_file_or_the_caller,
-    every_outcome_is_written_in_the_file,
-};
+use crate::script_value_outcomes::{CallerSuppliedValues, every_outcome_is_written_in_the_file};
 
 pub struct ScriptInterpolation;
 
@@ -126,10 +123,8 @@ impl Rule for ScriptInterpolation {
             owner: StepSequenceOwner::CompositeAction { manifest },
             ..
         }) = subject.owner
-            && every_outcome_comes_from_the_file_or_the_caller(
-                expression,
-                &composite_steps(manifest),
-            )
+            && CallerSuppliedValues::new(manifest)
+                .every_outcome_comes_from_the_file_or_the_caller(expression)
         {
             return;
         }
