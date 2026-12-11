@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { chromium } from 'playwright-core';
+import { summaryOf } from '../examples/playground-editor-data.mjs';
+import { EDITOR_MINIMUM_HEIGHT, PANEL_MINIMUM_HEIGHT } from '../examples/playground-panel-layout.mjs';
+import { languageOfPath } from '../examples/playground-workspace.mjs';
 
 const site = new URL('../_site/', import.meta.url);
 const PLAYGROUND_ORIGIN = 'https://playground.test';
@@ -17,30 +20,39 @@ runs:
 `;
 const MEDIA_TYPES = new Map([
 	['html', 'text/html; charset=utf-8'],
-	['mjs', 'text/javascript; charset=utf-8'],
 	['js', 'text/javascript; charset=utf-8'],
+	['css', 'text/css; charset=utf-8'],
+	['svg', 'image/svg+xml'],
+	['ttf', 'font/ttf'],
 	['wasm', 'application/wasm'],
 ]);
+const LANGUAGE_SERVER_MODULE = /^assets\/actionlint_rs_bg-[\w-]{8}\.wasm$/;
 
 const WIDE_SCREEN = { viewport: { width: 1400, height: 900 } };
 const PHONE_SCREEN = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true };
 
-async function openPlayground(browser, { missingPaths = [], screen = WIDE_SCREEN } = {}) {
+async function openPlayground(browser, { missingFiles = [], screen = WIDE_SCREEN, gitHubAnswers = null } = {}) {
 	const context = await browser.newContext(screen);
 	const page = await context.newPage();
 	const requestsToGitHub = [];
+	const requestsElsewhere = [];
 	const pageErrors = [];
 	const consoleMessages = [];
 	page.on('pageerror', error => pageErrors.push(error.message));
 	page.on('console', message => consoleMessages.push([message.type(), message.text()]));
+	await context.route('**/*', async route => {
+		requestsElsewhere.push(route.request().url());
+		await route.abort();
+	});
 	await context.route(`${PLAYGROUND_ORIGIN}/**`, async route => {
 		const path = new URL(route.request().url()).pathname.slice(1) || 'index.html';
-		if (missingPaths.some(missing => path.endsWith(missing))) return route.fulfill({ status: 404 });
+		if (missingFiles.some(missing => missing.test(path))) return route.fulfill({ status: 404 });
 		const body = await readFile(new URL(path, site));
 		await route.fulfill({ body, contentType: MEDIA_TYPES.get(path.slice(path.lastIndexOf('.') + 1)) });
 	});
 	const answerFromGitHub = (body, contentType) => async route => {
 		requestsToGitHub.push(route.request().url());
+		await gitHubAnswers;
 		await route.fulfill({ body, contentType, headers: { 'access-control-allow-origin': '*' } });
 	};
 	await context.route(
@@ -52,7 +64,7 @@ async function openPlayground(browser, { missingPaths = [], screen = WIDE_SCREEN
 		answerFromGitHub(SETUP_NODE_MANIFEST, 'text/plain; charset=utf-8'),
 	);
 	await page.goto(`${PLAYGROUND_ORIGIN}/`);
-	return { page, requestsToGitHub, pageErrors, consoleMessages };
+	return { page, requestsToGitHub, requestsElsewhere, pageErrors, consoleMessages };
 }
 
 const problemCodes = page => page.locator('#problems .problem-row .code').allTextContents();
@@ -60,10 +72,10 @@ const fileNames = page => page.locator('#file-tree .tree-row .name').allTextCont
 const editorText = page => page.evaluate(() => globalThis.monaco.editor.getEditors()[0].getModel().getValue());
 
 async function afterTheCheck(page) {
-	await page.locator('#problems li').first().waitFor();
+	await page.locator('#problems li').first().waitFor({ state: 'attached' });
 	await page.waitForFunction(() =>
-		document.getElementById('status-lookups').textContent === ''
-		&& document.getElementById('status-counts').textContent.includes('errors')
+		document.getElementById('status-lookups').hidden
+		&& !document.getElementById('status-problems').hidden
 	);
 }
 
@@ -311,25 +323,39 @@ test('a hover on a finding names its rule and explains it', async () => {
 	});
 });
 
-const statusCounts = page => page.locator('#status-counts').textContent();
+const statusItems = page =>
+	page.evaluate(() =>
+		Object.fromEntries(
+			['status-message', 'status-problems', 'status-notes', 'status-lookups', 'status-language', 'status-position']
+				.map(id => document.getElementById(id))
+				.filter(item => !item.hidden)
+				.map(item => [item.id, item.getAttribute('aria-label') ?? item.textContent.trim()]),
+		)
+	);
+const problemsLabel = page => page.locator('#status-problems').getAttribute('aria-label');
 
 test('a failed check shows its message in the status bar and the console until a check succeeds', async () => {
 	await withPlayground(async ({ page, consoleMessages }) => {
-		const countsBeforeTheFailure = await statusCounts(page);
+		const labelBeforeTheFailure = await problemsLabel(page);
 		await page.locator('#new-file').click();
 		const pathEntry = page.locator('.path-entry input');
 		await pathEntry.fill('.github/actionlint.yaml/inside');
 		await pathEntry.press('Enter');
 		const failure =
 			'the check failed: /workspace/.github/actionlint.yaml: the configuration file is not a regular file';
-		await page.waitForFunction(text => document.getElementById('status-counts').textContent === text, failure);
+		await page.locator('#status-message').filter({ hasText: failure }).waitFor();
+		assert.deepStrictEqual(await statusItems(page), {
+			'status-message': failure,
+			'status-language': 'Plain Text',
+			'status-position': 'Ln 1, Col 1',
+		});
 		assert.deepStrictEqual(consoleMessages.filter(([type]) => type === 'error'), [['error', failure]]);
 
 		await page.getByLabel('Delete .github/actionlint.yaml/inside').click();
-		await page.waitForFunction(text => document.getElementById('status-counts').textContent !== text, failure);
+		await page.locator('#status-message').waitFor({ state: 'hidden' });
 		await page.waitForFunction(
-			text => document.getElementById('status-counts').textContent === text,
-			countsBeforeTheFailure,
+			label => document.getElementById('status-problems').getAttribute('aria-label') === label,
+			labelBeforeTheFailure,
 		);
 	});
 });
@@ -337,13 +363,126 @@ test('a failed check shows its message in the status bar and the console until a
 test('a language server that cannot start is named in the status bar', async () => {
 	const browser = await chromium.launch({ channel: 'chrome' });
 	try {
-		const { page } = await openPlayground(browser, { missingPaths: ['pkg/actionlint_rs_bg.wasm'] });
-		await page.waitForFunction(() =>
-			document.getElementById('status-counts').textContent.startsWith('The language server stopped: ')
-		);
+		const { page } = await openPlayground(browser, { missingFiles: [LANGUAGE_SERVER_MODULE] });
+		await page.locator('#status-message').filter({ hasText: 'The language server stopped: ' }).waitFor();
+		assert.deepStrictEqual(await page.locator('#status-problems').isHidden(), true);
 	} finally {
 		await browser.close();
 	}
+});
+
+test('the page requests nothing from an origin other than its own and GitHub', async () => {
+	await withPlayground(async ({ requestsElsewhere }) => {
+		assert.deepStrictEqual(requestsElsewhere, []);
+	});
+});
+
+test('every language the workspace assigns to a file is registered in the editor', async () => {
+	await withPlayground(async ({ page }) => {
+		const registered = await page.evaluate(() =>
+			globalThis.monaco.languages.getLanguages().map(language => language.id)
+		);
+		const paths = [
+			'a.yml',
+			'a.json',
+			'a.toml',
+			'a.sh',
+			'a.ps1',
+			'a.py',
+			'a.js',
+			'a.ts',
+			'a.md',
+			'Dockerfile',
+			'LICENSE',
+		];
+		assert.deepStrictEqual(paths.filter(path => !registered.includes(languageOfPath(path))), []);
+	});
+});
+
+const severityCountsOfTheStatusBar = page =>
+	page.locator('#status-problems .status-count').evaluateAll(counts =>
+		counts.map(count => [count.querySelector('svg').classList[1], count.textContent])
+	);
+
+test('the problems item of the status bar counts the problems of the Problems view by severity', async () => {
+	await withPlayground(async ({ page }) => {
+		const severities = await page.locator('#problems .problem-row .severity').allTextContents();
+		const expected = summaryOf(severities.map(severity => ({ severity })), [], 0).problems;
+		assert.deepStrictEqual(
+			await severityCountsOfTheStatusBar(page),
+			expected.counts.map(({ severity, count }) => [`severity-${severity}`, String(count)]),
+		);
+		assert.deepStrictEqual(await problemsLabel(page), expected.label);
+	});
+});
+
+test('a click on the problems item of the status bar shows the Problems tab and restores the panel', async () => {
+	await withPlayground(async ({ page }) => {
+		await page.locator('#notes-tab').click();
+		await page.locator('#panel-resize-handle').dblclick();
+		assert.deepStrictEqual(await page.locator('#problems').isHidden(), true);
+		await page.locator('#status-problems').click();
+		assert.deepStrictEqual(
+			[await page.locator('#problems-tab').getAttribute('aria-selected'), await page.locator('#problems').isVisible()],
+			['true', true],
+		);
+	});
+});
+
+test('the status bar names the notes only when there are some, and a click shows the Notes tab', async () => {
+	await withPlayground(async ({ page }) => {
+		assert.deepStrictEqual(await page.locator('#status-notes').isHidden(), true);
+		await page.evaluate(
+			fishStep => {
+				const model = globalThis.monaco.editor.getEditors()[0].getModel();
+				model.setValue(model.getValue() + fishStep);
+			},
+			`      - run: echo fish
+        shell: fish
+`,
+		);
+		await page.locator('#status-notes').waitFor();
+		const noteCount = await page.locator('#notes li:not(.empty-view)').count();
+		assert.deepStrictEqual(await page.locator('#status-notes').textContent(), summaryOf([], Array(noteCount), 0).notes);
+		await page.locator('#status-notes').click();
+		assert.deepStrictEqual(
+			[await page.locator('#notes-tab').getAttribute('aria-selected'), await page.locator('#notes').isVisible()],
+			['true', true],
+		);
+	});
+});
+
+test('the status bar shows a spinner item while remote lookups run', async () => {
+	const browser = await chromium.launch({ channel: 'chrome' });
+	try {
+		const gitHub = Promise.withResolvers();
+		const { page } = await openPlayground(browser, { gitHubAnswers: gitHub.promise });
+		await page.locator('#status-lookups').waitFor();
+		assert.deepStrictEqual(
+			await page.locator('#status-lookups').evaluate(item => ({
+				text: item.textContent.trim(),
+				spinnerVisible: item.querySelector('.spinner').checkVisibility(),
+			})),
+			{ text: summaryOf([], [], 1).lookups, spinnerVisible: true },
+		);
+		gitHub.resolve();
+		await page.locator('#status-lookups').waitFor({ state: 'hidden' });
+	} finally {
+		await browser.close();
+	}
+});
+
+test('the status bar names the language of the active file and the position of the cursor', async () => {
+	await withPlayground(async ({ page }) => {
+		await page.evaluate(() => globalThis.monaco.editor.getEditors()[0].setPosition({ lineNumber: 3, column: 5 }));
+		assert.deepStrictEqual(await statusItems(page), {
+			'status-problems': await problemsLabel(page),
+			'status-language': 'YAML',
+			'status-position': 'Ln 3, Col 5',
+		});
+		await page.getByLabel('Close .github/workflows/ci.yml').click();
+		assert.deepStrictEqual(await statusItems(page), { 'status-problems': await problemsLabel(page) });
+	});
 });
 
 test('on a phone the page is as wide as the screen', async () => {
@@ -416,32 +555,57 @@ test('on a wide screen the explorer shows its files without a toggle', async () 
 	});
 });
 
-const shellScriptLicense = async page => ({
-	notice: await page.locator('#shell-script-license').innerText(),
-	linkText: await page.locator('#shell-script-license a').innerText(),
-	linkTarget: await page.locator('#shell-script-license a').getAttribute('href'),
-	linkVisible: await page.locator('#shell-script-license a').isVisible(),
+const aboutDialogEntries = page =>
+	page.locator('#about-dialog dt').evaluateAll(terms =>
+		terms.map(term => ({
+			name: term.textContent.trim(),
+			address: term.querySelector('a').getAttribute('href'),
+			licence: term.nextElementSibling.querySelector('a').textContent,
+			licenceAddress: term.nextElementSibling.querySelector('a').getAttribute('href'),
+		}))
+	);
+
+test('the About dialog opens from the title bar by keyboard and names each program with its licence', async () => {
+	await withPlayground(async ({ page }) => {
+		assert.deepStrictEqual(await page.locator('#about-dialog').isHidden(), true);
+		await page.locator('#about-button').focus();
+		await page.keyboard.press('Enter');
+		await page.locator('#about-dialog').waitFor();
+		assert.deepStrictEqual(await aboutDialogEntries(page), [
+			{
+				name: 'actionlint-rs',
+				address: 'https://github.com/kjanat/actionlint-rs',
+				licence: 'MIT License',
+				licenceAddress: 'https://github.com/kjanat/actionlint-rs/blob/master/LICENSE',
+			},
+			{
+				name: 'rshellcheck-core',
+				address: 'https://github.com/kjanat/shellcheck-rs',
+				licence: 'GPL-3.0-or-later',
+				licenceAddress: 'https://www.gnu.org/licenses/gpl-3.0.html',
+			},
+			{
+				name: 'Monaco Editor',
+				address: 'https://github.com/microsoft/monaco-editor',
+				licence: 'MIT License',
+				licenceAddress: 'https://github.com/microsoft/monaco-editor/blob/main/LICENSE.txt',
+			},
+			{
+				name: 'actionlint mark',
+				address: 'https://github.com/kjanat/actionlint',
+				licence: 'CC BY 4.0',
+				licenceAddress: 'https://creativecommons.org/licenses/by/4.0/',
+			},
+		]);
+		await page.keyboard.press('Escape');
+		await page.locator('#about-dialog').waitFor({ state: 'hidden' });
+		assert.deepStrictEqual(await page.evaluate(() => document.activeElement.id), 'about-button');
+	});
 });
 
-test('on a phone the status bar names rshellcheck-core and its licence with a link', async () => {
+test('the status bar holds no licence notice', async () => {
 	await withPlayground(async ({ page }) => {
-		assert.deepStrictEqual(await shellScriptLicense(page), {
-			notice: 'rshellcheck-core, licensed GPL-3.0-or-later',
-			linkText: 'rshellcheck-core',
-			linkTarget: 'https://github.com/kjanat/shellcheck-rs',
-			linkVisible: true,
-		});
-	}, PHONE_SCREEN);
-});
-
-test('on a wide screen the status bar says that rshellcheck-core checks shell scripts', async () => {
-	await withPlayground(async ({ page }) => {
-		assert.deepStrictEqual(await shellScriptLicense(page), {
-			notice: 'Shell scripts are checked by rshellcheck-core, licensed GPL-3.0-or-later',
-			linkText: 'rshellcheck-core',
-			linkTarget: 'https://github.com/kjanat/shellcheck-rs',
-			linkVisible: true,
-		});
+		assert.deepStrictEqual(await page.locator('#status-bar a').count(), 0);
 	});
 });
 
@@ -472,12 +636,220 @@ test('on a phone every touch target is at least 40 pixels high', async () => {
 		const lowTouchTargets = await page.evaluate(() =>
 			[
 				...document.querySelectorAll(
-					'#explorer-toggle, #new-file, #restore-sample, #file-tree button, #tabs button, #panel-tabs button, #problems .problem-row',
+					'#about-button, #explorer-toggle, #new-file, #restore-sample, #file-tree button, #tabs button, #panel-tabs button, #problems .problem-row, #status-bar button:not([hidden])',
 				),
 			]
-				.map(target => [target.ariaLabel ?? target.textContent, target.getBoundingClientRect().height])
+				.map(target => [target.getAttribute('aria-label') ?? target.textContent, target.getBoundingClientRect().height])
 				.filter(([, height]) => height < 40)
 		);
 		assert.deepStrictEqual(lowTouchTargets, []);
 	}, PHONE_SCREEN);
+});
+
+const panelLayout = page =>
+	page.evaluate(() => {
+		const handle = document.getElementById('panel-resize-handle');
+		const editor = globalThis.monaco.editor.getEditors()[0];
+		return {
+			panelHeight: document.getElementById('panel').getBoundingClientRect().height,
+			editorHeight: document.getElementById('editor').getBoundingClientRect().height,
+			editorLayoutHeight: editor.getLayoutInfo().height,
+			editorClientHeight: document.getElementById('editor').clientHeight,
+			valueNow: Number(handle.getAttribute('aria-valuenow')),
+			valueMinimum: Number(handle.getAttribute('aria-valuemin')),
+		};
+	});
+
+async function dragThePanelBorderWithTheMouse(page, distanceUp) {
+	const handle = await page.locator('#panel-resize-handle').boundingBox();
+	const x = handle.x + handle.width / 2;
+	const y = Math.round(handle.y + handle.height / 2);
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x, y - distanceUp, { steps: 5 });
+	await page.mouse.up();
+}
+
+async function dragThePanelBorderWithAFinger(page, distanceUp) {
+	const handle = await page.locator('#panel-resize-handle').boundingBox();
+	const x = handle.x + handle.width / 2;
+	const y = Math.round(handle.y + handle.height / 2);
+	const session = await page.context().newCDPSession(page);
+	const touch = (type, touchY) =>
+		session.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: touchY }] });
+	await touch('touchStart', y);
+	for (let step = 1; step <= 5; step += 1) await touch('touchMove', y - (distanceUp * step) / 5);
+	await touch('touchEnd', y - distanceUp);
+	await session.detach();
+}
+
+const settledLayout = async page => {
+	await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+	return panelLayout(page);
+};
+
+test('dragging the border between editor and panel with the mouse changes the panel height by the distance', async () => {
+	await withPlayground(async ({ page }) => {
+		const before = await settledLayout(page);
+		await dragThePanelBorderWithTheMouse(page, 60);
+		const after = await settledLayout(page);
+		assert.deepStrictEqual(
+			{
+				panelGrowth: after.panelHeight - before.panelHeight,
+				editorGrowth: after.editorHeight - before.editorHeight,
+				valueNow: after.valueNow,
+				editorLayoutHeight: after.editorLayoutHeight,
+			},
+			{
+				panelGrowth: 60,
+				editorGrowth: -60,
+				valueNow: Math.round(after.panelHeight),
+				editorLayoutHeight: after.editorClientHeight,
+			},
+		);
+	});
+});
+
+test('on a phone dragging the border with a finger changes the panel height by the distance', async () => {
+	await withPlayground(async ({ page }) => {
+		const before = await settledLayout(page);
+		await dragThePanelBorderWithAFinger(page, -50);
+		const after = await settledLayout(page);
+		assert.deepStrictEqual(after.panelHeight - before.panelHeight, -50);
+	}, PHONE_SCREEN);
+});
+
+test('on a phone the border handle is 24 pixels high with a grip', async () => {
+	await withPlayground(async ({ page }) => {
+		assert.deepStrictEqual(
+			await page.locator('#panel-resize-handle').evaluate(handle => {
+				const grip = getComputedStyle(handle, '::before');
+				return {
+					height: handle.getBoundingClientRect().height,
+					touchAction: getComputedStyle(handle).touchAction,
+					grip: [grip.width, grip.height],
+				};
+			}),
+			{ height: 24, touchAction: 'none', grip: ['40px', '4px'] },
+		);
+	}, PHONE_SCREEN);
+});
+
+test('the arrow keys on the border handle move it by 10 pixels, and Home and End move it to the limits', async () => {
+	await withPlayground(async ({ page }) => {
+		const before = await settledLayout(page);
+		await page.locator('#panel-resize-handle').focus();
+		await page.keyboard.press('ArrowUp');
+		const raised = await settledLayout(page);
+		await page.keyboard.press('ArrowDown');
+		await page.keyboard.press('ArrowDown');
+		const lowered = await settledLayout(page);
+		await page.keyboard.press('Home');
+		const lowest = await settledLayout(page);
+		await page.keyboard.press('End');
+		const highest = await settledLayout(page);
+		assert.deepStrictEqual(
+			{
+				raised: raised.panelHeight - before.panelHeight,
+				lowered: lowered.panelHeight - before.panelHeight,
+				lowest: [lowest.panelHeight, lowest.valueNow, lowest.valueMinimum],
+				editorAtTheHighest: highest.editorHeight,
+			},
+			{
+				raised: 10,
+				lowered: -10,
+				lowest: [PANEL_MINIMUM_HEIGHT, PANEL_MINIMUM_HEIGHT, PANEL_MINIMUM_HEIGHT],
+				editorAtTheHighest: EDITOR_MINIMUM_HEIGHT,
+			},
+		);
+	});
+});
+
+test('dragging the border beyond a limit keeps the minimum height of the panel and of the editor', async () => {
+	await withPlayground(async ({ page }) => {
+		await dragThePanelBorderWithTheMouse(page, -2000);
+		const lowest = await settledLayout(page);
+		await dragThePanelBorderWithTheMouse(page, 2000);
+		const highest = await settledLayout(page);
+		assert.deepStrictEqual([lowest.panelHeight, highest.editorHeight], [PANEL_MINIMUM_HEIGHT, EDITOR_MINIMUM_HEIGHT]);
+	});
+});
+
+test('the panel height survives a reload', async () => {
+	await withPlayground(async ({ page }) => {
+		await dragThePanelBorderWithTheMouse(page, 80);
+		const dragged = await settledLayout(page);
+		await page.reload();
+		await afterTheCheck(page);
+		assert.deepStrictEqual((await settledLayout(page)).panelHeight, dragged.panelHeight);
+	});
+});
+
+const panelViewShown = page =>
+	page.evaluate(() => ({
+		height: document.getElementById('panel').getBoundingClientRect().height,
+		problemsVisible: document.getElementById('problems').checkVisibility(),
+	}));
+
+test('Enter or a double click on the border handle collapses the panel to its tabs and restores it', async () => {
+	await withPlayground(async ({ page }) => {
+		const restored = await panelViewShown(page);
+		const handle = page.locator('#panel-resize-handle');
+		await handle.focus();
+		await page.keyboard.press('Enter');
+		const collapsed = await panelViewShown(page);
+		await page.keyboard.press('Enter');
+		const restoredByKey = await panelViewShown(page);
+		await handle.dblclick();
+		const collapsedByMouse = await panelViewShown(page);
+		await page.reload();
+		await afterTheCheck(page);
+		const collapsedAfterAReload = await panelViewShown(page);
+		await page.locator('#panel-resize-handle').dblclick();
+		const tabStripHeight = await page.locator('#panel-tabs').evaluate(tabs => tabs.getBoundingClientRect().height);
+		assert.deepStrictEqual(
+			[collapsed, restoredByKey, collapsedByMouse, collapsedAfterAReload, await panelViewShown(page)],
+			[
+				{ height: tabStripHeight + 1, problemsVisible: false },
+				restored,
+				{ height: tabStripHeight + 1, problemsVisible: false },
+				{ height: tabStripHeight + 1, problemsVisible: false },
+				restored,
+			],
+		);
+	});
+});
+
+const spinnerAnimation = page =>
+	page.locator('#status-lookups .spinner').evaluate(spinner => getComputedStyle(spinner).animationName);
+
+test('the spinner turns, and stands still when the reader asks for reduced motion', async () => {
+	await withPlayground(async ({ page }) => {
+		assert.deepStrictEqual(await spinnerAnimation(page), 'spin');
+	});
+	await withPlayground(async ({ page }) => {
+		assert.deepStrictEqual(await spinnerAnimation(page), 'none');
+	}, { ...WIDE_SCREEN, reducedMotion: 'reduce' });
+});
+
+test('a control focused by keyboard shows a focus ring', async () => {
+	await withPlayground(async ({ page }) => {
+		const rings = [];
+		for (const id of ['about-button', 'new-file', 'problems-tab', 'panel-resize-handle', 'status-problems']) {
+			await page.locator(`#${id}`).focus();
+			rings.push(
+				await page.locator(`#${id}`).evaluate(control => {
+					const style = getComputedStyle(control);
+					return [control.id, style.outlineStyle, style.outlineWidth];
+				}),
+			);
+		}
+		assert.deepStrictEqual(rings, [
+			['about-button', 'solid', '1px'],
+			['new-file', 'solid', '1px'],
+			['problems-tab', 'solid', '1px'],
+			['panel-resize-handle', 'solid', '1px'],
+			['status-problems', 'solid', '1px'],
+		]);
+	});
 });

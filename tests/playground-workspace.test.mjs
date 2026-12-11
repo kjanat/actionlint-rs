@@ -10,6 +10,8 @@ import {
 	withFileDeleted,
 	withFileOpened,
 	withFileRenamed,
+	withPanelCollapsed,
+	withPanelHeight,
 	withTabClosed,
 	withText,
 	workspaceFromStored,
@@ -34,7 +36,12 @@ test('a path names the editor language of its file', () => {
 test('a new workspace opens its first file', () => {
 	assert.deepEqual(workspace.openPaths, ['.github/workflows/ci.yml']);
 	assert.equal(workspace.activePath, '.github/workflows/ci.yml');
-	assert.deepEqual(createWorkspace([]), { files: [], openPaths: [], activePath: null });
+	assert.deepEqual(createWorkspace([]), {
+		files: [],
+		openPaths: [],
+		activePath: null,
+		panel: { height: null, collapsed: false },
+	});
 });
 
 test('a new path is refused with the reason', () => {
@@ -86,12 +93,18 @@ test('closing the active tab activates its neighbour', () => {
 
 test('deleting removes the file and its tab, renaming keeps both', () => {
 	const deleted = withFileDeleted(workspace, workflow.path);
-	assert.deepEqual(deleted, { files: [action], openPaths: [], activePath: null });
+	assert.deepEqual(deleted, {
+		files: [action],
+		openPaths: [],
+		activePath: null,
+		panel: { height: null, collapsed: false },
+	});
 	const renamed = withFileRenamed(workspace, workflow.path, '.github/workflows/build.yml');
 	assert.deepEqual(renamed, {
 		files: [{ path: '.github/workflows/build.yml', text: workflow.text }, action],
 		openPaths: ['.github/workflows/build.yml'],
 		activePath: '.github/workflows/build.yml',
+		panel: { height: null, collapsed: false },
 	});
 	assert.equal(withFileRenamed(deleted, 'missing.yml', 'x.yml').activePath, null);
 });
@@ -147,4 +160,42 @@ test('a stored workspace comes back, and a damaged one gives the fallback', () =
 		JSON.stringify({ files: [workflow], openPaths: [], activePath: workflow.path }),
 	];
 	for (const stored of damaged) assert.equal(workspaceFromStored(stored, fallback), fallback, String(stored));
+});
+
+test('a panel height restores the panel, and collapsing keeps the height', () => {
+	const collapsed = withPanelCollapsed(withPanelHeight(workspace, 320), true);
+	assert.deepStrictEqual(collapsed.panel, { height: 320, collapsed: true });
+	assert.deepStrictEqual(withPanelCollapsed(collapsed, false).panel, { height: 320, collapsed: false });
+	assert.deepStrictEqual(withPanelHeight(collapsed, 180).panel, { height: 180, collapsed: false });
+	assert.deepStrictEqual(withFileRenamed(collapsed, workflow.path, 'b.yml').panel, { height: 320, collapsed: true });
+});
+
+test('a stored panel comes back, and a missing or damaged one gives the default panel with the files', () => {
+	const stored = panel => JSON.stringify({ files: [workflow], openPaths: [], activePath: null, panel });
+	const panelFromStored = text => workspaceFromStored(text, null).panel;
+	assert.deepStrictEqual(panelFromStored(stored({ height: 320, collapsed: true })), {
+		height: 320,
+		collapsed: true,
+	});
+	assert.deepStrictEqual(panelFromStored(stored({ height: null, collapsed: false })), {
+		height: null,
+		collapsed: false,
+	});
+	const damaged = [
+		undefined,
+		null,
+		{ height: 0, collapsed: false },
+		{ height: '320', collapsed: false },
+		{ height: 320 },
+	];
+	const withDefaultPanel = {
+		files: [workflow],
+		openPaths: [],
+		activePath: null,
+		panel: { height: null, collapsed: false },
+	};
+	assert.deepStrictEqual(
+		damaged.map(panel => workspaceFromStored(stored(panel), null)),
+		damaged.map(() => withDefaultPanel),
+	);
 });

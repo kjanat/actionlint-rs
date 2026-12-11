@@ -6,6 +6,7 @@ import {
 	registerLanguageFeatures,
 	RETRIEVE_REMOTE_DATA_METHOD,
 } from './playground-language-client.mjs';
+import { clampedPanelHeight, panelHeightAfterKey, panelHeightLimits } from './playground-panel-layout.mjs';
 import { createRetrievedRemoteDataStore } from './playground-remote-retrieval.mjs';
 import {
 	createWorkspace,
@@ -17,18 +18,18 @@ import {
 	withFileDeleted,
 	withFileOpened,
 	withFileRenamed,
+	withPanelCollapsed,
+	withPanelHeight,
 	withTabClosed,
 	withText,
 	workspaceFromStored,
 } from './playground-workspace.mjs';
 
-const MONACO_EDITOR_FILES = 'https://cdn.jsdelivr.net/npm/monaco-editor@0.58.0/min/vs';
 const WORKSPACE_STORAGE_KEY = 'actionlint-rs-playground-workspace';
 const WORKSPACE_ROOT_URI = 'file:///workspace';
 const WORKSPACE_ADDRESS = `${WORKSPACE_ROOT_URI}/`;
 const MARKER_OWNER = 'actionlint';
 const NOTE_MARKER_OWNER = 'actionlint-analysis-notes';
-const LANGUAGE_SERVER_WORKER = new URL('./playground-language-server-worker.mjs', import.meta.url);
 const CONSOLE_METHOD_OF_MESSAGE_TYPE = new Map([[1, 'error'], [2, 'warn'], [3, 'info'], [4, 'log']]);
 
 const sampleWorkspace = () =>
@@ -78,32 +79,47 @@ const problemsView = element('problems');
 const notesView = element('notes');
 const problemsTab = element('problems-tab');
 const notesTab = element('notes-tab');
-const statusCounts = element('status-counts');
-const statusCompleteness = element('status-completeness');
+const main = element('main');
+const panel = element('panel');
+const panelResizeHandle = element('panel-resize-handle');
+const statusMessage = element('status-message');
+const statusProblems = element('status-problems');
+const statusNotes = element('status-notes');
 const statusLookups = element('status-lookups');
+const statusLanguage = element('status-language');
+const statusPosition = element('status-position');
 const explorerToggle = element('explorer-toggle');
+const aboutButton = element('about-button');
+const aboutDialog = element('about-dialog');
 
 explorerToggle.addEventListener('click', () => {
-	explorerToggle.ariaExpanded = String(explorerToggle.ariaExpanded !== 'true');
+	explorerToggle.setAttribute('aria-expanded', String(explorerToggle.getAttribute('aria-expanded') !== 'true'));
 });
+aboutButton.addEventListener('click', () => aboutDialog.showModal());
 
-function loadMonacoEditor() {
-	return new Promise((resolve, reject) => {
-		const loader = document.createElement('script');
-		loader.src = `${MONACO_EDITOR_FILES}/loader.js`;
-		loader.addEventListener('error', () => reject(new Error(`${loader.src} did not load`)));
-		loader.addEventListener('load', () => {
-			globalThis.require.config({ paths: { vs: MONACO_EDITOR_FILES } });
-			globalThis.require(['vs/editor/editor.main'], () => resolve(globalThis.monaco), reject);
-		});
-		document.head.append(loader);
-	});
+function showStatusMessage(text, { busy }) {
+	statusMessage.hidden = false;
+	statusMessage.classList.toggle('busy', busy);
+	statusMessage.querySelector('.label').textContent = text;
 }
 
-function created(tag, properties = {}, children = []) {
+function created(tag, { attributes = {}, ...properties } = {}, children = []) {
 	const node = Object.assign(document.createElement(tag), properties);
+	for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
 	node.append(...children);
 	return node;
+}
+
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+
+function iconOf(name) {
+	const icon = document.createElementNS(SVG_NAMESPACE, 'svg');
+	icon.setAttribute('class', `icon severity-${name}`);
+	icon.setAttribute('aria-hidden', 'true');
+	const use = document.createElementNS(SVG_NAMESPACE, 'use');
+	use.setAttribute('href', `#icon-${name}`);
+	icon.append(use);
+	return icon;
 }
 
 async function start() {
@@ -130,7 +146,7 @@ async function start() {
 		return path === null ? undefined : models.get(path);
 	};
 
-	const worker = new Worker(LANGUAGE_SERVER_WORKER, { type: 'module' });
+	const worker = new Worker(new URL('./playground-language-server-worker.mjs', import.meta.url), { type: 'module' });
 	const client = createLanguageClient({
 		send: text => worker.postMessage(text),
 		onNotification: (method, params) => {
@@ -162,11 +178,12 @@ async function start() {
 		for (const text of event.data) client.receive(text);
 	});
 	worker.addEventListener('error', event => {
-		statusCounts.textContent = `The language server stopped: ${event.message}`;
+		statusProblems.hidden = true;
+		showStatusMessage(`The language server stopped: ${event.message}`, { busy: false });
 	});
 
 	const [monaco] = await Promise.all([
-		loadMonacoEditor(),
+		import('./playground-monaco-editor.mjs'),
 		client.request('initialize', initializeParams(WORKSPACE_ROOT_URI)),
 	]);
 	client.notify('initialized', {});
@@ -184,6 +201,8 @@ async function start() {
 		scrollBeyondLastLine: false,
 	});
 	darkScheme.addEventListener('change', () => monaco.editor.setTheme(themeName()));
+	editor.onDidChangeCursorPosition(renderCursorPosition);
+	editor.onDidChangeModel(renderCursorPosition);
 
 	registerLanguageFeatures(monaco, client, {
 		uriOf: model => {
@@ -295,9 +314,17 @@ async function start() {
 		}
 		const open = created('button', { type: 'button', className: 'name', textContent: entry.name, title: entry.path });
 		open.addEventListener('click', () => change(withFileOpened(workspace, entry.path)));
-		const rename = created('button', { type: 'button', textContent: 'Rename', ariaLabel: `Rename ${entry.path}` });
+		const rename = created('button', {
+			type: 'button',
+			textContent: 'Rename',
+			attributes: { 'aria-label': `Rename ${entry.path}` },
+		});
 		rename.addEventListener('click', () => renameFile(entry.path));
-		const remove = created('button', { type: 'button', textContent: 'Delete', ariaLabel: `Delete ${entry.path}` });
+		const remove = created('button', {
+			type: 'button',
+			textContent: 'Delete',
+			attributes: { 'aria-label': `Delete ${entry.path}` },
+		});
 		remove.addEventListener('click', () => change(withFileDeleted(workspace, entry.path)));
 		return created('li', {}, [
 			created('div', {
@@ -312,7 +339,7 @@ async function start() {
 		const select = created('button', {
 			type: 'button',
 			role: 'tab',
-			ariaSelected: String(active),
+			attributes: { 'aria-selected': String(active) },
 			textContent: path.slice(path.lastIndexOf('/') + 1),
 			title: path,
 		});
@@ -321,7 +348,7 @@ async function start() {
 			type: 'button',
 			className: 'close',
 			textContent: '×',
-			ariaLabel: `Close ${path}`,
+			attributes: { 'aria-label': `Close ${path}` },
 		});
 		close.addEventListener('click', () => change(withTabClosed(workspace, path)));
 		return created('div', { className: active ? 'tab active' : 'tab' }, [select, close]);
@@ -336,6 +363,18 @@ async function start() {
 		editorPlace.classList.toggle('empty', active === null);
 		const model = active === null ? null : models.get(active);
 		if (editor.getModel() !== model) editor.setModel(model);
+		statusLanguage.hidden = model === null;
+		statusLanguage.textContent = model === null ? '' : languageNameOf(model.getLanguageId());
+	}
+
+	function languageNameOf(id) {
+		return monaco.languages.getLanguages().find(language => language.id === id)?.aliases?.[0] ?? id;
+	}
+
+	function renderCursorPosition() {
+		const position = editor.getModel() === null ? null : editor.getPosition();
+		statusPosition.hidden = position === null;
+		statusPosition.textContent = position === null ? '' : `Ln ${position.lineNumber}, Col ${position.column}`;
 	}
 
 	function problemItem(problem) {
@@ -364,17 +403,20 @@ async function start() {
 	}
 
 	function renderStatus() {
-		if (shownMessage !== null) {
-			statusCounts.textContent = shownMessage;
-			statusCompleteness.textContent = '';
-			statusLookups.textContent = '';
-			return;
-		}
 		const summary = summaryOf(problemsOf(diagnosticsByUri, pathOfUri), notes, retrieving + answersAwaitingTheRecheck);
-		statusCounts.textContent =
-			`${summary.errors} errors, ${summary.warnings} warnings, ${summary.information} information`;
-		statusCompleteness.textContent = summary.completeness;
-		statusLookups.textContent = summary.lookups;
+		if (shownMessage === null) statusMessage.hidden = true;
+		else showStatusMessage(shownMessage, { busy: false });
+		statusProblems.hidden = shownMessage !== null;
+		statusProblems.setAttribute('aria-label', summary.problems.label);
+		statusProblems.replaceChildren(
+			...summary.problems.counts.map(({ severity, count }) =>
+				created('span', { className: 'status-count' }, [iconOf(severity), String(count)])
+			),
+		);
+		statusNotes.hidden = summary.notes === null;
+		statusNotes.textContent = summary.notes ?? '';
+		statusLookups.hidden = summary.lookups === null;
+		statusLookups.querySelector('.label').textContent = summary.lookups ?? '';
 	}
 
 	function renderProblems() {
@@ -421,22 +463,92 @@ async function start() {
 
 	function selectPanel(selected) {
 		for (const [tab, view] of [[problemsTab, problemsView], [notesTab, notesView]]) {
-			tab.ariaSelected = String(tab === selected);
+			tab.setAttribute('aria-selected', String(tab === selected));
 			view.hidden = tab !== selected;
 		}
 	}
 	problemsTab.addEventListener('click', () => selectPanel(problemsTab));
 	notesTab.addEventListener('click', () => selectPanel(notesTab));
 
+	function showPanelView(tab) {
+		selectPanel(tab);
+		if (workspace.panel.collapsed) changePanel(withPanelCollapsed(workspace, false));
+	}
+	statusProblems.addEventListener('click', () => showPanelView(problemsTab));
+	statusNotes.addEventListener('click', () => showPanelView(notesTab));
+
+	const heightOfEditorAndPanel = () => main.clientHeight - tabs.offsetHeight - panelResizeHandle.offsetHeight;
+	const currentPanelLimits = () => panelHeightLimits(heightOfEditorAndPanel());
+
+	function renderPanel() {
+		const limits = currentPanelLimits();
+		const { height, collapsed } = workspace.panel;
+		main.classList.toggle('panel-collapsed', collapsed);
+		if (height === null) main.style.removeProperty('--panel-height');
+		else main.style.setProperty('--panel-height', `${clampedPanelHeight(height, limits)}px`);
+		panelResizeHandle.setAttribute('aria-valuemin', String(limits.minimum));
+		panelResizeHandle.setAttribute('aria-valuemax', String(Math.round(limits.maximum)));
+		panelResizeHandle.setAttribute('aria-valuenow', String(Math.round(panel.getBoundingClientRect().height)));
+		editor.layout();
+	}
+
+	function changePanel(next) {
+		workspace = next;
+		save();
+		renderPanel();
+	}
+
+	const toggleCollapsedPanel = () => changePanel(withPanelCollapsed(workspace, !workspace.panel.collapsed));
+
+	const shownPanelHeight = () => panel.getBoundingClientRect().height;
+
+	panelResizeHandle.addEventListener('pointerdown', event => {
+		if (event.pointerType === 'mouse' && event.button !== 0) return;
+		event.preventDefault();
+		panelResizeHandle.setPointerCapture(event.pointerId);
+		panelResizeHandle.classList.add('dragging');
+		const startY = event.clientY;
+		const startHeight = shownPanelHeight();
+		const limits = currentPanelLimits();
+		const move = moved => {
+			workspace = withPanelHeight(workspace, clampedPanelHeight(startHeight + startY - moved.clientY, limits));
+			renderPanel();
+		};
+		const end = () => {
+			panelResizeHandle.classList.remove('dragging');
+			panelResizeHandle.removeEventListener('pointermove', move);
+			save();
+		};
+		panelResizeHandle.addEventListener('pointermove', move);
+		panelResizeHandle.addEventListener('lostpointercapture', end, { once: true });
+	});
+	panelResizeHandle.addEventListener('dblclick', toggleCollapsedPanel);
+	panelResizeHandle.addEventListener('keydown', event => {
+		if (event.key === 'Enter') {
+			event.preventDefault();
+			toggleCollapsedPanel();
+			return;
+		}
+		const height = panelHeightAfterKey(event.key, shownPanelHeight(), currentPanelLimits());
+		if (height === null) return;
+		event.preventDefault();
+		changePanel(withPanelHeight(workspace, height));
+	});
+	new ResizeObserver(renderPanel).observe(main);
+
 	element('new-file').addEventListener('click', () => {
 		askForPath('.github/workflows/', path => change(withFileCreated(workspace, path, '')));
 	});
-	element('restore-sample').addEventListener('click', () => change(sampleWorkspace()));
+	element('restore-sample').addEventListener('click', () => change({ ...sampleWorkspace(), panel: workspace.panel }));
 
 	synchronizeDocuments();
 	renderWorkspace();
+	renderPanel();
+	renderStatus();
 }
 
 start().catch(error => {
-	statusCounts.textContent = `The playground did not start: ${error instanceof Error ? error.message : error}`;
+	showStatusMessage(`The playground did not start: ${error instanceof Error ? error.message : error}`, {
+		busy: false,
+	});
 });

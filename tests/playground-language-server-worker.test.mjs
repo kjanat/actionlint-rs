@@ -51,7 +51,7 @@ const packageStubModule = `data:text/javascript,${
 
 registerHooks({
 	resolve(specifier, context, nextResolve) {
-		return specifier === './pkg/actionlint_rs.js' && context.parentURL === worker
+		return specifier === '../pkg/actionlint_rs.js' && context.parentURL === worker
 			? { url: packageStubModule, shortCircuit: true }
 			: nextResolve(specifier, context);
 	},

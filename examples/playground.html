@@ -1,495 +1,187 @@
 <!DOCTYPE html>
 <html lang="en">
-	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title>actionlint-rs playground</title>
-	<link
-		rel="icon"
-		type="image/svg+xml"
-		href="https://cdn.jsdelivr.net/gh/kjanat/actionlint@51c4b21a2f9ef503fa857c9a0a5099cad981fb76/docs/assets/brand/actionlint-mark.svg"
-	>
-	<style>
-		:root {
-			color-scheme: light dark;
-			--workbench-background: light-dark(#ffffff, #1e1e1e);
-			--side-bar-background: light-dark(#f3f3f3, #252526);
-			--title-bar-background: light-dark(#dddddd, #323233);
-			--panel-border: light-dark(#d4d4d4, #3c3c3c);
-			--text: light-dark(#1f1f1f, #cccccc);
-			--muted-text: light-dark(#616161, #9d9d9d);
-			--hover-background: light-dark(#e4e6f1, #2a2d2e);
-			--selected-background: light-dark(#d6ebff, #37373d);
-			--status-bar-background: #007acc;
-			--status-bar-text: #ffffff;
-			--error: light-dark(#c72e0f, #f48771);
-			--warning: light-dark(#9b6a00, #cca700);
-			--information: light-dark(#1a85ff, #75beff);
-			font: 13px/1.4 system-ui, sans-serif;
-		}
-		html, body {
-			margin: 0;
-		}
-		body {
-			height: 100dvh;
-			display: grid;
-			grid-template:
-				"title title" 32px "side main" minmax(
-					0,
-					1fr
-				) "status status" 24px / 260px minmax(0, 1fr);
-			color: var(--text);
-			background: var(--workbench-background);
-		}
-		button {
-			font: inherit;
-			color: inherit;
-			background: none;
-			border: 0;
-			padding: 0;
-			cursor: pointer;
-		}
-		a {
-			color: inherit;
-		}
-		#title-bar {
-			grid-area: title;
-			display: flex;
-			align-items: center;
-			gap: 1rem;
-			padding: 0 12px;
-			background: var(--title-bar-background);
-			border-bottom: 1px solid var(--panel-border);
-		}
-		#title-bar h1 {
-			margin: 0;
-			font-size: 13px;
-			font-weight: 600;
-		}
-		#side-bar {
-			grid-area: side;
-			display: flex;
-			flex-direction: column;
-			min-height: 0;
-			background: var(--side-bar-background);
-			border-right: 1px solid var(--panel-border);
-		}
-		.section-header {
-			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			padding: 6px 12px;
-			font-size: 11px;
-			font-weight: 600;
-			letter-spacing: 0.04em;
-			text-transform: uppercase;
-			color: var(--muted-text);
-		}
-		.section-header button {
-			padding: 2px 6px;
-			border-radius: 3px;
-			text-transform: none;
-			letter-spacing: 0;
-		}
-		#explorer-toggle {
-			display: none;
-			font-weight: inherit;
-			letter-spacing: inherit;
-			text-transform: inherit;
-		}
-		#explorer-toggle::before {
-			content: "▸ " / "";
-		}
-		#explorer-toggle[aria-expanded="true"]::before {
-			content: "▾ " / "";
-		}
-		.section-header button:hover,
-		.tree-actions button:hover,
-		.tab .close:hover {
-			background: var(--hover-background);
-		}
-		#file-tree {
-			flex: 1;
-			overflow: auto;
-			padding-bottom: 8px;
-		}
-		#file-tree ul {
-			list-style: none;
-			margin: 0;
-			padding: 0;
-		}
-		.tree-row {
-			display: flex;
-			align-items: center;
-			height: 22px;
-			padding-right: 6px;
-		}
-		.tree-row:hover {
-			background: var(--hover-background);
-		}
-		.tree-row.active {
-			background: var(--selected-background);
-		}
-		.tree-row .name {
-			flex: 1;
-			overflow: hidden;
-			text-align: left;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-		.tree-row.folder .name {
-			cursor: default;
-			color: var(--muted-text);
-		}
-		.tree-actions {
-			display: flex;
-			gap: 2px;
-			opacity: 0;
-		}
-		.tree-row:hover .tree-actions, .tree-row:focus-within .tree-actions {
-			opacity: 1;
-		}
-		.tree-actions button {
-			padding: 0 4px;
-			border-radius: 3px;
-			color: var(--muted-text);
-		}
-		.path-entry {
-			padding: 4px 12px;
-		}
-		.path-entry input {
-			box-sizing: border-box;
-			width: 100%;
-			padding: 2px 4px;
-			font: 12px/1.4 monospace;
-			color: var(--text);
-			background: var(--workbench-background);
-			border: 1px solid var(--status-bar-background);
-		}
-		.path-entry .problem {
-			margin: 2px 0 0;
-			font-size: 11px;
-			color: var(--error);
-		}
-		.path-entry .help {
-			margin: 2px 0 0;
-			font-size: 11px;
-			color: var(--muted-text);
-		}
-		#main {
-			grid-area: main;
-			display: grid;
-			grid-template-rows: 35px minmax(0, 1fr) 220px;
-			grid-template-columns: minmax(0, 1fr);
-			min-width: 0;
-			min-height: 0;
-		}
-		#tabs {
-			display: flex;
-			overflow-x: auto;
-			background: var(--side-bar-background);
-			border-bottom: 1px solid var(--panel-border);
-		}
-		.tab {
-			display: flex;
-			align-items: center;
-			gap: 6px;
-			padding: 0 6px 0 12px;
-			white-space: nowrap;
-			border-right: 1px solid var(--panel-border);
-			color: var(--muted-text);
-		}
-		.tab.active {
-			color: var(--text);
-			background: var(--workbench-background);
-		}
-		.tab .close {
-			width: 18px;
-			height: 18px;
-			border-radius: 3px;
-		}
-		#editor {
-			min-height: 0;
-		}
-		#editor.empty::after {
-			content: "Open a file from the explorer";
-			display: grid;
-			place-items: center;
-			height: 100%;
-			color: var(--muted-text);
-		}
-		#panel {
-			display: flex;
-			flex-direction: column;
-			min-height: 0;
-			border-top: 1px solid var(--panel-border);
-		}
-		#panel-tabs {
-			display: flex;
-			gap: 16px;
-			padding: 0 12px;
-		}
-		#panel-tabs button {
-			padding: 6px 0;
-			font-size: 11px;
-			text-transform: uppercase;
-			letter-spacing: 0.04em;
-			color: var(--muted-text);
-			border-bottom: 1px solid transparent;
-		}
-		#panel-tabs button[aria-selected="true"] {
-			color: var(--text);
-			border-bottom-color: var(--text);
-		}
-		.panel-view {
-			flex: 1;
-			overflow: auto;
-			margin: 0;
-			padding: 0 0 8px;
-			list-style: none;
-		}
-		.panel-view[hidden] {
-			display: none;
-		}
-		.panel-view li {
-			padding: 2px 12px;
-		}
-		.problem-row {
-			display: flex;
-			gap: 8px;
-			width: 100%;
-			text-align: left;
-		}
-		.problem-row:hover {
-			background: var(--hover-background);
-		}
-		.problem-row .finding-text {
-			flex: 1;
-			display: flex;
-			flex-direction: column;
-		}
-		.problem-row .help {
-			color: var(--muted-text);
-		}
-		.problem-row .code, .problem-row .place {
-			color: var(--muted-text);
-			white-space: nowrap;
-		}
-		.severity-error {
-			color: var(--error);
-		}
-		.severity-warning {
-			color: var(--warning);
-		}
-		.severity-information {
-			color: var(--information);
-		}
-		.empty-view {
-			color: var(--muted-text);
-		}
-		#status-bar {
-			grid-area: status;
-			display: flex;
-			align-items: center;
-			gap: 16px;
-			padding: 0 12px;
-			font-size: 12px;
-			color: var(--status-bar-text);
-			background: var(--status-bar-background);
-		}
-		#status-bar .spacer {
-			flex: 1;
-		}
-		@media (max-width: 700px) {
-			body {
-				grid-template:
-					"title" auto "side" auto "main" minmax(
-						0,
-						1fr
-					) "status" auto / minmax(0, 1fr);
-			}
-			#title-bar {
-				flex-wrap: wrap;
-				min-height: 32px;
-			}
-			#side-bar {
-				border-right: 0;
-				border-bottom: 1px solid var(--panel-border);
-			}
-			.section-header {
-				padding: 0 4px;
-			}
-			.section-header button {
-				min-height: 40px;
-				padding: 0 8px;
-			}
-			.explorer-label {
-				display: none;
-			}
-			#explorer-toggle {
-				display: block;
-			}
-			#side-bar:has(#explorer-toggle[aria-expanded="false"]) #file-tree {
-				display: none;
-			}
-			#file-tree {
-				max-height: 40dvh;
-			}
-			.tree-row {
-				height: auto;
-				min-height: 40px;
-			}
-			.tree-row .name, .tree-actions {
-				align-self: stretch;
-			}
-			.tree-actions {
-				opacity: 1;
-			}
-			.tree-actions button {
-				padding: 0 8px;
-			}
-			#main {
-				grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
-			}
-			.tab {
-				min-height: 40px;
-			}
-			.tab [role="tab"] {
-				align-self: stretch;
-			}
-			.tab .close {
-				width: 40px;
-				height: 40px;
-			}
-			#panel-tabs button {
-				min-height: 40px;
-			}
-			.problem-row {
-				display: grid;
-				grid-template:
-					"severity code" auto "text text" auto "place place" auto / auto minmax(
-						0,
-						1fr
-					);
-				column-gap: 8px;
-				min-height: 40px;
-				padding: 6px 0;
-			}
-			.problem-row .severity {
-				grid-area: severity;
-			}
-			.problem-row .finding-text {
-				grid-area: text;
-			}
-			.problem-row .code {
-				grid-area: code;
-			}
-			.problem-row .place {
-				grid-area: place;
-			}
-			.problem-row .code,
-			.problem-row .place,
-			.problem-row .finding-text,
-			.panel-view li {
-				white-space: normal;
-				overflow-wrap: anywhere;
-			}
-			#status-bar {
-				flex-wrap: wrap;
-				row-gap: 2px;
-				padding: 4px 12px;
-			}
-			#status-bar > span:empty, #shell-script-license .license-introduction {
-				display: none;
-			}
-		}
-	</style>
-	<header id="title-bar">
-		<h1>actionlint-rs playground</h1>
-		<!-- site-navigation -->
-	</header>
-	<aside id="side-bar" aria-label="Explorer">
-		<div class="section-header">
-			<span class="explorer-label">Explorer</span>
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<title>actionlint-rs playground</title>
+		<link rel="icon" type="image/svg+xml" href="./playground-icon.svg">
+		<link rel="stylesheet" href="./playground.css">
+	</head>
+	<body>
+		<svg id="icon-definitions" aria-hidden="true">
+			<symbol id="icon-error" viewBox="0 0 16 16">
+				<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" />
+				<path d="M5.5 5.5l5 5m0-5l-5 5" stroke="currentColor" />
+			</symbol>
+			<symbol id="icon-warning" viewBox="0 0 16 16">
+				<path
+					d="M8 1.5L14.8 14H1.2Z"
+					fill="none"
+					stroke="currentColor"
+					stroke-linejoin="round"
+				/>
+				<path d="M8 6v4.5M8 11.5v1.5" stroke="currentColor" />
+			</symbol>
+			<symbol id="icon-information" viewBox="0 0 16 16">
+				<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" />
+				<path d="M8 7v5M8 4v1.5" stroke="currentColor" />
+			</symbol>
+		</svg>
+		<header id="title-bar">
+			<h1>actionlint-rs playground</h1>
+			<!-- site-navigation -->
 			<button
 				type="button"
-				id="explorer-toggle"
-				aria-controls="file-tree"
-				aria-expanded="false"
+				id="about-button"
+				aria-haspopup="dialog"
+				aria-controls="about-dialog"
 			>
-				Explorer
+				About
 			</button>
-			<span>
-				<button type="button" id="new-file">New file</button>
-				<button type="button" id="restore-sample">Restore sample</button>
-			</span>
-		</div>
-		<div id="path-entry-place"></div>
-		<nav id="file-tree" aria-label="Files"></nav>
-	</aside>
-	<main id="main">
-		<div id="tabs" role="tablist" aria-label="Open files"></div>
-		<div id="editor" class="empty"></div>
-		<section id="panel" aria-label="Panel">
-			<div id="panel-tabs" role="tablist">
+		</header>
+		<aside id="side-bar" aria-label="Explorer">
+			<div class="section-header">
+				<span class="explorer-label">Explorer</span>
 				<button
 					type="button"
-					role="tab"
-					id="problems-tab"
-					aria-controls="problems"
-					aria-selected="true"
+					id="explorer-toggle"
+					aria-controls="file-tree"
+					aria-expanded="false"
 				>
-					Problems
+					Explorer
 				</button>
-				<button
-					type="button"
-					role="tab"
-					id="notes-tab"
-					aria-controls="notes"
-					aria-selected="false"
-				>
-					Notes
-				</button>
+				<span>
+					<button type="button" id="new-file">New file</button>
+					<button type="button" id="restore-sample">Restore sample</button>
+				</span>
 			</div>
-			<ul
-				id="problems"
-				class="panel-view"
-				role="tabpanel"
-				aria-labelledby="problems-tab"
+			<div id="path-entry-place"></div>
+			<nav id="file-tree" aria-label="Files"></nav>
+		</aside>
+		<main id="main">
+			<div id="tabs" role="tablist" aria-label="Open files"></div>
+			<div id="editor" class="empty"></div>
+			<div
+				id="panel-resize-handle"
+				role="separator"
+				aria-orientation="horizontal"
+				aria-label="Panel height"
+				aria-controls="panel"
+				tabindex="0"
 			>
-			</ul>
-			<ul
-				id="notes"
-				class="panel-view"
-				role="tabpanel"
-				aria-labelledby="notes-tab"
-				hidden
-			>
-			</ul>
-		</section>
-	</main>
-	<footer id="status-bar">
-		<span id="status-counts" role="status"
-		>Loading the editor and the linter…</span>
-		<span id="status-completeness"></span>
-		<span id="status-lookups"></span>
-		<span class="spacer"></span>
-		<span id="shell-script-license">
-			<span class="license-introduction">Shell scripts are checked by</span>
-			<a href="https://github.com/kjanat/shellcheck-rs">rshellcheck-core</a>,
-			licensed GPL-3.0-or-later
-		</span>
-	</footer>
-	<template id="path-entry-template">
-		<form class="path-entry">
-			<input
-				type="text"
-				spellcheck="false"
-				autocomplete="off"
-				aria-label="File path"
-			>
-			<p class="problem" role="alert"></p>
-			<p class="help"></p>
-		</form>
-	</template>
-	<script type="module" src="./playground-workbench.mjs"></script>
+			</div>
+			<section id="panel" aria-label="Panel">
+				<div id="panel-tabs" role="tablist">
+					<button
+						type="button"
+						role="tab"
+						id="problems-tab"
+						aria-controls="problems"
+						aria-selected="true"
+					>
+						Problems
+					</button>
+					<button
+						type="button"
+						role="tab"
+						id="notes-tab"
+						aria-controls="notes"
+						aria-selected="false"
+					>
+						Notes
+					</button>
+				</div>
+				<ul
+					id="problems"
+					class="panel-view"
+					role="tabpanel"
+					aria-labelledby="problems-tab"
+				>
+				</ul>
+				<ul
+					id="notes"
+					class="panel-view"
+					role="tabpanel"
+					aria-labelledby="notes-tab"
+					hidden
+				>
+				</ul>
+			</section>
+		</main>
+		<footer id="status-bar">
+			<span id="status-message" class="status-item busy" role="status">
+				<span class="spinner" aria-hidden="true"></span>
+				<span class="label">Loading…</span>
+			</span>
+			<button type="button" id="status-problems" class="status-item" hidden>
+			</button>
+			<button type="button" id="status-notes" class="status-item" hidden>
+			</button>
+			<span id="status-lookups" class="status-item" hidden>
+				<span class="spinner" aria-hidden="true"></span>
+				<span class="label"></span>
+			</span>
+			<span class="spacer"></span>
+			<span id="status-language" class="status-item" hidden></span>
+			<span id="status-position" class="status-item" hidden></span>
+		</footer>
+		<dialog id="about-dialog" aria-labelledby="about-heading">
+			<h2 id="about-heading">About this playground</h2>
+			<p>This page runs these programs in your browser.</p>
+			<dl>
+				<dt>
+					<a href="https://github.com/kjanat/actionlint-rs">actionlint-rs</a>
+				</dt>
+				<dd>
+					Checks the files.
+					<a href="https://github.com/kjanat/actionlint-rs/blob/master/LICENSE"
+					>MIT License</a>, copyright 2026 Kaj Kowalski.
+				</dd>
+				<dt>
+					<a href="https://github.com/kjanat/shellcheck-rs">rshellcheck-core</a>
+				</dt>
+				<dd>
+					Checks the shell scripts of run steps.
+					<a href="https://www.gnu.org/licenses/gpl-3.0.html"
+					>GPL-3.0-or-later</a>.
+				</dd>
+				<dt>
+					<a href="https://github.com/microsoft/monaco-editor">Monaco Editor</a>
+				</dt>
+				<dd>
+					Edits the files.
+					<a
+						href="https://github.com/microsoft/monaco-editor/blob/main/LICENSE.txt"
+					>MIT License</a>, copyright Microsoft Corporation.
+				</dd>
+				<dt>
+					<a href="https://github.com/kjanat/actionlint">actionlint mark</a>
+				</dt>
+				<dd>
+					The page icon, by Kaj Kowalski.
+					<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+				</dd>
+			</dl>
+			<p>
+				The WebAssembly module of this page links rshellcheck-core and is
+				distributed under GPL-3.0-or-later.
+			</p>
+			<form method="dialog">
+				<button type="submit">Close</button>
+			</form>
+		</dialog>
+		<template id="path-entry-template">
+			<form class="path-entry">
+				<input
+					type="text"
+					spellcheck="false"
+					autocomplete="off"
+					aria-label="File path"
+				>
+				<p class="problem" role="alert"></p>
+				<p class="help"></p>
+			</form>
+		</template>
+		<script type="module" src="./playground-workbench.mjs"></script>
+	</body>
 </html>
