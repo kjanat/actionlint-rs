@@ -719,3 +719,27 @@ fn a_chain_of_composite_outputs_reads_each_producer_once() {
         expected: [("action.yml", SYNTAX, "github.sha")]
     );
 }
+
+#[test]
+fn an_input_whose_default_holds_untrusted_input_keeps_its_finding_in_the_action() {
+    let manifest = indoc! {r#"
+        name: n
+        description: d
+        inputs:
+          title:
+            description: t
+            default: ${{ github.event.pull_request.title }}
+          label:
+            description: l
+            default: ${{ github.ref_name }}
+        runs:
+          using: composite
+          steps:
+            - shell: bash
+              run: fmt ${{ inputs.title }} ${{ inputs.label }}
+    "#};
+    similar_asserts::assert_eq!(
+        actual: texts(&manifest_findings(manifest, RULE)),
+        expected: [("action.yml", SYNTAX, "inputs.title")]
+    );
+}

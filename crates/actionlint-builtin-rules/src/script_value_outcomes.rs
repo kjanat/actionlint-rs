@@ -1,6 +1,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
+use actionlint_expression_types::{TaintSource, tainted_values_in_rendered_text};
 use actionlint_project_model::{EffectiveShell, SettingOrigin, steps_in_sequence};
 use actionlint_run_script_reading::{RunnerFile, literal_runner_file_contents, read_script};
 use actionlint_shell_command_analysis::CustomShells;
@@ -198,15 +199,36 @@ pub(crate) fn inputs_reaching(expression: &Expression) -> BTreeSet<String> {
 /// An output of a run step of a composite action comes from the action file or the caller when
 /// the step writes known records to `GITHUB_OUTPUT` and the record of that output holds only
 /// such values.
+/// An input counts unless its default holds untrusted input, which reaches the script when a
+/// caller omits the input.
 pub(crate) struct CallerSuppliedValues<'manifest> {
     steps: Vec<&'manifest Step>,
+    inputs_with_untrusted_defaults: BTreeSet<String>,
     verdicts_of_outputs: HashMap<(usize, String), bool>,
 }
 
 impl<'manifest> CallerSuppliedValues<'manifest> {
     pub(crate) fn new(manifest: &'manifest ActionManifest) -> Self {
+        let inputs_with_untrusted_defaults = manifest
+            .inputs
+            .iter()
+            .flat_map(|section| &section.declarations)
+            .filter(|input| {
+                input.default.as_ref().is_some_and(|default| {
+                    embedded_expressions(default).into_iter().any(|expression| {
+                        tainted_values_in_rendered_text(&expression.expression)
+                            .iter()
+                            .any(|tainted| {
+                                matches!(tainted.source, TaintSource::UntrustedEventInput { .. })
+                            })
+                    })
+                })
+            })
+            .map(|input| input.id.value.to_ascii_lowercase())
+            .collect();
         Self {
             steps: composite_steps(manifest),
+            inputs_with_untrusted_defaults,
             verdicts_of_outputs: HashMap::new(),
         }
     }
@@ -218,8 +240,12 @@ impl<'manifest> CallerSuppliedValues<'manifest> {
         outcomes(expression).iter().all(|outcome| match outcome {
             Outcome::WrittenLiteral => true,
             Outcome::Computed => false,
-            Outcome::Reference(path) if path.starts_with(INPUTS_PREFIX) => true,
-            Outcome::Reference(path) => self.output_comes_from_the_file_or_the_caller(path),
+            Outcome::Reference(path) => match path.strip_prefix(INPUTS_PREFIX) {
+                Some(input) => !self
+                    .inputs_with_untrusted_defaults
+                    .contains(input.split('.').next().unwrap_or(input)),
+                None => self.output_comes_from_the_file_or_the_caller(path),
+            },
         })
     }
 
