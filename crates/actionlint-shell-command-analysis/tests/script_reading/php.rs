@@ -103,3 +103,20 @@ fn a_putenv_name_spans_its_source_spelling() {
         expected: vec![(EnvironmentVariableAccess::Set, "A\\\\B")]
     );
 }
+
+#[test]
+fn a_read_only_fopen_and_a_reassigned_path_variable_write_nothing() {
+    let script = indoc! {r#"
+        <?php
+        file_put_contents(getenv('GITHUB_OUTPUT'), "bad\n", FILE_APPEND);
+        $check = fopen(getenv('GITHUB_OUTPUT'), 'r');
+        fwrite($check, "ignored\n");
+        $path = getenv('GITHUB_OUTPUT');
+        $path = 'local.txt';
+        file_put_contents($path, "debug\n");
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PHP).runner_files,
+        expected: vec![appended(RunnerFile::Output, "bad\n", "getenv('GITHUB_OUTPUT')")]
+    );
+}
