@@ -11,21 +11,23 @@ use crate::pinned_sources;
 
 pub struct ExpressionSyntax;
 
-pub const INVALID_EXPRESSION_SYNTAX: RuleCode = RuleCode {
-    name: "invalid-syntax",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        pinned_sources::actions_runner_line("src/Sdk/Expressions/ExpressionParser.cs", 44),
-    ),
-};
+pub const INVALID_EXPRESSION_SYNTAX: RuleCode = RuleCode::new(
+    "invalid-syntax",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
+        "src/Sdk/Expressions/ExpressionParser.cs",
+        44,
+    )),
+);
 
-pub const EXPRESSION_EXCEEDS_MAXIMUM_LENGTH: RuleCode = RuleCode {
-    name: "expression-exceeds-maximum-length",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        pinned_sources::actions_runner_line("src/Sdk/Expressions/ExpressionParser.cs", 445),
-    ),
-};
+pub const EXPRESSION_EXCEEDS_MAXIMUM_LENGTH: RuleCode = RuleCode::new(
+    "expression-exceeds-maximum-length",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
+        "src/Sdk/Expressions/ExpressionParser.cs",
+        445,
+    )),
+);
 
 /// The runner rejects longer expressions.
 ///
@@ -39,15 +41,14 @@ const MAXIMUM_EXPRESSION_LENGTH: usize = 21000;
 impl Rule for ExpressionSyntax {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "expression-syntax",
-        description: "Report expressions that the runner cannot parse",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "expression-syntax",
+        "Report expressions that the runner cannot parse",
+        &[
             &INVALID_EXPRESSION_SYNTAX,
             &EXPRESSION_EXCEEDS_MAXIMUM_LENGTH,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

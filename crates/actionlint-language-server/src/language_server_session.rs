@@ -1,9 +1,10 @@
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use actionlint::rule_api::ReportedText;
 use actionlint::source_text::{SourceId, SourceText};
 use actionlint::{AnalysisCancellationRequester, CheckError};
 use lsp_types::notification::{
@@ -16,7 +17,7 @@ use lsp_types::request::{
 };
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOptions, CodeActionOrCommand, CodeActionParams,
-    CodeActionProviderCapability, DiagnosticSeverity, DidChangeTextDocumentParams,
+    CodeActionProviderCapability, DiagnosticSeverity, DiagnosticTag, DidChangeTextDocumentParams,
     DidChangeWatchedFilesParams, DidChangeWatchedFilesRegistrationOptions,
     DidCloseTextDocumentParams, DidOpenTextDocumentParams, DidSaveTextDocumentParams,
     DocumentChanges, FileSystemWatcher, GlobPattern, Hover, HoverContents, HoverParams,
@@ -33,10 +34,13 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::analysis_notes::AnalysisNote;
+use crate::callee_hover::hover_target_blocks;
 use crate::environment_variable_rename::{
     EnvironmentVariableRename, RenameRefusal, environment_variable_rename, refusal_message,
 };
 use crate::file_uri::{FileUriProblem, file_uri_of_path, path_of_file_uri};
+use crate::finding_hover::finding_hover_blocks;
+use crate::hover_content::{HoverBlock, HoverTextFormat, rendered_hover};
 use crate::json_rpc_message::{
     JsonRpcErrorCode, JsonRpcMessage, JsonRpcNotification, JsonRpcRequest, JsonRpcResponse,
     RequestId, ResponseError, ResponseOutcome,
@@ -44,12 +48,11 @@ use crate::json_rpc_message::{
 use crate::position_conversion::{byte_offset_at, byte_span_of, lsp_range};
 use crate::published_diagnostics::{
     DIAGNOSTIC_SOURCE, FileEdits, FixPreference, NEEDS_REVIEW_FIX_KIND, PublishedAnalysis,
-    PublishedDiagnostic, PublishedFix, PublishedValidity, UnplacedDiagnostic,
-    UnplacedLocationReason,
+    PublishedDiagnostic, PublishedFile, PublishedFix, PublishedValidity, TrackedTextEdit,
+    UnplacedDiagnostic, UnplacedLocationReason,
 };
-use crate::rule_explanation::{
-    RuleListingError, RulesListing, builtin_rule_listings, rule_explanation,
-};
+use crate::rule_code_catalogue::RuleCodeCatalogue;
+use crate::rule_explanation::RuleListingError;
 use crate::snapshot_analysis::{
     AnalysisGeneration, AnalysisSnapshot, CompletedAnalysis, OpenDocument,
 };
@@ -58,6 +61,8 @@ pub const SERVER_NAME: &str = "actionlint";
 pub const WATCHED_FILES_REGISTRATION_ID: &str = "actionlint-watched-files";
 
 pub const ANALYSIS_NOTES_METHOD: &str = "actionlint/analysisNotes";
+pub const FIX_ALL_KIND: &str = "source.fixAll.actionlint";
+pub const FIX_ALL_TITLE: &str = "Fix all safe problems in this file";
 pub const ANALYSIS_INCOMPLETE_CODE: &str = "analysis-incomplete";
 
 /// The configuration file candidates follow the Go configuration documentation.
@@ -132,6 +137,18 @@ enum DiagnosticDataDelivery {
     ClientDropsDiagnosticData,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RelatedInformationDelivery {
+    ClientShowsRelatedInformation,
+    ClientIgnoresRelatedInformation,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CodeActionLiteralSupport {
+    ClientAcceptsCodeActionLiterals,
+    ClientAcceptsCommandsOnly,
+}
+
 #[derive(Serialize)]
 struct FindingData<'finding> {
     rule: &'finding str,
@@ -161,12 +178,16 @@ pub struct LanguageServerSession {
     workspace_edit_form: WorkspaceEditForm,
     analysis_notes_delivery: AnalysisNotesDelivery,
     diagnostic_data_delivery: DiagnosticDataDelivery,
+    related_information_delivery: RelatedInformationDelivery,
+    diagnostic_tags_the_client_shows: Vec<DiagnosticTag>,
+    hover_text_format: HoverTextFormat,
+    code_action_literal_support: CodeActionLiteralSupport,
     open_documents: BTreeMap<PathBuf, OpenDocument>,
     scheduled_generation: AnalysisGeneration,
     scheduled_analysis_cancellation: AnalysisCancellationRequester,
     published: PublishedAnalysis,
     configuration_file: Option<PathBuf>,
-    rules: RulesListing,
+    rule_codes: RuleCodeCatalogue,
     phase: ServerPhase,
     shown_check_failure: Option<String>,
     last_publication_of_each_file: Vec<(Uri, FilePublication)>,
@@ -192,6 +213,7 @@ fn server_capabilities() -> ServerCapabilities {
             code_action_kinds: Some(vec![
                 CodeActionKind::QUICKFIX,
                 CodeActionKind::new(NEEDS_REVIEW_FIX_KIND),
+                CodeActionKind::new(FIX_ALL_KIND),
             ]),
             ..CodeActionOptions::default()
         })),
@@ -290,6 +312,86 @@ fn diagnostic_data_delivery(parameters: &InitializeParams) -> DiagnosticDataDeli
     }
 }
 
+fn related_information_delivery(parameters: &InitializeParams) -> RelatedInformationDelivery {
+    let related_information = parameters
+        .capabilities
+        .text_document
+        .as_ref()
+        .and_then(|text_document| text_document.publish_diagnostics.as_ref())
+        .and_then(|publish_diagnostics| publish_diagnostics.related_information);
+    if related_information == Some(true) {
+        RelatedInformationDelivery::ClientShowsRelatedInformation
+    } else {
+        RelatedInformationDelivery::ClientIgnoresRelatedInformation
+    }
+}
+
+fn diagnostic_tags_the_client_shows(parameters: &InitializeParams) -> Vec<DiagnosticTag> {
+    parameters
+        .capabilities
+        .text_document
+        .as_ref()
+        .and_then(|text_document| text_document.publish_diagnostics.as_ref())
+        .and_then(|publish_diagnostics| publish_diagnostics.tag_support.as_ref())
+        .map(|tag_support| tag_support.value_set.clone())
+        .unwrap_or_default()
+}
+
+fn hover_text_format(parameters: &InitializeParams) -> HoverTextFormat {
+    let reads_markdown = parameters
+        .capabilities
+        .text_document
+        .as_ref()
+        .and_then(|text_document| text_document.hover.as_ref())
+        .and_then(|hover| hover.content_format.as_ref())
+        .is_some_and(|formats| formats.contains(&MarkupKind::Markdown));
+    if reads_markdown {
+        HoverTextFormat::Markdown
+    } else {
+        HoverTextFormat::PlainText
+    }
+}
+
+fn code_action_literal_support(parameters: &InitializeParams) -> CodeActionLiteralSupport {
+    let literal_support = parameters
+        .capabilities
+        .text_document
+        .as_ref()
+        .and_then(|text_document| text_document.code_action.as_ref())
+        .and_then(|code_action| code_action.code_action_literal_support.as_ref());
+    match literal_support {
+        Some(_) => CodeActionLiteralSupport::ClientAcceptsCodeActionLiterals,
+        None => CodeActionLiteralSupport::ClientAcceptsCommandsOnly,
+    }
+}
+
+fn editor_tag(reported_text: ReportedText) -> DiagnosticTag {
+    match reported_text {
+        ReportedText::WithoutEffect => DiagnosticTag::UNNECESSARY,
+        ReportedText::Deprecated => DiagnosticTag::DEPRECATED,
+    }
+}
+
+fn kind_is_requested(kind: &CodeActionKind, only: Option<&[CodeActionKind]>) -> bool {
+    only.is_none_or(|requested| {
+        requested.iter().any(|requested| {
+            kind.as_str() == requested.as_str()
+                || kind
+                    .as_str()
+                    .strip_prefix(requested.as_str())
+                    .is_some_and(|rest| rest.starts_with('.'))
+        })
+    })
+}
+
+fn edits_conflict(left: Range, right: Range) -> bool {
+    let key = |position: Position| (position.line, position.character);
+    let overlap = key(left.start) < key(right.end) && key(right.start) < key(left.end);
+    let an_insertion_touches =
+        (left.start == left.end || right.start == right.end) && ranges_touch(left, right);
+    overlap || an_insertion_touches
+}
+
 fn note_diagnostic(range: Range, message: String) -> lsp_types::Diagnostic {
     lsp_types::Diagnostic {
         range,
@@ -322,26 +424,53 @@ fn ranges_touch(left: Range, right: Range) -> bool {
     key(left.start) <= key(right.end) && key(right.start) <= key(left.end)
 }
 
-fn hover_section(rules: &RulesListing, published: &PublishedDiagnostic) -> String {
-    let mut section = formatdoc!(
-        r#"
-            **{}** `{}`
-
-            {}"#,
-        published.rule,
-        published.code,
-        published.diagnostic.message
-    );
-    if let Some(explanation) = rule_explanation(rules, &published.rule) {
-        section.push_str(indoc! {r#"
-
-
-            ```text
-        "#});
-        section.push_str(&explanation);
-        section.push_str("```");
+fn fix_all_of(file: &PublishedFile) -> Option<PublishedFix> {
+    let mut chosen: Vec<TrackedTextEdit> = Vec::new();
+    let safe_fixes_of_this_file = file
+        .diagnostics
+        .iter()
+        .filter(|published| published.validity == PublishedValidity::MatchesTheCurrentText)
+        .flat_map(|published| &published.fixes)
+        .filter(|fix| {
+            fix.validity == PublishedValidity::MatchesTheCurrentText
+                && fix.preferred == FixPreference::PreferredSafeFix
+                && fix.edits.iter().all(|edits| edits.path == file.path)
+        });
+    for fix in safe_fixes_of_this_file {
+        let edits: Vec<&TrackedTextEdit> =
+            fix.edits.iter().flat_map(|edits| &edits.edits).collect();
+        if edits.iter().all(|edit| chosen.contains(edit)) {
+            continue;
+        }
+        let conflicts = edits.iter().any(|edit| {
+            chosen
+                .iter()
+                .any(|earlier| edits_conflict(earlier.edit.range, edit.edit.range))
+        });
+        if !conflicts {
+            chosen.extend(edits.into_iter().cloned());
+        }
     }
-    section
+    if chosen.is_empty() {
+        return None;
+    }
+    chosen.sort_by_key(|tracked| {
+        (
+            tracked.edit.range.start.line,
+            tracked.edit.range.start.character,
+        )
+    });
+    Some(PublishedFix {
+        title: FIX_ALL_TITLE.to_owned(),
+        kind: CodeActionKind::new(FIX_ALL_KIND),
+        preferred: FixPreference::PreferredSafeFix,
+        edits: vec![FileEdits {
+            path: file.path.clone(),
+            uri: file.uri.clone(),
+            edits: chosen,
+        }],
+        validity: PublishedValidity::MatchesTheCurrentText,
+    })
 }
 
 fn unplaced_log_message(unplaced: &UnplacedDiagnostic) -> String {
@@ -408,12 +537,18 @@ impl LanguageServerSession {
             workspace_edit_form: WorkspaceEditForm::UnversionedChanges,
             analysis_notes_delivery: AnalysisNotesDelivery::ClientIgnoresAnalysisNotes,
             diagnostic_data_delivery: DiagnosticDataDelivery::ClientDropsDiagnosticData,
+            related_information_delivery:
+                RelatedInformationDelivery::ClientIgnoresRelatedInformation,
+            diagnostic_tags_the_client_shows: Vec::new(),
+            hover_text_format: HoverTextFormat::PlainText,
+            code_action_literal_support: CodeActionLiteralSupport::ClientAcceptsCommandsOnly,
             open_documents: BTreeMap::new(),
             scheduled_generation: AnalysisGeneration::default(),
             scheduled_analysis_cancellation: AnalysisCancellationRequester::new(),
             published: PublishedAnalysis::default(),
             configuration_file,
-            rules: builtin_rule_listings().map_err(LanguageServerSessionError::RuleListing)?,
+            rule_codes: RuleCodeCatalogue::of_builtin_rules_and_the_suppression_policy()
+                .map_err(LanguageServerSessionError::RuleListing)?,
             phase: ServerPhase::AwaitingInitialize,
             shown_check_failure: None,
             last_publication_of_each_file: Vec::new(),
@@ -442,6 +577,10 @@ impl LanguageServerSession {
         self.workspace_edit_form = workspace_edit_form(&parameters);
         self.analysis_notes_delivery = analysis_notes_delivery(&parameters);
         self.diagnostic_data_delivery = diagnostic_data_delivery(&parameters);
+        self.related_information_delivery = related_information_delivery(&parameters);
+        self.diagnostic_tags_the_client_shows = diagnostic_tags_the_client_shows(&parameters);
+        self.hover_text_format = hover_text_format(&parameters);
+        self.code_action_literal_support = code_action_literal_support(&parameters);
         self.phase = ServerPhase::Running;
         if client_registers_watched_files_dynamically(&parameters) {
             self.register_watched_files(watched_file_pattern_form(&parameters))?;
@@ -736,8 +875,24 @@ impl LanguageServerSession {
                 .map_err(LanguageServerSessionError::MessageSerialization)?,
             ),
         };
+        let tags: Vec<DiagnosticTag> = self
+            .rule_codes
+            .code(&published.rule, &published.code)
+            .and_then(|catalogued| catalogued.reported_text)
+            .map(editor_tag)
+            .into_iter()
+            .filter(|tag| self.diagnostic_tags_the_client_shows.contains(tag))
+            .collect();
+        let related_information = match self.related_information_delivery {
+            RelatedInformationDelivery::ClientShowsRelatedInformation => {
+                published.diagnostic.related_information.clone()
+            }
+            RelatedInformationDelivery::ClientIgnoresRelatedInformation => None,
+        };
         Ok(lsp_types::Diagnostic {
             data,
+            tags: (!tags.is_empty()).then_some(tags),
+            related_information,
             ..published.diagnostic.clone()
         })
     }
@@ -926,31 +1081,54 @@ impl LanguageServerSession {
     fn hover(&self, parameters: &HoverParams) -> Option<Hover> {
         let position = &parameters.text_document_position_params;
         let path = path_of_file_uri(&position.text_document.uri).ok()?;
-        let file = self.published.files.iter().find(|file| file.path == path)?;
-        let matching: Vec<&PublishedDiagnostic> = file
-            .diagnostics
+        let findings = self
+            .published
+            .files
             .iter()
+            .filter(|file| file.path == path)
+            .flat_map(|file| &file.diagnostics)
             .filter(|published| {
                 published.validity == PublishedValidity::MatchesTheCurrentText
                     && position_is_within(position.position, published.diagnostic.range)
             })
-            .collect();
-        let first = matching.first()?;
-        let sections: Vec<String> = matching
+            .map(|published| {
+                (
+                    published.diagnostic.range,
+                    finding_hover_blocks(published, &self.rule_codes),
+                )
+            });
+        let targets = self
+            .published
+            .hover_targets
             .iter()
-            .map(|published| hover_section(&self.rules, published))
+            .filter(|target| {
+                target.path == path
+                    && target.validity == PublishedValidity::MatchesTheCurrentText
+                    && position_is_within(position.position, target.range)
+            })
+            .map(|target| (target.range, hover_target_blocks(&target.content)));
+        let sections: Vec<(Range, Vec<HoverBlock>)> = findings.chain(targets).collect();
+        let range = sections.first()?.0;
+        let blocks: Vec<HoverBlock> = sections
+            .into_iter()
+            .enumerate()
+            .flat_map(|(index, (_, blocks))| {
+                (index > 0)
+                    .then_some(HoverBlock::Separator)
+                    .into_iter()
+                    .chain(blocks)
+            })
             .collect();
+        let kind = match self.hover_text_format {
+            HoverTextFormat::Markdown => MarkupKind::Markdown,
+            HoverTextFormat::PlainText => MarkupKind::PlainText,
+        };
         Some(Hover {
             contents: HoverContents::Markup(MarkupContent {
-                kind: MarkupKind::Markdown,
-                value: sections.join(indoc! {r#"
-
-
-                    ---
-
-                "#}),
+                kind,
+                value: rendered_hover(&blocks, self.hover_text_format),
             }),
-            range: Some(first.diagnostic.range),
+            range: Some(range),
         })
     }
 
@@ -996,6 +1174,7 @@ impl LanguageServerSession {
         let Some(file) = self.published.files.iter().find(|file| file.path == path) else {
             return Ok(Vec::new());
         };
+        let only = parameters.context.only.as_deref();
         let mut actions = Vec::new();
         for published in file.diagnostics.iter().filter(|published| {
             published.validity == PublishedValidity::MatchesTheCurrentText
@@ -1006,7 +1185,10 @@ impl LanguageServerSession {
                 published
                     .fixes
                     .iter()
-                    .filter(|fix| fix.validity == PublishedValidity::MatchesTheCurrentText)
+                    .filter(|fix| {
+                        fix.validity == PublishedValidity::MatchesTheCurrentText
+                            && kind_is_requested(&fix.kind, only)
+                    })
                     .map(|fix| {
                         CodeActionOrCommand::CodeAction(CodeAction {
                             title: fix.title.clone(),
@@ -1020,6 +1202,24 @@ impl LanguageServerSession {
                         })
                     }),
             );
+        }
+        let fix_all_kind = CodeActionKind::new(FIX_ALL_KIND);
+        let fix_all_is_requested = only.is_some() && kind_is_requested(&fix_all_kind, only);
+        if fix_all_is_requested
+            && self.code_action_literal_support
+                == CodeActionLiteralSupport::ClientAcceptsCodeActionLiterals
+            && let Some(fix_all) = fix_all_of(file)
+        {
+            actions.push(CodeActionOrCommand::CodeAction(CodeAction {
+                title: FIX_ALL_TITLE.to_owned(),
+                kind: Some(fix_all_kind),
+                diagnostics: None,
+                edit: Some(self.workspace_edit(&fix_all)),
+                command: None,
+                is_preferred: None,
+                disabled: None,
+                data: None,
+            }));
         }
         Ok(actions)
     }
@@ -1433,6 +1633,66 @@ mod tests {
         }
     }
 
+    fn safe_fix_replacing(
+        line: u32,
+        start: u32,
+        end: u32,
+        preferred: FixPreference,
+    ) -> PublishedFix {
+        let mut edits = tracked_edit("/repository/a.yml", line, "");
+        edits.edits[0].edit.range = Range {
+            start: Position {
+                line,
+                character: start,
+            },
+            end: Position {
+                line,
+                character: end,
+            },
+        };
+        PublishedFix {
+            title: format!("Replace {line}:{start}"),
+            kind: CodeActionKind::QUICKFIX,
+            preferred,
+            edits: vec![edits],
+            validity: PublishedValidity::MatchesTheCurrentText,
+        }
+    }
+
+    #[test]
+    fn fix_all_takes_each_safe_fix_once_and_skips_a_fix_that_overlaps_an_earlier_one() {
+        let file = PublishedFile {
+            path: PathBuf::from("/repository/a.yml"),
+            uri: Uri::from_str("file:///repository/a.yml").unwrap(),
+            diagnostics: vec![
+                published_diagnostic_with_fixes(vec![
+                    safe_fix_replacing(0, 0, 4, FixPreference::PreferredSafeFix),
+                    safe_fix_replacing(0, 2, 6, FixPreference::PreferredSafeFix),
+                    safe_fix_replacing(0, 4, 4, FixPreference::PreferredSafeFix),
+                ]),
+                published_diagnostic_with_fixes(vec![
+                    safe_fix_replacing(0, 0, 4, FixPreference::PreferredSafeFix),
+                    safe_fix_replacing(1, 0, 2, FixPreference::NeedsReview),
+                    safe_fix_replacing(2, 4, 6, FixPreference::PreferredSafeFix),
+                    safe_fix_replacing(2, 6, 8, FixPreference::PreferredSafeFix),
+                ]),
+            ],
+        };
+        let ranges: Vec<(u32, u32, u32)> = fix_all_of(&file)
+            .into_iter()
+            .flat_map(|fix| fix.edits)
+            .flat_map(|edits| edits.edits)
+            .map(|tracked| {
+                (
+                    tracked.edit.range.start.line,
+                    tracked.edit.range.start.character,
+                    tracked.edit.range.end.character,
+                )
+            })
+            .collect();
+        similar_asserts::assert_eq!(actual: ranges, expected: [(0, 0, 4), (2, 4, 6), (2, 6, 8)]);
+    }
+
     #[test]
     fn an_edit_of_a_second_file_a_fix_modifies_withholds_that_fix() {
         let mut session = initialized_session();
@@ -1458,6 +1718,7 @@ mod tests {
                     validity: PublishedValidity::MatchesTheCurrentText,
                 }])],
             }],
+            hover_targets: Vec::new(),
             unplaced: Vec::new(),
             notes: Vec::new(),
         };
@@ -1541,6 +1802,7 @@ mod tests {
                 uri: Uri::from_str("file:///repository/.github/workflows/ci.yml").unwrap(),
                 diagnostics: Vec::new(),
             }],
+            hover_targets: Vec::new(),
             unplaced: Vec::new(),
             notes: Vec::new(),
         };
@@ -1734,6 +1996,7 @@ mod tests {
                     validity: PublishedValidity::MatchesTheCurrentText,
                 }])],
             }],
+            hover_targets: Vec::new(),
             unplaced: Vec::new(),
             notes: Vec::new(),
         };

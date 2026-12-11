@@ -1,5 +1,7 @@
 mod disk_and_buffer_changes;
+mod fix_all;
 mod fix_validity;
+mod hovers;
 mod notes;
 mod plugins;
 mod publication;
@@ -403,7 +405,9 @@ fn the_initialize_result_declares_what_the_server_provides() {
                     "positionEncoding": "utf-16",
                     "textDocumentSync": { "openClose": true, "change": 2, "save": true },
                     "hoverProvider": true,
-                    "codeActionProvider": { "codeActionKinds": ["quickfix", "quickfix.needs-review"] },
+                    "codeActionProvider": {
+                        "codeActionKinds": ["quickfix", "quickfix.needs-review", "source.fixAll.actionlint"]
+                    },
                     "renameProvider": { "prepareProvider": true }
                 },
                 "serverInfo": { "name": "actionlint", "version": env!("CARGO_PKG_VERSION") }

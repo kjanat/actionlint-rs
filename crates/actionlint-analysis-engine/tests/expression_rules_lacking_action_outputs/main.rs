@@ -11,23 +11,19 @@ use actionlint_rule_api::{
 use actionlint_semantic_facts::ExpressionOccurrence;
 use indoc::indoc;
 
-const NEVER_REPORTED: RuleCode = RuleCode {
-    name: "never-reported",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+const NEVER_REPORTED: RuleCode = RuleCode::new(
+    "never-reported",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 struct ChecksEachExpression;
 
 impl Rule for ChecksEachExpression {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "checks-each-expression",
-        description: "test rule",
-        codes: &[&NEVER_REPORTED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("checks-each-expression", "test rule", &[&NEVER_REPORTED]);
 
     fn check<'project>(
         &self,
@@ -43,12 +39,8 @@ struct ChecksEachDocument;
 impl Rule for ChecksEachDocument {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "checks-each-document",
-        description: "test rule",
-        codes: &[&NEVER_REPORTED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("checks-each-document", "test rule", &[&NEVER_REPORTED]);
 
     fn check<'project>(
         &self,

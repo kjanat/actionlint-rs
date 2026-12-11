@@ -1,0 +1,17 @@
+### Set up \*tools\*
+
+Installs the tools\.
+Uses \<b\>caching\<\/b\>\.
+
+Author\: Octo \| Team
+
+| Input | Required | Default | Description |
+| --- | --- | --- | --- |
+| `version` | yes | `1.0` | The version to install\. |
+| `token` | no |  | **Deprecated\:** Use auth instead\. An access token\. |
+
+| Output | Description |
+| --- | --- |
+| `path` | Where the tools are\. |
+
+Runs with `composite`\.

@@ -6,21 +6,20 @@ use actionlint_workflow_model::{Job as JobDeclaration, TriggerEvent, TriggerEven
 
 pub struct MissingPermissions;
 
-pub const JOB_WITHOUT_PERMISSIONS: RuleCode = RuleCode {
-    name: "job-without-permissions",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const JOB_WITHOUT_PERMISSIONS: RuleCode = RuleCode::new(
+    "job-without-permissions",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for MissingPermissions {
     type Subject = Job;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "missing-permissions",
-        description: "Report jobs whose token permissions neither the job nor the workflow declares",
-        codes: &[&JOB_WITHOUT_PERMISSIONS],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "missing-permissions",
+        "Report jobs whose token permissions neither the job nor the workflow declares",
+        &[&JOB_WITHOUT_PERMISSIONS],
+    );
 
     /// Without a declaration the token gets the repository's default permissions:
     /// <https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions>

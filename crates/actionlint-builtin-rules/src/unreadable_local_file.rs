@@ -7,27 +7,26 @@ use actionlint_rule_api::{
 
 pub struct UnreadableLocalFile;
 
-pub const LOCAL_ACTION_UNREADABLE: RuleCode = RuleCode {
-    name: "local-action-unreadable",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const LOCAL_ACTION_UNREADABLE: RuleCode = RuleCode::new(
+    "local-action-unreadable",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const LOCAL_WORKFLOW_UNREADABLE: RuleCode = RuleCode {
-    name: "local-workflow-unreadable",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const LOCAL_WORKFLOW_UNREADABLE: RuleCode = RuleCode::new(
+    "local-workflow-unreadable",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for UnreadableLocalFile {
     type Subject = UsesReference;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "unreadable-local-file",
-        description: "Report local actions and reusable workflows whose files the check cannot read",
-        codes: &[&LOCAL_ACTION_UNREADABLE, &LOCAL_WORKFLOW_UNREADABLE],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "unreadable-local-file",
+        "Report local actions and reusable workflows whose files the check cannot read",
+        &[&LOCAL_ACTION_UNREADABLE, &LOCAL_WORKFLOW_UNREADABLE],
+    );
 
     fn check<'project>(
         &self,

@@ -12,11 +12,11 @@ use crate::expression_rule_support::{evaluated_subexpressions, source_span};
 
 pub struct CollectionComparison;
 
-pub const COLLECTION_IDENTITY_COMPARISON: RuleCode = RuleCode {
-    name: "collection-identity-comparison",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const COLLECTION_IDENTITY_COMPARISON: RuleCode = RuleCode::new(
+    "collection-identity-comparison",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CollectionKind {
@@ -27,12 +27,11 @@ enum CollectionKind {
 impl Rule for CollectionComparison {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "collection-comparison",
-        description: "Report == and != between two objects or two arrays",
-        codes: &[&COLLECTION_IDENTITY_COMPARISON],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "collection-comparison",
+        "Report == and != between two objects or two arrays",
+        &[&COLLECTION_IDENTITY_COMPARISON],
+    );
 
     /// The runner compares objects and arrays by reference.
     ///

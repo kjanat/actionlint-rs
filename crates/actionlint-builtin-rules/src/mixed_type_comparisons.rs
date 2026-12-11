@@ -12,22 +12,21 @@ use crate::suspicious_expression_support::{ConditionField, condition_field};
 
 pub struct MixedTypeComparisons;
 
-pub const STRING_COMPARED_WITH_NUMBER_OR_BOOLEAN: RuleCode = RuleCode {
-    name: "string-compared-with-number-or-boolean",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const STRING_COMPARED_WITH_NUMBER_OR_BOOLEAN: RuleCode = RuleCode::new(
+    "string-compared-with-number-or-boolean",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for MixedTypeComparisons {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "mixed-type-comparisons",
-        description: "Report a workflow if condition that compares a string reference with a \
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "mixed-type-comparisons",
+        "Report a workflow if condition that compares a string reference with a \
                       number or boolean literal",
-        codes: &[&STRING_COMPARED_WITH_NUMBER_OR_BOOLEAN],
-        code_families: &[],
-    };
+        &[&STRING_COMPARED_WITH_NUMBER_OR_BOOLEAN],
+    );
 
     /// The runner converts a string to a number when the other operand is a number or a boolean.
     ///

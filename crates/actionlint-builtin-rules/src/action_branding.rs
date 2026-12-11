@@ -4,13 +4,15 @@ use actionlint_rule_api::{
 };
 use actionlint_workflow_model::Branding;
 
+use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
+
 pub struct ActionBrandingCheck;
 
-pub const UNKNOWN_BRANDING_ICON: RuleCode = RuleCode {
-    name: "unknown-branding-icon",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const UNKNOWN_BRANDING_ICON: RuleCode = RuleCode::new(
+    "unknown-branding-icon",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 /// The icons follow `brandingIcons` in the Go implementation. They are Feather Icons v4.28.0
 /// without the icons GitHub excludes at
@@ -282,17 +284,16 @@ const BRANDING_ICONS: &[&str] = &[
 impl Rule for ActionBrandingCheck {
     type Subject = ActionBranding;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "action-branding",
-        description: "Validate the branding icon of an action manifest against the icons GitHub Marketplace shows",
-        codes: &[&UNKNOWN_BRANDING_ICON],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "action-branding",
+        "Validate the branding icon of an action manifest against the icons GitHub Marketplace shows",
+        &[&UNKNOWN_BRANDING_ICON],
+    );
 
     fn check<'project>(
         &self,
         subject: &&'project Branding,
-        _context: &RuleContext<'project, ActionBranding>,
+        context: &RuleContext<'project, ActionBranding>,
         report: &mut Reporter,
     ) {
         let Some(icon) = &subject.icon else {
@@ -301,7 +302,14 @@ impl Rule for ActionBrandingCheck {
         if BRANDING_ICONS.contains(&icon.value.to_ascii_lowercase().as_str()) {
             return;
         }
-        report.report(
+        let fix = close_spelling_rename(
+            context,
+            icon.span,
+            &icon.value,
+            BRANDING_ICONS.iter().copied(),
+        );
+        report_with_fix_when_available(
+            report,
             &UNKNOWN_BRANDING_ICON,
             icon.span,
             DiagnosticWording::stating(format!(
@@ -309,6 +317,7 @@ impl Rule for ActionBrandingCheck {
                 icon.value
             ))
             .with_help("see https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#brandingicon"),
+            fix,
         );
     }
 }

@@ -1,11 +1,13 @@
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::builtin_rule_set;
+use actionlint_diagnostic::FixApplicability;
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
     ProjectBuilder, ReferenceUnavailability, RepositoryFileMode, RepositoryFileModes,
     RepositoryPathPresence, StepReference, UnavailableReference, UsesCaller, UsesResolution,
     UsesSiteId, WorkflowNameCoverage, WorkflowNameEntry, WorkflowNameInventory,
 };
+use actionlint_rule_api::RuleSet;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
@@ -403,4 +405,131 @@ pub fn owned_texts(findings: &[Finding]) -> OwnedFindingTexts {
         .into_iter()
         .map(|(document, code, text)| (document.to_owned(), code.to_owned(), text.to_owned()))
         .collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppliedFix {
+    pub title: String,
+    pub applicability: FixApplicability,
+    pub fixed_text: String,
+    pub codes_after_fix: Vec<String>,
+}
+
+fn codes_in_document(
+    project: &Project,
+    rules: &RuleSet,
+    document: &str,
+    rule: &str,
+) -> Vec<String> {
+    let report = analyze(project, rules);
+    similar_asserts::assert_eq!(actual: report.rule_defects, expected: []);
+    report
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| {
+            diagnostic.rule().as_str() == rule
+                && project.source(diagnostic.origin().source).unwrap().name() == document
+        })
+        .map(|diagnostic| diagnostic.code().to_string())
+        .collect()
+}
+
+/// Applies each fix of each finding of `rule` in `document` to `text`, and checks the project
+/// again with the fixed text.
+pub fn applied_fixes(
+    document: &str,
+    text: &str,
+    project_with_text: impl Fn(&str) -> Project,
+    rule: &str,
+) -> Vec<AppliedFix> {
+    applied_fixes_of_rule_set(
+        document,
+        text,
+        project_with_text,
+        &builtin_rule_set().unwrap(),
+        rule,
+    )
+}
+
+pub fn applied_fixes_of_rule_set(
+    document: &str,
+    text: &str,
+    project_with_text: impl Fn(&str) -> Project,
+    rules: &RuleSet,
+    rule: &str,
+) -> Vec<AppliedFix> {
+    let project = project_with_text(text);
+    let report = analyze(&project, rules);
+    similar_asserts::assert_eq!(actual: report.rule_defects, expected: []);
+    let mut applied = Vec::new();
+    for diagnostic in report.diagnostics.iter().filter(|diagnostic| {
+        diagnostic.rule().as_str() == rule
+            && project.source(diagnostic.origin().source).unwrap().name() == document
+    }) {
+        for fix in diagnostic.fixes() {
+            let mut fixed_text = text.to_owned();
+            for edit in fix.edits().iter().rev() {
+                similar_asserts::assert_eq!(
+                    actual: project.source(edit.location.source).unwrap().name(),
+                    expected: document
+                );
+                fixed_text.replace_range(
+                    edit.location.span.start().to_usize()..edit.location.span.end().to_usize(),
+                    &edit.replacement,
+                );
+            }
+            let codes_after_fix =
+                codes_in_document(&project_with_text(&fixed_text), rules, document, rule);
+            applied.push(AppliedFix {
+                title: fix.title().to_owned(),
+                applicability: fix.applicability(),
+                fixed_text,
+                codes_after_fix,
+            });
+        }
+    }
+    applied
+}
+
+pub fn applied_workflow_fixes(text: &str, rule: &str) -> Vec<AppliedFix> {
+    applied_fixes(
+        "workflow.yml",
+        text,
+        |text| {
+            let mut fixture = ProjectFixture::new();
+            fixture.workflow("workflow.yml", text);
+            fixture.build()
+        },
+        rule,
+    )
+}
+
+pub fn applied_manifest_fixes(text: &str, rule: &str) -> Vec<AppliedFix> {
+    applied_fixes(
+        "action.yml",
+        text,
+        |text| {
+            let mut fixture = ProjectFixture::new();
+            fixture.manifest("action.yml", text);
+            fixture.build()
+        },
+        rule,
+    )
+}
+
+pub fn applied_fix(
+    title: &str,
+    applicability: FixApplicability,
+    fixed_text: &str,
+    codes_after_fix: &[&str],
+) -> AppliedFix {
+    AppliedFix {
+        title: title.to_owned(),
+        applicability,
+        fixed_text: fixed_text.to_owned(),
+        codes_after_fix: codes_after_fix
+            .iter()
+            .map(|code| (*code).to_owned())
+            .collect(),
+    }
 }

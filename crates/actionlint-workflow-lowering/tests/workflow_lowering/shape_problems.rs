@@ -451,6 +451,8 @@ fn an_explicit_empty_key_of_a_job_is_an_unknown_key() {
                 key: String::new(),
                 position: MappingPosition::StepRunningJob,
                 valid_keys: recognised_keys(MappingPosition::StepRunningJob),
+                valid_keys_in_the_mapping: vec!["runs-on"],
+                unknown_keys_in_the_mapping: vec![String::new()],
                 acceptance: GithubAcceptance::Rejected,
             }
         )]
@@ -501,6 +503,8 @@ fn a_quoted_empty_key_of_a_job_is_an_unknown_key() {
                 key: String::new(),
                 position: MappingPosition::StepRunningJob,
                 valid_keys: recognised_keys(MappingPosition::StepRunningJob),
+                valid_keys_in_the_mapping: vec!["runs-on"],
+                unknown_keys_in_the_mapping: vec![String::new()],
                 acceptance: GithubAcceptance::Rejected,
             }
         )]

@@ -10,21 +10,20 @@ use actionlint_workflow_model::{Spanned, Workflow};
 
 pub struct DuplicateWorkflowName;
 
-pub const WORKFLOW_NAME_USED_TWICE: RuleCode = RuleCode {
-    name: "workflow-name-used-twice",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const WORKFLOW_NAME_USED_TWICE: RuleCode = RuleCode::new(
+    "workflow-name-used-twice",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for DuplicateWorkflowName {
     type Subject = WorkflowFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "duplicate-workflow-name",
-        description: "Report workflows in the workflows directory that share a name, ignoring case",
-        codes: &[&WORKFLOW_NAME_USED_TWICE],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "duplicate-workflow-name",
+        "Report workflows in the workflows directory that share a name, ignoring case",
+        &[&WORKFLOW_NAME_USED_TWICE],
+    );
 
     /// A workflow_run filter names workflows by name:
     /// <https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run>

@@ -1,5 +1,7 @@
 use std::ops::Range;
 
+use actionlint_diagnostic::{CloseSpelling, single_close_spelling};
+
 use crate::script_diagnostics::ShellDialect;
 use crate::shell_startup::{ShellOptionGroup, ShellOptionSetting, ShellOptionState, ShellStartup};
 
@@ -57,13 +59,13 @@ pub enum InvalidShellArgument {
     },
     UnknownLongOption {
         written: String,
-        closest: Option<&'static str>,
+        closest: Option<CloseSpelling<'static>>,
     },
     InvalidOptionValue {
         option: String,
         group: ShellOptionGroup,
         value: String,
-        closest: Option<&'static str>,
+        closest: Option<CloseSpelling<'static>>,
     },
     MissingOptionNameListsTheOptions {
         option: String,
@@ -643,7 +645,10 @@ fn read_arguments(
                                     option: name.written(sign),
                                     group,
                                     value: value.text.clone(),
-                                    closest: closest_spelling(&value.text, choices),
+                                    closest: single_close_spelling(
+                                        &value.text,
+                                        choices.iter().copied(),
+                                    ),
                                 },
                             },
                             UnknownOptionPolicy::Undetermined => ArgumentOutcome::Undetermined(
@@ -741,7 +746,7 @@ fn unknown_option(
                 byte_range_in_command: word.byte_range.clone(),
                 problem: InvalidShellArgument::UnknownLongOption {
                     written: name.written(sign),
-                    closest: closest_spelling(long, &known),
+                    closest: single_close_spelling(long, known),
                 },
             }
         }
@@ -776,35 +781,6 @@ fn missing_file_name(
     }
 }
 
-const MOST_EDITS_TO_A_CLOSE_SPELLING: usize = 2;
-
-fn closest_spelling(written: &str, known: &[&'static str]) -> Option<&'static str> {
-    known
-        .iter()
-        .map(|candidate| (edit_distance(written, candidate), *candidate))
-        .filter(|(distance, _)| *distance <= MOST_EDITS_TO_A_CLOSE_SPELLING)
-        .min()
-        .map(|(_, candidate)| candidate)
-}
-
-fn edit_distance(left: &str, right: &str) -> usize {
-    let right: Vec<char> = right.chars().collect();
-    let mut previous: Vec<usize> = (0..=right.len()).collect();
-    for (row, left_character) in left.chars().enumerate() {
-        let mut current = vec![row + 1];
-        for (column, right_character) in right.iter().enumerate() {
-            let substitution = previous.get(column).map_or(usize::MAX, |cost| {
-                cost + usize::from(left_character != *right_character)
-            });
-            let deletion = previous.get(column + 1).map_or(usize::MAX, |cost| cost + 1);
-            let insertion = current.get(column).map_or(usize::MAX, |cost| cost + 1);
-            current.push(substitution.min(deletion).min(insertion));
-        }
-        previous = current;
-    }
-    previous.last().copied().unwrap_or(0)
-}
-
 fn positional_outcome(
     is_script_path: bool,
     input: InputSource,
@@ -820,6 +796,7 @@ fn positional_outcome(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use actionlint_diagnostic::SpellingDifference;
 
     fn startup_of(command: &str, origin: ShellCommandOrigin) -> Option<Option<String>> {
         match analyze_shell_invocation(command, origin, ShellArgumentPlatform::Unix) {
@@ -979,6 +956,13 @@ mod tests {
         }
     }
 
+    fn few_edits_to(candidate: &'static str) -> Option<CloseSpelling<'static>> {
+        Some(CloseSpelling {
+            candidate,
+            difference: SpellingDifference::FewEdits,
+        })
+    }
+
     #[test]
     fn bash_rejects_what_the_real_bash_rejects() {
         let unknown_short = |written: &str| InvalidShellArgument::UnknownShortOption {
@@ -993,7 +977,7 @@ mod tests {
                     option: "-o".to_owned(),
                     group: ShellOptionGroup::Set,
                     value: "-pipefail".to_owned(),
-                    closest: Some("pipefail"),
+                    closest: few_edits_to("pipefail"),
                 },
             ),
             (
@@ -1003,7 +987,7 @@ mod tests {
                     option: "-o".to_owned(),
                     group: ShellOptionGroup::Set,
                     value: "'pipefail'".to_owned(),
-                    closest: Some("pipefail"),
+                    closest: few_edits_to("pipefail"),
                 },
             ),
             (
@@ -1033,7 +1017,7 @@ mod tests {
                     option: "-o".to_owned(),
                     group: ShellOptionGroup::Set,
                     value: "pipefial".to_owned(),
-                    closest: Some("pipefail"),
+                    closest: few_edits_to("pipefail"),
                 },
             ),
             (
@@ -1057,7 +1041,7 @@ mod tests {
                 "--nrc",
                 InvalidShellArgument::UnknownLongOption {
                     written: "--nrc".to_owned(),
-                    closest: Some("norc"),
+                    closest: few_edits_to("norc"),
                 },
             ),
             (

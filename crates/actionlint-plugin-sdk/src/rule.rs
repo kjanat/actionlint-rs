@@ -6,10 +6,28 @@ use crate::reporter::Reporter;
 use crate::subjects::Subject;
 
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct RuleCode {
     pub name: &'static str,
     pub default_severity: Severity,
     pub effect_on_github_run: Option<GithubRunEffect>,
+}
+
+impl RuleCode {
+    pub const fn new(name: &'static str, default_severity: Severity) -> Self {
+        Self {
+            name,
+            default_severity,
+            effect_on_github_run: None,
+        }
+    }
+
+    pub const fn with_effect_on_github_run(self, effect_on_github_run: GithubRunEffect) -> Self {
+        Self {
+            effect_on_github_run: Some(effect_on_github_run),
+            ..self
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -19,11 +37,37 @@ pub struct RuleCodeFamily {
 }
 
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct RuleMetadata {
     pub id: &'static str,
     pub description: &'static str,
     pub codes: &'static [&'static RuleCode],
     pub code_families: &'static [&'static RuleCodeFamily],
+}
+
+impl RuleMetadata {
+    pub const fn new(
+        id: &'static str,
+        description: &'static str,
+        codes: &'static [&'static RuleCode],
+    ) -> Self {
+        Self {
+            id,
+            description,
+            codes,
+            code_families: &[],
+        }
+    }
+
+    pub const fn with_code_families(
+        self,
+        code_families: &'static [&'static RuleCodeFamily],
+    ) -> Self {
+        Self {
+            code_families,
+            ..self
+        }
+    }
 }
 
 pub trait Rule {

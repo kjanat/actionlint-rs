@@ -3,6 +3,13 @@ use std::fmt;
 
 use actionlint_source_text::{SourceId, Span};
 
+mod close_spelling;
+
+pub use crate::close_spelling::{
+    CloseSpelling, MOST_EDITS_TO_A_CLOSE_SPELLING, SpellingDifference, single_close_spelling,
+    spelling_difference,
+};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Severity {
     Information,

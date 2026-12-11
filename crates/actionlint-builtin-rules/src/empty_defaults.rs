@@ -6,21 +6,21 @@ use actionlint_workflow_model::{Defaults, Templated};
 
 pub struct EmptyDefaults;
 
-pub const DEFAULTS_WITHOUT_SETTING: RuleCode = RuleCode {
-    name: "defaults-without-setting",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const DEFAULTS_WITHOUT_SETTING: RuleCode = RuleCode::new(
+    "defaults-without-setting",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+)
+.reporting_text_without_effect();
 
 impl Rule for EmptyDefaults {
     type Subject = DefaultsBlock;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "empty-defaults",
-        description: "Report defaults blocks that set neither a shell nor a working directory",
-        codes: &[&DEFAULTS_WITHOUT_SETTING],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "empty-defaults",
+        "Report defaults blocks that set neither a shell nor a working directory",
+        &[&DEFAULTS_WITHOUT_SETTING],
+    );
 
     fn check<'project>(
         &self,

@@ -1,9 +1,12 @@
 mod analysis_notes;
+mod callee_hover;
 mod environment_variable_rename;
 #[cfg(test)]
 mod environment_variable_rename_tests;
 mod file_uri;
+mod finding_hover;
 mod finding_syntax_context;
+mod hover_content;
 mod json_rpc_message;
 #[cfg(not(target_arch = "wasm32"))]
 mod language_server;
@@ -12,6 +15,7 @@ mod open_document_overlay;
 mod position_conversion;
 mod published_diagnostics;
 mod published_finding_validity;
+mod rule_code_catalogue;
 mod rule_explanation;
 #[cfg(test)]
 mod rule_explanation_tests;
@@ -27,16 +31,16 @@ pub use crate::json_rpc_message::{
 #[cfg(not(target_arch = "wasm32"))]
 pub use crate::language_server::{LanguageServerError, LanguageServerHost, serve};
 pub use crate::language_server_session::{
-    ANALYSIS_INCOMPLETE_CODE, ANALYSIS_NOTES_METHOD, ClientMessageOutcome, LanguageServerSession,
-    LanguageServerSessionError, SERVER_NAME, ServerExit, WATCHED_FILE_GLOBS,
-    WATCHED_FILES_REGISTRATION_ID,
+    ANALYSIS_INCOMPLETE_CODE, ANALYSIS_NOTES_METHOD, ClientMessageOutcome, FIX_ALL_KIND,
+    FIX_ALL_TITLE, LanguageServerSession, LanguageServerSessionError, SERVER_NAME, ServerExit,
+    WATCHED_FILE_GLOBS, WATCHED_FILES_REGISTRATION_ID,
 };
 pub use crate::open_document_overlay::OpenDocumentOverlay;
 pub use crate::position_conversion::{
     LANGUAGE_SERVER_COLUMN_UNIT, byte_offset_at, byte_span_of, lsp_position, lsp_range,
 };
 pub use crate::published_diagnostics::{
-    DIAGNOSTIC_SOURCE, NEEDS_REVIEW_FIX_KIND, REPORTED_THROUGH_MESSAGE,
+    DIAGNOSTIC_SOURCE, NEEDS_REVIEW_FIX_KIND, RELATED_LOCATION_MESSAGE, REPORTED_THROUGH_MESSAGE,
 };
 pub use crate::rule_explanation::{
     RuleCodeDetail, RuleCodeEvidence, RuleCodeFamilyListing, RuleCodeListing, RuleListing,

@@ -7,11 +7,11 @@ use unicode_width::UnicodeWidthStr;
 
 pub struct StepNameTruncatedInJobLog;
 
-pub const STEP_NAME_WIDER_THAN_JOB_LOG_LINE: RuleCode = RuleCode {
-    name: "step-name-wider-than-job-log-line",
-    default_severity: Severity::Information,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const STEP_NAME_WIDER_THAN_JOB_LOG_LINE: RuleCode = RuleCode::new(
+    "step-name-wider-than-job-log-line",
+    Severity::Information,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 /// The job log page shows about 73 columns of a step name in a 1012 px window, as measured for
 /// `StepNameColumnsVisibleInJobLogWithoutTruncation` in the Go implementation.
@@ -24,12 +24,11 @@ const VISIBLE_STEP_NAME_COLUMNS: usize = 73;
 impl Rule for StepNameTruncatedInJobLog {
     type Subject = Step;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "step-name-truncated-in-job-log",
-        description: "Report step names wider than the job log page shows on one line",
-        codes: &[&STEP_NAME_WIDER_THAN_JOB_LOG_LINE],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "step-name-truncated-in-job-log",
+        "Report step names wider than the job log page shows on one line",
+        &[&STEP_NAME_WIDER_THAN_JOB_LOG_LINE],
+    );
 
     fn check<'project>(
         &self,

@@ -113,6 +113,17 @@ impl PublishedAnalysis {
                 }
             }
         }
+        for target in &mut self.hover_targets {
+            let reads_the_changed_file = target.path != changed
+                && (target
+                    .depends_on
+                    .iter()
+                    .any(|dependency| changed.starts_with(dependency))
+                    || configuration_governs(changed, &target.path, configuration_file));
+            if reads_the_changed_file {
+                target.validity = PublishedValidity::WithheldUntilTheRecheck;
+            }
+        }
     }
 
     pub fn follow_text_changes(&mut self, path: &Path, texts: &[String]) {
@@ -150,6 +161,42 @@ impl PublishedAnalysis {
                 }
             }
         }
+        for target in self
+            .hover_targets
+            .iter_mut()
+            .filter(|target| target.path == path)
+            .filter(|target| target.validity == PublishedValidity::MatchesTheCurrentText)
+        {
+            let location = history
+                .location_in_latest_text(target.range, &target.origin_text)
+                .filter(|location| {
+                    let latest = latest_yaml
+                        .get_or_init(|| latest_source.as_ref().map(ParsedYamlText::of_source));
+                    target
+                        .syntax_context
+                        .holds_in(latest.as_ref(), location.span)
+                });
+            let content_reads: Option<Vec<Range>> = target
+                .content_reads
+                .iter()
+                .map(|read| {
+                    history
+                        .location_in_latest_text(read.range, &read.text)
+                        .map(|location| location.range)
+                })
+                .collect();
+            match (location, content_reads) {
+                (Some(location), Some(content_reads)) => {
+                    target.range = location.range;
+                    for (read, range) in target.content_reads.iter_mut().zip(content_reads) {
+                        read.range = range;
+                    }
+                }
+                (None, _) | (_, None) => {
+                    target.validity = PublishedValidity::WithheldUntilTheRecheck;
+                }
+            }
+        }
     }
 
     pub fn verify_against_opened_text(&mut self, path: &Path, text: &str) {
@@ -159,6 +206,13 @@ impl PublishedAnalysis {
     pub fn withhold_findings_in(&mut self, path: &Path) {
         for file in self.files.iter_mut().filter(|file| file.path == path) {
             file.diagnostics.iter_mut().for_each(withhold);
+        }
+        for target in self
+            .hover_targets
+            .iter_mut()
+            .filter(|target| target.path == path)
+        {
+            target.validity = PublishedValidity::WithheldUntilTheRecheck;
         }
     }
 }
@@ -269,6 +323,7 @@ mod tests {
                     validity: PublishedValidity::MatchesTheCurrentText,
                 }],
             }],
+            hover_targets: Vec::new(),
             unplaced: Vec::new(),
             notes: Vec::new(),
         }

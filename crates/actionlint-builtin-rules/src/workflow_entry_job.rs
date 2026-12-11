@@ -8,26 +8,23 @@ use actionlint_workflow_model::Workflow;
 
 pub struct WorkflowEntryJob;
 
-pub const NO_JOB_WITHOUT_NEEDS: RuleCode = RuleCode {
-    name: "no-job-without-needs",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        pinned_sources::actions_runner_line(
-            "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
-            1285,
-        ),
-    ),
-};
+pub const NO_JOB_WITHOUT_NEEDS: RuleCode = RuleCode::new(
+    "no-job-without-needs",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
+        "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
+        1285,
+    )),
+);
 
 impl Rule for WorkflowEntryJob {
     type Subject = WorkflowFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "workflow-entry-job",
-        description: "Require a job without needs, the job a workflow run starts with",
-        codes: &[&NO_JOB_WITHOUT_NEEDS],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "workflow-entry-job",
+        "Require a job without needs, the job a workflow run starts with",
+        &[&NO_JOB_WITHOUT_NEEDS],
+    );
 
     fn check<'project>(
         &self,

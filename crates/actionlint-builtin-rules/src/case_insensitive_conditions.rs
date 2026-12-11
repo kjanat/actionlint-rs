@@ -15,11 +15,11 @@ use crate::suspicious_expression_support::{
 
 pub struct CaseInsensitiveConditions;
 
-pub const CASE_INSENSITIVE_IDENTITY_COMPARISON: RuleCode = RuleCode {
-    name: "case-insensitive-identity-comparison",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const CASE_INSENSITIVE_IDENTITY_COMPARISON: RuleCode = RuleCode::new(
+    "case-insensitive-identity-comparison",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 const IDENTITY_REFERENCES: [&str; 11] = [
     "github.ref",
@@ -38,13 +38,12 @@ const IDENTITY_REFERENCES: [&str; 11] = [
 impl Rule for CaseInsensitiveConditions {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "case-insensitive-conditions",
-        description: "Report a workflow if condition that compares a ref, an identity, a label or \
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "case-insensitive-conditions",
+        "Report a workflow if condition that compares a ref, an identity, a label or \
                       an environment with a string literal",
-        codes: &[&CASE_INSENSITIVE_IDENTITY_COMPARISON],
-        code_families: &[],
-    };
+        &[&CASE_INSENSITIVE_IDENTITY_COMPARISON],
+    );
 
     /// The runner compares strings without case.
     ///

@@ -14,30 +14,29 @@ use actionlint_workflow_model::{
 
 pub struct WorkflowRunNames;
 
-pub const WORKFLOW_PATTERN_MATCHES_NO_WORKFLOW: RuleCode = RuleCode {
-    name: "workflow-pattern-matches-no-workflow",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const WORKFLOW_PATTERN_MATCHES_NO_WORKFLOW: RuleCode = RuleCode::new(
+    "workflow-pattern-matches-no-workflow",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const WORKFLOW_PATTERNS_EXCLUDE_EVERY_WORKFLOW: RuleCode = RuleCode {
-    name: "workflow-patterns-exclude-every-workflow",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const WORKFLOW_PATTERNS_EXCLUDE_EVERY_WORKFLOW: RuleCode = RuleCode::new(
+    "workflow-patterns-exclude-every-workflow",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for WorkflowRunNames {
     type Subject = WorkflowFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "workflow-run-names",
-        description: "Report workflow_run patterns that select no workflow of the repository by name",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "workflow-run-names",
+        "Report workflow_run patterns that select no workflow of the repository by name",
+        &[
             &WORKFLOW_PATTERN_MATCHES_NO_WORKFLOW,
             &WORKFLOW_PATTERNS_EXCLUDE_EVERY_WORKFLOW,
         ],
-        code_families: &[],
-    };
+    );
 
     /// The Go implementation reports both cases against the names of the repository workflows.
     ///

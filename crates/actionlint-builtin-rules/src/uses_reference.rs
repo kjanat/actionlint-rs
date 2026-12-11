@@ -1,41 +1,40 @@
+use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 use crate::{github_probe_runs, pinned_sources};
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
-    ScopeOwner, UsesReference, UsesReferenceSite, UsesReferenceView,
+    GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata, RunEffectEvidence, ScopeOwner, UsesReference, UsesReferenceSite,
+    UsesReferenceView,
 };
+use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{
-    RepositoryReference, RepositoryReferenceDefect, StepSequenceOwner,
+    RepositoryReference, RepositoryReferenceDefect, Spanned, StepSequenceOwner,
     UnresolvableRepositoryReference, UsesReference as UsesReferenceKind,
 };
 
 pub struct UsesReferenceCheck;
 
-pub const UNRESOLVABLE_REPOSITORY_REFERENCE: RuleCode = RuleCode {
-    name: "unresolvable-repository-reference",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::USES_WITH_SPACES_PROBE,
-                github_probe_runs::COLON_IN_REPOSITORY_PATH_PROBE,
-                github_probe_runs::DOT_SEGMENT_IN_REPOSITORY_PATH_PROBE,
-                github_probe_runs::WHITESPACE_IN_GIT_REF_PROBE,
-                github_probe_runs::STEP_USES_BUILTIN_NAME_WITH_REF_PROBE,
-            ],
-        },
-    ),
-};
+pub const UNRESOLVABLE_REPOSITORY_REFERENCE: RuleCode = RuleCode::new(
+    "unresolvable-repository-reference",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[
+            github_probe_runs::USES_WITH_SPACES_PROBE,
+            github_probe_runs::COLON_IN_REPOSITORY_PATH_PROBE,
+            github_probe_runs::DOT_SEGMENT_IN_REPOSITORY_PATH_PROBE,
+            github_probe_runs::WHITESPACE_IN_GIT_REF_PROBE,
+            github_probe_runs::STEP_USES_BUILTIN_NAME_WITH_REF_PROBE,
+        ],
+    }),
+);
 
-pub const UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE: RuleCode = RuleCode {
-    name: "unresolvable-reusable-workflow-reference",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::JOB_USES_WHITESPACE_IN_REPOSITORY_PATH_PROBE],
-        },
-    ),
-};
+pub const UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE: RuleCode = RuleCode::new(
+    "unresolvable-reusable-workflow-reference",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::JOB_USES_WHITESPACE_IN_REPOSITORY_PATH_PROBE],
+    }),
+);
 
 /// A `docker://` image that Docker cannot pull fails the job before its first step.
 ///
@@ -51,26 +50,22 @@ pub const UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE: RuleCode = RuleCode {
 /// [percent-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326236505
 /// [control]: https://github.com/kjanat/action-ref-lab/blob/5b3e95cf8e2794a32a10706d42bd858991668fa6/.github/workflows/probe-control.yml
 /// [control-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326236496
-pub const EMPTY_DOCKER_IMAGE_TAG: RuleCode = RuleCode {
-    name: "empty-docker-image-tag",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::DOCKER_IMAGE_EMPTY_TAG_PROBE],
-        },
-    ),
-};
+pub const EMPTY_DOCKER_IMAGE_TAG: RuleCode = RuleCode::new(
+    "empty-docker-image-tag",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::DOCKER_IMAGE_EMPTY_TAG_PROBE],
+    }),
+);
 
 /// Measured with `%` in the image name; see [`EMPTY_DOCKER_IMAGE_TAG`] for the runs.
-pub const CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE: RuleCode = RuleCode {
-    name: "character-not-allowed-in-docker-image",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::DOCKER_IMAGE_PERCENT_IN_NAME_PROBE],
-        },
-    ),
-};
+pub const CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE: RuleCode = RuleCode::new(
+    "character-not-allowed-in-docker-image",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::DOCKER_IMAGE_PERCENT_IN_NAME_PROBE],
+    }),
+);
 
 /// The runner looks for `action.yml`, `action.yaml` or `Dockerfile` in the directory that the
 /// path names, and fails the step without one.
@@ -78,29 +73,29 @@ pub const CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE: RuleCode = RuleCode {
 /// - [`ActionManager.cs`, line 1544][no-action]
 ///
 /// [no-action]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L1544
-pub const STEP_USES_NAMES_A_WORKFLOW_FILE: RuleCode = RuleCode {
-    name: "step-uses-names-a-workflow-file",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        pinned_sources::actions_runner_line("src/Runner.Worker/ActionManager.cs", 1544),
-    ),
-};
+pub const STEP_USES_NAMES_A_WORKFLOW_FILE: RuleCode = RuleCode::new(
+    "step-uses-names-a-workflow-file",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(pinned_sources::actions_runner_line(
+        "src/Runner.Worker/ActionManager.cs",
+        1544,
+    )),
+);
 
 impl Rule for UsesReferenceCheck {
     type Subject = UsesReference;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "uses-reference",
-        description: "Report uses values that name a repository GitHub cannot resolve",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "uses-reference",
+        "Report uses values that name a repository GitHub cannot resolve",
+        &[
             &UNRESOLVABLE_REPOSITORY_REFERENCE,
             &UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE,
             &EMPTY_DOCKER_IMAGE_TAG,
             &CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE,
             &STEP_USES_NAMES_A_WORKFLOW_FILE,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,
@@ -126,7 +121,18 @@ impl Rule for UsesReferenceCheck {
                             }
                         };
                         if let Some((code, wording)) = docker_image_defect(image, consequence) {
-                            report.report(code, subject.specification.text.span, wording);
+                            let fix = if code == &EMPTY_DOCKER_IMAGE_TAG {
+                                empty_tag_deletion(context, &subject.specification.text)
+                            } else {
+                                None
+                            };
+                            report_with_fix_when_available(
+                                report,
+                                code,
+                                subject.specification.text.span,
+                                wording,
+                                fix,
+                            );
                         }
                     }
                     UsesReferenceSite::ReusableWorkflowCall { .. } => {}
@@ -215,6 +221,36 @@ fn docker_image_defect(
             ))
             .with_help("write the tag after \":\", or remove \":\""),
         )
+    })
+}
+
+fn empty_tag_deletion(
+    context: &RuleContext<'_, UsesReference>,
+    uses: &Spanned<String>,
+) -> Option<ProposedFix> {
+    let written = editable_source_text(context, uses.span)?;
+    let closing_quote = match written.chars().next()? {
+        quote @ ('\'' | '"') => {
+            let inside = written.strip_prefix(quote)?.strip_suffix(quote)?;
+            (inside == uses.value).then_some(1)?
+        }
+        _ => (written == uses.value).then_some(0)?,
+    };
+    if !uses.value.ends_with(':') || uses.value.contains(['\\', '\n', '\'', '"']) {
+        return None;
+    }
+    let colon_end = uses.span.end().to_usize() - closing_quote;
+    let colon = Span::new(
+        ByteOffset::from_usize(colon_end - 1)?,
+        ByteOffset::from_usize(colon_end)?,
+    )?;
+    Some(ProposedFix {
+        title: "Delete \":\"".to_owned(),
+        applicability: FixApplicability::NeedsReview,
+        edits: vec![ProposedEdit {
+            span: colon,
+            replacement: String::new(),
+        }],
     })
 }
 

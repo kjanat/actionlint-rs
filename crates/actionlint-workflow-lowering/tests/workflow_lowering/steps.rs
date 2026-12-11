@@ -469,6 +469,8 @@ fn composite_steps_allow_shell_expressions_and_only_run_or_uses() {
                     key: "wait".to_owned(),
                     position: MappingPosition::UndeterminedCompositeStep,
                     valid_keys: recognised_keys(MappingPosition::UndeterminedCompositeStep),
+                    valid_keys_in_the_mapping: Vec::new(),
+                    unknown_keys_in_the_mapping: vec!["wait".to_owned()],
                     acceptance: GithubAcceptance::Rejected,
                 }
             ),

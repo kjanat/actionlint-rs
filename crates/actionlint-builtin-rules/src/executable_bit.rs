@@ -17,25 +17,22 @@ use actionlint_workflow_model::Templated;
 
 pub struct ExecutableBit;
 
-pub const SCRIPT_WITHOUT_EXECUTABLE_BIT: RuleCode = RuleCode {
-    name: "script-without-executable-bit",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::SCRIPT_WITHOUT_EXECUTABLE_BIT_PROBE],
-        },
-    ),
-};
+pub const SCRIPT_WITHOUT_EXECUTABLE_BIT: RuleCode = RuleCode::new(
+    "script-without-executable-bit",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::SCRIPT_WITHOUT_EXECUTABLE_BIT_PROBE],
+    }),
+);
 
 impl Rule for ExecutableBit {
     type Subject = RunStep;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "executable-bit",
-        description: "Report repository scripts that a run step executes directly while Git records them without the executable bit",
-        codes: &[&SCRIPT_WITHOUT_EXECUTABLE_BIT],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "executable-bit",
+        "Report repository scripts that a run step executes directly while Git records them without the executable bit",
+        &[&SCRIPT_WITHOUT_EXECUTABLE_BIT],
+    );
 
     fn check<'project>(
         &self,

@@ -27,7 +27,7 @@ pub use actionlint_rule_api as rule_api;
 pub use actionlint_source_text as source_text;
 pub use actionlint_suppression_policy::{
     REMOTE_FINDING_VISIBILITY_NAMES, RemoteFindingVisibility, RuleEnablement, RuleState,
-    go_rule_correspondence, go_rule_ids_selecting,
+    SUPPRESSION_POLICY_RULE_CODES, go_rule_correspondence, go_rule_ids_selecting,
 };
 
 pub use crate::configuration_messages::configuration_problem_wording;
@@ -41,7 +41,7 @@ pub use crate::configured_check::{
 pub use actionlint_analysis_cancellation::{
     AnalysisCancellation, AnalysisCancellationRequester, AnalysisCancelled,
 };
-pub use actionlint_analysis_engine::{AnalysisReport, analyze};
+pub use actionlint_analysis_engine::{AnalysisReport, analyze, unavailability_reason};
 pub use actionlint_host_interfaces::{
     CommitId, CommittedFileLocation, FileSystem, GitRepository, InMemoryFileSystem,
     InMemoryRemoteRepositoryFiles, RemoteFileContent, RemoteFileLocation, RemoteRepositoryFiles,

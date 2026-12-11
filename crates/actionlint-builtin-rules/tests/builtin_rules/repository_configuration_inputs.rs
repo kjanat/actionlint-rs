@@ -3,14 +3,14 @@ use actionlint_builtin_rules::{
     BuiltinRuleInputs, JobTimeoutLimits, RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes,
     builtin_rule_set_with_inputs, parse_runner_label_pattern,
 };
-use actionlint_diagnostic::IncompletenessNote;
+use actionlint_diagnostic::{FixApplicability, IncompletenessNote};
 use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, ProjectBuilder, ReferenceUnavailability,
     UnavailableReference, UsesSiteId,
 };
 use indoc::{formatdoc, indoc};
 
-use crate::common::ProjectFixture;
+use crate::common::{ProjectFixture, applied_fix, applied_fixes_of_rule_set};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct FindingOfAnyRule {
@@ -628,6 +628,53 @@ fn job_timeout_bounds_report_literal_timeouts_outside_them() {
                 Some("lower timeout-minutes to at most 60"),
             ),
         ]
+    );
+}
+
+fn workflow_with_timeout(minutes: &str) -> String {
+    formatdoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            timeout-minutes: {minutes}
+            steps:
+              - run: echo
+    "#}
+}
+
+#[test]
+fn a_timeout_outside_the_configured_bounds_is_set_to_the_nearer_bound_after_review() {
+    let applied = |minutes: &str| {
+        applied_fixes_of_rule_set(
+            "workflow.yml",
+            &workflow_with_timeout(minutes),
+            |text| {
+                let mut fixture = ProjectFixture::new();
+                fixture.workflow("workflow.yml", text);
+                fixture.build()
+            },
+            &builtin_rule_set_with_inputs(timeouts_limited_to(Some(5.0), Some(60.5))).unwrap(),
+            "job-timeout",
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: applied("1"),
+        expected: [applied_fix(
+            r#"Replace "1" with "5""#,
+            FixApplicability::NeedsReview,
+            &workflow_with_timeout("5"),
+            &[]
+        )]
+    );
+    similar_asserts::assert_eq!(
+        actual: applied("120"),
+        expected: [applied_fix(
+            r#"Replace "120" with "60.5""#,
+            FixApplicability::NeedsReview,
+            &workflow_with_timeout("60.5"),
+            &[]
+        )]
     );
 }
 

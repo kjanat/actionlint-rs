@@ -79,6 +79,7 @@ mod shellcheck_scripts;
 #[cfg(feature = "shellcheck")]
 mod skipped_script_explanation;
 mod snapshot_version_pattern;
+mod source_text_edits;
 mod step_id;
 mod step_local_env_reference;
 mod step_name_truncated_in_job_log;

@@ -9,11 +9,11 @@ use crate::identifier_validation::character_name;
 
 pub struct EnvironmentVariableNames;
 
-pub const INVALID_ENVIRONMENT_VARIABLE_NAME: RuleCode = RuleCode {
-    name: "invalid-environment-variable-name",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const INVALID_ENVIRONMENT_VARIABLE_NAME: RuleCode = RuleCode::new(
+    "invalid-environment-variable-name",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 /// The rejected characters follow `environmentNameDiagnostics` in the Go implementation.
 ///
@@ -25,12 +25,11 @@ const REJECTED_CHARACTERS: [char; 4] = ['&', '=', ' ', '\t'];
 impl Rule for EnvironmentVariableNames {
     type Subject = EnvironmentBlock;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "env-var",
-        description: "Report environment variable names that contain \"&\", \"=\" or whitespace",
-        codes: &[&INVALID_ENVIRONMENT_VARIABLE_NAME],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "env-var",
+        "Report environment variable names that contain \"&\", \"=\" or whitespace",
+        &[&INVALID_ENVIRONMENT_VARIABLE_NAME],
+    );
 
     fn check<'project>(
         &self,

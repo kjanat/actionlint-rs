@@ -211,6 +211,8 @@ fn workflow_property_names_are_case_sensitive_and_duplicates_ignore_case() {
                     key: "Runs-On".to_owned(),
                     position: MappingPosition::StepRunningJob,
                     valid_keys: recognised_keys(MappingPosition::StepRunningJob),
+                    valid_keys_in_the_mapping: vec!["env", "steps"],
+                    unknown_keys_in_the_mapping: vec!["Runs-On".to_owned()],
                     acceptance: GithubAcceptance::Rejected,
                 }
             ),
@@ -264,6 +266,8 @@ fn action_manifest_input_metadata_ignores_case_and_root_keys_do_not() {
                 key: "Name".to_owned(),
                 position: MappingPosition::ActionManifestRoot,
                 valid_keys: recognised_keys(MappingPosition::ActionManifestRoot),
+                valid_keys_in_the_mapping: vec!["inputs", "runs"],
+                unknown_keys_in_the_mapping: vec!["Name".to_owned()],
                 acceptance: GithubAcceptance::Ignored,
             }
         )]

@@ -7,11 +7,12 @@ use crate::run_script_source_span::source_span_of_run_script_bytes;
 
 pub struct DeprecatedCommands;
 
-pub const DEPRECATED_WORKFLOW_COMMAND: RuleCode = RuleCode {
-    name: "deprecated-workflow-command",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const DEPRECATED_WORKFLOW_COMMAND: RuleCode = RuleCode::new(
+    "deprecated-workflow-command",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+)
+.reporting_deprecated_text();
 
 struct DeprecatedCommand {
     name: &'static str,
@@ -49,12 +50,11 @@ const DEPRECATED_COMMANDS: [DeprecatedCommand; 4] = [
 impl Rule for DeprecatedCommands {
     type Subject = RunScript;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "deprecated-commands",
-        description: "Report the disabled set-output, save-state, set-env and add-path workflow commands in run scripts",
-        codes: &[&DEPRECATED_WORKFLOW_COMMAND],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "deprecated-commands",
+        "Report the disabled set-output, save-state, set-env and add-path workflow commands in run scripts",
+        &[&DEPRECATED_WORKFLOW_COMMAND],
+    );
 
     fn check<'project>(
         &self,

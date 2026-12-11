@@ -1,10 +1,9 @@
-use actionlint_language_server::{builtin_rule_listings, rule_explanation};
+use actionlint_language_server::RELATED_LOCATION_MESSAGE;
 use indoc::{formatdoc, indoc};
 use serde_json::{Value, json};
 
 use crate::{
-    Editor, Publication, disk, methods, position_of, publication, publications, range_of, uri_of,
-    whole_document,
+    Editor, Publication, disk, methods, publication, publications, range_of, uri_of, whole_document,
 };
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
@@ -273,41 +272,6 @@ fn a_fix_carries_the_document_version_when_the_client_supports_document_changes(
 }
 
 #[test]
-fn a_hover_on_a_finding_holds_its_rule_its_code_its_message_and_the_rule_explanation() {
-    let (mut editor, published) = editor_with_the_published_workflow(json!({}));
-    let message = published[0]["params"]["diagnostics"][0]["message"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let explanation =
-        rule_explanation(&builtin_rule_listings().unwrap(), "vendor-lock-in").unwrap();
-    let hover = editor.hover(
-        WORKFLOW,
-        position_of(WORKFLOW_WITH_A_REPOSITORY_URL, "github.com"),
-    );
-    similar_asserts::assert_eq!(
-        actual: hover,
-        expected: json!({
-            "contents": {
-                "kind": "markdown",
-                "value": formatdoc! {r#"
-                    **vendor-lock-in** `repository-url-in-uses`
-
-                    {message}
-
-                    ```text
-                    {explanation}```"#}
-            },
-            "range": range_of(WORKFLOW_WITH_A_REPOSITORY_URL, REPOSITORY_URL_IN_USES)
-        })
-    );
-    similar_asserts::assert_eq!(
-        actual: editor.hover(WORKFLOW, position_of(WORKFLOW_WITH_A_REPOSITORY_URL, "on")),
-        expected: Value::Null
-    );
-}
-
-#[test]
 fn a_successful_analysis_after_a_failed_one_publishes_again() {
     let (mut editor, published) = editor_with_the_published_workflow(
         json!({ "experimental": { "actionlint/analysisNotes": true } }),
@@ -360,5 +324,121 @@ fn a_check_that_fails_is_logged_and_shown_with_the_same_words() {
     similar_asserts::assert_eq!(
         actual: publications(&sent),
         expected: Vec::<Publication>::new()
+    );
+}
+
+const WORKFLOW_WITH_A_STEP_LOCAL_ENV_REFERENCE: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      test:
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo hi
+            env:
+              FILE: artifact.txt
+          - name: Show ${{ env.FILE }}
+            run: echo shown
+"#};
+
+fn related_information_of_the_first_finding(capabilities: Value) -> Value {
+    let mut editor = Editor::with_capabilities(capabilities);
+    editor.open(WORKFLOW, 1, WORKFLOW_WITH_A_STEP_LOCAL_ENV_REFERENCE);
+    editor
+        .analyze()
+        .iter()
+        .flat_map(|message| {
+            message["params"]["diagnostics"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .find(|diagnostic| diagnostic["code"] == "env-declared-only-by-an-earlier-step")
+        .and_then(|diagnostic| diagnostic.get("relatedInformation").cloned())
+        .unwrap_or(Value::Null)
+}
+
+#[test]
+fn a_client_that_shows_related_information_receives_the_related_locations_of_a_finding() {
+    similar_asserts::assert_eq!(
+        actual: related_information_of_the_first_finding(
+            json!({ "textDocument": { "publishDiagnostics": { "relatedInformation": true } } })
+        ),
+        expected: json!([{
+            "location": {
+                "uri": uri_of(WORKFLOW),
+                "range": range_of(WORKFLOW_WITH_A_STEP_LOCAL_ENV_REFERENCE, "FILE: artifact.txt")
+            },
+            "message": RELATED_LOCATION_MESSAGE
+        }])
+    );
+    similar_asserts::assert_eq!(
+        actual: related_information_of_the_first_finding(json!({})),
+        expected: Value::Null
+    );
+}
+
+const DEPRECATED_RUNTIME_ACTION: &str = indoc! {r#"
+    name: Old
+    description: Runs on an old runtime
+    runs:
+      using: node20
+      main: index.js
+"#};
+
+const WORKFLOW_WITH_AN_UNUSED_SUPPRESSION: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      test: # actionlint:ignore job-id
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo test
+"#};
+
+fn codes_and_tags(capabilities: Value) -> Vec<Value> {
+    let mut editor = Editor::with_capabilities(capabilities);
+    editor.disk = disk(&[("actions/old/index.js", "")]);
+    editor.open("actions/old/action.yml", 1, DEPRECATED_RUNTIME_ACTION);
+    editor.open(WORKFLOW, 1, WORKFLOW_WITH_AN_UNUSED_SUPPRESSION);
+    editor
+        .analyze()
+        .iter()
+        .flat_map(|message| {
+            message["params"]["diagnostics"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .map(|diagnostic| json!([diagnostic["code"], diagnostic.get("tags")]))
+        .collect()
+}
+
+#[test]
+fn deprecated_and_unused_findings_carry_the_tags_the_client_shows() {
+    similar_asserts::assert_eq!(
+        actual: codes_and_tags(
+            json!({ "textDocument": { "publishDiagnostics": { "tagSupport": { "valueSet": [1, 2] } } } })
+        ),
+        expected: vec![
+            json!(["unused-suppression-selector", [1]]),
+            json!(["runtime-replaced-by-node24", [2]]),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: codes_and_tags(
+            json!({ "textDocument": { "publishDiagnostics": { "tagSupport": { "valueSet": [2] } } } })
+        ),
+        expected: vec![
+            json!(["unused-suppression-selector", null]),
+            json!(["runtime-replaced-by-node24", [2]]),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: codes_and_tags(json!({})),
+        expected: vec![
+            json!(["unused-suppression-selector", null]),
+            json!(["runtime-replaced-by-node24", null]),
+        ]
     );
 }

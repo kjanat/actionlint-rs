@@ -13,11 +13,11 @@ use crate::suspicious_expression_support::{
 
 pub struct StringConditions;
 
-pub const BARE_STRING_CONDITION: RuleCode = RuleCode {
-    name: "bare-string-condition",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const BARE_STRING_CONDITION: RuleCode = RuleCode::new(
+    "bare-string-condition",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 /// Webhook payloads hold these text fields even where no event schema types them.
 ///
@@ -37,12 +37,11 @@ pub(crate) const DOCUMENTED_EVENT_TEXT_FIELDS: [&str; 7] = [
 impl Rule for StringConditions {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "string-conditions",
-        description: "Report an if condition that is a bare string reference",
-        codes: &[&BARE_STRING_CONDITION],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "string-conditions",
+        "Report an if condition that is a bare string reference",
+        &[&BARE_STRING_CONDITION],
+    );
 
     fn check<'project>(
         &self,

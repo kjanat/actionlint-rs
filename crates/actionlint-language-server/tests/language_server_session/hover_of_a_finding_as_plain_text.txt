@@ -1,0 +1,11 @@
+swapped-startswith-endswith-arguments/literal-searched-for-computed-affix (warning)
+
+startsWith() tests whether the string literal "refs/tags/" starts with the second argument
+
+to test the second argument for the prefix "refs/tags/", swap the arguments
+
+On GitHub: the run is unaffected.
+
+Quick fix that needs review: Swap the arguments of startsWith()
+
+actionlint rules explain swapped-startswith-endswith-arguments explains the rule and lists its codes.

@@ -53,6 +53,8 @@ pub enum LoweringProblemKind {
         key: String,
         position: MappingPosition,
         valid_keys: &'static [&'static str],
+        valid_keys_in_the_mapping: Vec<&'static str>,
+        unknown_keys_in_the_mapping: Vec<String>,
         acceptance: GithubAcceptance,
     },
     MissingRequiredKey {

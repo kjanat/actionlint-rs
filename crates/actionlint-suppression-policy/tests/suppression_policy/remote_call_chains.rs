@@ -328,11 +328,11 @@ fn declaration(effect: GithubRunEffect) -> RuleDeclaration {
         RuleId::new("remote-check").unwrap(),
         "test rule",
         "DocumentFile",
-        vec![DeclaredCode {
-            code: DiagnosticCode::new("remote-failure").unwrap(),
-            default_severity: Severity::Error,
-            effect_on_github_run: effect,
-        }],
+        vec![DeclaredCode::new(
+            DiagnosticCode::new("remote-failure").unwrap(),
+            Severity::Error,
+            effect,
+        )],
         Vec::new(),
     )
     .unwrap()
