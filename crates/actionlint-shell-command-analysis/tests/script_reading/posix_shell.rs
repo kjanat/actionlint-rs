@@ -2,7 +2,7 @@ use actionlint_shell_command_analysis::{
     EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReaderLanguage, ShellDialect,
     UnlistedEnvironmentReadForm,
 };
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 
 use crate::{ReadingTexts, appended, printed, read};
 
@@ -170,5 +170,50 @@ fn sh_echo_reads_backslash_escapes() {
             vec![printed("a\tb\n", "'a\\tb'")],
             vec![printed("a\\tb\n", "'a\\tb'")]
         )
+    );
+}
+
+#[test]
+fn a_backslash_that_ends_the_script_inside_backticks_ends_the_word_with_the_script() {
+    let script = "echo hello > `\\";
+    similar_asserts::assert_eq!(actual: read(script, BASH).printed, expected: vec![]);
+}
+
+#[test]
+fn groups_nested_deeper_than_the_reader_follows_read_without_exhausting_the_stack() {
+    let script = format!("{}echo a\n", "{ ".repeat(100_000));
+    similar_asserts::assert_eq!(
+        actual: read(&script, BASH).printed.len(),
+        expected: 1
+    );
+}
+
+#[test]
+fn a_word_of_opening_braces_reads_each_brace_once() {
+    let braces = "{".repeat(50_000);
+    let script = formatdoc! {r#"
+        echo {braces} x{{y
+        echo {{a,b}}
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(&script, BASH)
+            .printed
+            .iter()
+            .map(|(text, _)| text.as_ref().map(String::len))
+            .collect::<Vec<_>>(),
+        expected: vec![Some(50_000 + " x{y\n".len()), None]
+    );
+}
+
+#[test]
+fn substitutions_nested_deeper_than_the_reader_follows_are_an_unlisted_read() {
+    let script = format!("echo {}\n", "$(".repeat(100_000));
+    similar_asserts::assert_eq!(
+        actual: read(&script, BASH)
+            .unlisted
+            .into_iter()
+            .map(|(form, _)| form)
+            .collect::<Vec<_>>(),
+        expected: vec![UnlistedEnvironmentReadForm::NestingDeeperThanTheReaderFollows]
     );
 }

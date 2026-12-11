@@ -31,12 +31,7 @@ struct ScannedName {
 }
 
 pub(crate) fn read_variables(script: &str, reading: &mut ScriptReading) {
-    let mut scanner = ShellScriptTextScanner {
-        bytes: script.as_bytes(),
-        template_expression_ranges: template_expression_ranges(script),
-        mentions: Vec::new(),
-        unlisted: Vec::new(),
-    };
+    let mut scanner = ShellScriptTextScanner::new(script);
     scanner.scan_range(0, script.len(), QuotingContext::Unquoted);
     for mention in scanner.mentions {
         reading.mention(
@@ -88,9 +83,23 @@ struct ShellScriptTextScanner<'script> {
     template_expression_ranges: Vec<Range<usize>>,
     mentions: Vec<ShellVariableMention>,
     unlisted: Vec<(UnlistedEnvironmentReadForm, Range<usize>)>,
+    nesting_depth: usize,
 }
 
-impl ShellScriptTextScanner<'_> {
+/// Each command substitution, arithmetic expansion and expansion operand scans one level deeper.
+const MOST_NESTED_SCANS_THE_READER_FOLLOWS: usize = 256;
+
+impl<'script> ShellScriptTextScanner<'script> {
+    fn new(script: &'script str) -> Self {
+        Self {
+            bytes: script.as_bytes(),
+            template_expression_ranges: template_expression_ranges(script),
+            mentions: Vec::new(),
+            unlisted: Vec::new(),
+            nesting_depth: 0,
+        }
+    }
+
     fn scan_range(&mut self, start: usize, end: usize, initial_context: QuotingContext) {
         self.scan(
             start,
@@ -112,6 +121,28 @@ impl ShellScriptTextScanner<'_> {
     }
 
     fn scan(
+        &mut self,
+        start: usize,
+        end: usize,
+        initial_context: QuotingContext,
+        text: UnquotedText,
+        substitution_end: SubstitutionEnd,
+    ) -> usize {
+        if self.nesting_depth >= MOST_NESTED_SCANS_THE_READER_FOLLOWS {
+            self.unlisted.push((
+                UnlistedEnvironmentReadForm::NestingDeeperThanTheReaderFollows,
+                start..end,
+            ));
+            return end;
+        }
+        self.nesting_depth += 1;
+        let scanned_until =
+            self.scan_at_this_depth(start, end, initial_context, text, substitution_end);
+        self.nesting_depth -= 1;
+        scanned_until
+    }
+
+    fn scan_at_this_depth(
         &mut self,
         start: usize,
         end: usize,
@@ -638,12 +669,7 @@ mod tests {
     use super::*;
 
     fn forms_and_texts(script: &str) -> Vec<(ShellVariableMentionForm, &str)> {
-        let mut scanner = ShellScriptTextScanner {
-            bytes: script.as_bytes(),
-            template_expression_ranges: template_expression_ranges(script),
-            mentions: Vec::new(),
-            unlisted: Vec::new(),
-        };
+        let mut scanner = ShellScriptTextScanner::new(script);
         scanner.scan_range(0, script.len(), QuotingContext::Unquoted);
         scanner
             .mentions
@@ -731,12 +757,7 @@ mod tests {
     fn a_line_continuation_inside_a_name_joins_it_in_another_form() {
         use ShellVariableMentionForm::{OtherForm, PlainExpansion};
         let script = concat!("echo $HEA\\\n", "D_REF $\\\n", "B ${C} 'E\\\n", "F'\n");
-        let mut scanner = ShellScriptTextScanner {
-            bytes: script.as_bytes(),
-            template_expression_ranges: template_expression_ranges(script),
-            mentions: Vec::new(),
-            unlisted: Vec::new(),
-        };
+        let mut scanner = ShellScriptTextScanner::new(script);
         scanner.scan_range(0, script.len(), QuotingContext::Unquoted);
         similar_asserts::assert_eq!(
             actual: scanner
