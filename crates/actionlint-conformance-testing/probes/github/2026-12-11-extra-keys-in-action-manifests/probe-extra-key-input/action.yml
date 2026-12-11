@@ -1,0 +1,17 @@
+name: Probe extra keys in an input
+description: Print one line
+inputs:
+  level:
+    description: The level
+    default: low
+    type: string
+    examples:
+      - low
+      - high
+    links:
+      documentation: https://example.com
+runs:
+  using: composite
+  steps:
+    - run: echo "reached ${{ inputs.level }}"
+      shell: bash

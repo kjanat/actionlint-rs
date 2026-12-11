@@ -1,0 +1,7 @@
+name: Probe inner action
+description: Print one line
+runs:
+  using: composite
+  steps:
+    - run: echo reached
+      shell: bash

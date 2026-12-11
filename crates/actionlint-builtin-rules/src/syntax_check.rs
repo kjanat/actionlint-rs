@@ -42,6 +42,39 @@ pub const IGNORED_UNKNOWN_KEY: RuleCode = RuleCode::new(
     GithubRunEffect::NoEffectOnTheRun,
 )
 .reporting_text_without_effect();
+/// An extra key of the action root, an input or `branding` is documentation that GitHub ignores.
+///
+/// ```yaml
+/// links:
+///   documentation: https://example.com
+/// inputs:
+///   level:
+///     type: string
+/// branding:
+///   shade: dark
+/// ```
+///
+/// A composite action with each of these keys ran.
+pub const EXTRA_KEY: RuleCode = RuleCode::new(
+    "extra-key",
+    Severity::Information,
+    GithubRunEffect::NoEffectOnTheRun,
+);
+/// An unknown key in an output, in `runs` or in a composite step fails the job that runs the
+/// action before its first step.
+///
+/// ```yaml
+/// runs:
+///   using: composite
+///   timeout: 5
+/// ```
+///
+/// GitHub said "Unexpected value 'timeout'" and "Failed to load" the manifest in "Set up job".
+pub const UNKNOWN_KEY_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
+    "unknown-key-in-action-manifest",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached,
+);
 pub const MISSING_REQUIRED_KEY: RuleCode = rejected_by_github("missing-required-key");
 pub const MISSING_ONE_OF_KEYS: RuleCode = rejected_by_github("missing-one-of-keys");
 pub const AMBIGUOUS_STEP_KIND: RuleCode = rejected_by_github("ambiguous-step-kind");
@@ -191,6 +224,8 @@ impl Rule for SyntaxCheck {
         &[
             &UNKNOWN_KEY,
             &IGNORED_UNKNOWN_KEY,
+            &EXTRA_KEY,
+            &UNKNOWN_KEY_IN_ACTION_MANIFEST,
             &MISSING_REQUIRED_KEY,
             &MISSING_ONE_OF_KEYS,
             &AMBIGUOUS_STEP_KIND,
@@ -522,7 +557,11 @@ pub(crate) fn lowering_problem(
     let (code, statement) = lowering_problem_statement(problem, document);
     let wording = DiagnosticWording::stating(statement);
     let wording = match &problem.kind {
-        LoweringProblemKind::UnknownKey { valid_keys, .. } if !valid_keys.is_empty() => {
+        LoweringProblemKind::UnknownKey {
+            valid_keys,
+            acceptance: GithubAcceptance::Rejected | GithubAcceptance::Ignored,
+            ..
+        } if !valid_keys.is_empty() => {
             wording.with_help(format!("valid keys are {}", quoted_list(valid_keys)))
         }
         LoweringProblemKind::AdditionalYamlDocument { .. } => {
@@ -566,21 +605,27 @@ fn lowering_problem_statement(
             acceptance,
             ..
         } => {
-            let code = match acceptance {
-                GithubAcceptance::Rejected => &UNKNOWN_KEY,
-                GithubAcceptance::Ignored => &IGNORED_UNKNOWN_KEY,
-            };
-            let consequence = match acceptance {
-                GithubAcceptance::Rejected => "",
-                GithubAcceptance::Ignored => ", and GitHub Actions ignores it",
-            };
-            (
-                code,
-                format!(
-                    "key \"{key}\" is unknown in {}{consequence}",
-                    mapping_position_name(*position)
+            let place = mapping_position_name(*position);
+            match (acceptance, document) {
+                (GithubAcceptance::Rejected, DocumentKind::Workflow) => (
+                    &UNKNOWN_KEY,
+                    format!("key \"{key}\" is unknown in {place}"),
                 ),
-            )
+                (GithubAcceptance::Rejected, DocumentKind::ActionManifest) => (
+                    &UNKNOWN_KEY_IN_ACTION_MANIFEST,
+                    format!("key \"{key}\" is unknown in {place}"),
+                ),
+                (GithubAcceptance::Ignored, _) => (
+                    &IGNORED_UNKNOWN_KEY,
+                    format!("key \"{key}\" is unknown in {place}, and GitHub Actions ignores it"),
+                ),
+                (GithubAcceptance::AcceptedAsAnExtraKey, _) => (
+                    &EXTRA_KEY,
+                    format!(
+                        "key \"{key}\" is an extra key of {place}, and GitHub Actions ignores it"
+                    ),
+                ),
+            }
         }
         LoweringProblemKind::MissingRequiredKey { key, position } => (
             &MISSING_REQUIRED_KEY,
