@@ -5,7 +5,7 @@ export const GLOBS_OF_FILES_THE_SERVER_READS = [
 	'**/.github/actionlint.{yaml,yml,json,jsonc,toml}',
 	'**/.github/workflows/*.{yml,yaml}',
 	'**/action.{yml,yaml}',
-	'**/Dockerfile',
+	'**/{Dockerfile,dockerfile}',
 ] as const;
 
 const CONFIGURATION_FILE_NAMES = new Set([
@@ -17,7 +17,7 @@ const CONFIGURATION_FILE_NAMES = new Set([
 ]);
 const WORKFLOW_EXTENSIONS = ['.yml', '.yaml'];
 const ACTION_MANIFEST_NAMES = new Set(['action.yml', 'action.yaml']);
-const DOCKERFILE_NAME = 'Dockerfile';
+const DOCKERFILE_NAMES = new Set(['Dockerfile', 'dockerfile']);
 const DIRECTORY_OF_INSTALLED_PACKAGES = 'node_modules';
 
 export type FileTheServerReads =
@@ -48,7 +48,7 @@ function fileTheServerReads(segments: readonly string[]): FileTheServerReads | u
 	if (parent === '.github' && CONFIGURATION_FILE_NAMES.has(name)) return 'configuration-file';
 	if (grandparent === '.github' && parent === 'workflows' && isWorkflowName(name)) return 'workflow';
 	if (ACTION_MANIFEST_NAMES.has(name)) return 'action-manifest';
-	if (name === DOCKERFILE_NAME) return 'dockerfile';
+	if (DOCKERFILE_NAMES.has(name)) return 'dockerfile';
 	return undefined;
 }
 

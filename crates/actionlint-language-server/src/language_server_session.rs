@@ -74,7 +74,7 @@ pub const WATCHED_FILE_GLOBS: [&str; 4] = [
     "**/.github/actionlint.{yaml,yml,json,jsonc,toml}",
     "**/.github/workflows/*.{yml,yaml}",
     "**/action.{yml,yaml}",
-    "**/Dockerfile",
+    "**/{Dockerfile,dockerfile}",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
