@@ -325,3 +325,58 @@ fn runs_problems_name_the_runtime_position() {
     let lowered = fixture.manifest();
     similar_asserts::assert_eq!(actual: lowered.value, expected: None);
 }
+
+#[test]
+fn an_unknown_key_of_the_root_an_input_or_branding_is_an_extra_key_and_elsewhere_is_rejected() {
+    let fixture = Fixture::new(indoc! {r#"
+        name: n
+        description: d
+        links: x
+        branding:
+          shade: dark
+        inputs:
+          level:
+            type: string
+        outputs:
+          result:
+            value: done
+            type: string
+        runs:
+          using: composite
+          timeout: 5
+          steps:
+            - run: echo
+              shell: bash
+              note: extra
+            - uses: ./inner
+              note: extra
+    "#});
+    let lowered = fixture.manifest();
+    let acceptances: Vec<(&str, MappingPosition, GithubAcceptance)> =
+        problem_texts(&fixture, &lowered)
+            .into_iter()
+            .filter_map(|(slice, kind)| {
+                let LoweringProblemKind::UnknownKey {
+                    position,
+                    acceptance,
+                    ..
+                } = kind
+                else {
+                    return None;
+                };
+                Some((slice, position, acceptance))
+            })
+            .collect();
+    similar_asserts::assert_eq!(
+        actual: acceptances,
+        expected: [
+            ("links", MappingPosition::ActionManifestRoot, GithubAcceptance::AcceptedAsAnExtraKey),
+            ("shade", MappingPosition::Branding, GithubAcceptance::AcceptedAsAnExtraKey),
+            ("type", MappingPosition::ActionInput, GithubAcceptance::AcceptedAsAnExtraKey),
+            ("type", MappingPosition::ActionOutput, GithubAcceptance::Rejected),
+            ("timeout", MappingPosition::CompositeActionRuns, GithubAcceptance::Rejected),
+            ("note", MappingPosition::CompositeRunScriptStep, GithubAcceptance::Rejected),
+            ("note", MappingPosition::CompositeUsesActionStep, GithubAcceptance::Rejected),
+        ]
+    );
+}

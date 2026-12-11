@@ -1505,14 +1505,14 @@ const ACTION_MANIFEST_NESTING_DEPTH_UNDER_AN_UNKNOWN_KEY: ProbeDirectory = Probe
     "2026-12-09-action-manifest-nesting-depth-under-an-unknown-key",
     &[
         ProbeFile::new("probe-unknown-key-nested-6-levels.yml", GithubVerdict::Ran)
-            .with_required_findings(&[(Severity::Warning, "syntax-check/ignored-unknown-key")]),
+            .with_required_findings(&[(Severity::Information, "syntax-check/extra-key")]),
         ProbeFile::new("probe-unknown-key-nested-99-levels.yml", GithubVerdict::Ran)
-            .with_required_findings(&[(Severity::Warning, "syntax-check/ignored-unknown-key")]),
+            .with_required_findings(&[(Severity::Information, "syntax-check/extra-key")]),
         ProbeFile::new(
             "probe-unknown-key-nested-100-levels.yml",
             GithubVerdict::Ran,
         )
-        .with_required_findings(&[(Severity::Warning, "syntax-check/ignored-unknown-key")]),
+        .with_required_findings(&[(Severity::Information, "syntax-check/extra-key")]),
         ProbeFile::new(
             "probe-unknown-key-nested-101-levels.yml",
             GithubVerdict::StepFailed,
@@ -1522,7 +1522,7 @@ const ACTION_MANIFEST_NESTING_DEPTH_UNDER_AN_UNKNOWN_KEY: ProbeDirectory = Probe
                 Severity::Error,
                 "syntax-check/template-limit-exceeded-in-action-manifest",
             ),
-            (Severity::Warning, "syntax-check/ignored-unknown-key"),
+            (Severity::Information, "syntax-check/extra-key"),
         ]),
     ],
 );
@@ -2060,6 +2060,80 @@ const SELF_REPOSITORY_ACTION_REFERENCES: ProbeDirectory = ProbeDirectory::new(
     (
         "probe-self-repository-outer-dot/action.yml",
         "probe-self-repository-outer-dot/action.yml",
+    ),
+]);
+
+const EXTRA_KEY_IN_AN_ACTION_MANIFEST: &[(Severity, &str)] =
+    &[(Severity::Information, "syntax-check/extra-key")];
+
+const UNKNOWN_KEY_IN_AN_ACTION_MANIFEST: &[(Severity, &str)] = &[(
+    Severity::Error,
+    "syntax-check/unknown-key-in-action-manifest",
+)];
+
+const EXTRA_KEYS_IN_ACTION_MANIFESTS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-11-extra-keys-in-action-manifests",
+    &[
+        ProbeFile::new("probe-extra-key-in-root.yml", GithubVerdict::Ran)
+            .with_required_findings(EXTRA_KEY_IN_AN_ACTION_MANIFEST),
+        ProbeFile::new("probe-extra-key-in-input.yml", GithubVerdict::Ran)
+            .with_required_findings(EXTRA_KEY_IN_AN_ACTION_MANIFEST),
+        ProbeFile::new("probe-extra-key-in-branding.yml", GithubVerdict::Ran)
+            .with_required_findings(EXTRA_KEY_IN_AN_ACTION_MANIFEST),
+        ProbeFile::new(
+            "probe-extra-key-in-output.yml",
+            GithubVerdict::JobFailedBeforeItsSteps,
+        )
+        .with_required_findings(UNKNOWN_KEY_IN_AN_ACTION_MANIFEST),
+        ProbeFile::new(
+            "probe-extra-key-in-runs.yml",
+            GithubVerdict::JobFailedBeforeItsSteps,
+        )
+        .with_required_findings(UNKNOWN_KEY_IN_AN_ACTION_MANIFEST),
+        ProbeFile::new(
+            "probe-extra-key-in-run-step.yml",
+            GithubVerdict::JobFailedBeforeItsSteps,
+        )
+        .with_required_findings(UNKNOWN_KEY_IN_AN_ACTION_MANIFEST),
+        ProbeFile::new(
+            "probe-extra-key-in-uses-step.yml",
+            GithubVerdict::JobFailedBeforeItsSteps,
+        )
+        .with_required_findings(UNKNOWN_KEY_IN_AN_ACTION_MANIFEST),
+    ],
+)
+.with_files_outside_the_workflows_directory(&[
+    (
+        "probe-extra-key-root/action.yml",
+        "probe-extra-key-root/action.yml",
+    ),
+    (
+        "probe-extra-key-input/action.yml",
+        "probe-extra-key-input/action.yml",
+    ),
+    (
+        "probe-extra-key-branding/action.yml",
+        "probe-extra-key-branding/action.yml",
+    ),
+    (
+        "probe-extra-key-output/action.yml",
+        "probe-extra-key-output/action.yml",
+    ),
+    (
+        "probe-extra-key-runs/action.yml",
+        "probe-extra-key-runs/action.yml",
+    ),
+    (
+        "probe-extra-key-run-step/action.yml",
+        "probe-extra-key-run-step/action.yml",
+    ),
+    (
+        "probe-extra-key-uses-step/action.yml",
+        "probe-extra-key-uses-step/action.yml",
+    ),
+    (
+        "probe-extra-key-inner/action.yml",
+        "probe-extra-key-inner/action.yml",
     ),
 ]);
 
@@ -3001,7 +3075,7 @@ const YAML_STRUCTURE_ERRORS_IN_WORKFLOWS: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 73] = [
+const PROBE_DIRECTORIES: [&ProbeDirectory; 74] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -3075,6 +3149,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 73] = [
     &YAML_SCANNER_ERRORS_IN_WORKFLOWS,
     &YAML_STRUCTURE_ERRORS_IN_WORKFLOWS,
     &SELF_REPOSITORY_ACTION_REFERENCES,
+    &EXTRA_KEYS_IN_ACTION_MANIFESTS,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -3370,6 +3445,12 @@ fn the_pipeline_reports_the_local_action_case_that_failed_the_step_on_github() {
 #[test]
 fn the_pipeline_runs_the_self_repository_actions_github_ran_without_a_checkout() {
     assert_the_pipeline_agrees_with_github(&SELF_REPOSITORY_ACTION_REFERENCES);
+}
+
+#[test]
+fn the_pipeline_fails_the_action_manifest_keys_github_rejected_and_notes_the_extra_keys_it_ignored()
+{
+    assert_the_pipeline_agrees_with_github(&EXTRA_KEYS_IN_ACTION_MANIFESTS);
 }
 
 #[test]

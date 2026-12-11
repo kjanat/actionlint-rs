@@ -1,0 +1,12 @@
+name: Probe extra key in an output
+description: Print one line
+outputs:
+  result:
+    description: The result
+    value: done
+    type: string
+runs:
+  using: composite
+  steps:
+    - run: echo reached
+      shell: bash

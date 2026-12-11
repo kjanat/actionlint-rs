@@ -527,3 +527,76 @@ fn a_path_in_this_repository_with_a_ref_loses_the_ref() {
         )]
     );
 }
+
+/// The runner schema `action_yaml.json` gives the action root and an input a `loose-key-type`,
+/// and the root a `loose-value-type` of `any`, which `branding` falls under.
+#[test]
+fn an_extra_key_of_the_root_an_input_or_branding_is_information_and_elsewhere_fails_the_job() {
+    let manifest = indoc! {r#"
+        name: n
+        description: d
+        links:
+          documentation: https://example.com
+        branding:
+          icon: check
+          shade: dark
+        inputs:
+          level:
+            description: The level
+            type: string
+        outputs:
+          result:
+            description: The result
+            value: done
+            type: string
+        runs:
+          using: composite
+          timeout: 5
+          steps:
+            - run: echo reached
+              shell: bash
+              note: extra
+            - uses: ./inner
+              note: extra
+    "#};
+    let reported: Vec<(String, String, String, Option<String>)> = manifest_findings(manifest, RULE)
+        .into_iter()
+        .map(|finding| (finding.code, finding.text, finding.message, finding.help))
+        .collect();
+    let extra = |key: &str, place: &str| {
+        (
+            "extra-key".to_owned(),
+            key.to_owned(),
+            format!("key \"{key}\" is an extra key of {place}, and GitHub Actions ignores it"),
+            None,
+        )
+    };
+    let unknown = |key: &str, place: &str, valid: &str| {
+        (
+            "unknown-key-in-action-manifest".to_owned(),
+            key.to_owned(),
+            format!("key \"{key}\" is unknown in {place}"),
+            Some(format!("valid keys are {valid}")),
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: reported,
+        expected: [
+            extra("links", "the action manifest"),
+            extra("shade", "branding"),
+            extra("type", "an action input"),
+            unknown("type", "an action output", "\"description\", \"value\""),
+            unknown("timeout", "runs of a composite action", "\"using\", \"steps\""),
+            unknown(
+                "note",
+                "a run step of a composite action",
+                "\"name\", \"id\", \"if\", \"run\", \"env\", \"continue-on-error\", \"working-directory\", \"shell\""
+            ),
+            unknown(
+                "note",
+                "a uses step of a composite action",
+                "\"name\", \"id\", \"if\", \"uses\", \"continue-on-error\", \"with\", \"env\""
+            ),
+        ]
+    );
+}
