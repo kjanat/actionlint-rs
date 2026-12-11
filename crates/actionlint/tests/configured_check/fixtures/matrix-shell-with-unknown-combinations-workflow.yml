@@ -1,0 +1,33 @@
+on: push
+permissions: {}
+jobs:
+  two-keys:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os:
+          - linux
+          - ${{ vars.OTHER_OS }}
+        include:
+          - program: nix-shell
+            flags: --pure
+          - program: nix
+            flags: develop
+    defaults:
+      run:
+        shell: ${{ matrix.program }} ${{ matrix.flags }} {0}
+    steps:
+      - run: echo two keys
+  one-key:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os:
+          - linux
+          - ${{ vars.OTHER_OS }}
+        tool: [bash, sh]
+    defaults:
+      run:
+        shell: ${{ matrix.tool }} {0}
+    steps:
+      - run: echo one key

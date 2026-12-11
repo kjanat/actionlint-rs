@@ -16,9 +16,10 @@ use actionlint_script_analysis::{
 use actionlint_source_text::{SourceText, Span};
 use actionlint_workflow_model::{
     AliasUseSite, EmbeddedExpression, InheritedEnvironment, InterpolatedSegment, Job, JobKind,
-    MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, RawValueKind,
+    MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, RawValue, RawValueKind,
     RunnerPlatform, ScalarValue, Spanned, Step, StepExecution, StepSequenceOwner, Templated,
-    TemplatedMappingEntry, TextSourceOrigin, TextWithSourceMap, matrix_domains_of,
+    TemplatedMappingEntry, TextSourceOrigin, TextWithSourceMap, matrix_combinations_of,
+    matrix_domains_of,
 };
 
 use crate::bindings::actionlint::plugin::types::{self, Document, Occurrence};
@@ -523,15 +524,60 @@ fn shell_outcomes(
 }
 
 fn literal_command_lines(selection: &Templated<String>, job: Option<&Job>) -> Option<Vec<String>> {
+    let Some(combinations) = job
+        .and_then(matrix_combinations_of)
+        .filter(|combinations| !combinations.is_empty())
+    else {
+        let keys_with_several_values = matrix_keys_in(selection)
+            .iter()
+            .filter(|key| {
+                job.and_then(|job| matrix_key_outcomes(key, job))
+                    .is_none_or(|values| values.len() > 1)
+            })
+            .count();
+        if keys_with_several_values > 1 {
+            return None;
+        }
+        return command_lines_with(selection, |expression| {
+            template_string_alternatives(&expression.text)
+                .or_else(|| matrix_key_outcomes(&matrix_key(&expression.expression)?, job?))
+        });
+    };
+    let mut command_lines: Vec<String> = Vec::new();
+    for combination in &combinations {
+        let in_combination = command_lines_with(selection, |expression| {
+            template_string_alternatives(&expression.text).or_else(|| {
+                let key = matrix_key(&expression.expression)?;
+                let (_, value) = combination.iter().find(|(name, _)| *name == key)?;
+                Some(vec![string_value(value)?])
+            })
+        })?;
+        for command_line in in_combination {
+            if command_lines.contains(&command_line) {
+                continue;
+            }
+            if command_lines.len() == MAXIMUM_SHELL_OUTCOMES {
+                return None;
+            }
+            command_lines.push(command_line);
+        }
+    }
+    Some(command_lines)
+}
+
+fn command_lines_with(
+    selection: &Templated<String>,
+    expression_outcomes: impl Fn(&EmbeddedExpression) -> Option<Vec<String>>,
+) -> Option<Vec<String>> {
     let parts: Vec<Vec<String>> = match selection {
         Templated::Literal(literal) => vec![vec![literal.value.clone()]],
-        Templated::SingleExpression(expression) => vec![expression_outcomes(expression, job)?],
+        Templated::SingleExpression(expression) => vec![expression_outcomes(expression)?],
         Templated::Interpolated(interpolated) => interpolated
             .segments
             .iter()
             .map(|segment| match segment {
                 InterpolatedSegment::Text(text) => Some(vec![text.value.clone()]),
-                InterpolatedSegment::Expression(expression) => expression_outcomes(expression, job),
+                InterpolatedSegment::Expression(expression) => expression_outcomes(expression),
             })
             .collect::<Option<_>>()?,
     };
@@ -555,12 +601,32 @@ fn literal_command_lines(selection: &Templated<String>, job: Option<&Job>) -> Op
     Some(command_lines)
 }
 
-fn expression_outcomes(expression: &EmbeddedExpression, job: Option<&Job>) -> Option<Vec<String>> {
-    template_string_alternatives(&expression.text)
-        .or_else(|| matrix_key_outcomes(&expression.expression, job?))
+fn matrix_keys_in(selection: &Templated<String>) -> Vec<String> {
+    let expressions: Vec<&EmbeddedExpression> = match selection {
+        Templated::Literal(_) => Vec::new(),
+        Templated::SingleExpression(expression) => vec![expression],
+        Templated::Interpolated(interpolated) => interpolated
+            .segments
+            .iter()
+            .filter_map(|segment| match segment {
+                InterpolatedSegment::Text(_) => None,
+                InterpolatedSegment::Expression(expression) => Some(expression),
+            })
+            .collect(),
+    };
+    let mut keys: Vec<String> = Vec::new();
+    for key in expressions
+        .into_iter()
+        .filter_map(|expression| matrix_key(&expression.expression))
+    {
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    keys
 }
 
-fn matrix_key_outcomes(expression: &Expression, job: &Job) -> Option<Vec<String>> {
+fn matrix_key(expression: &Expression) -> Option<String> {
     let ExpressionKind::PropertyDereference { receiver, property } = &expression.kind else {
         return None;
     };
@@ -570,7 +636,22 @@ fn matrix_key_outcomes(expression: &Expression, job: &Job) -> Option<Vec<String>
     if context.case_insensitive_name() != MATRIX_CONTEXT {
         return None;
     }
-    let key = property.case_insensitive_name();
+    Some(property.case_insensitive_name().to_owned())
+}
+
+fn string_value(value: &RawValue) -> Option<String> {
+    match &value.kind {
+        RawValueKind::Scalar(ScalarValue::String(text)) => Some(text.clone()),
+        RawValueKind::Scalar(_)
+        | RawValueKind::SingleExpression(_)
+        | RawValueKind::Interpolated(_)
+        | RawValueKind::Sequence(_)
+        | RawValueKind::Mapping(_)
+        | RawValueKind::Unavailable => None,
+    }
+}
+
+fn matrix_key_outcomes(key: &str, job: &Job) -> Option<Vec<String>> {
     let MatrixDomains::Keys(keys) = matrix_domains_of(job) else {
         return None;
     };
@@ -582,18 +663,7 @@ fn matrix_key_outcomes(expression: &Expression, job: &Job) -> Option<Vec<String>
     else {
         return None;
     };
-    values
-        .iter()
-        .map(|value| match &value.kind {
-            RawValueKind::Scalar(ScalarValue::String(text)) => Some(text.clone()),
-            RawValueKind::Scalar(_)
-            | RawValueKind::SingleExpression(_)
-            | RawValueKind::Interpolated(_)
-            | RawValueKind::Sequence(_)
-            | RawValueKind::Mapping(_)
-            | RawValueKind::Unavailable => None,
-        })
-        .collect()
+    values.iter().map(|value| string_value(value)).collect()
 }
 
 fn command_outcome(

@@ -1,5 +1,6 @@
 use actionlint_workflow_model::{
-    MatrixDomains, MatrixKeyPresence, MatrixKeyValues, RawValueKind, ScalarValue, matrix_domains_of,
+    MatrixDomains, MatrixKeyPresence, MatrixKeyValues, RawValueKind, ScalarValue,
+    matrix_combinations_of, matrix_domains_of,
 };
 use indoc::formatdoc;
 
@@ -300,5 +301,101 @@ fn dynamic_axis_values_leave_includes_unmerged() {
                 MatrixKeyPresence::InEveryCombination
             ),
         ]
+    );
+}
+
+fn combinations_of(strategy: &str) -> Option<Vec<Vec<(String, String)>>> {
+    let workflow = lowered_workflow(&formatdoc!(
+        r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+            {strategy}    steps:
+                  - run: a
+        "#
+    ));
+    let job = &workflow.jobs.as_ref().unwrap().jobs[0];
+    matrix_combinations_of(job).map(|combinations| {
+        combinations
+            .into_iter()
+            .map(|combination| {
+                combination
+                    .into_iter()
+                    .map(|(name, value)| match &value.kind {
+                        RawValueKind::Scalar(ScalarValue::String(text)) => (name, text.clone()),
+                        other @ (RawValueKind::Scalar(_)
+                        | RawValueKind::SingleExpression(_)
+                        | RawValueKind::Interpolated(_)
+                        | RawValueKind::Sequence(_)
+                        | RawValueKind::Mapping(_)
+                        | RawValueKind::Unavailable) => (name, format!("{other:?}")),
+                    })
+                    .collect()
+            })
+            .collect()
+    })
+}
+
+fn combination(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    pairs
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect()
+}
+
+#[test]
+fn include_entries_without_axes_are_combinations_of_their_own() {
+    similar_asserts::assert_eq!(
+        actual: combinations_of(concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        include:\n",
+            "          - program: nix-shell\n",
+            "            flags: --pure\n",
+            "          - program: nix\n",
+            "            flags: develop\n",
+        )),
+        expected: Some(vec![
+            combination(&[("program", "nix-shell"), ("flags", "--pure")]),
+            combination(&[("program", "nix"), ("flags", "develop")]),
+        ]),
+    );
+}
+
+#[test]
+fn an_include_joins_the_originals_it_keeps_and_stands_alone_when_it_joins_none() {
+    similar_asserts::assert_eq!(
+        actual: combinations_of(concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        os: [linux, macos, bsd]\n",
+            "        exclude:\n",
+            "          - os: bsd\n",
+            "        include:\n",
+            "          - os: linux\n",
+            "            extra: x\n",
+            "          - os: windows\n",
+            "          - extra: y\n",
+        )),
+        expected: Some(vec![
+            combination(&[("os", "linux"), ("extra", "y")]),
+            combination(&[("os", "macos"), ("extra", "y")]),
+            combination(&[("os", "windows")]),
+        ]),
+    );
+}
+
+#[test]
+fn a_matrix_with_an_expression_axis_has_no_known_combinations() {
+    similar_asserts::assert_eq!(
+        actual: combinations_of(concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        os: ${{ fromJSON(vars.OSES) }}\n",
+            "        include:\n",
+            "          - extra: x\n",
+        )),
+        expected: None,
     );
 }

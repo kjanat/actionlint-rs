@@ -1135,6 +1135,96 @@ fn misbehaving_plugin_component() -> PathBuf {
 }
 
 #[test]
+fn a_shell_built_from_matrix_keys_takes_the_values_of_one_combination_at_a_time() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            include_str!("fixtures/correlated-matrix-shell-workflow.yml"),
+        )
+        .with_file(
+            "repo/.github/actionlint.yaml",
+            include_str!("fixtures/correlated-matrix-shell-configuration.yaml"),
+        );
+    let checked = check(
+        &file_system,
+        &CommandLineSettings {
+            plugin_components: vec![misbehaving_plugin_component()],
+            ..CommandLineSettings::default()
+        },
+    )
+    .unwrap();
+    let unchecked_script_reasons: Vec<String> = checked[0]
+        .analysis
+        .completeness
+        .notes()
+        .into_iter()
+        .filter_map(|note| match note {
+            IncompletenessNote::Reason { reason, .. } => Some(reason.to_owned()),
+            IncompletenessNote::RulesSkipped { .. } => None,
+        })
+        .filter(|reason| reason.contains("not checked"))
+        .collect();
+    similar_asserts::assert_eq!(actual: unchecked_script_reasons, expected: Vec::<String>::new());
+}
+
+#[test]
+fn without_known_combinations_a_shell_takes_matrix_values_only_when_one_key_varies() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            include_str!("fixtures/matrix-shell-with-unknown-combinations-workflow.yml"),
+        )
+        .with_file(
+            "repo/.github/actionlint.yaml",
+            include_str!("fixtures/correlated-matrix-shell-configuration.yaml"),
+        );
+    let checked = check(
+        &file_system,
+        &CommandLineSettings {
+            plugin_components: vec![misbehaving_plugin_component()],
+            ..CommandLineSettings::default()
+        },
+    )
+    .unwrap();
+    let unchecked_scripts: Vec<(String, Vec<(&str, &str)>)> = checked[0]
+        .analysis
+        .completeness
+        .notes()
+        .into_iter()
+        .filter_map(|note| match note {
+            IncompletenessNote::Reason { reason, locations } if reason.contains("not checked") => {
+                Some((
+                    reason.to_owned(),
+                    locations
+                        .iter()
+                        .map(|location| {
+                            text_before_on_the_line_and_text_under_the_span(
+                                &checked[0].project,
+                                *location,
+                            )
+                        })
+                        .collect(),
+                ))
+            }
+            IncompletenessNote::Reason { .. } | IncompletenessNote::RulesSkipped { .. } => None,
+        })
+        .collect();
+    let two_keys = "${{ matrix.program }} ${{ matrix.flags }} {0}";
+    similar_asserts::assert_eq!(
+        actual: unchecked_scripts,
+        expected: [(
+            UncheckedScriptReason::ShellSetAtRunTime {
+                shell: two_keys.to_owned(),
+            }
+            .to_string(),
+            vec![("shell: ", two_keys)],
+        )],
+    );
+}
+
+#[test]
 fn a_script_rule_directive_stays_used_on_a_script_whose_shell_is_set_at_run_time() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")

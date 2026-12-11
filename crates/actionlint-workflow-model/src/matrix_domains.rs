@@ -69,7 +69,13 @@ pub fn matrix_domains_of(job: &Job) -> MatrixDomains<'_> {
     literal_matrix_domains(&matrix.value).unwrap_or(MatrixDomains::Undetermined)
 }
 
-fn literal_matrix_domains(matrix: &Matrix) -> Option<MatrixDomains<'_>> {
+struct LiteralMatrix<'project> {
+    axes: Vec<Axis<'project>>,
+    include: Vec<Combination<'project>>,
+    exclude: Vec<Combination<'project>>,
+}
+
+fn literal_matrix(matrix: &Matrix) -> Option<LiteralMatrix<'_>> {
     let mut axes: Vec<Axis<'_>> = Vec::new();
     for entry in &matrix.axes {
         let TemplatedMappingEntry::Named { name, value } = entry else {
@@ -98,6 +104,71 @@ fn literal_matrix_domains(matrix: &Matrix) -> Option<MatrixDomains<'_>> {
     if exclusion_problem {
         return None;
     }
+    Some(LiteralMatrix {
+        axes,
+        include,
+        exclude,
+    })
+}
+
+fn literal_matrix_of(job: &Job) -> Option<LiteralMatrix<'_>> {
+    let Templated::Literal(strategy) = job.strategy.as_ref()? else {
+        return None;
+    };
+    let Templated::Literal(matrix) = strategy.value.matrix.as_ref()? else {
+        return None;
+    };
+    literal_matrix(&matrix.value)
+}
+
+/// The combinations follow `Resolution.combinations` in the Go implementation: an `include` entry
+/// joins every original combination whose original values it keeps, and becomes a combination of
+/// its own when it joins none.
+///
+/// - [`resolution.go`, line 370][combinations]
+///
+/// [combinations]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/workflows/matrix/resolution.go#L370
+pub fn matrix_combinations_of(job: &Job) -> Option<Vec<Vec<(String, &RawValue)>>> {
+    let LiteralMatrix {
+        axes,
+        include,
+        exclude,
+    } = literal_matrix_of(job)?;
+    let mut combinations = surviving_original_combinations(&axes, &exclude)?;
+    let original_count = combinations.len();
+    for inclusion in include {
+        let mut joined_an_original = false;
+        for combination in &mut combinations[..original_count] {
+            let changes_an_original_value = inclusion.iter().any(|(name, value)| {
+                axes.iter().any(|axis| axis.name == *name)
+                    && combination
+                        .iter()
+                        .any(|(key, held)| key == name && !raw_values_equal(held, value))
+            });
+            if changes_an_original_value {
+                continue;
+            }
+            for (name, value) in &inclusion {
+                match combination.iter_mut().find(|(key, _)| key == name) {
+                    Some(entry) => entry.1 = value,
+                    None => combination.push((name.clone(), value)),
+                }
+            }
+            joined_an_original = true;
+        }
+        if !joined_an_original {
+            combinations.push(inclusion);
+        }
+    }
+    Some(combinations)
+}
+
+fn literal_matrix_domains(matrix: &Matrix) -> Option<MatrixDomains<'_>> {
+    let LiteralMatrix {
+        axes,
+        include,
+        exclude,
+    } = literal_matrix(matrix)?;
     let originals = surviving_original_combinations(&axes, &exclude);
     let merges: Vec<IncludeMerge> = include
         .iter()
