@@ -1224,6 +1224,9 @@ fn unlisted_read_description(form: UnlistedEnvironmentReadForm) -> &'static str 
         UnlistedEnvironmentReadForm::EnvironmentListingCommand => {
             "runs a command that lists the environment"
         }
+        UnlistedEnvironmentReadForm::UnsetOfAComputedName => {
+            "unsets a variable whose name is computed"
+        }
     }
 }
 

@@ -17,9 +17,21 @@ struct ShellVariableMention {
     form: ShellVariableMentionForm,
 }
 
+/// Bash removes a backslash before a line break, outside single quotes, before it splits words.
+///
+/// - [Bash Reference Manual, Escape Character][escape]
+///
+/// [escape]: https://www.gnu.org/software/bash/manual/html_node/Escape-Character.html
+const LINE_CONTINUATION: &[u8] = b"\\\n";
+
+struct ScannedName {
+    end: usize,
+    name: String,
+    split_by_line_continuation: bool,
+}
+
 pub(crate) fn read_variables(script: &str, reading: &mut ScriptReading) {
     let mut scanner = ShellScriptTextScanner {
-        script,
         bytes: script.as_bytes(),
         template_expression_ranges: template_expression_ranges(script),
         mentions: Vec::new(),
@@ -53,6 +65,12 @@ enum QuotingContext {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UnquotedText {
+    CommandText,
+    ExpansionText,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SubstitutionEnd {
     NoEnd,
     ClosingParenthesis,
@@ -66,7 +84,6 @@ struct PendingHereDocument {
 }
 
 struct ShellScriptTextScanner<'script> {
-    script: &'script str,
     bytes: &'script [u8],
     template_expression_ranges: Vec<Range<usize>>,
     mentions: Vec<ShellVariableMention>,
@@ -75,7 +92,23 @@ struct ShellScriptTextScanner<'script> {
 
 impl ShellScriptTextScanner<'_> {
     fn scan_range(&mut self, start: usize, end: usize, initial_context: QuotingContext) {
-        self.scan(start, end, initial_context, SubstitutionEnd::NoEnd);
+        self.scan(
+            start,
+            end,
+            initial_context,
+            UnquotedText::CommandText,
+            SubstitutionEnd::NoEnd,
+        );
+    }
+
+    fn scan_expansion_text(&mut self, start: usize, end: usize) {
+        self.scan(
+            start,
+            end,
+            QuotingContext::Unquoted,
+            UnquotedText::ExpansionText,
+            SubstitutionEnd::NoEnd,
+        );
     }
 
     fn scan(
@@ -83,8 +116,10 @@ impl ShellScriptTextScanner<'_> {
         start: usize,
         end: usize,
         initial_context: QuotingContext,
+        text: UnquotedText,
         substitution_end: SubstitutionEnd,
     ) -> usize {
+        let command_text = text == UnquotedText::CommandText;
         let mut context = initial_context;
         let mut pending_here_documents: Vec<PendingHereDocument> = Vec::new();
         let mut index = start;
@@ -108,6 +143,13 @@ impl ShellScriptTextScanner<'_> {
                     b' ' | b'\t' | b'\n' | b'\r' | b';' | b'&' | b'|' | b'(' | b'`'
                 );
             index = match (context, byte) {
+                (QuotingContext::Unquoted, b'(')
+                    if command_text
+                        && at_word_start
+                        && self.bytes[index..end].starts_with(b"((") =>
+                {
+                    self.index_after_arithmetic(index + 2, end)
+                }
                 (QuotingContext::Unquoted, b'(') => {
                     open_parentheses += 1;
                     index + 1
@@ -151,14 +193,19 @@ impl ShellScriptTextScanner<'_> {
                     context = QuotingContext::AnsiCQuoted;
                     index + 2
                 }
-                (QuotingContext::Unquoted, b'#') if at_word_start => self.bytes[index..end]
+                (QuotingContext::Unquoted, b'#') if command_text && at_word_start => self.bytes
+                    [index..end]
                     .iter()
                     .position(|byte| *byte == b'\n')
                     .map_or(end, |offset| index + offset),
-                (QuotingContext::Unquoted, b'<') if self.bytes[index..end].starts_with(b"<<<") => {
+                (QuotingContext::Unquoted, b'<')
+                    if command_text && self.bytes[index..end].starts_with(b"<<<") =>
+                {
                     index + 3
                 }
-                (QuotingContext::Unquoted, b'<') if self.bytes[index..end].starts_with(b"<<") => {
+                (QuotingContext::Unquoted, b'<')
+                    if command_text && self.bytes[index..end].starts_with(b"<<") =>
+                {
                     match self.here_document_operator(index + 2, end) {
                         Some((here_document, after_delimiter)) => {
                             pending_here_documents.push(here_document);
@@ -172,6 +219,14 @@ impl ShellScriptTextScanner<'_> {
                     | QuotingContext::DoubleQuoted
                     | QuotingContext::ExpandingHereDocumentBody,
                     b'$',
+                ) if self.bytes[index..end].starts_with(b"$((") => {
+                    self.index_after_arithmetic(index + 3, end)
+                }
+                (
+                    QuotingContext::Unquoted
+                    | QuotingContext::DoubleQuoted
+                    | QuotingContext::ExpandingHereDocumentBody,
+                    b'$',
                 ) => self.index_after_parameter_expansion(index, end),
                 (
                     QuotingContext::SingleQuoted
@@ -179,8 +234,11 @@ impl ShellScriptTextScanner<'_> {
                     | QuotingContext::LiteralHereDocumentBody,
                     b'$',
                 ) => self.index_after_literal_dollar_text(index),
-                (_, byte) if is_identifier_byte(byte) => self
-                    .index_after_word(index, context == QuotingContext::Unquoted && at_word_start),
+                (_, byte) if is_identifier_byte(byte) => self.index_after_word(
+                    index,
+                    context,
+                    context == QuotingContext::Unquoted && at_word_start && command_text,
+                ),
                 _ => index + 1,
             };
             at_word_start = starts_the_next_word;
@@ -188,11 +246,20 @@ impl ShellScriptTextScanner<'_> {
         end
     }
 
-    fn mention(&mut self, name_range: Range<usize>, form: ShellVariableMentionForm) {
+    fn mention(
+        &mut self,
+        name_range: Range<usize>,
+        scanned: ScannedName,
+        form: ShellVariableMentionForm,
+    ) {
         self.mentions.push(ShellVariableMention {
-            name: self.script[name_range.clone()].to_owned(),
+            name: scanned.name,
             byte_range: name_range,
-            form,
+            form: if scanned.split_by_line_continuation {
+                ShellVariableMentionForm::OtherForm
+            } else {
+                form
+            },
         });
     }
 
@@ -215,22 +282,46 @@ impl ShellScriptTextScanner<'_> {
         identifier_end(self.bytes, name_start).unwrap_or(name_start)
     }
 
+    fn index_after_arithmetic(&mut self, inner_start: usize, end: usize) -> usize {
+        let mut depth = 2_usize;
+        let mut index = inner_start;
+        while index < end {
+            match self.bytes[index] {
+                b'(' => depth += 1,
+                b')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        self.scan_expansion_text(inner_start, index - 1);
+                        return index + 1;
+                    }
+                }
+                _ => {}
+            }
+            index += 1;
+        }
+        self.scan_expansion_text(inner_start, end);
+        end
+    }
+
     fn index_after_parameter_expansion(&mut self, dollar: usize, end: usize) -> usize {
-        match self.bytes.get(dollar + 1) {
-            Some(b'$') => dollar + 2,
+        let after_dollar = after_line_continuations(self.bytes, dollar + 1);
+        match self.bytes.get(after_dollar) {
+            Some(b'$') => after_dollar + 1,
             Some(b'(') => self.scan(
-                dollar + 2,
+                after_dollar + 1,
                 end,
                 QuotingContext::Unquoted,
+                UnquotedText::CommandText,
                 SubstitutionEnd::ClosingParenthesis,
             ),
             Some(b'{') => {
-                let after_brace = dollar + 2;
+                let after_brace = after_dollar + 1;
                 let prefix = self.bytes.get(after_brace).copied();
                 let name_start = after_brace + usize::from(matches!(prefix, Some(b'#' | b'!')));
-                let Some(name_end) = identifier_end(self.bytes, name_start) else {
+                let Some(scanned) = scanned_name(self.bytes, name_start, true) else {
                     return after_brace;
                 };
+                let name_end = scanned.end;
                 let lists_names_with_this_prefix =
                     prefix == Some(b'!') && matches!(self.bytes.get(name_end), Some(b'*' | b'@'));
                 if prefix == Some(b'!') {
@@ -245,47 +336,69 @@ impl ShellScriptTextScanner<'_> {
                 }
                 self.mention(
                     name_start..name_end,
+                    scanned,
                     if lists_names_with_this_prefix {
                         ShellVariableMentionForm::OtherForm
                     } else {
                         ShellVariableMentionForm::PlainExpansion
                     },
                 );
-                name_end
+                let closing = closing_brace(self.bytes, name_end, end);
+                self.scan_expansion_text(name_end, closing);
+                (closing + 1).min(end)
             }
-            Some(_) => match identifier_end(self.bytes, dollar + 1) {
-                Some(name_end) => {
+            Some(_) => match scanned_name(self.bytes, after_dollar, true) {
+                Some(scanned) => {
+                    let name_end = scanned.end;
+                    let split = after_dollar != dollar + 1;
                     self.mention(
-                        dollar + 1..name_end,
+                        after_dollar..name_end,
+                        ScannedName {
+                            split_by_line_continuation: scanned.split_by_line_continuation || split,
+                            ..scanned
+                        },
                         ShellVariableMentionForm::PlainExpansion,
                     );
                     name_end
                 }
-                None => dollar + 1,
+                None => after_dollar,
             },
-            None => dollar + 1,
+            None => after_dollar,
         }
     }
 
-    fn index_after_word(&mut self, start: usize, starts_an_unquoted_word: bool) -> usize {
-        let end = start
-            + self.bytes[start..]
-                .iter()
-                .take_while(|byte| is_identifier_byte(**byte))
-                .count();
-        if !self.bytes[start].is_ascii_digit() {
-            let rest = &self.bytes[end..];
-            let assigns =
-                starts_an_unquoted_word && (rest.starts_with(b"=") || rest.starts_with(b"+="));
-            self.mention(
-                start..end,
-                if assigns {
-                    ShellVariableMentionForm::Assignment
-                } else {
-                    ShellVariableMentionForm::OtherForm
-                },
-            );
-        }
+    fn index_after_word(
+        &mut self,
+        start: usize,
+        context: QuotingContext,
+        starts_an_unquoted_word: bool,
+    ) -> usize {
+        let joins_line_continuations = matches!(
+            context,
+            QuotingContext::Unquoted
+                | QuotingContext::DoubleQuoted
+                | QuotingContext::ExpandingHereDocumentBody
+        );
+        let Some(scanned) = scanned_name(self.bytes, start, joins_line_continuations) else {
+            return start
+                + self.bytes[start..]
+                    .iter()
+                    .take_while(|byte| is_identifier_byte(**byte))
+                    .count();
+        };
+        let end = scanned.end;
+        let rest = &self.bytes[end..];
+        let assigns =
+            starts_an_unquoted_word && (rest.starts_with(b"=") || rest.starts_with(b"+="));
+        self.mention(
+            start..end,
+            scanned,
+            if assigns {
+                ShellVariableMentionForm::Assignment
+            } else {
+                ShellVariableMentionForm::OtherForm
+            },
+        );
         end
     }
 
@@ -307,14 +420,30 @@ impl ShellScriptTextScanner<'_> {
         while index < end {
             match self.bytes[index] {
                 b' ' | b'\t' | b'\n' | b';' | b'&' | b'|' | b'<' | b'>' | b'(' | b')' => break,
-                quote @ (b'\'' | b'"') => {
+                b'\'' => {
                     quoted = true;
                     let closing = self.bytes[index + 1..end]
                         .iter()
-                        .position(|byte| *byte == quote)
+                        .position(|byte| *byte == b'\'')
                         .map_or(end, |offset| index + 1 + offset);
                     delimiter.extend_from_slice(&self.bytes[index + 1..closing]);
                     index = (closing + 1).min(end);
+                }
+                b'"' => {
+                    quoted = true;
+                    index += 1;
+                    while index < end && self.bytes[index] != b'"' {
+                        let escapes_next = self.bytes[index] == b'\\'
+                            && self.bytes[index + 1..end]
+                                .first()
+                                .is_some_and(|next| DOUBLE_QUOTED_ESCAPES.contains(next));
+                        if escapes_next {
+                            index += 1;
+                        }
+                        delimiter.push(self.bytes[index]);
+                        index += 1;
+                    }
+                    index = (index + 1).min(end);
                 }
                 b'\\' => {
                     quoted = true;
@@ -383,6 +512,83 @@ impl ShellScriptTextScanner<'_> {
     }
 }
 
+/// Inside double quotes a backslash escapes only `$`, `` ` ``, `"`, `\` and a line break.
+///
+/// - [Bash Reference Manual, Double Quotes][double-quotes]
+///
+/// [double-quotes]: https://www.gnu.org/software/bash/manual/html_node/Double-Quotes.html
+const DOUBLE_QUOTED_ESCAPES: &[u8] = b"$`\"\\\n";
+
+fn closing_brace(bytes: &[u8], start: usize, end: usize) -> usize {
+    let mut depth = 1_usize;
+    let mut index = start;
+    while index < end {
+        match bytes[index] {
+            b'\\' => index += 1,
+            b'\'' => {
+                index += bytes[index + 1..end]
+                    .iter()
+                    .position(|byte| *byte == b'\'')
+                    .map_or(end - index, |offset| offset + 1);
+            }
+            b'$' if bytes.get(index + 1) == Some(&b'{') => {
+                depth += 1;
+                index += 1;
+            }
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return index;
+                }
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    end
+}
+
+fn after_line_continuations(bytes: &[u8], mut index: usize) -> usize {
+    while bytes[index..].starts_with(LINE_CONTINUATION) {
+        index += LINE_CONTINUATION.len();
+    }
+    index
+}
+
+fn scanned_name(bytes: &[u8], start: usize, joins_line_continuations: bool) -> Option<ScannedName> {
+    let first = *bytes.get(start)?;
+    if !(first.is_ascii_alphabetic() || first == b'_') {
+        return None;
+    }
+    let mut name = String::new();
+    let mut index = start;
+    let mut split_by_line_continuation = false;
+    loop {
+        while let Some(byte) = bytes.get(index).filter(|byte| is_identifier_byte(**byte)) {
+            name.push(char::from(*byte));
+            index += 1;
+        }
+        if !joins_line_continuations {
+            break;
+        }
+        let continued = after_line_continuations(bytes, index);
+        if continued == index
+            || !bytes
+                .get(continued)
+                .is_some_and(|byte| is_identifier_byte(*byte))
+        {
+            break;
+        }
+        split_by_line_continuation = true;
+        index = continued;
+    }
+    Some(ScannedName {
+        end: index,
+        name,
+        split_by_line_continuation,
+    })
+}
+
 fn identifier_end(bytes: &[u8], start: usize) -> Option<usize> {
     let first = *bytes.get(start)?;
     if !(first.is_ascii_alphabetic() || first == b'_') {
@@ -405,7 +611,6 @@ mod tests {
 
     fn forms_and_texts(script: &str) -> Vec<(ShellVariableMentionForm, &str)> {
         let mut scanner = ShellScriptTextScanner {
-            script,
             bytes: script.as_bytes(),
             template_expression_ranges: template_expression_ranges(script),
             mentions: Vec::new(),
@@ -495,6 +700,34 @@ mod tests {
     }
 
     #[test]
+    fn a_line_continuation_inside_a_name_joins_it_in_another_form() {
+        use ShellVariableMentionForm::{OtherForm, PlainExpansion};
+        let script = concat!("echo $HEA\\\n", "D_REF $\\\n", "B ${C} 'E\\\n", "F'\n");
+        let mut scanner = ShellScriptTextScanner {
+            bytes: script.as_bytes(),
+            template_expression_ranges: template_expression_ranges(script),
+            mentions: Vec::new(),
+            unlisted: Vec::new(),
+        };
+        scanner.scan_range(0, script.len(), QuotingContext::Unquoted);
+        similar_asserts::assert_eq!(
+            actual: scanner
+                .mentions
+                .into_iter()
+                .map(|mention| (mention.form, mention.name))
+                .collect::<Vec<_>>(),
+            expected: [
+                (OtherForm, "echo".to_owned()),
+                (OtherForm, "HEAD_REF".to_owned()),
+                (OtherForm, "B".to_owned()),
+                (PlainExpansion, "C".to_owned()),
+                (OtherForm, "E".to_owned()),
+                (OtherForm, "F".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
     fn templates_digits_and_special_parameters_hold_no_name() {
         use ShellVariableMentionForm::{OtherForm, PlainExpansion};
         similar_asserts::assert_eq!(
@@ -544,6 +777,80 @@ mod tests {
                 (OtherForm, "a"),
                 (PlainExpansion, "D"),
                 (PlainExpansion, "E"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_shift_in_arithmetic_starts_no_here_document() {
+        use ShellVariableMentionForm::{OtherForm, PlainExpansion};
+        similar_asserts::assert_eq!(
+            actual: forms_and_texts(indoc! {r#"
+                echo $((1 << $NAME))
+                (( COUNT <<= 2 ))
+                echo "$AFTER"
+            "#}),
+            expected: [
+                (OtherForm, "echo"),
+                (PlainExpansion, "NAME"),
+                (OtherForm, "COUNT"),
+                (OtherForm, "echo"),
+                (PlainExpansion, "AFTER"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_escaped_quote_inside_a_double_quoted_delimiter_belongs_to_the_delimiter() {
+        use ShellVariableMentionForm::{OtherForm, PlainExpansion};
+        similar_asserts::assert_eq!(
+            actual: forms_and_texts(concat!(
+                "cat <<\"E\\\"OF\"\n",
+                "$BODY\n",
+                "E\"OF\n",
+                "echo \"$NAME\"\n",
+            )),
+            expected: [
+                (OtherForm, "cat"),
+                (OtherForm, "echo"),
+                (PlainExpansion, "NAME"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_hash_sign_inside_a_parameter_expansion_starts_no_comment() {
+        use ShellVariableMentionForm::{OtherForm, PlainExpansion};
+        similar_asserts::assert_eq!(
+            actual: forms_and_texts(indoc! {r##"
+                echo ${OTHER:- #$NAME} "${A:-"#$B"}"; echo $AFTER # $COMMENTED
+            "##}),
+            expected: [
+                (OtherForm, "echo"),
+                (PlainExpansion, "OTHER"),
+                (PlainExpansion, "NAME"),
+                (PlainExpansion, "A"),
+                (PlainExpansion, "B"),
+                (OtherForm, "echo"),
+                (PlainExpansion, "AFTER"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_parameter_expansion_ends_at_its_own_closing_brace() {
+        use ShellVariableMentionForm::{OtherForm, PlainExpansion};
+        similar_asserts::assert_eq!(
+            actual: forms_and_texts(r"echo ${A:-'}'} ${B:-${C}x} ${D:-\}} $E $(( $F"),
+            expected: [
+                (OtherForm, "echo"),
+                (PlainExpansion, "A"),
+                (PlainExpansion, "B"),
+                (PlainExpansion, "C"),
+                (OtherForm, "x"),
+                (PlainExpansion, "D"),
+                (PlainExpansion, "E"),
+                (PlainExpansion, "F"),
             ]
         );
     }
