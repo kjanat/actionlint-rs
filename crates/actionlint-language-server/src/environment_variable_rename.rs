@@ -1230,6 +1230,9 @@ fn unlisted_read_description(form: UnlistedEnvironmentReadForm) -> &'static str 
         UnlistedEnvironmentReadForm::UnsetOfAComputedName => {
             "unsets a variable whose name is computed"
         }
+        UnlistedEnvironmentReadForm::NestingDeeperThanTheReaderFollows => {
+            "nests substitutions deeper than the reader follows"
+        }
     }
 }
 

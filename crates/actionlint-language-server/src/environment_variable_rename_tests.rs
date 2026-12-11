@@ -869,6 +869,15 @@ fn refusal_cases() -> Vec<RefusalCase> {
             "the run script on line 9 unsets a variable whose name is computed",
         ),
         script_case(
+            &formatdoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: echo {}
+            "#, "$(".repeat(300)},
+            "the run script on line 9 nests substitutions deeper than the reader follows",
+        ),
+        script_case(
             concat!(
                 "env:\n",
                 "  HEAD_REF: a\n",

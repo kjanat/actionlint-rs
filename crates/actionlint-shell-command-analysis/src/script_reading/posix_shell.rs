@@ -87,6 +87,15 @@ struct ShellLexer<'text> {
     index: usize,
     tokens: Vec<ShellToken>,
     pending_here_documents: Vec<PendingHereDocument>,
+    brace_lookahead: Option<BraceLookahead>,
+}
+
+/// The first `}`, white space or `'` after an opening brace, shared by every brace before it.
+#[derive(Debug, Clone, Copy)]
+struct BraceLookahead {
+    boundary: usize,
+    closes_with_a_brace: bool,
+    last_separator_end: Option<usize>,
 }
 
 fn is_operator_byte(byte: u8) -> bool {
@@ -102,6 +111,7 @@ impl<'text> ShellLexer<'text> {
             index: 0,
             tokens: Vec::new(),
             pending_here_documents: Vec::new(),
+            brace_lookahead: None,
         }
     }
 
@@ -391,7 +401,7 @@ impl<'text> ShellLexer<'text> {
                     literal = None;
                     self.index += 1;
                 }
-                b'{' if self.is_brace_expansion() => {
+                b'{' if self.is_brace_expansion_at_the_index() => {
                     literal = None;
                     self.index += 1;
                 }
@@ -416,14 +426,46 @@ impl<'text> ShellLexer<'text> {
             .any(|template| range.start <= template.start && template.start < range.end)
     }
 
-    fn is_brace_expansion(&self) -> bool {
-        let rest = &self.text[self.index..];
-        let Some(end) = rest.find(|character: char| {
-            character == '}' || character.is_whitespace() || character == '\''
-        }) else {
-            return false;
+    /// A brace starts an expansion when a `,` or `..` lies between it and a closing brace with
+    /// no white space or `'` before that brace.
+    fn is_brace_expansion_at_the_index(&mut self) -> bool {
+        let lookahead = match self.brace_lookahead {
+            Some(lookahead) if self.index < lookahead.boundary => lookahead,
+            _ => {
+                let lookahead = self.brace_lookahead_from_the_index();
+                self.brace_lookahead = Some(lookahead);
+                lookahead
+            }
         };
-        rest.as_bytes()[end] == b'}' && (rest[..end].contains(',') || rest[..end].contains(".."))
+        lookahead.closes_with_a_brace
+            && lookahead
+                .last_separator_end
+                .is_some_and(|separator_end| separator_end > self.index + 1)
+    }
+
+    fn brace_lookahead_from_the_index(&self) -> BraceLookahead {
+        let mut last_separator_end = None;
+        let mut position = self.index;
+        while let Some(character) = self.text[position..].chars().next() {
+            if character == '}' || character.is_whitespace() || character == '\'' {
+                return BraceLookahead {
+                    boundary: position,
+                    closes_with_a_brace: character == '}',
+                    last_separator_end,
+                };
+            }
+            if character == ',' {
+                last_separator_end = Some(position + 1);
+            } else if self.text[position..].starts_with("..") {
+                last_separator_end = Some(position + 2);
+            }
+            position += character.len_utf8();
+        }
+        BraceLookahead {
+            boundary: position,
+            closes_with_a_brace: false,
+            last_separator_end,
+        }
     }
 
     fn double_quoted(&mut self, literal: &mut Option<String>) {
@@ -574,7 +616,7 @@ impl<'text> ShellLexer<'text> {
         self.index += 1;
         while self.index < self.bytes.len() {
             match self.bytes[self.index] {
-                b'\\' => self.index += 2,
+                b'\\' => self.index = (self.index + 2).min(self.bytes.len()),
                 b'`' => {
                     self.index += 1;
                     return;
@@ -629,12 +671,16 @@ enum Command {
     },
 }
 
+/// Deeper groups read as words of the innermost group the reader follows.
+const MOST_NESTED_GROUPS_THE_READER_FOLLOWS: usize = 64;
+
 fn commands(tokens: Vec<ShellToken>) -> Vec<Vec<Command>> {
     let mut position = 0;
-    command_list(&tokens, &mut position, false)
+    command_list(&tokens, &mut position, 0)
 }
 
-fn command_list(tokens: &[ShellToken], position: &mut usize, in_group: bool) -> Vec<Vec<Command>> {
+fn command_list(tokens: &[ShellToken], position: &mut usize, depth: usize) -> Vec<Vec<Command>> {
+    let in_group = depth > 0;
     let mut pipelines: Vec<Vec<Command>> = Vec::new();
     let mut pipeline: Vec<Command> = Vec::new();
     let mut current = SimpleCommand {
@@ -659,10 +705,11 @@ fn command_list(tokens: &[ShellToken], position: &mut usize, in_group: bool) -> 
             ShellToken::Word(word)
                 if current.words.is_empty()
                     && current.redirections.is_empty()
+                    && depth < MOST_NESTED_GROUPS_THE_READER_FOLLOWS
                     && word.literal.as_deref() == Some("{") =>
             {
                 *position += 1;
-                let inner = command_list(tokens, position, true);
+                let inner = command_list(tokens, position, depth + 1);
                 let mut redirections = Vec::new();
                 while let Some(ShellToken::Redirection(redirection)) = tokens.get(*position) {
                     redirections.push(redirection.clone());
