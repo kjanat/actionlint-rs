@@ -1,10 +1,9 @@
 use std::ops::Range;
 
 use super::source_tokens::{
-    EscapeStyle, InterpolationStyle, LanguageSyntax, RunnerFileBindings, RunnerFileReference,
-    TokenCursor, append_marker, mention_string_name, open_handle, open_runner_file, quoted,
+    EscapeStyle, InterpolationStyle, LanguageSyntax, OpenMode, RunnerFileBindings,
+    RunnerFileReference, TokenCursor, bind_opened_file, mention_string_name, open_handle, quoted,
     runner_file_path, statement_end, tokens, tokens_with_interpolated_code, with_newline,
-    write_mode,
 };
 use super::{
     EnvironmentVariableAccess, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm,
@@ -61,8 +60,9 @@ pub(crate) fn read(text: &str) -> ScriptReading {
     let mut reading = ScriptReading::default();
     let code_tokens = tokens_with_interpolated_code(text, &SYNTAX);
     let code_cursor = TokenCursor::new(&code_tokens);
+    let imports = std_env_imports(&code_cursor, code_tokens.len());
     for index in 0..code_tokens.len() {
-        read_environment_access(text, &code_cursor, index, &mut reading);
+        read_environment_access(text, &code_cursor, &imports, index, &mut reading);
     }
     let mut bindings = RunnerFileBindings::default();
     for index in 0..tokens.len() {
@@ -71,23 +71,106 @@ pub(crate) fn read(text: &str) -> ScriptReading {
     reading
 }
 
+#[derive(Default)]
+struct StdEnvImports {
+    module_aliases: Vec<String>,
+    functions: Vec<(String, String)>,
+}
+
+impl StdEnvImports {
+    fn function(&self, local_name: &str) -> Option<&str> {
+        self.functions
+            .iter()
+            .rev()
+            .find(|(name, _)| name == local_name)
+            .map(|(_, function)| function.as_str())
+    }
+}
+
+fn std_env_imports(cursor: &TokenCursor<'_>, length: usize) -> StdEnvImports {
+    let mut imports = StdEnvImports::default();
+    for index in 0..length {
+        if !cursor.sequence(index, &["use", "std", ":", ":", "env"]) {
+            continue;
+        }
+        let after_module = index + 5;
+        if cursor.is_word(after_module, "as")
+            && let Some(alias) = cursor.word(after_module + 1)
+        {
+            imports.module_aliases.push(alias.to_owned());
+            continue;
+        }
+        if !cursor.sequence(after_module, &[":", ":"]) {
+            continue;
+        }
+        let items_start = after_module + 2;
+        if cursor.is_punctuation(items_start, b'{') {
+            let mut position = items_start + 1;
+            while let Some(next) = imported_function(cursor, &mut imports, position) {
+                position = next;
+                if !cursor.is_punctuation(position, b',') {
+                    break;
+                }
+                position += 1;
+                while cursor.is_line_break(position) {
+                    position += 1;
+                }
+            }
+        } else {
+            imported_function(cursor, &mut imports, items_start);
+        }
+    }
+    imports
+}
+
+fn imported_function(
+    cursor: &TokenCursor<'_>,
+    imports: &mut StdEnvImports,
+    position: usize,
+) -> Option<usize> {
+    let position = (position..cursor.tokens.len()).find(|index| !cursor.is_line_break(*index))?;
+    let function = cursor.word(position)?;
+    let (local_name, after) = if cursor.is_word(position + 1, "as") {
+        (cursor.word(position + 2)?, position + 3)
+    } else {
+        (function, position + 1)
+    };
+    imports
+        .functions
+        .push((local_name.to_owned(), function.to_owned()));
+    Some(after)
+}
+
 fn read_environment_access(
     text: &str,
     cursor: &TokenCursor<'_>,
+    imports: &StdEnvImports,
     index: usize,
     reading: &mut ScriptReading,
 ) {
-    let call =
-        if cursor.sequence(index, &["env", ":", ":"]) && cursor.is_punctuation(index + 4, b'(') {
-            cursor.word(index + 3).map(|function| (function, index + 4))
-        } else if matches!(cursor.word(index), Some("env" | "option_env"))
-            && cursor.sequence(index + 1, &["!", "("])
-            && !cursor.is_punctuation(index.wrapping_sub(1), b':')
-        {
-            Some(("var", index + 2))
-        } else {
-            None
-        };
+    let module = cursor
+        .word(index)
+        .filter(|word| *word == "env" || imports.module_aliases.iter().any(|alias| alias == word));
+    let follows_a_path_or_field = cursor.is_punctuation(index.wrapping_sub(1), b':')
+        || cursor.is_punctuation(index.wrapping_sub(1), b'.');
+    let call = if module.is_some()
+        && cursor.sequence(index + 1, &[":", ":"])
+        && cursor.is_punctuation(index + 4, b'(')
+    {
+        cursor.word(index + 3).map(|function| (function, index + 4))
+    } else if !follows_a_path_or_field
+        && cursor.is_punctuation(index + 1, b'(')
+        && let Some(function) = cursor.word(index).and_then(|word| imports.function(word))
+    {
+        Some((function, index + 1))
+    } else if matches!(cursor.word(index), Some("env" | "option_env"))
+        && cursor.sequence(index + 1, &["!", "("])
+        && !cursor.is_punctuation(index.wrapping_sub(1), b':')
+    {
+        Some(("var", index + 2))
+    } else {
+        None
+    };
     let Some((function, opening)) = call else {
         return;
     };
@@ -116,6 +199,39 @@ fn read_environment_access(
             first.map_or(cursor.range(index), |first| cursor.source_range(first)),
         );
     }
+}
+
+fn contains_sequence(cursor: &TokenCursor<'_>, range: Range<usize>, sequence: &[&str]) -> bool {
+    range
+        .into_iter()
+        .any(|index| cursor.sequence(index, sequence))
+}
+
+/// `File::open` reads, `File::create` truncates, and `OpenOptions` writes over the start of the
+/// file with `write(true)` alone.
+fn open_mode(cursor: &TokenCursor<'_>, value: Range<usize>) -> Option<OpenMode> {
+    if contains_sequence(cursor, value.clone(), &["File", ":", ":", "create"]) {
+        return Some(OpenMode::Write(RunnerFileWriteMode::Truncate));
+    }
+    if contains_sequence(cursor, value.clone(), &["File", ":", ":", "open"]) {
+        return Some(OpenMode::ReadOnly);
+    }
+    let options = cursor.contains_word(value.clone(), "OpenOptions")
+        || contains_sequence(cursor, value.clone(), &["File", ":", ":", "options"]);
+    if !options {
+        return None;
+    }
+    let option_set =
+        |option: &str| contains_sequence(cursor, value.clone(), &[option, "(", "true"]);
+    Some(if option_set("append") {
+        OpenMode::Write(RunnerFileWriteMode::Append)
+    } else if option_set("truncate") {
+        OpenMode::Write(RunnerFileWriteMode::Truncate)
+    } else if option_set("write") {
+        OpenMode::UnknownWrites
+    } else {
+        OpenMode::ReadOnly
+    })
 }
 
 fn format_text(cursor: &TokenCursor<'_>, arguments: &[Range<usize>]) -> WrittenText {
@@ -161,23 +277,20 @@ fn read_output(
             + 1;
         let end = statement_end(cursor, value_start);
         let value = value_start..end;
-        let opens = cursor.contains_word(value.clone(), "OpenOptions")
-            || cursor.contains_word(value.clone(), "File");
         let Some(file) = runner_file_path(cursor, reading, bindings, value.clone()) else {
+            bindings.unbind(variable);
             return;
         };
-        if opens {
-            let appends = append_marker(cursor, value);
-            open_runner_file(
+        match open_mode(cursor, value) {
+            Some(mode) => bind_opened_file(
                 reading,
                 bindings,
                 variable,
                 file,
-                write_mode(appends),
+                mode,
                 cursor.range(value_start),
-            );
-        } else {
-            bindings.bind(variable, RunnerFileReference::Path(file));
+            ),
+            None => bindings.bind(variable, RunnerFileReference::Path(file)),
         }
         return;
     }

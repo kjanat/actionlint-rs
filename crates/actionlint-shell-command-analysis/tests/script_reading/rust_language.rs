@@ -1,5 +1,6 @@
 use actionlint_shell_command_analysis::{
-    EnvironmentVariableAccess, RunnerFile, ScriptReaderLanguage, UnlistedEnvironmentReadForm,
+    EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReaderLanguage,
+    UnlistedEnvironmentReadForm,
 };
 use indoc::indoc;
 
@@ -55,6 +56,69 @@ fn computed_names_and_whole_environment_reads_are_unlisted_reads() {
         expected: vec![
             (UnlistedEnvironmentReadForm::ComputedName, "&name"),
             (UnlistedEnvironmentReadForm::WholeEnvironment, "env::vars("),
+        ]
+    );
+}
+
+#[test]
+fn functions_and_module_aliases_imported_from_std_env_read_variables() {
+    let script = indoc! {r#"
+        use std::env::var;
+        use std::env::{remove_var, set_var as put};
+        use std::env as environment;
+
+        fn main() {
+            let head = var("HEAD_REF");
+            put("MODE", "release");
+            remove_var("OLD");
+            let token = environment::var("TOKEN");
+        }
+    "#};
+    let reading = read(script, RUST);
+    let mut variables = reads(&["HEAD_REF"]);
+    variables.push((EnvironmentVariableAccess::Set, "MODE"));
+    variables.push((EnvironmentVariableAccess::Set, "OLD"));
+    variables.extend(reads(&["TOKEN"]));
+    similar_asserts::assert_eq!(
+        actual: (reading.variables, reading.unlisted),
+        expected: (variables, vec![])
+    );
+}
+
+#[test]
+fn a_function_named_var_without_an_import_from_std_env_reads_nothing() {
+    let script = indoc! {r#"
+        fn var(name: &str) -> String { name.to_owned() }
+        let value = var("HEAD_REF");
+    "#};
+    similar_asserts::assert_eq!(actual: read(script, RUST).variables, expected: vec![]);
+}
+
+#[test]
+fn file_open_reads_and_file_create_truncates_the_file_it_names() {
+    let script = indoc! {r#"
+        let mut output = OpenOptions::new()
+            .append(true)
+            .open(env::var("GITHUB_OUTPUT").unwrap())
+            .unwrap();
+        writeln!(output, "bad").unwrap();
+        let check = File::open(env::var("GITHUB_OUTPUT").unwrap()).unwrap();
+        let mut output = File::create("local.txt").unwrap();
+        writeln!(output, "debug").unwrap();
+        let mut summary = File::create(env::var("GITHUB_STEP_SUMMARY").unwrap()).unwrap();
+        writeln!(summary, "report").unwrap();
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, RUST).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "bad\n", "\"bad\""),
+            (
+                RunnerFile::StepSummary,
+                RunnerFileWriteMode::Truncate,
+                Some(String::new()),
+                "File"
+            ),
+            appended(RunnerFile::StepSummary, "report\n", "\"report\""),
         ]
     );
 }
