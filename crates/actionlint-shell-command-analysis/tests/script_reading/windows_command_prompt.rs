@@ -45,3 +45,45 @@ fn a_cmd_script_reads_variables_echoes_and_appends_to_the_output_file() {
         )
     );
 }
+
+#[test]
+fn echo_without_a_separator_quoted_redirection_signs_and_templates_print_as_cmd_prints() {
+    let script = indoc! {r#"
+        echoé
+        echo ::bogus:: "a>b"
+        echo ${{ inputs.message }} done
+        echo x^>y
+        echo plain
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, CMD).printed,
+        expected: vec![
+            printed("::bogus:: \"a>b\"\r\n", "::bogus:: \"a>b\""),
+            (None, "${{ inputs.message }} done"),
+            (None, "x^>y"),
+            printed("plain\r\n", "plain"),
+        ]
+    );
+}
+
+#[test]
+fn a_runner_file_name_matches_without_case() {
+    let script = "echo bad>>\"%github_output%\"\n";
+    similar_asserts::assert_eq!(
+        actual: read(script, CMD).runner_files,
+        expected: vec![appended(RunnerFile::Output, "bad\r\n", "\"%github_output%\"")]
+    );
+}
+
+#[test]
+fn an_arithmetic_set_reads_every_name_it_does_not_assign() {
+    let script = "set /a TOTAL=OLD+1, COUNT+=0x10\n";
+    similar_asserts::assert_eq!(
+        actual: read(script, CMD).variables,
+        expected: vec![
+            (EnvironmentVariableAccess::Set, "TOTAL"),
+            (EnvironmentVariableAccess::Read, "OLD"),
+            (EnvironmentVariableAccess::Set, "COUNT"),
+        ]
+    );
+}
