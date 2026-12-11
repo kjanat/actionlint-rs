@@ -1,9 +1,10 @@
 use std::ops::Range;
 
 use super::source_tokens::{
-    EscapeStyle, InterpolationStyle, LanguageSyntax, RunnerFileBindings, RunnerFileReference,
-    TokenCursor, append_marker, mention_string_name, open_handle, open_runner_file, quoted,
-    runner_file_path, statement_end, tokens, tokens_with_interpolated_code, write_mode,
+    EscapeStyle, InterpolationStyle, LanguageSyntax, OpenMode, RunnerFileBindings,
+    RunnerFileReference, TokenCursor, append_marker, bind_opened_file, mention_string_name,
+    open_handle, open_mode_of_letters, quoted, runner_file_path, statement_end, tokens,
+    tokens_with_interpolated_code, write_mode,
 };
 use super::{
     EnvironmentVariableAccess, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm,
@@ -43,10 +44,123 @@ pub(crate) fn read(text: &str) -> ScriptReading {
         read_environment_access(text, &code_cursor, index, &mut reading);
     }
     let mut bindings = RunnerFileBindings::default();
+    let mut block_handles: Vec<BlockHandle> = Vec::new();
     for index in 0..tokens.len() {
-        read_output(&cursor, index, &mut reading, &mut bindings);
+        block_handles.retain(|block_handle| {
+            let open = index <= block_handle.block_end;
+            if !open {
+                bindings.unbind(&block_handle.handle);
+            }
+            open
+        });
+        read_output(
+            &cursor,
+            index,
+            &mut reading,
+            &mut bindings,
+            &mut block_handles,
+        );
     }
     reading
+}
+
+struct BlockHandle {
+    handle: String,
+    block_start: usize,
+    block_end: usize,
+}
+
+const KEYWORDS_ENDED_BY_END: &[&str] = &["do", "def", "class", "module", "begin", "case"];
+
+/// `if`, `unless`, `while` and `until` need an `end` only at the start of an expression, and a
+/// modifier after a statement needs none.
+const KEYWORDS_ENDED_BY_END_AT_THE_START_OF_AN_EXPRESSION: &[&str] =
+    &["if", "unless", "while", "until"];
+
+fn starts_an_expression(cursor: &TokenCursor<'_>, index: usize) -> bool {
+    index == 0
+        || cursor.is_line_break(index - 1)
+        || cursor.is_punctuation(index - 1, b';')
+        || cursor.is_punctuation(index - 1, b'(')
+        || cursor.is_punctuation(index - 1, b'=')
+}
+
+fn block_end(cursor: &TokenCursor<'_>, block_start: usize) -> usize {
+    let braced = cursor.is_punctuation(block_start, b'{');
+    let mut depth = 0_usize;
+    for index in block_start..cursor.tokens.len() {
+        let opens = if braced {
+            cursor.is_punctuation(index, b'{')
+        } else {
+            cursor.word(index).is_some_and(|word| {
+                KEYWORDS_ENDED_BY_END.contains(&word)
+                    || KEYWORDS_ENDED_BY_END_AT_THE_START_OF_AN_EXPRESSION.contains(&word)
+                        && starts_an_expression(cursor, index)
+            })
+        };
+        let closes = if braced {
+            cursor.is_punctuation(index, b'}')
+        } else {
+            cursor.is_word(index, "end")
+        };
+        if opens {
+            depth += 1;
+        } else if closes {
+            depth -= 1;
+            if depth == 0 {
+                return index;
+            }
+        }
+    }
+    cursor.tokens.len()
+}
+
+fn block_parameters_end(cursor: &TokenCursor<'_>, block_start: usize) -> Option<usize> {
+    if !cursor.is_punctuation(block_start + 1, b'|') {
+        return None;
+    }
+    (block_start + 2..cursor.tokens.len()).find(|index| cursor.is_punctuation(*index, b'|'))
+}
+
+fn keyword_argument_value<'cursor>(
+    cursor: &TokenCursor<'cursor>,
+    argument: &Range<usize>,
+) -> Option<(&'cursor str, Range<usize>)> {
+    let significant = cursor.significant_range(argument.clone());
+    let keyword = cursor.word(significant.start)?;
+    if !cursor.is_punctuation(significant.start + 1, b':') {
+        return None;
+    }
+    Some((keyword, significant.start + 2..significant.end))
+}
+
+fn file_open_mode(cursor: &TokenCursor<'_>, arguments: &[Range<usize>]) -> OpenMode {
+    let keyword_mode =
+        arguments
+            .iter()
+            .find_map(|argument| match keyword_argument_value(cursor, argument) {
+                Some(("mode", value)) => Some(value),
+                _ => None,
+            });
+    let positional_mode = || {
+        arguments
+            .get(1)
+            .filter(|argument| keyword_argument_value(cursor, argument).is_none())
+            .cloned()
+    };
+    let Some(mode) = keyword_mode.or_else(positional_mode) else {
+        return OpenMode::ReadOnly;
+    };
+    match cursor.literal_value(mode.clone()) {
+        WrittenText::Literal(letters) => {
+            let access_letters = letters.split(':').next().unwrap_or_default();
+            open_mode_of_letters(access_letters)
+        }
+        WrittenText::Unknown if append_marker(cursor, mode) => {
+            OpenMode::Write(RunnerFileWriteMode::Append)
+        }
+        WrittenText::Unknown => OpenMode::UnknownWrites,
+    }
 }
 
 fn assigned_at(cursor: &TokenCursor<'_>, index: usize) -> bool {
@@ -191,34 +305,43 @@ fn read_output(
     index: usize,
     reading: &mut ScriptReading,
     bindings: &mut RunnerFileBindings,
+    block_handles: &mut Vec<BlockHandle>,
 ) {
     if cursor.sequence(index, &["File", ".", "open", "("])
-        && let Some((arguments, after)) = cursor.arguments(index + 3)
+        && let Some((arguments, block_start)) = cursor.arguments(index + 3)
         && let Some(path) = arguments.first()
         && let Some(file) = runner_file_path(cursor, reading, bindings, path.clone())
     {
-        let mode = write_mode(
-            arguments
-                .iter()
-                .skip(1)
-                .any(|argument| append_marker(cursor, argument.clone())),
-        );
-        let block_start = if cursor.is_punctuation(after, b'{') || cursor.is_word(after, "do") {
-            after + 1
-        } else {
-            return;
-        };
-        if cursor.is_punctuation(block_start, b'|')
-            && let Some(handle) = cursor.word(block_start + 1)
+        if (cursor.is_punctuation(block_start, b'{') || cursor.is_word(block_start, "do"))
+            && block_parameters_end(cursor, block_start).is_some()
+            && let Some(handle) = cursor.word(block_start + 2)
         {
-            open_runner_file(
+            bind_opened_file(
                 reading,
                 bindings,
                 handle,
                 file,
-                mode,
+                file_open_mode(cursor, &arguments),
                 cursor.range(index + 2),
             );
+            block_handles.push(BlockHandle {
+                handle: handle.to_owned(),
+                block_start,
+                block_end: block_end(cursor, block_start),
+            });
+        }
+        return;
+    }
+    if (cursor.is_punctuation(index, b'{') || cursor.is_word(index, "do"))
+        && !block_handles
+            .iter()
+            .any(|block_handle| block_handle.block_start == index)
+        && let Some(parameters_end) = block_parameters_end(cursor, index)
+    {
+        for parameter in index + 2..parameters_end {
+            if let Some(name) = cursor.word(parameter) {
+                bindings.unbind(name);
+            }
         }
         return;
     }
@@ -247,8 +370,9 @@ fn read_output(
         && !cursor.is_punctuation(index.wrapping_sub(1), b'.')
     {
         let end = statement_end(cursor, index + 2);
-        if let Some(file) = runner_file_path(cursor, reading, bindings, index + 2..end) {
-            bindings.bind(variable, RunnerFileReference::Path(file));
+        match runner_file_path(cursor, reading, bindings, index + 2..end) {
+            Some(file) => bindings.bind(variable, RunnerFileReference::Path(file)),
+            None => bindings.unbind(variable),
         }
         return;
     }

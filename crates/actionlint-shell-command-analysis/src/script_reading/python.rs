@@ -1,10 +1,10 @@
 use std::ops::Range;
 
 use super::source_tokens::{
-    EscapeStyle, InterpolationStyle, LanguageSyntax, QuotedStringSyntax, RunnerFileBindings,
-    RunnerFileReference, TokenCursor, joined_literals, mention_string_name, open_handle,
-    open_runner_file, quoted, runner_file_path, statement_end, tokens,
-    tokens_with_interpolated_code,
+    EscapeStyle, InterpolationStyle, LanguageSyntax, OpenMode, QuotedStringSyntax,
+    RunnerFileBindings, RunnerFileReference, TokenCursor, bind_opened_file, joined_literals,
+    mention_string_name, open_handle, open_mode_of_letters, quoted, runner_file_path,
+    statement_end, tokens, tokens_with_interpolated_code,
 };
 use super::{
     EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReading,
@@ -337,28 +337,6 @@ fn mention_first_argument(
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum OpenMode {
-    ReadOnly,
-    Write(RunnerFileWriteMode),
-    /// `r+` writes over the start of the file, and a computed mode is unknown until run time.
-    UnknownWrites,
-}
-
-/// Python reads the mode as letters, where `a` appends, `w` and `x` truncate and `+` adds
-/// writing to `r`.
-fn open_mode_of_letters(letters: &str) -> OpenMode {
-    if letters.contains('a') {
-        OpenMode::Write(RunnerFileWriteMode::Append)
-    } else if letters.contains('w') || letters.contains('x') {
-        OpenMode::Write(RunnerFileWriteMode::Truncate)
-    } else if letters.contains('+') {
-        OpenMode::UnknownWrites
-    } else {
-        OpenMode::ReadOnly
-    }
-}
-
 fn open_mode(cursor: &TokenCursor<'_>, arguments: &[Range<usize>]) -> OpenMode {
     let keyword_mode =
         arguments
@@ -394,29 +372,6 @@ fn opened_file(
     let (arguments, after) = cursor.arguments(open + 1)?;
     let file = runner_file_path(cursor, reading, bindings, arguments.first()?.clone())?;
     Some((file, open_mode(cursor, &arguments), after))
-}
-
-fn bind_opened_file(
-    reading: &mut ScriptReading,
-    bindings: &mut RunnerFileBindings,
-    handle: &str,
-    file: RunnerFile,
-    mode: OpenMode,
-    range: Range<usize>,
-) {
-    match mode {
-        OpenMode::ReadOnly => bindings.unbind(handle),
-        OpenMode::Write(mode) => open_runner_file(reading, bindings, handle, file, mode, range),
-        OpenMode::UnknownWrites => {
-            reading.write_runner_file(
-                file,
-                RunnerFileWriteMode::Append,
-                WrittenText::Unknown,
-                range,
-            );
-            bindings.bind(handle, RunnerFileReference::OpenHandle(file));
-        }
-    }
 }
 
 fn read_output(

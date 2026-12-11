@@ -820,6 +820,51 @@ pub(crate) fn open_runner_file(
     bindings.bind(handle, RunnerFileReference::OpenHandle(file));
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OpenMode {
+    ReadOnly,
+    Write(RunnerFileWriteMode),
+    /// `r+` writes over the start of the file, and a computed mode is unknown until run time.
+    UnknownWrites,
+}
+
+/// Python `open`, Ruby `File.open` and PHP `fopen` read the mode as letters: `a` appends, `w`
+/// and `x` truncate, and `+` or the `c` of PHP write without truncating.
+pub(crate) fn open_mode_of_letters(letters: &str) -> OpenMode {
+    if letters.contains('a') {
+        OpenMode::Write(RunnerFileWriteMode::Append)
+    } else if letters.contains('w') || letters.contains('x') {
+        OpenMode::Write(RunnerFileWriteMode::Truncate)
+    } else if letters.contains('+') || letters.contains('c') {
+        OpenMode::UnknownWrites
+    } else {
+        OpenMode::ReadOnly
+    }
+}
+
+pub(crate) fn bind_opened_file(
+    reading: &mut ScriptReading,
+    bindings: &mut RunnerFileBindings,
+    handle: &str,
+    file: RunnerFile,
+    mode: OpenMode,
+    range: Range<usize>,
+) {
+    match mode {
+        OpenMode::ReadOnly => bindings.unbind(handle),
+        OpenMode::Write(mode) => open_runner_file(reading, bindings, handle, file, mode, range),
+        OpenMode::UnknownWrites => {
+            reading.write_runner_file(
+                file,
+                RunnerFileWriteMode::Append,
+                WrittenText::Unknown,
+                range,
+            );
+            bindings.bind(handle, RunnerFileReference::OpenHandle(file));
+        }
+    }
+}
+
 pub(crate) fn write_mode(appends: bool) -> RunnerFileWriteMode {
     if appends {
         RunnerFileWriteMode::Append
