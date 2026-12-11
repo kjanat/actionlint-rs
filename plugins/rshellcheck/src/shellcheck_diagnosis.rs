@@ -1,9 +1,15 @@
 use std::ops::Range;
 
 use rshellcheck_core::cfg::InternalError;
-use rshellcheck_core::{CheckSpec, Position, Severity, Shell, check_script};
+use rshellcheck_core::{CheckSpec, Position, Replacement, Severity, Shell, check_script};
 
 const TAB_STOP_WIDTH: usize = 8;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ScriptReplacement {
+    pub byte_range: Range<usize>,
+    pub text: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Finding {
@@ -11,6 +17,16 @@ pub(crate) struct Finding {
     pub severity: Severity,
     pub code: i64,
     pub description: String,
+    pub fix: Option<Vec<ScriptReplacement>>,
+}
+
+impl Finding {
+    pub(crate) fn is_the_same_finding_as(&self, other: &Self) -> bool {
+        self.byte_range == other.byte_range
+            && self.severity == other.severity
+            && self.code == other.code
+            && self.description == other.description
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,6 +71,9 @@ pub(crate) fn diagnose(text: &str, run: &ShellCheckRun<'_>) -> Diagnosis {
                 severity: comment.comment.severity,
                 code: comment.comment.code,
                 description: comment.comment.message,
+                fix: comment
+                    .fix
+                    .and_then(|fix| replacements_in_the_script(&prepared, &fix.replacements)),
             })
         })
         .collect();
@@ -64,6 +83,29 @@ pub(crate) fn diagnose(text: &str, run: &ShellCheckRun<'_>) -> Diagnosis {
             .dataflow_error
             .map(|InternalError(internal_error)| internal_error),
     }
+}
+
+fn replacements_in_the_script(
+    prepared: &PreparedScript,
+    replacements: &[Replacement],
+) -> Option<Vec<ScriptReplacement>> {
+    let mut mapped = replacements
+        .iter()
+        .map(|replacement| {
+            let start = byte_offset_of(&prepared.text, &replacement.start)?;
+            let end = byte_offset_of(&prepared.text, &replacement.end)?;
+            Some(ScriptReplacement {
+                byte_range: prepared.exact_original_range(start..end.max(start))?,
+                text: replacement.string.clone(),
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    mapped.sort_by_key(|replacement| (replacement.byte_range.start, replacement.byte_range.end));
+    let overlapping = mapped.windows(2).any(|pair| {
+        let (first, second) = (&pair[0].byte_range, &pair[1].byte_range);
+        first.end > second.start || first == second
+    });
+    (!mapped.is_empty() && !overlapping).then_some(mapped)
 }
 
 struct PreparedScript {
@@ -90,6 +132,17 @@ impl PreparedScript {
         Self {
             generated: insertion_point..insertion_point + generated.len(),
             text: format!("{header}{generated}{body}"),
+        }
+    }
+
+    fn exact_original_range(&self, range: Range<usize>) -> Option<Range<usize>> {
+        let generated_length = self.generated.len();
+        if range.end <= self.generated.start {
+            Some(range)
+        } else if range.start >= self.generated.end {
+            Some(range.start - generated_length..range.end - generated_length)
+        } else {
+            None
         }
     }
 

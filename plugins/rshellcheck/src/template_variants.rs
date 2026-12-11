@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use actionlint_plugin_sdk::types::ScriptTemplate;
 
-use crate::shellcheck_diagnosis::{Diagnosis, Finding, ShellCheckRun, diagnose};
+use crate::shellcheck_diagnosis::{Diagnosis, Finding, ScriptReplacement, ShellCheckRun, diagnose};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TemplateAssignment {
@@ -97,8 +97,17 @@ pub(crate) fn diagnose_with_templates(
         for mut finding in findings {
             finding.byte_range =
                 original_range(&finding.byte_range, &variant.substitutions, &templates);
-            match merged.iter_mut().find(|(known, _)| *known == finding) {
-                Some((_, reporting)) => {
+            finding.fix = finding.fix.and_then(|replacements| {
+                original_replacements(replacements, &variant.substitutions, &templates)
+            });
+            match merged
+                .iter_mut()
+                .find(|(known, _)| known.is_the_same_finding_as(&finding))
+            {
+                Some((known, reporting)) => {
+                    if known.fix != finding.fix {
+                        known.fix = None;
+                    }
                     if reporting.last() != Some(&index) {
                         reporting.push(index);
                     }
@@ -199,6 +208,40 @@ fn variant_of(text: &str, templates: &[Template], index: usize) -> Variant {
         text: variant_text,
         substitutions,
     }
+}
+
+fn touches_the_inside_of(range: &Range<usize>, other: &Range<usize>) -> bool {
+    if range.is_empty() {
+        other.start < range.start && range.start < other.end
+    } else {
+        range.start < other.end && other.start < range.end
+    }
+}
+
+fn original_replacements(
+    replacements: Vec<ScriptReplacement>,
+    substitutions: &[Substitution],
+    templates: &[Template],
+) -> Option<Vec<ScriptReplacement>> {
+    replacements
+        .into_iter()
+        .map(|replacement| {
+            let crosses_a_substituted_value = substitutions.iter().any(|substitution| {
+                touches_the_inside_of(&replacement.byte_range, &substitution.variant_range)
+            });
+            if crosses_a_substituted_value {
+                return None;
+            }
+            let byte_range = original_range(&replacement.byte_range, substitutions, templates);
+            let crosses_a_template = templates
+                .iter()
+                .any(|template| touches_the_inside_of(&byte_range, &template.byte_range));
+            (!crosses_a_template).then_some(ScriptReplacement {
+                byte_range,
+                text: replacement.text,
+            })
+        })
+        .collect()
 }
 
 fn original_range(
@@ -504,6 +547,62 @@ mod tests {
         similar_asserts::assert_eq!(actual: map(3..5), expected: 2..10);
         similar_asserts::assert_eq!(actual: map(5..7), expected: 10..12);
         similar_asserts::assert_eq!(actual: map(4..4), expected: 2..10);
+    }
+
+    #[test]
+    fn a_fix_that_reaches_into_a_template_is_dropped_and_a_fix_beside_it_maps_past_it() {
+        let templates = vec![
+            Template {
+                byte_range: 2..10,
+                values: TemplateValues::Enumerated(vec!["xyz".to_owned()]),
+            },
+            Template {
+                byte_range: 14..20,
+                values: TemplateValues::Masked,
+            },
+        ];
+        let substitutions = vec![Substitution {
+            template_index: 0,
+            variant_range: 2..5,
+            value: "xyz".to_owned(),
+            alternatives: 1,
+        }];
+        let map = |byte_range: Range<usize>| {
+            original_replacements(
+                vec![ScriptReplacement {
+                    byte_range,
+                    text: "\"".to_owned(),
+                }],
+                &substitutions,
+                &templates,
+            )
+            .map(|replacements| {
+                replacements
+                    .into_iter()
+                    .map(|replacement| (replacement.byte_range.start, replacement.byte_range.end))
+                    .collect::<Vec<_>>()
+            })
+        };
+        similar_asserts::assert_eq!(
+            actual: [
+                map(2..2),
+                map(5..5),
+                map(5..6),
+                map(1..3),
+                map(3..3),
+                map(10..10),
+                map(8..9),
+            ],
+            expected: [
+                Some(vec![(2, 2)]),
+                Some(vec![(10, 10)]),
+                Some(vec![(10, 11)]),
+                None,
+                None,
+                None,
+                Some(vec![(13, 14)]),
+            ]
+        );
     }
 
     #[test]

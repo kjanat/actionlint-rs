@@ -2,6 +2,7 @@ mod errexit_status;
 mod errexit_status_reads;
 mod options;
 mod run_script_check;
+mod script_fixes;
 mod shell_script_parsing;
 mod shellcheck_diagnosis;
 mod startup_line;
@@ -43,7 +44,7 @@ impl Rule for ShellCheckRunScripts {
         report: &mut Reporter,
     ) -> Result<(), String> {
         let options = parse_options(input.options)?;
-        check_run_script(script, &options, report);
+        check_run_script(script, &input.document.text, &options, report);
         Ok(())
     }
 }
@@ -66,10 +67,10 @@ actionlint_plugin_sdk::export_plugin!(RshellcheckPlugin);
 mod tests {
     use actionlint_plugin_sdk::check_plugin_rule;
     use actionlint_plugin_sdk::types::{
-        CheckResult, Document, DocumentKind, EnvironmentNames, Occurrence, Report, RunnerPlatform,
-        Severity, ShFamilyShell, ShellCommand, ShellDialect, ShellOption, ShellOptionGroup,
-        ShellOrigin, ShellScriptInput, SkippedAnalysis, SourceSegment, SourceSegmentKind, Span,
-        TextRange, UndeterminedShellArguments,
+        CheckResult, Document, DocumentKind, EnvironmentNames, FixApplicability, Occurrence,
+        Report, RunnerPlatform, Severity, ShFamilyShell, ShellCommand, ShellDialect, ShellOption,
+        ShellOptionGroup, ShellOrigin, ShellScriptInput, SkippedAnalysis, SourceSegment,
+        SourceSegmentKind, Span, TextRange, UndeterminedShellArguments,
     };
 
     use super::*;
@@ -166,6 +167,82 @@ mod tests {
                 skipped: Vec::new(),
                 failure: None,
             }
+        );
+    }
+
+    fn fixed_documents(
+        document_text: &str,
+        script_text: &str,
+    ) -> Vec<(String, String, FixApplicability, String)> {
+        let value_start =
+            u32::try_from(document_text.find("run: ").unwrap() + "run: ".len()).unwrap();
+        let script_start = u32::try_from(document_text.find(script_text).unwrap()).unwrap();
+        let length = u32::try_from(script_text.len()).unwrap();
+        let mut script = script(
+            script_text,
+            bash(script_file()),
+            RunnerPlatform::LinuxOrMacos,
+        );
+        script.span = Span {
+            start: value_start,
+            end: u32::try_from(document_text.trim_end().len()).unwrap(),
+        };
+        script.segments[0].document = Span {
+            start: script_start,
+            end: script_start + length,
+        };
+        let result = check_plugin_rule::<RshellcheckPlugin>(
+            PLUGIN_NAME,
+            &CheckInput {
+                document: &Document {
+                    path: ".github/workflows/ci.yml".to_owned(),
+                    kind: DocumentKind::Workflow,
+                    text: document_text.to_owned(),
+                },
+                options: "{}",
+            },
+            &[Occurrence::RunScript(script)],
+        );
+        result
+            .reports
+            .into_iter()
+            .flat_map(|report| {
+                report.fixes.into_iter().map(move |fix| {
+                    let mut fixed = document_text.to_owned();
+                    for edit in fix.edits.iter().rev() {
+                        fixed.replace_range(
+                            usize::try_from(edit.span.start).unwrap()
+                                ..usize::try_from(edit.span.end).unwrap(),
+                            &edit.replacement,
+                        );
+                    }
+                    (report.code.clone(), fix.title, fix.applicability, fixed)
+                })
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_shellcheck_fix_becomes_a_fix_written_for_the_scalar_style_of_the_run_value() {
+        let fix = |fixed: &str| {
+            vec![(
+                "SC2086".to_owned(),
+                "Apply the ShellCheck fix of SC2086".to_owned(),
+                FixApplicability::NeedsReview,
+                fixed.to_owned(),
+            )]
+        };
+        similar_asserts::assert_eq!(
+            actual: fixed_documents("- run: echo $file\n", "echo $file"),
+            expected: fix("- run: echo \"$file\"\n")
+        );
+        similar_asserts::assert_eq!(
+            actual: fixed_documents("- run: \"echo $file\"\n", "echo $file"),
+            expected: fix("- run: \"echo \\\"$file\\\"\"\n")
+        );
+        similar_asserts::assert_eq!(
+            actual: fixed_documents("- run: 'echo $file'\n", "echo $file"),
+            expected: fix("- run: 'echo \"$file\"'\n")
         );
     }
 
