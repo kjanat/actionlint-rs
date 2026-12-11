@@ -105,3 +105,35 @@ export async function restartAfterFilesExcludeHidesTheActions(): Promise<void> {
 		.update('exclude', { '**/.github/actions': true }, vscode.ConfigurationTarget.Global);
 	await vscode.commands.executeCommand('actionlint.restartServer');
 }
+
+async function replaceMainFileOfTheJavaScriptAction(editor: vscode.TextEditor, mainFile: string): Promise<void> {
+	const text = editor.document.getText();
+	const valueStart = text.indexOf('main: ') + 'main: '.length;
+	const valueEnd = text.indexOf('\n', valueStart);
+	const edit = new vscode.WorkspaceEdit();
+	edit.replace(
+		editor.document.uri,
+		new vscode.Range(editor.document.positionAt(valueStart), editor.document.positionAt(valueEnd)),
+		mainFile,
+	);
+	await vscode.workspace.applyEdit(edit);
+}
+
+export async function codesOfTheJavaScriptActionAfterUnsavedEditsOfItsMainFile(): Promise<string[][]> {
+	const manifest = workspaceFile(JAVASCRIPT_ACTION_MANIFEST_PATH);
+	const editor = await vscode.window.showTextDocument(manifest);
+	await replaceMainFileOfTheJavaScriptAction(editor, 'absent.js');
+	const withAnAbsentFile = await eventually(
+		`the actionlint codes of ${JAVASCRIPT_ACTION_MANIFEST_PATH} that names absent.js and is unsaved`,
+		() => actionlintCodesOf(manifest),
+		codes => codes.length > 0,
+	);
+	await replaceMainFileOfTheJavaScriptAction(editor, 'other.js');
+	const withAnotherFile = await eventually(
+		`the actionlint codes of ${JAVASCRIPT_ACTION_MANIFEST_PATH} that names other.js and is unsaved`,
+		() => actionlintCodesOf(manifest),
+		codes => codes.length === 0,
+	);
+	await vscode.commands.executeCommand('workbench.action.files.revert');
+	return [withAnAbsentFile, withAnotherFile];
+}

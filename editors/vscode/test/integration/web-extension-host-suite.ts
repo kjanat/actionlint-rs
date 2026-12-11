@@ -3,6 +3,7 @@ import {
 	assertSame,
 	CODES_OF_THE_DEFECTIVE_WORKFLOW,
 	codesOfTheJavaScriptAction,
+	codesOfTheJavaScriptActionAfterUnsavedEditsOfItsMainFile,
 	codesShownForTheDefectiveWorkflow,
 	restartAfterFilesExcludeHidesTheActions,
 } from './actionlint-diagnostics.ts';
@@ -23,6 +24,11 @@ export async function run(): Promise<void> {
 		'the codes of a JavaScript action whose main file the feeder sent',
 		await codesOfTheJavaScriptAction(),
 		[],
+	);
+	assertSame(
+		'the codes of a JavaScript action whose unsaved manifest names an absent and then another existing main file',
+		await codesOfTheJavaScriptActionAfterUnsavedEditsOfItsMainFile(),
+		[['execution-file-missing'], []],
 	);
 	await restartAfterFilesExcludeHidesTheActions();
 	assertSame(
