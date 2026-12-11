@@ -92,14 +92,34 @@ function topLevelEntriesBetween(code, start, end) {
 	return entries;
 }
 
+function predicateRequiresTest(predicate) {
+	const text = predicate.trim();
+	if (text === 'test') return true;
+	const all = /^all\s*\(([^]*)\)$/.exec(text);
+	if (all === null) return false;
+	return topLevelEntriesBetween(all[1], 0, all[1].length).some((entry) => predicateRequiresTest(entry.text));
+}
+
+function endOfItem(code, start) {
+	let depth = 0;
+	for (let index = start; index < code.length; index++) {
+		const character = code[index];
+		if (character === '{' && depth === 0) {
+			const before = code.slice(start, index);
+			if (!/=/.test(before.replace(/=>|==|<=|>=|!=/g, ''))) return closingBraceOf(code, index);
+		}
+		if ('([{'.includes(character)) depth++;
+		else if (')]}'.includes(character)) depth--;
+		else if (character === ';' && depth === 0) return index;
+	}
+	return code.length;
+}
+
 function rangesOfTestItems(code) {
 	const ranges = [];
-	for (const attribute of code.matchAll(/#\[cfg\((?:all\()?test\b[^\]]*\]/g)) {
-		const after = attribute.index + attribute[0].length;
-		const semicolon = code.indexOf(';', after);
-		const brace = code.indexOf('{', after);
-		if (brace < 0 || (semicolon >= 0 && semicolon < brace)) continue;
-		ranges.push([attribute.index, closingBraceOf(code, brace)]);
+	for (const attribute of code.matchAll(/#\[cfg\(([^\]]*)\)\]/g)) {
+		if (!predicateRequiresTest(attribute[1])) continue;
+		ranges.push([attribute.index, endOfItem(code, attribute.index + attribute[0].length)]);
 	}
 	return ranges;
 }
@@ -108,25 +128,30 @@ function isLiteralAPattern(code, entries, literalType, closingBrace) {
 	if (entries.some((entry) => entry.text.trim() === '..')) return true;
 	if (/\blet\s*$/.test(code.slice(Math.max(0, literalType.start - 10), literalType.start))) return true;
 	const after = code.slice(closingBrace + 1, closingBrace + 200).replace(/^[\s)\]]*/, '');
-	return /^(=>|=(?!=)|\|(?!\|))/.test(after);
+	return /^(=>|=(?!=)|\|(?!\|)|if\b|:(?!:))/.test(after);
 }
 
 function literalTypeBefore(code, openingBrace) {
-	const before = code.slice(Math.max(0, openingBrace - 300), openingBrace);
+	const written = code.slice(Math.max(0, openingBrace - 300), openingBrace);
+	const turbofish = /::<[^{};]*>\s*$/.exec(written);
+	const before = turbofish === null ? written : written.slice(0, turbofish.index);
 	const path = /(?<![\w:])((?:[A-Za-z_]\w*::)*[A-Za-z_]\w*)\s*$/.exec(before);
 	if (path === null) return null;
 	const segments = path[1].split('::');
 	const last = segments.at(-1);
 	if (last === 'Self' || !/^[A-Z]/.test(last) || !/[a-z]/.test(last)) return null;
-	const pathStart = openingBrace - before.length + path.index;
+	const pathStart = openingBrace - written.length + path.index;
 	const preceding = /([A-Za-z_]\w*|\S+)\s*$/.exec(code.slice(Math.max(0, pathStart - 40), pathStart));
 	if (preceding !== null) {
 		if (wordsBeforeATypeDefinitionOrBlock.has(preceding[1])) return null;
 		if (preceding[1].endsWith('->')) return null;
 	}
 	const enumName = segments.at(-2);
-	const typeName = enumName !== undefined && /^[A-Z]/.test(enumName) ? `${enumName}::${last}` : last;
-	return { typeName, start: pathStart };
+	const isAVariant = enumName !== undefined && /^[A-Z]/.test(enumName);
+	const typeName = isAVariant ? `${enumName}::${last}` : last;
+	const declaredName = isAVariant ? enumName : last;
+	const modulePath = segments.slice(0, isAVariant ? -2 : -1).join('::');
+	return { typeName, declaredName, modulePath, start: pathStart };
 }
 
 function emptyFieldInitialisersIn(rustSource) {
@@ -157,6 +182,8 @@ function emptyFieldInitialisersIn(rustSource) {
 			const offset = entry.start + field[1].length;
 			initialisers.push({
 				typeName: literalType.typeName,
+				declaredName: literalType.declaredName,
+				modulePath: literalType.modulePath,
 				fieldName: field[2],
 				line: lineOf(offset),
 				inTestCode: testRanges.some(([from, to]) => from <= offset && offset <= to),
@@ -172,13 +199,37 @@ function isTestFile(path) {
 	return segments.includes('tests') || fileName === 'tests.rs' || fileName.endsWith('_tests.rs');
 }
 
+function crateOf(path) {
+	const segments = path.split('/');
+	const crates = segments.findIndex((segment) => segment === 'crates' || segment === 'plugins');
+	return crates >= 0 ? segments.slice(0, crates + 2).join('/') : path;
+}
+
+function declarationCountOfEachName(rustFiles) {
+	const counts = new Map();
+	for (const { text } of rustFiles) {
+		const code = codeWithoutCommentsAndStringContents(text);
+		for (const declaration of code.matchAll(/\b(?:struct|enum)\s+([A-Z]\w*)/g)) {
+			counts.set(declaration[1], (counts.get(declaration[1]) ?? 0) + 1);
+		}
+	}
+	return counts;
+}
+
+function typeIdentity(declarationCounts, path, initialiser) {
+	return (declarationCounts.get(initialiser.declaredName) ?? 0) <= 1
+		? initialiser.typeName
+		: [crateOf(path), initialiser.modulePath, initialiser.typeName].join('::');
+}
+
 export function fieldsRepeatedAsEmpty(rustFiles) {
 	const groups = new Map();
+	const declarationCounts = declarationCountOfEachName(rustFiles);
 	for (const { path, text } of rustFiles) {
 		const testFile = isTestFile(path);
 		for (const initialiser of emptyFieldInitialisersIn(text)) {
 			const code = testFile || initialiser.inTestCode ? 'test' : 'product';
-			const key = [code, initialiser.typeName, initialiser.fieldName].join('\u0000');
+			const key = [code, typeIdentity(declarationCounts, path, initialiser), initialiser.fieldName].join('\u0000');
 			if (!groups.has(key)) {
 				groups.set(key, {
 					code,

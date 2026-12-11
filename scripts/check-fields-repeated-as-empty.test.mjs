@@ -92,3 +92,85 @@ test('test code and product code count apart', () => {
 		},
 	]);
 });
+
+test('guarded match arms and function parameter patterns do not count', () => {
+	const patterns = [
+		'fn describe(measurement: Measurement) -> u8 {',
+		'    match measurement {',
+		'        Measurement { message: None, run } if run == 1 => 1,',
+		'        _ => 0,',
+		'    }',
+		'}',
+		'fn first(Measurement { message: None, run }: Measurement) -> u64 { run }',
+	].join('\n');
+	const files = Array.from({ length: mostLiteralsThatGiveOneFieldAnEmptyValue + 1 }, (_, index) => ({
+		path: `crates/probe/src/pattern_${index}.rs`,
+		text: patterns,
+	}));
+	assert.deepStrictEqual(fieldsRepeatedAsEmpty(files), []);
+});
+
+test('a literal with explicit generic arguments counts', () => {
+	const rows = Array.from(
+		{ length: mostLiteralsThatGiveOneFieldAnEmptyValue + 1 },
+		(_, index) => `    Measurement::<u8> { run: ${index}, message: None },`,
+	);
+	assert.deepStrictEqual(
+		fieldsRepeatedAsEmpty([{ path: 'crates/probe/src/table.rs', text: table(rows) }]).map((group) => group.count),
+		[6],
+	);
+});
+
+test('the literals of a test-only constant and of a test module behind cfg(all(unix, test)) are test code', () => {
+	const text = [
+		table(measurementsWithoutAMessage(5)),
+		'',
+		'#[cfg(test)]',
+		'const TEST_ROWS: &[Measurement] = &[',
+		'    Measurement { run: 10, message: None },',
+		'    Measurement { run: 11, message: None },',
+		'];',
+		'',
+		'#[cfg(all(unix, test))]',
+		'mod tests {',
+		'    const ROW: Measurement = Measurement { run: 12, message: None };',
+		'}',
+	].join('\n');
+	assert.deepStrictEqual(fieldsRepeatedAsEmpty([{ path: 'crates/probe/src/table.rs', text }]), []);
+});
+
+test('types of one name declared in different crates or modules count apart', () => {
+	const declaration = 'pub struct Measurement { pub run: u64, pub message: Option<String> }';
+	const rowsOf = (prefix, count, firstRun) =>
+		Array.from(
+			{ length: count },
+			(_, index) => `    ${prefix}Measurement { run: ${firstRun + index}, message: None },`,
+		);
+	const files = [
+		{ path: 'crates/first/src/lib.rs', text: [declaration, table(rowsOf('', 3, 1))].join('\n') },
+		{ path: 'crates/second/src/lib.rs', text: [declaration, table(rowsOf('', 3, 10))].join('\n') },
+		{
+			path: 'crates/third/src/lib.rs',
+			text: [
+				`mod a { ${declaration} }`,
+				`mod b { ${declaration} }`,
+				table([...rowsOf('a::', 3, 20), ...rowsOf('b::', 3, 30)]),
+			].join('\n'),
+		},
+	];
+	assert.deepStrictEqual(fieldsRepeatedAsEmpty(files), []);
+});
+
+test('literals of one type declared once count together across crates', () => {
+	const files = [
+		{
+			path: 'crates/model/src/lib.rs',
+			text: [
+				'pub struct Measurement { pub run: u64, pub message: Option<String> }',
+				table(measurementsWithoutAMessage(3)),
+			].join('\n'),
+		},
+		{ path: 'crates/rules/src/lib.rs', text: table(measurementsWithoutAMessage(3, 10)) },
+	];
+	assert.deepStrictEqual(fieldsRepeatedAsEmpty(files).map((group) => group.count), [6]);
+});
