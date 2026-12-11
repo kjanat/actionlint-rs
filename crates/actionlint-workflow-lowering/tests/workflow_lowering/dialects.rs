@@ -266,7 +266,7 @@ fn action_manifest_input_metadata_ignores_case_and_root_keys_do_not() {
                 valid_keys: recognised_keys(MappingPosition::ActionManifestRoot),
                 valid_keys_in_the_mapping: vec!["inputs", "runs"],
                 unknown_keys_in_the_mapping: vec!["Name".to_owned()],
-                acceptance: GithubAcceptance::Ignored,
+                acceptance: GithubAcceptance::AcceptedAsAnExtraKey,
             }
         )]
     );

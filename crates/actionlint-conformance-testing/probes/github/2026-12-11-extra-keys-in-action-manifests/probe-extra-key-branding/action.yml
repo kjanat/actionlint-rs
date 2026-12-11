@@ -1,0 +1,11 @@
+name: Probe extra key in branding
+description: Print one line
+branding:
+  icon: check
+  color: green
+  shade: dark
+runs:
+  using: composite
+  steps:
+    - run: echo reached
+      shell: bash
