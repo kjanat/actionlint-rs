@@ -69,3 +69,37 @@ fn computed_keys_the_whole_environment_and_eval_are_unlisted_reads() {
         ]
     );
 }
+
+#[test]
+fn a_closing_tag_inside_a_string_leaves_the_code_open() {
+    let script = "<?php echo '?>'; echo getenv('HEAD_REF');\n";
+    similar_asserts::assert_eq!(actual: read(script, PHP).variables, expected: reads(&["HEAD_REF"]));
+}
+
+#[test]
+fn a_closing_tag_takes_the_line_break_after_it_with_its_carriage_return() {
+    let script = concat!("<?php echo \"X\";?>\r\n", "Y");
+    similar_asserts::assert_eq!(
+        actual: read(script, PHP).printed,
+        expected: vec![printed("X", "\"X\""), printed("Y", "Y")]
+    );
+}
+
+#[test]
+fn a_short_echo_tag_prints_its_expression() {
+    let script = "<?= getenv('HEAD_REF') ?>\n";
+    let reading = read(script, PHP);
+    similar_asserts::assert_eq!(
+        actual: (reading.variables, reading.printed),
+        expected: (reads(&["HEAD_REF"]), vec![(None, "getenv('HEAD_REF')")])
+    );
+}
+
+#[test]
+fn a_putenv_name_spans_its_source_spelling() {
+    let script = "<?php putenv('A\\\\B=1');\n";
+    similar_asserts::assert_eq!(
+        actual: read(script, PHP).variables,
+        expected: vec![(EnvironmentVariableAccess::Set, "A\\\\B")]
+    );
+}

@@ -93,3 +93,44 @@ fn a_truncating_write_starts_the_file_again_and_unknown_text_drops_the_file() {
         ]
     );
 }
+
+#[test]
+fn printed_lines_keep_the_order_the_script_prints_them_in() {
+    let script = indoc! {r#"
+        echo '::notice: bad'; { true; } | { cat; }
+    "#};
+    similar_asserts::assert_eq!(
+        actual: lines(script, BASH),
+        expected: vec![("::notice: bad".to_owned(), "'::notice: bad'")]
+    );
+}
+
+#[test]
+fn a_carriage_return_ends_a_printed_line_and_one_before_a_line_feed_ends_only_one() {
+    let script = indoc! {r#"
+        printf 'ordinary\r::notice: bad\n'
+        printf 'split\r'
+        printf '\nafter\n'
+    "#};
+    similar_asserts::assert_eq!(
+        actual: lines(script, BASH)
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect::<Vec<_>>(),
+        expected: vec!["ordinary", "::notice: bad", "split", "after"]
+    );
+}
+
+#[test]
+fn runner_file_writes_keep_the_order_the_script_makes_them_in() {
+    let script = indoc! {r#"
+        { echo stale; echo 'x=1' > "$GITHUB_OUTPUT"; } >> "$GITHUB_OUTPUT"
+    "#};
+    similar_asserts::assert_eq!(
+        actual: contents(script)
+            .into_iter()
+            .map(|(file, text, _)| (file, text))
+            .collect::<Vec<_>>(),
+        expected: vec![(RunnerFile::Output, "x=1\n".to_owned())]
+    );
+}
