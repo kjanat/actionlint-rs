@@ -11,6 +11,7 @@ mod json_rpc_message;
 #[cfg(not(target_arch = "wasm32"))]
 mod language_server;
 mod language_server_session;
+mod navigation_links;
 mod open_document_overlay;
 mod position_conversion;
 mod published_diagnostics;

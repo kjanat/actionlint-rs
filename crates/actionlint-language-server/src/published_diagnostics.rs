@@ -17,6 +17,7 @@ use lsp_types::{
 use crate::analysis_notes::AnalysisNote;
 use crate::callee_hover::{HoverTargetContent, described_uses_locations};
 use crate::finding_syntax_context::{FindingSyntaxContext, ParsedYamlText};
+use crate::navigation_links::navigation_links;
 use crate::position_conversion::lsp_range;
 use crate::uses_rewrites::{DescribedRewrite, uses_rewrites};
 
@@ -92,6 +93,21 @@ pub struct PublishedHoverTarget {
     pub validity: PublishedValidity,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlacedText {
+    pub path: PathBuf,
+    pub uri: Uri,
+    pub range: Range,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PublishedNavigationLink {
+    pub reference: PlacedText,
+    pub declaration: PlacedText,
+    pub validity: PublishedValidity,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct PublishedRewrite {
     pub path: PathBuf,
@@ -128,6 +144,7 @@ pub struct PublishedAnalysis {
     pub files: Vec<PublishedFile>,
     pub hover_targets: Vec<PublishedHoverTarget>,
     pub rewrites: Vec<PublishedRewrite>,
+    pub navigation_links: Vec<PublishedNavigationLink>,
     pub unplaced: Vec<UnplacedDiagnostic>,
     pub notes: Vec<AnalysisNote>,
 }
@@ -347,6 +364,20 @@ fn published_fix(
     })
 }
 
+fn placed_text(
+    project: &Project,
+    location: Location,
+    uri_of: &dyn Fn(&Path) -> Option<Uri>,
+) -> Option<PlacedText> {
+    let placed = place(project, location, uri_of).ok()?;
+    Some(PlacedText {
+        path: placed.path,
+        uri: placed.uri,
+        range: placed.range,
+        text: placed.text,
+    })
+}
+
 fn published_rewrite(
     documents: &mut ParsedProjectDocuments<'_>,
     rewrite: &DescribedRewrite,
@@ -494,6 +525,7 @@ pub fn published_analysis(
     let mut files: BTreeMap<PathBuf, PublishedFile> = BTreeMap::new();
     let mut hover_targets = Vec::new();
     let mut rewrites: Vec<PublishedRewrite> = Vec::new();
+    let mut links: Vec<PublishedNavigationLink> = Vec::new();
     let mut unplaced = Vec::new();
     for checked in projects {
         let mut documents = ParsedProjectDocuments {
@@ -533,6 +565,22 @@ pub fn published_analysis(
                 validity: PublishedValidity::MatchesTheCurrentText,
             });
         }
+        for link in navigation_links(&checked.project) {
+            let (Some(reference), Some(declaration)) = (
+                placed_text(&checked.project, link.reference, uri_of),
+                placed_text(&checked.project, link.declaration, uri_of),
+            ) else {
+                continue;
+            };
+            let published = PublishedNavigationLink {
+                reference,
+                declaration,
+                validity: PublishedValidity::MatchesTheCurrentText,
+            };
+            if !links.contains(&published) {
+                links.push(published);
+            }
+        }
         for rewrite in uses_rewrites(&checked.project) {
             let Ok(published) = published_rewrite(&mut documents, &rewrite, uri_of) else {
                 continue;
@@ -569,6 +617,7 @@ pub fn published_analysis(
         files: files.into_values().collect(),
         hover_targets,
         rewrites,
+        navigation_links: links,
         unplaced,
         notes: Vec::new(),
     }

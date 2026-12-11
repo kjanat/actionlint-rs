@@ -2,6 +2,7 @@ mod disk_and_buffer_changes;
 mod fix_all;
 mod fix_validity;
 mod hovers;
+mod navigation;
 mod notes;
 mod plugins;
 mod publication;
@@ -154,7 +155,7 @@ pub(crate) fn whole_document(text: &str) -> Value {
     json!({ "start": position_at(text, 0), "end": position_at(text, text.len()) })
 }
 
-fn byte_offset_at(text: &str, position: &Value) -> usize {
+pub(crate) fn byte_offset_at(text: &str, position: &Value) -> usize {
     let line = usize::try_from(position["line"].as_u64().unwrap_or_default()).unwrap_or_default();
     let character =
         usize::try_from(position["character"].as_u64().unwrap_or_default()).unwrap_or_default();
@@ -406,6 +407,9 @@ fn the_initialize_result_declares_what_the_server_provides() {
                     "positionEncoding": "utf-16",
                     "textDocumentSync": { "openClose": true, "change": 2, "save": true },
                     "hoverProvider": true,
+                    "definitionProvider": true,
+                    "referencesProvider": true,
+                    "documentHighlightProvider": true,
                     "codeActionProvider": {
                         "codeActionKinds": ["quickfix", "quickfix.needs-review", "source.fixAll.actionlint", "refactor.rewrite"]
                     },

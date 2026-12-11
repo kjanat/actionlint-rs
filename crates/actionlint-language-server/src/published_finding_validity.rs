@@ -172,6 +172,28 @@ impl PublishedAnalysis {
                 }
             }
         }
+        for link in self
+            .navigation_links
+            .iter_mut()
+            .filter(|link| link.reference.path == path || link.declaration.path == path)
+            .filter(|link| link.validity == PublishedValidity::MatchesTheCurrentText)
+        {
+            let followed = [&mut link.reference, &mut link.declaration]
+                .into_iter()
+                .filter(|placed| placed.path == path)
+                .all(
+                    |placed| match history.location_in_latest_text(placed.range, &placed.text) {
+                        Some(location) => {
+                            placed.range = location.range;
+                            true
+                        }
+                        None => false,
+                    },
+                );
+            if !followed {
+                link.validity = PublishedValidity::WithheldUntilTheRecheck;
+            }
+        }
         for rewrite in self
             .rewrites
             .iter_mut()
@@ -256,6 +278,13 @@ impl PublishedAnalysis {
             .filter(|rewrite| rewrite.path == path)
         {
             rewrite.validity = PublishedValidity::WithheldUntilTheRecheck;
+        }
+        for link in self
+            .navigation_links
+            .iter_mut()
+            .filter(|link| link.reference.path == path || link.declaration.path == path)
+        {
+            link.validity = PublishedValidity::WithheldUntilTheRecheck;
         }
     }
 }
@@ -368,6 +397,7 @@ mod tests {
             }],
             hover_targets: Vec::new(),
             rewrites: Vec::new(),
+            navigation_links: Vec::new(),
             unplaced: Vec::new(),
             notes: Vec::new(),
         }

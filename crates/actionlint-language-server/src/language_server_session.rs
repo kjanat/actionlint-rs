@@ -12,8 +12,8 @@ use lsp_types::notification::{
     DidSaveTextDocument, Exit, LogMessage, Notification as _, PublishDiagnostics, ShowMessage,
 };
 use lsp_types::request::{
-    CodeActionRequest, HoverRequest, Initialize, PrepareRenameRequest, RegisterCapability, Rename,
-    Request as _, Shutdown,
+    CodeActionRequest, DocumentHighlightRequest, GotoDefinition, HoverRequest, Initialize,
+    PrepareRenameRequest, References, RegisterCapability, Rename, Request as _, Shutdown,
 };
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOptions, CodeActionOrCommand, CodeActionParams,
@@ -29,6 +29,10 @@ use lsp_types::{
     TextDocumentEdit, TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind,
     TextDocumentSyncOptions, TextDocumentSyncSaveOptions, TextEdit, Uri, WorkDoneProgressOptions,
     WorkspaceEdit,
+};
+use lsp_types::{
+    DocumentHighlight, DocumentHighlightKind, DocumentHighlightParams, GotoDefinitionParams,
+    GotoDefinitionResponse, Location, ReferenceParams,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -47,9 +51,9 @@ use crate::json_rpc_message::{
 };
 use crate::position_conversion::{byte_offset_at, byte_span_of, lsp_range};
 use crate::published_diagnostics::{
-    DIAGNOSTIC_SOURCE, FileEdits, FixPreference, NEEDS_REVIEW_FIX_KIND, PublishedAnalysis,
-    PublishedDiagnostic, PublishedFile, PublishedFix, PublishedValidity, TrackedTextEdit,
-    UnplacedDiagnostic, UnplacedLocationReason,
+    DIAGNOSTIC_SOURCE, FileEdits, FixPreference, NEEDS_REVIEW_FIX_KIND, PlacedText,
+    PublishedAnalysis, PublishedDiagnostic, PublishedFile, PublishedFix, PublishedValidity,
+    TrackedTextEdit, UnplacedDiagnostic, UnplacedLocationReason,
 };
 use crate::rule_code_catalogue::RuleCodeCatalogue;
 use crate::rule_explanation::RuleListingError;
@@ -209,6 +213,9 @@ fn server_capabilities() -> ServerCapabilities {
             },
         )),
         hover_provider: Some(HoverProviderCapability::Simple(true)),
+        definition_provider: Some(OneOf::Left(true)),
+        references_provider: Some(OneOf::Left(true)),
+        document_highlight_provider: Some(OneOf::Left(true)),
         code_action_provider: Some(CodeActionProviderCapability::Options(CodeActionOptions {
             code_action_kinds: Some(vec![
                 CodeActionKind::QUICKFIX,
@@ -1133,6 +1140,103 @@ impl LanguageServerSession {
         })
     }
 
+    fn declarations_at(&self, position: &TextDocumentPositionParams) -> Vec<&PlacedText> {
+        let Ok(path) = path_of_file_uri(&position.text_document.uri) else {
+            return Vec::new();
+        };
+        let valid_links = || {
+            self.published
+                .navigation_links
+                .iter()
+                .filter(|link| link.validity == PublishedValidity::MatchesTheCurrentText)
+        };
+        let mut declarations: Vec<&PlacedText> = Vec::new();
+        for link in valid_links().filter(|link| {
+            link.reference.path == path
+                && position_is_within(position.position, link.reference.range)
+        }) {
+            if !declarations.contains(&&link.declaration) {
+                declarations.push(&link.declaration);
+            }
+        }
+        if declarations.is_empty() {
+            for link in valid_links().filter(|link| {
+                link.declaration.path == path
+                    && position_is_within(position.position, link.declaration.range)
+            }) {
+                if !declarations.contains(&&link.declaration) {
+                    declarations.push(&link.declaration);
+                }
+            }
+        }
+        declarations
+    }
+
+    fn definition(&self, parameters: &GotoDefinitionParams) -> Option<GotoDefinitionResponse> {
+        let declarations = self.declarations_at(&parameters.text_document_position_params);
+        (!declarations.is_empty()).then(|| {
+            GotoDefinitionResponse::Array(
+                declarations
+                    .into_iter()
+                    .map(|declaration| Location {
+                        uri: declaration.uri.clone(),
+                        range: declaration.range,
+                    })
+                    .collect(),
+            )
+        })
+    }
+
+    fn occurrences_of_the_symbol_at(
+        &self,
+        position: &TextDocumentPositionParams,
+    ) -> Vec<(&PlacedText, DocumentHighlightKind)> {
+        let declarations = self.declarations_at(position);
+        let mut occurrences: Vec<(&PlacedText, DocumentHighlightKind)> = declarations
+            .iter()
+            .map(|declaration| (*declaration, DocumentHighlightKind::WRITE))
+            .collect();
+        for link in self.published.navigation_links.iter().filter(|link| {
+            link.validity == PublishedValidity::MatchesTheCurrentText
+                && declarations.contains(&&link.declaration)
+        }) {
+            let occurrence = (&link.reference, DocumentHighlightKind::READ);
+            if !occurrences.contains(&occurrence) {
+                occurrences.push(occurrence);
+            }
+        }
+        occurrences
+    }
+
+    fn references(&self, parameters: &ReferenceParams) -> Vec<Location> {
+        self.occurrences_of_the_symbol_at(&parameters.text_document_position)
+            .into_iter()
+            .filter(|(_, kind)| {
+                parameters.context.include_declaration || *kind == DocumentHighlightKind::READ
+            })
+            .map(|(placed, _)| Location {
+                uri: placed.uri.clone(),
+                range: placed.range,
+            })
+            .collect()
+    }
+
+    fn document_highlights(&self, parameters: &DocumentHighlightParams) -> Vec<DocumentHighlight> {
+        let Ok(path) =
+            path_of_file_uri(&parameters.text_document_position_params.text_document.uri)
+        else {
+            return Vec::new();
+        };
+        self.occurrences_of_the_symbol_at(&parameters.text_document_position_params)
+            .into_iter()
+            .filter(|(placed, _)| placed.path == path)
+            .map(|(placed, kind)| DocumentHighlight {
+                range: placed.range,
+                kind: Some(kind),
+            })
+            .collect()
+    }
+
     fn workspace_edit(&self, fix: &PublishedFix) -> WorkspaceEdit {
         match self.workspace_edit_form {
             WorkspaceEditForm::UnversionedChanges => WorkspaceEdit {
@@ -1407,6 +1511,50 @@ impl LanguageServerSession {
                     Ok(())
                 }
             },
+            GotoDefinition::METHOD => match parameters_of::<GotoDefinitionParams>(request.params) {
+                Ok(parameters) => {
+                    let definition = self.definition(&parameters);
+                    self.respond_with(request.id, definition)
+                }
+                Err(error) => {
+                    self.respond_with_error(
+                        request.id,
+                        JsonRpcErrorCode::InvalidParams,
+                        invalid(error),
+                    );
+                    Ok(())
+                }
+            },
+            References::METHOD => match parameters_of::<ReferenceParams>(request.params) {
+                Ok(parameters) => {
+                    let references = self.references(&parameters);
+                    self.respond_with(request.id, references)
+                }
+                Err(error) => {
+                    self.respond_with_error(
+                        request.id,
+                        JsonRpcErrorCode::InvalidParams,
+                        invalid(error),
+                    );
+                    Ok(())
+                }
+            },
+            DocumentHighlightRequest::METHOD => {
+                match parameters_of::<DocumentHighlightParams>(request.params) {
+                    Ok(parameters) => {
+                        let highlights = self.document_highlights(&parameters);
+                        self.respond_with(request.id, highlights)
+                    }
+                    Err(error) => {
+                        self.respond_with_error(
+                            request.id,
+                            JsonRpcErrorCode::InvalidParams,
+                            invalid(error),
+                        );
+                        Ok(())
+                    }
+                }
+            }
             CodeActionRequest::METHOD => match parameters_of::<CodeActionParams>(request.params) {
                 Ok(parameters) => {
                     let actions = self.code_actions(&parameters)?;
@@ -1745,6 +1893,7 @@ mod tests {
             }],
             hover_targets: Vec::new(),
             rewrites: Vec::new(),
+            navigation_links: Vec::new(),
             unplaced: Vec::new(),
             notes: Vec::new(),
         };
@@ -1830,6 +1979,7 @@ mod tests {
             }],
             hover_targets: Vec::new(),
             rewrites: Vec::new(),
+            navigation_links: Vec::new(),
             unplaced: Vec::new(),
             notes: Vec::new(),
         };
@@ -2025,6 +2175,7 @@ mod tests {
             }],
             hover_targets: Vec::new(),
             rewrites: Vec::new(),
+            navigation_links: Vec::new(),
             unplaced: Vec::new(),
             notes: Vec::new(),
         };
