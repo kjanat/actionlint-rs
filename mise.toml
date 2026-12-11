@@ -31,7 +31,7 @@ _.path = ["{{config_root}}/node_modules/.bin"]
 [bootstrap.repos]  # tombi: format.rules.table-keys-order = "ascending"
 "upstream/actionlint"               = {
   url    = "https://github.com/kjanat/actionlint.git",
-  ref    = "8512f5c5ff5f94f29063212904499398416d87dd",
+  ref    = "a44b7a4c643898f26b3eba65878674135e5c1a9d",
   filter = "blob:none"
 }
 "upstream/actions-languageservices" = {
