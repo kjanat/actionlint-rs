@@ -1,30 +1,45 @@
 use std::ops::Range;
 
-use actionlint_expression_syntax::scan_template_expressions;
+use super::source_tokens::{is_identifier_byte, template_expression_ranges};
+use super::{EnvironmentVariableAccess, ScriptReading, UnlistedEnvironmentReadForm};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ShellVariableMentionForm {
+enum ShellVariableMentionForm {
     PlainExpansion,
     Assignment,
     OtherForm,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ShellVariableMention {
-    pub(crate) name: String,
-    pub(crate) byte_range: Range<usize>,
-    pub(crate) form: ShellVariableMentionForm,
+struct ShellVariableMention {
+    name: String,
+    byte_range: Range<usize>,
+    form: ShellVariableMentionForm,
 }
 
-pub(crate) fn shell_variable_mentions_by_text(script: &str) -> Vec<ShellVariableMention> {
+pub(crate) fn read_variables(script: &str, reading: &mut ScriptReading) {
     let mut scanner = ShellScriptTextScanner {
         script,
         bytes: script.as_bytes(),
         template_expression_ranges: template_expression_ranges(script),
         mentions: Vec::new(),
+        unlisted: Vec::new(),
     };
     scanner.scan_range(0, script.len(), QuotingContext::Unquoted);
-    scanner.mentions
+    for mention in scanner.mentions {
+        reading.mention(
+            &mention.name,
+            mention.byte_range,
+            match mention.form {
+                ShellVariableMentionForm::PlainExpansion => EnvironmentVariableAccess::Read,
+                ShellVariableMentionForm::Assignment => EnvironmentVariableAccess::Set,
+                ShellVariableMentionForm::OtherForm => EnvironmentVariableAccess::OtherForm,
+            },
+        );
+    }
+    for (form, byte_range) in scanner.unlisted {
+        reading.unlisted(form, byte_range);
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +50,12 @@ enum QuotingContext {
     AnsiCQuoted,
     ExpandingHereDocumentBody,
     LiteralHereDocumentBody,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SubstitutionEnd {
+    NoEnd,
+    ClosingParenthesis,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,13 +70,26 @@ struct ShellScriptTextScanner<'script> {
     bytes: &'script [u8],
     template_expression_ranges: Vec<Range<usize>>,
     mentions: Vec<ShellVariableMention>,
+    unlisted: Vec<(UnlistedEnvironmentReadForm, Range<usize>)>,
 }
 
 impl ShellScriptTextScanner<'_> {
     fn scan_range(&mut self, start: usize, end: usize, initial_context: QuotingContext) {
+        self.scan(start, end, initial_context, SubstitutionEnd::NoEnd);
+    }
+
+    fn scan(
+        &mut self,
+        start: usize,
+        end: usize,
+        initial_context: QuotingContext,
+        substitution_end: SubstitutionEnd,
+    ) -> usize {
         let mut context = initial_context;
         let mut pending_here_documents: Vec<PendingHereDocument> = Vec::new();
         let mut index = start;
+        let mut at_word_start = true;
+        let mut open_parentheses = 0_usize;
         while index < end {
             if let Some(template) = self
                 .template_expression_ranges
@@ -63,11 +97,30 @@ impl ShellScriptTextScanner<'_> {
                 .find(|template| template.start == index)
             {
                 index = template.end;
+                at_word_start = false;
                 continue;
             }
             let byte = self.bytes[index];
             let next_byte = self.bytes.get(index + 1).copied();
+            let starts_the_next_word = context == QuotingContext::Unquoted
+                && matches!(
+                    byte,
+                    b' ' | b'\t' | b'\n' | b'\r' | b';' | b'&' | b'|' | b'(' | b'`'
+                );
             index = match (context, byte) {
+                (QuotingContext::Unquoted, b'(') => {
+                    open_parentheses += 1;
+                    index + 1
+                }
+                (QuotingContext::Unquoted, b')') if open_parentheses > 0 => {
+                    open_parentheses -= 1;
+                    index + 1
+                }
+                (QuotingContext::Unquoted, b')')
+                    if substitution_end == SubstitutionEnd::ClosingParenthesis =>
+                {
+                    return index + 1;
+                }
                 (QuotingContext::Unquoted, b'\n') if !pending_here_documents.is_empty() => self
                     .scan_here_document_bodies(
                         index + 1,
@@ -98,15 +151,14 @@ impl ShellScriptTextScanner<'_> {
                     context = QuotingContext::AnsiCQuoted;
                     index + 2
                 }
-                (QuotingContext::Unquoted, b'#') if self.starts_a_word(index) => self.bytes
-                    [index..end]
+                (QuotingContext::Unquoted, b'#') if at_word_start => self.bytes[index..end]
                     .iter()
                     .position(|byte| *byte == b'\n')
                     .map_or(end, |offset| index + offset),
-                (QuotingContext::Unquoted, b'<')
-                    if self.bytes[index..end].starts_with(b"<<")
-                        && !self.bytes[index..end].starts_with(b"<<<") =>
-                {
+                (QuotingContext::Unquoted, b'<') if self.bytes[index..end].starts_with(b"<<<") => {
+                    index + 3
+                }
+                (QuotingContext::Unquoted, b'<') if self.bytes[index..end].starts_with(b"<<") => {
                     match self.here_document_operator(index + 2, end) {
                         Some((here_document, after_delimiter)) => {
                             pending_here_documents.push(here_document);
@@ -120,19 +172,20 @@ impl ShellScriptTextScanner<'_> {
                     | QuotingContext::DoubleQuoted
                     | QuotingContext::ExpandingHereDocumentBody,
                     b'$',
-                ) => self.index_after_parameter_expansion(index),
+                ) => self.index_after_parameter_expansion(index, end),
                 (
                     QuotingContext::SingleQuoted
                     | QuotingContext::AnsiCQuoted
                     | QuotingContext::LiteralHereDocumentBody,
                     b'$',
                 ) => self.index_after_literal_dollar_text(index),
-                (_, byte) if is_identifier_byte(byte) => {
-                    self.index_after_word(index, context == QuotingContext::Unquoted)
-                }
+                (_, byte) if is_identifier_byte(byte) => self
+                    .index_after_word(index, context == QuotingContext::Unquoted && at_word_start),
                 _ => index + 1,
             };
+            at_word_start = starts_the_next_word;
         }
+        end
     }
 
     fn mention(&mut self, name_range: Range<usize>, form: ShellVariableMentionForm) {
@@ -141,14 +194,6 @@ impl ShellScriptTextScanner<'_> {
             byte_range: name_range,
             form,
         });
-    }
-
-    fn starts_a_word(&self, index: usize) -> bool {
-        index == 0
-            || matches!(
-                self.bytes[index - 1],
-                b' ' | b'\t' | b'\n' | b'\r' | b';' | b'&' | b'|' | b'(' | b'`'
-            )
     }
 
     fn index_after_escaped_byte(&self, escaped: usize) -> usize {
@@ -170,9 +215,15 @@ impl ShellScriptTextScanner<'_> {
         identifier_end(self.bytes, name_start).unwrap_or(name_start)
     }
 
-    fn index_after_parameter_expansion(&mut self, dollar: usize) -> usize {
+    fn index_after_parameter_expansion(&mut self, dollar: usize, end: usize) -> usize {
         match self.bytes.get(dollar + 1) {
             Some(b'$') => dollar + 2,
+            Some(b'(') => self.scan(
+                dollar + 2,
+                end,
+                QuotingContext::Unquoted,
+                SubstitutionEnd::ClosingParenthesis,
+            ),
             Some(b'{') => {
                 let after_brace = dollar + 2;
                 let prefix = self.bytes.get(after_brace).copied();
@@ -182,6 +233,16 @@ impl ShellScriptTextScanner<'_> {
                 };
                 let lists_names_with_this_prefix =
                     prefix == Some(b'!') && matches!(self.bytes.get(name_end), Some(b'*' | b'@'));
+                if prefix == Some(b'!') {
+                    self.unlisted.push((
+                        if lists_names_with_this_prefix {
+                            UnlistedEnvironmentReadForm::WholeEnvironment
+                        } else {
+                            UnlistedEnvironmentReadForm::IndirectExpansion
+                        },
+                        dollar..name_end,
+                    ));
+                }
                 self.mention(
                     name_start..name_end,
                     if lists_names_with_this_prefix {
@@ -206,7 +267,7 @@ impl ShellScriptTextScanner<'_> {
         }
     }
 
-    fn index_after_word(&mut self, start: usize, may_assign: bool) -> usize {
+    fn index_after_word(&mut self, start: usize, starts_an_unquoted_word: bool) -> usize {
         let end = start
             + self.bytes[start..]
                 .iter()
@@ -214,9 +275,8 @@ impl ShellScriptTextScanner<'_> {
                 .count();
         if !self.bytes[start].is_ascii_digit() {
             let rest = &self.bytes[end..];
-            let assigns = may_assign
-                && self.starts_a_word(start)
-                && (rest.starts_with(b"=") || rest.starts_with(b"+="));
+            let assigns =
+                starts_an_unquoted_word && (rest.starts_with(b"=") || rest.starts_with(b"+="));
             self.mention(
                 start..end,
                 if assigns {
@@ -323,21 +383,6 @@ impl ShellScriptTextScanner<'_> {
     }
 }
 
-fn template_expression_ranges(script: &str) -> Vec<Range<usize>> {
-    let scan = scan_template_expressions(script);
-    let mut ranges: Vec<Range<usize>> = scan
-        .terminated_expressions
-        .iter()
-        .map(|location| {
-            location.delimited_span.start().to_usize()..location.delimited_span.end().to_usize()
-        })
-        .collect();
-    if let Some(unterminated) = scan.unterminated_expression {
-        ranges.push(unterminated.opening_delimiter_span.start().to_usize()..script.len());
-    }
-    ranges
-}
-
 fn identifier_end(bytes: &[u8], start: usize) -> Option<usize> {
     let first = *bytes.get(start)?;
     if !(first.is_ascii_alphabetic() || first == b'_') {
@@ -352,10 +397,6 @@ fn identifier_end(bytes: &[u8], start: usize) -> Option<usize> {
     )
 }
 
-fn is_identifier_byte(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || byte == b'_'
-}
-
 #[cfg(test)]
 mod tests {
     use indoc::indoc;
@@ -363,7 +404,16 @@ mod tests {
     use super::*;
 
     fn forms_and_texts(script: &str) -> Vec<(ShellVariableMentionForm, &str)> {
-        shell_variable_mentions_by_text(script)
+        let mut scanner = ShellScriptTextScanner {
+            script,
+            bytes: script.as_bytes(),
+            template_expression_ranges: template_expression_ranges(script),
+            mentions: Vec::new(),
+            unlisted: Vec::new(),
+        };
+        scanner.scan_range(0, script.len(), QuotingContext::Unquoted);
+        scanner
+            .mentions
             .into_iter()
             .map(|mention| (mention.form, &script[mention.byte_range]))
             .collect()
@@ -541,6 +591,59 @@ mod tests {
                 (OtherForm, "cat"),
                 (OtherForm, "cat"),
                 (PlainExpansion, "B"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_here_string_operator_starts_no_here_document() {
+        use ShellVariableMentionForm::{OtherForm, PlainExpansion};
+        similar_asserts::assert_eq!(
+            actual: forms_and_texts(indoc! {r#"
+                cat <<< "$NAME"
+                echo "$NAME"
+            "#}),
+            expected: [
+                (OtherForm, "cat"),
+                (PlainExpansion, "NAME"),
+                (OtherForm, "echo"),
+                (PlainExpansion, "NAME"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_command_substitution_has_quotes_of_its_own() {
+        use ShellVariableMentionForm::{OtherForm, PlainExpansion};
+        similar_asserts::assert_eq!(
+            actual: forms_and_texts(r#"echo "$(echo "it's $NAME")" '$(echo $QUOTED)' $((1 + $N)) $B"#),
+            expected: [
+                (OtherForm, "echo"),
+                (OtherForm, "echo"),
+                (OtherForm, "it"),
+                (OtherForm, "s"),
+                (PlainExpansion, "NAME"),
+                (OtherForm, "echo"),
+                (PlainExpansion, "N"),
+                (PlainExpansion, "B"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_hash_sign_after_an_escaped_space_is_part_of_the_word() {
+        use ShellVariableMentionForm::{OtherForm, PlainExpansion};
+        similar_asserts::assert_eq!(
+            actual: forms_and_texts(concat!(
+                "echo foo\\ #$NAME\n",
+                "echo bar\\\\ # $COMMENTED\n",
+            )),
+            expected: [
+                (OtherForm, "echo"),
+                (OtherForm, "foo"),
+                (PlainExpansion, "NAME"),
+                (OtherForm, "echo"),
+                (OtherForm, "bar"),
             ]
         );
     }

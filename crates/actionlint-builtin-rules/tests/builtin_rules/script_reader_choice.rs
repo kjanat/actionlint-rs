@@ -1,0 +1,125 @@
+use actionlint_builtin_rules::{ScriptReaderChoice, UncheckedScriptShell, script_reader_choice};
+use actionlint_project_model::{ProjectCallGraph, UndeterminedShell};
+use actionlint_script_analysis::{
+    CustomShell, CustomShells, ScriptLanguage, ScriptReaderLanguage, ShellDialect,
+    UnsupportedShellInvocation,
+};
+use actionlint_workflow_model::{RunnerPlatform, StepSequenceOwner, runner_knowledge_of_job};
+use indoc::indoc;
+
+use crate::common::ProjectFixture;
+
+fn choices(fixture: ProjectFixture, shells: &CustomShells) -> Vec<ScriptReaderChoice> {
+    let project = fixture.build();
+    ProjectCallGraph::new(&project)
+        .step_sites()
+        .into_iter()
+        .map(|site| {
+            let platform = match site.owner {
+                StepSequenceOwner::Job { job, .. } => runner_knowledge_of_job(job).platform,
+                StepSequenceOwner::CompositeAction { .. } => RunnerPlatform::Undetermined,
+            };
+            script_reader_choice(site.effective_shell(), platform, shells)
+        })
+        .collect()
+}
+
+fn reads(language: ScriptReaderLanguage) -> ScriptReaderChoice {
+    ScriptReaderChoice::ReadsTheScriptAs(language)
+}
+
+#[test]
+fn the_shell_of_a_step_picks_the_reader_of_its_language() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              linux:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: a
+                  - shell: python
+                    run: b
+                  - shell: PowerShell -command ". '{0}'"
+                    run: c
+                  - shell: node {0}
+                    run: d
+                  - shell: lua {0}
+                    run: e
+                  - shell: fish {0}
+                    run: f
+                  - shell: bash -o future-option {0}
+                    run: g
+                  - shell: bash -c 'g' {0}
+                    run: h
+                  - shell: ${{ inputs.shell }}
+                    run: i
+              windows:
+                runs-on: windows-latest
+                steps:
+                  - run: j
+                  - shell: cmd
+                    run: k
+              container:
+                runs-on: ubuntu-latest
+                container: alpine:3
+                steps:
+                  - run: l
+              unknown:
+                runs-on: ${{ inputs.runner }}
+                steps:
+                  - run: m
+        "#},
+    );
+    fixture.manifest(
+        "action.yml",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: o
+        "#},
+    );
+    let lua = ScriptLanguage::new("lua").unwrap();
+    let shells = CustomShells::new(vec![
+        CustomShell::new("node {0}", ScriptLanguage::new("javascript").unwrap()),
+        CustomShell::new("lua {0}", lua.clone()),
+    ]);
+    let unsupported = |command: &str, reason| {
+        ScriptReaderChoice::Unread(UncheckedScriptShell::UnsupportedInvocation {
+            command: command.to_owned(),
+            reason,
+        })
+    };
+    similar_asserts::assert_eq!(
+        actual: choices(fixture, &shells),
+        expected: [
+            reads(ScriptReaderLanguage::PosixShell(ShellDialect::Bash)),
+            reads(ScriptReaderLanguage::Python),
+            reads(ScriptReaderLanguage::PowerShell),
+            reads(ScriptReaderLanguage::JavaScript),
+            ScriptReaderChoice::LanguageWithoutReader {
+                command: "lua {0}".to_owned(),
+                language: lua,
+            },
+            unsupported("fish {0}", UnsupportedShellInvocation::UnrecognizedInterpreter),
+            ScriptReaderChoice::ShellStopsBeforeTheScript,
+            unsupported(
+                "bash -c 'g' {0}",
+                UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile
+            ),
+            ScriptReaderChoice::Unread(UncheckedScriptShell::SelectedByExpression),
+            reads(ScriptReaderLanguage::PowerShell),
+            reads(ScriptReaderLanguage::WindowsCommandPrompt),
+            reads(ScriptReaderLanguage::PosixShell(ShellDialect::Sh)),
+            ScriptReaderChoice::Unread(UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform),
+            ScriptReaderChoice::Unread(UncheckedScriptShell::Undetermined(
+                UndeterminedShell::CompositeStepWithoutShell
+            )),
+        ]
+    );
+}

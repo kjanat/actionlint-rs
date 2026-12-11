@@ -40,6 +40,7 @@ mod glob_tests;
 mod identifier_validation;
 mod if_condition;
 mod inserted_mapping;
+mod invalid_output_file;
 mod job_id;
 mod job_needs;
 mod job_timeout;
@@ -90,6 +91,7 @@ mod uses_reference;
 mod vendor_lock_in;
 mod workflow_call;
 mod workflow_call_interface;
+mod workflow_command_syntax;
 mod workflow_dispatch_input;
 mod workflow_entry_job;
 mod workflow_run_names;
@@ -101,6 +103,7 @@ mod yaml_syntax_problem_wording_tests;
 use actionlint_diagnostic::DiagnosticWording;
 use actionlint_glob_matching::FilterPatternProblemKind;
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleSet};
+use actionlint_script_analysis::CustomShells;
 use actionlint_suppression_policy::RuleEnablement;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
@@ -196,6 +199,10 @@ pub use crate::if_condition::{
     CONSTANT_FALSE_CONDITION, CONSTANT_TRUE_CONDITION, IfCondition, TEXT_AROUND_EXPRESSION,
 };
 pub use crate::inserted_mapping::{EMPTY_KEY_IN_INSERTED_MAPPING, InsertedMapping};
+pub use crate::invalid_output_file::{
+    DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER, DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER,
+    InvalidOutputFile, LINE_WITHOUT_A_RECORD_FORM,
+};
 pub use crate::job_id::{INVALID_JOB_ID, JobId, RESERVED_JOB_ID_PREFIX};
 pub use crate::job_needs::{
     JobNeedsCheck, NEEDS_DEPENDENCY_CYCLE, NEEDS_JOB_THAT_NEVER_STARTS, NEEDS_UNKNOWN_JOB,
@@ -253,9 +260,12 @@ pub use crate::runner_label_patterns::{
 };
 pub use crate::script_injection::{SECRET_INTERPOLATION, ScriptInjection, UNTRUSTED_INTERPOLATION};
 pub use crate::script_interpolation::{
-    SCALAR_OUTSIDE_DATA_ARGUMENT, ScriptInterpolation, VALUE_MAY_CHANGE_SCRIPT_SYNTAX,
+    SCALAR_PASTED_INTO_SCRIPT_TEXT, ScriptInterpolation, VALUE_MAY_CHANGE_SCRIPT_SYNTAX,
 };
-pub use crate::script_shell::{ScriptShell, UncheckedScriptShell, posix_shell_invocation};
+pub use crate::script_shell::{
+    ScriptReaderChoice, ScriptShell, UncheckedScriptShell, posix_shell_invocation,
+    script_reader_choice,
+};
 pub use crate::shell_name::{
     SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER, ShellName, UNKNOWN_SHELL_NAME,
 };
@@ -299,6 +309,9 @@ pub use crate::workflow_call_interface::{
     DEFAULT_DOES_NOT_MATCH_INPUT_TYPE, DEFAULT_OF_REQUIRED_INPUT, DEFAULT_READS_UNSET_INPUT,
     WorkflowCallInterfaceCheck,
 };
+pub use crate::workflow_command_syntax::{
+    UNKNOWN_WORKFLOW_COMMAND, WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR, WorkflowCommandSyntax,
+};
 pub use crate::workflow_dispatch_input::{
     CHOICE_WITHOUT_OPTIONS, DEFAULT_NOT_AMONG_OPTIONS, DISPATCH_DEFAULT_DOES_NOT_MATCH_INPUT_TYPE,
     DUPLICATE_CHOICE_OPTION, OPTIONS_WITHOUT_CHOICE_TYPE, WorkflowDispatchInputCheck,
@@ -323,6 +336,7 @@ pub struct BuiltinRuleInputs {
     pub repository_variables: RepositoryNames,
     pub repository_secrets: RepositoryNames,
     pub job_timeout_limits: JobTimeoutLimits,
+    pub custom_shells: CustomShells,
 }
 
 pub fn builtin_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
@@ -341,6 +355,12 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(RequiredInput)?
         .with_rule(WorkflowCall)?
         .with_rule(ExecutableBit)?
+        .with_rule(InvalidOutputFile {
+            custom_shells: inputs.custom_shells.clone(),
+        })?
+        .with_rule(WorkflowCommandSyntax {
+            custom_shells: inputs.custom_shells,
+        })?
         .with_rule(ExpressionSyntax)?
         .with_rule(ExpressionReference {
             repository_variables: inputs.repository_variables,

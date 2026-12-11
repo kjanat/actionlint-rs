@@ -162,6 +162,7 @@ impl EffectiveSettings {
                     Some(RuleOptions::ForbiddenSuppression(_)) | None => None,
                 })
                 .unwrap_or_default(),
+            custom_shells: configuration.custom_shells(),
         }
     }
 

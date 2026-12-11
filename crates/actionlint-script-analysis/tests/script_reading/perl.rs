@@ -1,0 +1,61 @@
+use actionlint_script_analysis::{
+    EnvironmentVariableAccess, RunnerFile, ScriptReaderLanguage, UnlistedEnvironmentReadForm,
+};
+use indoc::indoc;
+
+use crate::{appended, printed, read, reads};
+
+const PERL: ScriptReaderLanguage = ScriptReaderLanguage::Perl;
+
+#[test]
+fn a_perl_script_reads_variables_prints_and_appends_to_the_output_file() {
+    let script = indoc! {r#"
+        use strict;
+        my $version = $ENV{VERSION};
+        my $token = $ENV{'TOKEN'};
+        $ENV{MODE} = 'release';
+        print "::notice::Built\n";
+        say 'done';
+        print "version=$version\n";
+        open(my $out, '>>', $ENV{GITHUB_OUTPUT}) or die "cannot open: $!";
+        print $out "ready=true\n";
+        print {$out} 'count=1', "\n";
+    "#};
+    let reading = read(script, PERL);
+    let mut variables = reads(&["VERSION", "TOKEN"]);
+    variables.push((EnvironmentVariableAccess::Set, "MODE"));
+    variables.extend(reads(&["GITHUB_OUTPUT"]));
+    similar_asserts::assert_eq!(actual: reading.variables, expected: variables);
+    similar_asserts::assert_eq!(
+        actual: (reading.printed, reading.runner_files),
+        expected: (
+            vec![
+                printed("::notice::Built\n", "\"::notice::Built\\n\""),
+                printed("done\n", "'done'"),
+                (None, "\"version=$version\\n\""),
+            ],
+            vec![
+                appended(RunnerFile::Output, "ready=true\n", "\"ready=true\\n\""),
+                appended(RunnerFile::Output, "count=1\n", "'count=1', \"\\n\""),
+            ]
+        )
+    );
+}
+
+#[test]
+fn computed_keys_the_whole_hash_and_string_eval_are_unlisted_reads() {
+    let script = indoc! {r#"
+        my $value = $ENV{$name};
+        for my $key (keys %ENV) { }
+        eval $code;
+        eval { risky() };
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PERL).unlisted,
+        expected: vec![
+            (UnlistedEnvironmentReadForm::ComputedName, "$ENV{$name"),
+            (UnlistedEnvironmentReadForm::WholeEnvironment, "%ENV"),
+            (UnlistedEnvironmentReadForm::EvaluatedCode, "eval"),
+        ]
+    );
+}

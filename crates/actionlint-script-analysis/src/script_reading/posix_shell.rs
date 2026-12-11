@@ -1,0 +1,1272 @@
+use std::ops::Range;
+
+use super::posix_shell_variables::read_variables;
+use super::source_tokens::template_expression_ranges;
+use super::{
+    RunnerFile, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm, WrittenText,
+};
+use crate::shell_dialect::ShellDialect;
+
+pub(crate) fn read(text: &str, dialect: ShellDialect) -> ScriptReading {
+    let mut reading = ScriptReading::default();
+    read_variables(text, &mut reading);
+    let tokens = ShellLexer::new(text).tokens();
+    let commands = commands(tokens);
+    let mut evaluator = CommandEvaluator {
+        text,
+        dialect,
+        reading: &mut reading,
+    };
+    evaluator.evaluate_list(&commands);
+    reading
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ShellWord {
+    literal: Option<String>,
+    range: Range<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct HereDocumentBody {
+    literal: Option<String>,
+    range: Range<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RedirectionOperator {
+    Output,
+    Append,
+    OutputDuplicate,
+    BothOutputs,
+    BothOutputsAppended,
+    Input,
+    InputDuplicate,
+    HereDocument,
+    HereString,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Redirection {
+    operator: RedirectionOperator,
+    file_descriptor: Option<u32>,
+    target: Option<ShellWord>,
+    here_document: Option<HereDocumentBody>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ListSeparator {
+    Newline,
+    Semicolon,
+    Background,
+    And,
+    Or,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ShellToken {
+    Word(ShellWord),
+    Redirection(Redirection),
+    Separator(ListSeparator),
+    Pipe,
+    OpeningParenthesis(usize),
+    ClosingParenthesis(usize),
+}
+
+struct PendingHereDocument {
+    token_index: usize,
+    delimiter: String,
+    strips_leading_tabs: bool,
+    quoted: bool,
+}
+
+struct ShellLexer<'text> {
+    text: &'text str,
+    bytes: &'text [u8],
+    templates: Vec<Range<usize>>,
+    index: usize,
+    tokens: Vec<ShellToken>,
+    pending_here_documents: Vec<PendingHereDocument>,
+}
+
+fn is_operator_byte(byte: u8) -> bool {
+    matches!(byte, b';' | b'&' | b'|' | b'<' | b'>' | b'(' | b')')
+}
+
+impl<'text> ShellLexer<'text> {
+    fn new(text: &'text str) -> Self {
+        Self {
+            text,
+            bytes: text.as_bytes(),
+            templates: template_expression_ranges(text),
+            index: 0,
+            tokens: Vec::new(),
+            pending_here_documents: Vec::new(),
+        }
+    }
+
+    fn template_at(&self, index: usize) -> Option<usize> {
+        self.templates
+            .iter()
+            .find(|template| template.start == index)
+            .map(|template| template.end)
+    }
+
+    fn starts_a_word(&self) -> bool {
+        self.index == 0
+            || matches!(
+                self.bytes[self.index - 1],
+                b' ' | b'\t' | b'\n' | b';' | b'&' | b'|' | b'(' | b')'
+            )
+    }
+
+    fn tokens(mut self) -> Vec<ShellToken> {
+        while self.index < self.bytes.len() {
+            let byte = self.bytes[self.index];
+            let rest = &self.text[self.index..];
+            match byte {
+                b' ' | b'\t' | b'\r' => self.index += 1,
+                b'\\' if self.bytes.get(self.index + 1) == Some(&b'\n') => self.index += 2,
+                b'#' if self.starts_a_word() => {
+                    self.index += rest.find('\n').unwrap_or(rest.len());
+                }
+                b'\n' => {
+                    self.tokens
+                        .push(ShellToken::Separator(ListSeparator::Newline));
+                    self.index += 1;
+                    self.read_here_document_bodies();
+                }
+                b';' => {
+                    self.tokens
+                        .push(ShellToken::Separator(ListSeparator::Semicolon));
+                    self.index += if rest.starts_with(";;") { 2 } else { 1 };
+                }
+                b'&' if rest.starts_with("&&") => {
+                    self.tokens.push(ShellToken::Separator(ListSeparator::And));
+                    self.index += 2;
+                }
+                b'&' if rest.starts_with("&>") => {
+                    let appended = rest.starts_with("&>>");
+                    self.index += if appended { 3 } else { 2 };
+                    self.redirection(
+                        if appended {
+                            RedirectionOperator::BothOutputsAppended
+                        } else {
+                            RedirectionOperator::BothOutputs
+                        },
+                        None,
+                    );
+                }
+                b'&' => {
+                    self.tokens
+                        .push(ShellToken::Separator(ListSeparator::Background));
+                    self.index += 1;
+                }
+                b'|' if rest.starts_with("||") => {
+                    self.tokens.push(ShellToken::Separator(ListSeparator::Or));
+                    self.index += 2;
+                }
+                b'|' => {
+                    self.tokens.push(ShellToken::Pipe);
+                    self.index += if rest.starts_with("|&") { 2 } else { 1 };
+                }
+                b'(' => {
+                    self.tokens.push(ShellToken::OpeningParenthesis(self.index));
+                    self.index += 1;
+                }
+                b')' => {
+                    self.tokens.push(ShellToken::ClosingParenthesis(self.index));
+                    self.index += 1;
+                }
+                b'<' | b'>' => self.redirection_operator(None),
+                b'0'..=b'9' if self.file_descriptor_before_redirection().is_some() => {
+                    let (descriptor, length) =
+                        self.file_descriptor_before_redirection().unwrap_or((0, 0));
+                    self.index += length;
+                    self.redirection_operator(Some(descriptor));
+                }
+                _ => {
+                    let word = self.word();
+                    self.tokens.push(ShellToken::Word(word));
+                }
+            }
+        }
+        self.tokens
+    }
+
+    fn file_descriptor_before_redirection(&self) -> Option<(u32, usize)> {
+        if !self.starts_a_word() {
+            return None;
+        }
+        let digits = self.bytes[self.index..]
+            .iter()
+            .take_while(|byte| byte.is_ascii_digit())
+            .count();
+        let after = *self.bytes.get(self.index + digits)?;
+        if !matches!(after, b'<' | b'>') {
+            return None;
+        }
+        Some((
+            self.text[self.index..self.index + digits].parse().ok()?,
+            digits,
+        ))
+    }
+
+    fn redirection_operator(&mut self, file_descriptor: Option<u32>) {
+        let rest = &self.text[self.index..];
+        let (operator, length) = [
+            ("<<<", RedirectionOperator::HereString),
+            ("<<-", RedirectionOperator::HereDocument),
+            ("<<", RedirectionOperator::HereDocument),
+            ("<&", RedirectionOperator::InputDuplicate),
+            ("<>", RedirectionOperator::Input),
+            ("<", RedirectionOperator::Input),
+            (">>", RedirectionOperator::Append),
+            (">&", RedirectionOperator::OutputDuplicate),
+            (">|", RedirectionOperator::Output),
+            (">", RedirectionOperator::Output),
+        ]
+        .into_iter()
+        .find(|(spelling, _)| rest.starts_with(spelling))
+        .map_or((RedirectionOperator::Input, 1), |(spelling, operator)| {
+            (operator, spelling.len())
+        });
+        let strips_leading_tabs = rest.starts_with("<<-");
+        self.index += length;
+        self.redirection(operator, file_descriptor);
+        if operator == RedirectionOperator::HereDocument
+            && let Some(ShellToken::Redirection(Redirection {
+                target: Some(delimiter),
+                ..
+            })) = self.tokens.last()
+        {
+            let raw = &self.text[delimiter.range.clone()];
+            let quoted = raw.contains(['\'', '"', '\\']);
+            let delimiter_text = delimiter.literal.clone().unwrap_or_else(|| raw.to_owned());
+            self.pending_here_documents.push(PendingHereDocument {
+                token_index: self.tokens.len() - 1,
+                delimiter: delimiter_text,
+                strips_leading_tabs,
+                quoted,
+            });
+        }
+    }
+
+    fn redirection(&mut self, operator: RedirectionOperator, file_descriptor: Option<u32>) {
+        while matches!(self.bytes.get(self.index), Some(b' ' | b'\t')) {
+            self.index += 1;
+        }
+        let target = match self.bytes.get(self.index) {
+            Some(byte) if !is_operator_byte(*byte) && *byte != b'\n' => Some(self.word()),
+            Some(b'-') => Some(self.word()),
+            _ => None,
+        };
+        self.tokens.push(ShellToken::Redirection(Redirection {
+            operator,
+            file_descriptor,
+            target,
+            here_document: None,
+        }));
+    }
+
+    fn read_here_document_bodies(&mut self) {
+        for pending in std::mem::take(&mut self.pending_here_documents) {
+            let body_start = self.index;
+            let mut body = String::new();
+            let mut position = self.index;
+            let mut body_end = self.bytes.len();
+            let mut after = self.bytes.len();
+            while position < self.bytes.len() {
+                let line_end = self.text[position..]
+                    .find('\n')
+                    .map_or(self.bytes.len(), |offset| position + offset);
+                let mut line = &self.text[position..line_end];
+                if pending.strips_leading_tabs {
+                    line = line.trim_start_matches('\t');
+                }
+                if line == pending.delimiter {
+                    body_end = position;
+                    after = (line_end + 1).min(self.bytes.len());
+                    break;
+                }
+                body.push_str(line);
+                body.push('\n');
+                position = line_end + 1;
+            }
+            if position >= self.bytes.len() {
+                body_end = self.bytes.len();
+                after = self.bytes.len();
+            }
+            let holds_a_template = self
+                .templates
+                .iter()
+                .any(|template| body_start <= template.start && template.start < body_end);
+            let literal = if holds_a_template {
+                None
+            } else if pending.quoted {
+                Some(body)
+            } else {
+                expanded_here_document_body(&body)
+            };
+            if let Some(ShellToken::Redirection(redirection)) =
+                self.tokens.get_mut(pending.token_index)
+            {
+                redirection.here_document = Some(HereDocumentBody {
+                    literal,
+                    range: body_start..body_end,
+                });
+            }
+            self.index = after;
+        }
+    }
+
+    fn word(&mut self) -> ShellWord {
+        let start = self.index;
+        let mut literal = Some(String::new());
+        while self.index < self.bytes.len() {
+            if let Some(end) = self.template_at(self.index) {
+                literal = None;
+                self.index = end;
+                continue;
+            }
+            let byte = self.bytes[self.index];
+            if matches!(byte, b' ' | b'\t' | b'\n' | b'\r') || is_operator_byte(byte) {
+                break;
+            }
+            match byte {
+                b'\\' => {
+                    match self.text[self.index + 1..].chars().next() {
+                        Some('\n') => {}
+                        Some(escaped) => {
+                            if let Some(value) = &mut literal {
+                                value.push(escaped);
+                            }
+                            self.index += escaped.len_utf8();
+                        }
+                        None => {}
+                    }
+                    self.index += 1;
+                }
+                b'\'' => {
+                    let content_start = self.index + 1;
+                    match self.text[content_start..].find('\'') {
+                        Some(offset) => {
+                            let content = &self.text[content_start..content_start + offset];
+                            if self.holds_a_template(content_start..content_start + offset) {
+                                literal = None;
+                            } else if let Some(value) = &mut literal {
+                                value.push_str(content);
+                            }
+                            self.index = content_start + offset + 1;
+                        }
+                        None => {
+                            literal = None;
+                            self.index = self.bytes.len();
+                        }
+                    }
+                }
+                b'"' => self.double_quoted(&mut literal),
+                b'$' if self.bytes.get(self.index + 1) == Some(&b'\'') => {
+                    self.ansi_c_quoted(&mut literal);
+                }
+                b'$' => {
+                    if self.skip_expansion() {
+                        literal = None;
+                    } else {
+                        if let Some(value) = &mut literal {
+                            value.push('$');
+                        }
+                        self.index += 1;
+                    }
+                }
+                b'`' => {
+                    literal = None;
+                    self.skip_backticks();
+                }
+                b'*' | b'?' | b'[' => {
+                    literal = None;
+                    self.index += 1;
+                }
+                b'~' if self.index == start => {
+                    literal = None;
+                    self.index += 1;
+                }
+                b'{' if self.is_brace_expansion() => {
+                    literal = None;
+                    self.index += 1;
+                }
+                _ => {
+                    let character = self.text[self.index..].chars().next().unwrap_or('\0');
+                    if let Some(value) = &mut literal {
+                        value.push(character);
+                    }
+                    self.index += character.len_utf8().max(1);
+                }
+            }
+        }
+        ShellWord {
+            literal,
+            range: start..self.index,
+        }
+    }
+
+    fn holds_a_template(&self, range: Range<usize>) -> bool {
+        self.templates
+            .iter()
+            .any(|template| range.start <= template.start && template.start < range.end)
+    }
+
+    fn is_brace_expansion(&self) -> bool {
+        let rest = &self.text[self.index..];
+        let Some(end) = rest.find(|character: char| {
+            character == '}' || character.is_whitespace() || character == '\''
+        }) else {
+            return false;
+        };
+        rest.as_bytes()[end] == b'}' && (rest[..end].contains(',') || rest[..end].contains(".."))
+    }
+
+    fn double_quoted(&mut self, literal: &mut Option<String>) {
+        self.index += 1;
+        while self.index < self.bytes.len() {
+            if let Some(end) = self.template_at(self.index) {
+                *literal = None;
+                self.index = end;
+                continue;
+            }
+            match self.bytes[self.index] {
+                b'"' => {
+                    self.index += 1;
+                    return;
+                }
+                b'\\' => {
+                    let escaped = self.text[self.index + 1..].chars().next();
+                    match escaped {
+                        Some(character @ ('$' | '`' | '"' | '\\')) => {
+                            if let Some(value) = literal {
+                                value.push(character);
+                            }
+                            self.index += 2;
+                        }
+                        Some('\n') => self.index += 2,
+                        Some(other) => {
+                            if let Some(value) = literal {
+                                value.push('\\');
+                                value.push(other);
+                            }
+                            self.index += 1 + other.len_utf8();
+                        }
+                        None => self.index += 1,
+                    }
+                }
+                b'$' => {
+                    if self.skip_expansion() {
+                        *literal = None;
+                    } else {
+                        if let Some(value) = literal {
+                            value.push('$');
+                        }
+                        self.index += 1;
+                    }
+                }
+                b'`' => {
+                    *literal = None;
+                    self.skip_backticks();
+                }
+                _ => {
+                    let character = self.text[self.index..].chars().next().unwrap_or('\0');
+                    if let Some(value) = literal {
+                        value.push(character);
+                    }
+                    self.index += character.len_utf8().max(1);
+                }
+            }
+        }
+        *literal = None;
+    }
+
+    fn ansi_c_quoted(&mut self, literal: &mut Option<String>) {
+        self.index += 2;
+        let mut value = String::new();
+        while self.index < self.bytes.len() {
+            match self.bytes[self.index] {
+                b'\'' => {
+                    self.index += 1;
+                    if let Some(existing) = literal {
+                        existing.push_str(&value);
+                    }
+                    return;
+                }
+                b'\\' => {
+                    let escaped = self.text[self.index + 1..].chars().next();
+                    match escaped {
+                        Some('n') => value.push('\n'),
+                        Some('t') => value.push('\t'),
+                        Some('r') => value.push('\r'),
+                        Some(character @ ('\\' | '\'' | '"')) => value.push(character),
+                        Some(_) => *literal = None,
+                        None => {}
+                    }
+                    self.index += 1 + escaped.map_or(0, char::len_utf8);
+                }
+                _ => {
+                    let character = self.text[self.index..].chars().next().unwrap_or('\0');
+                    value.push(character);
+                    self.index += character.len_utf8().max(1);
+                }
+            }
+        }
+        *literal = None;
+    }
+
+    fn skip_expansion(&mut self) -> bool {
+        let Some(next) = self.bytes.get(self.index + 1).copied() else {
+            return false;
+        };
+        match next {
+            b'(' | b'{' => {
+                let (opening, closing) = if next == b'(' {
+                    (b'(', b')')
+                } else {
+                    (b'{', b'}')
+                };
+                let mut depth = 0;
+                self.index += 1;
+                while self.index < self.bytes.len() {
+                    let byte = self.bytes[self.index];
+                    if byte == opening {
+                        depth += 1;
+                    } else if byte == closing {
+                        depth -= 1;
+                        if depth == 0 {
+                            self.index += 1;
+                            return true;
+                        }
+                    } else if byte == b'\'' && opening == b'(' {
+                        self.index += self.text[self.index + 1..]
+                            .find('\'')
+                            .map_or(0, |offset| offset + 1);
+                    }
+                    self.index += 1;
+                }
+                true
+            }
+            byte if byte.is_ascii_alphanumeric()
+                || matches!(byte, b'_' | b'?' | b'#' | b'@' | b'*' | b'!' | b'$' | b'-') =>
+            {
+                self.index += 2;
+                if byte.is_ascii_alphabetic() || byte == b'_' {
+                    while self
+                        .bytes
+                        .get(self.index)
+                        .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+                    {
+                        self.index += 1;
+                    }
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn skip_backticks(&mut self) {
+        self.index += 1;
+        while self.index < self.bytes.len() {
+            match self.bytes[self.index] {
+                b'\\' => self.index += 2,
+                b'`' => {
+                    self.index += 1;
+                    return;
+                }
+                _ => self.index += 1,
+            }
+        }
+    }
+}
+
+fn expanded_here_document_body(body: &str) -> Option<String> {
+    let mut value = String::new();
+    let mut characters = body.chars().peekable();
+    while let Some(character) = characters.next() {
+        match character {
+            '\\' => match characters.peek().copied() {
+                Some(escaped @ ('$' | '`' | '\\')) => {
+                    value.push(escaped);
+                    characters.next();
+                }
+                Some('\n') => {
+                    characters.next();
+                }
+                _ => value.push('\\'),
+            },
+            '$' if characters.peek().is_some_and(|next| {
+                next.is_ascii_alphanumeric() || "_{(?#@*!$-".contains(*next)
+            }) =>
+            {
+                return None;
+            }
+            '`' => return None,
+            other => value.push(other),
+        }
+    }
+    Some(value)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SimpleCommand {
+    words: Vec<ShellWord>,
+    redirections: Vec<Redirection>,
+    opaque: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Command {
+    Simple(SimpleCommand),
+    Group {
+        commands: Vec<Vec<Command>>,
+        redirections: Vec<Redirection>,
+    },
+}
+
+fn commands(tokens: Vec<ShellToken>) -> Vec<Vec<Command>> {
+    let mut position = 0;
+    command_list(&tokens, &mut position, false)
+}
+
+fn command_list(tokens: &[ShellToken], position: &mut usize, in_group: bool) -> Vec<Vec<Command>> {
+    let mut pipelines: Vec<Vec<Command>> = Vec::new();
+    let mut pipeline: Vec<Command> = Vec::new();
+    let mut current = SimpleCommand {
+        words: Vec::new(),
+        redirections: Vec::new(),
+        opaque: false,
+    };
+    let finish = |current: &mut SimpleCommand, pipeline: &mut Vec<Command>| {
+        if !current.words.is_empty() || !current.redirections.is_empty() || current.opaque {
+            pipeline.push(Command::Simple(std::mem::replace(
+                current,
+                SimpleCommand {
+                    words: Vec::new(),
+                    redirections: Vec::new(),
+                    opaque: false,
+                },
+            )));
+        }
+    };
+    while *position < tokens.len() {
+        match &tokens[*position] {
+            ShellToken::Word(word)
+                if current.words.is_empty()
+                    && current.redirections.is_empty()
+                    && word.literal.as_deref() == Some("{") =>
+            {
+                *position += 1;
+                let inner = command_list(tokens, position, true);
+                let mut redirections = Vec::new();
+                while let Some(ShellToken::Redirection(redirection)) = tokens.get(*position) {
+                    redirections.push(redirection.clone());
+                    *position += 1;
+                }
+                pipeline.push(Command::Group {
+                    commands: inner,
+                    redirections,
+                });
+                continue;
+            }
+            ShellToken::Word(word)
+                if in_group && current.words.is_empty() && word.literal.as_deref() == Some("}") =>
+            {
+                *position += 1;
+                finish(&mut current, &mut pipeline);
+                if !pipeline.is_empty() {
+                    pipelines.push(pipeline);
+                }
+                return pipelines;
+            }
+            ShellToken::Word(word) => current.words.push(word.clone()),
+            ShellToken::Redirection(redirection) => current.redirections.push(redirection.clone()),
+            ShellToken::Pipe => finish(&mut current, &mut pipeline),
+            ShellToken::Separator(_) => {
+                finish(&mut current, &mut pipeline);
+                if !pipeline.is_empty() {
+                    pipelines.push(std::mem::take(&mut pipeline));
+                }
+            }
+            ShellToken::OpeningParenthesis(_) => {
+                let mut depth = 0;
+                while *position < tokens.len() {
+                    match tokens[*position] {
+                        ShellToken::OpeningParenthesis(_) => depth += 1,
+                        ShellToken::ClosingParenthesis(_) => {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                        ShellToken::Word(_)
+                        | ShellToken::Redirection(_)
+                        | ShellToken::Separator(_)
+                        | ShellToken::Pipe => {}
+                    }
+                    *position += 1;
+                }
+                current.opaque = true;
+            }
+            ShellToken::ClosingParenthesis(_) => current.opaque = true,
+        }
+        *position += 1;
+    }
+    finish(&mut current, &mut pipeline);
+    if !pipeline.is_empty() {
+        pipelines.push(pipeline);
+    }
+    pipelines
+}
+
+const CONTROL_WORDS: [&str; 11] = [
+    "if", "then", "else", "elif", "fi", "do", "done", "while", "until", "!", "time",
+];
+
+const SILENT_BUILTINS: [&str; 18] = [
+    "set", "shopt", "export", "readonly", "local", "declare", "typeset", "unset", "cd", ":",
+    "true", "shift", "trap", "umask", "return", "esac", "source", ".",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum CommandOutput {
+    Nothing,
+    Text(WrittenText, Range<usize>),
+    EndsTheScript,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum OutputDestination {
+    StandardOutput,
+    RunnerFile(RunnerFile, RunnerFileWriteMode, Range<usize>),
+    Elsewhere,
+}
+
+struct CommandEvaluator<'text, 'reading> {
+    text: &'text str,
+    dialect: ShellDialect,
+    reading: &'reading mut ScriptReading,
+}
+
+impl CommandEvaluator<'_, '_> {
+    fn evaluate_list(&mut self, pipelines: &[Vec<Command>]) -> bool {
+        for pipeline in pipelines {
+            if !self.evaluate_pipeline(pipeline, &[]) {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn evaluate_pipeline(&mut self, pipeline: &[Command], outer: &[Redirection]) -> bool {
+        match pipeline {
+            [Command::Simple(command)] => self.evaluate_simple(command, outer),
+            [
+                Command::Group {
+                    commands,
+                    redirections,
+                },
+            ] => {
+                let mut combined = outer.to_vec();
+                combined.extend(redirections.iter().cloned());
+                for inner in commands {
+                    if !self.evaluate_pipeline(inner, &combined) {
+                        return false;
+                    }
+                }
+                true
+            }
+            [Command::Simple(producer), Command::Simple(tee)]
+                if self.command_name(tee) == Some("tee") =>
+            {
+                let output = self.output_of(producer);
+                self.flag_listings(tee);
+                let CommandOutput::Text(text, range) = output else {
+                    return output != CommandOutput::EndsTheScript;
+                };
+                let mut tee_targets = Vec::new();
+                let mut appends = false;
+                for word in tee.words.iter().skip(1) {
+                    match word.literal.as_deref() {
+                        Some("-a" | "--append") => appends = true,
+                        Some(option) if option.starts_with('-') => {}
+                        _ => tee_targets.push(word.clone()),
+                    }
+                }
+                for target in tee_targets {
+                    if let Some(file) = runner_file_of_word(self.text, &target) {
+                        self.reading.write_runner_file(
+                            file,
+                            if appends {
+                                RunnerFileWriteMode::Append
+                            } else {
+                                RunnerFileWriteMode::Truncate
+                            },
+                            text.clone(),
+                            target.range.clone(),
+                        );
+                    }
+                }
+                self.route(text, range, &tee.redirections, outer);
+                true
+            }
+            commands => {
+                for command in commands {
+                    if let Command::Simple(simple) = command {
+                        self.flag_listings(simple);
+                    }
+                }
+                let last_redirections: Vec<Redirection> = match commands.last() {
+                    Some(Command::Simple(simple)) => simple.redirections.clone(),
+                    Some(Command::Group { redirections, .. }) => redirections.clone(),
+                    None => Vec::new(),
+                };
+                let range = self.pipeline_range(commands);
+                self.route(WrittenText::Unknown, range, &last_redirections, outer);
+                true
+            }
+        }
+    }
+
+    fn pipeline_range(&self, commands: &[Command]) -> Range<usize> {
+        let ranges: Vec<Range<usize>> = commands
+            .iter()
+            .filter_map(|command| match command {
+                Command::Simple(simple) => simple.words.first().map(|word| word.range.clone()),
+                Command::Group { .. } => None,
+            })
+            .collect();
+        ranges.first().map_or(0..0, |first| first.clone())
+    }
+
+    fn evaluate_simple(&mut self, command: &SimpleCommand, outer: &[Redirection]) -> bool {
+        self.flag_listings(command);
+        match self.output_of(command) {
+            CommandOutput::Nothing => true,
+            CommandOutput::EndsTheScript => false,
+            CommandOutput::Text(text, range) => {
+                self.route(text, range, &command.redirections, outer);
+                true
+            }
+        }
+    }
+
+    fn route(
+        &mut self,
+        text: WrittenText,
+        range: Range<usize>,
+        redirections: &[Redirection],
+        outer: &[Redirection],
+    ) {
+        let destination = match self.destination(redirections) {
+            Some(destination) => destination,
+            None => self
+                .destination(outer)
+                .unwrap_or(OutputDestination::StandardOutput),
+        };
+        match destination {
+            OutputDestination::StandardOutput => self.reading.print(text, range),
+            OutputDestination::RunnerFile(file, mode, target) => {
+                self.reading.write_runner_file(file, mode, text, target);
+            }
+            OutputDestination::Elsewhere => {}
+        }
+    }
+
+    fn destination(&self, redirections: &[Redirection]) -> Option<OutputDestination> {
+        let mut destination = None;
+        for redirection in redirections {
+            let to_standard_output = matches!(redirection.file_descriptor, None | Some(1));
+            let mode = match redirection.operator {
+                RedirectionOperator::Output | RedirectionOperator::BothOutputs => {
+                    RunnerFileWriteMode::Truncate
+                }
+                RedirectionOperator::Append | RedirectionOperator::BothOutputsAppended => {
+                    RunnerFileWriteMode::Append
+                }
+                RedirectionOperator::OutputDuplicate if to_standard_output => {
+                    destination = Some(OutputDestination::Elsewhere);
+                    continue;
+                }
+                RedirectionOperator::OutputDuplicate
+                | RedirectionOperator::Input
+                | RedirectionOperator::InputDuplicate
+                | RedirectionOperator::HereDocument
+                | RedirectionOperator::HereString => continue,
+            };
+            let both = matches!(
+                redirection.operator,
+                RedirectionOperator::BothOutputs | RedirectionOperator::BothOutputsAppended
+            );
+            if !to_standard_output && !both {
+                continue;
+            }
+            destination = Some(
+                match redirection
+                    .target
+                    .as_ref()
+                    .and_then(|target| runner_file_of_word(self.text, target).zip(Some(target)))
+                {
+                    Some((file, target)) => {
+                        OutputDestination::RunnerFile(file, mode, target.range.clone())
+                    }
+                    None => OutputDestination::Elsewhere,
+                },
+            );
+        }
+        destination
+    }
+
+    fn command_name<'command>(&self, command: &'command SimpleCommand) -> Option<&'command str> {
+        command
+            .words
+            .iter()
+            .map(|word| word.literal.as_deref())
+            .find(|word| !word.is_some_and(is_assignment) && !word.is_some_and(is_control_word))
+            .flatten()
+    }
+
+    fn arguments<'command>(&self, command: &'command SimpleCommand) -> &'command [ShellWord] {
+        let position = command
+            .words
+            .iter()
+            .position(|word| {
+                !word.literal.as_deref().is_some_and(is_assignment)
+                    && !word.literal.as_deref().is_some_and(is_control_word)
+            })
+            .unwrap_or(command.words.len());
+        command.words.get(position + 1..).unwrap_or(&[])
+    }
+
+    fn flag_listings(&mut self, command: &SimpleCommand) {
+        let Some(first) = command.words.first() else {
+            return;
+        };
+        let name = self.command_name(command);
+        let arguments = self.arguments(command);
+        let only_options = arguments.iter().all(|word| {
+            word.literal
+                .as_deref()
+                .is_some_and(|word| word.starts_with('-'))
+        });
+        let range = first.range.start
+            ..command
+                .words
+                .last()
+                .map_or(first.range.end, |word| word.range.end);
+        match name {
+            Some("eval") => self
+                .reading
+                .unlisted(UnlistedEnvironmentReadForm::EvaluatedCode, range),
+            Some("env" | "printenv" | "set" | "export" | "declare" | "typeset" | "readonly")
+                if only_options =>
+            {
+                self.reading.unlisted(
+                    UnlistedEnvironmentReadForm::EnvironmentListingCommand,
+                    range,
+                );
+            }
+            Some("compgen") => self.reading.unlisted(
+                UnlistedEnvironmentReadForm::EnvironmentListingCommand,
+                range,
+            ),
+            _ => {}
+        }
+    }
+
+    fn output_of(&self, command: &SimpleCommand) -> CommandOutput {
+        let first_range = command
+            .words
+            .first()
+            .map_or(0..0, |word| word.range.clone());
+        if command.opaque {
+            return CommandOutput::Text(WrittenText::Unknown, first_range);
+        }
+        let Some(name_word) = command.words.iter().find(|word| {
+            !word.literal.as_deref().is_some_and(is_assignment)
+                && !word.literal.as_deref().is_some_and(is_control_word)
+        }) else {
+            let substitutes = command.words.iter().any(|word| {
+                self.text[word.range.clone()].contains("$(")
+                    || self.text[word.range.clone()].contains('`')
+            });
+            return if substitutes {
+                CommandOutput::Text(WrittenText::Unknown, first_range)
+            } else {
+                CommandOutput::Nothing
+            };
+        };
+        let Some(name) = name_word.literal.as_deref() else {
+            return CommandOutput::Text(WrittenText::Unknown, name_word.range.clone());
+        };
+        let arguments = self.arguments(command);
+        let only_options = arguments.iter().all(|word| {
+            word.literal
+                .as_deref()
+                .is_some_and(|word| word.starts_with('-'))
+        });
+        match name {
+            "echo" => self.echo_output(arguments, &name_word.range),
+            "printf" => self.printf_output(arguments, &name_word.range),
+            "cat" => self.cat_output(command, arguments, &name_word.range),
+            "exit" => CommandOutput::EndsTheScript,
+            "for" | "case" | "select" | "function" | "fi" | "done" | "esac" | "then" | "else"
+            | "do" => CommandOutput::Nothing,
+            "set" | "export" | "declare" | "typeset" | "readonly"
+                if only_options
+                    && !arguments.is_empty()
+                    && arguments
+                        .iter()
+                        .any(|word| word.literal.as_deref() == Some("-p")) =>
+            {
+                CommandOutput::Text(WrittenText::Unknown, name_word.range.clone())
+            }
+            "set" | "export" | "declare" | "typeset" | "readonly" if arguments.is_empty() => {
+                CommandOutput::Text(WrittenText::Unknown, name_word.range.clone())
+            }
+            builtin if SILENT_BUILTINS.contains(&builtin) => CommandOutput::Nothing,
+            _ => CommandOutput::Text(WrittenText::Unknown, name_word.range.clone()),
+        }
+    }
+
+    fn echo_output(&self, arguments: &[ShellWord], name_range: &Range<usize>) -> CommandOutput {
+        let mut newline = true;
+        let mut escapes = self.dialect == ShellDialect::Sh;
+        let mut words = arguments;
+        while let Some((first, rest)) = words.split_first() {
+            match first.literal.as_deref() {
+                Some(option)
+                    if option.len() > 1
+                        && option.starts_with('-')
+                        && option[1..]
+                            .chars()
+                            .all(|flag| matches!(flag, 'n' | 'e' | 'E')) =>
+                {
+                    for flag in option[1..].chars() {
+                        match flag {
+                            'n' => newline = false,
+                            'e' => escapes = true,
+                            _ => escapes = false,
+                        }
+                    }
+                    words = rest;
+                }
+                _ => break,
+            }
+        }
+        let range = argument_range(words, name_range);
+        let mut text = String::new();
+        for (index, word) in words.iter().enumerate() {
+            let Some(value) = &word.literal else {
+                return CommandOutput::Text(WrittenText::Unknown, range);
+            };
+            if index > 0 {
+                text.push(' ');
+            }
+            if escapes {
+                match decoded_backslash_escapes(value) {
+                    Some(decoded) => text.push_str(&decoded),
+                    None => return CommandOutput::Text(WrittenText::Unknown, range),
+                }
+            } else {
+                text.push_str(value);
+            }
+        }
+        if newline {
+            text.push('\n');
+        }
+        CommandOutput::Text(WrittenText::Literal(text), range)
+    }
+
+    fn printf_output(&self, arguments: &[ShellWord], name_range: &Range<usize>) -> CommandOutput {
+        let range = argument_range(arguments, name_range);
+        let unknown = CommandOutput::Text(WrittenText::Unknown, range.clone());
+        let Some((format, values)) = arguments.split_first() else {
+            return unknown;
+        };
+        if format
+            .literal
+            .as_deref()
+            .is_some_and(|format| format.starts_with('-'))
+        {
+            return if format.literal.as_deref() == Some("-v") {
+                CommandOutput::Nothing
+            } else {
+                unknown
+            };
+        }
+        let Some(format) = &format.literal else {
+            return unknown;
+        };
+        let Some(values) = values
+            .iter()
+            .map(|word| word.literal.clone())
+            .collect::<Option<Vec<String>>>()
+        else {
+            return unknown;
+        };
+        match printf_text(format, &values) {
+            Some(text) => CommandOutput::Text(WrittenText::Literal(text), range),
+            None => unknown,
+        }
+    }
+
+    fn cat_output(
+        &self,
+        command: &SimpleCommand,
+        arguments: &[ShellWord],
+        name_range: &Range<usize>,
+    ) -> CommandOutput {
+        let reads_standard_input = arguments
+            .iter()
+            .all(|word| word.literal.as_deref() == Some("-"));
+        let input = command.redirections.iter().rev().find(|redirection| {
+            matches!(
+                redirection.operator,
+                RedirectionOperator::HereDocument | RedirectionOperator::HereString
+            ) && matches!(redirection.file_descriptor, None | Some(0))
+        });
+        match (reads_standard_input, input) {
+            (
+                true,
+                Some(Redirection {
+                    operator: RedirectionOperator::HereDocument,
+                    here_document: Some(body),
+                    ..
+                }),
+            ) => CommandOutput::Text(
+                body.literal
+                    .clone()
+                    .map_or(WrittenText::Unknown, WrittenText::Literal),
+                body.range.clone(),
+            ),
+            (
+                true,
+                Some(Redirection {
+                    operator: RedirectionOperator::HereString,
+                    target: Some(word),
+                    ..
+                }),
+            ) => CommandOutput::Text(
+                word.literal
+                    .clone()
+                    .map_or(WrittenText::Unknown, |mut text| {
+                        text.push('\n');
+                        WrittenText::Literal(text)
+                    }),
+                word.range.clone(),
+            ),
+            _ => CommandOutput::Text(WrittenText::Unknown, name_range.clone()),
+        }
+    }
+}
+
+fn argument_range(arguments: &[ShellWord], name_range: &Range<usize>) -> Range<usize> {
+    match (arguments.first(), arguments.last()) {
+        (Some(first), Some(last)) => first.range.start..last.range.end,
+        _ => name_range.clone(),
+    }
+}
+
+fn is_assignment(word: &str) -> bool {
+    let Some(equals) = word.find('=') else {
+        return false;
+    };
+    let name = word[..equals].strip_suffix('+').unwrap_or(&word[..equals]);
+    !name.is_empty()
+        && name
+            .bytes()
+            .next()
+            .is_some_and(|first| first.is_ascii_alphabetic() || first == b'_')
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+fn is_control_word(word: &str) -> bool {
+    CONTROL_WORDS.contains(&word)
+}
+
+fn runner_file_of_word(text: &str, word: &ShellWord) -> Option<RunnerFile> {
+    let raw = &text[word.range.clone()];
+    let unquoted = raw
+        .strip_prefix('"')
+        .and_then(|inner| inner.strip_suffix('"'))
+        .unwrap_or(raw);
+    let name = unquoted.strip_prefix('$')?;
+    let name = name
+        .strip_prefix('{')
+        .and_then(|inner| inner.strip_suffix('}'))
+        .unwrap_or(name);
+    RunnerFile::named(name)
+}
+
+fn decoded_backslash_escapes(value: &str) -> Option<String> {
+    let mut decoded = String::new();
+    let mut characters = value.chars();
+    while let Some(character) = characters.next() {
+        if character != '\\' {
+            decoded.push(character);
+            continue;
+        }
+        match characters.next() {
+            Some('n') => decoded.push('\n'),
+            Some('t') => decoded.push('\t'),
+            Some('r') => decoded.push('\r'),
+            Some('\\') => decoded.push('\\'),
+            Some('c') => return Some(decoded),
+            Some(_) => return None,
+            None => decoded.push('\\'),
+        }
+    }
+    Some(decoded)
+}
+
+fn printf_text(format: &str, values: &[String]) -> Option<String> {
+    let mut text = String::new();
+    let mut remaining = values.iter();
+    loop {
+        let mut characters = format.chars().peekable();
+        let mut conversions = 0;
+        while let Some(character) = characters.next() {
+            match character {
+                '\\' => match characters.next() {
+                    Some('n') => text.push('\n'),
+                    Some('t') => text.push('\t'),
+                    Some('r') => text.push('\r'),
+                    Some('\\') => text.push('\\'),
+                    Some('"') => text.push('"'),
+                    Some('\'') => text.push('\''),
+                    Some(_) => return None,
+                    None => text.push('\\'),
+                },
+                '%' => match characters.next() {
+                    Some('%') => text.push('%'),
+                    Some('s') => {
+                        conversions += 1;
+                        if let Some(value) = remaining.next() {
+                            text.push_str(value);
+                        }
+                    }
+                    Some('b') => {
+                        conversions += 1;
+                        if let Some(value) = remaining.next() {
+                            text.push_str(&decoded_backslash_escapes(value)?);
+                        }
+                    }
+                    _ => return None,
+                },
+                other => text.push(other),
+            }
+        }
+        if conversions == 0 || remaining.len() == 0 {
+            break;
+        }
+    }
+    Some(text)
+}

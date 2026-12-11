@@ -3,7 +3,7 @@ use indoc::{formatdoc, indoc};
 
 const RULE: &str = "script-interpolation";
 const SYNTAX: &str = "unknown-script-value";
-const SCALAR: &str = "scalar-outside-data-argument";
+const SCALAR: &str = "scalar-pasted-into-script-text";
 
 fn codes_and_texts(text: &str) -> Vec<(String, String)> {
     workflow_findings(text, RULE)

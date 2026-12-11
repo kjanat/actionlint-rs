@@ -1,0 +1,62 @@
+use actionlint_script_analysis::{
+    EnvironmentVariableAccess, RunnerFile, ScriptReaderLanguage, UnlistedEnvironmentReadForm,
+};
+use indoc::indoc;
+
+use crate::{appended, printed, read, reads};
+
+const CSHARP: ScriptReaderLanguage = ScriptReaderLanguage::CSharp;
+
+#[test]
+fn a_csharp_script_reads_variables_prints_and_appends_to_the_output_file() {
+    let script = indoc! {r##"
+        var version = Environment.GetEnvironmentVariable("VERSION");
+        Environment.SetEnvironmentVariable("MODE", "release");
+        Console.WriteLine("::notice::Built");
+        Console.WriteLine($"version={version}");
+        File.AppendAllText(Environment.GetEnvironmentVariable("GITHUB_OUTPUT"), "ready=true\n");
+        var summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
+        using var writer = File.AppendText(summary);
+        writer.WriteLine("# Report");
+    "##};
+    let reading = read(script, CSHARP);
+    let mut variables = reads(&["VERSION"]);
+    variables.push((EnvironmentVariableAccess::Set, "MODE"));
+    variables.extend(reads(&["GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"]));
+    similar_asserts::assert_eq!(actual: reading.variables, expected: variables);
+    similar_asserts::assert_eq!(
+        actual: (reading.printed, reading.runner_files),
+        expected: (
+            vec![
+                printed("::notice::Built\n", "\"::notice::Built\""),
+                (None, "$\"version={version}\""),
+            ],
+            vec![
+                appended(
+                    RunnerFile::Output,
+                    "ready=true\n",
+                    "Environment.GetEnvironmentVariable(\"GITHUB_OUTPUT\")"
+                ),
+                appended(RunnerFile::StepSummary, "# Report\n", "writer"),
+            ]
+        )
+    );
+}
+
+#[test]
+fn computed_names_and_the_whole_environment_are_unlisted_reads() {
+    let script = indoc! {r#"
+        var value = Environment.GetEnvironmentVariable(name);
+        var all = Environment.GetEnvironmentVariables();
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, CSHARP).unlisted,
+        expected: vec![
+            (UnlistedEnvironmentReadForm::ComputedName, "name"),
+            (
+                UnlistedEnvironmentReadForm::WholeEnvironment,
+                "Environment.GetEnvironmentVariables"
+            ),
+        ]
+    );
+}

@@ -1,0 +1,88 @@
+use actionlint_script_analysis::{
+    EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReaderLanguage,
+    UnlistedEnvironmentReadForm,
+};
+use indoc::indoc;
+
+use crate::{appended, printed, read, reads};
+
+const GO: ScriptReaderLanguage = ScriptReaderLanguage::Go;
+
+#[test]
+fn a_go_program_reads_variables_prints_and_appends_to_the_output_file() {
+    let script = indoc! {r#"
+        package main
+
+        import (
+            "fmt"
+            "os"
+        )
+
+        func main() {
+            version := os.Getenv("VERSION")
+            os.Setenv("MODE", "release")
+            fmt.Println("::notice::Built", "now")
+            fmt.Printf("version=%s\n", version)
+            output, err := os.OpenFile(os.Getenv("GITHUB_OUTPUT"), os.O_APPEND|os.O_WRONLY, 0644)
+            if err != nil {
+                panic(err)
+            }
+            fmt.Fprintln(output, "ready=true")
+            output.WriteString("count=1\n")
+        }
+    "#};
+    let reading = read(script, GO);
+    let mut variables = reads(&["VERSION"]);
+    variables.push((EnvironmentVariableAccess::Set, "MODE"));
+    variables.extend(reads(&["GITHUB_OUTPUT"]));
+    similar_asserts::assert_eq!(actual: reading.variables, expected: variables);
+    similar_asserts::assert_eq!(
+        actual: (reading.printed, reading.runner_files),
+        expected: (
+            vec![
+                printed("::notice::Built now\n", "\"::notice::Built\""),
+                (None, "\"version=%s\\n\""),
+            ],
+            vec![
+                appended(RunnerFile::Output, "ready=true\n", "output"),
+                appended(RunnerFile::Output, "count=1\n", "output"),
+            ]
+        )
+    );
+}
+
+#[test]
+fn a_go_file_created_on_a_path_variable_starts_empty() {
+    let script = indoc! {r##"
+        summary := os.Getenv("GITHUB_STEP_SUMMARY")
+        file, _ := os.Create(summary)
+        file.WriteString("# Report\n")
+    "##};
+    similar_asserts::assert_eq!(
+        actual: read(script, GO).runner_files,
+        expected: vec![
+            (
+                RunnerFile::StepSummary,
+                RunnerFileWriteMode::Truncate,
+                Some(String::new()),
+                "Create"
+            ),
+            appended(RunnerFile::StepSummary, "# Report\n", "file"),
+        ]
+    );
+}
+
+#[test]
+fn computed_names_and_the_whole_environment_are_unlisted_reads() {
+    let script = indoc! {r#"
+        value := os.Getenv(name)
+        for _, entry := range os.Environ() {}
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, GO).unlisted,
+        expected: vec![
+            (UnlistedEnvironmentReadForm::ComputedName, "name"),
+            (UnlistedEnvironmentReadForm::WholeEnvironment, "os.Environ"),
+        ]
+    );
+}

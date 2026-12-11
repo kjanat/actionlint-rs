@@ -1,18 +1,11 @@
 mod errexit_status;
 mod errexit_status_reads;
-mod invalid_output_file;
-mod literal_script_output;
 mod options;
-#[cfg(test)]
-mod recorded_workflow_command_output_tests;
 mod run_script_check;
-mod runner_file_writes;
 mod shell_script_parsing;
 mod shellcheck_diagnosis;
 mod startup_line;
 mod template_variants;
-mod workflow_command_syntax;
-mod workflow_commands;
 
 use actionlint_plugin_sdk::types::{GithubRunEffect, RunScript};
 use actionlint_plugin_sdk::{
@@ -20,10 +13,8 @@ use actionlint_plugin_sdk::{
 };
 
 use crate::errexit_status::ErrexitStatus;
-use crate::invalid_output_file::InvalidOutputFile;
 use crate::options::parse_options;
 use crate::run_script_check::check_run_script;
-use crate::workflow_command_syntax::WorkflowCommandSyntax;
 
 const PLUGIN_NAME: &str = "rshellcheck";
 
@@ -65,8 +56,6 @@ impl Plugin for RshellcheckPlugin {
     fn rules() -> PluginRules {
         PluginRules::new()
             .with_rule(ShellCheckRunScripts)
-            .with_rule(InvalidOutputFile)
-            .with_rule(WorkflowCommandSyntax)
             .with_rule(ErrexitStatus)
     }
 }

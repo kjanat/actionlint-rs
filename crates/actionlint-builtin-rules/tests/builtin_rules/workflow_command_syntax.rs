@@ -1,16 +1,16 @@
 use indoc::indoc;
 
-use crate::{
-    OwnedFindingTexts, ProjectFixture, explanations_and_rules_of_skipped_notes, note, owned_texts,
-    rule_findings, rule_workflow_findings, skipped_notes_naming_rule, texts,
+use crate::common::{
+    OwnedFindingTexts, ProjectFixture, SkippedRuleNoteParts, findings, owned_texts,
+    skipped_rule_notes_naming_rule, texts, workflow_findings,
 };
 
-const RULE: &str = "rshellcheck:workflow-command-syntax";
+const RULE: &str = "workflow-command-syntax";
 
 const HELP: &str = "write ::name::message or ::name key=value::message, and wrap an intended example in ::stop-commands::";
 
 fn reported(workflow: &str) -> Vec<(String, String, String, Option<String>)> {
-    rule_workflow_findings(RULE, workflow)
+    workflow_findings(workflow, RULE)
         .into_iter()
         .map(|finding| (finding.code, finding.text, finding.message, finding.help))
         .collect()
@@ -50,8 +50,7 @@ fn a_command_without_its_closing_separator_is_reported_from_the_go_fixture() {
 
 #[test]
 fn only_printed_lines_before_unknown_output_are_read() {
-    let findings = rule_workflow_findings(
-        RULE,
+    let findings = workflow_findings(
         indoc! {r#"
             on: push
             jobs:
@@ -76,6 +75,7 @@ fn only_printed_lines_before_unknown_output_are_read() {
                   - run: echo '::notise::${{ inputs.text }}'
                   - run: echo "::notise::$TEXT"
         "#},
+        RULE,
     );
     similar_asserts::assert_eq!(
         actual: texts(&findings),
@@ -99,94 +99,11 @@ fn only_printed_lines_before_unknown_output_are_read() {
 }
 
 #[test]
-fn scripts_the_rule_cannot_read_are_noted_as_skipped() {
-    let mut fixture = ProjectFixture::new();
-    fixture.workflow(
-        "workflow.yml",
-        indoc! {r#"
-            on: push
-            jobs:
-              test:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo "::notise::text"
-                    shell: sh -o pipefail {0}
-                  - run: echo "unterminated
-        "#},
-    );
-    similar_asserts::assert_eq!(
-        actual: skipped_notes_naming_rule(&fixture.build(), RULE),
-        expected: vec![
-            note(
-                "cannot check the run scripts under shell \"sh -o pipefail {0}\", whose options lie outside the known options of that shell",
-                "workflow.yml",
-                &[indoc! {r#"
-                    run: echo "::notise::text"
-                            shell: sh -o pipefail {0}"#}],
-            ),
-            note(
-                "cannot check a run script that fails to parse",
-                "workflow.yml",
-                &["run: echo \"unterminated"],
-            ),
-        ]
-    );
-}
-
-#[test]
-fn one_note_for_a_skipped_script_lists_every_rule_of_the_plugin_that_skips_it() {
-    let mut fixture = ProjectFixture::new();
-    fixture.workflow(
-        "workflow.yml",
-        indoc! {r#"
-            on: push
-            jobs:
-              test:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo "::notise::text"
-                    shell: bash -c {0}
-                  - run: echo "unterminated
-        "#},
-    );
-    let rules =
-        |names: &[&str]| -> Vec<String> { names.iter().map(|name| (*name).to_owned()).collect() };
-    similar_asserts::assert_eq!(
-        actual: explanations_and_rules_of_skipped_notes(&fixture.build()),
-        expected: vec![
-            (
-                "cannot check the run scripts under shell \"bash -c {0}\", where the shell reads no script file from {0}"
-                    .to_owned(),
-                rules(&[
-                    "rshellcheck",
-                    "rshellcheck:errexit-status",
-                    "rshellcheck:invalid-output-file",
-                    "rshellcheck:workflow-command-syntax",
-                ]),
-            ),
-            (
-                "cannot check a run script that fails to parse".to_owned(),
-                rules(&[
-                    "rshellcheck:errexit-status",
-                    "rshellcheck:invalid-output-file",
-                    "rshellcheck:workflow-command-syntax",
-                ]),
-            ),
-        ]
-    );
-}
-
-#[test]
-fn scripts_under_powershell_from_defaults_or_the_runner_stay_unread_and_a_composite_bash_step_is_read()
- {
+fn the_shell_from_job_defaults_workflow_defaults_the_runner_or_a_composite_step_picks_the_reader() {
     let workflow_case = |workflow: &str| {
         let mut fixture = ProjectFixture::new();
         fixture.workflow("workflow.yml", workflow);
-        let project = fixture.build();
-        (
-            owned_texts(&rule_findings(RULE, &project)),
-            skipped_notes_naming_rule(&project, RULE),
-        )
+        owned_texts(&findings(&fixture.build(), RULE))
     };
     let composite_case = {
         let mut fixture = ProjectFixture::new();
@@ -200,15 +117,13 @@ fn scripts_under_powershell_from_defaults_or_the_runner_stay_unread_and_a_compos
                   steps:
                     - shell: bash
                       run: echo "::notise::x"
+                    - shell: python
+                      run: print("::notise::y")
             "#},
         );
-        let project = fixture.build();
-        (
-            owned_texts(&rule_findings(RULE, &project)),
-            skipped_notes_naming_rule(&project, RULE),
-        )
+        owned_texts(&findings(&fixture.build(), RULE))
     };
-    let actual: Vec<(&str, (OwnedFindingTexts, Vec<crate::SkippedNote>))> = vec![
+    let actual: Vec<(&str, OwnedFindingTexts)> = vec![
         (
             "job defaults shell pwsh",
             workflow_case(indoc! {r#"
@@ -220,21 +135,21 @@ fn scripts_under_powershell_from_defaults_or_the_runner_stay_unread_and_a_compos
                       run:
                         shell: pwsh
                     steps:
-                      - run: echo "::notise::x"
+                      - run: Write-Output "::notise::x"
             "#}),
         ),
         (
-            "workflow defaults shell pwsh",
+            "workflow defaults shell python",
             workflow_case(indoc! {r#"
                 on: push
                 defaults:
                   run:
-                    shell: pwsh
+                    shell: python
                 jobs:
                   test:
                     runs-on: ubuntu-latest
                     steps:
-                      - run: echo "::notise::x"
+                      - run: print('::notise::x')
             "#}),
         ),
         (
@@ -248,23 +163,70 @@ fn scripts_under_powershell_from_defaults_or_the_runner_stay_unread_and_a_compos
                       - run: echo "::notise::x"
             "#}),
         ),
-        ("composite step shell bash", composite_case),
-    ];
-    let expected: Vec<(&str, (OwnedFindingTexts, Vec<crate::SkippedNote>))> = vec![
-        ("job defaults shell pwsh", (Vec::new(), Vec::new())),
-        ("workflow defaults shell pwsh", (Vec::new(), Vec::new())),
-        ("windows runner default", (Vec::new(), Vec::new())),
         (
-            "composite step shell bash",
-            (
-                vec![(
-                    "action.yml".to_owned(),
-                    "unknown-workflow-command".to_owned(),
-                    "\"::notise::x\"".to_owned(),
-                )],
-                Vec::new(),
-            ),
+            "cmd",
+            workflow_case(indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: windows-latest
+                    steps:
+                      - shell: cmd
+                        run: echo ::notise::x
+            "#}),
         ),
+        ("composite steps with shells", composite_case),
+    ];
+    let finding = |document: &str, text: &str| {
+        vec![(
+            document.to_owned(),
+            "unknown-workflow-command".to_owned(),
+            text.to_owned(),
+        )]
+    };
+    let mut composite = finding("action.yml", "\"::notise::x\"");
+    composite.extend(finding("action.yml", "\"::notise::y\""));
+    let expected: Vec<(&str, OwnedFindingTexts)> = vec![
+        (
+            "job defaults shell pwsh",
+            finding("workflow.yml", "\"::notise::x\""),
+        ),
+        (
+            "workflow defaults shell python",
+            finding("workflow.yml", "'::notise::x'"),
+        ),
+        (
+            "windows runner default",
+            finding("workflow.yml", "\"::notise::x\""),
+        ),
+        ("cmd", finding("workflow.yml", "::notise::x")),
+        ("composite steps with shells", composite),
     ];
     similar_asserts::assert_eq!(actual: actual, expected: expected);
+}
+
+#[test]
+fn a_script_without_a_reader_gets_no_finding_and_no_note() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ${{ inputs.runner }}
+                steps:
+                  - run: echo "::notise::x"
+                  - shell: fish {0}
+                    run: echo "::notise::x"
+        "#},
+    );
+    let project = fixture.build();
+    similar_asserts::assert_eq!(
+        actual: (
+            owned_texts(&findings(&project, RULE)),
+            skipped_rule_notes_naming_rule(&project, RULE)
+        ),
+        expected: (Vec::new(), Vec::<SkippedRuleNoteParts>::new())
+    );
 }

@@ -16,8 +16,6 @@ use actionlint_script_analysis::CustomShells;
 use indoc::{formatdoc, indoc};
 
 mod errexit_status;
-mod invalid_output_file;
-mod workflow_command_syntax;
 
 const COMPONENT: &str = "actionlint_plugin_rshellcheck.wasm";
 
@@ -343,8 +341,7 @@ const UNQUOTED_VARIABLE: &str = indoc! {r#"
 "#};
 
 #[test]
-fn errexit_status_and_workflow_command_syntax_wait_for_the_configuration_and_the_other_rules_run_by_default()
- {
+fn errexit_status_waits_for_the_configuration_and_shellcheck_runs_by_default() {
     let plugin = shared_host()
         .load(PluginComponent {
             display_name: COMPONENT,
@@ -359,14 +356,6 @@ fn errexit_status_and_workflow_command_syntax_wait_for_the_configuration_and_the
             .collect::<Vec<_>>(),
         expected: [
             ("rshellcheck", RuleDefaultState::EnabledByDefault),
-            (
-                "rshellcheck:invalid-output-file",
-                RuleDefaultState::EnabledByDefault
-            ),
-            (
-                "rshellcheck:workflow-command-syntax",
-                RuleDefaultState::DisabledUntilTheConfigurationEnablesIt
-            ),
             (
                 "rshellcheck:errexit-status",
                 RuleDefaultState::DisabledUntilTheConfigurationEnablesIt
@@ -1342,5 +1331,30 @@ fn an_invalid_option_fails_the_plugin_call_with_its_message() {
             message: r#"rshellcheck has no option "shell". Its options are "exclude" and "severity""#
                 .to_owned()
         })]
+    );
+}
+
+#[test]
+fn one_note_for_a_skipped_script_lists_every_rule_of_the_plugin_that_skips_it() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo "text"
+                    shell: bash -c {0}
+        "#},
+    );
+    similar_asserts::assert_eq!(
+        actual: explanations_and_rules_of_skipped_notes(&fixture.build()),
+        expected: vec![(
+            "cannot check the run scripts under shell \"bash -c {0}\", where the shell reads no script file from {0}"
+                .to_owned(),
+            vec!["rshellcheck".to_owned(), "rshellcheck:errexit-status".to_owned()],
+        )]
     );
 }

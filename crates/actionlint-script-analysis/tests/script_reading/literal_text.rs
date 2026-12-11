@@ -1,0 +1,95 @@
+use actionlint_script_analysis::{
+    RunnerFile, ScriptReaderLanguage, ShellDialect, literal_runner_file_contents,
+    literal_standard_output_lines, read_script,
+};
+use indoc::indoc;
+
+const BASH: ScriptReaderLanguage = ScriptReaderLanguage::PosixShell(ShellDialect::Bash);
+
+fn lines(script: &str, language: ScriptReaderLanguage) -> Vec<(String, &str)> {
+    literal_standard_output_lines(&read_script(script, language).standard_output)
+        .into_iter()
+        .map(|line| (line.text, &script[line.byte_range]))
+        .collect()
+}
+
+fn contents(script: &str) -> Vec<(RunnerFile, String, &str)> {
+    literal_runner_file_contents(&read_script(script, BASH).runner_file_writes)
+        .into_iter()
+        .map(|contents| {
+            (
+                contents.file,
+                contents.text,
+                &script[contents.destination_byte_range],
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn printed_lines_join_their_parts_and_stop_before_unknown_output() {
+    let script = indoc! {r#"
+        printf 'a'
+        printf 'b\n'
+        echo -n 'partial'
+        make
+        echo 'after'
+    "#};
+    similar_asserts::assert_eq!(
+        actual: lines(script, BASH),
+        expected: vec![("ab".to_owned(), "'a'")]
+    );
+}
+
+#[test]
+fn a_last_line_without_a_line_feed_counts_and_a_carriage_return_before_a_line_feed_goes() {
+    let script = indoc! {r#"
+        @echo off
+        echo first
+        echo last
+    "#};
+    similar_asserts::assert_eq!(
+        actual: (
+            lines(script, ScriptReaderLanguage::WindowsCommandPrompt),
+            lines("printf 'one\\ntwo'\n", BASH)
+        ),
+        expected: (
+            vec![("first".to_owned(), "first"), ("last".to_owned(), "last")],
+            vec![
+                ("one".to_owned(), "'one\\ntwo'"),
+                ("two".to_owned(), "'one\\ntwo'")
+            ]
+        )
+    );
+}
+
+#[test]
+fn a_truncating_write_starts_the_file_again_and_unknown_text_drops_the_file() {
+    let script = indoc! {r#"
+        echo 'stale' >> "$GITHUB_OUTPUT"
+        echo 'a=1' > "$GITHUB_OUTPUT"
+        echo 'b=2' >> "$GITHUB_OUTPUT"
+        echo 'X=1' >> "$GITHUB_ENV"
+        cat extra.env >> "$GITHUB_ENV"
+        echo '# Report' >> "$GITHUB_STEP_SUMMARY"
+    "#};
+    similar_asserts::assert_eq!(
+        actual: contents(script),
+        expected: vec![
+            (
+                RunnerFile::Output,
+                indoc! {"
+                    a=1
+                    b=2
+                "}
+                .to_owned(),
+                "\"$GITHUB_OUTPUT\""
+            ),
+            (
+                RunnerFile::StepSummary,
+                "# Report\n".to_owned(),
+                "\"$GITHUB_STEP_SUMMARY\""
+            ),
+        ]
+    );
+}

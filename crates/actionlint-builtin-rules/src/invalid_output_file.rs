@@ -1,0 +1,117 @@
+use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_rule_api::{
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
+};
+use actionlint_script_analysis::{
+    CustomShells, RunnerFile, RunnerFileRecordProblem, literal_runner_file_contents, read_script,
+    runner_file_record_problem,
+};
+
+use crate::run_script_source_span::source_span_of_run_script_bytes;
+use crate::script_shell::{ScriptReaderChoice, script_reader_choice};
+
+pub struct InvalidOutputFile {
+    pub custom_shells: CustomShells,
+}
+
+pub const LINE_WITHOUT_A_RECORD_FORM: RuleCode = RuleCode::new(
+    "line-without-a-record-form",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached,
+);
+
+pub const DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER: RuleCode = RuleCode::new(
+    "delimited-record-without-name-or-delimiter",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached,
+);
+
+pub const DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER: RuleCode = RuleCode::new(
+    "delimited-record-without-closing-delimiter",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached,
+);
+
+const HELP: &str =
+    "write NAME=value, or NAME<<DELIMITER, the value lines and DELIMITER on a line of its own";
+
+const RECORD_FILES: [RunnerFile; 3] = [
+    RunnerFile::Output,
+    RunnerFile::Environment,
+    RunnerFile::State,
+];
+
+impl Rule for InvalidOutputFile {
+    type Subject = RunStep;
+
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "invalid-output-file",
+        "Check the records a run script writes as literal text to GITHUB_OUTPUT, GITHUB_ENV and GITHUB_STATE",
+        &[
+            &LINE_WITHOUT_A_RECORD_FORM,
+            &DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER,
+            &DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER,
+        ],
+    );
+
+    fn check<'project>(
+        &self,
+        subject: &RunStepView<'project>,
+        context: &RuleContext<'project, RunStep>,
+        report: &mut Reporter,
+    ) {
+        let Some(script) = &subject.run.script_text else {
+            return;
+        };
+        let settings = context.inherited();
+        let ScriptReaderChoice::ReadsTheScriptAs(language) = script_reader_choice(
+            settings.shell,
+            settings.runner.platform,
+            &self.custom_shells,
+        ) else {
+            return;
+        };
+        let reading = read_script(&script.text, language);
+        for contents in literal_runner_file_contents(&reading.runner_file_writes) {
+            if !RECORD_FILES.contains(&contents.file) {
+                continue;
+            }
+            let Some(problem) = runner_file_record_problem(&contents.text) else {
+                continue;
+            };
+            let file = contents.file.variable_name();
+            let (code, statement) = match problem {
+                RunnerFileRecordProblem::LineIsNeitherForm { line } => (
+                    &LINE_WITHOUT_A_RECORD_FORM,
+                    format!(
+                        "{file} receives the line \"{line}\", which is neither NAME=value nor NAME<<DELIMITER"
+                    ),
+                ),
+                RunnerFileRecordProblem::DelimitedRecordWithEmptyNameOrDelimiter { line } => (
+                    &DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER,
+                    format!(
+                        "{file} receives the record \"{line}\", which lacks a name or a delimiter"
+                    ),
+                ),
+                RunnerFileRecordProblem::DelimitedRecordWithoutItsDelimiter { name, delimiter } => {
+                    (
+                        &DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER,
+                        format!(
+                            "{file} receives the record \"{name}<<{delimiter}\" and no line \"{delimiter}\" that ends it"
+                        ),
+                    )
+                }
+            };
+            report.report(
+                code,
+                source_span_of_run_script_bytes(
+                    subject.step,
+                    subject.run,
+                    script,
+                    contents.destination_byte_range,
+                ),
+                DiagnosticWording::stating(statement).with_help(HELP),
+            );
+        }
+    }
+}

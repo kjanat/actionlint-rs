@@ -84,25 +84,16 @@ plugins:
 `severity` sets the lowest severity it reports: `error`, `warning`, `info` or
 `style`.
 
-The plugin holds three more rules that read bash and sh scripts with the
-ShellCheck parser:
-
-- `rshellcheck:invalid-output-file` checks the records that literal commands
-  write to `GITHUB_OUTPUT`, `GITHUB_ENV` and `GITHUB_STATE`.
-- `rshellcheck:workflow-command-syntax` checks the workflow commands that a
-  script prints, such as `::notice::`.
-- `rshellcheck:errexit-status` reports a read of `$?` right after a command
-  under errexit.
-
-`options` sets `exclude` and `severity` for the ShellCheck codes alone.
-`rshellcheck:workflow-command-syntax` and `rshellcheck:errexit-status` stay off
-until the configuration enables them:
+The plugin holds one more rule, `rshellcheck:errexit-status`. It reads bash and
+sh scripts with the ShellCheck parser and reports a read of `$?` right after a
+command under errexit. `options` sets `exclude` and `severity` for the
+ShellCheck codes alone. `rshellcheck:errexit-status` stays off until the
+configuration enables it:
 
 ```yaml
 lint:
   rules:
     suspicious:
-      rshellcheck:workflow-command-syntax: warn
       rshellcheck:errexit-status: warn
 ```
 
@@ -138,6 +129,23 @@ script starts. Only `bash` and `sh` take options.
 While a plugin reads run scripts, the check notes each script that no rule
 reads, such as `"pwsh": not checked (no plugin)` or
 `"perl {0}": not checked (unknown shell)`.
+
+Two built-in rules read the text of a run script in its language: bash, sh,
+PowerShell, Python, JavaScript and TypeScript, Ruby, Perl, PHP, Rust, Go, C# and
+`cmd`. They match the usual forms of each language and parse no grammar:
+
+- `invalid-output-file` checks the records that a script writes as literal text
+  to `GITHUB_OUTPUT`, `GITHUB_ENV` and `GITHUB_STATE`.
+- `workflow-command-syntax` checks the literal lines that a script prints and
+  that start like a workflow command, such as `::notice::`. It stays off until
+  the configuration enables it.
+
+Both rules report what the reading finds. A file that also receives text the
+reader cannot tell, and the output after such text, stay unchecked. A script in
+another language gets no finding and no note. The language server renames an
+environment variable in a script with the same reading, and refuses the rename
+where the script reads a variable by a computed name, reads the whole
+environment or evaluates code.
 
 ## Browser
 
