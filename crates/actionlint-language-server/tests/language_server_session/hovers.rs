@@ -375,7 +375,9 @@ fn a_job_uses_hover_describes_a_local_and_a_remote_reusable_workflow_and_its_wit
             | --- | --- |
             | `artifact` | The built file\. |
 
-            Runs as a reusable workflow\."#})
+            Runs as a reusable workflow\.
+
+            Reads the repository of this workflow at the same revision\."#})
     );
     similar_asserts::assert_eq!(
         actual: hover_text(&mut editor, "target"),
@@ -418,5 +420,76 @@ fn a_change_on_disk_of_a_closed_workflow_withholds_its_uses_hovers_until_the_rec
     similar_asserts::assert_eq!(
         actual: editor.hover(WORKFLOW, on_the_reference),
         expected: Value::Null
+    );
+}
+
+const WORKFLOW_CALLING_LOCAL_ACTIONS_THROUGH_BOTH_PREFIXES: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      test:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: ./actions/missing-from-the-workspace
+          - uses: $/actions/composite
+"#};
+
+const COMPOSITE_ACTION_CALLING_LOCAL_ACTIONS: &str = indoc! {r#"
+    name: Composite
+    description: Calls two local actions.
+    runs:
+      using: composite
+      steps:
+        - uses: ./actions/setup
+        - uses: $/actions/setup
+"#};
+
+#[test]
+fn a_uses_hover_of_a_local_path_names_the_workspace_or_the_repository_it_reads() {
+    let mut editor = Editor::with_capabilities(reads_markdown());
+    editor.open(
+        WORKFLOW,
+        1,
+        WORKFLOW_CALLING_LOCAL_ACTIONS_THROUGH_BOTH_PREFIXES,
+    );
+    editor.open(SETUP_ACTION, 1, SETUP_ACTION_TEXT);
+    editor.open(
+        "actions/composite/action.yml",
+        1,
+        COMPOSITE_ACTION_CALLING_LOCAL_ACTIONS,
+    );
+    editor.analyze();
+    let last_paragraph = |editor: &mut Editor, path: &str, text: &str, needle: &str| {
+        editor.hover(path, position_of(text, needle))["contents"]["value"]
+            .as_str()
+            .and_then(|value| value.rsplit("\n\n").next())
+            .map(str::to_owned)
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            last_paragraph(
+                &mut editor,
+                WORKFLOW,
+                WORKFLOW_CALLING_LOCAL_ACTIONS_THROUGH_BOTH_PREFIXES,
+                "./actions/missing"
+            ),
+            last_paragraph(
+                &mut editor,
+                "actions/composite/action.yml",
+                COMPOSITE_ACTION_CALLING_LOCAL_ACTIONS,
+                "./actions/setup"
+            ),
+            last_paragraph(
+                &mut editor,
+                "actions/composite/action.yml",
+                COMPOSITE_ACTION_CALLING_LOCAL_ACTIONS,
+                "$/actions/setup"
+            ),
+        ],
+        expected: [
+            Some("Reads the runner workspace\\.".to_owned()),
+            Some("Reads the workspace of the calling job\\.".to_owned()),
+            Some("Reads the repository of this action at the same revision\\.".to_owned()),
+        ]
     );
 }
