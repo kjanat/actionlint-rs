@@ -1010,9 +1010,13 @@ impl CommandEvaluator<'_, '_> {
             Some("eval") => self
                 .reading
                 .unlisted(UnlistedEnvironmentReadForm::EvaluatedCode, range),
-            Some("env" | "printenv" | "set" | "export" | "declare" | "typeset" | "readonly")
-                if only_options =>
-            {
+            Some("env" | "printenv") if only_options => {
+                self.reading.unlisted(
+                    UnlistedEnvironmentReadForm::EnvironmentListingCommand,
+                    range,
+                );
+            }
+            Some(builtin) if lists_variables(builtin, arguments) => {
                 self.reading.unlisted(
                     UnlistedEnvironmentReadForm::EnvironmentListingCommand,
                     range,
@@ -1055,11 +1059,6 @@ impl CommandEvaluator<'_, '_> {
             return CommandOutput::Text(WrittenText::Unknown, name_word.range.clone());
         };
         let arguments = self.arguments(command);
-        let only_options = arguments.iter().all(|word| {
-            word.literal
-                .as_deref()
-                .is_some_and(|word| word.starts_with('-'))
-        });
         match name {
             "echo" => self.echo_output(arguments, &name_word.range),
             "printf" => self.printf_output(arguments, &name_word.range),
@@ -1067,16 +1066,7 @@ impl CommandEvaluator<'_, '_> {
             "exit" => CommandOutput::EndsTheScript,
             "for" | "case" | "select" | "function" | "fi" | "done" | "esac" | "then" | "else"
             | "do" => CommandOutput::Nothing,
-            "set" | "export" | "declare" | "typeset" | "readonly"
-                if only_options
-                    && !arguments.is_empty()
-                    && arguments
-                        .iter()
-                        .any(|word| word.literal.as_deref() == Some("-p")) =>
-            {
-                CommandOutput::Text(WrittenText::Unknown, name_word.range.clone())
-            }
-            "set" | "export" | "declare" | "typeset" | "readonly" if arguments.is_empty() => {
+            builtin if lists_variables(builtin, arguments) => {
                 CommandOutput::Text(WrittenText::Unknown, name_word.range.clone())
             }
             builtin if SILENT_BUILTINS.contains(&builtin) => CommandOutput::Nothing,
@@ -1240,6 +1230,21 @@ fn is_assignment(word: &str) -> bool {
         && name
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+/// `set` without arguments, `export` and `readonly` with `-p` or nothing, and `declare` and
+/// `typeset` without names print variables. `set -eu` and `set -o pipefail` change options.
+fn lists_variables(builtin: &str, arguments: &[ShellWord]) -> bool {
+    let options: Option<Vec<&str>> = arguments
+        .iter()
+        .map(|word| word.literal.as_deref().filter(|word| word.starts_with('-')))
+        .collect();
+    match (builtin, options) {
+        ("set", _) => arguments.is_empty(),
+        ("export" | "readonly", Some(options)) => options.is_empty() || options.contains(&"-p"),
+        ("declare" | "typeset", Some(_)) => true,
+        _ => false,
+    }
 }
 
 fn is_control_word(word: &str) -> bool {
