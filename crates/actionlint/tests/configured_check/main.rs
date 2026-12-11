@@ -1141,34 +1141,11 @@ fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_note
         .with_file("repo/.git/HEAD", "")
         .with_file(
             "repo/.github/workflows/ci.yml",
-            indoc! {r#"
-                on: push
-                permissions: {}
-                jobs:
-                  build:
-                    runs-on: ubuntu-latest
-                    steps:
-                      - name: Nix
-                        run: echo plugin-script
-                        shell: nix develop -c bash {0}
-                      - name: PowerShell
-                        run: Write-Output 1
-                        shell: pwsh
-                      - name: Perl
-                        run: print 1
-                        shell: perl {0}
-                      - name: Misspelled
-                        run: echo 1
-                        shell: bsh
-            "#},
+            include_str!("fixtures/shells-table-routing-workflow.yml"),
         )
         .with_file(
             "repo/.github/actionlint.yaml",
-            indoc! {r#"
-                shells:
-                  - command: nix develop -c bash {0}
-                    language: bash
-            "#},
+            include_str!("fixtures/shells-table-routing-configuration.yaml"),
         );
     let checked = check(
         &file_system,

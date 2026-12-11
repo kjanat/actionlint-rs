@@ -1,0 +1,3 @@
+shells:
+  - command: nix develop -c bash {0}
+    language: bash
