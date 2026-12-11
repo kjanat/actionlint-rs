@@ -129,3 +129,104 @@ fn an_input_the_action_pastes_into_a_github_script_is_reported_at_the_caller() {
         expected: [finding("github.event.pull_request.title")]
     );
 }
+
+#[test]
+fn an_input_forwarded_to_a_nested_action_that_pastes_it_is_reported_at_the_caller() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: pull_request
+            permissions: {}
+            jobs:
+              format:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./wrapper
+                    with:
+                      title: ${{ github.event.pull_request.title }}
+                      body: ${{ github.event.pull_request.body }}
+        "#},
+    );
+    let wrapper = fixture.manifest(
+        "wrapper/action.yml",
+        indoc! {r#"
+            name: Wrapper
+            description: Forward to the inner action
+            inputs:
+              title: {description: t}
+              body: {description: b}
+            runs:
+              using: composite
+              steps:
+                - uses: ./inner
+                  with:
+                    pasted: ${{ inputs.title }}
+                    read: ${{ inputs.body }}
+        "#},
+    );
+    let inner = fixture.manifest(
+        "inner/action.yml",
+        indoc! {r#"
+            name: Inner
+            description: Paste one input
+            inputs:
+              pasted: {description: p}
+              read: {description: r}
+            runs:
+              using: composite
+              steps:
+                - shell: bash
+                  env:
+                    READ: ${{ inputs.read }}
+                  run: echo ${{ inputs.pasted }} "$READ"
+        "#},
+    );
+    fixture.resolve_all_to_manifest("./wrapper", wrapper, "wrapper");
+    fixture.resolve_all_to_manifest("./inner", inner, "inner");
+    similar_asserts::assert_eq!(
+        actual: texts(&findings(&fixture.build(), RULE)),
+        expected: [("workflow.yml", CODE, "github.event.pull_request.title")]
+    );
+}
+
+#[test]
+fn an_action_that_calls_itself_is_read_once() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: pull_request
+            permissions: {}
+            jobs:
+              format:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./loop
+                    with:
+                      value: ${{ github.event.pull_request.title }}
+        "#},
+    );
+    let action = fixture.manifest(
+        "loop/action.yml",
+        indoc! {r#"
+            name: Loop
+            description: Call itself
+            inputs:
+              value: {description: v}
+            runs:
+              using: composite
+              steps:
+                - uses: ./loop
+                  with:
+                    value: ${{ inputs.value }}
+                - shell: bash
+                  run: echo ${{ inputs.value }}
+        "#},
+    );
+    fixture.resolve_all_to_manifest("./loop", action, "loop");
+    similar_asserts::assert_eq!(
+        actual: texts(&findings(&fixture.build(), RULE)),
+        expected: [("workflow.yml", CODE, "github.event.pull_request.title")]
+    );
+}

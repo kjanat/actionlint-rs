@@ -2,11 +2,14 @@ use std::collections::BTreeSet;
 
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_types::{TaintSource, tainted_values_in_rendered_text};
+use actionlint_project_model::{
+    ActionDeclaration, DocumentId, Project, ProjectDocument, UsesResolution, UsesSiteId,
+};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith,
     StepWithView,
 };
-use actionlint_workflow_model::{Templated, TemplatedMappingEntry};
+use actionlint_workflow_model::{StepExecution, Templated, TemplatedMappingEntry};
 
 use crate::expression_rule_support::{quoted_list, source_span};
 use crate::script_value_outcomes::{
@@ -39,18 +42,13 @@ impl Rule for UntrustedActionInput {
         let Resolution::Resolved(action) = context.callee() else {
             return;
         };
-        let Some(manifest) = context.project().manifest_of_action(action) else {
+        let ActionDeclaration::ManifestFile { manifest } = &action.declaration else {
             return;
         };
         let Templated::Literal(inputs) = subject.inputs else {
             return;
         };
-        let steps = composite_steps(manifest);
-        let pasted_inputs: BTreeSet<String> = steps
-            .iter()
-            .flat_map(|step| pasted_script_expressions(step))
-            .flat_map(inputs_reaching)
-            .collect();
+        let pasted_inputs = pasted_inputs_of_action(context.project(), *manifest, &mut Vec::new());
         for entry in &inputs.value.entries {
             let TemplatedMappingEntry::Named { name, value } = entry else {
                 continue;
@@ -80,4 +78,65 @@ impl Rule for UntrustedActionInput {
             }
         }
     }
+}
+
+/// The inputs that an action pastes into a script, also through a `with` value of a nested
+/// action that pastes that value.
+fn pasted_inputs_of_action(
+    project: &Project,
+    manifest_document: DocumentId,
+    actions_being_read: &mut Vec<DocumentId>,
+) -> BTreeSet<String> {
+    if actions_being_read.contains(&manifest_document) {
+        return BTreeSet::new();
+    }
+    let Some(manifest) = project
+        .document(manifest_document)
+        .and_then(ProjectDocument::action_manifest)
+    else {
+        return BTreeSet::new();
+    };
+    actions_being_read.push(manifest_document);
+    let steps = composite_steps(manifest);
+    let mut pasted: BTreeSet<String> = steps
+        .iter()
+        .flat_map(|step| pasted_script_expressions(step))
+        .flat_map(inputs_reaching)
+        .collect();
+    for step in &steps {
+        let StepExecution::UsesAction(uses_step) = &step.execution else {
+            continue;
+        };
+        let (Some(uses), Some(Templated::Literal(with))) = (&uses_step.uses, &uses_step.inputs)
+        else {
+            continue;
+        };
+        let Some(UsesResolution::Action(nested)) =
+            project.uses_resolution(UsesSiteId::step(manifest_document, uses))
+        else {
+            continue;
+        };
+        let Some(ActionDeclaration::ManifestFile {
+            manifest: nested_manifest,
+        }) = project.action(nested).map(|action| &action.declaration)
+        else {
+            continue;
+        };
+        let pasted_by_nested =
+            pasted_inputs_of_action(project, *nested_manifest, actions_being_read);
+        for entry in &with.value.entries {
+            let TemplatedMappingEntry::Named { name, value } = entry else {
+                continue;
+            };
+            if pasted_by_nested.contains(&name.value.to_ascii_lowercase()) {
+                pasted.extend(
+                    embedded_expressions(value)
+                        .into_iter()
+                        .flat_map(|expression| inputs_reaching(&expression.expression)),
+                );
+            }
+        }
+    }
+    actions_being_read.pop();
+    pasted
 }
