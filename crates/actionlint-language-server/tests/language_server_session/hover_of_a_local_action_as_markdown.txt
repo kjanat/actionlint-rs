@@ -15,3 +15,5 @@ Author\: Octo \| Team
 | `path` | Where the tools are\. |
 
 Runs with `composite`\.
+
+Reads the repository of this workflow at the same revision\.
