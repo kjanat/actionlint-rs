@@ -17,7 +17,7 @@ pub(crate) fn read(text: &str, dialect: ShellDialect) -> ScriptReading {
         dialect,
         reading: &mut reading,
     };
-    evaluator.evaluate_list(&commands);
+    evaluator.evaluate_list(&commands, &[], Execution::Always);
     reading
 }
 
@@ -666,23 +666,43 @@ struct SimpleCommand {
 enum Command {
     Simple(SimpleCommand),
     Group {
-        commands: Vec<Vec<Command>>,
+        commands: Vec<ListItem>,
         redirections: Vec<Redirection>,
     },
+}
+
+/// `&&` and `||` run the pipeline after them only when the one before them succeeds or fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ListConnector {
+    Sequence,
+    AndOr,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ListItem {
+    pipeline: Vec<Command>,
+    connector: ListConnector,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Execution {
+    Always,
+    Conditionally,
 }
 
 /// Deeper groups read as words of the innermost group the reader follows.
 const MOST_NESTED_GROUPS_THE_READER_FOLLOWS: usize = 64;
 
-fn commands(tokens: Vec<ShellToken>) -> Vec<Vec<Command>> {
+fn commands(tokens: Vec<ShellToken>) -> Vec<ListItem> {
     let mut position = 0;
     command_list(&tokens, &mut position, 0)
 }
 
-fn command_list(tokens: &[ShellToken], position: &mut usize, depth: usize) -> Vec<Vec<Command>> {
+fn command_list(tokens: &[ShellToken], position: &mut usize, depth: usize) -> Vec<ListItem> {
     let in_group = depth > 0;
-    let mut pipelines: Vec<Vec<Command>> = Vec::new();
+    let mut items: Vec<ListItem> = Vec::new();
     let mut pipeline: Vec<Command> = Vec::new();
+    let mut connector = ListConnector::Sequence;
     let mut current = SimpleCommand {
         words: Vec::new(),
         redirections: Vec::new(),
@@ -727,17 +747,28 @@ fn command_list(tokens: &[ShellToken], position: &mut usize, depth: usize) -> Ve
                 *position += 1;
                 finish(&mut current, &mut pipeline);
                 if !pipeline.is_empty() {
-                    pipelines.push(pipeline);
+                    items.push(ListItem {
+                        pipeline,
+                        connector,
+                    });
                 }
-                return pipelines;
+                return items;
             }
             ShellToken::Word(word) => current.words.push(word.clone()),
             ShellToken::Redirection(redirection) => current.redirections.push(redirection.clone()),
             ShellToken::Pipe => finish(&mut current, &mut pipeline),
-            ShellToken::Separator(_) => {
+            ShellToken::Separator(separator) => {
                 finish(&mut current, &mut pipeline);
+                let joins = matches!(separator, ListSeparator::And | ListSeparator::Or);
                 if !pipeline.is_empty() {
-                    pipelines.push(std::mem::take(&mut pipeline));
+                    items.push(ListItem {
+                        pipeline: std::mem::take(&mut pipeline),
+                        connector,
+                    });
+                    connector = ListConnector::Sequence;
+                }
+                if joins {
+                    connector = ListConnector::AndOr;
                 }
             }
             ShellToken::OpeningParenthesis(_) => {
@@ -766,9 +797,37 @@ fn command_list(tokens: &[ShellToken], position: &mut usize, depth: usize) -> Ve
     }
     finish(&mut current, &mut pipeline);
     if !pipeline.is_empty() {
-        pipelines.push(pipeline);
+        items.push(ListItem {
+            pipeline,
+            connector,
+        });
     }
-    pipelines
+    items
+}
+
+/// The `if`, loop and `case` commands that a pipeline opens and closes with its leading words.
+fn compound_command_words(pipeline: &[Command]) -> (usize, usize) {
+    let mut opens = 0;
+    let mut closes = 0;
+    for command in pipeline {
+        let Command::Simple(command) = command else {
+            continue;
+        };
+        for word in &command.words {
+            let Some(literal) = word.literal.as_deref() else {
+                break;
+            };
+            match literal {
+                "if" | "while" | "until" | "for" | "case" | "select" => opens += 1,
+                "fi" | "done" | "esac" => closes += 1,
+                _ => {}
+            }
+            if !is_control_word(literal) {
+                break;
+            }
+        }
+    }
+    (opens, closes)
 }
 
 const CONTROL_WORDS: [&str; 11] = [
@@ -801,18 +860,44 @@ struct CommandEvaluator<'text, 'reading> {
 }
 
 impl CommandEvaluator<'_, '_> {
-    fn evaluate_list(&mut self, pipelines: &[Vec<Command>]) -> bool {
-        for pipeline in pipelines {
-            if !self.evaluate_pipeline(pipeline, &[]) {
+    /// Returns whether the script goes on after the list. A command that runs under a condition
+    /// writes unknown text, and its `exit` leaves the rest of the script to run.
+    fn evaluate_list(
+        &mut self,
+        items: &[ListItem],
+        outer: &[Redirection],
+        execution: Execution,
+    ) -> bool {
+        let mut open_compound_commands = 0_usize;
+        for item in items {
+            let (opens, closes) = compound_command_words(&item.pipeline);
+            open_compound_commands += opens;
+            let item_execution = if execution == Execution::Conditionally
+                || open_compound_commands > 0
+                || item.connector == ListConnector::AndOr
+            {
+                Execution::Conditionally
+            } else {
+                Execution::Always
+            };
+            open_compound_commands = open_compound_commands.saturating_sub(closes);
+            if !self.evaluate_pipeline(&item.pipeline, outer, item_execution)
+                && item_execution == Execution::Always
+            {
                 return false;
             }
         }
         true
     }
 
-    fn evaluate_pipeline(&mut self, pipeline: &[Command], outer: &[Redirection]) -> bool {
+    fn evaluate_pipeline(
+        &mut self,
+        pipeline: &[Command],
+        outer: &[Redirection],
+        execution: Execution,
+    ) -> bool {
         match pipeline {
-            [Command::Simple(command)] => self.evaluate_simple(command, outer),
+            [Command::Simple(command)] => self.evaluate_simple(command, outer, execution),
             [
                 Command::Group {
                     commands,
@@ -821,12 +906,7 @@ impl CommandEvaluator<'_, '_> {
             ] => {
                 let mut combined = outer.to_vec();
                 combined.extend(redirections.iter().cloned());
-                for inner in commands {
-                    if !self.evaluate_pipeline(inner, &combined) {
-                        return false;
-                    }
-                }
-                true
+                self.evaluate_list(commands, &combined, execution)
             }
             [Command::Simple(producer), Command::Simple(tee)]
                 if self.command_name(tee) == Some("tee") =>
@@ -845,6 +925,7 @@ impl CommandEvaluator<'_, '_> {
                         _ => tee_targets.push(word.clone()),
                     }
                 }
+                let text = written_under(execution, text);
                 for target in tee_targets {
                     if let Some(file) = runner_file_of_word(self.text, &target) {
                         self.reading.write_runner_file(
@@ -891,13 +972,23 @@ impl CommandEvaluator<'_, '_> {
         ranges.first().map_or(0..0, |first| first.clone())
     }
 
-    fn evaluate_simple(&mut self, command: &SimpleCommand, outer: &[Redirection]) -> bool {
+    fn evaluate_simple(
+        &mut self,
+        command: &SimpleCommand,
+        outer: &[Redirection],
+        execution: Execution,
+    ) -> bool {
         self.flag_listings(command);
         match self.output_of(command) {
             CommandOutput::Nothing => true,
             CommandOutput::EndsTheScript => false,
             CommandOutput::Text(text, range) => {
-                self.route(text, range, &command.redirections, outer);
+                self.route(
+                    written_under(execution, text),
+                    range,
+                    &command.redirections,
+                    outer,
+                );
                 true
             }
         }
@@ -1207,6 +1298,13 @@ impl CommandEvaluator<'_, '_> {
             ),
             _ => CommandOutput::Text(WrittenText::Unknown, name_range.clone()),
         }
+    }
+}
+
+fn written_under(execution: Execution, text: WrittenText) -> WrittenText {
+    match execution {
+        Execution::Always => text,
+        Execution::Conditionally => WrittenText::Unknown,
     }
 }
 

@@ -261,3 +261,41 @@ fn shell_options_list_no_variables_and_the_listing_forms_of_the_builtins_do() {
         )
     );
 }
+
+#[test]
+fn a_command_that_runs_under_a_condition_writes_unknown_text_and_its_exit_ends_nothing() {
+    let script = indoc! {r#"
+        if false; then echo 'invalid' >> "$GITHUB_OUTPUT"; fi
+        echo 'key=ok' >> "$GITHUB_OUTPUT"
+        true || exit 0
+        echo '::notice::after'
+        false &&
+          echo 'maybe=1' >> "$GITHUB_ENV"
+    "#};
+    let reading = read(script, BASH);
+    similar_asserts::assert_eq!(
+        actual: (reading.printed, reading.runner_files),
+        expected: (
+            vec![
+                (None, "false"),
+                printed("::notice::after\n", "'::notice::after'"),
+                (None, "false"),
+            ],
+            vec![
+                (
+                    RunnerFile::Output,
+                    RunnerFileWriteMode::Append,
+                    None,
+                    "\"$GITHUB_OUTPUT\""
+                ),
+                appended(RunnerFile::Output, "key=ok\n", "\"$GITHUB_OUTPUT\""),
+                (
+                    RunnerFile::Environment,
+                    RunnerFileWriteMode::Append,
+                    None,
+                    "\"$GITHUB_ENV\""
+                ),
+            ]
+        )
+    );
+}
