@@ -1,0 +1,7 @@
+name: Probe extra key in a uses step
+description: Run the inner action
+runs:
+  using: composite
+  steps:
+    - uses: $/probe-extra-key-inner
+      note: extra
