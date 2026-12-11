@@ -1120,7 +1120,11 @@ impl CommandEvaluator<'_, '_> {
             }
             if escapes {
                 match decoded_backslash_escapes(value) {
-                    Some(decoded) => text.push_str(&decoded),
+                    Some(DecodedEscapes::Complete(decoded)) => text.push_str(&decoded),
+                    Some(DecodedEscapes::OutputStops(decoded)) => {
+                        text.push_str(&decoded);
+                        return CommandOutput::Text(WrittenText::Literal(text), range);
+                    }
                     None => return CommandOutput::Text(WrittenText::Unknown, range),
                 }
             } else {
@@ -1256,7 +1260,13 @@ fn runner_file_of_word(text: &str, word: &ShellWord) -> Option<RunnerFile> {
     RunnerFile::named(name)
 }
 
-fn decoded_backslash_escapes(value: &str) -> Option<String> {
+enum DecodedEscapes {
+    Complete(String),
+    /// `\c` in the text of `echo` or of a `printf` `%b` argument ends all output of the command.
+    OutputStops(String),
+}
+
+fn decoded_backslash_escapes(value: &str) -> Option<DecodedEscapes> {
     let mut decoded = String::new();
     let mut characters = value.chars();
     while let Some(character) = characters.next() {
@@ -1269,12 +1279,12 @@ fn decoded_backslash_escapes(value: &str) -> Option<String> {
             Some('t') => decoded.push('\t'),
             Some('r') => decoded.push('\r'),
             Some('\\') => decoded.push('\\'),
-            Some('c') => return Some(decoded),
+            Some('c') => return Some(DecodedEscapes::OutputStops(decoded)),
             Some(_) => return None,
             None => decoded.push('\\'),
         }
     }
-    Some(decoded)
+    Some(DecodedEscapes::Complete(decoded))
 }
 
 fn printf_text(format: &str, values: &[String]) -> Option<String> {
@@ -1306,7 +1316,13 @@ fn printf_text(format: &str, values: &[String]) -> Option<String> {
                     Some('b') => {
                         conversions += 1;
                         if let Some(value) = remaining.next() {
-                            text.push_str(&decoded_backslash_escapes(value)?);
+                            match decoded_backslash_escapes(value)? {
+                                DecodedEscapes::Complete(decoded) => text.push_str(&decoded),
+                                DecodedEscapes::OutputStops(decoded) => {
+                                    text.push_str(&decoded);
+                                    return Some(text);
+                                }
+                            }
                         }
                     }
                     _ => return None,

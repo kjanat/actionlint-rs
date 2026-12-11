@@ -217,3 +217,23 @@ fn substitutions_nested_deeper_than_the_reader_follows_are_an_unlisted_read() {
         expected: vec![UnlistedEnvironmentReadForm::NestingDeeperThanTheReaderFollows]
     );
 }
+
+#[test]
+fn a_backslash_c_escape_ends_the_output_of_echo_and_printf() {
+    let script = indoc! {r#"
+        echo -e 'name=value\c' 'ignored' >> "$GITHUB_OUTPUT"
+        echo suffix >> "$GITHUB_OUTPUT"
+        printf '%b|%s\n' 'x\cy' 'z'
+    "#};
+    let reading = read(script, BASH);
+    similar_asserts::assert_eq!(
+        actual: (reading.printed, reading.runner_files),
+        expected: (
+            vec![printed("x", r"'%b|%s\n' 'x\cy' 'z'")],
+            vec![
+                appended(RunnerFile::Output, "name=value", "\"$GITHUB_OUTPUT\""),
+                appended(RunnerFile::Output, "suffix\n", "\"$GITHUB_OUTPUT\""),
+            ]
+        )
+    );
+}
