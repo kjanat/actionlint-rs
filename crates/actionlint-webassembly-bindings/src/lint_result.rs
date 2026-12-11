@@ -92,13 +92,6 @@ pub struct LintDiagnostic {
     pub fixes: Vec<LintFix>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Tsify)]
-#[serde(rename_all = "kebab-case")]
-#[tsify(missing_as_null)]
-pub enum RuleUnavailabilityReason {
-    LinksGplLicensedShellCheck,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Tsify)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 #[tsify(missing_as_null)]
@@ -111,10 +104,6 @@ pub enum IncompletenessNote {
         rules: Vec<String>,
         reason: String,
         locations: Vec<SourceLocation>,
-    },
-    RuleNotAvailableHere {
-        rule: String,
-        reason: RuleUnavailabilityReason,
     },
     PluginNotAvailableHere {
         plugin: String,

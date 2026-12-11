@@ -32,6 +32,7 @@ interface types {
         document-file,
         job,
         step,
+        run-script,
     }
 
     enum github-run-effect {
@@ -81,7 +82,7 @@ interface types {
         composite-action,
     }
 
-    record run-script {
+    record run-step {
         script: option<spanned-text>,
         shell: option<spanned-text>,
     }
@@ -91,7 +92,7 @@ interface types {
     }
 
     variant step-execution {
-        run-script(run-script),
+        run-script(run-step),
         uses-action(uses-action),
         other,
     }
@@ -104,10 +105,118 @@ interface types {
         execution: step-execution,
     }
 
+    record text-range {
+        start: u32,
+        end: u32,
+    }
+
+    enum source-segment-kind {
+        copied,
+        escape-sequence,
+        line-breaks,
+    }
+
+    record source-segment {
+        text: text-range,
+        document: span,
+        kind: source-segment-kind,
+    }
+
+    record script-template {
+        text: text-range,
+        alternatives: option<list<string>>,
+    }
+
+    enum runner-platform {
+        linux-or-macos,
+        windows,
+        undetermined,
+    }
+
+    enum shell-origin {
+        step,
+        job-defaults,
+        workflow-defaults,
+        runner-default,
+        job-container-default,
+    }
+
+    enum shell-dialect {
+        bash,
+        sh,
+    }
+
+    enum shell-option-group {
+        set,
+        shopt,
+    }
+
+    record shell-option {
+        group: shell-option-group,
+        name: string,
+        enabled: bool,
+    }
+
+    enum undetermined-shell-arguments {
+        expression,
+        single-quote-outside-unix-argument-rules,
+        option-outside-the-interpreter-table,
+    }
+
+    variant shell-script-input {
+        script-file(list<shell-option>),
+        invalid-arguments,
+        other-input,
+        undetermined-arguments(undetermined-shell-arguments),
+    }
+
+    record sh-family-shell {
+        dialect: shell-dialect,
+        input: shell-script-input,
+    }
+
+    record shell-command {
+        command-line: string,
+        origin: shell-origin,
+        interpreter: string,
+        sh-family: option<sh-family-shell>,
+    }
+
+    enum undetermined-shell {
+        written-as-expression,
+        runner-default-on-windows,
+        runner-default-on-undetermined-platform,
+        run-defaults-written-as-expression,
+        job-container-undetermined,
+        composite-step-without-shell,
+    }
+
+    variant effective-shell {
+        command(shell-command),
+        undetermined(undetermined-shell),
+    }
+
+    record environment-names {
+        names: list<string>,
+        complete: bool,
+    }
+
+    record run-script {
+        step: span,
+        span: span,
+        text: string,
+        segments: list<source-segment>,
+        templates: list<script-template>,
+        shell: effective-shell,
+        platform: runner-platform,
+        environment: environment-names,
+    }
+
     variant occurrence {
         document-file,
         job(job),
         step(step),
+        run-script(run-script),
     }
 
     enum fix-applicability {
@@ -135,14 +244,25 @@ interface types {
         help: option<string>,
         fixes: list<fix>,
     }
+
+    record skipped-analysis {
+        span: span,
+        explanation: string,
+    }
+
+    record check-result {
+        reports: list<report>,
+        skipped: list<skipped-analysis>,
+        failure: option<string>,
+    }
 }
 
 interface rules {
-    use types.{plugin-description, document, occurrence, report};
+    use types.{plugin-description, document, occurrence, check-result};
 
     describe: func() -> plugin-description;
 
-    check: func(rule: string, document: document, occurrences: list<occurrence>) -> result<list<report>, string>;
+    check: func(rule: string, options: string, document: document, occurrences: list<occurrence>) -> check-result;
 }
 
 world plugin {

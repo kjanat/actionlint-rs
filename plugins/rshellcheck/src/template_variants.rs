@@ -1,21 +1,17 @@
 use std::ops::Range;
 
-use actionlint_expression_syntax::scan_template_expressions;
+use actionlint_plugin_sdk::types::ScriptTemplate;
 
-use crate::script_diagnostics::{
-    ScriptDiagnosisCompleteness, ScriptDiagnostics, ScriptFinding, ShellScript,
-};
-use crate::shellcheck::ShellCheck;
-use crate::template_values::template_string_alternatives;
+use crate::shellcheck_diagnosis::{Diagnosis, Finding, ShellCheckRun, diagnose};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TemplateAssignment {
+pub(crate) struct TemplateAssignment {
     pub template: String,
     pub value: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ReportedWhen {
+pub(crate) enum ReportedWhen {
     Always,
     SomeVariants {
         alternatives: Vec<Vec<TemplateAssignment>>,
@@ -23,15 +19,15 @@ pub enum ReportedWhen {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TemplatedFinding {
-    pub finding: ScriptFinding,
+pub(crate) struct TemplatedFinding {
+    pub finding: Finding,
     pub reported_when: ReportedWhen,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TemplatedDiagnosis {
+pub(crate) struct TemplatedDiagnosis {
     pub findings: Vec<TemplatedFinding>,
-    pub completeness: ScriptDiagnosisCompleteness,
+    pub dataflow_stop: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,92 +62,92 @@ enum OffsetBound {
     End,
 }
 
-impl ShellCheck {
-    /// The variants follow `Variants` and `mergeVariants` in the Go implementation.
-    ///
-    /// - `Variants`: [`mask/variants.go`, line 21][variants]
-    /// - `mergeVariants`: [`backends/variants.go`, line 21][merge-variants]
-    ///
-    /// [variants]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/externallinters/preparation/mask/variants.go#L21
-    /// [merge-variants]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/scriptanalysis/backends/variants.go#L21
-    pub fn diagnose_with_templates(&self, script: &ShellScript<'_>) -> TemplatedDiagnosis {
-        let templates = templates_of(script.text);
-        let variant_count = templates
-            .iter()
-            .filter_map(|template| match &template.values {
-                TemplateValues::Enumerated(values) => Some(values.len()),
-                TemplateValues::Masked => None,
-            })
-            .max()
-            .unwrap_or(1);
-        let variants: Vec<Variant> = (0..variant_count)
-            .map(|index| variant_of(script.text, &templates, index))
-            .collect();
-        let mut merged: Vec<(ScriptFinding, Vec<usize>)> = Vec::new();
-        let mut completeness = ScriptDiagnosisCompleteness::Complete;
-        for (index, variant) in variants.iter().enumerate() {
-            let diagnosis = self.diagnose(&ShellScript {
-                text: &variant.text,
-                dialect: script.dialect,
-                startup: script.startup,
-            });
-            completeness = completeness.combined_with(diagnosis.completeness);
-            for mut finding in diagnosis.findings {
-                finding.byte_range =
-                    original_range(&finding.byte_range, &variant.substitutions, &templates);
-                match merged.iter_mut().find(|(known, _)| *known == finding) {
-                    Some((_, reporting)) => {
-                        if reporting.last() != Some(&index) {
-                            reporting.push(index);
-                        }
+/// The variants follow `Variants` and `mergeVariants` in the Go implementation.
+///
+/// - `Variants`: [`mask/variants.go`, line 21][variants]
+/// - `mergeVariants`: [`backends/variants.go`, line 21][merge-variants]
+///
+/// [variants]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/externallinters/preparation/mask/variants.go#L21
+/// [merge-variants]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/scriptanalysis/backends/variants.go#L21
+pub(crate) fn diagnose_with_templates(
+    text: &str,
+    script_templates: &[ScriptTemplate],
+    run: &ShellCheckRun<'_>,
+) -> TemplatedDiagnosis {
+    let templates = templates_of(text, script_templates);
+    let variant_count = templates
+        .iter()
+        .filter_map(|template| match &template.values {
+            TemplateValues::Enumerated(values) => Some(values.len()),
+            TemplateValues::Masked => None,
+        })
+        .max()
+        .unwrap_or(1);
+    let variants: Vec<Variant> = (0..variant_count)
+        .map(|index| variant_of(text, &templates, index))
+        .collect();
+    let mut merged: Vec<(Finding, Vec<usize>)> = Vec::new();
+    let mut dataflow_stop = None;
+    for (index, variant) in variants.iter().enumerate() {
+        let Diagnosis {
+            findings,
+            dataflow_stop: stop,
+        } = diagnose(&variant.text, run);
+        dataflow_stop = dataflow_stop.or(stop);
+        for mut finding in findings {
+            finding.byte_range =
+                original_range(&finding.byte_range, &variant.substitutions, &templates);
+            match merged.iter_mut().find(|(known, _)| *known == finding) {
+                Some((_, reporting)) => {
+                    if reporting.last() != Some(&index) {
+                        reporting.push(index);
                     }
-                    None => merged.push((finding, vec![index])),
                 }
+                None => merged.push((finding, vec![index])),
             }
         }
-        let findings = merged
-            .into_iter()
-            .map(|(finding, reporting)| {
-                let reported_when = if reporting.len() == variants.len() {
-                    ReportedWhen::Always
-                } else {
-                    ReportedWhen::SomeVariants {
-                        alternatives: conditions_of(
-                            script.text,
-                            &templates,
-                            &variants,
-                            &reporting,
-                            &finding.byte_range,
-                        ),
-                    }
-                };
-                TemplatedFinding {
-                    finding,
-                    reported_when,
+    }
+    let findings = merged
+        .into_iter()
+        .map(|(finding, reporting)| {
+            let reported_when = if reporting.len() == variants.len() {
+                ReportedWhen::Always
+            } else {
+                ReportedWhen::SomeVariants {
+                    alternatives: conditions_of(
+                        text,
+                        &templates,
+                        &variants,
+                        &reporting,
+                        &finding.byte_range,
+                    ),
                 }
-            })
-            .collect();
-        TemplatedDiagnosis {
-            findings,
-            completeness,
-        }
+            };
+            TemplatedFinding {
+                finding,
+                reported_when,
+            }
+        })
+        .collect();
+    TemplatedDiagnosis {
+        findings,
+        dataflow_stop,
     }
 }
 
-fn templates_of(text: &str) -> Vec<Template> {
-    scan_template_expressions(text)
-        .terminated_expressions
-        .into_iter()
-        .map(|location| {
-            let byte_range = location.delimited_span.start().to_usize()
-                ..location.delimited_span.end().to_usize();
-            let values = text
-                .get(location.inner_span.start().to_usize()..location.inner_span.end().to_usize())
+fn templates_of(text: &str, script_templates: &[ScriptTemplate]) -> Vec<Template> {
+    script_templates
+        .iter()
+        .filter_map(|template| {
+            let byte_range = usize::try_from(template.text.start).ok()?
+                ..usize::try_from(template.text.end).ok()?;
+            let values = template
+                .alternatives
+                .clone()
                 .filter(|_| !spans_rows(text, &byte_range))
-                .and_then(template_string_alternatives)
                 .filter(|values| !values.iter().any(|value| spans_rows_in(value)))
                 .map_or(TemplateValues::Masked, TemplateValues::Enumerated);
-            Template { byte_range, values }
+            Some(Template { byte_range, values })
         })
         .collect()
 }
@@ -177,7 +173,7 @@ fn variant_of(text: &str, templates: &[Template], index: usize) -> Variant {
         match &template.values {
             TemplateValues::Enumerated(values) => {
                 let value = values
-                    .get(index % values.len())
+                    .get(index % values.len().max(1))
                     .cloned()
                     .unwrap_or_default();
                 let start = variant_text.len();
@@ -302,33 +298,48 @@ fn conditions_of(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::script_diagnostics::{ScriptFindingCode, ShellDialect};
-    use crate::shell_startup::ShellStartup;
+    use actionlint_plugin_sdk::types::TextRange;
     use indoc::{formatdoc, indoc};
+    use rshellcheck_core::{Severity, Shell};
 
-    fn diagnose(text: &str) -> Vec<TemplatedFinding> {
-        ShellCheck::default()
-            .diagnose_with_templates(&ShellScript {
-                text,
-                dialect: ShellDialect::Bash,
-                startup: &ShellStartup::default(),
-            })
-            .findings
+    use super::*;
+
+    fn template(text: &str, template: &str, alternatives: Option<&[&str]>) -> ScriptTemplate {
+        let start = text.find(template).unwrap();
+        ScriptTemplate {
+            text: TextRange {
+                start: u32::try_from(start).unwrap(),
+                end: u32::try_from(start + template.len()).unwrap(),
+            },
+            alternatives: alternatives
+                .map(|values| values.iter().map(|value| (*value).to_owned()).collect()),
+        }
     }
 
-    fn summary(text: &str) -> Vec<(i64, &str, ReportedWhen)> {
-        diagnose(text)
-            .into_iter()
-            .map(|finding| {
-                let ScriptFindingCode::ShellCheck(code) = finding.finding.code;
-                (
-                    code,
-                    &text[finding.finding.byte_range],
-                    finding.reported_when,
-                )
-            })
-            .collect()
+    fn summary<'text>(
+        text: &'text str,
+        templates: &[ScriptTemplate],
+    ) -> Vec<(i64, &'text str, ReportedWhen)> {
+        diagnose_with_templates(
+            text,
+            templates,
+            &ShellCheckRun {
+                dialect: Shell::Bash,
+                startup_line: None,
+                excluded_codes: &[],
+                minimum_severity: Severity::StyleC,
+            },
+        )
+        .findings
+        .into_iter()
+        .map(|finding| {
+            (
+                finding.finding.code,
+                &text[finding.finding.byte_range],
+                finding.reported_when,
+            )
+        })
+        .collect()
     }
 
     fn when(assignments: &[(&str, &str)]) -> Vec<TemplateAssignment> {
@@ -342,50 +353,18 @@ mod tests {
     }
 
     #[test]
-    fn unknown_templates_are_masked_and_findings_always_apply() {
+    fn templates_without_alternatives_are_masked_and_findings_always_apply() {
+        let text = "echo ${{ github.sha }} $1\n";
         similar_asserts::assert_eq!(
-            actual: summary("echo ${{ github.sha }} $1\n"),
+            actual: summary(text, &[template(text, "${{ github.sha }}", None)]),
             expected: [(2086, "$1", ReportedWhen::Always)]
         );
     }
 
     #[test]
-    fn a_finding_that_only_one_value_causes_names_that_value() {
-        let template = "${{ github.event_name == 'push' && '$HOME' || 'x' }}";
-        let text = format!("echo {template} done\n");
-        let places: Vec<_> = diagnose(&text)
-            .into_iter()
-            .map(|finding| {
-                let ScriptFindingCode::ShellCheck(code) = finding.finding.code;
-                let range = finding.finding.byte_range;
-                (
-                    code,
-                    &text[range.clone()],
-                    &text[range.start..],
-                    finding.reported_when,
-                )
-            })
-            .collect();
-        similar_asserts::assert_eq!(
-            actual: places,
-            expected: [
-                (
-                    2086,
-                    template,
-                    &text[text.find(template).unwrap()..],
-                    ReportedWhen::SomeVariants {
-                        alternatives: vec![when(&[(template, "$HOME")])]
-                    }
-                ),
-                (1010, "", "done\n", ReportedWhen::Always),
-            ]
-        );
-    }
-
-    #[test]
-    fn findings_after_a_substituted_template_keep_original_offsets() {
-        let exclude = "${{ github.ref != 'main' && '*.txt' || '' }}";
+    fn a_finding_that_only_one_value_causes_names_that_value_and_later_offsets_hold() {
         let home = "${{ github.event_name == 'push' && '$HOME' || 'x' }}";
+        let exclude = "${{ github.ref != 'main' && '*.txt' || '' }}";
         let text = formatdoc!(
             r#"
             cat {exclude} x
@@ -393,7 +372,13 @@ mod tests {
         "#
         );
         similar_asserts::assert_eq!(
-            actual: summary(&text),
+            actual: summary(
+                &text,
+                &[
+                    template(&text, exclude, Some(&["*.txt", ""])),
+                    template(&text, home, Some(&["$HOME", "x"])),
+                ]
+            ),
             expected: [
                 (
                     2035,
@@ -416,36 +401,29 @@ mod tests {
 
     #[test]
     fn templates_spanning_rows_or_yielding_rows_stay_masked() {
-        let scripts = [
-            indoc! {r#"
-                echo ${{
-                'a' }} $1
-            "#},
-            indoc! {r#"
-                echo ${{ inputs.a && 'x
-                y' || 'z' }} $1
-            "#},
-        ];
-        let findings: Vec<_> = scripts
-            .into_iter()
-            .map(|script| (script, summary(script)))
-            .collect();
+        let spanning = indoc! {r#"
+            echo ${{
+            'a' }} $1
+        "#};
+        let yielding = "echo ${{ inputs.a && 'x' || 'z' }} $1\n";
         similar_asserts::assert_eq!(
-            actual: findings,
+            actual: [
+                summary(
+                    spanning,
+                    &[template(spanning, "${{\n'a' }}", Some(&["a"]))]
+                ),
+                summary(
+                    yielding,
+                    &[template(
+                        yielding,
+                        "${{ inputs.a && 'x' || 'z' }}",
+                        Some(&["x\ny", "z"])
+                    )]
+                ),
+            ],
             expected: [
-                (scripts[0], vec![(2086, "$1", ReportedWhen::Always)]),
-                (scripts[1], vec![(2086, "$1", ReportedWhen::Always)]),
-            ]
-        );
-    }
-
-    #[test]
-    fn constant_templates_are_substituted_without_a_condition() {
-        similar_asserts::assert_eq!(
-            actual: summary("echo ${{ '$x' }}\n"),
-            expected: [
-                (2154, "${{ '$x' }}", ReportedWhen::Always),
-                (2086, "${{ '$x' }}", ReportedWhen::Always),
+                vec![(2086, "$1", ReportedWhen::Always)],
+                vec![(2086, "$1", ReportedWhen::Always)],
             ]
         );
     }
@@ -455,15 +433,22 @@ mod tests {
         let first = "${{ inputs.a && '$A' || 'a' }}";
         let second = "${{ case(inputs.b == 'x', '$B', inputs.b == 'y', 'b', '$C') }}";
         let text = format!("echo {first} {second}\n");
-        let alternatives = vec![
-            when(&[(first, "$A"), (second, "$B")]),
-            when(&[(first, "$A"), (second, "$C")]),
-        ];
-        let reported = ReportedWhen::SomeVariants { alternatives };
-        let findings: Vec<_> = summary(&text)
-            .into_iter()
-            .filter(|(code, _, _)| *code == 2086)
-            .collect();
+        let reported = ReportedWhen::SomeVariants {
+            alternatives: vec![
+                when(&[(first, "$A"), (second, "$B")]),
+                when(&[(first, "$A"), (second, "$C")]),
+            ],
+        };
+        let findings: Vec<_> = summary(
+            &text,
+            &[
+                template(&text, first, Some(&["$A", "a"])),
+                template(&text, second, Some(&["$B", "b", "$C"])),
+            ],
+        )
+        .into_iter()
+        .filter(|(code, _, _)| *code == 2086)
+        .collect();
         similar_asserts::assert_eq!(
             actual: findings,
             expected: [(2086, first, reported.clone()), (2086, second, reported)]
@@ -483,7 +468,13 @@ mod tests {
         "#
         );
         similar_asserts::assert_eq!(
-            actual: summary(&text),
+            actual: summary(
+                &text,
+                &[
+                    template(&text, far, Some(&["x", "y"])),
+                    template(&text, near, Some(&["$N", "n"])),
+                ]
+            ),
             expected: [(
                 2086,
                 near,
@@ -529,20 +520,5 @@ mod tests {
         }];
         similar_asserts::assert_eq!(actual: original_range(&(1..3), &substitutions, &templates), expected: 7..9);
         similar_asserts::assert_eq!(actual: original_range(&(0..1), &substitutions, &templates), expected: 0..1);
-    }
-
-    #[test]
-    fn a_template_holding_closing_braces_in_a_string_is_masked_whole_and_keeps_later_offsets() {
-        let text = indoc! {r#"
-            if ${{ contains(github.ref, 'é}}') }}; then echo $1; fi
-            echo "${{ github.ref }}" $2
-        "#};
-        similar_asserts::assert_eq!(
-            actual: summary(text),
-            expected: [
-                (2086, "$1", ReportedWhen::Always),
-                (2086, "$2", ReportedWhen::Always),
-            ]
-        );
     }
 }

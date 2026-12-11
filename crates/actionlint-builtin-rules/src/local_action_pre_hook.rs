@@ -1,6 +1,6 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionInterface, DocumentId, Project, UsesResolution, UsesSiteId,
+    Action, ActionDeclaration, DocumentId, Project, UsesResolution, UsesSiteId,
 };
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep,
@@ -77,7 +77,7 @@ impl Rule for LocalActionPreHook {
 }
 
 fn pre_hook_of(project: &Project, action: &Action, remaining_depth: usize) -> PreHookOwner {
-    let ActionInterface::Declared { manifest } = project.action_interface(action) else {
+    let Some(manifest) = project.manifest_of_action(action) else {
         return PreHookOwner::NoPreHook;
     };
     let Some(runs) = &manifest.runs else {

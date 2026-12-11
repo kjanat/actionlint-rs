@@ -315,7 +315,7 @@ runs:
 	assert.throws(() => lintFiles(files, null, [{ kind: 'surprise' }]), { name: 'Error' });
 });
 
-test('the browser package checks a shell script with ShellCheck', () => {
+test('the browser package reports no ShellCheck finding without the rshellcheck plugin', () => {
 	const workflow = `on: push
 permissions: {}
 jobs:
@@ -326,15 +326,7 @@ jobs:
           echo $HOME
 `;
 	const result = lintFiles([{ path: WORKFLOW_PATH, text: workflow }]);
-	assert.deepStrictEqual(
-		result.diagnostics.map(diagnostic => [
-			diagnostic.rule,
-			diagnostic.code,
-			diagnostic.severity,
-			textUnderTheByteSpan(workflow, diagnostic.location),
-		]),
-		[['shellcheck', 'SC2086', 'information', '$HOME']],
-	);
+	assert.deepStrictEqual(result.diagnostics.map(diagnostic => [diagnostic.rule, diagnostic.code]), []);
 });
 
 test('the TypeScript declaration types lintFiles and its result', () => {
@@ -347,7 +339,7 @@ test('the TypeScript declaration types lintFiles and its result', () => {
 			"export type ColumnUnitName = 'utf-16-code-units';",
 			'export interface LintDiagnostic {\n\trule: string;\n\tcode: string;\n\tseverity: DiagnosticSeverity;\n\tmessage: string;\n\thelp: string | null;\n\tlocation: SourceLocation;\n\treportedThrough: SourceLocation[];\n\tfixes: LintFix[];\n}',
 			'export interface SourceLocation {\n\tfile: string | null;\n\tbyteSpan: ByteSpan;\n\tstart: SourcePosition | null;\n\tend: SourcePosition | null;\n}',
-			"export type IncompletenessNote =\n\t| { kind: 'analysis-incomplete'; reason: string; locations: SourceLocation[] }\n\t| { kind: 'rule-skipped'; rules: string[]; reason: string; locations: SourceLocation[] }\n\t| { kind: 'rule-not-available-here'; rule: string; reason: RuleUnavailabilityReason }\n\t| { kind: 'plugin-not-available-here'; plugin: string };",
+			"export type IncompletenessNote = { kind: 'analysis-incomplete'; reason: string; locations: SourceLocation[] } | {\n\tkind: 'rule-skipped';\n\trules: string[];\n\treason: string;\n\tlocations: SourceLocation[];\n} | { kind: 'plugin-not-available-here'; plugin: string };",
 		]
 	) {
 		assert.ok(declaration.includes(expected), expected);
@@ -542,7 +534,7 @@ jobs:
 	};
 	const result = lintFiles([workflow]);
 	assert.deepStrictEqual(result.incompleteness.map(note => [note.kind, note.rules ?? [note.rule]]), [
-		['rule-skipped', ['invalid-output-file', 'shellcheck']],
+		['rule-skipped', ['invalid-output-file']],
 	]);
 	const session = initializedSession();
 	opened(session, workflow.path, workflow.text);

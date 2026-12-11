@@ -7,7 +7,7 @@ use actionlint::report_rendering::{
 };
 use actionlint_conformance_testing::go_comparison::{
     CodedFindingPosition, ComparisonInputIdentifier, FindingDifferences, FindingPosition,
-    GoAssessmentGroup, GoTestProject, InputTexts, RUST_CONFIGURATION_DISABLING_SHELLCHECK,
+    GoAssessmentGroup, GoTestProject, InputTexts, RUST_CONFIGURATION_WITHOUT_SETTINGS,
     RecordedGoDifferences, RecordedGoDifferencesError, RecordedGoFinding, RecordedGoFindings,
     RecordedGoFindingsError, RecordedGoInput, RustFinding, RustFindingsError,
     compare_with_recorded_go_differences, finding_differences, observe_rust_findings,
@@ -419,11 +419,10 @@ fn a_recorded_go_finding_compares_by_file_line_column_and_rule() {
 }
 
 #[test]
-fn the_rust_check_runs_offline_on_the_input_with_shellcheck_disabled() {
+fn the_rust_check_runs_offline_on_the_input_with_the_configuration_of_the_fixture_only() {
     let fixture_configuration = indoc! {r#"
         lint:
           rules:
-            disable: [shellcheck]
             suspicious:
               coercion: on
     "#};
@@ -433,7 +432,7 @@ fn the_rust_check_runs_offline_on_the_input_with_shellcheck_disabled() {
     );
     similar_asserts::assert_eq!(
         actual: rust_configuration_text(None),
-        expected: RUST_CONFIGURATION_DISABLING_SHELLCHECK
+        expected: RUST_CONFIGURATION_WITHOUT_SETTINGS
     );
     let texts = InputTexts {
         source: indoc! {r#"
@@ -458,7 +457,7 @@ fn the_rust_check_runs_offline_on_the_input_with_shellcheck_disabled() {
         actual: findings
             .iter()
             .filter(|finding| {
-                ["expression-reference", "shellcheck"].contains(&finding.position.rule.as_str())
+                ["expression-reference", "rshellcheck"].contains(&finding.position.rule.as_str())
             })
             .map(|finding| (finding.position.rule.as_str(), finding.position.file.as_deref()))
             .collect::<Vec<_>>(),

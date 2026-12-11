@@ -8,12 +8,6 @@ use serde::Serialize;
 
 use crate::position_conversion::lsp_range;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum RuleUnavailabilityReason {
-    LinksGplLicensedShellCheck,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum AnalysisNote {
@@ -25,10 +19,6 @@ pub enum AnalysisNote {
         rules: Vec<String>,
         reason: String,
         locations: Vec<lsp_types::Location>,
-    },
-    RuleNotAvailableHere {
-        rule: String,
-        reason: RuleUnavailabilityReason,
     },
     PluginNotAvailableHere {
         plugin: String,
@@ -43,21 +33,12 @@ fn rule_names_in_a_sentence(rules: &[String]) -> String {
     }
 }
 
-fn reason_name(reason: RuleUnavailabilityReason) -> &'static str {
-    match reason {
-        RuleUnavailabilityReason::LinksGplLicensedShellCheck => "links-gpl-licensed-shell-check",
-    }
-}
-
 impl AnalysisNote {
     pub fn worded(&self) -> String {
         match self {
             Self::AnalysisIncomplete { reason, .. } => reason.clone(),
             Self::RuleSkipped { rules, reason, .. } => {
                 format!("{}{reason}", rule_names_in_a_sentence(rules))
-            }
-            Self::RuleNotAvailableHere { rule, reason } => {
-                format!("rule {rule} does not run here ({})", reason_name(*reason))
             }
             Self::PluginNotAvailableHere { plugin } => {
                 format!("plugin {plugin} does not run here")
@@ -70,7 +51,7 @@ impl AnalysisNote {
             Self::AnalysisIncomplete { locations, .. } | Self::RuleSkipped { locations, .. } => {
                 locations
             }
-            Self::RuleNotAvailableHere { .. } | Self::PluginNotAvailableHere { .. } => &[],
+            Self::PluginNotAvailableHere { .. } => &[],
         }
     }
 }
@@ -176,13 +157,12 @@ mod tests {
                 locations: Vec::new(),
             },
             AnalysisNote::RuleSkipped {
-                rules: vec!["invalid-output-file".to_owned(), "shellcheck".to_owned()],
+                rules: vec![
+                    "invalid-output-file".to_owned(),
+                    "workflow-command-syntax".to_owned(),
+                ],
                 reason: "skips the script".to_owned(),
                 locations: vec![location.clone()],
-            },
-            AnalysisNote::RuleNotAvailableHere {
-                rule: "shellcheck".to_owned(),
-                reason: RuleUnavailabilityReason::LinksGplLicensedShellCheck,
             },
             AnalysisNote::PluginNotAvailableHere {
                 plugin: "./example.wasm".to_owned(),
@@ -194,17 +174,12 @@ mod tests {
                 { "kind": "analysis-incomplete", "reason": "a reason", "locations": [] },
                 {
                     "kind": "rule-skipped",
-                    "rules": ["invalid-output-file", "shellcheck"],
+                    "rules": ["invalid-output-file", "workflow-command-syntax"],
                     "reason": "skips the script",
                     "locations": [{
                         "uri": "file:///repository/ci.yml",
                         "range": { "start": { "line": 7, "character": 13 }, "end": { "line": 7, "character": 21 } }
                     }]
-                },
-                {
-                    "kind": "rule-not-available-here",
-                    "rule": "shellcheck",
-                    "reason": "links-gpl-licensed-shell-check"
                 },
                 { "kind": "plugin-not-available-here", "plugin": "./example.wasm" }
             ])
@@ -213,8 +188,7 @@ mod tests {
             actual: notes.iter().map(AnalysisNote::worded).collect::<Vec<_>>(),
             expected: [
                 "a reason",
-                "rules invalid-output-file and shellcheck skips the script",
-                "rule shellcheck does not run here (links-gpl-licensed-shell-check)",
+                "rules invalid-output-file and workflow-command-syntax skips the script",
                 "plugin ./example.wasm does not run here",
             ]
         );
@@ -229,9 +203,13 @@ mod tests {
             span: Span::empty_at(actionlint::source_text::ByteOffset::new(0)),
         };
         for rules in [
-            vec!["shellcheck"],
-            vec!["invalid-output-file", "shellcheck"],
-            vec!["errexit-status", "invalid-output-file", "shellcheck"],
+            vec!["workflow-command-syntax"],
+            vec!["invalid-output-file", "workflow-command-syntax"],
+            vec![
+                "errexit-status",
+                "invalid-output-file",
+                "workflow-command-syntax",
+            ],
         ] {
             let completeness = rules
                 .iter()

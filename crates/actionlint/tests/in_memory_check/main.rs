@@ -300,7 +300,7 @@ fn a_skipped_script_is_one_note_that_names_every_enabled_rule_that_skipped_it() 
     similar_asserts::assert_eq!(
         actual: rules_and_located_texts_of_each_incompleteness_note(&checked_powershell_step(None)),
         expected: [(
-            vec!["invalid-output-file", "shellcheck"],
+            vec!["invalid-output-file"],
             Some((PWSH_EXPLANATION, ".github/workflows/ci.yml")),
             vec![("- ", POWERSHELL_STEP_TEXT)]
         )],
@@ -318,7 +318,6 @@ fn a_skipped_script_is_one_note_that_names_every_enabled_rule_that_skipped_it() 
             vec![
                 "errexit-status",
                 "invalid-output-file",
-                "shellcheck",
                 "workflow-command-syntax"
             ],
             Some((PWSH_EXPLANATION, ".github/workflows/ci.yml")),
@@ -329,15 +328,17 @@ fn a_skipped_script_is_one_note_that_names_every_enabled_rule_that_skipped_it() 
 
 #[test]
 fn a_disabled_rule_leaves_no_note() {
-    let without_shellcheck = checked_powershell_step(Some(indoc! {r#"
+    let without_invalid_output_file = checked_powershell_step(Some(indoc! {r#"
         lint:
           rules:
-            disable: [shellcheck]
+            disable: [invalid-output-file]
+            suspicious:
+              workflow-command-syntax: warn
     "#}));
     similar_asserts::assert_eq!(
-        actual: rules_and_located_texts_of_each_incompleteness_note(&without_shellcheck),
+        actual: rules_and_located_texts_of_each_incompleteness_note(&without_invalid_output_file),
         expected: [(
-            vec!["invalid-output-file"],
+            vec!["workflow-command-syntax"],
             Some((PWSH_EXPLANATION, ".github/workflows/ci.yml")),
             vec![("- ", POWERSHELL_STEP_TEXT)]
         )],
@@ -346,7 +347,7 @@ fn a_disabled_rule_leaves_no_note() {
         indoc! {r#"
             lint:
               rules:
-                disable: [shellcheck, invalid-output-file]
+                disable: [invalid-output-file]
         "#},
         indoc! {r#"
             lint:

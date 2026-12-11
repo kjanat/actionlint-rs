@@ -79,7 +79,7 @@ pub(crate) fn effect_on_github_run_name(effect: GithubRunEffect) -> &'static str
 
 const UNDESCRIBED_SUBJECT: &str = "the places its plugin selects";
 
-fn listing(declaration: &RuleDeclaration, enablement: &RuleEnablement) -> RuleListing {
+pub(crate) fn listing(declaration: &RuleDeclaration, enablement: &RuleEnablement) -> RuleListing {
     RuleListing {
         rule: declaration.id().to_string(),
         description: declaration.description().to_owned(),

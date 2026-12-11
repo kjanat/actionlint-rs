@@ -226,7 +226,7 @@ fn docker_specific_inputs_project_from_the_go_implementation() {
 }
 
 #[test]
-fn computed_or_expression_inputs_and_unknown_action_interfaces_are_skipped() {
+fn computed_or_expression_inputs_and_unresolved_actions_are_skipped() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
