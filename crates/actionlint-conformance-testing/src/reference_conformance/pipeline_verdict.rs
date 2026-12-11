@@ -243,6 +243,9 @@ fn rejecting_yaml_stream_problem(
         | YamlSyntaxProblemKind::TagSuffixCharacterOutsideTheYamlSpecification { .. }
         | YamlSyntaxProblemKind::TagHandleDeclaredInAnEarlierDocument { .. } => None,
         YamlSyntaxProblemKind::UnterminatedQuotedScalar => rejecting("unterminated-quoted-scalar"),
+        YamlSyntaxProblemKind::QuoteClosesScalarInsideItsText { .. } => {
+            rejecting("quote-closes-scalar-inside-its-text")
+        }
         YamlSyntaxProblemKind::InvalidEscape { .. } => rejecting("invalid-escape"),
         YamlSyntaxProblemKind::TabInIndentation => rejecting("tab-in-indentation"),
         YamlSyntaxProblemKind::UnexpectedCharacter { .. } => rejecting("unexpected-character"),

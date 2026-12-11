@@ -1283,6 +1283,52 @@ fn checked_with_rshellcheck(workflow: &str, configuration: &str) -> CheckedProje
 }
 
 #[test]
+fn a_quote_that_closes_a_run_value_inside_its_text_is_the_only_finding_of_the_rest_of_the_line() {
+    let workflow = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: '"${DIR}/fmt" --diff ${{ case(github.ref == 'main', ' --check', '') }} ${{ github.head_ref }}'
+              - run: "echo "unquoted" ${{ github.head_ref }}"
+    "#};
+    let checked = checked_with_rshellcheck(workflow, "lint: {}\n");
+    let findings: Vec<(String, String, &str)> = checked
+        .analysis
+        .diagnostics
+        .iter()
+        .map(|diagnostic| {
+            let origin = diagnostic.origin();
+            (
+                diagnostic.rule().to_string(),
+                diagnostic.code().to_string(),
+                checked
+                    .project
+                    .source(origin.source)
+                    .and_then(|source| source.slice(origin.span))
+                    .unwrap_or_default(),
+            )
+        })
+        .collect();
+    let cause = |quote: &'static str| {
+        (
+            "syntax-check".to_owned(),
+            "quote-closes-scalar-inside-its-text".to_owned(),
+            quote,
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: (
+            findings,
+            checked.analysis.completeness.incomplete_rule_analyses().to_vec()
+        ),
+        expected: (vec![cause("'"), cause("\"")], Vec::new()),
+    );
+}
+
+#[test]
 fn a_script_that_fails_to_parse_gets_no_skipped_note_of_rshellcheck_beside_its_shown_parse_error() {
     let workflow = indoc! {r#"
         on: push

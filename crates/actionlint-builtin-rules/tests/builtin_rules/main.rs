@@ -43,6 +43,7 @@ mod uncancellable_condition;
 mod unknown_input;
 mod unpinned_reference;
 mod unreadable_local_file;
+mod untrusted_action_input;
 mod uses_reference;
 mod vendor_lock_in;
 mod workflow_call;

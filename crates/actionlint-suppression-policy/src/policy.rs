@@ -382,6 +382,14 @@ pub fn apply_policy(
         {
             continue;
         }
+        let origin = diagnostic.origin();
+        let follows_a_misread_quote = project.documents().iter().any(|document| {
+            document.source().id() == origin.source
+                && document.lies_in_text_misread_after_a_closing_quote(origin.span)
+        });
+        if follows_a_misread_quote {
+            continue;
+        }
         match decide(
             project,
             diagnostic,

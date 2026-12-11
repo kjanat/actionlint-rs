@@ -108,6 +108,15 @@ impl<'project> SubjectOccurrences<'project> {
             .collect();
         let run_scripts = RunScript::occurrences(&graph_and_expressions)
             .iter()
+            .filter(|occurrence| {
+                let script_span = occurrence.view().run.script.as_ref().map(Templated::span);
+                !script_span.is_some_and(|span| {
+                    occurrence
+                        .scope()
+                        .document
+                        .lies_in_text_misread_after_a_closing_quote(span)
+                })
+            })
             .map(|occurrence| {
                 let view = occurrence.view();
                 let scope = occurrence.scope();
@@ -950,6 +959,24 @@ mod tests {
 
     fn under(text: &str, start: u32, end: u32) -> &str {
         &text[usize::try_from(start).unwrap()..usize::try_from(end).unwrap()]
+    }
+
+    #[test]
+    fn a_run_value_that_a_quote_closes_inside_its_text_goes_to_no_plugin() {
+        let workflow = indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: 'echo ${{ case(github.ref == 'main', 'a', 'b') }}'
+                  - run: echo checked
+        "#};
+        let texts: Vec<String> = run_scripts_of(workflow)
+            .into_iter()
+            .map(|script| script.text)
+            .collect();
+        similar_asserts::assert_eq!(actual: texts, expected: ["echo checked"]);
     }
 
     #[test]

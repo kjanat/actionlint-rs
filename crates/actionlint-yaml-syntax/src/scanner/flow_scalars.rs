@@ -4,7 +4,7 @@ use crate::scanner::{
     ScanPosition, Scanner, is_blank, is_blank_or_line_break_or_end, is_flow_indicator,
     is_line_break,
 };
-use crate::syntax_problems::YamlSyntaxProblemKind;
+use crate::syntax_problems::{ScalarQuote as Quote, YamlSyntaxProblemKind};
 use crate::syntax_tree::ScalarStyle;
 use crate::tokens::{ScalarToken, TokenKind};
 
@@ -63,12 +63,6 @@ struct QuotedScalarCheckpoint {
     builder: DecodedScalarBuilder,
     content_end: usize,
     problem_count: usize,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Quote {
-    Single,
-    Double,
 }
 
 impl Scanner<'_> {
@@ -294,6 +288,24 @@ impl Scanner<'_> {
                 span_between(start, start + 1),
             );
         }
+        if terminated
+            && self
+                .current()
+                .is_some_and(continues_the_text_of_a_closed_scalar)
+        {
+            let line_end = self
+                .text
+                .get(self.position..)
+                .and_then(|rest| rest.find(['\n', '\r']))
+                .map_or(self.text.len(), |offset| self.position + offset);
+            self.report(
+                YamlSyntaxProblemKind::QuoteClosesScalarInsideItsText {
+                    quote,
+                    misread_text: span_between(start, line_end),
+                },
+                span_between(content_end - 1, content_end),
+            );
+        }
         let (value, source_map) = builder.finish();
         let style = match quote {
             Quote::Single => ScalarStyle::SingleQuoted,
@@ -406,4 +418,13 @@ impl Scanner<'_> {
             }
         }
     }
+}
+
+/// After a closing quote, YAML reads only a separator, `:`, `,`, `]`, `}` or `#` on the same
+/// line.
+fn continues_the_text_of_a_closed_scalar(character: char) -> bool {
+    !matches!(
+        character,
+        ' ' | '\t' | '\n' | '\r' | ':' | ',' | ']' | '}' | '#'
+    )
 }
