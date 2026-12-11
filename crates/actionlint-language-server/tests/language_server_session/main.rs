@@ -8,6 +8,7 @@ mod publication;
 mod remote_file_cache;
 mod rename_requests;
 mod requests_the_server_refuses;
+mod uses_rewrites;
 
 use std::path::{Path, PathBuf};
 
@@ -406,7 +407,7 @@ fn the_initialize_result_declares_what_the_server_provides() {
                     "textDocumentSync": { "openClose": true, "change": 2, "save": true },
                     "hoverProvider": true,
                     "codeActionProvider": {
-                        "codeActionKinds": ["quickfix", "quickfix.needs-review", "source.fixAll.actionlint"]
+                        "codeActionKinds": ["quickfix", "quickfix.needs-review", "source.fixAll.actionlint", "refactor.rewrite"]
                     },
                     "renameProvider": { "prepareProvider": true }
                 },

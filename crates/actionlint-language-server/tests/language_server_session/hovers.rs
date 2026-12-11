@@ -459,27 +459,27 @@ fn a_uses_hover_of_a_local_path_names_the_workspace_or_the_repository_it_reads()
         COMPOSITE_ACTION_CALLING_LOCAL_ACTIONS,
     );
     editor.analyze();
-    let last_paragraph = |editor: &mut Editor, path: &str, text: &str, needle: &str| {
+    let last_line = |editor: &mut Editor, path: &str, text: &str, needle: &str| {
         editor.hover(path, position_of(text, needle))["contents"]["value"]
             .as_str()
-            .and_then(|value| value.rsplit("\n\n").next())
+            .and_then(|value| value.lines().last())
             .map(str::to_owned)
     };
     similar_asserts::assert_eq!(
         actual: [
-            last_paragraph(
+            last_line(
                 &mut editor,
                 WORKFLOW,
                 WORKFLOW_CALLING_LOCAL_ACTIONS_THROUGH_BOTH_PREFIXES,
                 "./actions/missing"
             ),
-            last_paragraph(
+            last_line(
                 &mut editor,
                 "actions/composite/action.yml",
                 COMPOSITE_ACTION_CALLING_LOCAL_ACTIONS,
                 "./actions/setup"
             ),
-            last_paragraph(
+            last_line(
                 &mut editor,
                 "actions/composite/action.yml",
                 COMPOSITE_ACTION_CALLING_LOCAL_ACTIONS,
