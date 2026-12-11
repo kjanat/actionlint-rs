@@ -1,0 +1,8 @@
+name: Probe extra key in a run step
+description: Print one line
+runs:
+  using: composite
+  steps:
+    - run: echo reached
+      shell: bash
+      note: extra
