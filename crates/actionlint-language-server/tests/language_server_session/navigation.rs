@@ -1,3 +1,12 @@
+use std::path::PathBuf;
+
+use actionlint::InMemoryRemoteRepositoryFiles;
+use actionlint_host_interfaces::{
+    CommitId, CommittedFileLocation, RemoteCommit, RemoteRepository, RemoteRepositoryHost,
+    RemoteRevision,
+};
+use actionlint_language_server::{RemoteDocumentFilesInDirectory, file_uri_of_path};
+use indoc::indoc;
 use serde_json::{Value, json};
 
 use crate::uses_rewrites::github_with_the_remote_setup_action;
@@ -194,7 +203,8 @@ fn a_definition_request_on_a_reference_finds_its_declaration() {
 }
 
 #[test]
-fn a_definition_request_on_a_resolved_remote_action_finds_no_location() {
+fn a_definition_request_on_a_resolved_remote_action_finds_no_location_without_remote_document_files()
+ {
     let mut editor = Editor::in_workspace();
     editor.remote_files =
         Box::new(|_policy, _directory| Box::new(github_with_the_remote_setup_action()));
@@ -314,4 +324,120 @@ fn a_line_inserted_above_moves_the_declaration_and_an_edit_of_the_reference_with
         actual: definition_after(&mut editor, &edited, "needs: ["),
         expected: Value::Null
     );
+}
+
+const REMOTE_SETUP_MANIFEST: &str = indoc! {r#"
+    name: Remote setup
+    description: Sets up remotely.
+    inputs:
+      version:
+        description: The version.
+    runs:
+      using: node24
+      main: index.js
+"#};
+
+const WORKFLOW_CALLING_THE_REMOTE_SETUP_ACTION: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      test:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: octo/setup@v1
+            with:
+              version: '2'
+"#};
+
+fn github_with_a_remote_manifest_with_an_input() -> InMemoryRemoteRepositoryFiles {
+    let repository = RemoteRepository {
+        host: RemoteRepositoryHost::GitHubDotCom,
+        owner: "octo".to_owned(),
+        name: "setup".to_owned(),
+    };
+    let commit = CommitId::parse("cccccccccccccccccccccccccccccccccccccccc").unwrap();
+    InMemoryRemoteRepositoryFiles::new()
+        .with_revision(
+            &RemoteRevision {
+                repository: repository.clone(),
+                git_ref: "v1".to_owned(),
+            },
+            commit.clone(),
+        )
+        .with_file_at_commit(
+            &CommittedFileLocation {
+                commit: RemoteCommit { repository, commit },
+                path: "action.yml".to_owned(),
+            },
+            REMOTE_SETUP_MANIFEST,
+        )
+}
+
+#[test]
+fn a_definition_request_on_a_remote_action_leads_into_the_manifest_written_below_the_cache() {
+    let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("navigation-remote-documents");
+    std::fs::remove_dir_all(&directory).ok();
+    let manifest_file = directory.join("github.com/octo/setup/v1/action.yml");
+    let mut editor = Editor::in_workspace();
+    editor.remote_files =
+        Box::new(|_policy, _directory| Box::new(github_with_a_remote_manifest_with_an_input()));
+    editor.remote_document_files = Box::new(RemoteDocumentFilesInDirectory::new(directory.clone()));
+    let text = WORKFLOW_CALLING_THE_REMOTE_SETUP_ACTION;
+    editor.open(WORKFLOW, 1, text);
+    editor.analyze();
+    let definition_at = |editor: &mut Editor, needle: &str| {
+        editor.request(
+            "textDocument/definition",
+            json!({
+                "textDocument": { "uri": uri_of(WORKFLOW) },
+                "position": position_at(text, offset_of(text, needle))
+            }),
+        )["result"]
+            .clone()
+    };
+    let manifest_uri = file_uri_of_path(&manifest_file)
+        .unwrap()
+        .as_str()
+        .to_owned();
+    let version_start = offset_of(REMOTE_SETUP_MANIFEST, "version");
+    similar_asserts::assert_eq!(
+        actual: [
+            definition_at(&mut editor, "octo/setup"),
+            definition_at(&mut editor, "version"),
+        ],
+        expected: [
+            json!([{
+                "uri": manifest_uri,
+                "range": { "start": position_at(REMOTE_SETUP_MANIFEST, 0), "end": position_at(REMOTE_SETUP_MANIFEST, 0) }
+            }]),
+            json!([{
+                "uri": manifest_uri,
+                "range": {
+                    "start": position_at(REMOTE_SETUP_MANIFEST, version_start),
+                    "end": position_at(REMOTE_SETUP_MANIFEST, version_start + "version".len())
+                }
+            }]),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: std::fs::read_to_string(&manifest_file).ok(),
+        expected: Some(REMOTE_SETUP_MANIFEST.to_owned())
+    );
+    let written_at = std::fs::metadata(&manifest_file)
+        .and_then(|metadata| metadata.modified())
+        .ok();
+    editor.replace_text(WORKFLOW, 2, text);
+    editor.analyze();
+    similar_asserts::assert_eq!(
+        actual: std::fs::metadata(&manifest_file).and_then(|metadata| metadata.modified()).ok(),
+        expected: written_at
+    );
+    std::fs::write(&manifest_file, "changed").unwrap();
+    editor.replace_text(WORKFLOW, 3, text);
+    editor.analyze();
+    similar_asserts::assert_eq!(
+        actual: std::fs::read_to_string(&manifest_file).ok(),
+        expected: Some(REMOTE_SETUP_MANIFEST.to_owned())
+    );
+    std::fs::remove_dir_all(&directory).ok();
 }

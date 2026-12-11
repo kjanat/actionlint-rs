@@ -11,6 +11,7 @@ use crate::analysis_notes::{AnalysisNote, analysis_notes};
 use crate::file_uri::file_uri_of_path;
 use crate::open_document_overlay::{OpenDocumentGitOverlay, OpenDocumentOverlay};
 use crate::published_diagnostics::{PublishedAnalysis, published_analysis};
+use crate::remote_document_files::RemoteDocumentFiles;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct AnalysisGeneration(pub(crate) u64);
@@ -52,6 +53,7 @@ pub fn analyze_snapshot(
     settings: &CommandLineSettings,
     snapshot: &AnalysisSnapshot,
     notes_of_the_host: &[AnalysisNote],
+    remote_document_files: &dyn RemoteDocumentFiles,
 ) -> CompletedAnalysis {
     let outcome = if snapshot.paths.is_empty() {
         Ok(PublishedAnalysis::default())
@@ -87,7 +89,7 @@ pub fn analyze_snapshot(
             let uri_of = |path: &Path| uri_of(&snapshot.open_documents, path);
             PublishedAnalysis {
                 notes: analysis_notes(&projects, notes_of_the_host, &uri_of),
-                ..published_analysis(&projects, &uri_of)
+                ..published_analysis(&projects, &uri_of, remote_document_files)
             }
         })
     };

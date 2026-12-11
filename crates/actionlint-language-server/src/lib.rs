@@ -16,6 +16,9 @@ mod open_document_overlay;
 mod position_conversion;
 mod published_diagnostics;
 mod published_finding_validity;
+mod remote_document_files;
+#[cfg(not(target_arch = "wasm32"))]
+mod remote_document_files_in_directory;
 mod rule_code_catalogue;
 mod rule_explanation;
 #[cfg(test)]
@@ -44,6 +47,9 @@ pub use crate::position_conversion::{
 pub use crate::published_diagnostics::{
     DIAGNOSTIC_SOURCE, NEEDS_REVIEW_FIX_KIND, RELATED_LOCATION_MESSAGE, REPORTED_THROUGH_MESSAGE,
 };
+pub use crate::remote_document_files::{RemoteDocumentFiles, WithoutRemoteDocumentFiles};
+#[cfg(not(target_arch = "wasm32"))]
+pub use crate::remote_document_files_in_directory::RemoteDocumentFilesInDirectory;
 pub use crate::rule_explanation::{
     RuleCodeDetail, RuleCodeFamilyListing, RuleCodeListing, RuleListing, RuleListingError,
     RulesListing, builtin_rule_listings, render_rule_listing, render_rules_listing,
