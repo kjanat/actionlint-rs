@@ -401,7 +401,29 @@ fn every_configuration_problem_has_a_message() {
                 language: "TypeScript".to_owned(),
                 problem: InvalidScriptLanguage::UnexpectedCharacter('T'),
             },
-            "setting \"shells[0].language\" names the invalid script language \"TypeScript\"",
+            "setting \"shells[0].language\" names the script language \"TypeScript\", which holds \"T\"",
+            Some(
+                "write lower-case letters, digits, \"+\", \"#\", \".\", \"_\" or \"-\", starting with a letter or a digit",
+            ),
+        ),
+        (
+            ConfigurationProblemKind::InvalidScriptLanguage {
+                path: SettingPath::root().key("shells").index(0).key("language"),
+                language: "ba\u{200B}sh".to_owned(),
+                problem: InvalidScriptLanguage::UnexpectedCharacter('\u{200B}'),
+            },
+            "setting \"shells[0].language\" names the script language \"ba\u{200B}sh\", which holds U+200B",
+            Some(
+                "write lower-case letters, digits, \"+\", \"#\", \".\", \"_\" or \"-\", starting with a letter or a digit",
+            ),
+        ),
+        (
+            ConfigurationProblemKind::InvalidScriptLanguage {
+                path: SettingPath::root().key("shells").index(0).key("language"),
+                language: String::new(),
+                problem: InvalidScriptLanguage::Empty,
+            },
+            "setting \"shells[0].language\" names an empty script language",
             Some(
                 "write lower-case letters, digits, \"+\", \"#\", \".\", \"_\" or \"-\", starting with a letter or a digit",
             ),

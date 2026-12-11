@@ -5,6 +5,7 @@ use actionlint_configuration::{
     ConfigurationProblemKind, ExpectedValue, LocalActionDirectoryDefect, UnsupportedSettingReason,
 };
 use actionlint_diagnostic::DiagnosticWording;
+use actionlint_script_analysis::InvalidScriptLanguage;
 
 fn runner_label_pattern_problem(problem: RunnerLabelPatternProblem) -> &'static str {
     match problem {
@@ -43,6 +44,14 @@ fn expected_description(expected: ExpectedValue) -> &'static str {
         ExpectedValue::RuleLevel => {
             "a rule level: default, off, on, info, warn, error, true, false or null"
         }
+    }
+}
+
+fn character_name(character: char) -> String {
+    if character.is_ascii_graphic() {
+        format!("\"{character}\"")
+    } else {
+        format!("U+{:04X}", u32::from(character))
     }
 }
 
@@ -246,9 +255,19 @@ fn configuration_problem_statement(kind: &ConfigurationProblemKind) -> String {
                 "setting \"{path}\" names code \"{code}\", which rule \"{rule}\" does not declare"
             )
         }
-        ConfigurationProblemKind::InvalidScriptLanguage { path, language, .. } => {
-            format!("setting \"{path}\" names the invalid script language \"{language}\"")
-        }
+        ConfigurationProblemKind::InvalidScriptLanguage {
+            path,
+            problem: InvalidScriptLanguage::Empty,
+            ..
+        } => format!("setting \"{path}\" names an empty script language"),
+        ConfigurationProblemKind::InvalidScriptLanguage {
+            path,
+            language,
+            problem: InvalidScriptLanguage::UnexpectedCharacter(character),
+        } => format!(
+            "setting \"{path}\" names the script language \"{language}\", which holds {}",
+            character_name(*character)
+        ),
         ConfigurationProblemKind::ShellOptionsOfLanguageWithoutOptions { path, language } => {
             format!(
                 "setting \"{path}\" lists startup options for language \"{language}\", and only bash and sh have them"
