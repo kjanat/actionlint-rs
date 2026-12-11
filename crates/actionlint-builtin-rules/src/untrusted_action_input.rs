@@ -49,7 +49,7 @@ impl Rule for UntrustedActionInput {
         let pasted_inputs: BTreeSet<String> = steps
             .iter()
             .flat_map(|step| pasted_script_expressions(step))
-            .flat_map(|expression| inputs_reaching(expression, &steps))
+            .flat_map(inputs_reaching)
             .collect();
         for entry in &inputs.value.entries {
             let TemplatedMappingEntry::Named { name, value } = entry else {
