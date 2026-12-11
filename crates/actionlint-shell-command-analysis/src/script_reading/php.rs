@@ -35,33 +35,57 @@ const SYNTAX: LanguageSyntax = LanguageSyntax {
 
 const OPENING_TAG: &str = "<?php";
 
+/// `<?=` opens PHP code that prints the value of its expression, like `<?php echo`.
+///
+/// - [PHP tags][tags]
+///
+/// [tags]: https://www.php.net/manual/en/language.basic-syntax.phptags.php
+const SHORT_ECHO_TAG: &str = "<?=";
+
 const CLOSING_TAG: &str = "?>";
+
+/// PHP drops one line break, a line feed or a carriage return and a line feed, right after a
+/// closing tag.
+///
+/// - [Instruction separation][separation]
+///
+/// [separation]: https://www.php.net/manual/en/language.basic-syntax.instruction-separation.php
+const LINE_BREAKS_AFTER_A_CLOSING_TAG: [&str; 2] = ["\r\n", "\n"];
 
 pub(crate) fn read(text: &str) -> ScriptReading {
     let mut reading = ScriptReading::default();
     let mut code = String::with_capacity(text.len());
+    let mut short_echo_code: Vec<Range<usize>> = Vec::new();
     let mut position = 0;
     while position < text.len() {
         let rest = &text[position..];
-        let Some(opening) = rest.find(OPENING_TAG) else {
+        let opening = [OPENING_TAG, SHORT_ECHO_TAG]
+            .into_iter()
+            .filter_map(|tag| rest.find(tag).map(|offset| (offset, tag)))
+            .min_by_key(|(offset, _)| *offset);
+        let Some((opening, tag)) = opening else {
             print_template_text(&mut reading, rest, position);
             code.push_str(&" ".repeat(rest.len()));
             break;
         };
         print_template_text(&mut reading, &rest[..opening], position);
-        code.push_str(&" ".repeat(opening + OPENING_TAG.len()));
-        let code_start = position + opening + OPENING_TAG.len();
-        let code_end = text[code_start..]
-            .find(CLOSING_TAG)
-            .map_or(text.len(), |offset| code_start + offset);
+        code.push_str(&" ".repeat(opening + tag.len()));
+        let code_start = position + opening + tag.len();
+        let code_end = closing_tag_offset(text, code_start);
+        if tag == SHORT_ECHO_TAG {
+            short_echo_code.push(code_start..code_end);
+        }
         code.push_str(&text[code_start..code_end]);
         position = code_end;
         if position < text.len() {
             code.push_str(&" ".repeat(CLOSING_TAG.len()));
             position += CLOSING_TAG.len();
-            if text[position..].starts_with('\n') {
-                code.push(' ');
-                position += 1;
+            if let Some(line_break) = LINE_BREAKS_AFTER_A_CLOSING_TAG
+                .into_iter()
+                .find(|line_break| text[position..].starts_with(line_break))
+            {
+                code.push_str(&" ".repeat(line_break.len()));
+                position += line_break.len();
             }
         }
     }
@@ -72,9 +96,47 @@ pub(crate) fn read(text: &str) -> ScriptReading {
     }
     let mut bindings = RunnerFileBindings::default();
     for index in 0..tokens.len() {
+        if let Some(short_echo) = short_echo_code.iter().find(|short_echo| {
+            short_echo.contains(&cursor.range(index).start)
+                && (index == 0 || !short_echo.contains(&cursor.range(index - 1).start))
+        }) {
+            let end = statement_end(&cursor, index).min(
+                (index..tokens.len())
+                    .find(|later| cursor.range(*later).start >= short_echo.end)
+                    .unwrap_or(tokens.len()),
+            );
+            print_arguments(&cursor, index, end, short_echo.clone(), &mut reading);
+        }
         read_output(&cursor, index, &mut reading, &mut bindings);
     }
     reading
+        .standard_output
+        .sort_by_key(|write| write.byte_range.start);
+    reading
+}
+
+fn closing_tag_offset(text: &str, code_start: usize) -> usize {
+    let bytes = text.as_bytes();
+    let mut index = code_start;
+    while index < bytes.len() {
+        match bytes[index] {
+            quote @ (b'\'' | b'"') => {
+                index += 1;
+                while index < bytes.len() && bytes[index] != quote {
+                    index += if bytes[index] == b'\\' { 2 } else { 1 };
+                }
+                index += 1;
+            }
+            b'/' if bytes.get(index + 1) == Some(&b'*') => {
+                index = text[index + 2..]
+                    .find("*/")
+                    .map_or(bytes.len(), |offset| index + 2 + offset + 2);
+            }
+            b'?' if bytes.get(index + 1) == Some(&b'>') => return index,
+            _ => index += 1,
+        }
+    }
+    bytes.len()
 }
 
 fn print_template_text(reading: &mut ScriptReading, text: &str, start: usize) {
@@ -114,19 +176,29 @@ fn read_environment_access(
         };
         let literal = cursor.literal_argument(first.clone());
         let mentioned = match literal {
-            Some(literal) if cursor.is_word(index, "putenv") => literal
-                .value
-                .as_deref()
-                .and_then(|value| value.split_once('='))
-                .is_some_and(|(name, _)| {
-                    let start = literal.content_range.start;
-                    reading.mention(
-                        name,
-                        start..start + name.len(),
-                        EnvironmentVariableAccess::Set,
-                    );
-                    true
-                }),
+            Some(literal) if cursor.is_word(index, "putenv") => {
+                let start = literal.content_range.start;
+                let source_name_end = text[literal.content_range.clone()]
+                    .find('=')
+                    .map(|offset| start + offset);
+                match (
+                    literal
+                        .value
+                        .as_deref()
+                        .and_then(|value| value.split_once('=')),
+                    source_name_end,
+                ) {
+                    (Some((name, _)), Some(source_name_end)) => {
+                        reading.mention(
+                            name,
+                            start..source_name_end,
+                            EnvironmentVariableAccess::Set,
+                        );
+                        true
+                    }
+                    (Some(_) | None, _) => false,
+                }
+            }
             Some(literal) => {
                 mention_string_name(reading, text, literal, EnvironmentVariableAccess::Read)
             }
@@ -255,10 +327,25 @@ fn read_output(
     if !(cursor.is_word(index, "echo") || cursor.is_word(index, "print")) {
         return;
     }
-    let end = statement_end(cursor, index + 1);
+    print_arguments(
+        cursor,
+        index + 1,
+        statement_end(cursor, index + 1),
+        cursor.range(index),
+        reading,
+    );
+}
+
+fn print_arguments(
+    cursor: &TokenCursor<'_>,
+    first: usize,
+    end: usize,
+    statement_range: Range<usize>,
+    reading: &mut ScriptReading,
+) {
     let mut arguments = Vec::new();
-    let mut start = index + 1;
-    for position in index + 1..end {
+    let mut start = first;
+    for position in first..end {
         if cursor.is_punctuation(position, b',') {
             arguments.push(start..position);
             start = position + 1;
@@ -271,7 +358,7 @@ fn read_output(
         (Some(first), Some(last)) => {
             cursor.source_range(first.clone()).start..cursor.source_range(last.clone()).end
         }
-        _ => cursor.range(index),
+        _ => statement_range,
     };
     reading.print(concatenated(cursor, &arguments), range);
 }

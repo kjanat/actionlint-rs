@@ -195,10 +195,6 @@ impl ScriptReading {
             .sort_by_key(|mention| mention.name_byte_range.start);
         self.unlisted_environment_reads
             .sort_by_key(|read| read.byte_range.start);
-        self.standard_output
-            .sort_by_key(|write| write.byte_range.start);
-        self.runner_file_writes
-            .sort_by_key(|write| write.destination_byte_range.start);
         self
     }
 }
@@ -226,32 +222,33 @@ pub struct StandardOutputLine {
     pub byte_range: Range<usize>,
 }
 
+/// The runner reads the output of a step line by line, and a line ends at a carriage return, a
+/// line feed, or a carriage return and a line feed.
+///
+/// - [`StreamReader.ReadLine`][read-line]
+///
+/// [read-line]: https://learn.microsoft.com/en-us/dotnet/api/system.io.streamreader.readline
 pub fn literal_standard_output_lines(writes: &[StandardOutputWrite]) -> Vec<StandardOutputLine> {
     let mut lines = Vec::new();
     let mut pending: Option<StandardOutputLine> = None;
+    let mut after_a_carriage_return = false;
     for write in writes {
         let WrittenText::Literal(text) = &write.text else {
             return lines;
         };
-        let mut rest = text.as_str();
-        while !rest.is_empty() {
+        for character in text.chars() {
+            let follows_a_carriage_return = after_a_carriage_return;
+            after_a_carriage_return = character == '\r';
+            if character == '\n' && follows_a_carriage_return {
+                continue;
+            }
             let line = pending.get_or_insert_with(|| StandardOutputLine {
                 text: String::new(),
                 byte_range: write.byte_range.clone(),
             });
-            match rest.find('\n') {
-                Some(line_end) => {
-                    line.text.push_str(&rest[..line_end]);
-                    if line.text.ends_with('\r') {
-                        line.text.pop();
-                    }
-                    lines.extend(pending.take());
-                    rest = &rest[line_end + 1..];
-                }
-                None => {
-                    line.text.push_str(rest);
-                    rest = "";
-                }
+            match character {
+                '\r' | '\n' => lines.extend(pending.take()),
+                _ => line.text.push(character),
             }
         }
     }
