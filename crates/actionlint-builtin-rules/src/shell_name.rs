@@ -13,9 +13,8 @@ use actionlint_script_analysis::{
     InvalidShellArgument, InvalidShellArguments, ShellCommandOrigin, ShellDialect, ShellInvocation,
     ShellOptionGroup, analyze_shell_invocation,
 };
-use actionlint_semantic_facts::RunnerPlatform;
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{Spanned, Templated};
+use actionlint_workflow_model::{RunnerPlatform, Spanned, Templated};
 
 pub struct ShellName;
 

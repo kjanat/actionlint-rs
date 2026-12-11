@@ -67,7 +67,7 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - File, Git and network access happens before analysis. Analysis reads an immutable `Project`.
 - Layer 1 and layer 2 crates build for `wasm32-unknown-unknown`.
 
-## GitHub Actions facts
+## GitHub Actions behaviour
 
 <!-- rumdl-disable line-length -->
 

@@ -1,8 +1,8 @@
-use actionlint_semantic_facts::SemanticFacts;
 use actionlint_workflow_model::{
     RunScriptStep, Step as StepDeclaration, StepExecution, TextWithSourceMap,
 };
 
+use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::subject::{NotACallSite, Occurrence, Subject};
 use crate::subjects::step_context::{PrecedingSteps, StepSettings, step_invocations, step_scope};
 
@@ -26,12 +26,15 @@ impl Subject for Step {
     const NAME: &'static str = "Step";
     const OCCURS_IN: &'static str = "each step of a job and of a composite action";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
-        facts
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
+        call_graph
             .step_sites()
             .into_iter()
             .flat_map(|site| {
-                step_invocations(facts, &site)
+                step_invocations(call_graph, &site)
                     .into_iter()
                     .map(move |invocation| {
                         Occurrence::new(
@@ -58,16 +61,19 @@ impl Subject for RunScript {
     const OCCURS_IN: &'static str =
         "the script of each run: step of a job and of a composite action";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         let mut occurrences = Vec::new();
-        for site in facts.step_sites() {
+        for site in call_graph.step_sites() {
             let StepExecution::RunScript(run) = &site.step.execution else {
                 continue;
             };
             let Some(script) = run.script_text.as_ref() else {
                 continue;
             };
-            for invocation in step_invocations(facts, &site) {
+            for invocation in step_invocations(call_graph, &site) {
                 occurrences.push(
                     Occurrence::new(
                         RunScriptView {

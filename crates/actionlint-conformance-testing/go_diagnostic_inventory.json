@@ -1668,7 +1668,7 @@
 				"expression-call/invalid-json"
 			],
 			"fixture": "tests/fixtures/go-codes/expression-call/invalid-json-output-value/action.yml",
-			"note": "Wrapper for semantic expression findings in schema fields outside composite steps."
+			"note": "Wrapper for expression type findings in schema fields outside composite steps."
 		},
 		{
 			"rule": "expression-call",
@@ -3817,7 +3817,7 @@
 			"classification": "missing",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/runner-support/self-hosted-arm32-support-will-end.yml",
-			"note": "builtin catalog policy github-self-hosted-arm32 before its 2026-09-23 end; --as-of and --runner-as-of must match (internal/cli/runners.go:40) and the later flags override the base date. The config sets repository.service github.com and a lint.lifecycle.policies notification for runners/support-ends. Rust needs a runner support catalog, a repository.service setting and runner architecture (crates/actionlint-semantic-facts/src/runner_knowledge.rs runner_knowledge_of_job computes hosting and platform, no architecture)"
+			"note": "builtin catalog policy github-self-hosted-arm32 before its 2026-09-23 end; --as-of and --runner-as-of must match (internal/cli/runners.go:40) and the later flags override the base date. The config sets repository.service github.com and a lint.lifecycle.policies notification for runners/support-ends. Rust needs a runner support catalog, a repository.service setting and runner architecture (crates/actionlint-workflow-model/src/runner_knowledge.rs runner_knowledge_of_job computes hosting and platform, no architecture)"
 		},
 		{
 			"rule": "runner-support",
@@ -3856,7 +3856,7 @@
 			"classification": "missing",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/runner-support/self-hosted-arm32.yml",
-			"note": "Go maps the self-hosted label arm to arm32 (provider.go:112) and needs repository.service github.com. Rust needs a runner support catalog, the repository.service setting and an architecture in crates/actionlint-semantic-facts/src/runner_knowledge.rs (it computes hosting and platform only)"
+			"note": "Go maps the self-hosted label arm to arm32 (provider.go:112) and needs repository.service github.com. Rust needs a runner support catalog, the repository.service setting and an architecture in crates/actionlint-workflow-model/src/runner_knowledge.rs (it computes hosting and platform only)"
 		},
 		{
 			"rule": "runner-support",
@@ -4563,7 +4563,7 @@
 			"source": "internal/model/actionmeta/schema.go",
 			"classification": "unreachable",
 			"rust": [],
-			"note": "Only composite-steps and container-runs-args are sequences (availability.gen.go:127,144): schema.go:223 exempts runs.steps, and decode.go:273 rejects a non-sequence runs.args first, after which parsing/document.go:64-69 leaves the document without facts and no schema check runs."
+			"note": "Only composite-steps and container-runs-args are sequences (availability.gen.go:127,144): schema.go:223 exempts runs.steps, and decode.go:273 rejects a non-sequence runs.args first, after which parsing/document.go:64-69 leaves the document without its definition traversal and no schema check runs."
 		},
 		{
 			"rule": "syntax-check",

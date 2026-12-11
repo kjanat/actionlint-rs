@@ -1,13 +1,12 @@
 use actionlint_analysis_engine::analyze;
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, ProjectBuilder, UsesResolution, UsesSiteId,
-    steps_in_sequence,
+    Action, ActionDeclaration, ActionIdentity, ProjectBuilder, StepPosition, UsesResolution,
+    UsesSiteId, steps_in_sequence,
 };
 use actionlint_rule_api::{
     Reporter, Resolution, Rule, RuleContext, RuleMetadata, RuleSet, ScopeOwner, Step, UsesStep,
     UsesStepView,
 };
-use actionlint_semantic_facts::StepPosition;
 use actionlint_workflow_model::{StepSequenceOwner, Templated, TemplatedMappingEntry};
 use indoc::indoc;
 

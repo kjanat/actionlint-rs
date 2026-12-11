@@ -1,8 +1,9 @@
 use actionlint_project_model::ProjectDocument;
-use actionlint_semantic_facts::{
-    ConditionOccurrence, ExpressionOccurrence, ExpressionOwner, SemanticFacts,
+use actionlint_typed_project_expressions::{
+    ConditionOccurrence, ExpressionOccurrence, ExpressionOwner,
 };
 
+use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::{Scope, ScopeOwner};
 use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
 use crate::subjects::step_context::{StepSettings, step_settings_per_invocation};
@@ -50,11 +51,14 @@ impl Subject for Expression {
     const NAME: &'static str = "Expression";
     const OCCURS_IN: &'static str = "each ${{ }} expression in a workflow or an action manifest";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         let mut occurrences = Vec::new();
-        for occurrence in facts.expression_occurrences() {
+        for occurrence in graph_and_expressions.expressions().expression_occurrences() {
             let settings = match occurrence.owner {
-                ExpressionOwner::Step(site) => step_settings_per_invocation(facts, &site)
+                ExpressionOwner::Step(site) => step_settings_per_invocation(call_graph, &site)
                     .into_iter()
                     .map(|(settings, called_through)| {
                         (ExpressionSettings::InsideStep(settings), called_through)
@@ -92,8 +96,11 @@ impl Subject for Condition {
     const NAME: &'static str = "Condition";
     const OCCURS_IN: &'static str = "if: of a job and of a step, the snapshot condition of a job, and pre-if: and post-if: of an action manifest";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
-        facts
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        graph_and_expressions
+            .expressions()
             .condition_occurrences()
             .iter()
             .map(|occurrence| {

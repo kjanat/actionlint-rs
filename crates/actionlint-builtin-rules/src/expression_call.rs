@@ -1,5 +1,5 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_expression_semantics::{
+use actionlint_expression_types::{
     ArgumentCountRange, ExpressionProblemKind, JsonArgumentDefect, MaximumArgumentCount,
 };
 use actionlint_github_runner_compatibility::LooseJsonSyntaxErrorReason;
@@ -7,8 +7,8 @@ use actionlint_rule_api::{
     Expression, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
     RuleMetadata,
 };
-use actionlint_semantic_facts::ExpressionOccurrence;
 use actionlint_source_text::Span;
+use actionlint_typed_project_expressions::ExpressionOccurrence;
 
 use crate::expression_rule_support::{analyzed_problems, character_name, source_span};
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};

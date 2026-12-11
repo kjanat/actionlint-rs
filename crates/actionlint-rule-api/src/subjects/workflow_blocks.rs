@@ -1,11 +1,11 @@
-use actionlint_project_model::ProjectDocument;
-use actionlint_semantic_facts::SemanticFacts;
+use actionlint_project_model::{ProjectCallGraph, ProjectDocument};
 use actionlint_workflow_model::{
     ActionExecution, ActionManifest, CacheMode, Concurrency, Container, Defaults,
     EnvironmentVariables, Job, JobKind, Permissions, Spanned, Step, StepExecution, Templated,
     TemplatedMappingEntry, Workflow,
 };
 
+use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::Scope;
 use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
 use crate::subjects::document_iteration::{
@@ -64,7 +64,7 @@ pub struct EnvironmentBlockView<'project> {
 }
 
 fn block_occurrences<'project, S, Block: 'project>(
-    facts: &SemanticFacts<'project>,
+    call_graph: &ProjectCallGraph<'project>,
     of_workflow: impl Fn(&'project Workflow) -> Option<&'project Block>,
     of_job: impl Fn(&'project Job) -> Option<&'project Block>,
 ) -> Vec<Occurrence<'project, S>>
@@ -77,7 +77,7 @@ where
         >,
 {
     let mut occurrences = Vec::new();
-    for (document, workflow) in workflows_of(facts.project()) {
+    for (document, workflow) in workflows_of(call_graph.project()) {
         if let Some(block) = of_workflow(workflow) {
             occurrences.push(occurrence_without_context(
                 BlockView {
@@ -118,9 +118,12 @@ impl Subject for PermissionsBlock {
     const NAME: &'static str = "PermissionsBlock";
     const OCCURS_IN: &'static str = "permissions: of a workflow and of each job";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         block_occurrences(
-            facts,
+            call_graph,
             |workflow| workflow.permissions.as_ref(),
             |job| job.permissions.as_ref(),
         )
@@ -136,9 +139,12 @@ impl Subject for ConcurrencyBlock {
     const NAME: &'static str = "ConcurrencyBlock";
     const OCCURS_IN: &'static str = "concurrency: of a workflow and of each job";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         block_occurrences(
-            facts,
+            call_graph,
             |workflow| workflow.concurrency.as_ref(),
             |job| job.concurrency.as_ref(),
         )
@@ -154,9 +160,12 @@ impl Subject for DefaultsBlock {
     const NAME: &'static str = "DefaultsBlock";
     const OCCURS_IN: &'static str = "defaults: of a workflow and of each job that runs steps";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         block_occurrences(
-            facts,
+            call_graph,
             |workflow| workflow.defaults.as_ref(),
             step_running_defaults,
         )
@@ -172,9 +181,12 @@ impl Subject for CacheModeDeclaration {
     const NAME: &'static str = "CacheModeDeclaration";
     const OCCURS_IN: &'static str = "cache-mode: of a workflow and of each job";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         block_occurrences(
-            facts,
+            call_graph,
             |workflow| workflow.cache_mode.as_ref(),
             |job| job.cache_mode.as_ref(),
         )
@@ -255,9 +267,12 @@ impl Subject for EnvironmentBlock {
     const NAME: &'static str = "EnvironmentBlock";
     const OCCURS_IN: &'static str = "env: of a workflow, a job, a job container, a service container, a step and a Docker container action manifest";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         let mut occurrences = Vec::new();
-        for (document, workflow) in workflows_of(facts.project()) {
+        for (document, workflow) in workflows_of(call_graph.project()) {
             if let Some(variables) = &workflow.environment_variables {
                 occurrences.push(environment_occurrence(
                     variables,
@@ -269,7 +284,7 @@ impl Subject for EnvironmentBlock {
                 job_environment_occurrences(document, workflow, job, &mut occurrences);
             }
         }
-        for (document, manifest) in action_manifests_of(facts.project()) {
+        for (document, manifest) in action_manifests_of(call_graph.project()) {
             let Some(ActionExecution::Container(container)) =
                 manifest.runs.as_ref().map(|runs| &runs.execution)
             else {
@@ -283,7 +298,7 @@ impl Subject for EnvironmentBlock {
                 ));
             }
         }
-        for site in facts.step_sites() {
+        for site in call_graph.step_sites() {
             let variables = match &site.step.execution {
                 StepExecution::RunScript(run) => run.environment_variables.as_ref(),
                 StepExecution::UsesAction(uses_step) => uses_step.environment_variables.as_ref(),

@@ -2,11 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use actionlint_conformance_testing::upstream_checkouts;
-use actionlint_expression_semantics::{
+use actionlint_expression_syntax::{Expression, ExpressionKind, parse_expression};
+use actionlint_expression_types::{
     BuiltinFunction, ConstantValue, ContextName, ContextTypes, ExpressionEnvironment,
     ExpressionProblemKind, SiteAvailability, analyze_expression, evaluate_constant,
 };
-use actionlint_expression_syntax::{Expression, ExpressionKind, parse_expression};
 use actionlint_github_runner_compatibility::LooseJsonValue;
 use serde_json::Value;
 

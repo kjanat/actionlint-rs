@@ -12,13 +12,12 @@ use actionlint_project_model::{
     UsesSiteId,
 };
 use actionlint_rule_api::{
-    CodeDeclaration, DeclaredCode, DeclaredCodeFamily, DocumentFile, GithubRunEffect,
-    InvalidRuleDeclaration, NotACallSite, NothingInherited, NothingPrecedes, ProposedEdit,
-    ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleCodeFamily, RuleContext,
+    CallGraphAndTypedExpressions, CodeDeclaration, DeclaredCode, DeclaredCodeFamily, DocumentFile,
+    GithubRunEffect, InvalidRuleDeclaration, NotACallSite, NothingInherited, NothingPrecedes,
+    ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleCodeFamily, RuleContext,
     RuleDeclaration, RuleDefect, RuleMetadata, RuleSet, SUBJECTS, ScopeOwner, Step, UsesStep,
     UsesStepView, subject_description,
 };
-use actionlint_semantic_facts::SemanticFacts;
 use indoc::indoc;
 
 const FIRST: RuleCode = RuleCode::new(
@@ -121,7 +120,7 @@ fn a_rule_runs_on_every_occurrence_of_its_subject() {
         expected: declaration.codes().first().map(CodeDeclaration::Fixed)
     );
     similar_asserts::assert_eq!(actual: declaration.code_declaration("undeclared-code"), expected: None);
-    let run = rules.run(&SemanticFacts::new(&project));
+    let run = rules.run(&CallGraphAndTypedExpressions::new(&project));
     let messages: Vec<&str> = run
         .diagnostics
         .iter()
@@ -479,7 +478,7 @@ fn a_rule_reports_a_code_of_its_family_with_the_given_severity_and_a_non_member_
     let rules = RuleSet::new()
         .with_rule(ReportsWrappedToolFindings)
         .unwrap();
-    let run = rules.run(&SemanticFacts::new(&project));
+    let run = rules.run(&CallGraphAndTypedExpressions::new(&project));
     let reported: Vec<(&str, Severity, &str, Vec<&str>, usize)> = run
         .diagnostics
         .iter()
@@ -601,7 +600,7 @@ fn reported_fixes_attach_to_their_diagnostic_and_invalid_fixes_are_rule_defects(
         .unwrap();
     let project = builder.build();
     let rules = RuleSet::new().with_rule(ReportsWithFixes).unwrap();
-    let run = rules.run(&SemanticFacts::new(&project));
+    let run = rules.run(&CallGraphAndTypedExpressions::new(&project));
     similar_asserts::assert_eq!(actual: run.diagnostics.len(), expected: 1);
     let fix = &run.diagnostics[0].fixes()[0];
     similar_asserts::assert_eq!(actual: fix.title(), expected: "Replace");
@@ -715,12 +714,12 @@ fn a_rule_that_reads_an_unavailable_callee_records_an_incomplete_analysis_at_the
         .unwrap()
         .with_rule(IgnoresTheCallee)
         .unwrap();
-    let run = rules.run(&SemanticFacts::new(&project));
+    let run = rules.run(&CallGraphAndTypedExpressions::new(&project));
     similar_asserts::assert_eq!(
         actual: run.incomplete_rule_analyses,
         expected: [IncompleteRuleAnalysis {
             rule: RuleId::new("reads-the-callee").unwrap(),
-            location_lacking_facts: Location {
+            unchecked_location: Location {
                 source: workflow.source(),
                 span: location.span,
             },
@@ -755,9 +754,9 @@ impl Rule for ReportsEveryStepAfterReadingItsRunner {
     }
 }
 
-struct ReportsEveryStepWithoutReadingInheritedFacts;
+struct ReportsEveryStepWithoutReadingInheritedSettings;
 
-impl Rule for ReportsEveryStepWithoutReadingInheritedFacts {
+impl Rule for ReportsEveryStepWithoutReadingInheritedSettings {
     type Subject = Step;
 
     const METADATA: RuleMetadata =
@@ -774,7 +773,8 @@ impl Rule for ReportsEveryStepWithoutReadingInheritedFacts {
 }
 
 #[test]
-fn a_finding_in_a_shared_composite_action_lists_the_calls_only_when_the_rule_read_caller_facts() {
+fn a_finding_in_a_shared_composite_action_lists_the_calls_only_when_the_rule_read_caller_settings()
+{
     let mut builder = ProjectBuilder::new();
     let workflow = builder
         .add_document(
@@ -833,9 +833,9 @@ fn a_finding_in_a_shared_composite_action_lists_the_calls_only_when_the_rule_rea
     let rules = RuleSet::new()
         .with_rule(ReportsEveryStepAfterReadingItsRunner)
         .unwrap()
-        .with_rule(ReportsEveryStepWithoutReadingInheritedFacts)
+        .with_rule(ReportsEveryStepWithoutReadingInheritedSettings)
         .unwrap();
-    let run = rules.run(&SemanticFacts::new(&project));
+    let run = rules.run(&CallGraphAndTypedExpressions::new(&project));
     let in_manifest: Vec<(&str, Vec<Location>)> = run
         .diagnostics
         .iter()
@@ -954,7 +954,7 @@ fn a_request_before_the_run_starts_stops_it_before_any_rule_runs() {
     let requester = AnalysisCancellationRequester::new();
     requester.request_cancellation();
     similar_asserts::assert_eq!(
-        actual: rules.run_until_cancelled(&SemanticFacts::new(&project), &requester.cancellation()),
+        actual: rules.run_until_cancelled(&CallGraphAndTypedExpressions::new(&project), &requester.cancellation()),
         expected: Err(AnalysisCancelled)
     );
     similar_asserts::assert_eq!(actual: checked_documents.load(Ordering::SeqCst), expected: 0);
@@ -972,7 +972,7 @@ fn a_request_during_the_rule_loop_stops_it_before_the_next_subject() {
         })
         .unwrap();
     similar_asserts::assert_eq!(
-        actual: rules.run_until_cancelled(&SemanticFacts::new(&project), &requester.cancellation()),
+        actual: rules.run_until_cancelled(&CallGraphAndTypedExpressions::new(&project), &requester.cancellation()),
         expected: Err(AnalysisCancelled)
     );
     similar_asserts::assert_eq!(actual: checked_documents.load(Ordering::SeqCst), expected: 1);
@@ -995,7 +995,7 @@ fn a_request_in_the_last_subject_of_a_rule_stops_the_run_before_the_next_rule() 
         })
         .unwrap();
     similar_asserts::assert_eq!(
-        actual: rules.run_until_cancelled(&SemanticFacts::new(&project), &requester.cancellation()),
+        actual: rules.run_until_cancelled(&CallGraphAndTypedExpressions::new(&project), &requester.cancellation()),
         expected: Err(AnalysisCancelled)
     );
     similar_asserts::assert_eq!(
@@ -1102,7 +1102,7 @@ fn marked_texts_and_the_aliases_they_are_reported_through<R: Rule + 'static>(
     let run = RuleSet::new()
         .with_rule(rule)
         .unwrap()
-        .run(&SemanticFacts::new(&project));
+        .run(&CallGraphAndTypedExpressions::new(&project));
     similar_asserts::assert_eq!(actual: run.defects, expected: []);
     let source = project.source(document.source()).unwrap();
     run.diagnostics

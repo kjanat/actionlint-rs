@@ -1,18 +1,16 @@
 use crate::script_shell::{ScriptShell, UncheckedScriptShell, shell_invocation_of};
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::{
-    RepositoryFileMode, RepositoryFileModes, UnavailableRepositoryFileModes,
+    EffectiveWorkingDirectory, RepositoryFileMode, RepositoryFileModes,
+    UnavailableRepositoryFileModes, UndeterminedShell, WorkspaceCheckout,
 };
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
     StepSettings,
 };
 use actionlint_script_analysis::{ShellOptionGroup, ShellOptionState, UnsupportedShellInvocation};
-use actionlint_semantic_facts::{
-    EffectiveWorkingDirectory, RunnerPlatform, UndeterminedShell, WorkspaceCheckout,
-};
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::Templated;
+use actionlint_workflow_model::{RunnerPlatform, Templated};
 
 pub struct ExecutableBit;
 

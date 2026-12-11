@@ -1,6 +1,6 @@
 use actionlint_project_model::{UnavailableReference, UsesLocation};
-use actionlint_semantic_facts::SemanticFacts;
 
+use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::Scope;
 
 pub trait Subject: 'static {
@@ -12,7 +12,9 @@ pub trait Subject: 'static {
     const NAME: &'static str;
     const OCCURS_IN: &'static str;
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>>;
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>>;
 }
 
 pub type SubjectView<'project, S> = <S as Subject>::View<'project>;
