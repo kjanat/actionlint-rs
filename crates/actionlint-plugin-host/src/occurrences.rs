@@ -804,6 +804,9 @@ fn script_input(invocation: ShellInvocation) -> types::ShellScriptInput {
             ShellInputOtherThanTheScriptFile::HelpOrVersionOutput => {
                 types::ShellInputOtherThanTheScriptFile::HelpOrVersionOutput
             }
+            ShellInputOtherThanTheScriptFile::ProgramFromAnInterpreterOption => {
+                types::ShellInputOtherThanTheScriptFile::ProgramFromAnInterpreterOption
+            }
         }),
         ShellInvocation::Unsupported(UnsupportedShellInvocation::UnrecognizedInterpreter) => {
             types::ShellScriptInput::OtherInput(

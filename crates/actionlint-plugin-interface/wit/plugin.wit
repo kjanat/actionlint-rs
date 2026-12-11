@@ -177,6 +177,7 @@ interface types {
         script-file-other-than-the-script-path,
         no-operand,
         help-or-version-output,
+        program-from-an-interpreter-option,
         unrecognized-interpreter,
     }
 

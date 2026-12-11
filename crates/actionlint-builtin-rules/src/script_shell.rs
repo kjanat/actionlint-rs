@@ -2,8 +2,9 @@ use actionlint_project_model::{EffectiveShell, UndeterminedShell};
 use actionlint_rule_api::StepSettings;
 use actionlint_shell_command_analysis::{
     CustomShells, ScriptLanguage, ScriptReaderLanguage, ShellArgumentPlatform, ShellCommandOptions,
-    ShellCommandOrigin, ShellDialect, ShellInvocation, ShellLanguage, UnsupportedShellInvocation,
-    analyze_shell_invocation, shell_language,
+    ShellCommandOrigin, ShellDialect, ShellInputOtherThanTheScriptFile, ShellInvocation,
+    ShellLanguage, UnsupportedShellInvocation, analyze_shell_invocation,
+    interpreter_reads_the_script_file, shell_language,
 };
 use actionlint_workflow_model::{RunnerPlatform, Templated, UndeterminedRunnerPlatform};
 
@@ -207,6 +208,14 @@ fn command_reader_choice(
         ShellLanguage::CustomShell(custom) => custom.language().clone(),
         ShellLanguage::UnknownCustomShell => return unrecognized(),
     };
+    if !interpreter_reads_the_script_file(command) {
+        return ScriptReaderChoice::Unread(UncheckedScriptShell::UnsupportedInvocation {
+            command: command.to_owned(),
+            reason: UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile(
+                ShellInputOtherThanTheScriptFile::ProgramFromAnInterpreterOption,
+            ),
+        });
+    }
     match ScriptReaderLanguage::of_script_language(&language) {
         Some(reader) => ScriptReaderChoice::ReadsTheScriptAs(reader),
         None => ScriptReaderChoice::LanguageWithoutReader {

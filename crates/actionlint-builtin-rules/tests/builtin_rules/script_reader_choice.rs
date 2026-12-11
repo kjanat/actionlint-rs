@@ -131,3 +131,56 @@ fn the_shell_of_a_step_picks_the_reader_of_its_language() {
         ]
     );
 }
+
+#[test]
+fn an_interpreter_that_runs_a_program_from_its_arguments_reads_no_script_file() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              linux:
+                runs-on: ubuntu-latest
+                steps:
+                  - shell: python -c pass {0}
+                    run: a
+                  - shell: python -Bc pass {0}
+                    run: b
+                  - shell: python -m http.server {0}
+                    run: c
+                  - shell: python -u {0}
+                    run: d
+                  - shell: node -e "0" {0}
+                    run: e
+                  - shell: pwsh -Command "Write-Output 1" {0}
+                    run: f
+                  - shell: pwsh -File {0}
+                    run: g
+        "#},
+    );
+    let shells = CustomShells::new(vec![CustomShell::new(
+        "node -e \"0\" {0}",
+        ScriptLanguage::new("javascript").unwrap(),
+    )]);
+    let not_read = |command: &str| {
+        ScriptReaderChoice::Unread(UncheckedScriptShell::UnsupportedInvocation {
+            command: command.to_owned(),
+            reason: UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile(
+                ShellInputOtherThanTheScriptFile::ProgramFromAnInterpreterOption,
+            ),
+        })
+    };
+    similar_asserts::assert_eq!(
+        actual: choices(fixture, &shells),
+        expected: [
+            not_read("python -c pass {0}"),
+            not_read("python -Bc pass {0}"),
+            not_read("python -m http.server {0}"),
+            reads(ScriptReaderLanguage::Python),
+            not_read("node -e \"0\" {0}"),
+            not_read("pwsh -Command \"Write-Output 1\" {0}"),
+            reads(ScriptReaderLanguage::PowerShell),
+        ]
+    );
+}

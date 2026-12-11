@@ -77,7 +77,7 @@ impl Rule for InvalidOutputFile {
             RunnerPlatform::Windows => {
                 RunnerFileLineEnds::CarriageReturnAndLineFeedOfAWindowsRunner
             }
-            RunnerPlatform::Undetermined => RunnerFileLineEnds::EitherRunner,
+            RunnerPlatform::Undetermined(_) => RunnerFileLineEnds::EitherRunner,
         };
         let reading = read_script(&script.text, language);
         for contents in literal_runner_file_contents(&reading.runner_file_writes) {

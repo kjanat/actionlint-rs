@@ -261,6 +261,12 @@ mod tests {
                 )),
             ),
             command(
+                "bash-wrapper -c pass {0}",
+                sh_family(ShellScriptInput::OtherInput(
+                    ShellInputOtherThanTheScriptFile::ProgramFromAnInterpreterOption,
+                )),
+            ),
+            command(
                 "busybox-bash {0}",
                 sh_family(ShellScriptInput::OtherInput(
                     ShellInputOtherThanTheScriptFile::UnrecognizedInterpreter,
@@ -312,6 +318,7 @@ mod tests {
                 unevaluated(r#"cannot check the run scripts under shell "bash x.sh {0}", where the shell runs the file named before {0} in place of the script"#),
                 unevaluated(r#"cannot check the run scripts under shell "bash -e", whose arguments hold no {0}"#),
                 unevaluated(r#"cannot check the run scripts under shell "bash --help {0}", where --help or --version makes the shell exit before the script"#),
+                unevaluated(r#"cannot check the run scripts under shell "bash-wrapper -c pass {0}", where an option hands the interpreter a program in place of the script"#),
                 unevaluated(r#"cannot check the run scripts under shell "busybox-bash {0}", a shell other than bash and sh"#),
                 unevaluated(r#"cannot check the run scripts under shell "bash ${{ inputs.flags }} {0}", whose arguments hold an expression"#),
                 unevaluated(r#"cannot check the run scripts under shell "bash -o 'x' {0}" outside Linux and macOS runners, where the program decides the meaning of single quotes"#),

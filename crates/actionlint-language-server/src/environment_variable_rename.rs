@@ -1141,6 +1141,9 @@ fn shell_input_other_than_the_script_file_reason(
         ShellInputOtherThanTheScriptFile::HelpOrVersionOutput => {
             ", where --help or --version makes the shell exit before the script"
         }
+        ShellInputOtherThanTheScriptFile::ProgramFromAnInterpreterOption => {
+            ", where an option hands the interpreter a program in place of the script"
+        }
     }
 }
 
