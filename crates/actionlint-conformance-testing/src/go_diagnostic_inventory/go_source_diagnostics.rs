@@ -10,26 +10,24 @@ const TOOL_PROVIDER_MANIFEST_FILE: &str = "manifest.json";
 const SCANNED_DIRECTORIES: [&str; 2] = ["internal", "cmd"];
 const SKIPPED_DIRECTORIES: [&str; 2] = ["internal/development", "testdata"];
 
-/// Types of the Go string constants that name diagnostic codes, and whether the Go output carries
-/// the constant's value.
+/// Packages and types of the Go string constants that name diagnostic codes.
 ///
 /// - `ProblemCode`: [`problem_codes.go`][problem-codes]
-/// - `Code` of the workflow parser: [`codes.go`][parser-codes]. The workflow path converts a
-///   parser error with `SyntaxCheckFindings`, which leaves the code out:
-///   [`syntax-check-findings.go`, line 26][syntax-check-findings]
+/// - `Code` of the workflow parser: [`codes.go`][parser-codes]. `SyntaxCheckFindings` copies it
+///   into the finding: [`syntax-check-findings.go`, line 27][syntax-check-findings]
 /// - `EventKind`: [`policy.go`, line 22][event-kind]
 /// - `SupportState`: [`support.go`, line 23][support-state]
 ///
-/// [problem-codes]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/actionmeta/problem_codes.go
-/// [parser-codes]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/parser/codes.go
-/// [syntax-check-findings]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/syntax-check-findings.go#L26
-/// [event-kind]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/lifecycle/policy.go#L22
-/// [support-state]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/runners/runnerapi/support.go#L23
-const CODE_CONSTANT_TYPES: [(&str, &str, CodeVisibility); 4] = [
-    ("actionmeta", "ProblemCode", CodeVisibility::Emitted),
-    ("parser", "Code", CodeVisibility::DroppedFromOutput),
-    ("lifecycle", "EventKind", CodeVisibility::Emitted),
-    ("runnerapi", "SupportState", CodeVisibility::Emitted),
+/// [problem-codes]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/actionmeta/problem_codes.go
+/// [parser-codes]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/workflows/parser/codes.go
+/// [syntax-check-findings]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/checking/rules/correctness/syntax-check-findings.go#L27
+/// [event-kind]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/lifecycle/policy.go#L22
+/// [support-state]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/runners/runnerapi/support.go#L23
+const CODE_CONSTANT_TYPES: [(&str, &str); 4] = [
+    ("actionmeta", "ProblemCode"),
+    ("parser", "Code"),
+    ("lifecycle", "EventKind"),
+    ("runnerapi", "SupportState"),
 ];
 
 /// Code fields and code assignments whose value this scan reads at its origin, keyed by the Go file
@@ -112,12 +110,6 @@ const CODE_VALUES_READ_AT_THEIR_ORIGIN: [(&str, &str); 29] = [
     ("internal/output/rendered_finding.go", "d.Code"),
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum CodeVisibility {
-    Emitted,
-    DroppedFromOutput,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct GoSourceLocation {
     pub file: String,
@@ -140,7 +132,6 @@ pub struct GoRuleAndCode {
 pub struct GoSourceDiagnostics {
     pub rule_names: BTreeSet<String>,
     pub emitted_codes: BTreeMap<String, BTreeSet<GoSourceLocation>>,
-    pub codes_dropped_from_output: BTreeMap<String, BTreeSet<GoSourceLocation>>,
     pub rule_and_code_pairs: BTreeSet<GoRuleAndCode>,
     pub unrecognized_code_values: Vec<UnrecognizedCodeValue>,
     pub read_at_origin_entries_without_a_site: Vec<String>,
@@ -382,7 +373,7 @@ fn call_arguments(tokens: &[GoToken], open_parenthesis: usize) -> Vec<&[GoToken]
 struct ScanContext<'scan> {
     constants_by_package: BTreeMap<String, BTreeMap<String, StringConstant>>,
     used_read_at_origin_entries: BTreeSet<(&'static str, &'static str)>,
-    code_constant_names: BTreeMap<(String, String), CodeVisibility>,
+    code_constant_types: BTreeSet<(String, String)>,
     diagnostics: &'scan mut GoSourceDiagnostics,
 }
 
@@ -430,8 +421,8 @@ impl ScanContext<'_> {
         self.package_constant(package, name)
             .is_some_and(|constant| {
                 constant.type_name.as_ref().is_some_and(|type_name| {
-                    self.code_constant_names
-                        .contains_key(&(package.to_owned(), type_name.clone()))
+                    self.code_constant_types
+                        .contains(&(package.to_owned(), type_name.clone()))
                 })
             })
     }
@@ -741,31 +732,21 @@ pub fn scan_go_source_diagnostics(
             .or_default()
             .extend(string_constants(file));
     }
-    let code_constant_names: BTreeMap<(String, String), CodeVisibility> = CODE_CONSTANT_TYPES
+    let code_constant_types: BTreeSet<(String, String)> = CODE_CONSTANT_TYPES
         .iter()
-        .map(|(package, type_name, visibility)| {
-            (
-                ((*package).to_owned(), (*type_name).to_owned()),
-                *visibility,
-            )
-        })
+        .map(|(package, type_name)| ((*package).to_owned(), (*type_name).to_owned()))
         .collect();
     let mut diagnostics = GoSourceDiagnostics::default();
     for (package, constants) in &constants_by_package {
         for constant in constants.values() {
-            let Some(visibility) = constant.type_name.as_ref().and_then(|type_name| {
-                code_constant_names.get(&(package.clone(), type_name.clone()))
-            }) else {
-                continue;
-            };
-            if constant.value.is_empty() {
+            let names_a_code = constant.type_name.as_ref().is_some_and(|type_name| {
+                code_constant_types.contains(&(package.clone(), type_name.clone()))
+            });
+            if !names_a_code || constant.value.is_empty() {
                 continue;
             }
-            let codes = match visibility {
-                CodeVisibility::Emitted => &mut diagnostics.emitted_codes,
-                CodeVisibility::DroppedFromOutput => &mut diagnostics.codes_dropped_from_output,
-            };
-            codes
+            diagnostics
+                .emitted_codes
                 .entry(constant.value.clone())
                 .or_default()
                 .insert(constant.location.clone());
@@ -774,7 +755,7 @@ pub fn scan_go_source_diagnostics(
     let mut context = ScanContext {
         constants_by_package,
         used_read_at_origin_entries: BTreeSet::new(),
-        code_constant_names,
+        code_constant_types,
         diagnostics: &mut diagnostics,
     };
     for file in &files {

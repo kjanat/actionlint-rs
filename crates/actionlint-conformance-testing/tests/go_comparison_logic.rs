@@ -10,9 +10,9 @@ use actionlint_conformance_testing::go_comparison::{
     GoAssessmentGroup, GoTestProject, InputTexts, RUST_CONFIGURATION_DISABLING_SHELLCHECK,
     RecordedGoDifferences, RecordedGoDifferencesError, RecordedGoFinding, RecordedGoFindings,
     RecordedGoFindingsError, RecordedGoInput, RustFinding, RustFindingsError,
-    check_recorded_commit_against_pin, compare_with_recorded_go_differences, finding_differences,
-    observe_rust_findings, parse_recorded_go_differences, pinned_upstream_actionlint_commit,
-    read_input_texts, read_recorded_go_findings, rust_configuration_text, rust_findings_of_report,
+    compare_with_recorded_go_differences, finding_differences, observe_rust_findings,
+    parse_recorded_go_differences, pinned_upstream_actionlint_commit, read_input_texts,
+    read_recorded_go_findings, rust_configuration_text, rust_findings_of_report,
     sha256_hexadecimal,
 };
 use actionlint_conformance_testing::go_comparison::{GoTestProjectFile, go_test_project};
@@ -315,24 +315,10 @@ fn recorded_findings(commit: &str) -> RecordedGoFindings {
 }
 
 #[test]
-fn the_recorded_commit_must_be_the_pinned_commit() {
+fn the_pinned_go_commit_comes_from_the_mise_configuration() {
     similar_asserts::assert_eq!(
         actual: pinned_upstream_actionlint_commit(MISE_CONFIGURATION),
         expected: Ok("603c16478d8ab8e98119a4743af5b6a55dbcae88".to_owned())
-    );
-    similar_asserts::assert_eq!(
-        actual: check_recorded_commit_against_pin(
-            &recorded_findings("603c16478d8ab8e98119a4743af5b6a55dbcae88"),
-            MISE_CONFIGURATION
-        ),
-        expected: Ok(())
-    );
-    similar_asserts::assert_eq!(
-        actual: check_recorded_commit_against_pin(&recorded_findings("0000"), MISE_CONFIGURATION),
-        expected: Err(RecordedGoFindingsError::RecordedCommitDiffersFromPin {
-            recorded: "0000".to_owned(),
-            pinned: "603c16478d8ab8e98119a4743af5b6a55dbcae88".to_owned()
-        })
     );
     for configuration in [
         indoc! {r#"

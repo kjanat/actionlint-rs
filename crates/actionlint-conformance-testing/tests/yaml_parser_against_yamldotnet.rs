@@ -25,19 +25,26 @@ struct VerdictRun {
     inputs: ReferenceCaseInputs,
 }
 
-static VERDICT_RUN: LazyLock<VerdictRun> = LazyLock::new(|| {
+static VERDICT_RUN: LazyLock<Result<VerdictRun, String>> = LazyLock::new(|| {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(YAMLDOTNET_VERDICTS_FILE);
-    VerdictRun {
-        recorded: read_yamldotnet_verdicts(&path).unwrap(),
+    Ok(VerdictRun {
+        recorded: read_yamldotnet_verdicts(&path)
+            .map_err(|error| format!("{YAMLDOTNET_VERDICTS_FILE}: {error:?}"))?,
         inputs: reference_case_inputs()
-            .unwrap_or_else(|error| panic!("{error:?}. {PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION}")),
-    }
+            .map_err(|error| format!("{error:?}. {PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION}"))?,
+    })
 });
+
+fn verdict_run() -> &'static VerdictRun {
+    VERDICT_RUN
+        .as_ref()
+        .unwrap_or_else(|reason| panic!("{reason}"))
+}
 
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn the_recorded_verdicts_come_from_yamldotnet_5_3_0_on_the_current_inputs() {
-    let run = &*VERDICT_RUN;
+    let run = verdict_run();
     similar_asserts::assert_eq!(
         actual: run.recorded.parser,
         expected: "YamlDotNet.Signed 5.3.0 YamlDotNet.Core.Parser"
@@ -62,7 +69,7 @@ fn the_recorded_verdicts_come_from_yamldotnet_5_3_0_on_the_current_inputs() {
 
 #[test]
 fn the_rust_parser_accepts_and_rejects_what_yamldotnet_does() {
-    let run = &*VERDICT_RUN;
+    let run = verdict_run();
     let mut differences: BTreeMap<&CaseIdentifier, (&YamlDotNetVerdict, ParserVerdict)> =
         BTreeMap::new();
     for case in &run.inputs.cases {
