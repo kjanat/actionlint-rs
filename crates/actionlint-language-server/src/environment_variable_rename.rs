@@ -700,7 +700,10 @@ impl<'project> EnvironmentIndex<'project> {
                 }
                 EnvironmentVariableAccess::Read => MentionKind::NameWrittenWithYamlEscapes,
                 EnvironmentVariableAccess::Set => MentionKind::ScriptAssignment,
-                EnvironmentVariableAccess::OtherForm => MentionKind::ScriptReadInAnotherForm,
+                EnvironmentVariableAccess::OtherForm
+                | EnvironmentVariableAccess::ReadWithEscapedSpelling => {
+                    MentionKind::ScriptReadInAnotherForm
+                }
             };
             self.mentions.push(Mention {
                 name: mention.name,

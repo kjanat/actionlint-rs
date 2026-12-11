@@ -55,6 +55,7 @@ impl ScriptReaderLanguage {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EnvironmentVariableAccess {
     Read,
+    ReadWithEscapedSpelling,
     Set,
     OtherForm,
 }

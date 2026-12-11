@@ -65,3 +65,9 @@ fn computed_keys_whole_environment_reads_and_eval_are_unlisted_reads() {
         ]
     );
 }
+
+#[test]
+fn an_interpolation_reads_the_variables_of_its_expression() {
+    let script = "puts \"#{ENV['HEAD_REF']}\"\n";
+    similar_asserts::assert_eq!(actual: read(script, RUBY).variables, expected: reads(&["HEAD_REF"]));
+}

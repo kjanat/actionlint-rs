@@ -1,6 +1,6 @@
 use actionlint_shell_command_analysis::{
     EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReaderLanguage,
-    UnlistedEnvironmentReadForm,
+    UnlistedEnvironmentReadForm, read_script,
 };
 use indoc::indoc;
 
@@ -97,8 +97,43 @@ fn a_name_spelled_with_escapes_is_a_mention_in_another_form() {
     similar_asserts::assert_eq!(
         actual: read(script, PYTHON).variables,
         expected: vec![
-            (EnvironmentVariableAccess::OtherForm, "HEAD\\x5fREF"),
+            (EnvironmentVariableAccess::ReadWithEscapedSpelling, "HEAD\\x5fREF"),
             (EnvironmentVariableAccess::Read, "BASE_REF"),
         ]
+    );
+    similar_asserts::assert_eq!(
+        actual: read_script(script, PYTHON)
+            .environment_variables
+            .into_iter()
+            .map(|mention| mention.name)
+            .collect::<Vec<_>>(),
+        expected: vec!["HEAD_REF", "BASE_REF"]
+    );
+}
+
+#[test]
+fn an_f_string_reads_the_variables_of_its_expressions() {
+    let script = indoc! {r#"
+        import os
+        print(f"branch={os.environ['HEAD_REF']}")
+    "#};
+    similar_asserts::assert_eq!(actual: read(script, PYTHON).variables, expected: reads(&["HEAD_REF"]));
+}
+
+#[test]
+fn only_the_runner_file_itself_or_its_escaped_spelling_names_it() {
+    let script = indoc! {r#"
+        import os
+        open(os.environ["GITHUB_OUTPUT"] + ".bak", "a").write("scratch\n")
+        open(os.environ["GITHUB\x5fOUTPUT"], "a").write("bad\n")
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PYTHON).runner_files,
+        expected: vec![(
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            Some("bad\n".to_owned()),
+            "open(os.environ[\"GITHUB\\x5fOUTPUT\"], \"a\")"
+        )]
     );
 }

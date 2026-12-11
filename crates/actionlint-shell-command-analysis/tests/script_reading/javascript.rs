@@ -91,3 +91,23 @@ fn computed_keys_spreads_and_eval_are_unlisted_reads() {
         )
     );
 }
+
+#[test]
+fn a_template_literal_reads_the_variables_of_its_expressions_and_a_template_behind_an_escape_is_unknown()
+ {
+    let script = indoc! {r#"
+        console.log(`${process.env.HEAD_REF}`);
+        console.log('::notic\${{ inputs.suffix }}');
+    "#};
+    let reading = read(script, JAVASCRIPT);
+    similar_asserts::assert_eq!(
+        actual: (reading.variables, reading.printed),
+        expected: (
+            reads(&["HEAD_REF"]),
+            vec![
+                (None, "`${process.env.HEAD_REF}`"),
+                (None, "'::notic\\${{ inputs.suffix }}'"),
+            ]
+        )
+    );
+}

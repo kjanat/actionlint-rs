@@ -1,7 +1,8 @@
 use super::source_tokens::{
     EscapeStyle, InterpolationStyle, LanguageSyntax, RunnerFileBindings, RunnerFileReference,
     TokenCursor, append_marker, mention_string_name, open_handle, open_runner_file, quoted,
-    runner_file_path, statement_end, tokens, with_newline, write_mode,
+    runner_file_path, statement_end, tokens, tokens_with_interpolated_code, with_newline,
+    write_mode,
 };
 use super::{
     EnvironmentVariableAccess, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm,
@@ -55,8 +56,10 @@ pub(crate) fn read(text: &str) -> ScriptReading {
     let tokens = tokens(text, &SYNTAX);
     let cursor = TokenCursor::new(&tokens);
     let mut reading = ScriptReading::default();
-    for index in 0..tokens.len() {
-        read_environment_access(text, &cursor, index, &mut reading);
+    let code_tokens = tokens_with_interpolated_code(text, &SYNTAX);
+    let code_cursor = TokenCursor::new(&code_tokens);
+    for index in 0..code_tokens.len() {
+        read_environment_access(text, &code_cursor, index, &mut reading);
     }
     let mut bindings = RunnerFileBindings::default();
     for index in 0..tokens.len() {
@@ -114,26 +117,44 @@ fn read_output(
         let value_start = index + 2;
         let end = statement_end(cursor, value_start);
         let value = value_start..end;
-        let Some(file) = runner_file_path(cursor, reading, bindings, value.clone()) else {
+        let opener = value.clone().find(|position| {
+            matches!(
+                cursor.word(*position),
+                Some("StreamWriter" | "AppendText" | "CreateText")
+            ) && cursor.is_punctuation(position + 1, b'(')
+        });
+        let Some(opener) = opener else {
+            match runner_file_path(cursor, reading, bindings, value) {
+                Some(file) => bindings.bind(variable, RunnerFileReference::Path(file)),
+                None => bindings.unbind(variable),
+            }
             return;
         };
-        let opens = cursor.contains_word(value.clone(), "StreamWriter")
-            || cursor.contains_word(value.clone(), "AppendText")
-            || cursor.contains_word(value.clone(), "CreateText");
-        if opens {
-            let appends =
-                append_marker(cursor, value.clone()) || cursor.contains_word(value, "true");
-            open_runner_file(
-                reading,
-                bindings,
-                variable,
-                file,
-                write_mode(appends),
-                cursor.range(value_start),
-            );
-        } else {
-            bindings.bind(variable, RunnerFileReference::Path(file));
-        }
+        let arguments = cursor
+            .arguments(opener + 1)
+            .map(|(arguments, _)| arguments)
+            .unwrap_or_default();
+        let Some(file) = arguments
+            .first()
+            .and_then(|path| runner_file_path(cursor, reading, bindings, path.clone()))
+        else {
+            bindings.unbind(variable);
+            return;
+        };
+        let appends = cursor.is_word(opener, "AppendText")
+            || cursor.is_word(opener, "StreamWriter")
+                && arguments.get(1).is_some_and(|second| {
+                    cursor.contains_word(second.clone(), "true")
+                        || append_marker(cursor, second.clone())
+                });
+        open_runner_file(
+            reading,
+            bindings,
+            variable,
+            file,
+            write_mode(appends),
+            cursor.range(value_start),
+        );
         return;
     }
     if cursor.sequence(index, &["File", "."])

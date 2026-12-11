@@ -59,3 +59,9 @@ fn computed_keys_the_whole_hash_and_string_eval_are_unlisted_reads() {
         ]
     );
 }
+
+#[test]
+fn an_interpolated_hash_element_reads_its_variable() {
+    let script = "print \"$ENV{HEAD_REF}\\n\";\n";
+    similar_asserts::assert_eq!(actual: read(script, PERL).variables, expected: reads(&["HEAD_REF"]));
+}

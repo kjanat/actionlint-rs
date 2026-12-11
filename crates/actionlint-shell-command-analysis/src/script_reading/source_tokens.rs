@@ -19,6 +19,13 @@ pub(crate) enum TokenKind {
 pub(crate) struct StringLiteral {
     pub(crate) value: Option<String>,
     pub(crate) content_range: Range<usize>,
+    pub(crate) interpolations: Vec<Interpolation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Interpolation {
+    pub(crate) range: Range<usize>,
+    pub(crate) code_range: Range<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,13 +106,48 @@ pub(crate) fn is_identifier_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
+fn template_starting_at(templates: &[Range<usize>], index: usize) -> Option<&Range<usize>> {
+    templates
+        .binary_search_by_key(&index, |template| template.start)
+        .ok()
+        .map(|found| &templates[found])
+}
+
+fn template_starts_within(templates: &[Range<usize>], range: Range<usize>) -> bool {
+    let first = templates.partition_point(|template| template.start < range.start);
+    templates
+        .get(first)
+        .is_some_and(|template| template.start < range.end)
+}
+
 pub(crate) fn tokens(text: &str, syntax: &LanguageSyntax) -> Vec<Token> {
-    let bytes = text.as_bytes();
     let templates = template_expression_ranges(text);
     let mut tokens = Vec::new();
-    let mut index = 0;
+    tokens_in(text, 0..text.len(), syntax, &templates, false, &mut tokens);
+    tokens
+}
+
+/// The tokens of the script followed, after each string, by the tokens of the code that the
+/// string interpolates.
+pub(crate) fn tokens_with_interpolated_code(text: &str, syntax: &LanguageSyntax) -> Vec<Token> {
+    let templates = template_expression_ranges(text);
+    let mut tokens = Vec::new();
+    tokens_in(text, 0..text.len(), syntax, &templates, true, &mut tokens);
+    tokens
+}
+
+fn tokens_in(
+    text: &str,
+    range: Range<usize>,
+    syntax: &LanguageSyntax,
+    templates: &[Range<usize>],
+    includes_interpolated_code: bool,
+    tokens: &mut Vec<Token>,
+) {
+    let bytes = &text.as_bytes()[..range.end];
+    let mut index = range.start;
     'scan: while index < bytes.len() {
-        if let Some(template) = templates.iter().find(|template| template.start == index) {
+        if let Some(template) = template_starting_at(templates, index) {
             tokens.push(Token {
                 kind: TokenKind::Template,
                 range: template.clone(),
@@ -113,7 +155,7 @@ pub(crate) fn tokens(text: &str, syntax: &LanguageSyntax) -> Vec<Token> {
             index = template.end;
             continue;
         }
-        let rest = &text[index..];
+        let rest = &text[index..range.end];
         for comment in syntax.line_comments {
             if rest.starts_with(comment) {
                 index += rest.find('\n').unwrap_or(rest.len());
@@ -143,11 +185,21 @@ pub(crate) fn tokens(text: &str, syntax: &LanguageSyntax) -> Vec<Token> {
                 continue;
             }
             let content_start = index + string.prefix.len() + string.opening.len();
-            let (literal, end) = quoted_string(text, content_start, string, &templates);
+            let (literal, end) = quoted_string(text, content_start, string, templates);
+            let code_ranges: Vec<Range<usize>> = literal
+                .interpolations
+                .iter()
+                .map(|interpolation| interpolation.code_range.clone())
+                .collect();
             tokens.push(Token {
                 kind: TokenKind::Text(literal),
                 range: index..end,
             });
+            if includes_interpolated_code {
+                for code_range in code_ranges {
+                    tokens_in(text, code_range, syntax, templates, true, tokens);
+                }
+            }
             index = end;
             continue 'scan;
         }
@@ -187,7 +239,93 @@ pub(crate) fn tokens(text: &str, syntax: &LanguageSyntax) -> Vec<Token> {
         });
         index += width;
     }
-    tokens
+}
+
+/// The end of an interpolation and the range of the code in it, from its first byte.
+fn interpolation_at(
+    text: &str,
+    start: usize,
+    interpolation: InterpolationStyle,
+) -> Option<Interpolation> {
+    let bytes = text.as_bytes();
+    let braced = |opening_length: usize, opening: u8, closing: u8| {
+        let code_start = start + opening_length;
+        let mut depth = 1_usize;
+        let mut index = code_start;
+        while index < bytes.len() {
+            match bytes[index] {
+                byte if byte == opening => depth += 1,
+                byte if byte == closing => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(Interpolation {
+                            range: start..index + 1,
+                            code_range: code_start..index,
+                        });
+                    }
+                }
+                _ => {}
+            }
+            index += 1;
+        }
+        None
+    };
+    let named = |name_start: usize, subscripts: bool, scope: bool| {
+        let mut index = name_start;
+        while index < bytes.len() && is_identifier_byte(bytes[index]) {
+            index += 1;
+        }
+        if scope
+            && bytes.get(index) == Some(&b':')
+            && bytes
+                .get(index + 1)
+                .is_some_and(|next| is_identifier_byte(*next))
+        {
+            index += 1;
+            while index < bytes.len() && is_identifier_byte(bytes[index]) {
+                index += 1;
+            }
+        }
+        while subscripts && matches!(bytes.get(index), Some(b'{' | b'[')) {
+            let (opening, closing) = if bytes[index] == b'{' {
+                (b'{', b'}')
+            } else {
+                (b'[', b']')
+            };
+            let mut depth = 0_usize;
+            while index < bytes.len() {
+                if bytes[index] == opening {
+                    depth += 1;
+                } else if bytes[index] == closing {
+                    depth -= 1;
+                    if depth == 0 {
+                        index += 1;
+                        break;
+                    }
+                }
+                index += 1;
+            }
+        }
+        Some(Interpolation {
+            range: start..index,
+            code_range: start..index,
+        })
+    };
+    match interpolation {
+        InterpolationStyle::NoInterpolation => None,
+        InterpolationStyle::DollarBrace => braced(2, b'{', b'}'),
+        InterpolationStyle::HashBrace => braced(2, b'{', b'}'),
+        InterpolationStyle::Brace => braced(1, b'{', b'}'),
+        InterpolationStyle::DollarNameOrParenthesis => match bytes.get(start + 1) {
+            Some(b'(') => braced(2, b'(', b')'),
+            Some(b'{') => braced(2, b'{', b'}'),
+            _ => named(start + 1, true, true),
+        },
+        InterpolationStyle::PerlSigil => match bytes.get(start + 1) {
+            Some(b'{') => braced(2, b'{', b'}'),
+            _ => named(start + 1, true, false),
+        },
+    }
 }
 
 fn quoted_string(
@@ -199,9 +337,10 @@ fn quoted_string(
     let bytes = text.as_bytes();
     let mut value = String::new();
     let mut known = true;
+    let mut interpolations = Vec::new();
     let mut index = content_start;
     while index < bytes.len() {
-        if let Some(template) = templates.iter().find(|template| template.start == index) {
+        if let Some(template) = template_starting_at(templates, index) {
             known = false;
             index = template.end;
             continue;
@@ -220,12 +359,18 @@ fn quoted_string(
                 StringLiteral {
                     value: known.then_some(value),
                     content_range: content_start..content_end,
+                    interpolations,
                 },
                 index + syntax.closing.len(),
             );
         }
         if interpolates_at(rest, syntax.interpolation) {
             known = false;
+            if let Some(interpolation) = interpolation_at(text, index, syntax.interpolation) {
+                index = interpolation.range.end.max(index + 1);
+                interpolations.push(interpolation);
+                continue;
+            }
         }
         let character = rest.chars().next().unwrap_or('\0');
         let escape = match syntax.escapes {
@@ -235,6 +380,12 @@ fn quoted_string(
         };
         if escape != '\0' && character == escape {
             let escaped = rest[1..].chars().next();
+            let escaped_end = index + 1 + escaped.map_or(0, char::len_utf8);
+            if template_starts_within(templates, index + 1..escaped_end) {
+                known = false;
+                index += 1;
+                continue;
+            }
             match (syntax.escapes, escaped) {
                 (_, None) => {
                     index += 1;
@@ -280,6 +431,7 @@ fn quoted_string(
         StringLiteral {
             value: None,
             content_range: content_start..bytes.len(),
+            interpolations,
         },
         bytes.len(),
     )
@@ -461,7 +613,12 @@ impl<'tokens> TokenCursor<'tokens> {
         if range.is_empty() {
             return 0..0;
         }
-        self.range(range.start).start..self.range(range.end - 1).end
+        let end = range
+            .clone()
+            .map(|index| self.range(index).end)
+            .max()
+            .unwrap_or(0);
+        self.range(range.start).start..end
     }
 
     pub(crate) fn contains_word(&self, range: Range<usize>, expected: &str) -> bool {
@@ -482,10 +639,17 @@ pub(crate) fn mention_string_name(
     reading.mention(
         value,
         literal.content_range.clone(),
-        if written_as_is {
-            access
-        } else {
-            EnvironmentVariableAccess::OtherForm
+        match (written_as_is, access) {
+            (true, access) => access,
+            (false, EnvironmentVariableAccess::Read) => {
+                EnvironmentVariableAccess::ReadWithEscapedSpelling
+            }
+            (
+                false,
+                EnvironmentVariableAccess::Set
+                | EnvironmentVariableAccess::OtherForm
+                | EnvironmentVariableAccess::ReadWithEscapedSpelling,
+            ) => EnvironmentVariableAccess::OtherForm,
         },
     );
     true
@@ -508,6 +672,10 @@ impl RunnerFileBindings {
         self.bindings.push((variable.to_owned(), reference));
     }
 
+    pub(crate) fn unbind(&mut self, variable: &str) {
+        self.bindings.retain(|(bound, _)| bound != variable);
+    }
+
     pub(crate) fn lookup(&self, variable: &str) -> Option<RunnerFileReference> {
         self.bindings
             .iter()
@@ -524,13 +692,88 @@ pub(crate) fn runner_file_reference(
     range: Range<usize>,
 ) -> Option<RunnerFileReference> {
     let significant = cursor.significant_range(range.clone());
-    if let Some(word) = significant
-        .clone()
-        .find_map(|index| cursor.word(index).and_then(|word| bindings.lookup(word)))
+    if significant.len() == 1
+        && let Some(reference) = cursor
+            .word(significant.start)
+            .and_then(|word| bindings.lookup(word))
     {
-        return Some(word);
+        return Some(reference);
     }
-    runner_file_of_mentions(reading, cursor.source_range(range)).map(RunnerFileReference::Path)
+    let source_range = cursor.source_range(range);
+    let (file, mention) = reading
+        .environment_variables
+        .iter()
+        .filter(|mention| {
+            reads_the_variable(mention.access)
+                && source_range.start <= mention.name_byte_range.start
+                && mention.name_byte_range.end <= source_range.end
+        })
+        .find_map(|mention| Some((RunnerFile::named(&mention.name)?, mention)))?;
+    is_the_whole_lookup(cursor, significant, &mention.name_byte_range)
+        .then_some(RunnerFileReference::Path(file))
+}
+
+fn reads_the_variable(access: EnvironmentVariableAccess) -> bool {
+    match access {
+        EnvironmentVariableAccess::Read | EnvironmentVariableAccess::ReadWithEscapedSpelling => {
+            true
+        }
+        EnvironmentVariableAccess::Set | EnvironmentVariableAccess::OtherForm => false,
+    }
+}
+
+const PATH_TRANSFORMING_PUNCTUATION: &[u8] = b"+-*/%|&<>,";
+
+fn is_the_whole_lookup(
+    cursor: &TokenCursor<'_>,
+    significant: Range<usize>,
+    mention: &Range<usize>,
+) -> bool {
+    let mut index = significant.start;
+    while index < significant.end {
+        let range = cursor.range(index);
+        let encloses_the_mention = range.start <= mention.start && mention.end <= range.end;
+        if encloses_the_mention
+            && let Some(literal) = cursor.text(index)
+            && !literal.interpolations.is_empty()
+        {
+            let only_the_lookup = matches!(
+                literal.interpolations.as_slice(),
+                [interpolation] if interpolation.range == literal.content_range
+            );
+            if !only_the_lookup {
+                return false;
+            }
+        }
+        let after_the_mention = range.start >= mention.end;
+        match &cursor.tokens[index].kind {
+            TokenKind::Punctuation(byte) if PATH_TRANSFORMING_PUNCTUATION.contains(byte) => {
+                return false;
+            }
+            TokenKind::Punctuation(b'.')
+                if after_the_mention
+                    && cursor.word(index + 1).is_some()
+                    && cursor.is_punctuation(index + 2, b'(')
+                    && cursor.is_punctuation(index + 3, b')') =>
+            {
+                index += 4;
+                continue;
+            }
+            TokenKind::Punctuation(b')' | b']' | b'}' | b'!' | b'?') => {}
+            TokenKind::Word(_) | TokenKind::Text(_) | TokenKind::Punctuation(_)
+                if after_the_mention =>
+            {
+                return false;
+            }
+            TokenKind::Word(_)
+            | TokenKind::Text(_)
+            | TokenKind::Punctuation(_)
+            | TokenKind::LineBreak
+            | TokenKind::Template => {}
+        }
+        index += 1;
+    }
+    true
 }
 
 pub(crate) fn runner_file_path(
@@ -612,21 +855,6 @@ fn continues_a_method_chain(cursor: &TokenCursor<'_>, line_break: usize) -> bool
     let next = (line_break + 1..cursor.tokens.len()).find(|index| !cursor.is_line_break(*index));
     next.is_some_and(|next| cursor.is_punctuation(next, b'.'))
         || cursor.is_punctuation(line_break.wrapping_sub(1), b'.')
-}
-
-pub(crate) fn runner_file_of_mentions(
-    reading: &ScriptReading,
-    source_range: Range<usize>,
-) -> Option<RunnerFile> {
-    reading
-        .environment_variables
-        .iter()
-        .filter(|mention| {
-            mention.access == EnvironmentVariableAccess::Read
-                && source_range.start <= mention.name_byte_range.start
-                && mention.name_byte_range.end <= source_range.end
-        })
-        .find_map(|mention| RunnerFile::named(&mention.name))
 }
 
 pub(crate) fn append_marker(cursor: &TokenCursor<'_>, range: Range<usize>) -> bool {
