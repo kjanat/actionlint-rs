@@ -1,3 +1,7 @@
+lint:
+  rules:
+    suspicious:
+      rshellcheck:errexit-status: warn
 ignores:
   - rule: rshellcheck
     file: .github/workflows/ci.yml

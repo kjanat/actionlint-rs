@@ -1531,7 +1531,7 @@ fn an_ignored_parse_error_leaves_the_unevaluated_note_of_rshellcheck_on_the_scri
             .collect();
     similar_asserts::assert_eq!(
         actual: (shows_a_parse_error_of_rshellcheck, rules_of_each_note),
-        expected: (false, vec![vec!["rshellcheck:invalid-output-file"]]),
+        expected: (false, vec![vec!["rshellcheck:errexit-status"]]),
     );
 }
 
