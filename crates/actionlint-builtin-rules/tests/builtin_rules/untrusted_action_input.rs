@@ -106,3 +106,26 @@ fn an_input_that_only_decides_between_literals_of_the_action_is_no_finding() {
         expected: []
     );
 }
+
+#[test]
+fn an_input_the_action_pastes_into_a_github_script_is_reported_at_the_caller() {
+    let action = indoc! {r#"
+        name: Comment
+        description: Comment on the pull request
+        inputs:
+          message: {description: m}
+        runs:
+          using: composite
+          steps:
+            - uses: actions/github-script@v7
+              with:
+                script: console.log('${{ inputs.message }}')
+    "#};
+    similar_asserts::assert_eq!(
+        actual: findings_of_a_caller_passing_to(
+            action,
+            "message: ${{ github.event.pull_request.title }}\n"
+        ),
+        expected: [finding("github.event.pull_request.title")]
+    );
+}

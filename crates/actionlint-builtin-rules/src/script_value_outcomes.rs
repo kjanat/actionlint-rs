@@ -3,10 +3,11 @@ use std::collections::BTreeSet;
 use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_project_model::steps_in_sequence;
 use actionlint_workflow_model::{
-    ActionExecution, ActionManifest, InterpolatedSegment, Step, StepExecution, StepSequenceItems,
-    Templated,
+    ActionExecution, ActionManifest, EmbeddedExpression, InterpolatedSegment, Step, StepExecution,
+    StepSequenceItems, Templated, TemplatedMappingEntry,
 };
 
+use crate::script_injection::GITHUB_SCRIPT_ACTION_PREFIX;
 use crate::script_interpolation::reference_path;
 
 const INPUTS_PREFIX: &str = "inputs.";
@@ -120,6 +121,56 @@ pub(crate) fn script_expressions(step: &Step) -> Vec<&Expression> {
             })
             .collect(),
         Some(Templated::Literal(_)) | None => Vec::new(),
+    }
+}
+
+pub(crate) fn pasted_script_expressions(step: &Step) -> Vec<&Expression> {
+    let StepExecution::UsesAction(uses_step) = &step.execution else {
+        return script_expressions(step);
+    };
+    let calls_github_script = uses_step.uses.as_ref().is_some_and(|uses| {
+        uses.text
+            .value
+            .to_ascii_lowercase()
+            .starts_with(GITHUB_SCRIPT_ACTION_PREFIX)
+    });
+    let Some(Templated::Literal(inputs)) = &uses_step.inputs else {
+        return Vec::new();
+    };
+    if !calls_github_script {
+        return Vec::new();
+    }
+    inputs
+        .value
+        .entries
+        .iter()
+        .filter_map(|entry| match entry {
+            TemplatedMappingEntry::Named { name, value }
+                if name.value.eq_ignore_ascii_case("script") =>
+            {
+                Some(value)
+            }
+            TemplatedMappingEntry::Named { .. }
+            | TemplatedMappingEntry::ComputedName { .. }
+            | TemplatedMappingEntry::Inserted { .. } => None,
+        })
+        .flat_map(embedded_expressions)
+        .map(|expression| &expression.expression)
+        .collect()
+}
+
+pub(crate) fn embedded_expressions(value: &Templated<String>) -> Vec<&EmbeddedExpression> {
+    match value {
+        Templated::SingleExpression(expression) => vec![expression],
+        Templated::Interpolated(text) => text
+            .segments
+            .iter()
+            .filter_map(|segment| match segment {
+                InterpolatedSegment::Expression(expression) => Some(expression),
+                InterpolatedSegment::Text(_) => None,
+            })
+            .collect(),
+        Templated::Literal(_) => Vec::new(),
     }
 }
 
