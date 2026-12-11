@@ -96,16 +96,36 @@ fn command_name_length(cursor: &TokenCursor<'_>, index: usize) -> usize {
     }
 }
 
+/// A command starts a statement, a pipeline element, a block, a subexpression or the value of
+/// an assignment, or follows the call operator `&`.
+fn at_command_position(cursor: &TokenCursor<'_>, index: usize) -> bool {
+    let Some(previous) = index.checked_sub(1) else {
+        return true;
+    };
+    let inside_an_interpolation = cursor.text(previous).is_some() && {
+        let string = cursor.range(previous);
+        let token = cursor.range(index);
+        string.start <= token.start && token.end <= string.end
+    };
+    inside_an_interpolation
+        || cursor.is_line_break(previous)
+        || b";|{(&="
+            .iter()
+            .any(|byte| cursor.is_punctuation(previous, *byte))
+}
+
 fn read_environment_access(
     text: &str,
     cursor: &TokenCursor<'_>,
     index: usize,
     reading: &mut ScriptReading,
 ) {
-    if matches!(
-        command_name(cursor, index).as_deref(),
-        Some("invoke-expression" | "iex")
-    ) {
+    let command = if at_command_position(cursor, index) {
+        command_name(cursor, index)
+    } else {
+        None
+    };
+    if matches!(command.as_deref(), Some("invoke-expression" | "iex")) {
         reading.unlisted(
             UnlistedEnvironmentReadForm::EvaluatedCode,
             cursor.range(index),
@@ -113,7 +133,7 @@ fn read_environment_access(
         return;
     }
     if matches!(
-        command_name(cursor, index).as_deref(),
+        command.as_deref(),
         Some("get-childitem" | "gci" | "dir" | "ls" | "get-item")
     ) {
         let after = index + command_name_length(cursor, index);
@@ -142,7 +162,8 @@ fn read_environment_access(
         }
         return;
     }
-    if cursor.sequence(index, &["$", "{"])
+    if cursor.is_punctuation(index, b'$')
+        && cursor.is_punctuation(index + 1, b'{')
         && cursor.is_word_ignoring_case(index + 2, "env")
         && cursor.is_punctuation(index + 3, b':')
         && let Some(name) = cursor.word(index + 4)
@@ -227,64 +248,142 @@ fn redirection(
     None
 }
 
-fn parameter_value(
-    cursor: &TokenCursor<'_>,
-    range: &Range<usize>,
-    names: &[&str],
-) -> Option<Range<usize>> {
-    for index in range.clone() {
-        if cursor.is_punctuation(index, b'-')
-            && let Some(word) = cursor.word(index + 1)
-            && names.iter().any(|name| word.eq_ignore_ascii_case(name))
-        {
-            let value_start = index + 2;
-            let value_end = (value_start..range.end)
-                .find(|position| {
-                    *position > value_start
-                        && cursor.is_punctuation(*position, b'-')
-                        && cursor.word(position + 1).is_some()
-                })
-                .unwrap_or(range.end);
-            return Some(value_start..value_end);
-        }
+const WRITE_OUTPUT_SWITCHES: &[&str] = &["NoEnumerate"];
+const WRITE_HOST_SWITCHES: &[&str] = &["NoNewline"];
+const OUT_FILE_SWITCHES: &[&str] = &[
+    "Append",
+    "Force",
+    "NoClobber",
+    "NoNewline",
+    "WhatIf",
+    "Confirm",
+];
+const CONTENT_SWITCHES: &[&str] = &[
+    "NoNewline",
+    "Force",
+    "PassThru",
+    "WhatIf",
+    "Confirm",
+    "AsByteStream",
+    "UseTransaction",
+];
+
+/// The arguments of a command, after PowerShell binds each named parameter to the value after it
+/// and leaves the other values to the positional parameters in order.
+struct CommandArguments<'cursor> {
+    named: Vec<(&'cursor str, Range<usize>)>,
+    positional: Vec<Range<usize>>,
+}
+
+impl CommandArguments<'_> {
+    fn named(&self, names: &[&str]) -> Option<Range<usize>> {
+        self.named
+            .iter()
+            .find(|(name, _)| names.iter().any(|wanted| name.eq_ignore_ascii_case(wanted)))
+            .map(|(_, value)| value.clone())
     }
-    None
+
+    fn has_switch(&self, switch: &str) -> bool {
+        self.named
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case(switch))
+    }
+
+    fn bound<const N: usize>(&self, positions: [&[&str]; N]) -> [Option<Range<usize>>; N] {
+        let mut unnamed = self.positional.iter();
+        positions.map(|names| self.named(names).or_else(|| unnamed.next().cloned()))
+    }
 }
 
-fn has_switch(cursor: &TokenCursor<'_>, range: &Range<usize>, name: &str) -> bool {
-    range.clone().any(|index| {
-        cursor.is_punctuation(index, b'-') && cursor.is_word_ignoring_case(index + 1, name)
-    })
-}
-
-fn positional_values(cursor: &TokenCursor<'_>, range: Range<usize>) -> Vec<usize> {
-    let mut values = Vec::new();
-    let mut index = range.start;
-    while index < range.end {
-        if cursor.is_punctuation(index, b'-') && cursor.word(index + 1).is_some() {
-            index += 2;
-            continue;
+/// An argument runs over tokens without space between them, and a comma joins the values around
+/// it into one array argument.
+fn argument_end(cursor: &TokenCursor<'_>, start: usize, end: usize) -> usize {
+    let mut index = start + 1;
+    while index < end && !cursor.is_line_break(index) {
+        let adjacent = cursor.range(index - 1).end == cursor.range(index).start;
+        let joined = cursor.is_punctuation(index, b',') || cursor.is_punctuation(index - 1, b',');
+        if !(adjacent || joined) {
+            break;
         }
-        values.push(index);
         index += 1;
     }
+    index
+}
+
+fn command_arguments<'cursor>(
+    cursor: &TokenCursor<'cursor>,
+    range: Range<usize>,
+    switches: &[&str],
+) -> CommandArguments<'cursor> {
+    let mut arguments = CommandArguments {
+        named: Vec::new(),
+        positional: Vec::new(),
+    };
+    let mut index = range.start;
+    while index < range.end {
+        if cursor.is_punctuation(index, b'-')
+            && let Some(name) = cursor.word(index + 1)
+        {
+            let colon = cursor.is_punctuation(index + 2, b':');
+            let is_switch = !colon
+                && switches
+                    .iter()
+                    .any(|switch| name.eq_ignore_ascii_case(switch));
+            let value_start = if colon { index + 3 } else { index + 2 };
+            if is_switch || value_start >= range.end {
+                arguments.named.push((name, value_start..value_start));
+                index += 2;
+                continue;
+            }
+            let value_end = argument_end(cursor, value_start, range.end);
+            arguments.named.push((name, value_start..value_end));
+            index = value_end;
+            continue;
+        }
+        let value_end = argument_end(cursor, index, range.end);
+        arguments.positional.push(index..value_end);
+        index = value_end;
+    }
+    arguments
+}
+
+fn values_of(cursor: &TokenCursor<'_>, arguments: &[Range<usize>]) -> Vec<Range<usize>> {
+    let mut values = Vec::new();
+    for argument in arguments {
+        let mut start = argument.start;
+        for index in argument.clone() {
+            if cursor.is_punctuation(index, b',') {
+                values.push(start..index);
+                start = index + 1;
+            }
+        }
+        values.push(start..argument.end);
+    }
+    values.retain(|value| !value.is_empty());
     values
 }
 
-fn literal_values(cursor: &TokenCursor<'_>, indices: &[usize]) -> Vec<WrittenText> {
-    indices
+fn literal_values(cursor: &TokenCursor<'_>, values: &[Range<usize>]) -> Vec<WrittenText> {
+    values
         .iter()
-        .map(|index| match cursor.text(*index) {
-            Some(literal) => literal
-                .value
-                .clone()
-                .map_or(WrittenText::Unknown, WrittenText::Literal),
-            None => match cursor.word(*index) {
-                Some(word) if !word.starts_with('$') => WrittenText::Literal(word.to_owned()),
-                _ => WrittenText::Unknown,
-            },
+        .map(|value| match (value.len(), value.start) {
+            (1, index) => literal_token(cursor, index),
+            _ => WrittenText::Unknown,
         })
         .collect()
+}
+
+fn literal_token(cursor: &TokenCursor<'_>, index: usize) -> WrittenText {
+    match cursor.text(index) {
+        Some(literal) => literal
+            .value
+            .clone()
+            .map_or(WrittenText::Unknown, WrittenText::Literal),
+        None => match cursor.word(index) {
+            Some(word) if !word.starts_with('$') => WrittenText::Literal(word.to_owned()),
+            _ => WrittenText::Unknown,
+        },
+    }
 }
 
 fn lines_of(values: Vec<WrittenText>, separator: Option<&str>, newline: bool) -> WrittenText {
@@ -351,20 +450,33 @@ fn read_statement(
     };
     let redirected = redirection(cursor, &producer);
     let arguments_end = redirected.map_or(producer.end, |(index, _)| index);
-    let values = positional_values(cursor, arguments_start..arguments_end);
-    let no_newline = has_switch(cursor, &producer, "NoNewline");
-    let text = match command {
-        OutputCommand::WriteHost => {
-            lines_of(literal_values(cursor, &values), Some(" "), !no_newline)
-        }
-        OutputCommand::WriteOutput | OutputCommand::BareValue => {
-            lines_of(literal_values(cursor, &values), None, true)
-        }
+    let switches = match command {
+        OutputCommand::WriteHost => WRITE_HOST_SWITCHES,
+        OutputCommand::WriteOutput | OutputCommand::BareValue => WRITE_OUTPUT_SWITCHES,
     };
-    let range = match (values.first(), values.last()) {
-        (Some(first), Some(last)) => cursor.range(*first).start..cursor.range(*last).end,
+    let arguments = command_arguments(cursor, arguments_start..arguments_end, switches);
+    let values = literal_values(cursor, &values_of(cursor, &arguments.positional));
+    let value_range = match (arguments.positional.first(), arguments.positional.last()) {
+        (Some(first), Some(last)) => cursor.source_range(first.start..last.end),
         _ => cursor.range(start),
     };
+    if command == OutputCommand::WriteHost {
+        let separator = match arguments.named(&["Separator"]) {
+            Some(separator) => literal_values(cursor, &values_of(cursor, &[separator]))
+                .into_iter()
+                .next()
+                .unwrap_or(WrittenText::Unknown),
+            None => WrittenText::Literal(" ".to_owned()),
+        };
+        let text = match separator {
+            WrittenText::Literal(separator) => {
+                lines_of(values, Some(&separator), !arguments.has_switch("NoNewline"))
+            }
+            WrittenText::Unknown => WrittenText::Unknown,
+        };
+        reading.print(text, value_range);
+        return;
+    }
     if let Some((operator, mode)) = redirected {
         let target_start = match mode {
             RunnerFileWriteMode::Append => operator + 2,
@@ -375,57 +487,51 @@ fn read_statement(
             reading.write_runner_file(
                 file,
                 mode,
-                text,
+                lines_of(values, None, true),
                 cursor.source_range(target_start..producer.end),
             );
         }
         return;
     }
     let Some(pipe) = pipe else {
-        reading.print(text, range);
+        reading.print(lines_of(values, None, true), value_range);
         return;
     };
     let consumer = pipe + 1..statement.end;
     let consumer_name = command_name(cursor, consumer.start);
-    match consumer_name.as_deref() {
+    let consumer_arguments =
+        consumer.start + command_name_length(cursor, consumer.start)..consumer.end;
+    let (arguments, path_names, appends) = match consumer_name.as_deref() {
         Some("out-file") => {
-            let path = parameter_value(cursor, &consumer, &["FilePath", "Path"]).or_else(|| {
-                positional_values(
-                    cursor,
-                    consumer.start + command_name_length(cursor, consumer.start)..consumer.end,
-                )
-                .first()
-                .map(|index| *index..*index + 1)
-            });
-            if let Some(path) = path
-                && let Some(file) = runner_file_path(cursor, reading, bindings, path.clone())
-            {
-                let mode = write_mode(has_switch(cursor, &consumer, "Append"));
-                reading.write_runner_file(file, mode, text, cursor.source_range(path));
-            }
+            let arguments = command_arguments(cursor, consumer_arguments, OUT_FILE_SWITCHES);
+            let appends = arguments.has_switch("Append");
+            (arguments, &["FilePath", "Path", "LiteralPath"][..], appends)
         }
-        Some("add-content" | "set-content" | "ac" | "sc") => {
-            let path = parameter_value(cursor, &consumer, &["Path", "LiteralPath"]).or_else(|| {
-                positional_values(
-                    cursor,
-                    consumer.start + command_name_length(cursor, consumer.start)..consumer.end,
-                )
-                .first()
-                .map(|index| *index..*index + 1)
-            });
-            if let Some(path) = path
-                && let Some(file) = runner_file_path(cursor, reading, bindings, path.clone())
-            {
-                let appends = matches!(consumer_name.as_deref(), Some("add-content" | "ac"));
-                reading.write_runner_file(
-                    file,
-                    write_mode(appends),
-                    text,
-                    cursor.source_range(path),
-                );
-            }
-        }
-        _ => {}
+        Some(name @ ("add-content" | "set-content" | "ac" | "sc")) => (
+            command_arguments(cursor, consumer_arguments, CONTENT_SWITCHES),
+            &["Path", "LiteralPath"][..],
+            matches!(name, "add-content" | "ac"),
+        ),
+        _ => return,
+    };
+    if let [Some(path)] = arguments.bound([path_names])
+        && let Some(file) = runner_file_path(cursor, reading, bindings, path.clone())
+    {
+        reading.write_runner_file(
+            file,
+            write_mode(appends),
+            written_values(values, arguments.has_switch("NoNewline")),
+            cursor.source_range(path),
+        );
+    }
+}
+
+/// `-NoNewline` joins the values without a separator and adds no line feed after the last one.
+fn written_values(values: Vec<WrittenText>, no_newline: bool) -> WrittenText {
+    if no_newline {
+        lines_of(values, Some(""), false)
+    } else {
+        lines_of(values, None, true)
     }
 }
 
@@ -436,23 +542,19 @@ fn write_content_command(
     bindings: &RunnerFileBindings,
     name: Option<&str>,
 ) {
-    let arguments = command.start + command_name_length(cursor, command.start)..command.end;
-    let positional = positional_values(cursor, arguments);
-    let path = parameter_value(cursor, command, &["Path", "LiteralPath"])
-        .or_else(|| positional.first().map(|index| *index..*index + 1));
-    let value = parameter_value(cursor, command, &["Value"])
-        .or_else(|| positional.get(1).map(|index| *index..*index + 1));
-    let (Some(path), Some(value)) = (path, value) else {
+    let arguments = command_arguments(
+        cursor,
+        command.start + command_name_length(cursor, command.start)..command.end,
+        CONTENT_SWITCHES,
+    );
+    let [Some(path), Some(value)] = arguments.bound([&["Path", "LiteralPath"], &["Value"]]) else {
         return;
     };
     let Some(file) = runner_file_path(cursor, reading, bindings, path.clone()) else {
         return;
     };
-    let values: Vec<usize> = value
-        .clone()
-        .filter(|index| !cursor.is_punctuation(*index, b','))
-        .collect();
-    let text = lines_of(literal_values(cursor, &values), None, true);
+    let values = literal_values(cursor, &values_of(cursor, &[value]));
+    let text = written_values(values, arguments.has_switch("NoNewline"));
     let appends = matches!(name, Some("add-content" | "ac"));
     reading.write_runner_file(file, write_mode(appends), text, cursor.source_range(path));
 }

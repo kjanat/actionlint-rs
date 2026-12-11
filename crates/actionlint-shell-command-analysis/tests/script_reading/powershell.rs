@@ -101,3 +101,97 @@ fn a_reassigned_path_variable_names_no_runner_file() {
     "#};
     similar_asserts::assert_eq!(actual: read(script, POWERSHELL).runner_files, expected: vec![]);
 }
+
+#[test]
+fn invoke_expression_and_listings_count_only_at_command_position() {
+    let script = indoc! {r#"
+        Write-Output iex
+        Write-Output ls env:
+        iex $code
+        $result = Invoke-Expression $code
+        Get-ChildItem env:
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, POWERSHELL).unlisted,
+        expected: vec![
+            (UnlistedEnvironmentReadForm::EvaluatedCode, "iex"),
+            (UnlistedEnvironmentReadForm::EvaluatedCode, "Invoke"),
+            (UnlistedEnvironmentReadForm::WholeEnvironment, "Get-ChildItem env:"),
+        ]
+    );
+}
+
+#[test]
+fn a_braced_environment_variable_is_a_read_or_a_set() {
+    let script = indoc! {r#"
+        Write-Output ${env:OLD}
+        ${env:NEW} = 'value'
+    "#};
+    let mut variables = reads(&["OLD"]);
+    variables.push((EnvironmentVariableAccess::Set, "NEW"));
+    similar_asserts::assert_eq!(actual: read(script, POWERSHELL).variables, expected: variables);
+}
+
+#[test]
+fn named_parameters_bind_before_positional_ones() {
+    let script = indoc! {r#"
+        Add-Content -Value 'bad' $env:GITHUB_OUTPUT
+        Set-Content -Encoding utf8 $env:GITHUB_ENV 'A=1'
+        Write-Host -Separator '-' 'a' 'b'
+    "#};
+    let reading = read(script, POWERSHELL);
+    similar_asserts::assert_eq!(
+        actual: (reading.printed, reading.runner_files),
+        expected: (
+            vec![printed("a-b\n", "'a' 'b'")],
+            vec![
+                appended(RunnerFile::Output, "bad\n", "$env:GITHUB_OUTPUT"),
+                (
+                    RunnerFile::Environment,
+                    RunnerFileWriteMode::Truncate,
+                    Some("A=1\n".to_owned()),
+                    "$env:GITHUB_ENV"
+                ),
+            ]
+        )
+    );
+}
+
+#[test]
+fn no_newline_joins_the_values_without_separators_or_a_final_line_feed() {
+    let script = indoc! {r#"
+        Set-Content -Path $env:GITHUB_OUTPUT -Value 'name=' -NoNewline
+        Add-Content -Path $env:GITHUB_OUTPUT -Value 'value'
+        'a','b' | Add-Content -NoNewline $env:GITHUB_STEP_SUMMARY
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, POWERSHELL).runner_files,
+        expected: vec![
+            (
+                RunnerFile::Output,
+                RunnerFileWriteMode::Truncate,
+                Some("name=".to_owned()),
+                "$env:GITHUB_OUTPUT"
+            ),
+            appended(RunnerFile::Output, "value\n", "$env:GITHUB_OUTPUT"),
+            appended(RunnerFile::StepSummary, "ab", "$env:GITHUB_STEP_SUMMARY"),
+        ]
+    );
+}
+
+#[test]
+fn write_host_prints_past_a_redirection_or_a_pipeline() {
+    let script = indoc! {r#"
+        Write-Host 'x' > $env:GITHUB_OUTPUT
+        Write-Host 'y' | Out-File $env:GITHUB_OUTPUT
+        'z' | Out-File -Append:$true $env:GITHUB_ENV
+    "#};
+    let reading = read(script, POWERSHELL);
+    similar_asserts::assert_eq!(
+        actual: (reading.printed, reading.runner_files),
+        expected: (
+            vec![printed("x\n", "'x'"), printed("y\n", "'y'")],
+            vec![appended(RunnerFile::Environment, "z\n", "$env:GITHUB_ENV")]
+        )
+    );
+}
