@@ -16,8 +16,7 @@ pub const INVALID_FILTER_PATTERN: RuleCode = RuleCode::new(
     "invalid-filter-pattern",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 /// GitHub runs a workflow with each of these patterns. The probes are in
 /// `probes/github/2026-12-08-run-effects`.

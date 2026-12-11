@@ -1,0 +1,10 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ${{ fromJSON('{"foo":"x"}') }}
+    timeout-minutes: 5
+    steps:
+      - run: echo probe

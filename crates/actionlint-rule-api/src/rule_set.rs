@@ -14,8 +14,8 @@ use actionlint_semantic_facts::SemanticFacts;
 use crate::context::RuleContext;
 use crate::reporter::{PanicPayload, Reporter, RuleDefect, SkippedRuleAnalysis};
 use crate::rule::{
-    GithubRunEffect, ReportedText, Rule, RuleMetadata, RunEffectMeasurement,
-    code_belongs_to_family, code_family_pattern, code_family_prefix_is_valid,
+    GithubRunEffect, ReportedText, Rule, RuleMetadata, code_belongs_to_family, code_family_pattern,
+    code_family_prefix_is_valid,
 };
 use crate::subject::Subject;
 
@@ -84,7 +84,6 @@ pub struct DeclaredCode {
     pub default_severity: Severity,
     pub reported_text: Option<ReportedText>,
     pub effect_on_github_run: GithubRunEffect,
-    pub effect_measurement: RunEffectMeasurement,
 }
 
 impl DeclaredCode {
@@ -98,7 +97,6 @@ impl DeclaredCode {
             default_severity,
             reported_text: None,
             effect_on_github_run,
-            effect_measurement: RunEffectMeasurement::NotMeasured,
         }
     }
 }
@@ -140,13 +138,6 @@ impl CodeDeclaration<'_> {
         match self {
             Self::Fixed(declared) => declared.effect_on_github_run,
             Self::InFamily { family, .. } => family.effect_on_github_run,
-        }
-    }
-
-    pub fn effect_measurement(&self) -> RunEffectMeasurement {
-        match self {
-            Self::Fixed(declared) => declared.effect_measurement,
-            Self::InFamily { .. } => RunEffectMeasurement::NotMeasured,
         }
     }
 }
@@ -233,7 +224,6 @@ impl RuleDeclaration {
                         default_severity: code.default_severity,
                         reported_text: code.reported_text,
                         effect_on_github_run: code.effect_on_github_run,
-                        effect_measurement: code.effect_measurement,
                     })
                     .map_err(InvalidRuleDeclaration::InvalidCode)
             })

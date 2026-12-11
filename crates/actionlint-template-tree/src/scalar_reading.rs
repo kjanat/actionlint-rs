@@ -1,6 +1,9 @@
 use std::ops::Range;
 
-use actionlint_expression_syntax::{ExpressionKind, scan_template_expressions};
+use actionlint_expression_syntax::{
+    ExpressionKind, RUNNER_EXPRESSION_LENGTH_LIMIT, runner_expression_length,
+    scan_template_expressions,
+};
 use actionlint_source_text::Span;
 use actionlint_yaml_syntax::{
     CoreSchemaScalarKind, ScalarNode, ScalarStyle, Tag, TagNotation, classify_plain_scalar,
@@ -206,12 +209,19 @@ fn read_string_template<'yaml>(
 }
 
 /// The runner reads a whole value that is one string literal expression, such as
-/// `${{ 'max' }}`, as the string it holds: [`TemplateReader.cs`, line 586][reader].
+/// `${{ 'max' }}`, as the string it holds: [`TemplateReader.cs`, line 586][reader]. It parses
+/// the expression first and rejects one longer than [`RUNNER_EXPRESSION_LENGTH_LIMIT`]:
+/// [`TemplateReader.cs`, line 542][parse].
 ///
-/// [reader]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L586
+/// [reader]: https://github.com/actions/runner/blob/4f3a1023d8715cf4e18d94a16429ba99901182ac/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L586
+/// [parse]: https://github.com/actions/runner/blob/4f3a1023d8715cf4e18d94a16429ba99901182ac/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L542
 fn whole_value_expression(expression: TemplateExpression<'_>) -> TemplateScalar<'_> {
     match &expression.expression.kind {
-        ExpressionKind::StringLiteral(value) if expression.syntax_errors.is_empty() => {
+        ExpressionKind::StringLiteral(value)
+            if expression.syntax_errors.is_empty()
+                && runner_expression_length(expression.inner_text)
+                    <= RUNNER_EXPRESSION_LENGTH_LIMIT =>
+        {
             let value = value.clone();
             TemplateScalar::ExpressionStringLiteral(ExpressionStringLiteral { expression, value })
         }

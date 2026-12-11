@@ -1,0 +1,15 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        os: [one]
+        include:
+          - {}
+    steps:
+      - run: echo probe

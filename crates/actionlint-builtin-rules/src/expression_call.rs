@@ -31,8 +31,7 @@ pub const FORMAT_STRING_DEFECT: RuleCode = RuleCode::new(
     "format-placeholder",
     Severity::Error,
     GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
+);
 
 pub const UNREFERENCED_FORMAT_ARGUMENT: RuleCode = RuleCode::new(
     "unused-format-argument",
@@ -45,8 +44,7 @@ pub const INVALID_JSON_ARGUMENT: RuleCode = RuleCode::new(
     "invalid-json",
     Severity::Error,
     GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
+);
 
 pub const JSON_MEMBER_COLLISION: RuleCode = RuleCode::new(
     "json-member-collision",

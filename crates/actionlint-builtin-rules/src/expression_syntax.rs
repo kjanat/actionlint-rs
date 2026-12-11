@@ -1,5 +1,8 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_syntax::{SyntaxError, SyntaxErrorKind, TokenKind, UnexpectedInput};
+use actionlint_expression_syntax::{
+    RUNNER_EXPRESSION_LENGTH_LIMIT, SyntaxError, SyntaxErrorKind, TokenKind, UnexpectedInput,
+    runner_expression_length,
+};
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -21,15 +24,6 @@ pub const EXPRESSION_EXCEEDS_MAXIMUM_LENGTH: RuleCode = RuleCode::new(
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
 );
-
-/// The runner rejects longer expressions.
-///
-/// - the check: [`ExpressionParser.cs`, line 443][expression-length-check]
-/// - the limit: [`ExpressionConstants.cs`, line 32][expression-length-limit]
-///
-/// [expression-length-check]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/ExpressionParser.cs#L443
-/// [expression-length-limit]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/ExpressionConstants.cs#L32
-const MAXIMUM_EXPRESSION_LENGTH: usize = 21000;
 
 impl Rule for ExpressionSyntax {
     type Subject = Expression;
@@ -60,20 +54,16 @@ impl Rule for ExpressionSyntax {
     }
 }
 
-fn runner_length(text: &str) -> usize {
-    text.encode_utf16().count()
-}
-
 fn check_length(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) {
     let expression = subject.expression;
-    let own_length = runner_length(expression.text.trim());
-    if own_length > MAXIMUM_EXPRESSION_LENGTH {
+    let own_length = runner_expression_length(&expression.text);
+    if own_length > RUNNER_EXPRESSION_LENGTH_LIMIT {
         report.report(
             &EXPRESSION_EXCEEDS_MAXIMUM_LENGTH,
             expression.delimited_span,
             format!(
                 "the expression is {own_length} characters long, and the runner rejects \
-                 expressions longer than {MAXIMUM_EXPRESSION_LENGTH}"
+                 expressions longer than {RUNNER_EXPRESSION_LENGTH_LIMIT}"
             ),
         );
         return;
@@ -89,13 +79,13 @@ fn check_length(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) {
         return;
     }
     let format_length = format_call_length(text);
-    if format_length > MAXIMUM_EXPRESSION_LENGTH {
+    if format_length > RUNNER_EXPRESSION_LENGTH_LIMIT {
         report.report(
             &EXPRESSION_EXCEEDS_MAXIMUM_LENGTH,
             text.span,
             DiagnosticWording::stating(format!(
                 "the runner turns this text into a format() expression of {format_length} \
-                 characters, and it rejects expressions longer than {MAXIMUM_EXPRESSION_LENGTH}"
+                 characters, and it rejects expressions longer than {RUNNER_EXPRESSION_LENGTH_LIMIT}"
             ))
             .with_help("move the text into a file or an environment variable"),
         );
@@ -133,7 +123,7 @@ fn format_call_length(text: &InterpolatedText) -> usize {
             }
         }
     }
-    runner_length(&format!("format('{format}'{arguments})"))
+    runner_expression_length(&format!("format('{format}'{arguments})"))
 }
 
 fn input_name(input: UnexpectedInput) -> String {

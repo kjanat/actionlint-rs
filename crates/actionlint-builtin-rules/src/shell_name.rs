@@ -35,22 +35,19 @@ pub const UNKNOWN_SHELL_OPTION: RuleCode = RuleCode::new(
     "unknown-shell-option",
     Severity::Error,
     GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
+);
 
 pub const INVALID_SHELL_OPTION_VALUE: RuleCode = RuleCode::new(
     "invalid-shell-option-value",
     Severity::Error,
     GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
+);
 
 pub const MISSING_SHELL_OPTION_VALUE: RuleCode = RuleCode::new(
     "missing-shell-option-value",
     Severity::Error,
     GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
-)
-.measured_on_github();
+);
 
 pub const SHELL_OPTION_WITHOUT_ITS_FILE_NAME: RuleCode = RuleCode::new(
     "shell-option-without-its-file-name",
@@ -62,8 +59,7 @@ pub const LONG_SHELL_OPTION_AFTER_SHORT_OPTION: RuleCode = RuleCode::new(
     "long-shell-option-after-short-option",
     Severity::Error,
     GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
+);
 
 const SCRIPT_PATH_PLACEHOLDER: &str = "{0}";
 
