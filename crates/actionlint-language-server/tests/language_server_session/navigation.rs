@@ -91,7 +91,7 @@ fn found(path: &str, line: usize, text: &str) -> Vec<LocatedText> {
 #[test]
 fn a_definition_request_on_a_reference_finds_its_declaration() {
     let mut editor = analysed_editor();
-    let cases: [(&str, &str, Vec<LocatedText>); 27] = [
+    let cases: [(&str, &str, Vec<LocatedText>); 29] = [
         (WORKFLOW, "      - uses: ", found(SETUP_ACTION, 1, "")),
         (
             WORKFLOW,
@@ -127,11 +127,7 @@ fn a_definition_request_on_a_reference_finds_its_declaration() {
             found(CALLED_WORKFLOW, 10, "result"),
         ),
         (WORKFLOW, "steps.", found(WORKFLOW, 21, "pack")),
-        (
-            WORKFLOW,
-            "steps.pack.outputs.",
-            found(WORKFLOW, 22, "\"$GITHUB_OUTPUT\""),
-        ),
+        (WORKFLOW, "steps.pack.outputs.", found(WORKFLOW, 22, "file")),
         (
             WORKFLOW,
             "steps.plain.outputs.",
@@ -147,6 +143,16 @@ fn a_definition_request_on_a_reference_finds_its_declaration() {
         (WORKFLOW, "}} $", found(WORKFLOW, 9, "GREETING")),
         (WORKFLOW, "env.", found(WORKFLOW, 9, "GREETING")),
         (WORKFLOW, "    needs: b", found(WORKFLOW, 11, "build")),
+        (
+            WORKFLOW,
+            "steps.multi.outputs.",
+            found(WORKFLOW, 53, "notes"),
+        ),
+        (
+            WORKFLOW,
+            "steps.split.outputs.",
+            found(WORKFLOW, 55, "\"$GITHUB_OUTPUT\""),
+        ),
         (WORKFLOW, "if: needs.", found(WORKFLOW, 11, "build")),
         (WORKFLOW, "steps['", found(WORKFLOW, 45, "first")),
         (

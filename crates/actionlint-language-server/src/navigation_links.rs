@@ -271,19 +271,43 @@ fn output_write_spans(site: &StepSite<'_>, name: &str) -> Vec<Span> {
         .runner_file_writes
         .into_iter()
         .filter(|write| write.file == RunnerFile::Output)
-        .filter(|write| match &write.text {
-            WrittenText::Literal(text) => text.lines().any(|line| {
+        .filter_map(|write| {
+            let WrittenText::Literal(text) = &write.text else {
+                return None;
+            };
+            let written_name = text.lines().find_map(|line| {
                 let written_name = line
                     .split_once("<<")
                     .or_else(|| line.split_once('='))
-                    .map_or("", |(written_name, _)| written_name);
-                written_name.trim().eq_ignore_ascii_case(name)
-            }),
-            WrittenText::Unknown => false,
+                    .map_or("", |(written_name, _)| written_name)
+                    .trim();
+                written_name
+                    .eq_ignore_ascii_case(name)
+                    .then_some(written_name)
+            })?;
+            let written_range = name_in_script(
+                &script.text,
+                written_name,
+                write.destination_byte_range.start,
+            )
+            .unwrap_or(write.destination_byte_range.clone());
+            script.source_map.source_span_of(byte_span(&written_range)?)
         })
-        .filter_map(|write| byte_span(&write.destination_byte_range))
-        .filter_map(|span| script.source_map.source_span_of(span))
         .collect()
+}
+
+fn name_in_script(script: &str, name: &str, near: usize) -> Option<Range<usize>> {
+    script
+        .match_indices(name)
+        .map(|(start, _)| start..start + name.len())
+        .filter(|range| {
+            let before = script[..range.start].chars().next_back();
+            let after = &script[range.end..];
+            !before.is_some_and(|character| {
+                character.is_alphanumeric() || character == '_' || character == '-'
+            }) && (after.starts_with('=') || after.starts_with("<<"))
+        })
+        .min_by_key(|range| range.start.abs_diff(near))
 }
 
 struct ExpressionScope<'project> {

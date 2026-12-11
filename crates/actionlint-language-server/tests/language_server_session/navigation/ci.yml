@@ -46,3 +46,11 @@ jobs:
         run: echo first
       - run: echo "${{ steps['first'].outcome }}"
       - uses: $/actions/container
+  writes:
+    runs-on: ubuntu-latest
+    steps:
+      - id: multi
+        run: echo "notes<<EOF" >> "$GITHUB_OUTPUT"
+      - id: split
+        run: echo "cou""nt=3" >> "$GITHUB_OUTPUT"
+      - run: echo "${{ steps.multi.outputs.notes }} ${{ steps.split.outputs.count }}"
