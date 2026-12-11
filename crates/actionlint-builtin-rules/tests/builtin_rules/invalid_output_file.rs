@@ -30,6 +30,29 @@ fn finding(code: &str, statement: &str) -> (String, String, String, Option<Strin
 }
 
 #[test]
+fn a_delimiter_line_with_a_carriage_return_ends_a_record_only_on_a_windows_runner() {
+    let on_runner = |runner: &str| {
+        reported(&format!(
+            indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: {runner}
+                    steps:
+                      - run: printf 'name<<EOF\nEOF\r\n' >> "$GITHUB_OUTPUT"
+                        shell: bash
+            "#},
+            runner = runner
+        ))
+        .len()
+    };
+    similar_asserts::assert_eq!(
+        actual: [on_runner("ubuntu-latest"), on_runner("windows-latest")],
+        expected: [1, 0],
+    );
+}
+
+#[test]
 fn a_line_without_a_record_form_is_reported_at_the_output_file() {
     similar_asserts::assert_eq!(
         actual: reported(include_str!(

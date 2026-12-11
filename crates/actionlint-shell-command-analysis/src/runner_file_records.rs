@@ -5,29 +5,45 @@ pub enum RunnerFileRecordProblem {
     DelimitedRecordWithoutItsDelimiter { name: String, delimiter: String },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunnerFileLineEnds {
+    LineFeedOfALinuxOrMacOsRunner,
+    CarriageReturnAndLineFeedOfAWindowsRunner,
+    EitherRunner,
+}
+
 /// The record format follows `EnvFileKeyValuePairs` of the runner. A Windows runner removes a
-/// carriage return before a line feed, so contents count as invalid only when both readings fail.
+/// carriage return before a line feed and keeps one at the end of the file. When the runner is
+/// unknown, contents count as invalid only when both readings fail.
 ///
 /// - the record forms: [`FileCommandManager.cs`, lines 391 to 439][record-forms]
-/// - carriage returns on Windows: [`FileCommandManager.cs`, line 483][windows-line-ends]
+/// - line ends: [`FileCommandManager.cs`, lines 473 to 494][line-ends]
 ///
 /// [record-forms]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/FileCommandManager.cs#L391-L439
-/// [windows-line-ends]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/FileCommandManager.cs#L483
-pub fn runner_file_record_problem(text: &str) -> Option<RunnerFileRecordProblem> {
-    let unix = record_problem(text, false)?;
-    record_problem(text, true)?;
-    Some(unix)
+/// [line-ends]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/FileCommandManager.cs#L473-L494
+pub fn runner_file_record_problem(
+    text: &str,
+    line_ends: RunnerFileLineEnds,
+) -> Option<RunnerFileRecordProblem> {
+    match line_ends {
+        RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner => record_problem(text, false),
+        RunnerFileLineEnds::CarriageReturnAndLineFeedOfAWindowsRunner => record_problem(text, true),
+        RunnerFileLineEnds::EitherRunner => {
+            let linux_or_mac_os = record_problem(text, false)?;
+            record_problem(text, true)?;
+            Some(linux_or_mac_os)
+        }
+    }
 }
 
 fn record_problem(text: &str, removes_carriage_returns: bool) -> Option<RunnerFileRecordProblem> {
-    let mut lines = text.split_inclusive('\n').map(|line| {
-        let line = line.strip_suffix('\n').unwrap_or(line);
-        if removes_carriage_returns {
-            line.strip_suffix('\r').unwrap_or(line)
-        } else {
-            line
-        }
-    });
+    let mut lines = text
+        .split_inclusive('\n')
+        .map(|line| match line.strip_suffix('\n') {
+            Some(line) if removes_carriage_returns => line.strip_suffix('\r').unwrap_or(line),
+            Some(line) => line,
+            None => line,
+        });
     while let Some(line) = lines.next() {
         if line.is_empty() {
             continue;
@@ -72,10 +88,14 @@ mod tests {
 
     use super::*;
 
+    fn runner_file_record_problem_on_either_runner(text: &str) -> Option<RunnerFileRecordProblem> {
+        runner_file_record_problem(text, RunnerFileLineEnds::EitherRunner)
+    }
+
     #[test]
     fn records_follow_the_runner_format() {
         similar_asserts::assert_eq!(
-            actual: runner_file_record_problem(indoc! {"
+            actual: runner_file_record_problem_on_either_runner(indoc! {"
                 a=1
 
                 b<<EOF
@@ -88,14 +108,14 @@ mod tests {
             expected: None
         );
         similar_asserts::assert_eq!(
-            actual: runner_file_record_problem("available\n"),
+            actual: runner_file_record_problem_on_either_runner("available\n"),
             expected: Some(RunnerFileRecordProblem::LineIsNeitherForm {
                 line: "available".to_owned()
             })
         );
         for line in ["name<<", "<<EOF"] {
             similar_asserts::assert_eq!(
-                actual: runner_file_record_problem(&format!("{line}\n")),
+                actual: runner_file_record_problem_on_either_runner(&format!("{line}\n")),
                 expected: Some(
                     RunnerFileRecordProblem::DelimitedRecordWithEmptyNameOrDelimiter {
                         line: line.to_owned()
@@ -104,7 +124,7 @@ mod tests {
             );
         }
         similar_asserts::assert_eq!(
-            actual: runner_file_record_problem(indoc! {"
+            actual: runner_file_record_problem_on_either_runner(indoc! {"
                 name<<EOF
                 value
             "}),
@@ -116,8 +136,35 @@ mod tests {
             )
         );
         similar_asserts::assert_eq!(
-            actual: runner_file_record_problem(concat!("name<<EOF\r\n", "value\r\n", "EOF\r\n")),
+            actual: runner_file_record_problem_on_either_runner(concat!("name<<EOF\r\n", "value\r\n", "EOF\r\n")),
             expected: None
+        );
+    }
+
+    #[test]
+    fn a_carriage_return_ends_a_line_only_before_a_line_feed_on_a_windows_runner() {
+        let without_its_delimiter = Some(
+            RunnerFileRecordProblem::DelimitedRecordWithoutItsDelimiter {
+                name: "name".to_owned(),
+                delimiter: "EOF".to_owned(),
+            },
+        );
+        let crlf_delimiter = concat!("name<<EOF\n", "EOF\r\n");
+        similar_asserts::assert_eq!(
+            actual: [
+                RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner,
+                RunnerFileLineEnds::CarriageReturnAndLineFeedOfAWindowsRunner,
+                RunnerFileLineEnds::EitherRunner,
+            ]
+            .map(|line_ends| runner_file_record_problem(crlf_delimiter, line_ends)),
+            expected: [without_its_delimiter.clone(), None, None],
+        );
+        similar_asserts::assert_eq!(
+            actual: runner_file_record_problem(
+                concat!("name<<EOF\n", "EOF\r"),
+                RunnerFileLineEnds::CarriageReturnAndLineFeedOfAWindowsRunner,
+            ),
+            expected: without_its_delimiter,
         );
     }
 }
