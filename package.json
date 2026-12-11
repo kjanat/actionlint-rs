@@ -11,7 +11,7 @@
 		"site": "node scripts/build-site.mjs",
 		"test:browser": "node --test tests/playground-browser.test.mjs",
 		"test:harness": "node --test scripts/compare.test.mjs scripts/record-go-findings.test.mjs",
-		"test:layers": "node --test scripts/check-crate-layers.test.mjs scripts/check-readable-string-literals.test.mjs scripts/check-binary-under-test-use.test.mjs scripts/check-fields-repeated-as-empty.test.mjs",
+		"test:layers": "node --test scripts/check-crate-layers.test.mjs scripts/check-readable-string-literals.test.mjs scripts/check-binary-under-test-use.test.mjs scripts/check-fields-repeated-as-empty.test.mjs scripts/check-banned-words.test.mjs",
 		"test:playground": "node --test tests/playground-editor-data.test.mjs tests/playground-language-client.test.mjs tests/playground-language-server-worker.test.mjs tests/playground-panel-layout.test.mjs tests/playground-remote-retrieval.test.mjs tests/playground-workspace.test.mjs",
 		"test:renovate": "node --test scripts/renovate-upstream-pins.test.mjs",
 		"test:site": "node --test tests/site.test.mjs",

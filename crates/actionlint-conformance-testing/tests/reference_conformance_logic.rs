@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use actionlint_conformance_testing::reference_conformance::{
     AdapterError, AssessmentCategory, AssessmentFinding, AssessmentGroup, CaseIdentifier,
-    CaseObservation, ComparisonContract, FixtureLimit, FixtureStructureProblem, InputKind,
+    CaseObservation, ComparisonCriterion, FixtureLimit, FixtureStructureProblem, InputKind,
     ObservedProblem, PipelineStage, RecordedDifferences, RecordedDifferencesError,
     RecordedObservation, ReferenceCase, ReferenceExpectation, ReferenceProject, RustVerdict,
     StaleRecord, compare_with_records, language_service_test_cases, manifest_load_expectations,
@@ -15,13 +15,13 @@ use actionlint_conformance_testing::upstream_checkouts::{
     UnreadablePinnedUpstreamFile, read_pinned_upstream_file,
 };
 
-fn case(input: &str, input_kind: InputKind, contract: ComparisonContract) -> ReferenceCase {
+fn case(input: &str, input_kind: InputKind, criterion: ComparisonCriterion) -> ReferenceCase {
     ReferenceCase {
         identifier: CaseIdentifier::new("test/case"),
         input: input.to_owned(),
         input_kind,
         reference_expectation: ReferenceExpectation::Accepted,
-        contract,
+        criterion,
     }
 }
 
@@ -97,8 +97,8 @@ fn a_single_limit_error_makes_the_limit_problem_the_rejection_witness() {
     similar_asserts::assert_eq!(actual: case.input, expected: "on: push");
     similar_asserts::assert_eq!(actual: case.reference_expectation, expected: ReferenceExpectation::Rejected);
     similar_asserts::assert_eq!(
-        actual: case.contract,
-        expected: ComparisonContract::RejectionByFixtureLimit {
+        actual: case.criterion,
+        expected: ComparisonCriterion::RejectionByFixtureLimit {
             limit: FixtureLimit::MaximumObjectDepth
         }
     );
@@ -122,7 +122,7 @@ fn reader_fixtures_without_limits_compare_acceptance() {
         actual: accepted.reference_expectation,
         expected: ReferenceExpectation::Accepted
     );
-    similar_asserts::assert_eq!(actual: accepted.contract, expected: ComparisonContract::Acceptance);
+    similar_asserts::assert_eq!(actual: accepted.criterion, expected: ComparisonCriterion::Acceptance);
     let rejected = reader_fixture_case(
         "rejected.yml",
         indoc! {r#"
@@ -138,7 +138,7 @@ fn reader_fixtures_without_limits_compare_acceptance() {
         actual: rejected.reference_expectation,
         expected: ReferenceExpectation::Rejected
     );
-    similar_asserts::assert_eq!(actual: rejected.contract, expected: ComparisonContract::Acceptance);
+    similar_asserts::assert_eq!(actual: rejected.criterion, expected: ComparisonCriterion::Acceptance);
     let limit_with_two_errors = reader_fixture_case(
         "two.yml",
         indoc! {r#"
@@ -151,8 +151,8 @@ fn reader_fixtures_without_limits_compare_acceptance() {
     )
     .unwrap();
     similar_asserts::assert_eq!(
-        actual: limit_with_two_errors.contract,
-        expected: ComparisonContract::Acceptance
+        actual: limit_with_two_errors.criterion,
+        expected: ComparisonCriterion::Acceptance
     );
 }
 
@@ -231,14 +231,14 @@ on: cycle
 #[test]
 fn language_service_blocks_become_cases_with_their_assertions() {
     let cases = language_service_test_cases("file.test.ts", LANGUAGE_SERVICE_TESTS, 3).unwrap();
-    let summary: Vec<(&str, &str, ReferenceExpectation, &ComparisonContract)> = cases
+    let summary: Vec<(&str, &str, ReferenceExpectation, &ComparisonCriterion)> = cases
         .iter()
         .map(|case| {
             (
                 case.identifier.as_str(),
                 case.input.as_str(),
                 case.reference_expectation,
-                &case.contract,
+                &case.criterion,
             )
         })
         .collect();
@@ -252,7 +252,7 @@ fn language_service_blocks_become_cases_with_their_assertions() {
                     on: push
                 "#},
                 ReferenceExpectation::Accepted,
-                &ComparisonContract::ProblemsWhoseSourceTextContains {
+                &ComparisonCriterion::ProblemsWhoseSourceTextContains {
                     words: vec!["command".to_owned()]
                 }
             ),
@@ -263,7 +263,7 @@ fn language_service_blocks_become_cases_with_their_assertions() {
                     on: pull
                 "#},
                 ReferenceExpectation::Rejected,
-                &ComparisonContract::Acceptance
+                &ComparisonCriterion::Acceptance
             ),
             (
                 "file.test.ts/completes",
@@ -272,7 +272,7 @@ fn language_service_blocks_become_cases_with_their_assertions() {
                     on: cycle
                 "#},
                 ReferenceExpectation::Accepted,
-                &ComparisonContract::CompletionWithoutPanic
+                &ComparisonCriterion::CompletionWithoutPanic
             ),
         ]
     );
@@ -389,7 +389,7 @@ fn a_valid_workflow_is_accepted_and_an_unknown_job_key_is_rejected() {
     let accepted = case(
         VALID_WORKFLOW,
         InputKind::Workflow,
-        ComparisonContract::Acceptance,
+        ComparisonCriterion::Acceptance,
     );
     similar_asserts::assert_eq!(
         actual: observe_rust_verdict(&accepted).unwrap(),
@@ -398,7 +398,7 @@ fn a_valid_workflow_is_accepted_and_an_unknown_job_key_is_rejected() {
     let rejected = case(
         WORKFLOW_WITH_UNKNOWN_JOB_KEY,
         InputKind::Workflow,
-        ComparisonContract::Acceptance,
+        ComparisonCriterion::Acceptance,
     );
     similar_asserts::assert_eq!(
         actual: observe_rust_verdict(&rejected).unwrap(),
@@ -412,7 +412,7 @@ fn a_source_text_filter_counts_only_problems_that_contain_its_words() {
         observe_rust_verdict(&case(
             WORKFLOW_WITH_CONTAINER_COMMAND,
             InputKind::Workflow,
-            ComparisonContract::ProblemsWhoseSourceTextContains {
+            ComparisonCriterion::ProblemsWhoseSourceTextContains {
                 words: vec![word.to_owned()],
             },
         ))
@@ -426,11 +426,11 @@ fn a_source_text_filter_counts_only_problems_that_contain_its_words() {
 }
 
 #[test]
-fn a_limit_contract_counts_only_problems_that_witness_the_limit() {
+fn a_limit_criterion_counts_only_problems_that_witness_the_limit() {
     let verdict = observe_rust_verdict(&case(
         WORKFLOW_WITH_UNKNOWN_JOB_KEY,
         InputKind::Workflow,
-        ComparisonContract::RejectionByFixtureLimit {
+        ComparisonCriterion::RejectionByFixtureLimit {
             limit: FixtureLimit::MaximumObjectDepth,
         },
     ))
@@ -452,7 +452,7 @@ fn a_nesting_depth_problem_witnesses_the_object_depth_limit() {
         actual: observe_rust_verdict(&case(
             &deeply_nested,
             InputKind::Workflow,
-            ComparisonContract::RejectionByFixtureLimit {
+            ComparisonCriterion::RejectionByFixtureLimit {
                 limit: FixtureLimit::MaximumObjectDepth,
             },
         )),
@@ -467,7 +467,7 @@ fn a_yaml_stream_is_judged_by_yaml_syntax_alone() {
     let unknown_keys = case(
         "whatever: 1\n",
         InputKind::YamlStream,
-        ComparisonContract::Acceptance,
+        ComparisonCriterion::Acceptance,
     );
     similar_asserts::assert_eq!(
         actual: observe_rust_verdict(&unknown_keys).unwrap(),
@@ -476,7 +476,7 @@ fn a_yaml_stream_is_judged_by_yaml_syntax_alone() {
     let unused_anchor = case(
         "a: &anchor 1\n",
         InputKind::YamlStream,
-        ComparisonContract::Acceptance,
+        ComparisonCriterion::Acceptance,
     );
     similar_asserts::assert_eq!(
         actual: observe_rust_verdict(&unused_anchor).unwrap(),
@@ -485,7 +485,7 @@ fn a_yaml_stream_is_judged_by_yaml_syntax_alone() {
     let tab_indented = case(
         concat!("a:\n", "\t- b\n",),
         InputKind::YamlStream,
-        ComparisonContract::Acceptance,
+        ComparisonCriterion::Acceptance,
     );
     similar_asserts::assert_eq!(
         actual: observe_rust_verdict(&tab_indented),
@@ -505,7 +505,7 @@ fn action_manifests_ignore_unknown_root_keys_and_reject_unknown_runtimes() {
               main: index.js
         "#},
         InputKind::ActionManifest,
-        ComparisonContract::Acceptance,
+        ComparisonCriterion::Acceptance,
     );
     similar_asserts::assert_eq!(
         actual: observe_rust_verdict(&ignored_key).unwrap(),
@@ -520,7 +520,7 @@ fn action_manifests_ignore_unknown_root_keys_and_reject_unknown_runtimes() {
               main: index.js
         "#},
         InputKind::ActionManifest,
-        ComparisonContract::Acceptance,
+        ComparisonCriterion::Acceptance,
     );
     similar_asserts::assert_eq!(
         actual: observe_rust_verdict(&unknown_runtime),
@@ -529,11 +529,11 @@ fn action_manifests_ignore_unknown_root_keys_and_reject_unknown_runtimes() {
 }
 
 #[test]
-fn completion_contracts_differ_only_when_the_pipeline_panics() {
+fn completion_criteria_differ_only_when_the_pipeline_panics() {
     let completion = case(
         VALID_WORKFLOW,
         InputKind::Workflow,
-        ComparisonContract::CompletionWithoutPanic,
+        ComparisonCriterion::CompletionWithoutPanic,
     );
     let rejected = RustVerdict::Rejected(vec![problem("builtin-rule/syntax-check/unknown-key")]);
     assert!(!rejected.differs_from_reference(&completion));
@@ -541,7 +541,7 @@ fn completion_contracts_differ_only_when_the_pipeline_panics() {
     let acceptance = case(
         VALID_WORKFLOW,
         InputKind::Workflow,
-        ComparisonContract::Acceptance,
+        ComparisonCriterion::Acceptance,
     );
     assert!(rejected.differs_from_reference(&acceptance));
     assert!(!RustVerdict::Accepted.differs_from_reference(&acceptance));
@@ -882,7 +882,7 @@ fn a_workflow_or_action_manifest_without_a_yaml_document_is_rejected_and_a_yaml_
         (
             input.to_owned(),
             input_kind,
-            observe_rust_verdict(&case(input, input_kind, ComparisonContract::Acceptance)),
+            observe_rust_verdict(&case(input, input_kind, ComparisonCriterion::Acceptance)),
         )
     };
     let rejected = |code: &str| Ok(RustVerdict::Rejected(vec![problem(code)]));
@@ -924,7 +924,7 @@ fn a_colon_inside_a_flow_plain_scalar_rejects_only_action_manifests() {
         runs: { using: node20, main: dist:index.js }
     "#};
     let verdict = |input: &str, input_kind: InputKind| {
-        observe_rust_verdict(&case(input, input_kind, ComparisonContract::Acceptance)).unwrap()
+        observe_rust_verdict(&case(input, input_kind, ComparisonCriterion::Acceptance)).unwrap()
     };
     similar_asserts::assert_eq!(
         actual: verdict(workflow, InputKind::Workflow),

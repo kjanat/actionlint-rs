@@ -32,7 +32,7 @@ Each ported item arrives with the test data or the cited source that proves it.
 | .NET ordinal comparison and JSON member collisions                        | `internal/languages/runnerjson`, issue 615                      |
 | YAML scalar source positions                                              | `tests/conformance/yaml`                                        |
 | `uses:` reference forms                                                   | `internal/model/calls/callreferences`, `docs/remote-actions.md` |
-| Action invocation contract and container builtin inputs                   | `tests/conformance/testdata/action-invocation`                  |
+| Action invocation inputs and container builtin inputs                     | `tests/conformance/testdata/action-invocation`                  |
 | Output behaviour of real shells                                           | `tests/conformance/scripts`                                     |
 | Context availability per key, event payloads, runner labels, runtime ages | the generated tables                                            |
 | File dialect facts                                                        | issue 338 (anchors in `action.yml`)                             |
@@ -77,7 +77,7 @@ pub enum DocumentRole {
 pub struct Action {
     pub identity: ActionIdentity,
     pub declaration: ActionDeclaration,
-    pub contract: ActionContract,
+    pub interface: ActionInterface,
     pub execution: ActionExecution,
 }
 
@@ -109,7 +109,7 @@ pub enum ContainerImageSource {
     RegistryImage(ContainerImageReference),
 }
 
-pub enum ActionContract {
+pub enum ActionInterface {
     Declared {
         inputs: IndexMap<InputId, ActionInput>,
         outputs: IndexMap<OutputId, ActionOutput>,
@@ -188,7 +188,7 @@ pub struct StepSequence<'p> {
 - Resolution builds an `Action` from `action.yml`, then `action.yaml`, then
   `Dockerfile`.
 - A reusable workflow with a `workflow_call` trigger projects to
-  `CallableContract { inputs, secrets, outputs }` with typed inputs for
+  `CallableInterface { inputs, secrets, outputs }` with typed inputs for
   call-site checks.
 
 ### File dialects

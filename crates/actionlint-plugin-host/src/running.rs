@@ -60,7 +60,7 @@ pub fn run_plugins(host: &PluginHost, plugins: &[LoadedPlugin], project: &Projec
                     Ok(diagnostics) => run.diagnostics.extend(diagnostics),
                     Err(violation) => run
                         .failures
-                        .push(failure(PluginFailureCause::ContractViolation(violation))),
+                        .push(failure(PluginFailureCause::ProtocolViolation(violation))),
                 }
             }
         }

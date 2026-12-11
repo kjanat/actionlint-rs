@@ -184,8 +184,8 @@ fn with_calls_into_dependency(facts: &SemanticFacts<'_>, diagnostic: Diagnostic)
         .fold(diagnostic, Diagnostic::with_reported_through)
 }
 
-/// An error at a `uses` reference says that GitHub fails there, so the note that the contract
-/// of the reference is unknown tells the reader nothing more.
+/// An error at a `uses` reference says that GitHub fails there, so the note that the reference
+/// was not checked tells the reader nothing more.
 fn an_error_is_reported_at(
     project: &Project,
     diagnostics: &[Diagnostic],

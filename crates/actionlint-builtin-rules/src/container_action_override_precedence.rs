@@ -1,5 +1,5 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_project_model::ActionContract;
+use actionlint_project_model::ActionInterface;
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith,
     StepWithView,
@@ -40,7 +40,7 @@ impl Rule for ContainerActionOverridePrecedence {
         let Resolution::Resolved(action) = context.callee() else {
             return;
         };
-        let ActionContract::Declared { manifest } = context.project().action_contract(action)
+        let ActionInterface::Declared { manifest } = context.project().action_interface(action)
         else {
             return;
         };

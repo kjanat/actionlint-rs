@@ -12,7 +12,7 @@ use actionlint_yaml_syntax::{GithubYamlVerdict, YamlSyntaxProblemKind, parse_yam
 use serde::{Deserialize, Serialize};
 
 use super::reference_cases::{
-    ComparisonContract, FixtureLimit, InputKind, ReferenceCase, ReferenceExpectation,
+    ComparisonCriterion, FixtureLimit, InputKind, ReferenceCase, ReferenceExpectation,
 };
 
 const WORKFLOW_CASE_PATH: &str = ".github/workflows/reference-case.yml";
@@ -183,9 +183,9 @@ pub enum RustVerdict {
 
 impl RustVerdict {
     pub fn differs_from_reference(&self, case: &ReferenceCase) -> bool {
-        match (self, &case.contract) {
+        match (self, &case.criterion) {
             (Self::Panicked, _) => true,
-            (_, ComparisonContract::CompletionWithoutPanic) => false,
+            (_, ComparisonCriterion::CompletionWithoutPanic) => false,
             (Self::Accepted, _) => case.reference_expectation == ReferenceExpectation::Rejected,
             (Self::Rejected(_), _) => case.reference_expectation == ReferenceExpectation::Accepted,
         }
@@ -324,13 +324,13 @@ fn yaml_stream_problems(source: &SourceText) -> Vec<RejectingProblem> {
         .collect()
 }
 
-fn counts_under_contract(problem: &RejectingProblem, contract: &ComparisonContract) -> bool {
-    match contract {
-        ComparisonContract::Acceptance | ComparisonContract::CompletionWithoutPanic => true,
-        ComparisonContract::ProblemsWhoseSourceTextContains { words } => words
+fn counts_under_criterion(problem: &RejectingProblem, criterion: &ComparisonCriterion) -> bool {
+    match criterion {
+        ComparisonCriterion::Acceptance | ComparisonCriterion::CompletionWithoutPanic => true,
+        ComparisonCriterion::ProblemsWhoseSourceTextContains { words } => words
             .iter()
             .any(|word| problem.text.contains(word.as_str())),
-        ComparisonContract::RejectionByFixtureLimit { limit } => {
+        ComparisonCriterion::RejectionByFixtureLimit { limit } => {
             problem.witnessed_limit == Some(*limit)
         }
     }
@@ -356,7 +356,7 @@ pub fn observe_rust_verdict(case: &ReferenceCase) -> Result<RustVerdict, RustVer
     };
     let mut counted: Vec<ObservedProblem> = problems
         .into_iter()
-        .filter(|problem| counts_under_contract(problem, &case.contract))
+        .filter(|problem| counts_under_criterion(problem, &case.criterion))
         .map(|problem| problem.observed)
         .collect();
     counted.sort();

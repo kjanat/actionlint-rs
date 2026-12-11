@@ -60,7 +60,7 @@ const REUSABLE_WORKFLOW_CALLS_PROBE_PUSH: GithubProbePush = GithubProbePush {
     commit: "b8b4ea1051569d9e5c3905215f5d4342c7aaa678",
 };
 
-const REUSABLE_WORKFLOW_CALL_CONTRACTS_PROBE_PUSH: GithubProbePush = GithubProbePush {
+const REUSABLE_WORKFLOW_CALL_REQUIREMENTS_PROBE_PUSH: GithubProbePush = GithubProbePush {
     repository: "kjanat/action-ref-lab",
     commit: "5fbd7fb3b1e3acf7bc89a049d78fb9f403de99b5",
 };
@@ -564,7 +564,7 @@ pub(crate) const NULL_VALUE_FOR_BOOLEAN_INPUT_PROBE: GithubProbeMeasurement =
 
 pub(crate) const CALL_OF_A_PUSH_ONLY_WORKFLOW_PROBE: GithubProbeMeasurement =
     GithubProbeMeasurement::new(
-        REUSABLE_WORKFLOW_CALL_CONTRACTS_PROBE_PUSH,
+        REUSABLE_WORKFLOW_CALL_REQUIREMENTS_PROBE_PUSH,
         ".github/workflows/probe-call-of-a-push-only-workflow.yml",
         48144513713,
         GithubProbeOutcome::WorkflowFileRejectedAtLoad,
@@ -572,7 +572,7 @@ pub(crate) const CALL_OF_A_PUSH_ONLY_WORKFLOW_PROBE: GithubProbeMeasurement =
 
 pub(crate) const CALL_OF_A_MISSING_WORKFLOW_FILE_PROBE: GithubProbeMeasurement =
     GithubProbeMeasurement::new(
-        REUSABLE_WORKFLOW_CALL_CONTRACTS_PROBE_PUSH,
+        REUSABLE_WORKFLOW_CALL_REQUIREMENTS_PROBE_PUSH,
         ".github/workflows/probe-call-of-a-missing-workflow-file.yml",
         48144513722,
         GithubProbeOutcome::WorkflowFileRejectedAtLoad,
@@ -580,7 +580,7 @@ pub(crate) const CALL_OF_A_MISSING_WORKFLOW_FILE_PROBE: GithubProbeMeasurement =
 
 pub(crate) const BOOLEAN_INPUT_GIVEN_QUOTED_TRUE_PROBE: GithubProbeMeasurement =
     GithubProbeMeasurement::new(
-        REUSABLE_WORKFLOW_CALL_CONTRACTS_PROBE_PUSH,
+        REUSABLE_WORKFLOW_CALL_REQUIREMENTS_PROBE_PUSH,
         ".github/workflows/probe-boolean-input-given-quoted-true.yml",
         48144514075,
         GithubProbeOutcome::RunFailedAtStartup,
@@ -588,7 +588,7 @@ pub(crate) const BOOLEAN_INPUT_GIVEN_QUOTED_TRUE_PROBE: GithubProbeMeasurement =
 
 pub(crate) const NUMBER_INPUT_GIVEN_EXPRESSION_TRUE_PROBE: GithubProbeMeasurement =
     GithubProbeMeasurement::new(
-        REUSABLE_WORKFLOW_CALL_CONTRACTS_PROBE_PUSH,
+        REUSABLE_WORKFLOW_CALL_REQUIREMENTS_PROBE_PUSH,
         ".github/workflows/probe-number-input-given-expression-true.yml",
         48144514122,
         GithubProbeOutcome::RunFailedBeforeAnyJobRan,
@@ -596,7 +596,7 @@ pub(crate) const NUMBER_INPUT_GIVEN_EXPRESSION_TRUE_PROBE: GithubProbeMeasuremen
 
 pub(crate) const NUMBER_INPUT_GIVEN_EXPRESSION_STRING_FIVE_PROBE: GithubProbeMeasurement =
     GithubProbeMeasurement::new(
-        REUSABLE_WORKFLOW_CALL_CONTRACTS_PROBE_PUSH,
+        REUSABLE_WORKFLOW_CALL_REQUIREMENTS_PROBE_PUSH,
         ".github/workflows/probe-number-input-given-expression-string-five.yml",
         48144514152,
         GithubProbeOutcome::RunFailedAtStartup,
@@ -604,7 +604,7 @@ pub(crate) const NUMBER_INPUT_GIVEN_EXPRESSION_STRING_FIVE_PROBE: GithubProbeMea
 
 pub(crate) const BOOLEAN_INPUT_GIVEN_EXPRESSION_STRING_TRUE_PROBE: GithubProbeMeasurement =
     GithubProbeMeasurement::new(
-        REUSABLE_WORKFLOW_CALL_CONTRACTS_PROBE_PUSH,
+        REUSABLE_WORKFLOW_CALL_REQUIREMENTS_PROBE_PUSH,
         ".github/workflows/probe-boolean-input-given-expression-string-true.yml",
         48144514215,
         GithubProbeOutcome::RunFailedAtStartup,
@@ -612,7 +612,7 @@ pub(crate) const BOOLEAN_INPUT_GIVEN_EXPRESSION_STRING_TRUE_PROBE: GithubProbeMe
 
 pub(crate) const NUMBER_INPUT_GIVEN_QUOTED_FIVE_PROBE: GithubProbeMeasurement =
     GithubProbeMeasurement::new(
-        REUSABLE_WORKFLOW_CALL_CONTRACTS_PROBE_PUSH,
+        REUSABLE_WORKFLOW_CALL_REQUIREMENTS_PROBE_PUSH,
         ".github/workflows/probe-number-input-given-quoted-five.yml",
         48144514241,
         GithubProbeOutcome::RunFailedAtStartup,
@@ -620,7 +620,7 @@ pub(crate) const NUMBER_INPUT_GIVEN_QUOTED_FIVE_PROBE: GithubProbeMeasurement =
 
 pub(crate) const BOOLEAN_INPUT_GIVEN_EXPRESSION_ONE_PROBE: GithubProbeMeasurement =
     GithubProbeMeasurement::new(
-        REUSABLE_WORKFLOW_CALL_CONTRACTS_PROBE_PUSH,
+        REUSABLE_WORKFLOW_CALL_REQUIREMENTS_PROBE_PUSH,
         ".github/workflows/probe-boolean-input-given-expression-one.yml",
         48144514272,
         GithubProbeOutcome::RunFailedBeforeAnyJobRan,
@@ -628,7 +628,7 @@ pub(crate) const BOOLEAN_INPUT_GIVEN_EXPRESSION_ONE_PROBE: GithubProbeMeasuremen
 
 pub(crate) const NUMBER_INPUT_GIVEN_A_FORMATTED_WORD_PROBE: GithubProbeMeasurement =
     GithubProbeMeasurement::new(
-        REUSABLE_WORKFLOW_CALL_CONTRACTS_PROBE_PUSH,
+        REUSABLE_WORKFLOW_CALL_REQUIREMENTS_PROBE_PUSH,
         ".github/workflows/probe-number-input-given-a-formatted-word.yml",
         48144514285,
         GithubProbeOutcome::RunFailedBeforeAnyJobRan,
@@ -1102,7 +1102,7 @@ pub(crate) const CHOICE_INPUT_WITH_EMPTY_OPTIONS_PROBE: GithubProbeMeasurement =
 
 pub(crate) const NUMBER_INPUT_GIVEN_FIVE_POINT_FIVE_PROBE: GithubProbeMeasurement =
     GithubProbeMeasurement::new(
-        REUSABLE_WORKFLOW_CALL_CONTRACTS_PROBE_PUSH,
+        REUSABLE_WORKFLOW_CALL_REQUIREMENTS_PROBE_PUSH,
         ".github/workflows/probe-number-input-given-five-point-five.yml",
         48144514489,
         GithubProbeOutcome::WorkflowRan,
@@ -1126,7 +1126,7 @@ pub(crate) const INPUT_DEFAULT_READS_ITSELF_PROBE: GithubProbeMeasurement =
 
 pub(crate) const CHAIN_OF_ELEVEN_WORKFLOWS_PROBE: GithubProbeMeasurement =
     GithubProbeMeasurement::new(
-        REUSABLE_WORKFLOW_CALL_CONTRACTS_PROBE_PUSH,
+        REUSABLE_WORKFLOW_CALL_REQUIREMENTS_PROBE_PUSH,
         ".github/workflows/probe-chain-of-eleven-workflows.yml",
         48144514975,
         GithubProbeOutcome::WorkflowRan,
@@ -1157,7 +1157,7 @@ pub(crate) const NULL_VALUE_FOR_STRING_INPUT_PROBE: GithubProbeMeasurement =
 
 pub(crate) const STRING_INPUT_GIVEN_EXPRESSION_FIVE_PROBE: GithubProbeMeasurement =
     GithubProbeMeasurement::new(
-        REUSABLE_WORKFLOW_CALL_CONTRACTS_PROBE_PUSH,
+        REUSABLE_WORKFLOW_CALL_REQUIREMENTS_PROBE_PUSH,
         ".github/workflows/probe-string-input-given-expression-five.yml",
         48144514188,
         GithubProbeOutcome::WorkflowRan,
@@ -1165,7 +1165,7 @@ pub(crate) const STRING_INPUT_GIVEN_EXPRESSION_FIVE_PROBE: GithubProbeMeasuremen
 
 pub(crate) const STRING_INPUT_GIVEN_EXPRESSION_TRUE_PROBE: GithubProbeMeasurement =
     GithubProbeMeasurement::new(
-        REUSABLE_WORKFLOW_CALL_CONTRACTS_PROBE_PUSH,
+        REUSABLE_WORKFLOW_CALL_REQUIREMENTS_PROBE_PUSH,
         ".github/workflows/probe-string-input-given-expression-true.yml",
         48144514176,
         GithubProbeOutcome::WorkflowRan,
