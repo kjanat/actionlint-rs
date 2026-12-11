@@ -1,9 +1,10 @@
 use std::ops::Range;
 
 use super::source_tokens::{
-    EscapeStyle, InterpolationStyle, LanguageSyntax, RunnerFileBindings, RunnerFileReference,
-    TokenCursor, append_marker, mention_string_name, open_handle, open_runner_file, quoted,
-    runner_file_path, statement_end, tokens, tokens_with_interpolated_code, write_mode,
+    EscapeStyle, InterpolationStyle, LanguageSyntax, OpenMode, RunnerFileBindings,
+    RunnerFileReference, TokenCursor, append_marker, bind_opened_file, mention_string_name,
+    open_handle, open_mode_of_letters, quoted, runner_file_path, statement_end, tokens,
+    tokens_with_interpolated_code, write_mode,
 };
 use super::{
     EnvironmentVariableAccess, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm,
@@ -276,23 +277,28 @@ fn read_output(
             && let Some(path) = arguments.first()
             && let Some(file) = runner_file_path(cursor, reading, bindings, path.clone())
         {
-            let appends = arguments
-                .iter()
-                .skip(1)
-                .any(|argument| append_marker(cursor, argument.clone()));
-            open_runner_file(
+            let mode = match arguments
+                .get(1)
+                .map(|mode| cursor.literal_value(mode.clone()))
+            {
+                Some(WrittenText::Literal(letters)) => open_mode_of_letters(&letters),
+                Some(WrittenText::Unknown) => OpenMode::UnknownWrites,
+                None => OpenMode::ReadOnly,
+            };
+            bind_opened_file(
                 reading,
                 bindings,
                 variable,
                 file,
-                write_mode(appends),
+                mode,
                 cursor.range(index + 2),
             );
             return;
         }
         let end = statement_end(cursor, index + 2);
-        if let Some(file) = runner_file_path(cursor, reading, bindings, index + 2..end) {
-            bindings.bind(variable, RunnerFileReference::Path(file));
+        match runner_file_path(cursor, reading, bindings, index + 2..end) {
+            Some(file) => bindings.bind(variable, RunnerFileReference::Path(file)),
+            None => bindings.unbind(variable),
         }
         return;
     }

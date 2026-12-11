@@ -321,8 +321,9 @@ fn read_statement(
         && cursor.is_punctuation(start + 1, b'=')
         && !cursor.is_punctuation(start + 2, b'=')
     {
-        if let Some(file) = runner_file_path(cursor, reading, bindings, start + 2..statement.end) {
-            bindings.bind(variable, RunnerFileReference::Path(file));
+        match runner_file_path(cursor, reading, bindings, start + 2..statement.end) {
+            Some(file) => bindings.bind(variable, RunnerFileReference::Path(file)),
+            None => bindings.unbind(variable),
         }
         return;
     }

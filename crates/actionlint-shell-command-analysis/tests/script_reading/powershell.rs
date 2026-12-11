@@ -91,3 +91,13 @@ fn an_expandable_string_reads_the_variables_it_expands() {
         )
     );
 }
+
+#[test]
+fn a_reassigned_path_variable_names_no_runner_file() {
+    let script = indoc! {r#"
+        $path = $env:GITHUB_OUTPUT
+        $path = 'local.txt'
+        Add-Content -Path $path -Value 'debug'
+    "#};
+    similar_asserts::assert_eq!(actual: read(script, POWERSHELL).runner_files, expected: vec![]);
+}

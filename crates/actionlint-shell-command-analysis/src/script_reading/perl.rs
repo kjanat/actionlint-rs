@@ -1,9 +1,9 @@
 use std::ops::Range;
 
 use super::source_tokens::{
-    EscapeStyle, InterpolationStyle, LanguageSyntax, RunnerFileBindings, RunnerFileReference,
-    TokenCursor, mention_string_name, open_handle, open_runner_file, quoted, runner_file_path,
-    statement_end, tokens, tokens_with_interpolated_code, write_mode,
+    EscapeStyle, InterpolationStyle, LanguageSyntax, OpenMode, RunnerFileBindings,
+    RunnerFileReference, TokenCursor, bind_opened_file, mention_string_name, open_handle, quoted,
+    runner_file_path, statement_end, tokens, tokens_with_interpolated_code,
 };
 use super::{
     EnvironmentVariableAccess, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm,
@@ -166,33 +166,39 @@ fn read_output(
                     cursor.is_word(*position, "or") || cursor.is_punctuation(*position, b'|')
                 })
                 .unwrap_or(path_end);
-            let appends = match mode.trim() {
-                ">>" => true,
-                ">" => false,
-                _ => return,
+            let mode = match mode.trim() {
+                ">>" | "+>>" => OpenMode::Write(RunnerFileWriteMode::Append),
+                ">" | "+>" => OpenMode::Write(RunnerFileWriteMode::Truncate),
+                "+<" => OpenMode::UnknownWrites,
+                _ => OpenMode::ReadOnly,
             };
-            if let Some(file) =
-                runner_file_path(cursor, reading, bindings, handle_index + 4..path_end)
-            {
-                open_runner_file(
-                    reading,
-                    bindings,
-                    handle,
-                    file,
-                    write_mode(appends),
-                    cursor.range(index),
-                );
+            match runner_file_path(cursor, reading, bindings, handle_index + 4..path_end) {
+                Some(file) => {
+                    bind_opened_file(reading, bindings, handle, file, mode, cursor.range(index));
+                }
+                None => bindings.unbind(handle),
             }
         }
         return;
     }
-    if (cursor.is_word(index, "my") || cursor.is_word(index, "our"))
-        && let Some(variable) = cursor.word(index + 1)
-        && cursor.is_punctuation(index + 2, b'=')
+    let declared = cursor.is_word(index, "my") || cursor.is_word(index, "our");
+    let variable_index = if declared { index + 1 } else { index };
+    let starts_a_statement = index == 0
+        || cursor.is_line_break(index - 1)
+        || cursor.is_punctuation(index - 1, b';')
+        || cursor.is_punctuation(index - 1, b'{');
+    if (declared || starts_a_statement)
+        && let Some(variable) = cursor
+            .word(variable_index)
+            .filter(|word| word.starts_with('$'))
+        && cursor.is_punctuation(variable_index + 1, b'=')
+        && !cursor.is_punctuation(variable_index + 2, b'=')
+        && !cursor.is_punctuation(variable_index + 2, b'~')
     {
-        let end = statement_end(cursor, index + 3);
-        if let Some(file) = runner_file_path(cursor, reading, bindings, index + 3..end) {
-            bindings.bind(variable, RunnerFileReference::Path(file));
+        let end = statement_end(cursor, variable_index + 2);
+        match runner_file_path(cursor, reading, bindings, variable_index + 2..end) {
+            Some(file) => bindings.bind(variable, RunnerFileReference::Path(file)),
+            None => bindings.unbind(variable),
         }
         return;
     }
