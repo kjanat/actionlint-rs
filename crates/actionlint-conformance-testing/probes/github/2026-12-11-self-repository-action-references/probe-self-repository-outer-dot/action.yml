@@ -1,0 +1,6 @@
+name: Probe self-repository outer action with a workspace reference
+description: Run the inner action through the workspace
+runs:
+  using: composite
+  steps:
+    - uses: ./probe-self-repository-inner
