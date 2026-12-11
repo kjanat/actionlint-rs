@@ -6,9 +6,24 @@ import {
 } from '../../src/shared/language-server-uri-mapping.ts';
 
 test('a file URI reaches the server unchanged', () => {
-	const uris = ['file:///home/user/project/.github/workflows/ci.yml', 'file:///c%3A/project/action.yml'];
-	assert.deepStrictEqual(uris.map(languageServerUriOfEditorUri), uris);
+	const uris = [
+		'file:///home/user/project/.github/workflows/ci.yml',
+		'file:///c%3A/project/action.yml',
+		'file://server/share/.github/workflows/ci.yml',
+	];
+	assert.deepStrictEqual(uris.map(uri => languageServerUriOfEditorUri(uri, 'native-binary')), uris);
+	assert.deepStrictEqual(
+		uris.slice(0, 2).map(uri => languageServerUriOfEditorUri(uri, 'webassembly-worker')),
+		uris.slice(0, 2),
+	);
 	assert.deepStrictEqual(uris.map(editorUriOfLanguageServerUri), uris);
+});
+
+test('a UNC file URI reaches the WebAssembly server as a file URI under the virtual workspace directory', () => {
+	const uri = 'file://server/share/.github/workflows/ci.yml';
+	const languageServerUri = languageServerUriOfEditorUri(uri, 'webassembly-worker');
+	assert.deepStrictEqual(languageServerUri, 'file:///virtual-workspace/file/@server/share/.github/workflows/ci.yml');
+	assert.deepStrictEqual(editorUriOfLanguageServerUri(languageServerUri), uri);
 });
 
 test('a virtual workspace URI becomes a file URI under one directory per scheme and per marked authority', () => {
@@ -18,7 +33,7 @@ test('a virtual workspace URI becomes a file URI under one directory per scheme 
 		'vscode-remote://ssh-remote%2Bhost/a%20b/action.yml',
 		'memfs:/project/action%20one/action.yml',
 	];
-	const languageServerUris = uris.map(languageServerUriOfEditorUri);
+	const languageServerUris = uris.map(uri => languageServerUriOfEditorUri(uri, 'webassembly-worker'));
 	assert.deepStrictEqual(languageServerUris, [
 		'file:///virtual-workspace/vscode-vfs/@github/kjanat/actionlint-rs/.github/workflows/ci.yml',
 		'file:///virtual-workspace/vscode-test-web/@mount/.github/workflows/ci.yml',
@@ -30,7 +45,7 @@ test('a virtual workspace URI becomes a file URI under one directory per scheme 
 
 test('a workspace root without a path maps to the root of its directory', () => {
 	assert.deepStrictEqual(
-		languageServerUriOfEditorUri('vscode-vfs://github'),
+		languageServerUriOfEditorUri('vscode-vfs://github', 'webassembly-worker'),
 		'file:///virtual-workspace/vscode-vfs/@github/',
 	);
 	assert.deepStrictEqual(

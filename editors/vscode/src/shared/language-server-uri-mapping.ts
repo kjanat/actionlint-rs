@@ -1,13 +1,15 @@
+import type { LanguageServerKind } from './language-server-kind.ts';
+
 const FILE_SCHEME = 'file';
 const VIRTUAL_WORKSPACE_DIRECTORY = 'file:///virtual-workspace/';
 const AUTHORITY_MARK = '@';
 const URI_PARTS = /^([A-Za-z][A-Za-z0-9+.-]*):(?:\/\/([^/?#]*))?([^?#]*)$/;
 
-export function languageServerUriOfEditorUri(editorUri: string): string {
+export function languageServerUriOfEditorUri(editorUri: string, server: LanguageServerKind['kind']): string {
 	const parts = URI_PARTS.exec(editorUri);
 	if (parts === null) return editorUri;
 	const [, scheme = '', authority = '', path = ''] = parts;
-	if (scheme.toLowerCase() === FILE_SCHEME) return editorUri;
+	if (scheme.toLowerCase() === FILE_SCHEME && (authority === '' || server === 'native-binary')) return editorUri;
 	const pathFromTheRoot = path.startsWith('/') ? path : `/${path}`;
 	return `${VIRTUAL_WORKSPACE_DIRECTORY}${encodeURIComponent(scheme)}/${AUTHORITY_MARK}${
 		encodeURIComponent(authority)

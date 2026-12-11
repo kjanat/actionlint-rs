@@ -117,14 +117,14 @@ class LanguageServerSession {
 		const feeder = server.kind === 'webassembly-worker'
 			? new WorkspaceFileFeeder({
 				sendNotification: (method, params) => running.client.sendNotification(method, params),
-				languageServerUriOf: uri => languageServerUriOfEditorUri(uri.toString()),
+				languageServerUriOf: uri => languageServerUriOfEditorUri(uri.toString(), server.kind),
 			}, this.#log)
 			: undefined;
 		const options: LanguageClientOptions = {
 			documentSelector: documentSelector(server.kind === 'native-binary' ? ['file'] : schemesOfTheWorkspace()),
 			outputChannel: this.#log,
 			uriConverters: {
-				code2Protocol: uri => languageServerUriOfEditorUri(uri.toString()),
+				code2Protocol: uri => languageServerUriOfEditorUri(uri.toString(), server.kind),
 				protocol2Code: editorUriOf,
 			},
 			middleware: feeder?.middleware ?? {},
