@@ -1536,6 +1536,80 @@ fn a_script_that_fails_to_parse_gets_no_unevaluated_note_of_rshellcheck_beside_i
 }
 
 #[test]
+fn an_ignored_parse_error_leaves_the_unevaluated_note_of_rshellcheck_on_the_script() {
+    let workflow = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo "unterminated
+    "#};
+    let configuration = indoc! {r#"
+        ignores:
+          - rule: rshellcheck
+            file: .github/workflows/ci.yml
+    "#};
+    let checked = checked_with_rshellcheck(workflow, configuration);
+    let shows_a_parse_error_of_rshellcheck =
+        checked.analysis.diagnostics.iter().any(|diagnostic| {
+            diagnostic.rule().as_str() == "rshellcheck" && diagnostic.severity() == Severity::Error
+        });
+    let rules_of_each_note: Vec<Vec<&str>> =
+        rules_and_located_texts_of_each_incompleteness_note(&checked)
+            .into_iter()
+            .map(|(rules, _, _)| rules)
+            .collect();
+    similar_asserts::assert_eq!(
+        actual: (shows_a_parse_error_of_rshellcheck, rules_of_each_note),
+        expected: (false, vec![vec!["rshellcheck:invalid-output-file"]]),
+    );
+}
+
+#[test]
+fn an_ignored_shell_name_error_leaves_the_unchecked_script_note_on_the_shell() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo 1
+                        shell: bsh
+            "#},
+        )
+        .with_file(
+            "repo/.github/actionlint.yaml",
+            indoc! {r#"
+                ignores:
+                  - rule: shell-name
+                    file: .github/workflows/ci.yml
+            "#},
+        );
+    let checked = check(
+        &file_system,
+        &CommandLineSettings {
+            plugin_components: vec![misbehaving_plugin_component()],
+            ..CommandLineSettings::default()
+        },
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: checked[0].analysis.completeness.reasons_for_incompleteness(),
+        expected: [UncheckedScriptReason::UnknownShell {
+            command: "bsh".to_owned(),
+        }
+        .to_string()],
+    );
+}
+
+#[test]
 fn an_ignore_of_an_rshellcheck_rule_on_a_script_that_fails_to_parse_is_no_unused_suppression() {
     let workflow = indoc! {r#"
         on: push
