@@ -1,12 +1,14 @@
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_project_model::WorkspaceCheckout;
+use actionlint_project_model::{
+    StepPosition, WorkspaceCheckout, checks_out_project_repository_unmodified, steps_in_sequence,
+};
 use actionlint_rule_api::{
     GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
     RuleMetadata, UsesStep, UsesStepView,
 };
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{UsesReference, UsesSpecification};
+use actionlint_workflow_model::{StepExecution, UsesReference, UsesSpecification};
 
 pub struct WorkspaceRelativeUses;
 
@@ -61,6 +63,14 @@ impl Rule for WorkspaceRelativeUses {
         let UsesReference::Workspace { path } = &uses.reference else {
             return;
         };
+        let directory = path
+            .split('/')
+            .filter(|segment| !segment.is_empty() && *segment != ".")
+            .collect::<Vec<_>>()
+            .join("/");
+        if context.project().local_action_source(&directory).is_some() {
+            return;
+        }
         let self_repository_reference = format!("$/{path}");
         let written = &uses.text.value;
         if context.scope().document.action_manifest().is_some() {
@@ -78,7 +88,28 @@ impl Rule for WorkspaceRelativeUses {
             );
             return;
         }
-        if context.preceding().workspace == WorkspaceCheckout::Undetermined {
+        let preceding = context.preceding();
+        let earlier = match preceding.position {
+            StepPosition::Sequential { earlier } => earlier,
+            StepPosition::InsideParallelGroup { earlier_than_group } => earlier_than_group,
+        };
+        let an_earlier_step_checks_out_the_repository =
+            steps_in_sequence(earlier)
+                .into_iter()
+                .any(|step| match &step.execution {
+                    StepExecution::UsesAction(uses_step) => {
+                        checks_out_project_repository_unmodified(uses_step)
+                    }
+                    StepExecution::RunScript(_)
+                    | StepExecution::WaitForBackgroundSteps(_)
+                    | StepExecution::WaitForAllBackgroundSteps(_)
+                    | StepExecution::CancelBackgroundStep(_)
+                    | StepExecution::Ambiguous(_)
+                    | StepExecution::Undetermined => false,
+                });
+        if preceding.workspace != WorkspaceCheckout::NothingCheckedOut
+            && !an_earlier_step_checks_out_the_repository
+        {
             report_with_fix_when_available(
                 report,
                 &WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT,

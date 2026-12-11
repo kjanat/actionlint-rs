@@ -215,6 +215,11 @@ impl ProjectFixture {
             .record_workflow_name_inventory(WorkflowNameInventory::Read { entries, coverage });
     }
 
+    pub fn local_action_source(&mut self, action_directory: &str, source_directory: &str) {
+        self.builder
+            .record_local_action_source(action_directory, source_directory);
+    }
+
     pub fn workflow_name_inventory(&mut self, inventory: WorkflowNameInventory) {
         self.builder.record_workflow_name_inventory(inventory);
     }
