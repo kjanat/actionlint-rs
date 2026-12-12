@@ -8,7 +8,7 @@ use indoc::indoc;
 const RULE: &str = "workspace-relative-uses";
 
 #[test]
-fn a_workspace_path_in_an_action_manifest_is_a_warning_with_a_safe_fix_to_the_action_repository() {
+fn a_workspace_path_in_an_action_manifest_is_a_warning_with_a_reviewed_fix_to_its_repository() {
     let manifest = indoc! {r#"
         name: n
         description: d
@@ -43,13 +43,13 @@ fn a_workspace_path_in_an_action_manifest_is_a_warning_with_a_safe_fix_to_the_ac
         expected: [
             applied_fix(
                 "Write \"$/inner\"",
-                FixApplicability::Safe,
+                FixApplicability::NeedsReview,
                 &manifest.replace("- uses: ./inner", "- uses: $/inner"),
                 &["workspace-path-in-action-manifest"],
             ),
             applied_fix(
                 "Write \"$/quoted\"",
-                FixApplicability::Safe,
+                FixApplicability::NeedsReview,
                 &manifest.replace("\"./quoted\"", "\"$/quoted\""),
                 &["workspace-path-in-action-manifest"],
             ),
