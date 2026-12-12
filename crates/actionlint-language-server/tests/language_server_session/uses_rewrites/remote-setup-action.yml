@@ -1,0 +1,5 @@
+name: Remote setup
+description: Sets up remotely.
+runs:
+  using: node24
+  main: index.js

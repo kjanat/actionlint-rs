@@ -6,7 +6,6 @@ use actionlint_host_interfaces::{
     RemoteRevision,
 };
 use actionlint_language_server::{RemoteDocumentFilesInDirectory, file_uri_of_path};
-use indoc::indoc;
 use serde_json::{Value, json};
 
 use crate::uses_rewrites::github_with_the_remote_setup_action;
@@ -375,28 +374,10 @@ fn a_line_inserted_above_moves_the_declaration_and_an_edit_of_the_reference_with
     );
 }
 
-const REMOTE_SETUP_MANIFEST: &str = indoc! {r#"
-    name: Remote setup
-    description: Sets up remotely.
-    inputs:
-      version:
-        description: The version.
-    runs:
-      using: node24
-      main: index.js
-"#};
+const REMOTE_SETUP_MANIFEST: &str = include_str!("navigation/remote-setup-action.yml");
 
-const WORKFLOW_CALLING_THE_REMOTE_SETUP_ACTION: &str = indoc! {r#"
-    on: push
-    permissions: {}
-    jobs:
-      test:
-        runs-on: ubuntu-latest
-        steps:
-          - uses: octo/setup@v1
-            with:
-              version: '2'
-"#};
+const WORKFLOW_CALLING_THE_REMOTE_SETUP_ACTION: &str =
+    include_str!("navigation/workflow-calling-the-remote-setup-action.yml");
 
 fn github_with_a_remote_manifest_with_an_input() -> InMemoryRemoteRepositoryFiles {
     let repository = RemoteRepository {
