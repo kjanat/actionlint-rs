@@ -3,6 +3,10 @@
 	"extends": [
 		"config:recommended"
 	],
+	"npm": {
+		"minimumReleaseAge": "1 day",
+		"minimumReleaseAgePackageManagerSync": true
+	},
 	"customManagers": [
 		{
 			"customType": "regex",
