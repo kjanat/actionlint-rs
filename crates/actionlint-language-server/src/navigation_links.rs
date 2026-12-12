@@ -22,10 +22,13 @@ use actionlint_workflow_model::{
 use crate::callee_hover::with_keys_of_the_caller;
 use crate::environment_variable_rename::environment_variable_links;
 
+/// A `with` key finds its declaration through the `uses` value of its step, which the link names
+/// as its binding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DescribedLink {
     pub reference: Location,
     pub declaration: Location,
+    pub binding: Option<Location>,
 }
 
 struct LinkCollector {
@@ -34,18 +37,37 @@ struct LinkCollector {
 
 impl LinkCollector {
     fn link(&mut self, reference: Location, declaration: Location) {
-        let link = DescribedLink {
+        self.push(DescribedLink {
             reference,
             declaration,
-        };
-        if !self.links.contains(&link) {
-            self.links.push(link);
-        }
+            binding: None,
+        });
     }
 
     fn link_all(&mut self, reference: Location, declarations: impl IntoIterator<Item = Location>) {
         for declaration in declarations {
             self.link(reference, declaration);
+        }
+    }
+
+    fn link_all_through(
+        &mut self,
+        reference: Location,
+        declarations: impl IntoIterator<Item = Location>,
+        binding: Location,
+    ) {
+        for declaration in declarations {
+            self.push(DescribedLink {
+                reference,
+                declaration,
+                binding: Some(binding),
+            });
+        }
+    }
+
+    fn push(&mut self, link: DescribedLink) {
+        if !self.links.contains(&link) {
+            self.links.push(link);
         }
     }
 }
@@ -668,7 +690,11 @@ impl<'project> NavigationIndex<'project> {
             }
             for (key, span) in with_keys_of_the_caller(document, site.caller) {
                 let declarations = self.callee_input_declarations(&site, key);
-                self.collector.link_all(at(source, span), declarations);
+                self.collector.link_all_through(
+                    at(source, span),
+                    declarations,
+                    at(source, site.specification.text.span),
+                );
             }
             if let UsesCaller::Job(_) = site.caller {
                 self.add_called_workflow_secrets(document, &site);
