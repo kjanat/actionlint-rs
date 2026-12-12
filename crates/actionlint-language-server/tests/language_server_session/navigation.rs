@@ -32,7 +32,7 @@ const FILES: [(&str, &str); 4] = [
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct LocatedText {
     path: String,
-    line: usize,
+    line: String,
     text: String,
 }
 
@@ -61,10 +61,15 @@ fn located(location: &Value) -> LocatedText {
     let text = text_of(&path);
     let start = byte_offset_at(text, &location["range"]["start"]);
     let end = byte_offset_at(text, &location["range"]["end"]);
-    let line = text[..start].matches('\n').count() + 1;
+    let line_start = text[..start]
+        .rfind('\n')
+        .map_or(0, |line_break| line_break + 1);
+    let line_end = text[start..]
+        .find('\n')
+        .map_or(text.len(), |line_break| start + line_break);
     LocatedText {
         path,
-        line,
+        line: text[line_start..line_end].trim().to_owned(),
         text: text[start..end].to_owned(),
     }
 }
@@ -89,10 +94,10 @@ fn definitions(editor: &mut Editor, path: &str, before: &str) -> Vec<LocatedText
     located
 }
 
-fn found(path: &str, line: usize, text: &str) -> Vec<LocatedText> {
+fn found(path: &str, line: &str, text: &str) -> Vec<LocatedText> {
     vec![LocatedText {
         path: path.to_owned(),
-        line,
+        line: line.to_owned(),
         text: text.to_owned(),
     }]
 }
@@ -101,91 +106,135 @@ fn found(path: &str, line: usize, text: &str) -> Vec<LocatedText> {
 fn a_definition_request_on_a_reference_finds_its_declaration() {
     let mut editor = analysed_editor();
     let cases: [(&str, &str, Vec<LocatedText>); 29] = [
-        (WORKFLOW, "      - uses: ", found(SETUP_ACTION, 1, "")),
+        (
+            WORKFLOW,
+            "      - uses: ",
+            found(SETUP_ACTION, "name: Setup", ""),
+        ),
         (
             WORKFLOW,
             "    uses: ",
-            found(CALLED_WORKFLOW, 2, "workflow_call"),
+            found(CALLED_WORKFLOW, "workflow_call:", "workflow_call"),
         ),
         (
             WORKFLOW,
             "        with:\n          ",
-            found(SETUP_ACTION, 4, "version"),
+            found(SETUP_ACTION, "version:", "version"),
         ),
         (
             WORKFLOW,
             "    with:\n      t",
-            found(CALLED_WORKFLOW, 4, "target"),
+            found(CALLED_WORKFLOW, "target:", "target"),
         ),
         (
             WORKFLOW,
             "    secrets:\n      ",
-            found(CALLED_WORKFLOW, 7, "token"),
+            found(CALLED_WORKFLOW, "token:", "token"),
         ),
-        (WORKFLOW, "needs: [", found(WORKFLOW, 11, "build")),
-        (WORKFLOW, "needs: [build, ", found(WORKFLOW, 29, "call")),
-        (WORKFLOW, "${{ needs.", found(WORKFLOW, 11, "build")),
+        (WORKFLOW, "needs: [", found(WORKFLOW, "build:", "build")),
+        (
+            WORKFLOW,
+            "needs: [build, ",
+            found(WORKFLOW, "call:", "call"),
+        ),
+        (WORKFLOW, "${{ needs.", found(WORKFLOW, "build:", "build")),
         (
             WORKFLOW,
             "needs.build.outputs.",
-            found(WORKFLOW, 19, "artifact"),
+            found(
+                WORKFLOW,
+                "artifact: ${{ steps.pack.outputs.file }}",
+                "artifact",
+            ),
         ),
         (
             WORKFLOW,
             "needs.call.outputs.",
-            found(CALLED_WORKFLOW, 10, "result"),
+            found(CALLED_WORKFLOW, "result:", "result"),
         ),
-        (WORKFLOW, "steps.", found(WORKFLOW, 21, "pack")),
-        (WORKFLOW, "steps.pack.outputs.", found(WORKFLOW, 22, "file")),
+        (WORKFLOW, "steps.", found(WORKFLOW, "- id: pack", "pack")),
+        (
+            WORKFLOW,
+            "steps.pack.outputs.",
+            found(
+                WORKFLOW,
+                r#"run: echo "file=dist.tar" >> "$GITHUB_OUTPUT""#,
+                "file",
+            ),
+        ),
         (
             WORKFLOW,
             "steps.plain.outputs.",
-            found(WORKFLOW, 23, "plain"),
+            found(WORKFLOW, "- id: plain", "plain"),
         ),
-        (WORKFLOW, "matrix.", found(WORKFLOW, 15, "os")),
+        (WORKFLOW, "matrix.", found(WORKFLOW, "os: [linux]", "os")),
         (
             WORKFLOW,
             "matrix.os }}-${{ matrix.",
-            found(WORKFLOW, 17, "flavour"),
+            found(WORKFLOW, "- flavour: slim", "flavour"),
         ),
-        (WORKFLOW, "inputs.", found(WORKFLOW, 5, "level")),
-        (WORKFLOW, "}} $", found(WORKFLOW, 9, "GREETING")),
-        (WORKFLOW, "env.", found(WORKFLOW, 9, "GREETING")),
-        (WORKFLOW, "    needs: b", found(WORKFLOW, 11, "build")),
+        (WORKFLOW, "inputs.", found(WORKFLOW, "level:", "level")),
+        (
+            WORKFLOW,
+            "}} $",
+            found(WORKFLOW, "GREETING: hello", "GREETING"),
+        ),
+        (
+            WORKFLOW,
+            "env.",
+            found(WORKFLOW, "GREETING: hello", "GREETING"),
+        ),
+        (WORKFLOW, "    needs: b", found(WORKFLOW, "build:", "build")),
         (
             WORKFLOW,
             "steps.multi.outputs.",
-            found(WORKFLOW, 53, "notes"),
+            found(
+                WORKFLOW,
+                r#"run: echo "notes<<EOF" >> "$GITHUB_OUTPUT""#,
+                "notes",
+            ),
         ),
         (
             WORKFLOW,
             "steps.split.outputs.",
-            found(WORKFLOW, 55, "\"$GITHUB_OUTPUT\""),
+            found(
+                WORKFLOW,
+                r#"run: echo "cou""nt=3" >> "$GITHUB_OUTPUT""#,
+                "\"$GITHUB_OUTPUT\"",
+            ),
         ),
-        (WORKFLOW, "if: needs.", found(WORKFLOW, 11, "build")),
-        (WORKFLOW, "steps['", found(WORKFLOW, 45, "first")),
+        (WORKFLOW, "if: needs.", found(WORKFLOW, "build:", "build")),
+        (WORKFLOW, "steps['", found(WORKFLOW, "- id: first", "first")),
         (
             WORKFLOW,
             "      - uses: $/actions/c",
-            found(CONTAINER_ACTION, 1, ""),
+            found(CONTAINER_ACTION, "FROM alpine:3", ""),
         ),
         (
             CALLED_WORKFLOW,
             "jobs.",
-            found(CALLED_WORKFLOW, 14, "compile"),
+            found(CALLED_WORKFLOW, "compile:", "compile"),
         ),
         (
             CALLED_WORKFLOW,
             "jobs.compile.outputs.",
-            found(CALLED_WORKFLOW, 17, "binary"),
+            found(CALLED_WORKFLOW, "binary: app", "binary"),
         ),
         (
             CALLED_WORKFLOW,
             "secrets.",
-            found(CALLED_WORKFLOW, 7, "token"),
+            found(CALLED_WORKFLOW, "token:", "token"),
         ),
-        (SETUP_ACTION, "inputs.", found(SETUP_ACTION, 4, "version")),
-        (SETUP_ACTION, "steps.", found(SETUP_ACTION, 9, "probe")),
+        (
+            SETUP_ACTION,
+            "inputs.",
+            found(SETUP_ACTION, "version:", "version"),
+        ),
+        (
+            SETUP_ACTION,
+            "steps.",
+            found(SETUP_ACTION, "- id: probe", "probe"),
+        ),
     ];
     let actual: Vec<(&str, &str, Vec<LocatedText>)> = cases
         .iter()
@@ -198,7 +247,7 @@ fn a_definition_request_on_a_reference_finds_its_declaration() {
     similar_asserts::assert_eq!(actual: actual, expected: expected);
     similar_asserts::assert_eq!(
         actual: definitions(&mut editor, CALLED_WORKFLOW, "${{ inputs."),
-        expected: found(CALLED_WORKFLOW, 4, "target")
+        expected: found(CALLED_WORKFLOW, "target:", "target")
     );
 }
 
@@ -252,20 +301,20 @@ fn a_references_request_on_a_job_finds_the_needs_entries_and_the_expressions_tha
     similar_asserts::assert_eq!(
         actual: references(&mut editor, true),
         expected: [
-            found(WORKFLOW, 11, "build").remove(0),
-            found(WORKFLOW, 36, "build").remove(0),
-            found(WORKFLOW, 39, "build").remove(0),
-            found(WORKFLOW, 41, "build").remove(0),
-            found(WORKFLOW, 42, "build").remove(0),
+            found(WORKFLOW, r#"- run: echo "${{ needs.build.outputs.artifact }} ${{ needs.call.outputs.result }}""#, "build").remove(0),
+            found(WORKFLOW, "build:", "build").remove(0),
+            found(WORKFLOW, "if: needs.build.result == 'success'", "build").remove(0),
+            found(WORKFLOW, "needs: [build, call]", "build").remove(0),
+            found(WORKFLOW, "needs: build", "build").remove(0),
         ]
     );
     similar_asserts::assert_eq!(
         actual: references(&mut editor, false),
         expected: [
-            found(WORKFLOW, 36, "build").remove(0),
-            found(WORKFLOW, 39, "build").remove(0),
-            found(WORKFLOW, 41, "build").remove(0),
-            found(WORKFLOW, 42, "build").remove(0),
+            found(WORKFLOW, r#"- run: echo "${{ needs.build.outputs.artifact }} ${{ needs.call.outputs.result }}""#, "build").remove(0),
+            found(WORKFLOW, "if: needs.build.result == 'success'", "build").remove(0),
+            found(WORKFLOW, "needs: [build, call]", "build").remove(0),
+            found(WORKFLOW, "needs: build", "build").remove(0),
         ]
     );
 }
@@ -273,7 +322,7 @@ fn a_references_request_on_a_job_finds_the_needs_entries_and_the_expressions_tha
 #[test]
 fn a_highlight_request_marks_the_declaration_as_written_and_each_reference_as_read() {
     let mut editor = analysed_editor();
-    let highlights: Vec<(usize, String, u64)> = editor.request(
+    let highlights: Vec<(String, String, u64)> = editor.request(
         "textDocument/documentHighlight",
         cursor_after(WORKFLOW, "steps.plain.outputs."),
     )["result"]
@@ -291,9 +340,9 @@ fn a_highlight_request_marks_the_declaration_as_written_and_each_reference_as_re
     similar_asserts::assert_eq!(
         actual: highlights,
         expected: [
-            (23, "plain".to_owned(), 3),
-            (28, "missing".to_owned(), 2),
-            (28, "plain".to_owned(), 2),
+            ("- id: plain".to_owned(), "plain".to_owned(), 3),
+            (r#"- run: echo "${{ steps.plain.outputs.missing }} $GREETING ${{ env.GREETING }}""#.to_owned(), "missing".to_owned(), 2),
+            (r#"- run: echo "${{ steps.plain.outputs.missing }} $GREETING ${{ env.GREETING }}""#.to_owned(), "plain".to_owned(), 2),
         ]
     );
 }
