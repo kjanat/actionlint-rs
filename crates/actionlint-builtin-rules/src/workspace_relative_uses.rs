@@ -84,7 +84,7 @@ impl Rule for WorkspaceRelativeUses {
                 .with_help(format!(
                     "write \"{self_repository_reference}\" to run the action from the repository of this action at the same revision"
                 )),
-                self_repository_fix(context, uses, FixApplicability::Safe),
+                self_repository_fix(context, uses, FixApplicability::NeedsReview),
             );
             return;
         }
