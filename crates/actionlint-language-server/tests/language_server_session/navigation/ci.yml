@@ -54,3 +54,8 @@ jobs:
       - id: split
         run: echo "cou""nt=3" >> "$GITHUB_OUTPUT"
       - run: echo "${{ steps.multi.outputs.notes }} ${{ steps.split.outputs.count }}"
+      - id: beside
+        run: |
+          echo "name=a-long-literal-value-written-for-the-output" >> "$GITHUB_OUTPUT"
+          echo "name=env" >> "$GITHUB_ENV"
+      - run: echo "${{ steps.beside.outputs.name }}"
