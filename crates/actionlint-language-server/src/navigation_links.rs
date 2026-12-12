@@ -297,10 +297,17 @@ fn output_write_spans(site: &StepSite<'_>, name: &str) -> Vec<Span> {
         .collect()
 }
 
+/// The name of a record on the line of the write's destination.
 fn name_in_script(script: &str, name: &str, near: usize) -> Option<Range<usize>> {
-    script
+    let line_start = script[..near]
+        .rfind('\n')
+        .map_or(0, |line_break| line_break + 1);
+    let line_end = script[near..]
+        .find('\n')
+        .map_or(script.len(), |line_break| near + line_break);
+    script[line_start..line_end]
         .match_indices(name)
-        .map(|(start, _)| start..start + name.len())
+        .map(|(start, _)| line_start + start..line_start + start + name.len())
         .filter(|range| {
             let before = script[..range.start].chars().next_back();
             let after = &script[range.end..];
