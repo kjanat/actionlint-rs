@@ -18,7 +18,7 @@
 		"test:wasm": "node --test tests/wasm.test.mjs"
 	},
 	"devDependencies": {
-		"@kprint/kprint": "^0.65.0",
+		"@kprint/kprint": "^0.66.0",
 		"monaco-editor": "^0.58.0",
 		"playwright-core": "^1.65.2",
 		"vite": "^8.4.2"
