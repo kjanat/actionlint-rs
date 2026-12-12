@@ -1,0 +1,7 @@
+name: Composite
+description: Calls two local actions.
+runs:
+  using: composite
+  steps:
+    - uses: ./actions/setup
+    - uses: $/actions/setup

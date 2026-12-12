@@ -1,0 +1,12 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./actions/setup
+      - uses: $/actions/setup
+      - uses: octo/setup@v1
+      - uses: "octo/setup@v1"
+      - { uses: octo/setup@v1, name: In a flow mapping }

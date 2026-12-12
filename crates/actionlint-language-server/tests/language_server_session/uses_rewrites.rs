@@ -3,7 +3,6 @@ use actionlint_host_interfaces::{
     CommitId, CommittedFileLocation, RemoteCommit, RemoteRepository, RemoteRepositoryHost,
     RemoteRevision,
 };
-use indoc::indoc;
 use serde_json::Value;
 
 use crate::{Editor, range_of, text_with_edits_applied, uri_of};
@@ -12,20 +11,7 @@ const WORKFLOW: &str = ".github/workflows/ci.yml";
 
 const COMMIT: &str = "cccccccccccccccccccccccccccccccccccccccc";
 
-const WORKFLOW_WITH_LOCAL_AND_REMOTE_REFERENCES: &str = indoc! {r#"
-    on: push
-    permissions: {}
-    jobs:
-      test:
-        runs-on: ubuntu-latest
-        steps:
-          - uses: actions/checkout@v6
-          - uses: ./actions/setup
-          - uses: $/actions/setup
-          - uses: octo/setup@v1
-          - uses: 'octo/setup@v1'
-          - {uses: octo/setup@v1, name: In a flow mapping}
-"#};
+const WORKFLOW_WITH_LOCAL_AND_REMOTE_REFERENCES: &str = include_str!("uses_rewrites/ci.yml");
 
 pub(crate) fn github_with_the_remote_setup_action() -> InMemoryRemoteRepositoryFiles {
     let repository = RemoteRepository {
@@ -47,13 +33,7 @@ pub(crate) fn github_with_the_remote_setup_action() -> InMemoryRemoteRepositoryF
                 commit: RemoteCommit { repository, commit },
                 path: "action.yml".to_owned(),
             },
-            indoc! {r#"
-                name: Remote setup
-                description: Sets up remotely.
-                runs:
-                  using: node24
-                  main: index.js
-            "#},
+            include_str!("uses_rewrites/remote-setup-action.yml"),
         )
 }
 
@@ -87,8 +67,8 @@ fn a_uses_value_offers_the_other_local_prefix_and_a_pin_to_the_cached_commit() {
             rewrites_at(&mut editor, text, range_of(text, "./actions/setup")),
             rewrites_at(&mut editor, text, range_of(text, "$/actions/setup")),
             rewrites_at(&mut editor, text, range_of(text, "- uses: octo/setup@v1")),
-            rewrites_at(&mut editor, text, range_of(text, "'octo/setup@v1'")),
-            rewrites_at(&mut editor, text, range_of(text, "{uses: octo/setup@v1")),
+            rewrites_at(&mut editor, text, range_of(text, "\"octo/setup@v1\"")),
+            rewrites_at(&mut editor, text, range_of(text, "{ uses: octo/setup@v1")),
         ],
         expected: [
             vec![(
@@ -105,7 +85,10 @@ fn a_uses_value_offers_the_other_local_prefix_and_a_pin_to_the_cached_commit() {
             )],
             vec![(
                 format!("Pin \"v1\" to commit {COMMIT}"),
-                rewritten("'octo/setup@v1'", &format!("'octo/setup@{COMMIT}' # v1")),
+                rewritten(
+                    "\"octo/setup@v1\"",
+                    &format!("\"octo/setup@{COMMIT}\" # v1"),
+                ),
             )],
             Vec::new(),
         ]

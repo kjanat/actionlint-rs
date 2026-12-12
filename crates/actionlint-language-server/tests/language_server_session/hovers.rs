@@ -423,26 +423,11 @@ fn a_change_on_disk_of_a_closed_workflow_withholds_its_uses_hovers_until_the_rec
     );
 }
 
-const WORKFLOW_CALLING_LOCAL_ACTIONS_THROUGH_BOTH_PREFIXES: &str = indoc! {r#"
-    on: push
-    permissions: {}
-    jobs:
-      test:
-        runs-on: ubuntu-latest
-        steps:
-          - uses: ./actions/missing-from-the-workspace
-          - uses: $/actions/composite
-"#};
+const WORKFLOW_CALLING_LOCAL_ACTIONS_THROUGH_BOTH_PREFIXES: &str =
+    include_str!("hovers/workflow-calling-local-actions.yml");
 
-const COMPOSITE_ACTION_CALLING_LOCAL_ACTIONS: &str = indoc! {r#"
-    name: Composite
-    description: Calls two local actions.
-    runs:
-      using: composite
-      steps:
-        - uses: ./actions/setup
-        - uses: $/actions/setup
-"#};
+const COMPOSITE_ACTION_CALLING_LOCAL_ACTIONS: &str =
+    include_str!("hovers/composite-action-calling-local-actions.yml");
 
 #[test]
 fn a_uses_hover_of_a_local_path_names_the_workspace_or_the_repository_it_reads() {
