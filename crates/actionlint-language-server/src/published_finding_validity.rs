@@ -175,11 +175,12 @@ impl PublishedAnalysis {
         for link in self
             .navigation_links
             .iter_mut()
-            .filter(|link| link.reference.path == path || link.declaration.path == path)
+            .filter(|link| link.places().any(|placed| placed.path == path))
             .filter(|link| link.validity == PublishedValidity::MatchesTheCurrentText)
         {
             let followed = [&mut link.reference, &mut link.declaration]
                 .into_iter()
+                .chain(link.binding.as_mut())
                 .filter(|placed| placed.path == path)
                 .all(
                     |placed| match history.location_in_latest_text(placed.range, &placed.text) {
@@ -282,7 +283,7 @@ impl PublishedAnalysis {
         for link in self
             .navigation_links
             .iter_mut()
-            .filter(|link| link.reference.path == path || link.declaration.path == path)
+            .filter(|link| link.places().any(|placed| placed.path == path))
         {
             link.validity = PublishedValidity::WithheldUntilTheRecheck;
         }

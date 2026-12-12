@@ -480,3 +480,22 @@ fn a_definition_request_on_a_remote_action_leads_into_the_manifest_written_below
     );
     std::fs::remove_dir_all(&directory).ok();
 }
+
+#[test]
+fn an_edit_of_the_uses_value_withholds_the_links_of_its_with_keys() {
+    let mut editor = analysed_editor();
+    let edited = WORKFLOW_TEXT.replace("$/actions/setup", "$/actions/other");
+    editor.replace_text(WORKFLOW, 2, &edited);
+    let before = "        with:\n          ";
+    similar_asserts::assert_eq!(
+        actual: editor.request(
+            "textDocument/definition",
+            json!({
+                "textDocument": { "uri": uri_of(WORKFLOW) },
+                "position": position_at(&edited, offset_of(&edited, before) + before.len())
+            })
+        )["result"]
+            .clone(),
+        expected: Value::Null
+    );
+}
