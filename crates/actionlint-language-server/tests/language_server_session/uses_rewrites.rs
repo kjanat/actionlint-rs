@@ -125,3 +125,28 @@ fn an_edit_of_the_uses_value_withholds_its_rewrites_until_the_recheck() {
         )]
     );
 }
+
+#[test]
+fn a_reusable_workflow_call_offers_the_other_prefix_in_either_spelling() {
+    let mut editor = Editor::in_workspace();
+    let text = include_str!("uses_rewrites/reusable-workflow-calls.yml");
+    editor.open(WORKFLOW, 1, text);
+    editor.analyze();
+    let rewritten = |from: &str, to: &str| text.replacen(from, to, 1);
+    similar_asserts::assert_eq!(
+        actual: [
+            rewrites_at(&mut editor, text, range_of(text, "./.github/workflows/build.yml")),
+            rewrites_at(&mut editor, text, range_of(text, "$/.github/workflows/build.yml")),
+        ],
+        expected: [
+            vec![(
+                "Write \"$/.github/workflows/build.yml\"".to_owned(),
+                rewritten("uses: ./.github", "uses: $/.github"),
+            )],
+            vec![(
+                "Write \"./.github/workflows/build.yml\"".to_owned(),
+                rewritten("uses: $/.github", "uses: ./.github"),
+            )],
+        ]
+    );
+}
