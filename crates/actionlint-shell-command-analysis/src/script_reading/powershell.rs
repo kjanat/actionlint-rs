@@ -1,8 +1,8 @@
 use std::ops::Range;
 
 use super::source_tokens::{
-    EscapeStyle, InterpolationStyle, LanguageSyntax, RunnerFileBindings, RunnerFileReference,
-    TokenCursor, block_comment, mention_string_name, quoted, runner_file_path, tokens,
+    EscapeStyle, InterpolationStyle, LanguageSyntax, RunnerFileBindings, TokenCursor,
+    block_comment, mention_string_name, quoted, runner_file_path, runner_file_reference, tokens,
     tokens_with_interpolated_code, write_mode,
 };
 use super::{
@@ -508,8 +508,8 @@ fn read_statement(
         && cursor.is_punctuation(start + 1, b'=')
         && !cursor.is_punctuation(start + 2, b'=')
     {
-        match runner_file_path(cursor, reading, bindings, start + 2..statement.end) {
-            Some(file) => bindings.bind(variable, RunnerFileReference::Path(file)),
+        match runner_file_reference(cursor, reading, bindings, start + 2..statement.end) {
+            Some(reference) => bindings.bind(variable, reference),
             None => bindings.unbind(variable),
         }
         return;
