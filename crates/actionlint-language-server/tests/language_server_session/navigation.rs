@@ -587,6 +587,12 @@ fn an_edit_of_a_step_job_or_callee_withholds_the_links_that_go_through_it() {
             "uses: ./.github/workflows/other.yml",
             "result }}",
         ),
+        ("- id: pack", "- id: other", "file }}"),
+        (
+            "  build:\n    runs-on",
+            "  other:\n    runs-on",
+            "artifact }}",
+        ),
     ];
     let definitions: Vec<Value> = edits
         .iter()
@@ -606,6 +612,13 @@ fn an_edit_of_a_step_job_or_callee_withholds_the_links_that_go_through_it() {
         .collect();
     similar_asserts::assert_eq!(
         actual: definitions,
-        expected: [Value::Null, Value::Null, Value::Null, Value::Null]
+        expected: [
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+        ]
     );
 }

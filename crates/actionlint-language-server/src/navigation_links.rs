@@ -548,7 +548,7 @@ impl<'project> NavigationIndex<'project> {
                 self.collector.link_all_through(
                     *reference,
                     here(job_output_declarations(job, output)),
-                    &[*job_reference],
+                    &[*job_reference, at(source, job.id.span)],
                 );
                 if let Some(callee) = self.called_workflow_document(scope.document, job)
                     && let Some(callee_workflow) = callee.workflow()
@@ -561,7 +561,11 @@ impl<'project> NavigationIndex<'project> {
                         workflow_output_declarations(callee_workflow, output)
                             .into_iter()
                             .map(|span| at(callee_source, span)),
-                        &[*job_reference, at(source, uses.text.span)],
+                        &[
+                            *job_reference,
+                            at(source, job.id.span),
+                            at(source, uses.text.span),
+                        ],
                     );
                 }
             }
@@ -587,11 +591,10 @@ impl<'project> NavigationIndex<'project> {
                             );
                         }
                     } else {
-                        self.collector.link_all_through(
-                            *reference,
-                            here(writes),
-                            &[*step_reference],
-                        );
+                        let mut bindings = vec![*step_reference];
+                        bindings.extend(site.step.id.as_ref().map(|id| at(source, id.span)));
+                        self.collector
+                            .link_all_through(*reference, here(writes), &bindings);
                     }
                 }
             }
