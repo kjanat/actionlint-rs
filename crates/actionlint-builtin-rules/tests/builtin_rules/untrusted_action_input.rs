@@ -376,3 +376,26 @@ fn an_object_filter_pastes_its_elements_only_through_join_to_json_or_an_index() 
         ]
     );
 }
+
+#[test]
+fn an_input_forwarded_through_the_env_of_a_step_reaches_the_nested_action() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        include_str!("fixtures/caller-passing-a-title-to-an-env-forwarding-wrapper-workflow.yml"),
+    );
+    let wrapper = fixture.manifest(
+        "wrapper/action.yml",
+        include_str!("fixtures/wrapper-forwarding-an-input-through-step-env-action.yml"),
+    );
+    let inner = fixture.manifest(
+        "inner/action.yml",
+        include_str!("fixtures/inner-pasting-the-input-of-an-env-forwarding-wrapper-action.yml"),
+    );
+    fixture.resolve_all_to_manifest("./wrapper", wrapper, "wrapper");
+    fixture.resolve_all_to_manifest("./inner", inner, "inner");
+    similar_asserts::assert_eq!(
+        actual: texts(&findings(&fixture.build(), RULE)),
+        expected: [("workflow.yml", CODE, "github.event.pull_request.title")]
+    );
+}
