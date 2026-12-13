@@ -537,6 +537,7 @@ fn a_quoted_or_expanded_name_that_a_builtin_assigns_is_a_read_the_reader_cannot_
         printf '%s\n' HEA"D_REF"
         getopts "ab:" opt
         mapfile -t B\C < lines.txt
+        read -r <<< changed HEA"D_REF"
     "#};
     let assignment =
         |builtin: &str| UnlistedEnvironmentReadForm::AssignmentToAComputedName(builtin.to_owned());
@@ -547,6 +548,7 @@ fn a_quoted_or_expanded_name_that_a_builtin_assigns_is_a_read_the_reader_cannot_
             (assignment("declare"), r#"declare "$name"=1 B=2"#),
             (assignment("printf"), r#"printf -v "$target" '%s' x"#),
             (assignment("mapfile"), r"mapfile -t B\C"),
+            (assignment("read"), r#"read -r <<< changed HEA"D_REF""#),
         ]
     );
 }
