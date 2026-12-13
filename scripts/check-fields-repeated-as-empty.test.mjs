@@ -110,6 +110,22 @@ test('guarded match arms and function parameter patterns do not count', () => {
 	assert.deepStrictEqual(fieldsRepeatedAsEmpty(files), []);
 });
 
+test('a literal nested in a match arm pattern does not count', () => {
+	const patterns = [
+		'fn describe(wrapper: Wrapper) -> u8 {',
+		'    match wrapper {',
+		'        Wrapper { inner: Measurement { run: 0, message: None }, flag: true } => 1,',
+		'        _ => 0,',
+		'    }',
+		'}',
+	].join('\n');
+	const files = Array.from({ length: mostLiteralsThatGiveOneFieldAnEmptyValue + 1 }, (_, index) => ({
+		path: `crates/probe/src/nested_pattern_${index}.rs`,
+		text: patterns,
+	}));
+	assert.deepStrictEqual(fieldsRepeatedAsEmpty(files), []);
+});
+
 test('a literal with explicit generic arguments counts', () => {
 	const rows = Array.from(
 		{ length: mostLiteralsThatGiveOneFieldAnEmptyValue + 1 },

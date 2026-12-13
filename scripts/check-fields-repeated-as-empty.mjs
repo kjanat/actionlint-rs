@@ -170,12 +170,17 @@ function emptyFieldInitialisersIn(rustSource) {
 		return low + 1;
 	};
 	const initialisers = [];
+	let endOfEnclosingPattern = -1;
 	for (let openingBrace = code.indexOf('{'); openingBrace >= 0; openingBrace = code.indexOf('{', openingBrace + 1)) {
+		if (openingBrace < endOfEnclosingPattern) continue;
 		const literalType = literalTypeBefore(code, openingBrace);
 		if (literalType === null) continue;
 		const closingBrace = closingBraceOf(code, openingBrace);
 		const entries = topLevelEntriesBetween(code, openingBrace + 1, closingBrace);
-		if (isLiteralAPattern(code, entries, literalType, closingBrace)) continue;
+		if (isLiteralAPattern(code, entries, literalType, closingBrace)) {
+			endOfEnclosingPattern = closingBrace;
+			continue;
+		}
 		for (const entry of entries) {
 			const field = /^(\s*)([a-z_][a-z0-9_]*)\s*:\s*([^]*?)\s*$/.exec(entry.text);
 			if (field === null || !emptyValues.has(field[3].replace(/\s+/g, ''))) continue;
