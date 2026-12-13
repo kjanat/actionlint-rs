@@ -1,0 +1,22 @@
+on: push
+jobs:
+  self-hosted:
+    runs-on: self-hosted
+    steps:
+      - uses: ./local
+  checked-out:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./local
+  other-repository:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: other/repository
+      - uses: ./local
+  self-repository:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: $/local
