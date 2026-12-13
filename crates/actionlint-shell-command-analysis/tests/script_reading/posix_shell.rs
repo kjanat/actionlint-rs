@@ -499,6 +499,31 @@ fn an_indirect_positional_parameter_and_a_quoted_unset_name_are_reads_the_reader
 }
 
 #[test]
+fn a_quoted_or_expanded_name_that_a_builtin_assigns_is_a_read_the_reader_cannot_list() {
+    let script = indoc! {r#"
+        read -r HEA"D_REF" <<< changed
+        read -r -p "Enter a name: " NAME
+        declare "$name"=1 B=2
+        local msg="a b" count+=1
+        printf -v "$target" '%s' x
+        printf '%s\n' HEA"D_REF"
+        getopts "ab:" opt
+        mapfile -t B\C < lines.txt
+    "#};
+    let assignment =
+        |builtin: &str| UnlistedEnvironmentReadForm::AssignmentToAComputedName(builtin.to_owned());
+    similar_asserts::assert_eq!(
+        actual: read(script, BASH).unlisted,
+        expected: vec![
+            (assignment("read"), r#"read -r HEA"D_REF""#),
+            (assignment("declare"), r#"declare "$name"=1 B=2"#),
+            (assignment("printf"), r#"printf -v "$target" '%s' x"#),
+            (assignment("mapfile"), r"mapfile -t B\C"),
+        ]
+    );
+}
+
+#[test]
 fn a_continued_body_line_and_an_ansi_c_quoted_delimiter_end_a_here_document_as_bash_does() {
     let script = concat!(
         "cat <<EOF\n",

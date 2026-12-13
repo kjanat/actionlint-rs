@@ -1430,6 +1430,16 @@ impl CommandEvaluator<'_, '_> {
                 self.reading
                     .unlisted(UnlistedEnvironmentReadForm::UnsetOfAComputedName, range);
             }
+            Some(builtin)
+                if assigned_names(self.text, builtin, arguments)
+                    .into_iter()
+                    .any(|name| !is_a_name_as_written(&self.text[name])) =>
+            {
+                self.reading.unlisted(
+                    UnlistedEnvironmentReadForm::AssignmentToAComputedName(builtin.to_owned()),
+                    range,
+                );
+            }
             _ => {}
         }
     }
@@ -1746,6 +1756,93 @@ fn lists_variables(builtin: &str, arguments: &[ShellWord]) -> bool {
         ("declare" | "typeset", Some(_)) => true,
         _ => false,
     }
+}
+
+/// The Bash builtins that assign the variables their operands name, with the options of each that
+/// take an argument.
+///
+/// - [Bash Reference Manual, Bash Builtin Commands][builtins]
+///
+/// [builtins]: https://www.gnu.org/software/bash/manual/html_node/Bash-Builtins.html
+const COMMANDS_ASSIGNING_NAMED_VARIABLES: [(&str, &str); 10] = [
+    ("read", "adinNptu"),
+    ("declare", ""),
+    ("typeset", ""),
+    ("export", ""),
+    ("local", ""),
+    ("readonly", ""),
+    ("getopts", ""),
+    ("mapfile", "dnOsuCc"),
+    ("readarray", "dnOsuCc"),
+    ("printf", "v"),
+];
+
+fn assigned_names(text: &str, builtin: &str, arguments: &[ShellWord]) -> Vec<Range<usize>> {
+    let Some((_, options_with_an_argument)) = COMMANDS_ASSIGNING_NAMED_VARIABLES
+        .iter()
+        .find(|(name, _)| *name == builtin)
+    else {
+        return Vec::new();
+    };
+    let mut names: Vec<Range<usize>> = Vec::new();
+    let mut operands: Vec<Range<usize>> = Vec::new();
+    let mut index = 0;
+    let mut options_end = false;
+    while let Some(word) = arguments.get(index) {
+        index += 1;
+        let option = word
+            .literal
+            .as_deref()
+            .filter(|literal| !options_end && literal.starts_with('-') && *literal != "-");
+        let Some(option) = option else {
+            operands.push(word.range.clone());
+            options_end = true;
+            continue;
+        };
+        if option == "--" {
+            options_end = true;
+            continue;
+        }
+        let Some(position) = option[1..]
+            .find(|letter| options_with_an_argument.contains(letter))
+            .map(|position| position + 1)
+        else {
+            continue;
+        };
+        let names_a_variable = matches!(
+            (builtin, &option[position..=position]),
+            ("read", "a") | ("printf", "v")
+        );
+        let argument = if position + 1 < option.len() {
+            let written_as_its_literal = text[word.range.clone()] == *option;
+            Some(if written_as_its_literal {
+                word.range.start + position + 1..word.range.end
+            } else {
+                word.range.clone()
+            })
+        } else {
+            index += 1;
+            arguments.get(index - 1).map(|word| word.range.clone())
+        };
+        if names_a_variable {
+            names.extend(argument);
+        }
+    }
+    match builtin {
+        "printf" => {}
+        "getopts" => names.extend(operands.get(1).cloned()),
+        "mapfile" | "readarray" => names.extend(operands.pop()),
+        _ => names.extend(operands),
+    }
+    names
+}
+
+fn is_a_name_as_written(written: &str) -> bool {
+    let name_end = written.find(['=', '[']).unwrap_or(written.len());
+    let name = &written[..name_end];
+    let name = name.strip_suffix('+').unwrap_or(name);
+    name.bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
 fn is_control_word(word: &str) -> bool {

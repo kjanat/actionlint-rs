@@ -867,6 +867,16 @@ fn refusal_cases() -> Vec<RefusalCase> {
                     env:
                       HEAD_REF: a
                     steps:
+                      - run: |
+                          read -r HEA"D_REF" <<< changed
+            "#},
+            "the run script on line 10 assigns a variable whose name is computed with \"read\"",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
                       - run: echo "${!NAME}"
             "#},
             "the run script on line 9 expands a variable whose name another variable holds",

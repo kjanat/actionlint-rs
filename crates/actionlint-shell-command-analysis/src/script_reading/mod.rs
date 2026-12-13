@@ -76,6 +76,7 @@ pub enum UnlistedEnvironmentReadForm {
     IndirectExpansion,
     EnvironmentListingCommand,
     UnsetOfAComputedName,
+    AssignmentToAComputedName(String),
     NestingDeeperThanTheReaderFollows,
 }
 
