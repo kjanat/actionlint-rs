@@ -106,12 +106,18 @@ fn read_without_a_name_refuses_only_a_rename_from_or_to_reply() {
         ],
         expected: [
             RenameAnswer::Renamed(text.replace("HEAD_REF", "BRANCH")),
-            RenameAnswer::Refused(
-                "the run script on line 11 assigns \"REPLY\" with \"read\"\n\nhelp: rename \"REPLY\" by hand where you know every reader".to_owned()
-            ),
-            RenameAnswer::Refused(
-                "the run script on line 11 assigns \"REPLY\" with \"read\"\n\nhelp: rename \"HEAD_REF\" by hand where you know every reader".to_owned()
-            ),
+            RenameAnswer::Refused(refusal(&RefusalCase::new(
+                String::new(),
+                "",
+                "the run script on line 11 assigns \"REPLY\" with \"read\"",
+                "rename \"REPLY\" by hand where you know every reader",
+            ))),
+            RenameAnswer::Refused(refusal(&RefusalCase::new(
+                String::new(),
+                "",
+                "the run script on line 11 assigns \"REPLY\" with \"read\"",
+                "rename \"HEAD_REF\" by hand where you know every reader",
+            ))),
         ]
     );
 }
