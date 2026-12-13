@@ -560,6 +560,7 @@ pub fn check_configuration_file(
         plugin_failures: Vec::new(),
         unavailable_plugins: Vec::new(),
         hidden_remote_findings: 0,
+        cache_directory: settings.cache_directory.value.clone(),
     }))
 }
 
@@ -822,6 +823,7 @@ pub fn check_paths_with_configuration_until_cancelled(
             .analysis
             .diagnostics
             .extend(configuration_diagnostics);
+        project_result.cache_directory = Some(cache_directory);
         checked.push(project_result);
     }
     Ok(checked)

@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::remote_document_files::RemoteDocumentFiles;
@@ -46,7 +46,7 @@ impl RemoteDocumentFilesInDirectory {
 }
 
 impl RemoteDocumentFiles for RemoteDocumentFilesInDirectory {
-    fn file_of(&self, name: &str, text: &str) -> Option<PathBuf> {
+    fn file_of(&self, _cache_directory: Option<&Path>, name: &str, text: &str) -> Option<PathBuf> {
         let path = self.directory.join(relative_path_of(name)?);
         if std::fs::read_to_string(&path).ok().as_deref() != Some(text) {
             std::fs::create_dir_all(path.parent()?).ok()?;
@@ -56,6 +56,15 @@ impl RemoteDocumentFiles for RemoteDocumentFilesInDirectory {
             std::fs::rename(&temporary, &path).ok()?;
         }
         Some(path)
+    }
+}
+
+pub struct RemoteDocumentFilesBelowTheProjectCache;
+
+impl RemoteDocumentFiles for RemoteDocumentFilesBelowTheProjectCache {
+    fn file_of(&self, cache_directory: Option<&Path>, name: &str, text: &str) -> Option<PathBuf> {
+        RemoteDocumentFilesInDirectory::new(cache_directory?.join("remote-documents"))
+            .file_of(None, name, text)
     }
 }
 
@@ -76,7 +85,9 @@ mod tests {
                 .map(|_| {
                     scope.spawn(|| {
                         (0..50)
-                            .map(|_| files.file_of("github.com/octo/setup/action.yml@v1", text))
+                            .map(|_| {
+                                files.file_of(None, "github.com/octo/setup/action.yml@v1", text)
+                            })
                             .collect::<Vec<_>>()
                     })
                 })

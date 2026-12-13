@@ -376,11 +376,12 @@ fn published_fix(
 }
 
 fn placed_text(
-    project: &Project,
+    checked: &CheckedProject,
     location: Location,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
     remote_document_files: &dyn RemoteDocumentFiles,
 ) -> Option<PlacedText> {
+    let project = &checked.project;
     match place(project, location, uri_of) {
         Ok(placed) => Some(PlacedText {
             path: placed.path,
@@ -390,7 +391,11 @@ fn placed_text(
         }),
         Err(UnplacedLocationReason::PathHasNoFileUri(_)) => {
             let source = project.source(location.source)?;
-            let path = remote_document_files.file_of(source.name(), source.text())?;
+            let path = remote_document_files.file_of(
+                checked.cache_directory.as_deref(),
+                source.name(),
+                source.text(),
+            )?;
             Some(PlacedText {
                 uri: file_uri_of_path(&path)?,
                 path,
@@ -595,25 +600,15 @@ pub fn published_analysis(
         }
         for link in navigation_links(&checked.project) {
             let (Some(reference), Some(declaration)) = (
-                placed_text(
-                    &checked.project,
-                    link.reference,
-                    uri_of,
-                    remote_document_files,
-                ),
-                placed_text(
-                    &checked.project,
-                    link.declaration,
-                    uri_of,
-                    remote_document_files,
-                ),
+                placed_text(checked, link.reference, uri_of, remote_document_files),
+                placed_text(checked, link.declaration, uri_of, remote_document_files),
             ) else {
                 continue;
             };
             let binding = match link.binding {
                 Some(binding) => {
                     let Some(binding) =
-                        placed_text(&checked.project, binding, uri_of, remote_document_files)
+                        placed_text(checked, binding, uri_of, remote_document_files)
                     else {
                         continue;
                     };
@@ -753,6 +748,7 @@ mod tests {
             plugin_failures: Vec::new(),
             unavailable_plugins: Vec::new(),
             hidden_remote_findings: 0,
+            cache_directory: None,
         };
         let published = published_analysis(
             std::slice::from_ref(&checked),
@@ -881,6 +877,7 @@ mod tests {
             plugin_failures: Vec::new(),
             unavailable_plugins: Vec::new(),
             hidden_remote_findings: 0,
+            cache_directory: None,
         };
         let published = published_analysis(
             &[checked],

@@ -13,8 +13,7 @@ use crate::json_rpc_message::JsonRpcMessage;
 use crate::language_server_session::{
     ClientMessageOutcome, LanguageServerSession, LanguageServerSessionError, ServerExit,
 };
-use crate::remote_document_files::{RemoteDocumentFiles, WithoutRemoteDocumentFiles};
-use crate::remote_document_files_in_directory::RemoteDocumentFilesInDirectory;
+use crate::remote_document_files_in_directory::RemoteDocumentFilesBelowTheProjectCache;
 use crate::rule_explanation::RuleListingError;
 use crate::snapshot_analysis::{AnalysisSnapshot, CompletedAnalysis, analyze_snapshot};
 
@@ -232,22 +231,12 @@ fn start_analysis_thread<Host: LanguageServerHost>(
             events: events.clone(),
         };
         let environment = host.check_environment();
-        let cache_directory = settings
-            .cache_directory
-            .clone()
-            .or_else(|| environment.platform_cache_directory.clone());
-        let remote_document_files: Box<dyn RemoteDocumentFiles> = match cache_directory {
-            Some(directory) => Box::new(RemoteDocumentFilesInDirectory::new(
-                directory.join("remote-documents"),
-            )),
-            None => Box::new(WithoutRemoteDocumentFiles),
-        };
         let completed = analyze_snapshot(
             &environment,
             &settings,
             &snapshot,
             &[],
-            &*remote_document_files,
+            &RemoteDocumentFilesBelowTheProjectCache,
         );
         events
             .send(ServerEvent::AnalysisCompleted(Box::new(completed)))
