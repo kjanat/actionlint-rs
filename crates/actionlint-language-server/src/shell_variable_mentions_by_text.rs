@@ -437,7 +437,7 @@ fn shell_words(bytes: &[u8], start: usize) -> (Vec<&[u8]>, usize) {
                     {
                         index += 1;
                     }
-                    skips_a_redirection_target = true;
+                    skips_a_redirection_target = bytes[index] != b'-';
                 }
                 b' ' | b'\t' => {
                     if let Some(word_start) = word_start.take() {
@@ -753,6 +753,7 @@ mod tests {
                 mapfile -t B\C < lines.txt
                 read -r <<< changed HEA"D_REF"
                 read -r 2> errors.log NAME
+                read -r 2>&- "$key" <<< changed
                 read <<< changed
                 env=production
             "#}),
@@ -762,6 +763,7 @@ mod tests {
                 (AssignmentToAComputedName("printf".to_owned()), r#"printf -v "$target" '%s' x"#),
                 (AssignmentToAComputedName("mapfile".to_owned()), r"mapfile -t B\C < lines.txt"),
                 (AssignmentToAComputedName("read".to_owned()), r#"read -r <<< changed HEA"D_REF""#),
+                (AssignmentToAComputedName("read".to_owned()), r#"read -r 2>&- "$key" <<< changed"#),
                 (
                     ImplicitAssignment { command: "read".to_owned(), variable: "REPLY" },
                     "read <<< changed",
