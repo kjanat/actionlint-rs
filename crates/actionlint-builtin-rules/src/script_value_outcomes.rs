@@ -237,8 +237,8 @@ pub(crate) fn inputs_reaching(expression: &Expression) -> BTreeSet<String> {
 /// An output of a run step of a composite action comes from the action file or the caller when
 /// the step writes known records to `GITHUB_OUTPUT` and the record of that output holds only
 /// such values.
-/// An input counts unless its default holds untrusted input, which reaches the script when a
-/// caller omits the input.
+/// An input counts unless its default holds untrusted input or a secret, which reaches the script
+/// when a caller omits the input.
 pub(crate) struct CallerSuppliedValues<'manifest> {
     steps: Vec<&'manifest Step>,
     inputs_with_untrusted_defaults: BTreeSet<String>,
@@ -247,9 +247,7 @@ pub(crate) struct CallerSuppliedValues<'manifest> {
 
 impl<'manifest> CallerSuppliedValues<'manifest> {
     pub(crate) fn new(manifest: &'manifest ActionManifest) -> Self {
-        let inputs_with_untrusted_defaults = untrusted_paths_in_input_defaults(manifest)
-            .into_keys()
-            .collect();
+        let inputs_with_untrusted_defaults = tainted_input_defaults(manifest).into_keys().collect();
         Self {
             steps: composite_steps(manifest),
             inputs_with_untrusted_defaults,
@@ -304,26 +302,22 @@ impl<'manifest> CallerSuppliedValues<'manifest> {
     }
 }
 
-/// The untrusted event paths in the default of each input of an action, by the input name in
-/// lower case. The default reaches the action when a caller omits the input.
-pub(crate) fn untrusted_paths_in_input_defaults(
+/// The untrusted values and secrets in the default of each input of an action, by the input name
+/// in lower case. The default reaches the action when a caller omits the input.
+pub(crate) fn tainted_input_defaults(
     manifest: &ActionManifest,
-) -> BTreeMap<String, Vec<String>> {
+) -> BTreeMap<String, Vec<TaintSource>> {
     manifest
         .inputs
         .iter()
         .flat_map(|section| &section.declarations)
         .filter_map(|input| {
-            let paths: Vec<String> = embedded_expressions(input.default.as_ref()?)
+            let sources: Vec<TaintSource> = embedded_expressions(input.default.as_ref()?)
                 .into_iter()
                 .flat_map(|expression| tainted_values_in_rendered_text(&expression.expression))
-                .filter_map(|tainted| match tainted.source {
-                    TaintSource::UntrustedEventInput { paths } => Some(paths),
-                    TaintSource::Secret { .. } => None,
-                })
-                .flatten()
+                .map(|tainted| tainted.source)
                 .collect();
-            (!paths.is_empty()).then(|| (input.id.value.to_ascii_lowercase(), paths))
+            (!sources.is_empty()).then(|| (input.id.value.to_ascii_lowercase(), sources))
         })
         .collect()
 }
