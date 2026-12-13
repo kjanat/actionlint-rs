@@ -392,6 +392,12 @@ impl<'script> ShellScriptTextScanner<'script> {
                     else {
                         return after_brace;
                     };
+                    if prefix == Some(b'!') {
+                        self.unlisted.push((
+                            UnlistedEnvironmentReadForm::IndirectExpansion,
+                            dollar..parameter_end,
+                        ));
+                    }
                     return self.index_after_expansion_operand(
                         parameter_end,
                         end,
@@ -517,6 +523,14 @@ impl<'script> ShellScriptTextScanner<'script> {
         while index < end {
             match self.bytes[index] {
                 b' ' | b'\t' | b'\n' | b';' | b'&' | b'|' | b'<' | b'>' | b'(' | b')' => break,
+                b'$' if self.bytes.get(index + 1) == Some(&b'\'') && index + 1 < end => {
+                    quoted = true;
+                    index =
+                        self.index_after_ansi_c_quoted_delimiter(index + 2, end, &mut delimiter);
+                }
+                b'$' if self.bytes.get(index + 1) == Some(&b'"') && index + 1 < end => {
+                    index += 1;
+                }
                 b'\'' => {
                     quoted = true;
                     let closing = self.bytes[index + 1..end]
@@ -579,6 +593,85 @@ impl<'script> ShellScriptTextScanner<'script> {
         ))
     }
 
+    /// Bash decodes the escapes of an ANSI-C quoted delimiter, such as `$'EOF'`, before it
+    /// compares body lines with it.
+    ///
+    /// - [Bash Reference Manual, ANSI-C Quoting][ansi-c-quoting]
+    ///
+    /// [ansi-c-quoting]: https://www.gnu.org/software/bash/manual/html_node/ANSI_002dC-Quoting.html
+    fn index_after_ansi_c_quoted_delimiter(
+        &self,
+        content_start: usize,
+        end: usize,
+        delimiter: &mut Vec<u8>,
+    ) -> usize {
+        let mut index = content_start;
+        while index < end {
+            match self.bytes[index] {
+                b'\'' => return index + 1,
+                b'\\' if index + 1 < end => {
+                    let escaped = self.bytes[index + 1];
+                    match escaped {
+                        b'n' => delimiter.push(b'\n'),
+                        b't' => delimiter.push(b'\t'),
+                        b'r' => delimiter.push(b'\r'),
+                        b'\\' | b'\'' | b'"' | b'?' => delimiter.push(escaped),
+                        other => delimiter.extend_from_slice(&[b'\\', other]),
+                    }
+                    index += 2;
+                }
+                byte => {
+                    delimiter.push(byte);
+                    index += 1;
+                }
+            }
+        }
+        end
+    }
+
+    /// The text of the body line that starts at `start`, and the index of the line break that
+    /// ends it. In a body that expands, Bash removes a backslash before a line break and joins
+    /// the lines around it before it compares the line with the delimiter.
+    ///
+    /// - [Bash Reference Manual, Here Documents][here-documents]
+    ///
+    /// [here-documents]: https://www.gnu.org/software/bash/manual/html_node/Redirections.html#Here-Documents
+    fn logical_here_document_line(
+        &self,
+        start: usize,
+        end: usize,
+        joins_continued_lines: bool,
+        strips_leading_tabs: bool,
+    ) -> (Vec<u8>, usize) {
+        let mut line = Vec::new();
+        let mut position = start;
+        loop {
+            let line_end = self.bytes[position..end]
+                .iter()
+                .position(|byte| *byte == b'\n')
+                .map_or(end, |offset| position + offset);
+            let mut physical = &self.bytes[position..line_end];
+            if strips_leading_tabs {
+                while let [b'\t', rest @ ..] = physical {
+                    physical = rest;
+                }
+            }
+            let trailing_backslashes = physical
+                .iter()
+                .rev()
+                .take_while(|byte| **byte == b'\\')
+                .count();
+            let continues =
+                joins_continued_lines && trailing_backslashes % 2 == 1 && line_end < end;
+            if !continues {
+                line.extend_from_slice(physical);
+                return (line, line_end);
+            }
+            line.extend_from_slice(&physical[..physical.len() - 1]);
+            position = line_end + 1;
+        }
+    }
+
     fn scan_here_document_bodies(
         &mut self,
         first_body_start: usize,
@@ -594,17 +687,13 @@ impl<'script> ShellScriptTextScanner<'script> {
                     position = end;
                     break;
                 }
-                let line_end = self.bytes[position..end]
-                    .iter()
-                    .position(|byte| *byte == b'\n')
-                    .map_or(end, |offset| position + offset);
-                let mut line = &self.bytes[position..line_end];
-                if here_document.strips_leading_tabs {
-                    while let [b'\t', rest @ ..] = line {
-                        line = rest;
-                    }
-                }
-                if line == here_document.delimiter.as_slice() {
+                let (line, line_end) = self.logical_here_document_line(
+                    position,
+                    end,
+                    here_document.body_context == QuotingContext::ExpandingHereDocumentBody,
+                    here_document.strips_leading_tabs,
+                );
+                if line == here_document.delimiter {
                     self.scan_range(body_start, position, here_document.body_context);
                     position = (line_end + 1).min(end);
                     break;

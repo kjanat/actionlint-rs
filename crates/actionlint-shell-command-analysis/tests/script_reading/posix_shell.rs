@@ -4,7 +4,7 @@ use actionlint_shell_command_analysis::{
 };
 use indoc::{formatdoc, indoc};
 
-use crate::{ReadingTexts, appended, printed, read};
+use crate::{ReadingTexts, appended, printed, read, reads};
 
 const BASH: ScriptReaderLanguage = ScriptReaderLanguage::PosixShell(ShellDialect::Bash);
 
@@ -477,5 +477,47 @@ fn a_command_that_names_a_runner_file_as_an_argument_writes_unknown_text() {
             unknown("\"$GITHUB_OUTPUT\""),
             unknown("\"$GITHUB_OUTPUT\""),
         ]
+    );
+}
+
+#[test]
+fn an_indirect_positional_parameter_and_a_quoted_unset_name_are_reads_the_reader_cannot_list() {
+    let script = indoc! {r#"
+        echo "${!1}"
+        unset HEA"D_REF"
+        unset 'B'
+        unset C
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, BASH).unlisted,
+        expected: vec![
+            (UnlistedEnvironmentReadForm::IndirectExpansion, "${!1"),
+            (UnlistedEnvironmentReadForm::UnsetOfAComputedName, r#"unset HEA"D_REF""#),
+            (UnlistedEnvironmentReadForm::UnsetOfAComputedName, "unset 'B'"),
+        ]
+    );
+}
+
+#[test]
+fn a_continued_body_line_and_an_ansi_c_quoted_delimiter_end_a_here_document_as_bash_does() {
+    let script = concat!(
+        "cat <<EOF\n",
+        "foo\\\n",
+        "EOF\n",
+        "it's literal\n",
+        "EOF\n",
+        "echo \"$A\"\n",
+        "cat <<$'END'\n",
+        "$B\n",
+        "END\n",
+        "echo \"$C\"\n",
+    );
+    similar_asserts::assert_eq!(
+        actual: read(script, BASH)
+            .variables
+            .into_iter()
+            .filter(|(access, _)| *access == EnvironmentVariableAccess::Read)
+            .collect::<Vec<_>>(),
+        expected: reads(&["A", "C"])
     );
 }
