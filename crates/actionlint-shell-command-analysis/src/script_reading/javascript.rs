@@ -85,13 +85,19 @@ fn without_regular_expressions(text: &str) -> String {
     let mut last_significant: Option<usize> = None;
     while index < bytes.len() {
         let byte = bytes[index];
-        let rest = &text[index..];
-        if rest.starts_with("//") {
-            index += rest.find('\n').unwrap_or(rest.len());
+        let rest = &bytes[index..];
+        if rest.starts_with(b"//") {
+            index += rest
+                .iter()
+                .position(|byte| *byte == b'\n')
+                .unwrap_or(rest.len());
             continue;
         }
-        if let Some(comment) = rest.strip_prefix("/*") {
-            index += comment.find("*/").map_or(rest.len(), |end| end + 4);
+        if let Some(comment) = rest.strip_prefix(b"/*") {
+            index += comment
+                .windows(2)
+                .position(|pair| pair == b"*/")
+                .map_or(rest.len(), |end| end + 4);
             continue;
         }
         if matches!(byte, b'\'' | b'"' | b'`') {
