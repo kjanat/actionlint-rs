@@ -190,3 +190,24 @@ fn an_unmodelled_call_on_a_runner_file_writes_unknown_text() {
         ]
     );
 }
+
+#[test]
+fn a_character_literal_with_a_quote_leaves_the_code_after_it_read() {
+    let script = indoc! {r#"
+        use std::env;
+
+        fn first<'a>(text: &'a str) -> &'a str {
+            text
+        }
+
+        fn main() {
+            let quote = '"';
+            let escaped = '\'';
+            println!("{quote}{escaped}{}", first(&env::var("HEAD_REF").unwrap()));
+        }
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, RUST).variables,
+        expected: reads(&["HEAD_REF"])
+    );
+}
