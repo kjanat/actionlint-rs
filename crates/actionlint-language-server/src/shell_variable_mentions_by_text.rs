@@ -23,6 +23,16 @@ pub enum ComputedNameRead {
     VariableListing(String),
     UnsetOfAComputedName,
     AssignmentToAComputedName(String),
+    /// `read` without a name operand assigns `REPLY`, and `mapfile` without one assigns
+    /// `MAPFILE`.
+    ///
+    /// - [Bash Reference Manual, Bash Builtin Commands][builtins]
+    ///
+    /// [builtins]: https://www.gnu.org/software/bash/manual/html_node/Bash-Builtins.html
+    ImplicitAssignment {
+        command: String,
+        variable: &'static str,
+    },
     /// `${!PREFIX*}` and `${!PREFIX@}` list the names that start with the prefix.
     NamesWithPrefix(String),
 }
@@ -36,6 +46,7 @@ impl ComputedNameRead {
             | Self::VariableListing(_)
             | Self::UnsetOfAComputedName
             | Self::AssignmentToAComputedName(_) => true,
+            Self::ImplicitAssignment { variable, .. } => name == *variable,
         }
     }
 }
@@ -206,15 +217,15 @@ pub(crate) fn shell_variable_mentions_by_text(script: &str) -> ShellVariableMent
                 bytes[index - 1],
                 b' ' | b'\t' | b'\n' | b'\r' | b';' | b'&' | b'|' | b'(' | b'`'
             );
-        if starts_a_word && at_command_position(bytes, index) {
+        let rest = &bytes[run_end..];
+        let assigns = starts_a_word && (rest.starts_with(b"=") || rest.starts_with(b"+="));
+        if starts_a_word && !assigns && at_command_position(bytes, index) {
             computed_name_reads.extend(computed_name_read_of_command(
                 bytes,
                 &scanned.name,
                 index..run_end,
             ));
         }
-        let rest = &bytes[run_end..];
-        let assigns = starts_a_word && (rest.starts_with(b"=") || rest.starts_with(b"+="));
         mention(
             index..run_end,
             scanned,
@@ -280,6 +291,22 @@ fn computed_name_read_of_command(
     if assigned_names(command, &words).any(|name| !is_a_name_as_written(name)) {
         return Some(ShellComputedNameRead {
             read: ComputedNameRead::AssignmentToAComputedName(command.to_owned()),
+            byte_range: command_range.start..words_end,
+        });
+    }
+    let implicit_variable = match command {
+        "read" => Some("REPLY"),
+        "mapfile" | "readarray" => Some("MAPFILE"),
+        _ => None,
+    };
+    if let Some(variable) = implicit_variable
+        && assigned_names(command, &words).next().is_none()
+    {
+        return Some(ShellComputedNameRead {
+            read: ComputedNameRead::ImplicitAssignment {
+                command: command.to_owned(),
+                variable,
+            },
             byte_range: command_range.start..words_end,
         });
     }
@@ -713,7 +740,7 @@ mod tests {
 
     #[test]
     fn a_quoted_or_expanded_name_that_a_builtin_assigns_is_a_computed_name() {
-        use ComputedNameRead::AssignmentToAComputedName;
+        use ComputedNameRead::{AssignmentToAComputedName, ImplicitAssignment};
         similar_asserts::assert_eq!(
             actual: computed_name_reads_and_texts(indoc! {r#"
                 read -r HEA"D_REF" <<< changed
@@ -726,6 +753,8 @@ mod tests {
                 mapfile -t B\C < lines.txt
                 read -r <<< changed HEA"D_REF"
                 read -r 2> errors.log NAME
+                read <<< changed
+                env=production
             "#}),
             expected: [
                 (AssignmentToAComputedName("read".to_owned()), r#"read -r HEA"D_REF" <<< changed"#),
@@ -733,6 +762,10 @@ mod tests {
                 (AssignmentToAComputedName("printf".to_owned()), r#"printf -v "$target" '%s' x"#),
                 (AssignmentToAComputedName("mapfile".to_owned()), r"mapfile -t B\C < lines.txt"),
                 (AssignmentToAComputedName("read".to_owned()), r#"read -r <<< changed HEA"D_REF""#),
+                (
+                    ImplicitAssignment { command: "read".to_owned(), variable: "REPLY" },
+                    "read <<< changed",
+                ),
             ]
         );
     }

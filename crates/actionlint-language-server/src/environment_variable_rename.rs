@@ -1238,6 +1238,9 @@ fn refusal_wording(refusal: &RenameRefusal) -> DiagnosticWording {
                 ComputedNameRead::UnsetOfAComputedName => {
                     "unsets a variable whose name is computed".to_owned()
                 }
+                ComputedNameRead::ImplicitAssignment { command, variable } => {
+                    format!("assigns \"{variable}\" with \"{command}\"")
+                }
                 ComputedNameRead::AssignmentToAComputedName(command) => {
                     format!("assigns a variable whose name is computed with \"{command}\"")
                 }
