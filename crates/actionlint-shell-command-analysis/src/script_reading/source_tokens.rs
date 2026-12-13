@@ -83,10 +83,63 @@ pub(crate) const fn quoted(
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct BlockCommentSyntax {
+    opening: &'static str,
+    closing: &'static str,
+    nests: bool,
+}
+
+pub(crate) const fn block_comment(
+    opening: &'static str,
+    closing: &'static str,
+) -> BlockCommentSyntax {
+    BlockCommentSyntax {
+        opening,
+        closing,
+        nests: false,
+    }
+}
+
+impl BlockCommentSyntax {
+    /// A Rust block comment ends at the `*/` that matches its `/*`, past the comments it holds.
+    ///
+    /// - [The Rust Reference, Comments][comments]
+    ///
+    /// [comments]: https://doc.rust-lang.org/reference/comments.html
+    pub(crate) const fn nesting(self) -> Self {
+        Self {
+            nests: true,
+            ..self
+        }
+    }
+
+    fn length_from_its_opening(&self, rest: &str) -> usize {
+        let mut depth = 0_usize;
+        let mut index = 0;
+        while index < rest.len() {
+            let here = &rest[index..];
+            if (depth == 0 || self.nests) && here.starts_with(self.opening) {
+                depth += 1;
+                index += self.opening.len();
+            } else if here.starts_with(self.closing) {
+                depth -= 1;
+                index += self.closing.len();
+                if depth == 0 {
+                    return index;
+                }
+            } else {
+                index += here.chars().next().map_or(1, char::len_utf8);
+            }
+        }
+        rest.len()
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct LanguageSyntax {
     pub(crate) line_comments: &'static [&'static str],
-    pub(crate) block_comments: &'static [(&'static str, &'static str)],
+    pub(crate) block_comments: &'static [BlockCommentSyntax],
     pub(crate) strings: &'static [QuotedStringSyntax],
     pub(crate) word_sigils: &'static [u8],
     pub(crate) prefixes_are_case_insensitive: bool,
@@ -167,11 +220,9 @@ fn tokens_in(
                 continue 'scan;
             }
         }
-        for (opening, closing) in syntax.block_comments {
-            if let Some(after_opening) = rest.strip_prefix(opening) {
-                index += after_opening
-                    .find(closing)
-                    .map_or(rest.len(), |end| opening.len() + end + closing.len());
+        for comment in syntax.block_comments {
+            if rest.starts_with(comment.opening) {
+                index += comment.length_from_its_opening(rest);
                 continue 'scan;
             }
         }

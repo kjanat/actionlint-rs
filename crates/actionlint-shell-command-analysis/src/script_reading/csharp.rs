@@ -1,7 +1,7 @@
 use super::source_tokens::{
     EscapeStyle, InterpolationStyle, LanguageSyntax, RunnerFileBindings, RunnerFileReference,
-    TokenCursor, append_marker, mention_string_name, open_handle, open_runner_file, quoted,
-    runner_file_path, statement_end, tokens, tokens_with_interpolated_code, with_newline,
+    TokenCursor, append_marker, block_comment, mention_string_name, open_handle, open_runner_file,
+    quoted, runner_file_path, statement_end, tokens, tokens_with_interpolated_code, with_newline,
     write_mode,
 };
 use super::{
@@ -11,7 +11,7 @@ use super::{
 
 const SYNTAX: LanguageSyntax = LanguageSyntax {
     line_comments: &["//"],
-    block_comments: &[("/*", "*/")],
+    block_comments: &[block_comment("/*", "*/")],
     strings: &[
         quoted(
             "$@",
