@@ -7,6 +7,21 @@ use super::{
 /// A write on an `if`, `for`, `&&` or `||` line, inside a parenthesized block, after `exit`, or in
 /// a script that jumps with `goto` or `call :label` may run any number of times, and its text is
 /// unknown.
+/// The runner starts `cmd` with `/V:OFF`, so `!NAME!` expands only after `setlocal
+/// EnableDelayedExpansion`, until `setlocal DisableDelayedExpansion` or the matching `endlocal`.
+///
+/// - [`ScriptHandlerHelpers.cs`, line 15][runner-cmd]
+/// - [setlocal][setlocal]
+///
+/// [runner-cmd]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/Handlers/ScriptHandlerHelpers.cs#L15
+/// [setlocal]: https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/setlocal
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DelayedExpansion {
+    Off,
+    On,
+    Undetermined,
+}
+
 pub(crate) fn read(text: &str) -> ScriptReading {
     let mut reading = ScriptReading::default();
     let templates = template_expression_ranges(text);
@@ -14,6 +29,7 @@ pub(crate) fn read(text: &str) -> ScriptReading {
     let mut lines_that_may_not_run: Vec<std::ops::Range<usize>> = Vec::new();
     let mut open_blocks = 0_usize;
     let mut after_an_exit = false;
+    let mut delayed_expansion = vec![DelayedExpansion::Off];
     let jumps = text.lines().any(|line| {
         let words: Vec<String> = line
             .split_whitespace()
@@ -35,10 +51,46 @@ pub(crate) fn read(text: &str) -> ScriptReading {
             || lowercase.starts_with("for ")
             || lowercase.contains("&&")
             || lowercase.contains("||");
-        if jumps || after_an_exit || open_blocks > 0 || runs_under_a_condition {
+        let may_not_run = jumps || after_an_exit || open_blocks > 0 || runs_under_a_condition;
+        if may_not_run {
             lines_that_may_not_run.push(line_start..line_start + line.len());
         }
-        read_line(content, line_start, &templates, &mut reading);
+        let current = delayed_expansion
+            .last()
+            .copied()
+            .unwrap_or(DelayedExpansion::Undetermined);
+        read_line(content, line_start, &templates, current, &mut reading);
+        let words: Vec<&str> = lowercase.split_whitespace().collect();
+        let local_command = words
+            .iter()
+            .position(|word| matches!(*word, "setlocal" | "endlocal"));
+        let may_not_run = may_not_run || local_command.is_some_and(|position| position > 0);
+        match local_command.map(|position| &words[position..]) {
+            Some(["setlocal", options @ ..]) => {
+                let mut next = current;
+                for option in options {
+                    match *option {
+                        "enabledelayedexpansion" => next = DelayedExpansion::On,
+                        "disabledelayedexpansion" => next = DelayedExpansion::Off,
+                        _ => {}
+                    }
+                }
+                delayed_expansion.push(if may_not_run && next != current {
+                    DelayedExpansion::Undetermined
+                } else {
+                    next
+                });
+            }
+            Some(["endlocal", ..]) => {
+                if delayed_expansion.len() > 1 {
+                    let popped = delayed_expansion.pop();
+                    if may_not_run && popped != delayed_expansion.last().copied() {
+                        delayed_expansion.push(DelayedExpansion::Undetermined);
+                    }
+                }
+            }
+            _ => {}
+        }
         if lowercase.trim_end().ends_with('(') {
             open_blocks += 1;
         }
@@ -62,6 +114,7 @@ fn read_line(
     line: &str,
     offset: usize,
     templates: &[std::ops::Range<usize>],
+    delayed_expansion: DelayedExpansion,
     reading: &mut ScriptReading,
 ) {
     let trimmed_start = line.len() - line.trim_start_matches([' ', '\t', '@']).len();
@@ -73,7 +126,7 @@ fn read_line(
     {
         return;
     }
-    read_expansions(line, offset, reading);
+    read_expansions(line, offset, delayed_expansion, reading);
     let statement_offset = offset + trimmed_start;
     if lowercase == "set" || lowercase.starts_with("set ") {
         read_set(statement, statement_offset, reading);
@@ -302,8 +355,26 @@ fn runner_file_named_without_case(name: &str) -> Option<RunnerFile> {
 ///
 /// [substring]: https://ss64.com/nt/syntax-substring.html
 /// [replace]: https://ss64.com/nt/syntax-replace.html
-fn read_expansions(line: &str, offset: usize, reading: &mut ScriptReading) {
-    for marker in ['%', '!'] {
+fn read_expansions(
+    line: &str,
+    offset: usize,
+    delayed_expansion: DelayedExpansion,
+    reading: &mut ScriptReading,
+) {
+    for (marker, access) in [
+        ('%', Some(EnvironmentVariableAccess::Read)),
+        (
+            '!',
+            match delayed_expansion {
+                DelayedExpansion::Off => None,
+                DelayedExpansion::On => Some(EnvironmentVariableAccess::Read),
+                DelayedExpansion::Undetermined => Some(EnvironmentVariableAccess::OtherForm),
+            },
+        ),
+    ] {
+        let Some(access) = access else {
+            continue;
+        };
         let mut position = 0;
         while let Some(start) = line[position..].find(marker).map(|found| position + found) {
             let Some(length) = line[start + 1..].find(marker) else {
@@ -321,7 +392,7 @@ fn read_expansions(line: &str, offset: usize, reading: &mut ScriptReading) {
                 reading.mention(
                     name,
                     offset + start + 1..offset + start + 1 + name.len(),
-                    EnvironmentVariableAccess::Read,
+                    access,
                 );
                 position = start + length + 2;
             } else {

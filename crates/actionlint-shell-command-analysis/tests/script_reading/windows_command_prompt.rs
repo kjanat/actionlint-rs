@@ -196,3 +196,21 @@ fn a_handle_digit_before_a_redirection_takes_the_stream_of_that_handle() {
         )
     );
 }
+
+#[test]
+fn a_bang_expansion_reads_a_variable_only_with_delayed_expansion_on() {
+    let script = indoc! {r#"
+        echo !OFF_AT_START!
+        setlocal EnableDelayedExpansion
+        echo !TURNED_ON!
+        setlocal DisableDelayedExpansion
+        echo !TURNED_OFF!
+        endlocal
+        echo !ON_AGAIN!
+        if "%1"=="x" setlocal DisableDelayedExpansion
+        echo !EITHER!
+    "#};
+    let mut expected = reads(&["TURNED_ON", "ON_AGAIN"]);
+    expected.push((EnvironmentVariableAccess::OtherForm, "EITHER"));
+    similar_asserts::assert_eq!(actual: read(script, CMD).variables, expected: expected);
+}
