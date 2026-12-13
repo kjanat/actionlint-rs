@@ -744,3 +744,14 @@ fn an_input_whose_default_holds_untrusted_input_keeps_its_finding_in_the_action(
         expected: [("action.yml", SYNTAX, "inputs.title")]
     );
 }
+
+#[test]
+fn an_input_whose_default_holds_a_secret_keeps_its_finding_in_the_action() {
+    similar_asserts::assert_eq!(
+        actual: texts(&manifest_findings(
+            include_str!("fixtures/input-with-a-secret-default-pasted-into-a-script-action.yml"),
+            RULE
+        )),
+        expected: [("action.yml", SYNTAX, "inputs.token")]
+    );
+}

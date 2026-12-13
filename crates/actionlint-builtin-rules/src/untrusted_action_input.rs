@@ -14,7 +14,7 @@ use actionlint_workflow_model::{StepExecution, Templated, TemplatedMappingEntry}
 use crate::expression_rule_support::{quoted_list, source_span};
 use crate::script_value_outcomes::{
     composite_steps, embedded_expressions, inputs_reaching, pasted_script_expressions,
-    untrusted_paths_in_input_defaults,
+    tainted_input_defaults,
 };
 
 pub struct UntrustedActionInput;
@@ -65,7 +65,7 @@ impl Rule for UntrustedActionInput {
             .scope()
             .document
             .action_manifest()
-            .map(untrusted_paths_in_input_defaults)
+            .map(tainted_input_defaults)
             .unwrap_or_default();
         for entry in &inputs.value.entries {
             let TemplatedMappingEntry::Named { name, value } = entry else {
@@ -76,23 +76,37 @@ impl Rule for UntrustedActionInput {
             }
             for expression in embedded_expressions(value) {
                 for forwarded in inputs_reaching(&expression.expression) {
-                    let Some(paths) = untrusted_defaults_of_the_calling_action.get(&forwarded)
+                    let Some(sources) = untrusted_defaults_of_the_calling_action.get(&forwarded)
                     else {
                         continue;
                     };
-                    report.report(
-                        &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
-                        expression.delimited_span,
-                        DiagnosticWording::stating(format!(
-                            "the default of input \"{forwarded}\" holds untrusted input {}, and action \"{}\" pastes input \"{}\" into a script",
-                            quoted_list(paths.iter().map(String::as_str)),
-                            subject.uses.text.value,
-                            name.value
-                        ))
-                        .with_help(
-                            "pass the value to a step through an environment variable, or let the action read the input from its environment",
-                        ),
-                    );
+                    for source in sources {
+                        let (code, statement) = match source {
+                            TaintSource::UntrustedEventInput { paths } => (
+                                &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
+                                format!(
+                                    "the default of input \"{forwarded}\" holds untrusted input {}, and action \"{}\" pastes input \"{}\" into a script",
+                                    quoted_list(paths.iter().map(String::as_str)),
+                                    subject.uses.text.value,
+                                    name.value
+                                ),
+                            ),
+                            TaintSource::Secret { name: secret } => (
+                                &SECRET_PASTED_INTO_ACTION_SCRIPT,
+                                format!(
+                                    "the default of input \"{forwarded}\" holds secret \"{secret}\", and action \"{}\" pastes input \"{}\" into a script",
+                                    subject.uses.text.value, name.value
+                                ),
+                            ),
+                        };
+                        report.report(
+                            code,
+                            expression.delimited_span,
+                            DiagnosticWording::stating(statement).with_help(
+                                "pass the value to a step through an environment variable, or let the action read the input from its environment",
+                            ),
+                        );
+                    }
                 }
                 for tainted in tainted_values_in_rendered_text(&expression.expression) {
                     let (code, statement) = match &tainted.source {
