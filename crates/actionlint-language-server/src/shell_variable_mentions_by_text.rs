@@ -22,6 +22,20 @@ pub enum ComputedNameRead {
     CommandReadingVariablesByName(String),
     VariableListing(String),
     UnsetOfAComputedName,
+    /// `${!PREFIX*}` and `${!PREFIX@}` list the names that start with the prefix.
+    NamesWithPrefix(String),
+}
+
+impl ComputedNameRead {
+    pub fn can_name(&self, name: &str) -> bool {
+        match self {
+            Self::NamesWithPrefix(prefix) => name.starts_with(prefix.as_str()),
+            Self::IndirectExpansion
+            | Self::CommandReadingVariablesByName(_)
+            | Self::VariableListing(_)
+            | Self::UnsetOfAComputedName => true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,7 +110,12 @@ pub(crate) fn shell_variable_mentions_by_text(script: &str) -> ShellVariableMent
                             let name_end = scanned.end;
                             let lists_names_with_this_prefix =
                                 indirect && matches!(bytes.get(name_end), Some(b'*' | b'@'));
-                            if indirect && !lists_names_with_this_prefix {
+                            if lists_names_with_this_prefix {
+                                computed_name_reads.push(ShellComputedNameRead {
+                                    read: ComputedNameRead::NamesWithPrefix(scanned.name.clone()),
+                                    byte_range: index..name_end + 1,
+                                });
+                            } else if indirect {
                                 computed_name_reads.push(ShellComputedNameRead {
                                     read: ComputedNameRead::IndirectExpansion,
                                     byte_range: index..name_end,
@@ -239,13 +258,27 @@ fn at_command_position(bytes: &[u8], word_start: usize) -> bool {
         - bytes[..before]
             .iter()
             .rev()
-            .take_while(|byte| is_identifier_byte(**byte))
+            .take_while(|byte| !matches!(byte, b' ' | b'\t' | b'\n' | b';' | b'&' | b'|'))
             .count();
     let previous_word = &bytes[previous_word_start..before];
-    WORDS_BEFORE_A_COMMAND
+    let is_a_keyword = WORDS_BEFORE_A_COMMAND
         .iter()
-        .any(|word| word.as_bytes() == previous_word)
+        .any(|word| word.as_bytes() == previous_word);
+    (is_a_keyword || may_be_an_assignment(previous_word))
         && at_command_position(bytes, previous_word_start)
+}
+
+/// An assignment such as `LC_ALL=C` before a command sets a variable for that command. A word
+/// that ends in a quote may close a quoted value with spaces, such as `A="b c"`.
+fn may_be_an_assignment(word: &[u8]) -> bool {
+    let name_length = word
+        .iter()
+        .take_while(|byte| is_identifier_byte(**byte))
+        .count();
+    let assigns = name_length > 0
+        && !word[0].is_ascii_digit()
+        && (word[name_length..].starts_with(b"=") || word[name_length..].starts_with(b"+="));
+    assigns || word.ends_with(b"\"") || word.ends_with(b"'")
 }
 
 fn after_line_continuations(bytes: &[u8], mut index: usize) -> usize {
@@ -403,7 +436,8 @@ mod tests {
     #[test]
     fn indirect_expansions_and_commands_at_command_position_read_computed_names() {
         use ComputedNameRead::{
-            CommandReadingVariablesByName, IndirectExpansion, UnsetOfAComputedName, VariableListing,
+            CommandReadingVariablesByName, IndirectExpansion, NamesWithPrefix,
+            UnsetOfAComputedName, VariableListing,
         };
         similar_asserts::assert_eq!(
             actual: computed_name_reads_and_texts(indoc! {r#"
@@ -412,13 +446,18 @@ mod tests {
                 export -p | sort; declare -r A=1
                 unset "$name" B
                 unset C
+                LC_ALL=C envsubst < template.txt
+                A="b c" printenv
             "#}),
             expected: [
                 (IndirectExpansion, "${!name"),
+                (NamesWithPrefix("PREFIX".to_owned()), "${!PREFIX*"),
                 (CommandReadingVariablesByName("printenv".to_owned()), "printenv"),
                 (CommandReadingVariablesByName("eval".to_owned()), "eval"),
                 (VariableListing("export".to_owned()), "export -p "),
                 (UnsetOfAComputedName, r#"unset "$name" B"#),
+                (CommandReadingVariablesByName("envsubst".to_owned()), "envsubst"),
+                (CommandReadingVariablesByName("printenv".to_owned()), "printenv"),
             ]
         );
     }
