@@ -911,10 +911,6 @@ impl<'project> EnvironmentIndex<'project> {
         for mention in &self.mentions {
             let same_name = mention.name == name;
             let other_case = mention.matching == NameMatching::CaseInsensitiveOnWindows
-                && matches!(
-                    mention.kind,
-                    MentionKind::ExpressionRead | MentionKind::ScriptRead
-                )
                 && !same_name
                 && mention.name.eq_ignore_ascii_case(name);
             if !same_name && !other_case {
