@@ -263,7 +263,7 @@ pub enum OriginGuards {
 /// The runner evaluates the `env` of a step before its `if` and fails the step on an error
 /// there without applying its `continue-on-error`. Only the job guards a finding in a step `env`.
 /// A finding outside every job, such as one in the workflow `env`, fails the run when any job of
-/// the workflow runs.
+/// the workflow that runs steps runs. A job that calls a reusable workflow passes it no `env`.
 ///
 /// - [`StepsRunner.cs`, lines 113 to 135][steps-runner]
 /// - [`CompositeActionHandler.cs`, line 293][composite-action-handler]
@@ -336,6 +336,7 @@ pub fn outcome_through_the_origin_step(
         .jobs
         .iter()
         .flat_map(|jobs| &jobs.jobs)
+        .filter(|job| matches!(job.kind, JobKind::StepRunning(_)))
         .map(|job| {
             outcome_of_conditions(&CallConditions {
                 step_condition: None,
@@ -344,7 +345,10 @@ pub fn outcome_through_the_origin_step(
             })
         })
         .max_by_key(|outcome| outcome.certainty_that_the_call_fails_the_run())
-        .map_or(chain, |outcome| chain.followed_by(outcome))
+        .map_or(
+            CallChainOutcome::CallSkippedByConstantCondition,
+            |outcome| chain.followed_by(outcome),
+        )
 }
 
 fn outcome_of_conditions(conditions: &CallConditions<'_>) -> CallChainOutcome {

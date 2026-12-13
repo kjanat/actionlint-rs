@@ -839,7 +839,7 @@ fn a_remote_failure_in_a_step_env_passes_the_step_guards() {
 }
 
 #[test]
-fn a_remote_failure_in_the_workflow_env_blocks_only_when_a_job_runs() {
+fn a_remote_failure_in_the_workflow_env_blocks_only_when_a_job_with_steps_runs() {
     similar_asserts::assert_eq!(
         actual: [
             include_str!(
@@ -847,6 +847,9 @@ fn a_remote_failure_in_the_workflow_env_blocks_only_when_a_job_runs() {
             ),
             include_str!(
                 "remote_call_chains/workflow-environment-with-a-running-job-called-workflow.yml"
+            ),
+            include_str!(
+                "remote_call_chains/workflow-environment-with-only-a-workflow-call-called-workflow.yml"
             ),
         ]
         .map(|called_workflow| blocking_of_findings_in_a_called_workflow(
@@ -857,6 +860,66 @@ fn a_remote_failure_in_the_workflow_env_blocks_only_when_a_job_runs() {
         expected: [
             vec![Blocking::ReportedWithoutBlocking],
             vec![Blocking::BlocksTheCheck],
+            vec![Blocking::ReportedWithoutBlocking],
         ]
+    );
+}
+
+#[test]
+fn a_docker_action_on_a_runner_without_a_daemon_fails_the_job_past_step_tolerance() {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            ".github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  call:
+                    uses: octo/flows/.github/workflows/slim.yml@v1
+            "#},
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let called = builder
+        .add_remote_document(
+            "github.com/octo/flows/.github/workflows/slim.yml@v1",
+            include_str!(
+                "remote_call_chains/tolerated-docker-step-on-ubuntu-slim-called-workflow.yml"
+            ),
+            DocumentKind::Workflow,
+            DocumentRole::ReusableWorkflowReferencedByUses,
+        )
+        .unwrap();
+    let site = builder.uses_sites()[0].id;
+    builder
+        .resolve_uses(site, UsesResolution::ReusableWorkflow(called))
+        .unwrap();
+    let project = builder.build();
+    let rules = actionlint_builtin_rules::builtin_rule_set().unwrap();
+    let analysis = actionlint_analysis_engine::analyze(&project, &rules);
+    let blocking: Vec<(String, Blocking)> = apply_policy(
+        &project,
+        &rules.declarations(),
+        analysis.diagnostics,
+        &analysis.completeness,
+        &SuppressionPolicy {
+            remote_findings: RemoteFindingVisibility::EveryFinding,
+            ..SuppressionPolicy::default()
+        },
+    )
+    .unwrap()
+    .diagnostics
+    .iter()
+    .filter(|diagnostic| diagnostic.rule().as_str() == "container-action-runner")
+    .map(|diagnostic| (diagnostic.code().to_string(), diagnostic.blocking()))
+    .collect();
+    similar_asserts::assert_eq!(
+        actual: blocking,
+        expected: [(
+            "container-action-on-runner-without-docker-daemon".to_owned(),
+            Blocking::BlocksTheCheck
+        )]
     );
 }
