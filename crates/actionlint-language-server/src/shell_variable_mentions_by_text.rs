@@ -231,9 +231,15 @@ fn computed_name_read_of_command(
             .split(|byte| matches!(byte, b' ' | b'\t'))
             .filter(|word| !word.is_empty())
     };
-    if COMMANDS_LISTING_VARIABLES_WITH_P.contains(&command)
-        && words().any(|word| word.starts_with(b"-") && word.contains(&b'p'))
-    {
+    let lists_with_p = |word: &[u8]| {
+        let unquoted: Vec<u8> = word
+            .iter()
+            .copied()
+            .filter(|byte| !matches!(byte, b'"' | b'\'' | b'\\'))
+            .collect();
+        unquoted.starts_with(b"-") && unquoted.contains(&b'p')
+    };
+    if COMMANDS_LISTING_VARIABLES_WITH_P.contains(&command) && words().any(lists_with_p) {
         return Some(ShellComputedNameRead {
             read: ComputedNameRead::VariableListing(command.to_owned()),
             byte_range: command_range.start..arguments_end,
@@ -472,6 +478,18 @@ mod tests {
                 (UnsetOfAComputedName, r#"unset "$name" B"#),
                 (CommandReadingVariablesByName("envsubst".to_owned()), "envsubst"),
                 (CommandReadingVariablesByName("printenv".to_owned()), "printenv"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_quoted_listing_flag_lists_the_variables() {
+        use ComputedNameRead::VariableListing;
+        similar_asserts::assert_eq!(
+            actual: computed_name_reads_and_texts("export \"-p\" > saved.env\ndeclare '-p'\n"),
+            expected: [
+                (VariableListing("export".to_owned()), "export \"-p\" > saved.env"),
+                (VariableListing("declare".to_owned()), "declare '-p'"),
             ]
         );
     }
