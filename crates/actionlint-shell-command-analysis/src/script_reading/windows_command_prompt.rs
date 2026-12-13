@@ -4,14 +4,56 @@ use super::{
     UnlistedEnvironmentReadForm, WrittenText,
 };
 
+/// A write on an `if`, `for`, `&&` or `||` line, inside a parenthesized block, after `exit`, or in
+/// a script that jumps with `goto` or `call :label` may run any number of times, and its text is
+/// unknown.
 pub(crate) fn read(text: &str) -> ScriptReading {
     let mut reading = ScriptReading::default();
     let templates = template_expression_ranges(text);
     let mut line_start = 0;
+    let mut lines_that_may_not_run: Vec<std::ops::Range<usize>> = Vec::new();
+    let mut open_blocks = 0_usize;
+    let mut after_an_exit = false;
+    let jumps = text.lines().any(|line| {
+        let words: Vec<String> = line
+            .split_whitespace()
+            .map(str::to_ascii_lowercase)
+            .collect();
+        words.iter().any(|word| word == "goto")
+            || words
+                .windows(2)
+                .any(|pair| pair[0] == "call" && pair[1].starts_with(':'))
+    });
     for line in text.split_inclusive('\n') {
         let content = line.trim_end_matches(['\n', '\r']);
+        let statement = content.trim_start_matches([' ', '\t', '@']);
+        if statement.starts_with(')') {
+            open_blocks = open_blocks.saturating_sub(1);
+        }
+        let lowercase = statement.to_ascii_lowercase();
+        let runs_under_a_condition = lowercase.starts_with("if ")
+            || lowercase.starts_with("for ")
+            || lowercase.contains("&&")
+            || lowercase.contains("||");
+        if jumps || after_an_exit || open_blocks > 0 || runs_under_a_condition {
+            lines_that_may_not_run.push(line_start..line_start + line.len());
+        }
         read_line(content, line_start, &templates, &mut reading);
+        if lowercase.trim_end().ends_with('(') {
+            open_blocks += 1;
+        }
+        if lowercase == "exit" || lowercase.starts_with("exit ") {
+            after_an_exit = true;
+        }
         line_start += line.len();
+    }
+    for write in &mut reading.runner_file_writes {
+        if lines_that_may_not_run
+            .iter()
+            .any(|line| line.contains(&write.destination_byte_range.start))
+        {
+            write.text = WrittenText::Unknown;
+        }
     }
     reading
 }
@@ -38,6 +80,7 @@ fn read_line(
         return;
     }
     if !lowercase.starts_with("echo") {
+        write_unknown_text_through_redirections(statement, statement_offset, reading);
         return;
     }
     let after_echo = &statement[4..];
@@ -46,6 +89,7 @@ fn read_line(
         .next()
         .filter(|separator| matches!(separator, b' ' | b'.' | b'(' | b'\t'))
     else {
+        write_unknown_text_through_redirections(statement, statement_offset, reading);
         return;
     };
     let rest = &after_echo[1..];
@@ -121,6 +165,56 @@ fn redirection_operator(text: &str) -> Option<usize> {
         }
     }
     None
+}
+
+fn write_unknown_text_through_redirections(
+    statement: &str,
+    offset: usize,
+    reading: &mut ScriptReading,
+) {
+    let mut position = 0;
+    while let Some(operator) = redirection_operator(&statement[position..]) {
+        let operator_start = position + operator;
+        let mode = if statement[operator_start..].starts_with(">>") {
+            RunnerFileWriteMode::Append
+        } else {
+            RunnerFileWriteMode::Truncate
+        };
+        let after_operator = operator_start
+            + match mode {
+                RunnerFileWriteMode::Append => 2,
+                RunnerFileWriteMode::Truncate => 1,
+            };
+        let target_start = after_operator
+            + (statement[after_operator..].len() - statement[after_operator..].trim_start().len());
+        let rest = &statement[target_start..];
+        let target_length = match rest.strip_prefix('"') {
+            Some(inner) => inner.find('"').map_or(rest.len(), |closing| closing + 2),
+            None => rest
+                .find(|character: char| {
+                    character.is_whitespace() || matches!(character, '&' | '|' | '<' | '>' | ')')
+                })
+                .unwrap_or(rest.len()),
+        };
+        let target_text = &rest[..target_length];
+        let unquoted = target_text
+            .strip_prefix('"')
+            .and_then(|inner| inner.strip_suffix('"'))
+            .unwrap_or(target_text);
+        if let Some(file) = unquoted
+            .strip_prefix('%')
+            .and_then(|inner| inner.strip_suffix('%'))
+            .and_then(runner_file_named_without_case)
+        {
+            reading.write_runner_file(
+                file,
+                mode,
+                WrittenText::Unknown,
+                offset + target_start..offset + target_start + target_length,
+            );
+        }
+        position = (target_start + target_length).max(after_operator);
+    }
 }
 
 /// Windows matches the names of environment variables without case.

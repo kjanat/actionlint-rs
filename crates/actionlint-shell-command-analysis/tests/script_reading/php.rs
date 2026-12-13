@@ -120,3 +120,29 @@ fn a_read_only_fopen_and_a_reassigned_path_variable_write_nothing() {
         expected: vec![appended(RunnerFile::Output, "bad\n", "getenv('GITHUB_OUTPUT')")]
     );
 }
+
+#[test]
+fn a_write_inside_a_condition_function_or_loop_has_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        <?php
+        file_put_contents(getenv('GITHUB_OUTPUT'), "ran=1\n", FILE_APPEND);
+        if ($argc > 1) {
+            file_put_contents(getenv('GITHUB_OUTPUT'), "debug\n", FILE_APPEND);
+        }
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PHP).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "ran=1\n", "getenv('GITHUB_OUTPUT')"),
+            unknown("getenv('GITHUB_OUTPUT')"),
+        ]
+    );
+}

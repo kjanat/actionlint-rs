@@ -1,5 +1,6 @@
 use actionlint_shell_command_analysis::{
-    EnvironmentVariableAccess, RunnerFile, ScriptReaderLanguage, UnlistedEnvironmentReadForm,
+    EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReaderLanguage,
+    UnlistedEnvironmentReadForm,
 };
 use indoc::indoc;
 
@@ -93,5 +94,55 @@ fn a_substring_or_replacement_expansion_reads_its_variable() {
     similar_asserts::assert_eq!(
         actual: read("echo %HEAD_REF:~0,4% %BASE_REF:main=trunk%\n", CMD).variables,
         expected: reads(&["HEAD_REF", "BASE_REF"])
+    );
+}
+
+#[test]
+fn a_write_under_a_condition_in_a_block_or_after_exit_has_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        echo ran=1>>"%GITHUB_OUTPUT%"
+        if exist build echo built=1>>"%GITHUB_OUTPUT%"
+        if defined DEBUG (
+          echo debug=1>>"%GITHUB_OUTPUT%"
+        )
+        dir build && echo listed=1>>"%GITHUB_OUTPUT%"
+        exit /b 0
+        echo after=1>>"%GITHUB_OUTPUT%"
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, CMD).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "ran=1\r\n", "\"%GITHUB_OUTPUT%\""),
+            unknown("\"%GITHUB_OUTPUT%\""),
+            unknown("\"%GITHUB_OUTPUT%\""),
+            unknown("\"%GITHUB_OUTPUT%\""),
+            unknown("\"%GITHUB_OUTPUT%\""),
+        ]
+    );
+}
+
+#[test]
+fn a_script_that_jumps_to_a_label_writes_unknown_text() {
+    let script = indoc! {r#"
+        echo ran=1>>"%GITHUB_OUTPUT%"
+        goto :done
+        :done
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, CMD).runner_files,
+        expected: vec![(
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            "\"%GITHUB_OUTPUT%\""
+        )]
     );
 }

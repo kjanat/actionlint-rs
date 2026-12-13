@@ -410,3 +410,42 @@ fn tee_with_its_own_input_writes_unknown_text_and_noexec_ends_the_writes() {
         )]
     );
 }
+
+#[test]
+fn a_write_inside_a_function_a_loop_or_a_case_has_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        echo 'ran=1' >> "$GITHUB_OUTPUT"
+        write_later() {
+          echo 'later=1' >> "$GITHUB_OUTPUT"
+        }
+        function write_named {
+          echo 'named=1' >> "$GITHUB_OUTPUT"
+        }
+        for item in a b; do
+          echo "item=$item" >> "$GITHUB_OUTPUT"
+        done
+        while false; do echo 'loop=1' >> "$GITHUB_OUTPUT"; done
+        case "$1" in
+          a) echo 'case=1' >> "$GITHUB_OUTPUT" ;;
+        esac
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, BASH).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "ran=1\n", "\"$GITHUB_OUTPUT\""),
+            unknown("\"$GITHUB_OUTPUT\""),
+            unknown("\"$GITHUB_OUTPUT\""),
+            unknown("\"$GITHUB_OUTPUT\""),
+            unknown("\"$GITHUB_OUTPUT\""),
+            unknown("\"$GITHUB_OUTPUT\""),
+        ]
+    );
+}

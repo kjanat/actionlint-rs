@@ -1,5 +1,6 @@
 use actionlint_shell_command_analysis::{
-    EnvironmentVariableAccess, RunnerFile, ScriptReaderLanguage, UnlistedEnvironmentReadForm,
+    EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReaderLanguage,
+    UnlistedEnvironmentReadForm,
 };
 use indoc::indoc;
 
@@ -98,6 +99,34 @@ fn a_print_to_another_filehandle_prints_nothing_to_standard_output() {
         expected: vec![
             printed("a\n", "\"a\\n\""),
             printed("::notice::b\n", "\"::notice::b\\n\""),
+        ]
+    );
+}
+
+#[test]
+fn a_write_inside_a_condition_function_or_loop_has_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        open(my $out, '>>', $ENV{GITHUB_OUTPUT}) or die;
+        print $out "ran=1\n";
+        if (@ARGV) {
+            print $out "debug\n";
+        }
+        print $out "maybe\n" if $ENV{DEBUG};
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PERL).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "ran=1\n", "\"ran=1\\n\""),
+            unknown("\"debug\\n\""),
+            unknown("\"maybe\\n\" if $ENV{DEBUG}"),
         ]
     );
 }

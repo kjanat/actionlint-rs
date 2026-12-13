@@ -1,5 +1,6 @@
 use actionlint_shell_command_analysis::{
-    EnvironmentVariableAccess, RunnerFile, ScriptReaderLanguage, UnlistedEnvironmentReadForm,
+    EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReaderLanguage,
+    UnlistedEnvironmentReadForm,
 };
 use indoc::indoc;
 
@@ -75,4 +76,33 @@ fn a_reassignment_to_another_path_ends_the_runner_file_binding() {
         File.AppendAllText(p, "bad\n");
     "#};
     similar_asserts::assert_eq!(actual: read(script, CSHARP).runner_files, expected: vec![]);
+}
+
+#[test]
+fn a_write_inside_a_condition_function_or_loop_has_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        var path = Environment.GetEnvironmentVariable("GITHUB_OUTPUT");
+        File.AppendAllText(path, "ran=1\n");
+        if (args.Length > 0)
+        {
+            File.AppendAllText(path, "debug\n");
+        }
+        if (args.Length > 1) File.AppendAllText(path, "maybe\n");
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, CSHARP).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "ran=1\n", "path"),
+            unknown("path"),
+            unknown("path"),
+        ]
+    );
 }

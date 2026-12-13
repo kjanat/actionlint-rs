@@ -180,3 +180,35 @@ fn console_output_with_placeholders_and_more_arguments_is_unknown() {
         ]
     );
 }
+
+#[test]
+fn a_write_inside_a_condition_function_or_loop_has_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        const fs = require('fs');
+        fs.appendFileSync(process.env.GITHUB_OUTPUT, 'ran=1\n');
+        if (process.env.DEBUG) {
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'debug\n');
+        }
+        function later() {
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'later\n');
+        }
+        process.env.DEBUG && fs.appendFileSync(process.env.GITHUB_OUTPUT, 'maybe\n');
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, JAVASCRIPT).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "ran=1\n", "process.env.GITHUB_OUTPUT"),
+            unknown("process.env.GITHUB_OUTPUT"),
+            unknown("process.env.GITHUB_OUTPUT"),
+            unknown("process.env.GITHUB_OUTPUT"),
+        ]
+    );
+}

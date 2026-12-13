@@ -2,9 +2,9 @@ use std::ops::Range;
 
 use super::source_tokens::{
     EscapeStyle, InterpolationStyle, LanguageSyntax, OpenMode, RunnerFileBindings,
-    RunnerFileReference, TokenCursor, append_marker, bind_opened_file, mention_string_name,
-    open_handle, open_mode_of_letters, quoted, runner_file_path, statement_end, tokens,
-    tokens_with_interpolated_code, write_mode,
+    RunnerFileReference, Token, TokenCursor, TokenKind, append_marker, bind_opened_file,
+    mention_string_name, open_handle, open_mode_of_letters, quoted, runner_file_path,
+    statement_end, tokens, tokens_with_interpolated_code, write_mode,
 };
 use super::{
     EnvironmentVariableAccess, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm,
@@ -61,6 +61,17 @@ pub(crate) fn read(text: &str) -> ScriptReading {
             &mut block_handles,
         );
     }
+    super::source_tokens::writes_in_braced_blocks_are_unknown(&mut reading, &tokens, |header| {
+        header
+            .iter()
+            .any(|token| matches!(&token.kind, TokenKind::Word(word) if word == "open"))
+    });
+    writes_in_keyword_blocks_are_unknown(&mut reading, &tokens);
+    super::source_tokens::writes_in_guarded_statements_are_unknown(
+        &mut reading,
+        &tokens,
+        &["if", "unless", "while", "until", "and"],
+    );
     reading
 }
 
@@ -412,4 +423,70 @@ fn read_output(
     let arguments = call_arguments(cursor, index + 1);
     let range = arguments_range(cursor, &arguments, cursor.range(index));
     reading.print(printed_text(cursor, &arguments, adds_newlines), range);
+}
+
+/// A Ruby `do ... end` block runs once when it is the block of `open`, and a `begin`, `class` or
+/// `module` body runs once. A `def`, `if`, `unless`, `while`, `until`, `for` or `case` body and
+/// any other `do` block may run any number of times.
+fn writes_in_keyword_blocks_are_unknown(reading: &mut ScriptReading, tokens: &[Token]) {
+    let starts_a_statement = |index: usize| {
+        index == 0
+            || matches!(
+                tokens[index - 1].kind,
+                TokenKind::LineBreak | TokenKind::Punctuation(b';' | b'=')
+            )
+    };
+    let mut open: Vec<(usize, bool)> = Vec::new();
+    let mut conditional_blocks: Vec<Range<usize>> = Vec::new();
+    for (index, token) in tokens.iter().enumerate() {
+        let TokenKind::Word(word) = &token.kind else {
+            continue;
+        };
+        match word.as_str() {
+            "do" => {
+                let statement_start = tokens[..index]
+                    .iter()
+                    .rposition(|token| {
+                        matches!(
+                            token.kind,
+                            TokenKind::LineBreak | TokenKind::Punctuation(b';')
+                        )
+                    })
+                    .map_or(0, |boundary| boundary + 1);
+                let opens_a_file = tokens[statement_start..index]
+                    .iter()
+                    .any(|token| matches!(&token.kind, TokenKind::Word(word) if word == "open"));
+                open.push((token.range.start, opens_a_file));
+            }
+            "begin" | "class" | "module" if starts_a_statement(index) => {
+                open.push((token.range.start, true));
+            }
+            "def" | "if" | "unless" | "while" | "until" | "for" | "case"
+                if starts_a_statement(index) =>
+            {
+                open.push((token.range.start, false));
+            }
+            "end" => {
+                if let Some((start, runs_once)) = open.pop()
+                    && !runs_once
+                {
+                    conditional_blocks.push(start..token.range.end);
+                }
+            }
+            _ => {}
+        }
+    }
+    conditional_blocks.extend(
+        open.into_iter()
+            .filter(|(_, runs_once)| !runs_once)
+            .map(|(start, _)| start..usize::MAX),
+    );
+    for write in &mut reading.runner_file_writes {
+        if conditional_blocks
+            .iter()
+            .any(|block| block.contains(&write.destination_byte_range.start))
+        {
+            write.text = WrittenText::Unknown;
+        }
+    }
 }

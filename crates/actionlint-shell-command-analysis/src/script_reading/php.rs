@@ -115,6 +115,14 @@ pub(crate) fn read(text: &str) -> ScriptReading {
     reading
         .standard_output
         .sort_by_key(|write| write.byte_range.start);
+    super::source_tokens::writes_in_braced_blocks_are_unknown(&mut reading, &tokens, |_| false);
+    super::source_tokens::writes_in_guarded_statements_are_unknown(
+        &mut reading,
+        &tokens,
+        &[
+            "if", "else", "elseif", "while", "for", "foreach", "do", "and",
+        ],
+    );
     reading
 }
 
