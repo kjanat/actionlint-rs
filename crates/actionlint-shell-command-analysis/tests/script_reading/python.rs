@@ -365,3 +365,17 @@ fn a_raw_formatted_string_keeps_its_backslashes() {
         )]
     );
 }
+
+#[test]
+fn an_os_alias_after_a_comma_of_an_import_reads_variables() {
+    let script = indoc! {r#"
+        import sys, os as environment
+        import os.path as paths
+        print(environment.getenv('HEAD_REF'))
+        print(paths.getenv('OTHER'))
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PYTHON).variables,
+        expected: reads(&["HEAD_REF"])
+    );
+}

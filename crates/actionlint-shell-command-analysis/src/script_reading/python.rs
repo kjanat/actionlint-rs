@@ -266,11 +266,35 @@ fn os_imports(cursor: &TokenCursor<'_>, length: usize) -> OsImports {
         statements: Vec::new(),
     };
     for index in 0..length {
-        if cursor.sequence(index, &["import", "os", "as"])
-            && let Some(alias) = cursor.word(index + 3)
-        {
-            imports.module_names.push(alias.to_owned());
-            imports.statements.push(index..index + 4);
+        let from_import = || {
+            (0..index)
+                .rev()
+                .take_while(|before| !cursor.is_line_break(*before))
+                .any(|before| cursor.is_word(before, "from"))
+        };
+        if cursor.is_word(index, "import") && !from_import() {
+            let mut position = index + 1;
+            while let Some(module) = cursor.word(position) {
+                position += 1;
+                let mut dotted = false;
+                while cursor.is_punctuation(position, b'.') && cursor.word(position + 1).is_some() {
+                    position += 2;
+                    dotted = true;
+                }
+                if cursor.is_word(position, "as")
+                    && let Some(alias) = cursor.word(position + 1)
+                {
+                    if module == "os" && !dotted {
+                        imports.module_names.push(alias.to_owned());
+                        imports.statements.push(index..position + 2);
+                    }
+                    position += 2;
+                }
+                if !cursor.is_punctuation(position, b',') {
+                    break;
+                }
+                position += 1;
+            }
         }
         if cursor.sequence(index, &["from", "os", "import"]) {
             let end = imported_members(cursor, &mut imports, index + 3);
