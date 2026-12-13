@@ -101,6 +101,36 @@ fn a_uses_value_offers_the_other_prefix_and_a_commit_with_a_ref_comment_outside_
 }
 
 #[test]
+fn a_block_scalar_after_an_anchor_gets_a_commit_without_a_ref_comment() {
+    let mut editor = Editor::in_workspace();
+    editor.remote_files =
+        Box::new(|_policy, _directory| Box::new(github_with_the_remote_setup_action()));
+    let text = include_str!("uses_rewrites/anchored-block-scalar-ci.yml");
+    editor.open(WORKFLOW, 1, text);
+    editor.analyze();
+    let rewritten = |from: &str, to: &str| text.replacen(from, to, 1);
+    similar_asserts::assert_eq!(
+        actual: [
+            rewrites_at(&mut editor, text, range_of(text, "&setup |-")),
+            rewrites_at(&mut editor, text, range_of(text, "!!str &tagged")),
+        ],
+        expected: [
+            vec![(
+                format!("Pin \"v1\" to commit {COMMIT}"),
+                rewritten("|-\n          octo/setup@v1", &format!("|-\n          octo/setup@{COMMIT}")),
+            )],
+            vec![(
+                format!("Pin \"v1\" to commit {COMMIT}"),
+                rewritten(
+                    "&tagged octo/setup@v1\n",
+                    &format!("&tagged octo/setup@{COMMIT} # v1\n"),
+                ),
+            )],
+        ]
+    );
+}
+
+#[test]
 fn an_edit_of_the_uses_value_withholds_its_rewrites_until_the_recheck() {
     let mut editor = Editor::in_workspace();
     let text = WORKFLOW_WITH_LOCAL_AND_REMOTE_REFERENCES;
