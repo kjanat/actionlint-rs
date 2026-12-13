@@ -1119,12 +1119,108 @@ pub(crate) fn writes_in_braced_blocks_are_unknown(
     runs_once: impl Fn(&[Token]) -> bool,
 ) {
     let blocks = braced_blocks(tokens, runs_once);
+    let conditional_ranges: Vec<Range<usize>> = blocks
+        .iter()
+        .filter(|block| !block.runs_once)
+        .map(|block| block.range.clone())
+        .collect();
     for write in &mut reading.runner_file_writes {
         let at = write.destination_byte_range.start;
-        let inside_a_block_that_may_not_run = blocks
-            .iter()
-            .any(|block| !block.runs_once && block.range.contains(&at));
-        if inside_a_block_that_may_not_run {
+        if conditional_ranges.iter().any(|range| range.contains(&at)) {
+            write.text = WrittenText::Unknown;
+        }
+    }
+    writes_through_conditional_bindings_are_unknown(reading, tokens, &conditional_ranges);
+}
+
+/// A name that a statement in `conditional_ranges` assigns holds its old value on a run that skips
+/// the statement, and so does a name that a statement binds from such a name, such as a handle
+/// that `open(path)` returns. A write in a statement that reads any of these names has unknown
+/// text.
+pub(crate) fn writes_through_conditional_bindings_are_unknown(
+    reading: &mut ScriptReading,
+    tokens: &[Token],
+    conditional_ranges: &[Range<usize>],
+) {
+    let word = |index: usize| match tokens.get(index).map(|token| &token.kind) {
+        Some(TokenKind::Word(word)) => Some(word.as_str()),
+        _ => None,
+    };
+    let punctuation = |index: usize, byte: u8| {
+        tokens
+            .get(index)
+            .is_some_and(|token| token.kind == TokenKind::Punctuation(byte))
+    };
+    let binds = |index: usize| {
+        let assignment = if punctuation(index + 1, b':') {
+            index + 2
+        } else {
+            index + 1
+        };
+        let assigned = punctuation(assignment, b'=')
+            && !punctuation(assignment + 1, b'=')
+            && !punctuation(assignment + 1, b'>')
+            && !punctuation(assignment + 1, b'~')
+            && !punctuation(index.wrapping_sub(1), b'.');
+        let declared = matches!(
+            word(index.wrapping_sub(1)),
+            Some("as" | "my" | "our" | "local")
+        );
+        word(index).is_some() && (assigned || declared)
+    };
+    let mut bound: Vec<&str> = (0..tokens.len())
+        .filter(|index| {
+            binds(*index)
+                && conditional_ranges
+                    .iter()
+                    .any(|range| range.contains(&tokens[*index].range.start))
+        })
+        .filter_map(word)
+        .collect();
+    let is_boundary = |token: &Token| {
+        matches!(
+            token.kind,
+            TokenKind::Punctuation(b';' | b'{' | b'}') | TokenKind::LineBreak
+        )
+    };
+    let mut statements: Vec<Range<usize>> = Vec::new();
+    let mut start = 0;
+    for end in (0..=tokens.len()).filter(|end| tokens.get(*end).is_none_or(is_boundary)) {
+        if start < end {
+            statements.push(start..end);
+        }
+        start = end + 1;
+    }
+    loop {
+        let before = bound.len();
+        for statement in &statements {
+            let reads_a_bound_name = statement
+                .clone()
+                .any(|index| word(index).is_some_and(|name| bound.contains(&name)));
+            if reads_a_bound_name {
+                for index in statement.clone().filter(|index| binds(*index)) {
+                    if let Some(name) = word(index)
+                        && !bound.contains(&name)
+                    {
+                        bound.push(name);
+                    }
+                }
+            }
+        }
+        if bound.len() == before {
+            break;
+        }
+    }
+    for write in &mut reading.runner_file_writes {
+        let at = write.destination_byte_range.start;
+        let through_a_conditional_binding = statements.iter().any(|statement| {
+            let source = tokens[statement.start].range.start..tokens[statement.end - 1].range.end;
+            source.contains(&at)
+                && statement
+                    .clone()
+                    .any(|index| word(index).is_some_and(|name| bound.contains(&name)))
+        });
+        if through_a_conditional_binding {
             write.text = WrittenText::Unknown;
         }
     }
@@ -1153,29 +1249,30 @@ pub(crate) fn writes_in_guarded_statements_are_unknown(
     tokens: &[Token],
     guard_words: &[&str],
 ) {
+    let is_boundary = |token: &Token| {
+        matches!(
+            token.kind,
+            TokenKind::Punctuation(b';' | b'{' | b'}') | TokenKind::LineBreak
+        )
+    };
+    let mut guarded_statements: Vec<Range<usize>> = Vec::new();
+    let mut start = 0;
+    for end in (0..=tokens.len()).filter(|end| tokens.get(*end).is_none_or(is_boundary)) {
+        if start < end && statement_is_guarded(&tokens[start..end], guard_words) {
+            guarded_statements.push(tokens[start].range.start..tokens[end - 1].range.end);
+        }
+        start = end + 1;
+    }
     for write in &mut reading.runner_file_writes {
         let at = write.destination_byte_range.start;
-        let Some(position) = tokens.iter().position(|token| token.range.end > at) else {
-            continue;
-        };
-        let is_boundary = |token: &Token| {
-            matches!(
-                token.kind,
-                TokenKind::Punctuation(b';' | b'{' | b'}') | TokenKind::LineBreak
-            )
-        };
-        let start = tokens[..position]
+        if guarded_statements
             .iter()
-            .rposition(is_boundary)
-            .map_or(0, |boundary| boundary + 1);
-        let end = tokens[position..]
-            .iter()
-            .position(is_boundary)
-            .map_or(tokens.len(), |offset| position + offset);
-        if statement_is_guarded(&tokens[start..end], guard_words) {
+            .any(|statement| statement.contains(&at))
+        {
             write.text = WrittenText::Unknown;
         }
     }
+    writes_through_conditional_bindings_are_unknown(reading, tokens, &guarded_statements);
 }
 
 fn statement_is_guarded(statement: &[Token], guard_words: &[&str]) -> bool {

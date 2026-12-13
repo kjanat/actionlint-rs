@@ -107,6 +107,16 @@ pub(crate) fn read(text: &str) -> ScriptReading {
             write.text = WrittenText::Unknown;
         }
     }
+    let conditional_lines: Vec<Range<usize>> = tokens
+        .iter()
+        .filter(|token| !runs_on_every_run(text, token.range.start))
+        .map(|token| token.range.clone())
+        .collect();
+    super::source_tokens::writes_through_conditional_bindings_are_unknown(
+        &mut reading,
+        &tokens,
+        &conditional_lines,
+    );
     reading
 }
 
