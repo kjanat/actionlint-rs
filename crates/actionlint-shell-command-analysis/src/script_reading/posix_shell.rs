@@ -679,6 +679,8 @@ enum Command {
 enum GroupRuns {
     WhereItStands,
     WhenTheFunctionIsCalled,
+    /// `( ... )` runs its commands in a child shell, and an `exit` there ends only that child.
+    InASubshell,
 }
 
 /// `name()`, `function name` and `function name()` start a function definition before `{`.
@@ -884,7 +886,7 @@ fn command_list(
                 pipeline.push(Command::Group {
                     commands: inner,
                     redirections,
-                    runs: GroupRuns::WhereItStands,
+                    runs: GroupRuns::InASubshell,
                 });
                 continue;
             }
@@ -1113,13 +1115,14 @@ impl CommandEvaluator<'_, '_> {
                 },
             ] => {
                 let execution = match runs {
-                    GroupRuns::WhereItStands => execution,
+                    GroupRuns::WhereItStands | GroupRuns::InASubshell => execution,
                     GroupRuns::WhenTheFunctionIsCalled => Execution::Conditionally,
                 };
                 self.open_truncated_files(redirections, None, execution);
                 let mut combined = outer.to_vec();
                 combined.extend(redirections.iter().map(appending_instead_of_truncating));
-                self.evaluate_list(commands, &combined, execution)
+                let goes_on = self.evaluate_list(commands, &combined, execution);
+                goes_on || *runs == GroupRuns::InASubshell
             }
             [Command::Simple(producer), Command::Simple(tee)]
                 if self.command_name(tee) == Some("tee") && !self.declares_a_function("tee") =>

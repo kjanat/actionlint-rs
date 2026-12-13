@@ -649,3 +649,24 @@ fn a_computed_printenv_name_and_a_command_in_a_case_arm_are_reads_the_reader_can
         ]
     );
 }
+
+#[test]
+fn an_exit_inside_a_subshell_ends_only_the_subshell() {
+    let script = indoc! {r#"
+        echo invalid > "$GITHUB_OUTPUT"
+        (exit 0)
+        echo key=ok > "$GITHUB_OUTPUT"
+    "#};
+    let truncated = |text: &str| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Truncate,
+            Some(text.to_owned()),
+            "\"$GITHUB_OUTPUT\"",
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: read(script, BASH).runner_files,
+        expected: vec![truncated("invalid\n"), truncated("key=ok\n")]
+    );
+}
