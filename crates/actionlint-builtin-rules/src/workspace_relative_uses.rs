@@ -9,7 +9,8 @@ use actionlint_rule_api::{
 };
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{
-    StaticCondition, StepExecution, UsesReference, UsesSpecification, static_condition,
+    StaticCondition, Step, StepExecution, Templated, UsesReference, UsesSpecification,
+    static_condition,
 };
 
 pub struct WorkspaceRelativeUses;
@@ -95,10 +96,12 @@ impl Rule for WorkspaceRelativeUses {
             StepPosition::Sequential { earlier } => earlier,
             StepPosition::InsideParallelGroup { earlier_than_group } => earlier_than_group,
         };
+        let earlier_steps = steps_in_sequence(earlier);
         let an_earlier_step_checks_out_the_repository =
-            steps_in_sequence(earlier)
-                .into_iter()
-                .any(|step| match &step.execution {
+            earlier_steps
+                .iter()
+                .enumerate()
+                .any(|(position, step)| match &step.execution {
                     StepExecution::UsesAction(uses_step) => {
                         let runs_and_completes = matches!(
                             static_condition(uses_step.condition.as_ref()),
@@ -106,7 +109,15 @@ impl Rule for WorkspaceRelativeUses {
                         ) && step.continue_on_error.as_ref().is_none_or(
                             |continue_on_error| continue_on_error.literal() == Some(&false),
                         );
-                        runs_and_completes && checks_out_project_repository_unmodified(uses_step)
+                        let completes_before_this_step = match &uses_step.background {
+                            Some(background) if background.value => {
+                                waited_for(step, &earlier_steps[position + 1..])
+                            }
+                            Some(_) | None => true,
+                        };
+                        runs_and_completes
+                            && completes_before_this_step
+                            && checks_out_project_repository_unmodified(uses_step)
                     }
                     StepExecution::RunScript(_)
                     | StepExecution::WaitForBackgroundSteps(_)
@@ -132,6 +143,27 @@ impl Rule for WorkspaceRelativeUses {
             );
         }
     }
+}
+
+/// `wait-all` waits for every earlier background step, and `wait` for the ones it names.
+fn waited_for(background_step: &Step, later_steps: &[&Step]) -> bool {
+    later_steps.iter().any(|later| match &later.execution {
+        StepExecution::WaitForAllBackgroundSteps(_) => true,
+        StepExecution::WaitForBackgroundSteps(wait) => {
+            let Some(Templated::Literal(step_ids)) = &wait.step_ids else {
+                return false;
+            };
+            background_step
+                .id
+                .as_ref()
+                .is_some_and(|id| step_ids.value.iter().any(|waited| waited.value == id.value))
+        }
+        StepExecution::RunScript(_)
+        | StepExecution::UsesAction(_)
+        | StepExecution::CancelBackgroundStep(_)
+        | StepExecution::Ambiguous(_)
+        | StepExecution::Undetermined => false,
+    })
 }
 
 /// A fix that turns the `.` of a verbatim `./path` into `$`.
