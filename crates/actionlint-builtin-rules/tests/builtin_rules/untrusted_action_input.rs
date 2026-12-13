@@ -370,3 +370,26 @@ fn an_input_only_in_a_logical_operand_that_is_never_chosen_is_no_finding() {
         expected: [finding("github.event.pull_request.body")]
     );
 }
+
+#[test]
+fn an_untrusted_default_forwarded_to_a_nested_action_that_pastes_it_is_reported_at_the_forward() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        include_str!("fixtures/caller-omitting-an-input-with-an-untrusted-default-workflow.yml"),
+    );
+    let wrapper = fixture.manifest(
+        "wrapper/action.yml",
+        include_str!("fixtures/wrapper-with-an-untrusted-default-action.yml"),
+    );
+    let inner = fixture.manifest(
+        "inner/action.yml",
+        include_str!("fixtures/inner-pasting-an-input-action.yml"),
+    );
+    fixture.resolve_all_to_manifest("./wrapper", wrapper, "wrapper");
+    fixture.resolve_all_to_manifest("./inner", inner, "inner");
+    similar_asserts::assert_eq!(
+        actual: texts(&findings(&fixture.build(), RULE)),
+        expected: [("wrapper/action.yml", CODE, "${{ inputs.title }}")]
+    );
+}
