@@ -33,9 +33,11 @@ impl fmt::Display for UncheckedScriptReason {
                 write!(formatter, "\"{language}\": not checked (no plugin)")
             }
             Self::UnknownShell { command } => {
+                let command = with_unusual_characters_by_code_point(command);
                 write!(formatter, "\"{command}\": not checked (unknown shell)")
             }
             Self::ShellSetAtRunTime { shell } => {
+                let shell = with_unusual_characters_by_code_point(shell);
                 write!(
                     formatter,
                     "\"{shell}\": not checked (shell set at run time)"
@@ -52,6 +54,18 @@ impl fmt::Display for UncheckedScriptReason {
             }
         }
     }
+}
+
+fn with_unusual_characters_by_code_point(text: &str) -> String {
+    text.chars()
+        .map(|character| {
+            if character.is_ascii_graphic() || character == ' ' || character.is_alphanumeric() {
+                character.to_string()
+            } else {
+                format!("U+{:04X}", u32::from(character))
+            }
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,6 +104,25 @@ mod tests {
                 r#""run": not checked (runner platform unknown)"#,
                 r#""defaults.run": not checked (set at run time)"#,
                 r#""run": not checked (job container unknown)"#,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_shell_with_an_invisible_character_names_it_by_code_point() {
+        similar_asserts::assert_eq!(
+            actual: [
+                UncheckedScriptReason::UnknownShell {
+                    command: "ba\u{200B}sh".to_owned(),
+                },
+                UncheckedScriptReason::ShellSetAtRunTime {
+                    shell: "${{ inputs.shell }}\t".to_owned(),
+                },
+            ]
+            .map(|reason| reason.to_string()),
+            expected: [
+                r#""baU+200Bsh": not checked (unknown shell)"#,
+                r#""${{ inputs.shell }}U+0009": not checked (shell set at run time)"#,
             ]
         );
     }
