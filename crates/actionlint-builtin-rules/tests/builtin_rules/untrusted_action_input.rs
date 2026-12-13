@@ -286,3 +286,23 @@ fn a_join_separator_is_pasted_only_between_the_elements_of_an_array() {
         expected: [finding("github.event.pull_request.body")]
     );
 }
+
+#[test]
+fn an_environment_variable_that_holds_untrusted_input_is_reported_at_the_caller() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        include_str!(
+            "fixtures/caller-passing-environment-variables-to-the-format-action-workflow.yml"
+        ),
+    );
+    let action = fixture.manifest("format/action.yml", FORMAT_ACTION);
+    fixture.resolve_all_to_manifest("./format", action, "format");
+    similar_asserts::assert_eq!(
+        actual: texts(&findings(&fixture.build(), RULE)),
+        expected: [
+            ("workflow.yml", CODE, "${{ env.TITLE }}"),
+            ("workflow.yml", "secret-pasted-into-action-script", "${{ env.TOKEN }}"),
+        ]
+    );
+}

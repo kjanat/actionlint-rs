@@ -248,6 +248,20 @@ pub(crate) fn inputs_reaching(expression: &Expression) -> BTreeSet<String> {
         .collect()
 }
 
+/// The names of the `env` variables whose values reach the rendered text of `expression`, in lower
+/// case.
+pub(crate) fn environment_variables_reaching(expression: &Expression) -> BTreeSet<String> {
+    rendered_text_outcomes(expression)
+        .into_iter()
+        .filter_map(|outcome| match outcome {
+            Outcome::Reference(path) => path
+                .strip_prefix("env.")
+                .map(|name| name.split('.').next().unwrap_or(name).to_owned()),
+            Outcome::WrittenLiteral | Outcome::Computed => None,
+        })
+        .collect()
+}
+
 /// An output of a run step of a composite action comes from the action file or the caller when
 /// the step writes known records to `GITHUB_OUTPUT` and the record of that output holds only
 /// such values.
