@@ -14,12 +14,19 @@ enum ScalarStyle {
 
 impl ScalarStyle {
     /// A YAML node starts with its properties, an anchor `&name` and a tag `!tag` in any order,
-    /// and the scalar indicator follows them.
+    /// and the scalar indicator follows them, also after a comment and a line break.
     fn of(document_text: &str, node_start: u32) -> Option<Self> {
         let mut rest = document_text.get(usize::try_from(node_start).ok()?..)?;
-        while rest.starts_with(['&', '!']) {
-            let property_end = rest.find(char::is_whitespace)?;
-            rest = rest[property_end..].trim_start();
+        loop {
+            if rest.starts_with(['&', '!']) {
+                let property_end = rest.find(char::is_whitespace)?;
+                rest = rest[property_end..].trim_start();
+            } else if rest.starts_with('#') {
+                let line_end = rest.find('\n')?;
+                rest = rest[line_end..].trim_start();
+            } else {
+                break;
+            }
         }
         Some(match rest.chars().next()? {
             '\'' => Self::SingleQuoted,
@@ -231,7 +238,7 @@ mod tests {
     }
 
     #[test]
-    fn the_scalar_style_follows_the_anchor_and_the_tag_of_the_node() {
+    fn the_scalar_style_follows_the_anchor_the_tag_and_a_comment_of_the_node() {
         similar_asserts::assert_eq!(
             actual: [
                 "\"echo $file\"",
@@ -239,6 +246,7 @@ mod tests {
                 "!!str 'echo $file'",
                 "&script !!str |",
                 "&script echo $file",
+                concat!("&script # reusable command\n", "  \"echo $file\""),
             ]
             .map(|value| ScalarStyle::of(value, 0)),
             expected: [
@@ -247,6 +255,7 @@ mod tests {
                 Some(ScalarStyle::SingleQuoted),
                 Some(ScalarStyle::Block),
                 Some(ScalarStyle::Plain),
+                Some(ScalarStyle::DoubleQuoted),
             ]
         );
     }
