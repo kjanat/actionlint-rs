@@ -533,20 +533,47 @@ fn literal_command_lines(selection: &Templated<String>, job: Option<&Job>) -> Op
         .and_then(matrix_combinations_of)
         .filter(|combinations| !combinations.is_empty())
     else {
-        let keys_with_several_values = matrix_keys_in(selection)
-            .iter()
+        let keys_with_several_values: Vec<String> = matrix_keys_in(selection)
+            .into_iter()
             .filter(|key| {
                 job.and_then(|job| matrix_key_outcomes(key, job))
                     .is_none_or(|values| values.len() > 1)
             })
-            .count();
-        if keys_with_several_values > 1 {
-            return None;
+            .collect();
+        let varying_key = match keys_with_several_values.as_slice() {
+            [] => None,
+            [key] => Some(key),
+            [_, _, ..] => return None,
+        };
+        let Some(varying_key) = varying_key else {
+            return command_lines_with(selection, |expression| {
+                template_string_alternatives(&expression.text)
+                    .or_else(|| matrix_key_outcomes(&matrix_key(&expression.expression)?, job?))
+            });
+        };
+        let mut command_lines: Vec<String> = Vec::new();
+        for value in matrix_key_outcomes(varying_key, job?)? {
+            let with_this_value = command_lines_with(selection, |expression| {
+                template_string_alternatives(&expression.text).or_else(|| {
+                    let key = matrix_key(&expression.expression)?;
+                    if key == *varying_key {
+                        Some(vec![value.clone()])
+                    } else {
+                        matrix_key_outcomes(&key, job?)
+                    }
+                })
+            })?;
+            for command_line in with_this_value {
+                if command_lines.contains(&command_line) {
+                    continue;
+                }
+                if command_lines.len() == MAXIMUM_SHELL_OUTCOMES {
+                    return None;
+                }
+                command_lines.push(command_line);
+            }
         }
-        return command_lines_with(selection, |expression| {
-            template_string_alternatives(&expression.text)
-                .or_else(|| matrix_key_outcomes(&matrix_key(&expression.expression)?, job?))
-        });
+        return Some(command_lines);
     };
     let mut command_lines: Vec<String> = Vec::new();
     for combination in &combinations {
@@ -1360,6 +1387,20 @@ mod tests {
                     "run: echo 6"
                 )],
             ]
+        );
+    }
+
+    #[test]
+    fn a_matrix_key_repeated_in_a_shell_takes_one_value_in_each_outcome() {
+        let workflow =
+            include_str!("occurrences_fixtures/repeated-matrix-key-in-shell-workflow.yml");
+        let shell = "./tools/${{ matrix.tool }}/${{ matrix.tool }} {0}";
+        similar_asserts::assert_eq!(
+            actual: outcomes_of(workflow, &CustomShells::default()),
+            expected: [vec![
+                unchecked(r#""./tools/bash/bash {0}": not checked (unknown shell)"#, shell),
+                unchecked(r#""./tools/python/python {0}": not checked (unknown shell)"#, shell),
+            ]]
         );
     }
 
