@@ -5,6 +5,7 @@ extends            = "https://raw.githubusercontent.com/kjanat/kjanat/refs/heads
 excludes           = [
   "crates/actionlint-command-line/tests/fixtures",
   "crates/actionlint-conformance-testing/probes",
+  "crates/actionlint-plugin-host/src/occurrences_fixtures/run-value-closed-inside-its-text-workflow.yml",
   "pnpm-lock.yaml",
   "tests/fixtures",
 ]
