@@ -523,10 +523,8 @@ fn a_definition_request_on_a_remote_action_uses_the_configured_cache_directory()
     editor.remote_files =
         Box::new(|_policy, _directory| Box::new(github_with_a_remote_manifest_with_an_input()));
     editor.remote_document_files = Box::new(RemoteDocumentFilesBelowTheProjectCache);
-    let configuration = indoc::formatdoc! {r#"
-        network:
-          cache-directory: {}
-    "#, cache.display()};
+    let configuration = include_str!("navigation/configuration-with-a-cache-directory.yaml")
+        .replace("CACHE_DIRECTORY", &cache.display().to_string());
     editor.disk = disk(&[(".github/actionlint.yaml", &configuration)]);
     let text = WORKFLOW_CALLING_THE_REMOTE_SETUP_ACTION;
     editor.open(WORKFLOW, 1, text);
