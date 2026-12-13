@@ -2,14 +2,15 @@ use std::collections::BTreeSet;
 
 use actionlint_diagnostic::Location;
 use actionlint_expression_semantics::{ConstantValue, evaluate_constant};
-use actionlint_github_runner_compatibility::is_truthy;
+use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
 use actionlint_project_model::{
     ActionDeclaration, DocumentId, DocumentKind, Project, UsesCaller, UsesResolution, UsesSite,
     step_sequences_of, steps_in_sequence,
 };
 use actionlint_rule_api::GithubRunEffect;
 use actionlint_workflow_model::{
-    Condition, EmbeddedExpression, Job, JobKind, Step, StepExecution, StepSequenceOwner, Templated,
+    Condition, Document, EmbeddedExpression, Job, JobKind, Step, StepExecution, StepSequenceOwner,
+    Templated,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -158,12 +159,22 @@ fn condition_truth(condition: Option<&Condition>) -> ConditionTruth {
     }
 }
 
+/// The runner reads a `continue-on-error` expression result that is no boolean as false.
 fn continue_on_error_truth(continue_on_error: Option<&Templated<bool>>) -> ConditionTruth {
     match continue_on_error {
         None => ConditionTruth::AlwaysFalse,
         Some(Templated::Literal(value)) if value.value => ConditionTruth::AlwaysTrue,
         Some(Templated::Literal(_)) => ConditionTruth::AlwaysFalse,
-        Some(Templated::SingleExpression(expression)) => expression_truth(expression),
+        Some(Templated::SingleExpression(expression)) if !expression.syntax_errors.is_empty() => {
+            ConditionTruth::DecidedAtRuntime
+        }
+        Some(Templated::SingleExpression(expression)) => {
+            match evaluate_constant(&expression.expression) {
+                ConstantValue::Known(LooseJsonValue::Boolean(true)) => ConditionTruth::AlwaysTrue,
+                ConstantValue::Known(_) => ConditionTruth::AlwaysFalse,
+                ConstantValue::DependsOnRuntime => ConditionTruth::DecidedAtRuntime,
+            }
+        }
         Some(Templated::Interpolated(_)) => ConditionTruth::DecidedAtRuntime,
     }
 }
@@ -269,7 +280,22 @@ pub fn outcome_through_the_origin_step(
             },
         })
     });
-    match holding_step {
+    let holding_job = || {
+        let Document::WorkflowFile(workflow) = model else {
+            return None;
+        };
+        workflow
+            .jobs
+            .iter()
+            .flat_map(|jobs| &jobs.jobs)
+            .find(|job| job.span.contains_span(origin.span))
+            .map(|job| CallConditions {
+                step_condition: None,
+                step_continue_on_error: None,
+                job: Some(job),
+            })
+    };
+    match holding_step.or_else(holding_job) {
         Some(conditions) => chain.followed_by(outcome_of_conditions(&conditions)),
         None => chain,
     }

@@ -592,6 +592,9 @@ const GUARDED_ACTION: &str = indoc! {r#"
           shell: bash
         - run: echo ran
           shell: bash
+        - continue-on-error: ${{ fromJSON('"true"') }}
+          run: echo string tolerance
+          shell: bash
 "#};
 
 fn blocking_of_findings_in_the_inner_steps_of_the_guarded_action(
@@ -655,6 +658,7 @@ fn blocking_of_findings_in_the_inner_steps_of_the_guarded_action(
             finding_at("dash"),
             finding_at("echo tolerated"),
             finding_at("echo ran"),
+            finding_at("echo string tolerance"),
         ],
         &Completeness::complete(),
         &SuppressionPolicy {
@@ -670,7 +674,7 @@ fn blocking_of_findings_in_the_inner_steps_of_the_guarded_action(
 }
 
 #[test]
-fn a_remote_failure_inside_a_skipped_or_tolerated_step_of_an_always_called_action_never_blocks() {
+fn a_remote_failure_in_a_skipped_or_tolerated_step_of_an_always_called_action_never_blocks() {
     similar_asserts::assert_eq!(
         actual: blocking_of_findings_in_the_inner_steps_of_the_guarded_action(
             GithubRunEffect::StepOrJobFailsWhenReached
@@ -678,6 +682,7 @@ fn a_remote_failure_inside_a_skipped_or_tolerated_step_of_an_always_called_actio
         expected: [
             Blocking::ReportedWithoutBlocking,
             Blocking::ReportedWithoutBlocking,
+            Blocking::BlocksTheCheck,
             Blocking::BlocksTheCheck,
         ]
     );
@@ -690,6 +695,7 @@ fn a_remote_failure_at_the_load_of_an_always_called_action_blocks_in_any_inner_s
             GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
         ),
         expected: [
+            Blocking::BlocksTheCheck,
             Blocking::BlocksTheCheck,
             Blocking::BlocksTheCheck,
             Blocking::BlocksTheCheck,
@@ -707,6 +713,7 @@ fn a_remote_failure_at_job_set_up_blocks_in_any_inner_step_of_an_always_called_a
             Blocking::BlocksTheCheck,
             Blocking::BlocksTheCheck,
             Blocking::BlocksTheCheck,
+            Blocking::BlocksTheCheck,
         ]
     );
 }
@@ -714,8 +721,11 @@ fn a_remote_failure_at_job_set_up_blocks_in_any_inner_step_of_an_always_called_a
 const GUARDED_CALLED_WORKFLOW: &str =
     include_str!("remote_call_chains/guarded-called-workflow.yml");
 
-#[test]
-fn a_remote_failure_at_job_set_up_passes_step_guards_and_stops_at_job_guards() {
+fn blocking_of_findings_in_a_called_workflow(
+    called_workflow: &str,
+    effect: GithubRunEffect,
+    finding_texts: &[&str],
+) -> Vec<Blocking> {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -734,7 +744,7 @@ fn a_remote_failure_at_job_set_up_passes_step_guards_and_stops_at_job_guards() {
     let called = builder
         .add_remote_document(
             "github.com/octo/flows/.github/workflows/guarded.yml@v1",
-            GUARDED_CALLED_WORKFLOW,
+            called_workflow,
             DocumentKind::Workflow,
             DocumentRole::ReusableWorkflowReferencedByUses,
         )
@@ -754,7 +764,7 @@ fn a_remote_failure_at_job_set_up_passes_step_guards_and_stops_at_job_guards() {
         })
         .unwrap();
     let finding_at = |text: &str| {
-        let start = GUARDED_CALLED_WORKFLOW.find(text).unwrap();
+        let start = called_workflow.find(text).unwrap();
         Diagnostic::new(
             RuleId::new("remote-check").unwrap(),
             DiagnosticCode::new("remote-failure").unwrap(),
@@ -771,13 +781,10 @@ fn a_remote_failure_at_job_set_up_passes_step_guards_and_stops_at_job_guards() {
         )
         .with_reported_through(call)
     };
-    let blocking: Vec<Blocking> = apply_policy(
+    apply_policy(
         &project,
-        &[declaration(GithubRunEffect::JobFailsWhileTheRunnerSetsItUp)],
-        vec![
-            finding_at("docker://alpine%step"),
-            finding_at("docker://alpine%job"),
-        ],
+        &[declaration(effect)],
+        finding_texts.iter().map(|text| finding_at(text)).collect(),
         &Completeness::complete(),
         &SuppressionPolicy {
             remote_findings: RemoteFindingVisibility::EveryFinding,
@@ -788,9 +795,29 @@ fn a_remote_failure_at_job_set_up_passes_step_guards_and_stops_at_job_guards() {
     .diagnostics
     .iter()
     .map(Diagnostic::blocking)
-    .collect();
+    .collect()
+}
+
+#[test]
+fn a_remote_failure_at_job_set_up_passes_step_guards_and_stops_at_job_guards() {
     similar_asserts::assert_eq!(
-        actual: blocking,
+        actual: blocking_of_findings_in_a_called_workflow(
+            GUARDED_CALLED_WORKFLOW,
+            GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
+            &["docker://alpine%step", "docker://alpine%job"],
+        ),
         expected: [Blocking::BlocksTheCheck, Blocking::ReportedWithoutBlocking]
+    );
+}
+
+#[test]
+fn a_remote_failure_outside_every_step_stops_at_the_guards_of_its_job() {
+    similar_asserts::assert_eq!(
+        actual: blocking_of_findings_in_a_called_workflow(
+            include_str!("remote_call_chains/job-environments-called-workflow.yml"),
+            GithubRunEffect::StepOrJobFailsWhenReached,
+            &["skipped-job-env", "ran-job-env"],
+        ),
+        expected: [Blocking::ReportedWithoutBlocking, Blocking::BlocksTheCheck]
     );
 }
