@@ -1028,7 +1028,12 @@ const COMMANDS_THAT_LEAVE_THEIR_FILE_ARGUMENTS: [&str; 51] = [
 ];
 
 /// A shell that runs the script after `-c`, such as `bash -c 'echo "$NAME"'`, reads variables in
-/// text that the reader sees as a quoted argument.
+/// text that the reader sees as a quoted argument. A shell without a script file operand reads
+/// its commands from the standard input, such as a here-document.
+///
+/// - [Bash Reference Manual, Invoking Bash][invoking]
+///
+/// [invoking]: https://www.gnu.org/software/bash/manual/html_node/Invoking-Bash.html
 const SHELLS_RUNNING_AN_ARGUMENT: [&str; 6] = ["bash", "sh", "zsh", "dash", "ksh", "mksh"];
 
 const SILENT_BUILTINS: [&str; 18] = [
@@ -1423,16 +1428,22 @@ impl CommandEvaluator<'_, '_> {
         let is_a_shell = |word: Option<&str>| {
             word.is_some_and(|word| SHELLS_RUNNING_AN_ARGUMENT.contains(&word))
         };
-        let runs_a_script_argument = (is_a_shell(name)
-            || arguments
+        let shell_arguments = if is_a_shell(name) {
+            Some(arguments)
+        } else {
+            arguments
                 .iter()
-                .any(|word| is_a_shell(word.literal.as_deref())))
-            && arguments.iter().any(|word| {
-                word.literal.as_deref().is_some_and(|option| {
-                    option.starts_with('-') && !option.starts_with("--") && option.contains('c')
-                })
-            });
-        if runs_a_script_argument {
+                .position(|word| is_a_shell(word.literal.as_deref()))
+                .map(|position| &arguments[position + 1..])
+        };
+        let passes_a_script = arguments.iter().any(|word| {
+            word.literal.as_deref().is_some_and(|option| {
+                option.starts_with('-') && !option.starts_with("--") && option.contains('c')
+            })
+        });
+        let runs_a_script_from_this_text = shell_arguments
+            .is_some_and(|arguments| passes_a_script || !names_a_script_file(arguments));
+        if runs_a_script_from_this_text {
             self.reading
                 .unlisted(UnlistedEnvironmentReadForm::EvaluatedCode, range);
             return;
@@ -1889,6 +1900,21 @@ fn is_a_name_as_written(written: &str) -> bool {
     let name = name.strip_suffix('+').unwrap_or(name);
     name.bytes()
         .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+fn names_a_script_file(shell_arguments: &[ShellWord]) -> bool {
+    let mut skips_the_next_word = false;
+    for word in shell_arguments {
+        if std::mem::take(&mut skips_the_next_word) {
+            continue;
+        }
+        match word.literal.as_deref() {
+            Some("-o" | "+o" | "-O" | "+O") => skips_the_next_word = true,
+            Some(option) if option.starts_with('-') || option.starts_with('+') => {}
+            Some(_) | None => return true,
+        }
+    }
+    false
 }
 
 fn is_control_word(word: &str) -> bool {
