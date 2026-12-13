@@ -399,3 +399,18 @@ fn an_input_forwarded_through_the_env_of_a_step_reaches_the_nested_action() {
         expected: [("workflow.yml", CODE, "github.event.pull_request.title")]
     );
 }
+
+#[test]
+fn a_step_output_from_untrusted_input_is_reported_at_the_caller() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        include_str!("fixtures/caller-passing-step-outputs-to-the-format-action-workflow.yml"),
+    );
+    let action = fixture.manifest("format/action.yml", FORMAT_ACTION);
+    fixture.resolve_all_to_manifest("./format", action, "format");
+    similar_asserts::assert_eq!(
+        actual: texts(&findings(&fixture.build(), RULE)),
+        expected: [("workflow.yml", CODE, "${{ steps.read.outputs.title }}")]
+    );
+}

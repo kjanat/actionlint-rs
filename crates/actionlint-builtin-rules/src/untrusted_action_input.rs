@@ -3,20 +3,22 @@ use std::collections::{BTreeSet, HashMap};
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_types::{TaintSource, tainted_values_in_rendered_text};
 use actionlint_project_model::{
-    ActionDeclaration, DocumentId, Project, ProjectDocument, UsesResolution, UsesSiteId,
+    ActionDeclaration, DocumentId, Project, ProjectDocument, StepPosition, UsesResolution,
+    UsesSiteId, steps_in_sequence,
 };
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith,
     StepWithView,
 };
 use actionlint_workflow_model::{
-    InheritedEnvironment, StepExecution, Templated, TemplatedMappingEntry, UsesActionStep,
+    InheritedEnvironment, Step, StepExecution, Templated, TemplatedMappingEntry, UsesActionStep,
 };
 
 use crate::expression_rule_support::{quoted_list, source_span};
 use crate::script_value_outcomes::{
     composite_steps, embedded_expressions, environment_variables_reaching,
-    inputs_of_the_action_reaching, pasted_script_expressions, tainted_input_defaults,
+    inputs_of_the_action_reaching, pasted_script_expressions, step_outputs_reaching,
+    tainted_input_defaults, values_of_written_output,
 };
 
 pub struct UntrustedActionInput;
@@ -113,6 +115,21 @@ impl Rule for UntrustedActionInput {
                         report.report(code, expression.delimited_span, wording);
                     }
                 }
+                for (step_id, output) in step_outputs_reaching(&expression.expression) {
+                    let Some(producer) = earlier_step_with_id(context, &step_id) else {
+                        continue;
+                    };
+                    let environment = &context.inherited().environment;
+                    for source in taint_of_step_output(producer, &output, environment) {
+                        let (code, wording) = pasted_value_wording(
+                            &source,
+                            &PastedValueOrigin::StepOutput(&step_id),
+                            uses,
+                            input,
+                        );
+                        report.report(code, expression.delimited_span, wording);
+                    }
+                }
                 for tainted in tainted_values_in_rendered_text(&expression.expression) {
                     let (code, wording) = pasted_value_wording(
                         &tainted.source,
@@ -131,6 +148,7 @@ enum PastedValueOrigin<'name> {
     TheArgument,
     DefaultOfInput(&'name str),
     EnvironmentVariable(&'name str),
+    StepOutput(&'name str),
 }
 
 fn pasted_value_wording(
@@ -177,6 +195,19 @@ fn pasted_value_wording(
             ),
             "an environment variable holds untrusted input, and the called action puts it into a script",
         ),
+        (TaintSource::UntrustedEventInput { paths }, PastedValueOrigin::StepOutput(step)) => (
+            &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
+            format!(
+                "an output of step \"{step}\", {}",
+                quoted_list(paths.iter().map(String::as_str))
+            ),
+            "a step output holds untrusted input, and the called action puts it into a script",
+        ),
+        (TaintSource::Secret { name }, PastedValueOrigin::StepOutput(step)) => (
+            &SECRET_PASTED_INTO_ACTION_SCRIPT,
+            format!("an output of step \"{step}\", secret \"{name}\""),
+            "a step output holds a secret, and the called action puts it into a script",
+        ),
         (TaintSource::Secret { name }, PastedValueOrigin::EnvironmentVariable(variable)) => (
             &SECRET_PASTED_INTO_ACTION_SCRIPT,
             format!("variable \"{variable}\", secret \"{name}\""),
@@ -189,6 +220,60 @@ fn pasted_value_wording(
             "action \"{uses}\" pastes input \"{input}\" ({value}) into a script. pass the value to a step through an environment variable, or let the action read the input from its environment"
         )),
     )
+}
+
+fn earlier_step_with_id<'project>(
+    context: &RuleContext<'project, StepWith>,
+    id: &str,
+) -> Option<&'project Step> {
+    let earlier = match context.preceding().position {
+        StepPosition::Sequential { earlier } => earlier,
+        StepPosition::InsideParallelGroup { earlier_than_group } => earlier_than_group,
+    };
+    steps_in_sequence(earlier).into_iter().rev().find(|step| {
+        step.id
+            .as_ref()
+            .is_some_and(|step_id| step_id.value.eq_ignore_ascii_case(id))
+    })
+}
+
+/// The untrusted values and secrets that can reach output `output` of `producer`: those in the
+/// values it writes, or, when the written text is unknown, those in its environment.
+fn taint_of_step_output(
+    producer: &Step,
+    output: &str,
+    inherited: &InheritedEnvironment<'_>,
+) -> Vec<TaintSource> {
+    if let Some(values) = values_of_written_output(producer, output) {
+        return values
+            .into_iter()
+            .flat_map(tainted_values_in_rendered_text)
+            .map(|tainted| tainted.source)
+            .collect();
+    }
+    let StepExecution::RunScript(run) = &producer.execution else {
+        return Vec::new();
+    };
+    inherited
+        .blocks()
+        .iter()
+        .copied()
+        .chain(run.environment_variables.as_ref())
+        .filter_map(|block| match block {
+            Templated::Literal(mapping) => Some(&mapping.value.entries),
+            Templated::SingleExpression(_) | Templated::Interpolated(_) => None,
+        })
+        .flatten()
+        .filter_map(|entry| match entry {
+            TemplatedMappingEntry::Named { value, .. } => Some(value),
+            TemplatedMappingEntry::ComputedName { .. } | TemplatedMappingEntry::Inserted { .. } => {
+                None
+            }
+        })
+        .flat_map(embedded_expressions)
+        .flat_map(|expression| tainted_values_in_rendered_text(&expression.expression))
+        .map(|tainted| tainted.source)
+        .collect()
 }
 
 fn step_environment_value<'step>(

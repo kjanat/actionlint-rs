@@ -261,6 +261,23 @@ pub(crate) fn inputs_reaching(expression: &Expression) -> BTreeSet<String> {
         .collect()
 }
 
+/// The step outputs whose values reach the rendered text of `expression`, as `(step id, output)`
+/// in lower case.
+pub(crate) fn step_outputs_reaching(expression: &Expression) -> BTreeSet<(String, String)> {
+    rendered_text_outcomes(expression)
+        .into_iter()
+        .filter_map(|outcome| match outcome {
+            Outcome::Reference(path) => {
+                let rest = path.strip_prefix(STEPS_PREFIX)?;
+                let (id, name) = rest.split_once(OUTPUTS_SEPARATOR)?;
+                let name = name.split('.').next().unwrap_or(name);
+                Some((id.to_owned(), name.to_owned()))
+            }
+            Outcome::WrittenLiteral | Outcome::Computed => None,
+        })
+        .collect()
+}
+
 /// The inputs of `manifest` whose values reach the rendered text of `expression`, in lower case. A
 /// read of the whole `inputs` context, such as `inputs[inputs.which]`, reaches every input.
 pub(crate) fn inputs_of_the_action_reaching(
@@ -387,7 +404,7 @@ pub(crate) fn tainted_input_defaults(
 
 /// The template values in the last record of an output that a run step writes, or `None` when
 /// the reader cannot read every write of the step to `GITHUB_OUTPUT`.
-fn values_of_written_output<'step>(
+pub(crate) fn values_of_written_output<'step>(
     step: &'step Step,
     output: &str,
 ) -> Option<Vec<&'step Expression>> {
