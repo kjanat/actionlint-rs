@@ -1,0 +1,9 @@
+on: pull_request
+permissions: {}
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./wrapper
+        with:
+          payload: ${{ toJSON(github.event.pull_request) }}

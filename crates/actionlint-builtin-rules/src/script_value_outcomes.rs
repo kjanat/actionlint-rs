@@ -39,7 +39,8 @@ enum AndOperands {
 }
 
 /// `case` gives one of its branches or its fallback, and `&&` and `||` give one of their
-/// operands. `format`, `join`, `toJSON` and `fromJSON` give text made of their arguments.
+/// operands. `format`, `join`, `toJSON` and `fromJSON` give text made of their arguments, and a
+/// property, index or filter of a value gives part of that value.
 pub(crate) fn outcomes(expression: &Expression) -> Vec<Outcome> {
     outcomes_with(expression, AndOperands::Every)
 }
@@ -107,10 +108,12 @@ fn outcomes_with(expression: &Expression, and_operands: AndOperands) -> Vec<Outc
             "format" | "join" | "tojson" | "fromjson" => arguments.iter().flat_map(of).collect(),
             _ => vec![Outcome::Computed],
         },
+        ExpressionKind::PropertyDereference {
+            receiver: operand, ..
+        }
+        | ExpressionKind::ObjectFilter { receiver: operand }
+        | ExpressionKind::IndexAccess { operand, .. } => of(operand),
         ExpressionKind::ContextAccess(_)
-        | ExpressionKind::PropertyDereference { .. }
-        | ExpressionKind::IndexAccess { .. }
-        | ExpressionKind::ObjectFilter { .. }
         | ExpressionKind::LogicalNot { .. }
         | ExpressionKind::Comparison { .. }
         | ExpressionKind::MissingAfterSyntaxError => vec![Outcome::Computed],
