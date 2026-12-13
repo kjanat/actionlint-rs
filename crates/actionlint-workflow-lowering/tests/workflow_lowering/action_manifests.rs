@@ -328,29 +328,7 @@ fn runs_problems_name_the_runtime_position() {
 
 #[test]
 fn an_unknown_key_of_the_root_an_input_or_branding_is_an_extra_key_and_elsewhere_is_rejected() {
-    let fixture = Fixture::new(indoc! {r#"
-        name: n
-        description: d
-        links: x
-        branding:
-          shade: dark
-        inputs:
-          level:
-            type: string
-        outputs:
-          result:
-            value: done
-            type: string
-        runs:
-          using: composite
-          timeout: 5
-          steps:
-            - run: echo
-              shell: bash
-              note: extra
-            - uses: ./inner
-              note: extra
-    "#});
+    let fixture = Fixture::new(include_str!("fixtures/extra-and-unknown-keys-action.yml"));
     let lowered = fixture.manifest();
     let acceptances: Vec<(&str, MappingPosition, GithubAcceptance)> =
         problem_texts(&fixture, &lowered)

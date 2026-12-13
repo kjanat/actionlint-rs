@@ -530,7 +530,7 @@ fn a_path_in_this_repository_with_a_ref_loses_the_ref() {
 }
 
 #[test]
-fn a_yaml_form_that_only_the_runner_rejects_fails_the_step_when_the_runner_loads_the_action() {
+fn a_manifest_form_that_only_the_runner_rejects_fails_while_the_runner_loads_the_action() {
     let syntax_check = actionlint_builtin_rules::builtin_rule_set()
         .unwrap()
         .declarations()
@@ -554,39 +554,17 @@ fn a_yaml_form_that_only_the_runner_rejects_fails_the_step_when_the_runner_loads
         actual: loaded_by_the_runner.map(effect_of),
         expected: [Some(GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction); 4]
     );
+    similar_asserts::assert_eq!(
+        actual: effect_of("unknown-key-in-action-manifest"),
+        expected: Some(GithubRunEffect::JobFailsWhileTheRunnerSetsItUp)
+    );
 }
 
 /// The runner schema `action_yaml.json` gives the action root and an input a `loose-key-type`,
 /// and the root a `loose-value-type` of `any`, which `branding` falls under.
 #[test]
 fn an_extra_key_of_the_root_an_input_or_branding_is_information_and_elsewhere_fails_the_job() {
-    let manifest = indoc! {r#"
-        name: n
-        description: d
-        links:
-          documentation: https://example.com
-        branding:
-          icon: check
-          shade: dark
-        inputs:
-          level:
-            description: The level
-            type: string
-        outputs:
-          result:
-            description: The result
-            value: done
-            type: string
-        runs:
-          using: composite
-          timeout: 5
-          steps:
-            - run: echo reached
-              shell: bash
-              note: extra
-            - uses: ./inner
-              note: extra
-    "#};
+    let manifest = include_str!("fixtures/extra-and-unknown-keys-action.yml");
     let reported: Vec<(String, String, String, Option<String>)> = manifest_findings(manifest, RULE)
         .into_iter()
         .map(|finding| (finding.code, finding.text, finding.message, finding.help))
