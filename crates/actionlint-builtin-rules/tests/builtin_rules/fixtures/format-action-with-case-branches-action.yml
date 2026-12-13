@@ -1,0 +1,15 @@
+name: Format
+description: Format the code
+inputs:
+  never: {description: n}
+  afterChosen: {description: a}
+  maybe: {description: m}
+  mode: {description: o}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        fmt ${{ case(false, inputs.never, 'safe') }}
+        fmt ${{ case(true, 'safe', inputs.mode == 'x', inputs.afterChosen, 'safe') }}
+        fmt ${{ case(inputs.mode == 'x', inputs.maybe, 'safe') }}
