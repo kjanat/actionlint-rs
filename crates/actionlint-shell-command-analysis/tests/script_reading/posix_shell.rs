@@ -392,3 +392,21 @@ fn a_read_after_quoted_braces_an_empty_or_split_delimiter_or_a_positional_operan
     ];
     similar_asserts::assert_eq!(actual: scripts.map(reads_of_name), expected: [1, 1, 1, 1]);
 }
+
+#[test]
+fn tee_with_its_own_input_writes_unknown_text_and_noexec_ends_the_writes() {
+    let script = indoc! {r#"
+        printf 'invalid\n' | tee "$GITHUB_OUTPUT" < /dev/null
+        set -n
+        echo invalid >> "$GITHUB_OUTPUT"
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, BASH).runner_files,
+        expected: vec![(
+            RunnerFile::Output,
+            RunnerFileWriteMode::Truncate,
+            None,
+            "\"$GITHUB_OUTPUT\""
+        )]
+    );
+}

@@ -241,3 +241,26 @@ fn a_write_inside_a_function_or_a_condition_is_unknown_and_one_inside_with_is_kn
         ]
     );
 }
+
+#[test]
+fn an_escaped_quote_inside_a_raw_string_keeps_the_string_open() {
+    let script = indoc! {r#"
+        import os
+        pattern = r"\""
+        print(os.getenv("HEAD_REF"))
+    "#};
+    similar_asserts::assert_eq!(actual: read(script, PYTHON).variables, expected: reads(&["HEAD_REF"]));
+}
+
+#[test]
+fn an_environment_function_used_without_a_call_is_an_unlisted_read() {
+    let script = indoc! {r#"
+        import os
+        read_env = os.getenv
+        print(read_env('HEAD_REF'))
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PYTHON).unlisted,
+        expected: vec![(UnlistedEnvironmentReadForm::ComputedName, "os.getenv")]
+    );
+}

@@ -195,3 +195,31 @@ fn write_host_prints_past_a_redirection_or_a_pipeline() {
         )
     );
 }
+
+#[test]
+fn a_what_if_write_is_unknown_and_a_named_input_object_is_written() {
+    let script = indoc! {r#"
+        Set-Content -Path $env:GITHUB_OUTPUT -Value 'invalid' -WhatIf
+        Write-Output -InputObject 'name<<EOF' >> $env:GITHUB_OUTPUT
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, POWERSHELL).runner_files,
+        expected: vec![
+            (
+                RunnerFile::Output,
+                RunnerFileWriteMode::Truncate,
+                None,
+                "$env:GITHUB_OUTPUT"
+            ),
+            appended(RunnerFile::Output, "name<<EOF\n", "$env:GITHUB_OUTPUT"),
+        ]
+    );
+}
+
+#[test]
+fn a_braced_variable_inside_a_string_is_read() {
+    similar_asserts::assert_eq!(
+        actual: read("Write-Output \"${env:HEAD_REF}\"\n", POWERSHELL).variables,
+        expected: reads(&["HEAD_REF"])
+    );
+}

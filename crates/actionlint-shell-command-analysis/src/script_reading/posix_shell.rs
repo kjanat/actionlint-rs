@@ -921,7 +921,22 @@ impl CommandEvaluator<'_, '_> {
                         self.pipeline_range(pipeline),
                     ),
                 };
-                let produced = written_under(execution, produced);
+                let reads_other_input = tee.redirections.iter().any(|redirection| {
+                    matches!(
+                        redirection.operator,
+                        RedirectionOperator::Input
+                            | RedirectionOperator::InputDuplicate
+                            | RedirectionOperator::HereDocument
+                            | RedirectionOperator::HereString
+                    ) && redirection
+                        .file_descriptor
+                        .is_none_or(|descriptor| descriptor == 0)
+                });
+                let produced = if reads_other_input {
+                    WrittenText::Unknown
+                } else {
+                    written_under(execution, produced)
+                };
                 let producer_target = self.own_runner_file_target(&producer.redirections);
                 self.open_truncated_files(
                     &producer.redirections,
@@ -1023,6 +1038,9 @@ impl CommandEvaluator<'_, '_> {
         execution: Execution,
     ) -> bool {
         self.flag_listings(command);
+        if self.command_name(command) == Some("set") && enables_noexec(self.arguments(command)) {
+            return false;
+        }
         let output = self.output_of(command);
         let receiving_target = match output {
             CommandOutput::Text(..) => self.own_runner_file_target(&command.redirections),
@@ -1425,6 +1443,28 @@ fn appending_instead_of_truncating(redirection: &Redirection) -> Redirection {
         operator,
         ..redirection.clone()
     }
+}
+
+/// `set -n` and `set -o noexec` make the shell read the rest of the script without running it.
+///
+/// - [Bash Reference Manual, The Set Builtin][set]
+///
+/// [set]: https://www.gnu.org/software/bash/manual/html_node/The-Set-Builtin.html
+fn enables_noexec(arguments: &[ShellWord]) -> bool {
+    arguments.iter().enumerate().any(|(index, word)| {
+        let Some(option) = word.literal.as_deref() else {
+            return false;
+        };
+        let short_flags = option
+            .strip_prefix('-')
+            .filter(|flags| !flags.starts_with('-'));
+        short_flags.is_some_and(|flags| flags.contains('n') && !flags.contains('o'))
+            || (option == "-o"
+                && arguments
+                    .get(index + 1)
+                    .and_then(|next| next.literal.as_deref())
+                    == Some("noexec"))
+    })
 }
 
 fn written_under(execution: Execution, text: WrittenText) -> WrittenText {

@@ -163,3 +163,20 @@ fn a_script_with_letters_outside_ascii_reads_its_variables() {
         expected: reads(&["HOME", "MODE"])
     );
 }
+
+#[test]
+fn console_output_with_placeholders_and_more_arguments_is_unknown() {
+    let script = indoc! {r#"
+        console.log('::%s::built', 'notice');
+        console.log('100%', 'done');
+        console.log('::notice::%s');
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, JAVASCRIPT).printed,
+        expected: vec![
+            (None, "'::%s::built', 'notice'"),
+            (None, "'100%', 'done'"),
+            printed("::notice::%s\n", "'::notice::%s'"),
+        ]
+    );
+}
