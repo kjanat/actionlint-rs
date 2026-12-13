@@ -10,7 +10,7 @@ use actionlint_rule_api::{
     StepWithView,
 };
 use actionlint_workflow_model::{
-    InheritedEnvironment, StepExecution, Templated, TemplatedMappingEntry,
+    InheritedEnvironment, StepExecution, Templated, TemplatedMappingEntry, UsesActionStep,
 };
 
 use crate::expression_rule_support::{quoted_list, source_span};
@@ -191,6 +191,25 @@ fn pasted_value_wording(
     )
 }
 
+fn step_environment_value<'step>(
+    uses_step: &'step UsesActionStep,
+    variable: &str,
+) -> Option<&'step Templated<String>> {
+    let Some(Templated::Literal(mapping)) = &uses_step.environment_variables else {
+        return None;
+    };
+    mapping.value.entries.iter().find_map(|entry| match entry {
+        TemplatedMappingEntry::Named { name, value }
+            if name.value.eq_ignore_ascii_case(variable) =>
+        {
+            Some(value)
+        }
+        TemplatedMappingEntry::Named { .. }
+        | TemplatedMappingEntry::ComputedName { .. }
+        | TemplatedMappingEntry::Inserted { .. } => None,
+    })
+}
+
 /// The untrusted values and secrets in the value of the innermost `env` declaration of `variable`.
 fn taint_of_environment_variable(
     environment: &InheritedEnvironment<'_>,
@@ -305,15 +324,22 @@ impl<'project> PastedInputsOfActions<'project> {
                     .inputs
                     .contains(&name.value.to_ascii_lowercase())
                 {
-                    pasted
-                        .inputs
-                        .extend(
-                            embedded_expressions(value)
-                                .into_iter()
-                                .flat_map(|expression| {
-                                    inputs_of_the_action_reaching(manifest, &expression.expression)
-                                }),
-                        );
+                    for expression in embedded_expressions(value) {
+                        pasted.inputs.extend(inputs_of_the_action_reaching(
+                            manifest,
+                            &expression.expression,
+                        ));
+                        for variable in environment_variables_reaching(&expression.expression) {
+                            pasted.inputs.extend(
+                                step_environment_value(uses_step, &variable)
+                                    .into_iter()
+                                    .flat_map(embedded_expressions)
+                                    .flat_map(|bound| {
+                                        inputs_of_the_action_reaching(manifest, &bound.expression)
+                                    }),
+                            );
+                        }
+                    }
                 }
             }
         }
