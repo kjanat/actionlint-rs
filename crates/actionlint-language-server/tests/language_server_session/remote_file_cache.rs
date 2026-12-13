@@ -10,7 +10,6 @@ use actionlint_reference_resolution::{
     CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
     RemoteFileCachePolicy,
 };
-use indoc::indoc;
 
 use crate::{Editor, publication, publications};
 
@@ -45,14 +44,7 @@ impl RemoteRepositoryFiles for CountingGitHub {
             .push(format!("fetch {location}"));
         Ok(if location.path == "action.yml" {
             RemoteFileContent::Found(
-                indoc! {r#"
-                    name: remote
-                    description: remote
-                    runs:
-                      using: node24
-                      main: index.js
-                "#}
-                .to_owned(),
+                include_str!("remote_file_cache/remote-node-action.yml").to_owned(),
             )
         } else {
             RemoteFileContent::NotFound
@@ -69,21 +61,8 @@ fn repeated_analyses_over_one_cache_directory_send_each_remote_request_once() {
     let requests = Arc::new(Mutex::new(Vec::new()));
     let counted = Arc::clone(&requests);
     let directory = cache_directory.clone();
-    let workflow = format!(
-        indoc! {r#"
-            on: push
-            permissions: {{}}
-            jobs:
-              test:
-                runs-on: ubuntu-latest
-                steps:
-                  - uses: actions/checkout@v4
-                  - uses: actions/setup-node@{}
-                  - if: startsWith('refs/tags/', github.ref)
-                    run: echo tag
-        "#},
-        FULL_COMMIT
-    );
+    let workflow = include_str!("remote_file_cache/workflow-with-actions-at-a-full-commit.yml")
+        .replace("FULL_COMMIT", FULL_COMMIT);
     let mut editor = Editor::in_workspace();
     editor.remote_files = Box::new(move |_policy, _directory| {
         Box::new(CachedRemoteRepositoryFiles::new(

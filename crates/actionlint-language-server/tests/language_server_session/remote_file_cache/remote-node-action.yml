@@ -1,0 +1,5 @@
+name: remote
+description: remote
+runs:
+  using: node24
+  main: index.js
