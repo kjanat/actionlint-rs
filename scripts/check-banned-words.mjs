@@ -51,7 +51,7 @@ export function bannedWordFindings(files, allowedLines = linesThatKeepAnExternal
 	for (const { path, text } of files) {
 		for (const { word, reason } of bannedWords) {
 			if (holdsWord(path, word)) findings.push({ place: 'path', path, word, reason });
-			text.split('\n').forEach((line, index) => {
+			text.split(/\r?\n/).forEach((line, index) => {
 				if (!holdsWord(line, word)) return;
 				if (allowedLines.some((allowed) => allowed.path === path && allowed.line === line)) return;
 				findings.push({ place: 'line', path, line: index + 1, word, reason });

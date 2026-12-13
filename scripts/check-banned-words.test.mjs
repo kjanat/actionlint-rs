@@ -44,6 +44,13 @@ test('an allowed line passes and the same text elsewhere is reported', () => {
 	assert.deepStrictEqual(bannedWordFindings(files, allowed), [lineFinding('crates/probe/src/other.rs', 1)]);
 });
 
+test('an allowed line in a file with CRLF line ends passes', () => {
+	const kept = `const LINK: &str = "https://github.com/octo/repository/blob/0000000/${word}_test.go";`;
+	const allowed = [{ path: 'crates/probe/src/links.rs', line: kept, reason: 'a permalink to a pinned commit' }];
+	const files = [{ path: 'crates/probe/src/links.rs', text: `fn main() {}\r\n${kept}\r\n` }];
+	assert.deepStrictEqual(bannedWordFindings(files, allowed), []);
+});
+
 test('a file without a banned word passes', () => {
 	const text = ['/// An action declares inputs and outputs.', 'pub struct ActionInterface;'].join('\n');
 	assert.deepStrictEqual(bannedWordFindings([{ path: 'crates/probe/src/lib.rs', text }], []), []);
