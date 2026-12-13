@@ -396,7 +396,10 @@ fn interpolation_at(
             _ => named(start + 1, true, true),
         },
         InterpolationStyle::PerlSigil => match bytes.get(start + 1) {
-            Some(b'{') => braced(2, b'{', b'}'),
+            Some(b'{') => braced(2, b'{', b'}').map(|variable| Interpolation {
+                code_range: variable.range.clone(),
+                ..variable
+            }),
             _ => named(start + 1, true, false),
         },
     }

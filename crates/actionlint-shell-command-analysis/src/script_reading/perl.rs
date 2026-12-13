@@ -88,7 +88,10 @@ fn read_environment_access(
         );
         return;
     }
-    if !cursor.is_word(index, "$ENV") || !cursor.is_punctuation(index + 1, b'{') {
+    let braced_name = cursor.is_word(index, "ENV")
+        && cursor.is_punctuation(index.wrapping_sub(1), b'{')
+        && cursor.is_punctuation(index.wrapping_sub(2), b'$');
+    if !(cursor.is_word(index, "$ENV") || braced_name) || !cursor.is_punctuation(index + 1, b'{') {
         return;
     }
     let closes = cursor.is_punctuation(index + 3, b'}');

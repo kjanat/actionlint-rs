@@ -68,6 +68,18 @@ fn an_interpolated_hash_element_reads_its_variable() {
 }
 
 #[test]
+fn a_braced_hash_element_reads_its_variable_in_a_string_and_in_code() {
+    let script = indoc! {r#"
+        print "${ENV{HEAD_REF}}\n";
+        my $base = ${ENV{BASE_REF}};
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PERL).variables,
+        expected: reads(&["HEAD_REF", "BASE_REF"])
+    );
+}
+
+#[test]
 fn a_read_only_open_and_a_reassigned_variable_end_the_runner_file_binding() {
     let script = indoc! {r#"
         open(my $out, '>>', $ENV{GITHUB_OUTPUT}) or die;
