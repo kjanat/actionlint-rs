@@ -932,6 +932,10 @@ const COMMANDS_THAT_LEAVE_THEIR_FILE_ARGUMENTS: [&str; 51] = [
     "wait",
 ];
 
+/// A shell that runs the script after `-c`, such as `bash -c 'echo "$NAME"'`, reads variables in
+/// text that the reader sees as a quoted argument.
+const SHELLS_RUNNING_AN_ARGUMENT: [&str; 6] = ["bash", "sh", "zsh", "dash", "ksh", "mksh"];
+
 const SILENT_BUILTINS: [&str; 18] = [
     "set", "shopt", "export", "readonly", "local", "declare", "typeset", "unset", "cd", ":",
     "true", "shift", "trap", "umask", "return", "esac", "source", ".",
@@ -1315,6 +1319,23 @@ impl CommandEvaluator<'_, '_> {
                 .words
                 .last()
                 .map_or(first.range.end, |word| word.range.end);
+        let is_a_shell = |word: Option<&str>| {
+            word.is_some_and(|word| SHELLS_RUNNING_AN_ARGUMENT.contains(&word))
+        };
+        let runs_a_script_argument = (is_a_shell(name)
+            || arguments
+                .iter()
+                .any(|word| is_a_shell(word.literal.as_deref())))
+            && arguments.iter().any(|word| {
+                word.literal.as_deref().is_some_and(|option| {
+                    option.starts_with('-') && !option.starts_with("--") && option.contains('c')
+                })
+            });
+        if runs_a_script_argument {
+            self.reading
+                .unlisted(UnlistedEnvironmentReadForm::EvaluatedCode, range);
+            return;
+        }
         match name {
             Some("eval") => self
                 .reading
