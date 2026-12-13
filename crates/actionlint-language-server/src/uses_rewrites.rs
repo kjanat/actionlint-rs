@@ -37,7 +37,10 @@ fn prefix_rewrite(source: &SourceText, site: &UsesSite<'_>) -> Option<DescribedR
     let written = &site.specification.text.value;
     let (path, replacement) = match &site.specification.reference {
         UsesReference::Workspace { .. } => (written.strip_prefix("./")?, "$"),
-        UsesReference::SelfRepository { .. } => (written.strip_prefix("$/")?, "."),
+        UsesReference::SelfRepository { .. } => match written.strip_prefix("$/") {
+            Some(path) => (path, "."),
+            None => (written.strip_prefix("./")?, "$"),
+        },
         UsesReference::Repository(_)
         | UsesReference::UnresolvableRepository(_)
         | UsesReference::ContainerImage { .. }
