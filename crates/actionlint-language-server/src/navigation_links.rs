@@ -23,12 +23,12 @@ use crate::callee_hover::with_keys_of_the_caller;
 use crate::environment_variable_rename::environment_variable_links;
 
 /// A `with` key finds its declaration through the `uses` value of its step, which the link names
-/// as its binding.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// as one of its bindings. A change to the text of any binding withholds the link.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DescribedLink {
     pub reference: Location,
     pub declaration: Location,
-    pub binding: Option<Location>,
+    pub bindings: Vec<Location>,
 }
 
 struct LinkCollector {
@@ -40,7 +40,7 @@ impl LinkCollector {
         self.push(DescribedLink {
             reference,
             declaration,
-            binding: None,
+            bindings: Vec::new(),
         });
     }
 
@@ -54,13 +54,13 @@ impl LinkCollector {
         &mut self,
         reference: Location,
         declarations: impl IntoIterator<Item = Location>,
-        binding: Location,
+        bindings: &[Location],
     ) {
         for declaration in declarations {
             self.push(DescribedLink {
                 reference,
                 declaration,
-                binding: Some(binding),
+                bindings: bindings.to_vec(),
             });
         }
     }
@@ -472,10 +472,12 @@ impl<'project> NavigationIndex<'project> {
                 self.collector.link_all_through(
                     *reference,
                     here(job_output_declarations(job, output)),
-                    *job_reference,
+                    &[*job_reference],
                 );
                 if let Some(callee) = self.called_workflow_document(scope.document, job)
                     && let Some(callee_workflow) = callee.workflow()
+                    && let JobKind::ReusableWorkflowCall(call) = &job.kind
+                    && let Some(uses) = &call.uses
                 {
                     let callee_source = callee.source().id();
                     self.collector.link_all_through(
@@ -483,7 +485,7 @@ impl<'project> NavigationIndex<'project> {
                         workflow_output_declarations(callee_workflow, output)
                             .into_iter()
                             .map(|span| at(callee_source, span)),
-                        *job_reference,
+                        &[*job_reference, at(source, uses.text.span)],
                     );
                 }
             }
@@ -505,12 +507,15 @@ impl<'project> NavigationIndex<'project> {
                             self.collector.link_all_through(
                                 *reference,
                                 [at(source, id.span)],
-                                *step_reference,
+                                &[*step_reference],
                             );
                         }
                     } else {
-                        self.collector
-                            .link_all_through(*reference, here(writes), *step_reference);
+                        self.collector.link_all_through(
+                            *reference,
+                            here(writes),
+                            &[*step_reference],
+                        );
                     }
                 }
             }
@@ -702,7 +707,7 @@ impl<'project> NavigationIndex<'project> {
                 self.collector.link_all_through(
                     at(source, span),
                     declarations,
-                    at(source, site.specification.text.span),
+                    &[at(source, site.specification.text.span)],
                 );
             }
             if let UsesCaller::Job(_) = site.caller {
@@ -749,7 +754,7 @@ impl<'project> NavigationIndex<'project> {
                     secret_declarations(callee_workflow, key)
                         .into_iter()
                         .map(|declaration| at(callee.source().id(), declaration)),
-                    at(source, site.specification.text.span),
+                    &[at(source, site.specification.text.span)],
                 );
             }
         }

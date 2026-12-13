@@ -180,7 +180,7 @@ impl PublishedAnalysis {
         {
             let followed = [&mut link.reference, &mut link.declaration]
                 .into_iter()
-                .chain(link.binding.as_mut())
+                .chain(link.bindings.iter_mut())
                 .filter(|placed| placed.path == path)
                 .all(
                     |placed| match history.location_in_latest_text(placed.range, &placed.text) {
