@@ -270,7 +270,7 @@ fn at_command_position(bytes: &[u8], word_start: usize) -> bool {
     };
     if matches!(
         previous,
-        b'\n' | b';' | b'&' | b'|' | b'(' | b'`' | b'{' | b'!'
+        b'\n' | b';' | b'&' | b'|' | b'(' | b')' | b'`' | b'{' | b'!'
     ) {
         return true;
     }
@@ -479,6 +479,15 @@ mod tests {
                 (CommandReadingVariablesByName("envsubst".to_owned()), "envsubst"),
                 (CommandReadingVariablesByName("printenv".to_owned()), "printenv"),
             ]
+        );
+    }
+
+    #[test]
+    fn a_command_at_the_start_of_a_case_arm_is_at_command_position() {
+        use ComputedNameRead::CommandReadingVariablesByName;
+        similar_asserts::assert_eq!(
+            actual: computed_name_reads_and_texts("case x in x) envsubst < template.txt;; esac\n"),
+            expected: [(CommandReadingVariablesByName("envsubst".to_owned()), "envsubst")]
         );
     }
 
