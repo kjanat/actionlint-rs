@@ -304,17 +304,8 @@ fn dynamic_axis_values_leave_includes_unmerged() {
     );
 }
 
-fn combinations_of(strategy: &str) -> Option<Vec<Vec<(String, String)>>> {
-    let workflow = lowered_workflow(&formatdoc!(
-        r#"
-            on: push
-            jobs:
-              test:
-                runs-on: ubuntu-latest
-            {strategy}    steps:
-                  - run: a
-        "#
-    ));
+fn combinations_of(workflow: &str) -> Option<Vec<Vec<(String, String)>>> {
+    let workflow = lowered_workflow(workflow);
     let job = &workflow.jobs.as_ref().unwrap().jobs[0];
     matrix_combinations_of(job).map(|combinations| {
         combinations
@@ -347,15 +338,7 @@ fn combination(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
 #[test]
 fn include_entries_without_axes_are_combinations_of_their_own() {
     similar_asserts::assert_eq!(
-        actual: combinations_of(concat!(
-            "    strategy:\n",
-            "      matrix:\n",
-            "        include:\n",
-            "          - program: nix-shell\n",
-            "            flags: --pure\n",
-            "          - program: nix\n",
-            "            flags: develop\n",
-        )),
+        actual: combinations_of(include_str!("fixtures/include-entries-without-axes-workflow.yml")),
         expected: Some(vec![
             combination(&[("program", "nix-shell"), ("flags", "--pure")]),
             combination(&[("program", "nix"), ("flags", "develop")]),
@@ -366,18 +349,7 @@ fn include_entries_without_axes_are_combinations_of_their_own() {
 #[test]
 fn an_include_joins_the_originals_it_keeps_and_stands_alone_when_it_joins_none() {
     similar_asserts::assert_eq!(
-        actual: combinations_of(concat!(
-            "    strategy:\n",
-            "      matrix:\n",
-            "        os: [linux, macos, bsd]\n",
-            "        exclude:\n",
-            "          - os: bsd\n",
-            "        include:\n",
-            "          - os: linux\n",
-            "            extra: x\n",
-            "          - os: windows\n",
-            "          - extra: y\n",
-        )),
+        actual: combinations_of(include_str!("fixtures/include-joining-originals-workflow.yml")),
         expected: Some(vec![
             combination(&[("os", "linux"), ("extra", "y")]),
             combination(&[("os", "macos"), ("extra", "y")]),
@@ -389,13 +361,7 @@ fn an_include_joins_the_originals_it_keeps_and_stands_alone_when_it_joins_none()
 #[test]
 fn a_matrix_with_an_expression_axis_has_no_known_combinations() {
     similar_asserts::assert_eq!(
-        actual: combinations_of(concat!(
-            "    strategy:\n",
-            "      matrix:\n",
-            "        os: ${{ fromJSON(vars.OSES) }}\n",
-            "        include:\n",
-            "          - extra: x\n",
-        )),
+        actual: combinations_of(include_str!("fixtures/expression-axis-matrix-workflow.yml")),
         expected: None,
     );
 }

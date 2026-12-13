@@ -1,0 +1,16 @@
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [linux, macos, bsd]
+        exclude:
+          - os: bsd
+        include:
+          - os: linux
+            extra: x
+          - os: windows
+          - extra: y
+    steps:
+      - run: a
