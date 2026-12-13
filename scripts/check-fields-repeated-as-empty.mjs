@@ -105,7 +105,7 @@ function endOfItem(code, start) {
 	for (let index = start; index < code.length; index++) {
 		const character = code[index];
 		if (character === '{' && depth === 0) {
-			const before = code.slice(start, index);
+			const before = code.slice(start, index).replace(/#!?\[[^\]]*\]/g, '');
 			if (!/=/.test(before.replace(/=>|==|<=|>=|!=/g, ''))) return closingBraceOf(code, index);
 		}
 		if ('([{'.includes(character)) depth++;
@@ -155,8 +155,26 @@ function rangesOfMatchesPatterns(code) {
 	return ranges;
 }
 
+/**
+ * The closing bracket of the innermost group around each comma, by the offset of the comma. One
+ * pass over the code finds them all.
+ */
+function closingBracketOfEachComma(code) {
+	const closings = new Map();
+	const openGroups = [[]];
+	for (let index = 0; index < code.length; index++) {
+		const character = code[index];
+		if ('([{'.includes(character)) openGroups.push([]);
+		else if (')]}'.includes(character)) {
+			for (const comma of openGroups.pop() ?? []) closings.set(comma, index);
+			if (openGroups.length === 0) openGroups.push([]);
+		} else if (character === ',') openGroups.at(-1).push(index);
+	}
+	return closings;
+}
+
 /** The offset after the tuples and slices that enclose `position`, past their other elements. */
-function endOfEnclosingTuples(code, position) {
+function endOfEnclosingTuples(code, position, commaClosings) {
 	let index = position;
 	while (index < code.length) {
 		if (/[\s)\]]/.test(code[index])) {
@@ -164,23 +182,39 @@ function endOfEnclosingTuples(code, position) {
 			continue;
 		}
 		if (code[index] !== ',') break;
-		let depth = 0;
-		for (index++; index < code.length; index++) {
-			if ('([{'.includes(code[index])) depth++;
-			else if (')]}'.includes(code[index])) {
-				if (depth === 0) break;
-				depth--;
-			}
-		}
+		index = commaClosings.get(index) ?? code.length;
 		if (code[index] === '}') break;
 	}
 	return index;
 }
 
-function isLiteralAPattern(code, entries, literalType, closingBrace) {
+/**
+ * Whether the literal at `start` sits in the guard of a match arm, between `if` and `=>`, where it
+ * is an expression. `if let` and `while let` start a pattern instead.
+ */
+function isInAMatchGuard(code, start) {
+	let depth = 0;
+	for (let index = start - 1; index >= 0; index--) {
+		const character = code[index];
+		if (')]}'.includes(character)) depth++;
+		else if ('(['.includes(character)) depth = Math.max(0, depth - 1);
+		else if (character === '{') {
+			if (depth === 0) return false;
+			depth--;
+		} else if (depth === 0 && (character === ',' || character === ';')) return false;
+		else if (depth === 0 && character === '>' && code[index - 1] === '=') return false;
+		else if (depth === 0 && /(^|\W)if\s$/.test(code.slice(Math.max(0, index - 3), index + 1))) {
+			return !/^\s*let\b/.test(code.slice(index + 1, index + 10));
+		}
+	}
+	return false;
+}
+
+function isLiteralAPattern(code, entries, literalType, closingBrace, commaClosings) {
 	if (entries.some((entry) => entry.text.trim() === '..')) return true;
 	if (/\blet\s*$/.test(code.slice(Math.max(0, literalType.start - 10), literalType.start))) return true;
-	const afterTuples = endOfEnclosingTuples(code, closingBrace + 1);
+	if (isInAMatchGuard(code, literalType.start)) return false;
+	const afterTuples = endOfEnclosingTuples(code, closingBrace + 1, commaClosings);
 	const after = code.slice(afterTuples, afterTuples + 200);
 	return /^(=>|=(?!=)|\|(?!\|)|if\b|:(?!:))/.test(after);
 }
@@ -212,6 +246,7 @@ function emptyFieldInitialisersIn(rustSource) {
 	const code = codeWithoutCommentsAndStringContents(rustSource);
 	const testRanges = rangesOfTestItems(code);
 	const matchesPatternRanges = rangesOfMatchesPatterns(code);
+	const commaClosings = closingBracketOfEachComma(code);
 	const lineStarts = [0];
 	for (let index = 0; index < code.length; index++) if (code[index] === '\n') lineStarts.push(index + 1);
 	const lineOf = (offset) => {
@@ -235,7 +270,7 @@ function emptyFieldInitialisersIn(rustSource) {
 		const inMatchesPattern = matchesPatternRanges.some(([from, to]) =>
 			from <= literalType.start && literalType.start < to
 		);
-		if (inMatchesPattern || isLiteralAPattern(code, entries, literalType, closingBrace)) {
+		if (inMatchesPattern || isLiteralAPattern(code, entries, literalType, closingBrace, commaClosings)) {
 			endOfEnclosingPattern = closingBrace;
 			continue;
 		}

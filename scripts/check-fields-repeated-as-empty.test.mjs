@@ -189,6 +189,55 @@ test('a literal inside a tuple expression counts', () => {
 	);
 });
 
+test('a literal in the guard of a match arm counts', () => {
+	const check = [
+		'fn first(value: u8) -> bool {',
+		'    match value {',
+		'        0 if accepts(Measurement { run: 1, message: None }) => true,',
+		'        _ => false,',
+		'    }',
+		'}',
+	].join('\n');
+	const files = Array.from({ length: mostLiteralsThatGiveOneFieldAnEmptyValue + 1 }, (_, index) => ({
+		path: `crates/probe/src/check_${index}.rs`,
+		text: check,
+	}));
+	assert.deepStrictEqual(
+		fieldsRepeatedAsEmpty(files).map(({ typeName, fieldName, count }) => ({ typeName, fieldName, count })),
+		[{ typeName: 'Measurement', fieldName: 'message', count: mostLiteralsThatGiveOneFieldAnEmptyValue + 1 }],
+	);
+});
+
+test('a test function with more attributes ends at its own closing brace', () => {
+	const literals = Array.from(
+		{ length: mostLiteralsThatGiveOneFieldAnEmptyValue },
+		(_, index) => `        Measurement { run: ${index}, message: None },`,
+	);
+	const text = [
+		'#[test]',
+		'#[should_panic(expected = "bad")]',
+		'fn rows_panic() {',
+		'    let rows = vec![',
+		...literals,
+		'    ];',
+		'}',
+		'',
+		'const PRODUCT: Measurement = Measurement { run: 9, message: None };',
+	].join('\n');
+	assert.deepStrictEqual(fieldsRepeatedAsEmpty([{ path: 'crates/probe/src/table.rs', text }]), []);
+});
+
+test('a long table of literals is checked in time proportional to its length', () => {
+	const rows = Array.from(
+		{ length: 20000 },
+		(_, index) => `        Measurement { run: ${index}, message: Some("data") },`,
+	);
+	const text = ['fn rows() -> Vec<Measurement> {', '    vec![', ...rows, '    ]', '}'].join('\n');
+	const started = performance.now();
+	fieldsRepeatedAsEmpty([{ path: 'crates/probe/src/table.rs', text }]);
+	assert.ok(performance.now() - started < 2000);
+});
+
 test('the literals of a test function outside a test module are test code', () => {
 	const productAndTestFunction = [
 		table(measurementsWithoutAMessage(5)),
