@@ -22,6 +22,7 @@ pub enum ComputedNameRead {
     CommandReadingVariablesByName(String),
     VariableListing(String),
     UnsetOfAComputedName,
+    AssignmentToAComputedName(String),
     /// `${!PREFIX*}` and `${!PREFIX@}` list the names that start with the prefix.
     NamesWithPrefix(String),
 }
@@ -33,7 +34,8 @@ impl ComputedNameRead {
             Self::IndirectExpansion
             | Self::CommandReadingVariablesByName(_)
             | Self::VariableListing(_)
-            | Self::UnsetOfAComputedName => true,
+            | Self::UnsetOfAComputedName
+            | Self::AssignmentToAComputedName(_) => true,
         }
     }
 }
@@ -55,6 +57,25 @@ const COMMANDS_READING_VARIABLES_BY_NAME: [&str; 4] = ["eval", "printenv", "env"
 const COMMANDS_LISTING_VARIABLES_WITH_P: [&str; 3] = ["declare", "typeset", "export"];
 
 const UNSET: &str = "unset";
+
+/// The Bash builtins that assign the variables their operands name, with the options of each that
+/// take an argument.
+///
+/// - [Bash Reference Manual, Bash Builtin Commands][builtins]
+///
+/// [builtins]: https://www.gnu.org/software/bash/manual/html_node/Bash-Builtins.html
+const COMMANDS_ASSIGNING_NAMED_VARIABLES: [(&str, &[u8]); 10] = [
+    ("read", b"adinNptu"),
+    ("declare", b""),
+    ("typeset", b""),
+    ("export", b""),
+    ("local", b""),
+    ("readonly", b""),
+    ("getopts", b""),
+    ("mapfile", b"dnOsuCc"),
+    ("readarray", b"dnOsuCc"),
+    ("printf", b"v"),
+];
 
 const WORDS_BEFORE_A_COMMAND: [&str; 10] = [
     "builtin", "command", "exec", "then", "do", "else", "if", "elif", "while", "until",
@@ -255,7 +276,139 @@ fn computed_name_read_of_command(
             byte_range: command_range.start..arguments_end,
         });
     }
+    let (words, words_end) = shell_words(bytes, command_range.end);
+    if assigned_names(command, &words).any(|name| !is_a_name_as_written(name)) {
+        return Some(ShellComputedNameRead {
+            read: ComputedNameRead::AssignmentToAComputedName(command.to_owned()),
+            byte_range: command_range.start..words_end,
+        });
+    }
     None
+}
+
+fn assigned_names<'script>(
+    command: &str,
+    words: &[&'script [u8]],
+) -> impl Iterator<Item = &'script [u8]> {
+    let options_with_an_argument = COMMANDS_ASSIGNING_NAMED_VARIABLES
+        .iter()
+        .find(|(name, _)| *name == command)
+        .map(|(_, options)| *options);
+    let mut names: Vec<&[u8]> = Vec::new();
+    let mut operands: Vec<&[u8]> = Vec::new();
+    if let Some(options_with_an_argument) = options_with_an_argument {
+        let mut index = 0;
+        let mut options_end = false;
+        while let Some(word) = words.get(index) {
+            index += 1;
+            let unquoted = without_quotes(word);
+            if options_end || !unquoted.starts_with(b"-") || unquoted == b"-" {
+                operands.push(word);
+                options_end = true;
+                continue;
+            }
+            if unquoted == b"--" {
+                options_end = true;
+                continue;
+            }
+            let letters = &unquoted[1..];
+            let Some(position) = letters
+                .iter()
+                .position(|letter| options_with_an_argument.contains(letter))
+            else {
+                continue;
+            };
+            let letter = letters[position];
+            let names_a_variable = matches!((command, letter), ("read", b'a') | ("printf", b'v'));
+            let attached = word
+                .iter()
+                .position(|byte| *byte == letter)
+                .map_or(&word[word.len()..], |at| &word[at + 1..]);
+            let argument: Option<&[u8]> = if attached.is_empty() {
+                let next = words.get(index).copied();
+                index += 1;
+                next
+            } else {
+                Some(attached)
+            };
+            if names_a_variable {
+                names.extend(argument);
+            }
+        }
+        match command {
+            "printf" => {}
+            "getopts" => names.extend(operands.get(1).copied()),
+            "mapfile" | "readarray" => names.extend(operands.last().copied()),
+            "read" => names.extend(operands),
+            _ => names.extend(operands.into_iter().map(|word| {
+                let name_length = word
+                    .iter()
+                    .position(|byte| *byte == b'=')
+                    .unwrap_or(word.len());
+                word[..name_length]
+                    .strip_suffix(b"+")
+                    .unwrap_or(&word[..name_length])
+            })),
+        }
+    }
+    names.into_iter()
+}
+
+fn is_a_name_as_written(word: &[u8]) -> bool {
+    let name = &word[..word
+        .iter()
+        .position(|byte| *byte == b'[')
+        .unwrap_or(word.len())];
+    name.iter().copied().all(is_identifier_byte)
+}
+
+fn without_quotes(word: &[u8]) -> Vec<u8> {
+    word.iter()
+        .copied()
+        .filter(|byte| !matches!(byte, b'"' | b'\'' | b'\\'))
+        .collect()
+}
+
+fn shell_words(bytes: &[u8], start: usize) -> (Vec<&[u8]>, usize) {
+    let mut words: Vec<&[u8]> = Vec::new();
+    let mut word_start: Option<usize> = None;
+    let mut quote: Option<u8> = None;
+    let mut index = start;
+    while let Some(&byte) = bytes.get(index) {
+        match quote {
+            Some(b'\'') if byte == b'\'' => quote = None,
+            Some(b'"') if byte == b'"' => quote = None,
+            Some(b'"') if byte == b'\\' => index += 1,
+            Some(_) => {}
+            None => match byte {
+                b'\n' | b';' | b'&' | b'|' | b')' | b'<' | b'>' => break,
+                b' ' | b'\t' => {
+                    if let Some(word_start) = word_start.take() {
+                        words.push(&bytes[word_start..index]);
+                    }
+                }
+                _ => {
+                    word_start.get_or_insert(index);
+                    match byte {
+                        b'\'' | b'"' => quote = Some(byte),
+                        b'\\' => index += 1,
+                        _ => {}
+                    }
+                }
+            },
+        }
+        index += 1;
+    }
+    let end = index.min(bytes.len());
+    if let Some(word_start) = word_start {
+        words.push(&bytes[word_start..end]);
+    }
+    let blanks = bytes[start..end]
+        .iter()
+        .rev()
+        .take_while(|byte| matches!(byte, b' ' | b'\t'))
+        .count();
+    (words, end - blanks)
 }
 
 fn at_command_position(bytes: &[u8], word_start: usize) -> bool {
@@ -516,6 +669,29 @@ mod tests {
                 (IndirectExpansion, "${!1"),
                 (UnsetOfAComputedName, r#"unset HEA"D_REF""#),
                 (UnsetOfAComputedName, r"unset B\C"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_quoted_or_expanded_name_that_a_builtin_assigns_is_a_computed_name() {
+        use ComputedNameRead::AssignmentToAComputedName;
+        similar_asserts::assert_eq!(
+            actual: computed_name_reads_and_texts(indoc! {r#"
+                read -r HEA"D_REF" <<< changed
+                read -r -p "Enter a name: " NAME
+                declare "$name"=1 B=2
+                local msg="a b" count+=1
+                printf -v "$target" '%s' x
+                printf '%s\n' HEA"D_REF"
+                getopts "ab:" opt
+                mapfile -t B\C < lines.txt
+            "#}),
+            expected: [
+                (AssignmentToAComputedName("read".to_owned()), r#"read -r HEA"D_REF""#),
+                (AssignmentToAComputedName("declare".to_owned()), r#"declare "$name"=1 B=2"#),
+                (AssignmentToAComputedName("printf".to_owned()), r#"printf -v "$target" '%s' x"#),
+                (AssignmentToAComputedName("mapfile".to_owned()), r"mapfile -t B\C"),
             ]
         );
     }
