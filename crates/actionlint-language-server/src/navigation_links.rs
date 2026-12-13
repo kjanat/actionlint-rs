@@ -9,7 +9,7 @@ use actionlint::project_model::{
 use actionlint::rule_api::CallGraphAndTypedExpressions;
 use actionlint::source_text::{ByteOffset, SourceId, Span};
 use actionlint_expression_syntax::{Expression, ExpressionKind};
-use actionlint_run_script_reading::{RunnerFile, WrittenText, read_script};
+use actionlint_run_script_reading::{RunnerFile, RunnerFileWriteMode, WrittenText, read_script};
 use actionlint_shell_command_analysis::CustomShells;
 use actionlint_typed_project_expressions::ExpressionOwner;
 use actionlint_workflow_model::{
@@ -290,33 +290,108 @@ fn output_write_spans(site: &StepSite<'_>, name: &str) -> Vec<Span> {
     else {
         return Vec::new();
     };
-    read_script(&script.text, language)
+    let mut record_stream = OutputRecordStream::default();
+    let mut records = Vec::new();
+    for write in read_script(&script.text, language)
         .runner_file_writes
         .into_iter()
         .filter(|write| write.file == RunnerFile::Output)
-        .filter_map(|write| {
-            let WrittenText::Literal(text) = &write.text else {
-                return None;
-            };
-            let written_name = text.lines().find_map(|line| {
-                let separator = [line.find('='), line.find("<<")]
-                    .into_iter()
-                    .flatten()
-                    .min();
-                let written_name = separator.map_or("", |separator| &line[..separator]).trim();
-                written_name
-                    .eq_ignore_ascii_case(name)
-                    .then_some(written_name)
-            })?;
-            let written_range = name_in_script(
-                &script.text,
-                written_name,
-                write.destination_byte_range.start,
-            )
-            .unwrap_or(write.destination_byte_range.clone());
+    {
+        if write.mode == RunnerFileWriteMode::Truncate {
+            record_stream = OutputRecordStream::default();
+        }
+        match &write.text {
+            WrittenText::Literal(text) => {
+                records
+                    .extend(record_stream.records_started_in(text, &write.destination_byte_range));
+            }
+            WrittenText::Unknown => {
+                records.extend(record_stream.unterminated_record());
+                record_stream = OutputRecordStream::default();
+            }
+        }
+    }
+    records.extend(record_stream.unterminated_record());
+    records
+        .into_iter()
+        .filter(|(written_name, _)| written_name.eq_ignore_ascii_case(name))
+        .filter_map(|(written_name, destination)| {
+            let written_range = name_in_script(&script.text, &written_name, destination.start)
+                .unwrap_or(destination);
             script.source_map.source_span_of(byte_span(&written_range)?)
         })
         .collect()
+}
+
+/// The runner reads `GITHUB_OUTPUT` as one stream of records: `name=value` on one line, or
+/// `name<<DELIMITER` followed by value lines up to the delimiter line. A write can end a line
+/// that an earlier write started, and a value line can look like a record.
+///
+/// - [`FileCommandManager.cs`][file-command-manager]
+///
+/// [file-command-manager]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/FileCommandManager.cs
+#[derive(Default)]
+struct OutputRecordStream {
+    open_line: String,
+    open_line_destination: Option<Range<usize>>,
+    open_delimiter: Option<String>,
+}
+
+impl OutputRecordStream {
+    /// The names of the records whose lines end in `text`, with the destination of the write
+    /// that started each line.
+    fn records_started_in(
+        &mut self,
+        text: &str,
+        destination: &Range<usize>,
+    ) -> Vec<(String, Range<usize>)> {
+        let mut records = Vec::new();
+        let mut rest = text;
+        while let Some(line_break) = rest.find('\n') {
+            self.continue_line(&rest[..line_break], destination);
+            records.extend(self.end_line());
+            rest = &rest[line_break + 1..];
+        }
+        if !rest.is_empty() {
+            self.continue_line(rest, destination);
+        }
+        records
+    }
+
+    /// The runner reads a last line without a line break as a record too.
+    fn unterminated_record(&mut self) -> Option<(String, Range<usize>)> {
+        if self.open_line.is_empty() {
+            return None;
+        }
+        self.end_line()
+    }
+
+    fn continue_line(&mut self, text: &str, destination: &Range<usize>) {
+        if self.open_line_destination.is_none() {
+            self.open_line_destination = Some(destination.clone());
+        }
+        self.open_line.push_str(text);
+    }
+
+    fn end_line(&mut self) -> Option<(String, Range<usize>)> {
+        let line = std::mem::take(&mut self.open_line);
+        let destination = self.open_line_destination.take()?;
+        let line = line.strip_suffix('\r').unwrap_or(&line);
+        if let Some(delimiter) = &self.open_delimiter {
+            if line == delimiter {
+                self.open_delimiter = None;
+            }
+            return None;
+        }
+        if let Some((name, delimiter)) = line.split_once("<<")
+            && !name.contains('=')
+        {
+            self.open_delimiter = Some(delimiter.to_owned());
+            return Some((name.trim().to_owned(), destination));
+        }
+        let (name, _) = line.split_once('=')?;
+        Some((name.trim().to_owned(), destination))
+    }
 }
 
 /// The name of a record on the line of the write's destination.
