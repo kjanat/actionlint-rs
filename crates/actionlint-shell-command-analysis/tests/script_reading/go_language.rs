@@ -175,3 +175,25 @@ fn an_unmodelled_call_on_a_runner_file_writes_unknown_text() {
         ]
     );
 }
+
+#[test]
+fn a_character_literal_with_a_quote_leaves_the_code_after_it_read() {
+    let script = indoc! {r#"
+        package main
+
+        import (
+            "fmt"
+            "os"
+        )
+
+        func main() {
+            quote := '"'
+            escaped := '\''
+            fmt.Println(quote, escaped, os.Getenv("HEAD_REF"))
+        }
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, GO).variables,
+        expected: reads(&["HEAD_REF"])
+    );
+}

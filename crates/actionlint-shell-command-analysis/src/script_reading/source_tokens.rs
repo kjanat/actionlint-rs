@@ -43,6 +43,9 @@ pub(crate) enum EscapeStyle {
     Raw,
     /// A backslash keeps the next character from ending the string, and both stay in the value.
     RawWithEscapedQuotes,
+    /// A character literal of C#, Go or Rust, such as `'"'` or `'\n'`, holds one character or
+    /// one escape. A quote that starts no such literal, such as a Rust lifetime, is punctuation.
+    OneCharacter,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -187,6 +190,21 @@ fn tokens_in(
                 continue;
             }
             let content_start = index + string.prefix.len() + string.opening.len();
+            if string.escapes == EscapeStyle::OneCharacter {
+                let Some(end) = character_literal_end(text, content_start) else {
+                    continue;
+                };
+                tokens.push(Token {
+                    kind: TokenKind::Text(StringLiteral {
+                        value: None,
+                        content_range: content_start..end - 1,
+                        interpolations: Vec::new(),
+                    }),
+                    range: index..end,
+                });
+                index = end;
+                continue 'scan;
+            }
             let (literal, end) = quoted_string(text, content_start, string, templates);
             let code_ranges: Vec<Range<usize>> = literal
                 .interpolations
@@ -333,6 +351,26 @@ fn interpolation_at(
     }
 }
 
+fn character_literal_end(text: &str, content_start: usize) -> Option<usize> {
+    let rest = text.get(content_start..)?;
+    if let Some(escape) = rest.strip_prefix('\\') {
+        let closing = escape
+            .char_indices()
+            .take(11)
+            .take_while(|(_, character)| *character != '\n')
+            .find(|(_, character)| *character == '\'')?
+            .0;
+        return Some(content_start + 1 + closing + 1);
+    }
+    let character = rest
+        .chars()
+        .next()
+        .filter(|character| !matches!(character, '\'' | '\n'))?;
+    rest[character.len_utf8()..]
+        .starts_with('\'')
+        .then_some(content_start + character.len_utf8() + 1)
+}
+
 fn quoted_string(
     text: &str,
     content_start: usize,
@@ -381,7 +419,8 @@ fn quoted_string(
         let escape = match syntax.escapes {
             EscapeStyle::Backslash
             | EscapeStyle::BackslashBeforeQuoteOrBackslash
-            | EscapeStyle::RawWithEscapedQuotes => '\\',
+            | EscapeStyle::RawWithEscapedQuotes
+            | EscapeStyle::OneCharacter => '\\',
             EscapeStyle::Backtick => '`',
             EscapeStyle::DoubledQuote | EscapeStyle::Raw => '\0',
         };

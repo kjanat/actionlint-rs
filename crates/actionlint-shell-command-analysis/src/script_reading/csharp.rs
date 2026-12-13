@@ -48,6 +48,13 @@ const SYNTAX: LanguageSyntax = LanguageSyntax {
             EscapeStyle::Backslash,
             InterpolationStyle::NoInterpolation,
         ),
+        quoted(
+            "",
+            "'",
+            "'",
+            EscapeStyle::OneCharacter,
+            InterpolationStyle::NoInterpolation,
+        ),
     ],
     word_sigils: &[],
     prefixes_are_case_insensitive: false,

@@ -132,3 +132,16 @@ fn an_extra_argument_or_an_unmodelled_call_writes_unknown_text() {
         ]
     );
 }
+
+#[test]
+fn a_character_literal_with_a_quote_leaves_the_code_after_it_read() {
+    let script = indoc! {r#"
+        char quote = '"';
+        char escaped = '\'';
+        Console.WriteLine(Environment.GetEnvironmentVariable("HEAD_REF"));
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, CSHARP).variables,
+        expected: reads(&["HEAD_REF"])
+    );
+}
