@@ -1500,6 +1500,25 @@ fn the_go_rule_id_glob_selects_the_glob_rule_and_snapshot_version_patterns() {
 }
 
 #[test]
+fn the_go_rule_id_for_misspelled_action_metadata_keys_selects_an_extra_key_of_an_input() {
+    let project = manifest_project(include_str!(
+        "fixtures/misspelled-input-key-under-a-go-directive-action.yml"
+    ));
+    let outcome = outcome(&project, &SuppressionPolicy::default());
+    let rules = ["syntax-check", "unused-suppression"];
+    similar_asserts::assert_eq!(
+        actual: (
+            reported(&project, &outcome, &rules),
+            suppressed(&project, &outcome, &rules),
+        ),
+        expected: (
+            Vec::new(),
+            vec![by_directive("syntax-check", "extra-key", "descripton")],
+        )
+    );
+}
+
+#[test]
 fn a_go_rule_id_that_names_a_rule_here_also_selects_the_rules_its_checks_moved_to() {
     let project = workflow_project(indoc! {r#"
             on:
