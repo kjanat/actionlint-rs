@@ -11,10 +11,12 @@ pub(crate) fn read(text: &str, dialect: ShellDialect) -> ScriptReading {
     let mut reading = ScriptReading::default();
     read_variables(text, &mut reading);
     let tokens = ShellLexer::new(text).tokens();
+    let functions = declared_function_names(&tokens);
     let commands = commands(tokens);
     let mut evaluator = CommandEvaluator {
         text,
         dialect,
+        functions,
         reading: &mut reading,
     };
     evaluator.evaluate_list(&commands, &[], Execution::Always);
@@ -691,6 +693,40 @@ fn is_function_header(command: &SimpleCommand) -> bool {
     }
 }
 
+/// `name()` and `function name` declare a function. A later command of that name runs the
+/// function, also when a builtin such as `echo` has the name.
+///
+/// - [Bash Reference Manual, Shell Functions][functions]
+///
+/// [functions]: https://www.gnu.org/software/bash/manual/html_node/Shell-Functions.html
+fn declared_function_names(tokens: &[ShellToken]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for (index, token) in tokens.iter().enumerate() {
+        let ShellToken::Word(word) = token else {
+            continue;
+        };
+        let Some(literal) = word.literal.as_deref() else {
+            continue;
+        };
+        let after_a_function_keyword = index.checked_sub(1).is_some_and(|before| {
+            matches!(&tokens[before], ShellToken::Word(keyword) if keyword.literal.as_deref() == Some("function"))
+        });
+        let before_empty_parentheses = matches!(
+            tokens.get(index + 1..index + 3),
+            Some([
+                ShellToken::OpeningParenthesis(_),
+                ShellToken::ClosingParenthesis(_)
+            ])
+        );
+        if (after_a_function_keyword || before_empty_parentheses)
+            && !names.iter().any(|name| name == literal)
+        {
+            names.push(literal.to_owned());
+        }
+    }
+    names
+}
+
 /// `&&` and `||` run the pipeline after them only when the one before them succeeds or fails.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ListConnector {
@@ -1017,10 +1053,15 @@ enum OutputDestination {
 struct CommandEvaluator<'text, 'reading> {
     text: &'text str,
     dialect: ShellDialect,
+    functions: Vec<String>,
     reading: &'reading mut ScriptReading,
 }
 
 impl CommandEvaluator<'_, '_> {
+    fn declares_a_function(&self, name: &str) -> bool {
+        self.functions.iter().any(|function| function == name)
+    }
+
     /// Returns whether the script goes on after the list. A command that runs under a condition
     /// writes unknown text, and its `exit` leaves the rest of the script to run.
     fn evaluate_list(
@@ -1076,7 +1117,7 @@ impl CommandEvaluator<'_, '_> {
                 self.evaluate_list(commands, &combined, execution)
             }
             [Command::Simple(producer), Command::Simple(tee)]
-                if self.command_name(tee) == Some("tee") =>
+                if self.command_name(tee) == Some("tee") && !self.declares_a_function("tee") =>
             {
                 self.flag_listings(producer);
                 self.flag_listings(tee);
@@ -1450,7 +1491,9 @@ impl CommandEvaluator<'_, '_> {
         let Some(name) = self.command_name(command) else {
             return;
         };
-        if COMMANDS_THAT_LEAVE_THEIR_FILE_ARGUMENTS.contains(&name) {
+        if COMMANDS_THAT_LEAVE_THEIR_FILE_ARGUMENTS.contains(&name)
+            && !self.declares_a_function(name)
+        {
             return;
         }
         for argument in self.arguments(command) {
@@ -1511,6 +1554,9 @@ impl CommandEvaluator<'_, '_> {
         let Some(name) = name_word.literal.as_deref() else {
             return CommandOutput::Text(WrittenText::Unknown, name_word.range.clone());
         };
+        if self.declares_a_function(name) {
+            return CommandOutput::Text(WrittenText::Unknown, name_word.range.clone());
+        }
         let arguments = self.arguments(command);
         match name {
             "echo" => self.echo_output(arguments, &name_word.range),
