@@ -1,0 +1,8 @@
+lint:
+  rules:
+    disable:
+      - misbehaving:report-shell-scripts
+      - misbehaving:report-python-scripts
+ignores:
+  - rule: shell-name
+    file: .github/workflows/ci.yml

@@ -1562,6 +1562,34 @@ fn an_ignored_shell_name_error_leaves_the_unchecked_script_note_on_the_shell() {
 }
 
 #[test]
+fn an_ignored_shell_name_error_leaves_no_script_note_while_every_script_rule_is_off() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            include_str!("fixtures/unknown-shell-name-workflow.yml"),
+        )
+        .with_file(
+            "repo/.github/actionlint.yaml",
+            include_str!(
+                "fixtures/shell-name-ignored-and-every-script-rule-disabled-configuration.yaml"
+            ),
+        );
+    let checked = check(
+        &file_system,
+        &CommandLineSettings {
+            plugin_components: vec![misbehaving_plugin_component()],
+            ..CommandLineSettings::default()
+        },
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: checked[0].analysis.completeness.reasons_for_incompleteness(),
+        expected: Vec::<String>::new(),
+    );
+}
+
+#[test]
 fn an_ignore_of_an_rshellcheck_rule_on_a_script_that_fails_to_parse_is_no_unused_suppression() {
     let workflow =
         include_str!("fixtures/rshellcheck-rule-ignore-on-an-unparsable-script-workflow.yml");
