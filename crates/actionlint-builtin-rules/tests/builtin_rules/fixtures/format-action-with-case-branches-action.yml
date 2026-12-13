@@ -1,10 +1,10 @@
 name: Format
 description: Format the code
 inputs:
-  never: {description: n}
-  afterChosen: {description: a}
-  maybe: {description: m}
-  mode: {description: o}
+  never: { description: n }
+  afterChosen: { description: a }
+  maybe: { description: m }
+  mode: { description: o }
 runs:
   using: composite
   steps:

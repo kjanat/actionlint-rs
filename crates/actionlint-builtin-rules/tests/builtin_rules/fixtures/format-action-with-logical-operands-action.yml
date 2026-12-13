@@ -1,9 +1,9 @@
 name: Format
 description: Format the code
 inputs:
-  afterTruthy: {description: a}
-  afterFalsy: {description: f}
-  chosen: {description: c}
+  afterTruthy: { description: a }
+  afterFalsy: { description: f }
+  chosen: { description: c }
 runs:
   using: composite
   steps:

@@ -1,7 +1,7 @@
 name: Format
 description: Format the code
 inputs:
-  flag: {description: f}
+  flag: { description: f }
 runs:
   using: composite
   steps:
