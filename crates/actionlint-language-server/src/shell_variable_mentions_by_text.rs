@@ -132,6 +132,18 @@ pub(crate) fn shell_variable_mentions_by_text(script: &str) -> ShellVariableMent
                             );
                             name_end
                         }
+                        None if indirect => {
+                            let parameter_end = name_start
+                                + bytes[name_start..]
+                                    .iter()
+                                    .take_while(|byte| **byte != b'}')
+                                    .count();
+                            computed_name_reads.push(ShellComputedNameRead {
+                                read: ComputedNameRead::IndirectExpansion,
+                                byte_range: index..parameter_end,
+                            });
+                            parameter_end
+                        }
                         None => after_brace,
                     }
                 }
@@ -227,9 +239,11 @@ fn computed_name_read_of_command(
             byte_range: command_range.start..arguments_end,
         });
     }
-    if command == UNSET
-        && words().any(|word| word.strip_prefix(b"\"").unwrap_or(word).starts_with(b"$"))
-    {
+    let names_no_variable_as_written = |word: &[u8]| {
+        word.strip_prefix(b"\"").unwrap_or(word).starts_with(b"$")
+            || word.iter().any(|byte| matches!(byte, b'"' | b'\'' | b'\\'))
+    };
+    if command == UNSET && words().any(names_no_variable_as_written) {
         return Some(ShellComputedNameRead {
             read: ComputedNameRead::UnsetOfAComputedName,
             byte_range: command_range.start..arguments_end,
@@ -458,6 +472,23 @@ mod tests {
                 (UnsetOfAComputedName, r#"unset "$name" B"#),
                 (CommandReadingVariablesByName("envsubst".to_owned()), "envsubst"),
                 (CommandReadingVariablesByName("printenv".to_owned()), "printenv"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_indirect_positional_parameter_and_a_quoted_unset_name_read_computed_names() {
+        use ComputedNameRead::{IndirectExpansion, UnsetOfAComputedName};
+        similar_asserts::assert_eq!(
+            actual: computed_name_reads_and_texts(indoc! {r#"
+                echo "${!1}"
+                unset HEA"D_REF"
+                unset B\C
+            "#}),
+            expected: [
+                (IndirectExpansion, "${!1"),
+                (UnsetOfAComputedName, r#"unset HEA"D_REF""#),
+                (UnsetOfAComputedName, r"unset B\C"),
             ]
         );
     }
