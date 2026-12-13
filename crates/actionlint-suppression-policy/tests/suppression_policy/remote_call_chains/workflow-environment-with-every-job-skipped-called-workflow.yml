@@ -1,0 +1,10 @@
+on: workflow_call
+permissions: {}
+env:
+  PROBE: workflow-env
+jobs:
+  skipped:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo skipped

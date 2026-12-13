@@ -9,8 +9,8 @@ use actionlint_project_model::{
 };
 use actionlint_rule_api::GithubRunEffect;
 use actionlint_workflow_model::{
-    Condition, Document, EmbeddedExpression, Job, JobKind, Step, StepExecution, StepSequenceOwner,
-    Templated,
+    Condition, Document, EmbeddedExpression, EnvironmentVariables, Job, JobKind, Step,
+    StepExecution, StepSequenceOwner, Templated,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -239,6 +239,18 @@ fn step_condition(step: &Step) -> Option<&Condition> {
     }
 }
 
+fn step_environment(step: &Step) -> Option<&Templated<EnvironmentVariables>> {
+    match &step.execution {
+        StepExecution::UsesAction(uses) => uses.environment_variables.as_ref(),
+        StepExecution::RunScript(run) => run.environment_variables.as_ref(),
+        StepExecution::WaitForBackgroundSteps(_)
+        | StepExecution::WaitForAllBackgroundSteps(_)
+        | StepExecution::CancelBackgroundStep(_)
+        | StepExecution::Ambiguous(_)
+        | StepExecution::Undetermined => None,
+    }
+}
+
 /// Which conditions of the code that holds a finding decide whether its failure happens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OriginGuards {
@@ -246,6 +258,18 @@ pub enum OriginGuards {
     JobOnly,
 }
 
+/// The outcome of a call chain through the step or job that holds the finding.
+///
+/// The runner evaluates the `env` of a step before its `if` and fails the step on an error
+/// there without applying its `continue-on-error`. Only the job guards a finding in a step `env`.
+/// A finding outside every job, such as one in the workflow `env`, fails the run when any job of
+/// the workflow runs.
+///
+/// - [`StepsRunner.cs`, lines 113 to 135][steps-runner]
+/// - [`CompositeActionHandler.cs`, line 293][composite-action-handler]
+///
+/// [steps-runner]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/StepsRunner.cs#L113-L135
+/// [composite-action-handler]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/Handlers/CompositeActionHandler.cs#L293
 pub fn outcome_through_the_origin_step(
     project: &Project,
     chain: CallChainOutcome,
@@ -266,6 +290,13 @@ pub fn outcome_through_the_origin_step(
         let job = match sequence.owner {
             StepSequenceOwner::Job { job, .. } => Some(job),
             StepSequenceOwner::CompositeAction { .. } => None,
+        };
+        let in_the_step_environment = step_environment(step)
+            .is_some_and(|environment| environment.span().contains_span(origin.span));
+        let guards = if in_the_step_environment {
+            OriginGuards::JobOnly
+        } else {
+            guards
         };
         Some(match guards {
             OriginGuards::StepAndJob => CallConditions {
@@ -295,10 +326,25 @@ pub fn outcome_through_the_origin_step(
                 job: Some(job),
             })
     };
-    match holding_step.or_else(holding_job) {
-        Some(conditions) => chain.followed_by(outcome_of_conditions(&conditions)),
-        None => chain,
+    if let Some(conditions) = holding_step.or_else(holding_job) {
+        return chain.followed_by(outcome_of_conditions(&conditions));
     }
+    let Document::WorkflowFile(workflow) = model else {
+        return chain;
+    };
+    workflow
+        .jobs
+        .iter()
+        .flat_map(|jobs| &jobs.jobs)
+        .map(|job| {
+            outcome_of_conditions(&CallConditions {
+                step_condition: None,
+                step_continue_on_error: None,
+                job: Some(job),
+            })
+        })
+        .max_by_key(|outcome| outcome.certainty_that_the_call_fails_the_run())
+        .map_or(chain, |outcome| chain.followed_by(outcome))
 }
 
 fn outcome_of_conditions(conditions: &CallConditions<'_>) -> CallChainOutcome {

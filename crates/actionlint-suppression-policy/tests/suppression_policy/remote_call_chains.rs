@@ -821,3 +821,42 @@ fn a_remote_failure_outside_every_step_stops_at_the_guards_of_its_job() {
         expected: [Blocking::ReportedWithoutBlocking, Blocking::BlocksTheCheck]
     );
 }
+
+#[test]
+fn a_remote_failure_in_a_step_env_passes_the_step_guards() {
+    similar_asserts::assert_eq!(
+        actual: blocking_of_findings_in_a_called_workflow(
+            include_str!("remote_call_chains/step-environments-called-workflow.yml"),
+            GithubRunEffect::StepOrJobFailsWhenReached,
+            &["skipped-step-env", "echo skipped-step-script", "tolerated-step-env"],
+        ),
+        expected: [
+            Blocking::BlocksTheCheck,
+            Blocking::ReportedWithoutBlocking,
+            Blocking::BlocksTheCheck,
+        ]
+    );
+}
+
+#[test]
+fn a_remote_failure_in_the_workflow_env_blocks_only_when_a_job_runs() {
+    similar_asserts::assert_eq!(
+        actual: [
+            include_str!(
+                "remote_call_chains/workflow-environment-with-every-job-skipped-called-workflow.yml"
+            ),
+            include_str!(
+                "remote_call_chains/workflow-environment-with-a-running-job-called-workflow.yml"
+            ),
+        ]
+        .map(|called_workflow| blocking_of_findings_in_a_called_workflow(
+            called_workflow,
+            GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
+            &["workflow-env"],
+        )),
+        expected: [
+            vec![Blocking::ReportedWithoutBlocking],
+            vec![Blocking::BlocksTheCheck],
+        ]
+    );
+}
