@@ -1085,22 +1085,16 @@ mod tests {
             .retaining_rules(|rule| rule.as_str() != "shellcheck");
         let without_either = completeness.retaining_rules(|_| false);
         similar_asserts::assert_eq!(
-            actual: (without_shellcheck.notes(), without_either.notes()),
+            actual: (
+                without_shellcheck.reasons_for_incompleteness(),
+                without_either.reasons_for_incompleteness(),
+            ),
             expected: (
                 vec![
-                    IncompletenessNote::Reason {
-                        reason: "\"pwsh\": not checked (no plugin)",
-                        locations: &[step],
-                    },
-                    IncompletenessNote::Reason {
-                        reason: "plugin timed out",
-                        locations: &[],
-                    },
+                    "\"pwsh\": not checked (no plugin)".to_owned(),
+                    "plugin timed out".to_owned(),
                 ],
-                vec![IncompletenessNote::Reason {
-                    reason: "plugin timed out",
-                    locations: &[],
-                }],
+                vec!["plugin timed out".to_owned()],
             )
         );
     }
