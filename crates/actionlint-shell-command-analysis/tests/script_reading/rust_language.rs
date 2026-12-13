@@ -211,3 +211,19 @@ fn a_character_literal_with_a_quote_leaves_the_code_after_it_read() {
         expected: reads(&["HEAD_REF"])
     );
 }
+
+#[test]
+fn a_block_comment_ends_at_the_closing_of_its_own_opening_past_nested_comments() {
+    let script = indoc! {r#"
+        use std::env;
+
+        fn main() {
+            /* outer /* inner */ let hidden = env::var("HIDDEN"); */
+            let head = env::var("HEAD_REF");
+        }
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, RUST).variables,
+        expected: reads(&["HEAD_REF"])
+    );
+}

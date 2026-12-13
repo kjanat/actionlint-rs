@@ -2,8 +2,9 @@ use std::ops::Range;
 
 use super::source_tokens::{
     EscapeStyle, InterpolationStyle, LanguageSyntax, RunnerFileBindings, RunnerFileReference,
-    TokenCursor, joined_literals, mention_string_name, open_handle, open_runner_file, quoted,
-    runner_file_path, statement_end, tokens, tokens_with_interpolated_code, with_newline,
+    TokenCursor, block_comment, joined_literals, mention_string_name, open_handle,
+    open_runner_file, quoted, runner_file_path, statement_end, tokens,
+    tokens_with_interpolated_code, with_newline,
 };
 use super::{
     EnvironmentVariableAccess, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm,
@@ -12,7 +13,7 @@ use super::{
 
 const SYNTAX: LanguageSyntax = LanguageSyntax {
     line_comments: &["//"],
-    block_comments: &[("/*", "*/")],
+    block_comments: &[block_comment("/*", "*/")],
     strings: &[
         quoted(
             "",
