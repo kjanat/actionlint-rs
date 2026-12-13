@@ -1,0 +1,4 @@
+[[shells]]
+command  = "sh -l {0}"
+language = "sh"
+options  = ["nounset"]

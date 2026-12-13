@@ -1725,14 +1725,7 @@ fn shell_table(parsed: &ParsedConfigurationFile) -> Vec<ShellTableRow> {
 #[test]
 fn shells_name_the_language_and_startup_options_of_a_custom_shell_command() {
     let parsed = parse(
-        indoc! {r#"
-            shells:
-              - command: nix develop -c bash {0}
-                language: bash
-                options: [errexit, pipefail, extglob]
-              - command: actions-shell rust-script {0}
-                language: rust
-        "#},
+        include_str!("fixtures/shells-with-languages-and-options.yaml"),
         ConfigurationFormat::Yaml,
     );
     similar_asserts::assert_eq!(actual: problem_kinds(&parsed), expected: []);
@@ -1763,12 +1756,7 @@ fn shells_name_the_language_and_startup_options_of_a_custom_shell_command() {
         expected: Some("bash")
     );
     let toml = parse(
-        indoc! {r#"
-            [[shells]]
-            command = "sh -l {0}"
-            language = "sh"
-            options = ["nounset"]
-        "#},
+        include_str!("fixtures/shell-with-options.toml"),
         ConfigurationFormat::Toml,
     );
     similar_asserts::assert_eq!(
@@ -1783,27 +1771,7 @@ fn shells_name_the_language_and_startup_options_of_a_custom_shell_command() {
 
 #[test]
 fn a_shell_entry_with_a_defect_is_a_problem_at_its_span_and_leaves_the_table() {
-    let text = indoc! {r#"
-        shells:
-          - command: python3 {0}
-          - language: python
-          - command: deno run {0}
-            language: TypeScript
-          - command: actions-shell rust-script {0}
-            language: rust
-            options: [errexit]
-          - command: bash -l {0}
-            language: bash
-            options: [errexti, xtrace]
-          - command: bash  -l {0}
-            language: sh
-          - command: '  '
-            language: sh
-          - command: nix-shell {0}
-            language: bash
-            colour: blue
-          - plain text
-        "#};
+    let text = include_str!("fixtures/shells-with-defects.yaml");
     let parsed = parse(text, ConfigurationFormat::Yaml);
     let item = |index: usize| SettingPath::root().key("shells").index(index);
     similar_asserts::assert_eq!(
@@ -1855,7 +1823,7 @@ fn a_shell_entry_with_a_defect_is_a_problem_at_its_span_and_leaves_the_table() {
                 }
             ),
             (
-                "'  '",
+                "\"  \"",
                 ConfigurationProblemKind::EmptyText {
                     path: item(6).key("command"),
                 }

@@ -1,0 +1,3 @@
+plugins:
+  - name: missing
+    component: missing.wasm

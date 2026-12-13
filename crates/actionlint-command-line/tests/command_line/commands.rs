@@ -738,10 +738,7 @@ fn config_show_in_a_subdirectory_resolves_configured_paths_against_the_project_r
     let tree = ScratchTree::git_repository_in_target_directory("commands-config-show-subdirectory");
     tree.write(
         ".github/actionlint.toml",
-        indoc! {r#"
-            [network]
-            cache-directory = "cache"
-        "#},
+        include_str!("fixtures/cache-directory-configuration.toml"),
     );
     tree.write("src/README.md", "");
     let (file, settings) = shown_settings(&run_in(
@@ -1043,11 +1040,7 @@ fn rules_list_adds_the_rules_of_the_configured_plugins_with_their_script_languag
     .unwrap();
     tree.write(
         ".github/actionlint.yaml",
-        indoc! {r#"
-            plugins:
-              - name: misbehaving
-                component: misbehaving.wasm
-        "#},
+        include_str!("fixtures/rules-list-plugin-configuration.yaml"),
     );
     let as_json = parsed_json(&run_in(tree.root(), &["rules", "list", "--json"]));
     let script_rules: Vec<(&str, Vec<&str>)> = as_json["rules"]
@@ -1076,11 +1069,7 @@ fn rules_list_adds_the_rules_of_the_configured_plugins_with_their_script_languag
     );
     tree.write(
         ".github/actionlint.yaml",
-        indoc! {r#"
-            plugins:
-              - name: missing
-                component: missing.wasm
-        "#},
+        include_str!("fixtures/missing-plugin-configuration.yaml"),
     );
     similar_asserts::assert_eq!(
         actual: empty_standard_output_some_standard_error_and_exit_code(&run_in(
@@ -1101,11 +1090,7 @@ fn rules_list_and_rules_explain_in_a_subdirectory_load_the_plugins_of_the_projec
     .unwrap();
     tree.write(
         ".github/actionlint.yaml",
-        indoc! {r#"
-            plugins:
-              - name: misbehaving
-                component: misbehaving.wasm
-        "#},
+        include_str!("fixtures/rules-in-a-subdirectory-plugin-configuration.yaml"),
     );
     tree.write("src/README.md", "");
     let subdirectory = tree.path("src");
@@ -1141,11 +1126,7 @@ fn rules_list_and_rules_explain_load_the_plugins_of_the_configuration_variable()
     .unwrap();
     tree.write(
         "settings/plugins.yaml",
-        indoc! {r#"
-            plugins:
-              - name: misbehaving
-                component: misbehaving.wasm
-        "#},
+        include_str!("fixtures/configuration-variable-plugin-configuration.yaml"),
     );
     let with_the_variable = |arguments: &[&str]| {
         parsed_json(

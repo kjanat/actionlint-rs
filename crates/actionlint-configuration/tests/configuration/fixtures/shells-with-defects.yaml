@@ -1,0 +1,19 @@
+shells:
+  - command: python3 {0}
+  - language: python
+  - command: deno run {0}
+    language: TypeScript
+  - command: actions-shell rust-script {0}
+    language: rust
+    options: [errexit]
+  - command: bash -l {0}
+    language: bash
+    options: [errexti, xtrace]
+  - command: bash  -l {0}
+    language: sh
+  - command: "  "
+    language: sh
+  - command: nix-shell {0}
+    language: bash
+    colour: blue
+  - plain text
