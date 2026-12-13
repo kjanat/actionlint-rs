@@ -55,6 +55,21 @@ fn character_name(character: char) -> String {
     }
 }
 
+/// The characters of `text` that a reader cannot see or tell apart, by code point, such as
+/// `U+200B` in `erre\u{200B}xit`.
+fn unusual_characters(text: &str) -> Vec<String> {
+    let mut named: Vec<String> = Vec::new();
+    for character in text.chars().filter(|character| {
+        !(character.is_ascii_graphic() || *character == ' ' || character.is_alphanumeric())
+    }) {
+        let name = format!("U+{:04X}", u32::from(character));
+        if !named.contains(&name) {
+            named.push(name);
+        }
+    }
+    named
+}
+
 fn quoted_choices(choices: &[&str]) -> String {
     choices
         .iter()
@@ -278,9 +293,23 @@ fn configuration_problem_statement(kind: &ConfigurationProblemKind) -> String {
             language,
             option,
             ..
-        } => format!("setting \"{path}\" names \"{option}\", which is no {language} option"),
+        } => match unusual_characters(option).as_slice() {
+            [] => format!("setting \"{path}\" names \"{option}\", which is no {language} option"),
+            named => format!(
+                "setting \"{path}\" names \"{option}\", which holds {} and is no {language} option",
+                named.join(" and ")
+            ),
+        },
         ConfigurationProblemKind::DuplicateShellCommand { path, command } => {
-            format!("setting \"{path}\" declares the shell command \"{command}\" a second time")
+            match unusual_characters(command).as_slice() {
+                [] => format!(
+                    "setting \"{path}\" declares the shell command \"{command}\" a second time"
+                ),
+                named => format!(
+                    "setting \"{path}\" declares the shell command \"{command}\", which holds {}, a second time",
+                    named.join(" and ")
+                ),
+            }
         }
     }
 }

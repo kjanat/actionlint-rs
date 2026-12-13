@@ -465,6 +465,28 @@ fn every_configuration_problem_has_a_message() {
             None,
         ),
         (
+            ConfigurationProblemKind::UnknownShellOption {
+                path: SettingPath::root()
+                    .key("shells")
+                    .index(0)
+                    .key("options")
+                    .index(0),
+                language: "bash".to_owned(),
+                option: "erre\u{200B}xit".to_owned(),
+                closest: None,
+            },
+            "setting \"shells[0].options[0]\" names \"erre\u{200B}xit\", which holds U+200B and is no bash option",
+            None,
+        ),
+        (
+            ConfigurationProblemKind::DuplicateShellCommand {
+                path: SettingPath::root().key("shells").index(3).key("command"),
+                command: "bash\u{00A0}{0}".to_owned(),
+            },
+            "setting \"shells[3].command\" declares the shell command \"bash\u{00A0}{0}\", which holds U+00A0, a second time",
+            Some("keep one entry"),
+        ),
+        (
             ConfigurationProblemKind::DuplicateShellCommand {
                 path: SettingPath::root().key("shells").index(2).key("command"),
                 command: "nix develop -c bash {0}".to_owned(),
