@@ -67,7 +67,7 @@ pub const NO_YAML_DOCUMENT: RuleCode = rejected_by_github("no-yaml-document");
 pub const NO_YAML_DOCUMENT_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
     "no-yaml-document-in-action-manifest",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
+    GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
 );
 /// The runner fails the step that uses an action manifest with a second YAML document.
 ///
@@ -85,7 +85,7 @@ pub const NO_YAML_DOCUMENT_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
 pub const ADDITIONAL_YAML_DOCUMENT: RuleCode = RuleCode::new(
     "additional-yaml-document",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
+    GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
 );
 pub const IGNORED_YAML_DOCUMENT: RuleCode = RuleCode::new(
     "ignored-yaml-document",
@@ -119,14 +119,14 @@ pub const FILE_DIALECT_VIOLATION: RuleCode = rejected_by_github("file-dialect-vi
 pub const FILE_DIALECT_VIOLATION_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
     "file-dialect-violation-in-action-manifest",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
+    GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
 );
 pub const INVALID_TEMPLATE: RuleCode = rejected_by_github("invalid-template");
 pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = rejected_by_github("template-limit-exceeded");
 pub const TEMPLATE_LIMIT_EXCEEDED_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
     "template-limit-exceeded-in-action-manifest",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
+    GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
 );
 /// GitHub loads a workflow whose `${{ insert }}` repeats a key of the mapping it inserts into, and
 /// fails the run at startup when it expands the insert:
@@ -178,7 +178,7 @@ pub const INSERTED_COLLECTION_NOT_EXPECTED: RuleCode =
 pub const INSERTED_COLLECTION_NOT_EXPECTED_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
     "inserted-collection-not-expected-in-action-manifest",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
+    GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
 );
 pub const INVALID_SCALAR_TAG: RuleCode = rejected_by_github("invalid-scalar-tag");
 

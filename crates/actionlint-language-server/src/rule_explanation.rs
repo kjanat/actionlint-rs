@@ -70,6 +70,9 @@ pub(crate) fn effect_on_github_run_name(effect: GithubRunEffect) -> &'static str
     match effect {
         GithubRunEffect::RunFailsAtLoadOrStartup => "the run fails at load or startup",
         GithubRunEffect::StepOrJobFailsWhenReached => "the step or job fails when reached",
+        GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction => {
+            "the step that uses the action fails when the runner loads it"
+        }
         GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing => {
             "the run succeeds while the step or job does nothing"
         }
@@ -227,6 +230,7 @@ mod tests {
             actual: [
                 GithubRunEffect::RunFailsAtLoadOrStartup,
                 GithubRunEffect::StepOrJobFailsWhenReached,
+                GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
                 GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
                 GithubRunEffect::NoEffectOnTheRun,
             ]
@@ -234,6 +238,7 @@ mod tests {
             expected: [
                 "the run fails at load or startup",
                 "the step or job fails when reached",
+                "the step that uses the action fails when the runner loads it",
                 "the run succeeds while the step or job does nothing",
                 "the run is unaffected",
             ]

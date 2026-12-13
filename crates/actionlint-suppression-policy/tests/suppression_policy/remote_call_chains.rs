@@ -594,8 +594,9 @@ const GUARDED_ACTION: &str = indoc! {r#"
           shell: bash
 "#};
 
-#[test]
-fn a_remote_failure_inside_a_skipped_or_tolerated_step_of_an_always_called_action_never_blocks() {
+fn blocking_of_findings_in_the_inner_steps_of_the_guarded_action(
+    effect: GithubRunEffect,
+) -> Vec<Blocking> {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -647,9 +648,9 @@ fn a_remote_failure_inside_a_skipped_or_tolerated_step_of_an_always_called_actio
         )
         .with_reported_through(call)
     };
-    let outcome = apply_policy(
+    apply_policy(
         &project,
-        &[declaration(GithubRunEffect::StepOrJobFailsWhenReached)],
+        &[declaration(effect)],
         vec![
             finding_at("dash"),
             finding_at("echo tolerated"),
@@ -661,16 +662,36 @@ fn a_remote_failure_inside_a_skipped_or_tolerated_step_of_an_always_called_actio
             ..SuppressionPolicy::default()
         },
     )
-    .unwrap();
+    .unwrap()
+    .diagnostics
+    .iter()
+    .map(Diagnostic::blocking)
+    .collect()
+}
+
+#[test]
+fn a_remote_failure_inside_a_skipped_or_tolerated_step_of_an_always_called_action_never_blocks() {
     similar_asserts::assert_eq!(
-        actual: outcome
-            .diagnostics
-            .iter()
-            .map(Diagnostic::blocking)
-            .collect::<Vec<_>>(),
+        actual: blocking_of_findings_in_the_inner_steps_of_the_guarded_action(
+            GithubRunEffect::StepOrJobFailsWhenReached
+        ),
         expected: [
             Blocking::ReportedWithoutBlocking,
             Blocking::ReportedWithoutBlocking,
+            Blocking::BlocksTheCheck,
+        ]
+    );
+}
+
+#[test]
+fn a_remote_failure_at_the_load_of_an_always_called_action_blocks_in_any_inner_step() {
+    similar_asserts::assert_eq!(
+        actual: blocking_of_findings_in_the_inner_steps_of_the_guarded_action(
+            GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
+        ),
+        expected: [
+            Blocking::BlocksTheCheck,
+            Blocking::BlocksTheCheck,
             Blocking::BlocksTheCheck,
         ]
     );

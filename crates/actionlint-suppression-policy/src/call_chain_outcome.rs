@@ -64,6 +64,7 @@ pub fn caller_establishes_the_failure(
         )
         | (
             GithubRunEffect::StepOrJobFailsWhenReached
+            | GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
             | GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing
             | GithubRunEffect::NoEffectOnTheRun,
             _,

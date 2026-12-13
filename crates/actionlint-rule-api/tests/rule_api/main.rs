@@ -527,11 +527,12 @@ fn only_an_effect_that_fails_the_step_job_or_run_fails_the_run() {
         actual: [
             GithubRunEffect::RunFailsAtLoadOrStartup,
             GithubRunEffect::StepOrJobFailsWhenReached,
+            GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
             GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
             GithubRunEffect::NoEffectOnTheRun,
         ]
         .map(GithubRunEffect::fails_the_run),
-        expected: [true, true, false, false]
+        expected: [true, true, true, false, false]
     );
 }
 

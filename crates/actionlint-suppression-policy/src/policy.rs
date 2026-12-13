@@ -1004,6 +1004,7 @@ fn with_dependency_blocking(
                     outcome_through_the_origin_step(project, outcome, origin, diagnostic.origin())
                 }
                 GithubRunEffect::RunFailsAtLoadOrStartup
+                | GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
                 | GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing
                 | GithubRunEffect::NoEffectOnTheRun => outcome,
             })

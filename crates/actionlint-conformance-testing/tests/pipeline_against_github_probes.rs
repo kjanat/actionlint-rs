@@ -367,7 +367,13 @@ fn run_verdict_of_the_pipeline(
         .collect();
     if effects.contains(&GithubRunEffect::RunFailsAtLoadOrStartup) {
         RunVerdict::FailsAtLoadOrStartup
-    } else if effects.contains(&GithubRunEffect::StepOrJobFailsWhenReached) {
+    } else if effects.iter().any(|effect| {
+        matches!(
+            effect,
+            GithubRunEffect::StepOrJobFailsWhenReached
+                | GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
+        )
+    }) {
         RunVerdict::FailsWhenItsStepOrJobIsReached
     } else {
         RunVerdict::Runs

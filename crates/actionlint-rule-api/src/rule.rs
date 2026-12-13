@@ -11,6 +11,9 @@ pub enum GithubRunEffect {
     RunFailsAtLoadOrStartup,
     /// The step or job fails when the run reaches it.
     StepOrJobFailsWhenReached,
+    /// The step that uses an action fails while the runner loads the action manifest, whatever
+    /// the condition of the inner step that holds the problem.
+    StepFailsWhenTheRunnerLoadsTheAction,
     /// The run succeeds, and the step or job does nothing.
     RunSucceedsWhileTheStepOrJobDoesNothing,
     NoEffectOnTheRun,
@@ -19,7 +22,9 @@ pub enum GithubRunEffect {
 impl GithubRunEffect {
     pub fn fails_the_run(self) -> bool {
         match self {
-            Self::RunFailsAtLoadOrStartup | Self::StepOrJobFailsWhenReached => true,
+            Self::RunFailsAtLoadOrStartup
+            | Self::StepOrJobFailsWhenReached
+            | Self::StepFailsWhenTheRunnerLoadsTheAction => true,
             Self::RunSucceedsWhileTheStepOrJobDoesNothing | Self::NoEffectOnTheRun => false,
         }
     }

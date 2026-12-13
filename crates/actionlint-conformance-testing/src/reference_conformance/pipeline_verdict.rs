@@ -57,10 +57,15 @@ fn declared_effect(
 fn reference_rejection_effect(input_kind: InputKind, effect: GithubRunEffect) -> bool {
     match (input_kind, effect) {
         (_, GithubRunEffect::RunFailsAtLoadOrStartup)
-        | (InputKind::ActionManifest, GithubRunEffect::StepOrJobFailsWhenReached) => true,
+        | (
+            InputKind::ActionManifest,
+            GithubRunEffect::StepOrJobFailsWhenReached
+            | GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
+        ) => true,
         (
             InputKind::Workflow | InputKind::YamlStream,
-            GithubRunEffect::StepOrJobFailsWhenReached,
+            GithubRunEffect::StepOrJobFailsWhenReached
+            | GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
         )
         | (_, GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing)
         | (_, GithubRunEffect::NoEffectOnTheRun) => false,
