@@ -324,3 +324,28 @@ fn a_call_or_an_index_around_the_lookup_names_another_file() {
         expected: vec![appended(RunnerFile::Output, "ok=1\n", "open(os.environ.get('GITHUB_OUTPUT'), 'a')")]
     );
 }
+
+#[test]
+fn a_write_through_a_name_bound_under_a_condition_is_unknown() {
+    let script = indoc! {r#"
+        import os
+        path = 'elsewhere'
+        if False:
+            path = os.environ['GITHUB_OUTPUT']
+        open(path, 'a').write('invalid\n')
+        output = open(path, 'a')
+        output.write('invalid\n')
+    "#};
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: read(script, PYTHON).runner_files,
+        expected: vec![unknown("open(path, 'a')"), unknown("output")]
+    );
+}

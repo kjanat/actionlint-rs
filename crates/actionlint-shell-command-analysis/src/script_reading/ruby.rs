@@ -489,6 +489,11 @@ fn writes_in_keyword_blocks_are_unknown(reading: &mut ScriptReading, tokens: &[T
             write.text = WrittenText::Unknown;
         }
     }
+    super::source_tokens::writes_through_conditional_bindings_are_unknown(
+        reading,
+        tokens,
+        &conditional_blocks,
+    );
 }
 
 /// `File.write` takes its mode as `mode: 'a'`. An offset or another option makes the written text

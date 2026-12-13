@@ -268,3 +268,24 @@ fn an_explicit_flag_decides_the_mode_of_an_append_call() {
         ]
     );
 }
+
+#[test]
+fn a_write_through_a_name_bound_under_a_condition_is_unknown() {
+    let script = indoc! {r#"
+        const fs = require('fs');
+        var path = 'elsewhere';
+        if (process.argv.length > 5) {
+            var path = process.env.GITHUB_OUTPUT;
+        }
+        fs.appendFileSync(path, 'invalid\n');
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, JAVASCRIPT).runner_files,
+        expected: vec![(
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            "path"
+        )]
+    );
+}

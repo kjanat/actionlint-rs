@@ -191,3 +191,24 @@ fn an_output_record_separator_makes_printed_text_unknown() {
         ]
     );
 }
+
+#[test]
+fn a_write_through_a_name_bound_under_a_condition_is_unknown() {
+    let script = indoc! {r#"
+        my $path = 'elsewhere';
+        if ($ARGV[0]) {
+            my $path = $ENV{GITHUB_OUTPUT};
+        }
+        open(my $out, '>>', $path) or die;
+        print $out "invalid\n";
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PERL).runner_files,
+        expected: vec![(
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            "\"invalid\\n\""
+        )]
+    );
+}

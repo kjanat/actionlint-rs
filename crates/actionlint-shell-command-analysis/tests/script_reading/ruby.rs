@@ -205,3 +205,23 @@ fn an_environment_method_with_a_key_built_from_parts_reads_a_computed_name() {
         )
     );
 }
+
+#[test]
+fn a_write_through_a_name_bound_under_a_condition_is_unknown() {
+    let script = indoc! {r#"
+        path = 'elsewhere'
+        if ARGV.any?
+          path = ENV['GITHUB_OUTPUT']
+        end
+        File.write(path, "invalid\n", mode: 'a')
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, RUBY).runner_files,
+        expected: vec![(
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            "path"
+        )]
+    );
+}
