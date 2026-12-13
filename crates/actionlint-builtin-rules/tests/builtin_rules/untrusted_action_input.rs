@@ -230,3 +230,97 @@ fn an_action_that_calls_itself_is_read_once() {
         expected: [("workflow.yml", CODE, "github.event.pull_request.title")]
     );
 }
+
+#[test]
+fn an_input_only_in_a_case_branch_that_cannot_be_chosen_is_no_finding() {
+    let action = indoc! {r#"
+        name: Format
+        description: Format the code
+        inputs:
+          never: {description: n}
+          afterChosen: {description: a}
+          maybe: {description: m}
+          mode: {description: o}
+        runs:
+          using: composite
+          steps:
+            - shell: bash
+              run: |
+                fmt ${{ case(false, inputs.never, 'safe') }}
+                fmt ${{ case(true, 'safe', inputs.mode == 'x', inputs.afterChosen, 'safe') }}
+                fmt ${{ case(inputs.mode == 'x', inputs.maybe, 'safe') }}
+    "#};
+    similar_asserts::assert_eq!(
+        actual: findings_of_a_caller_passing_to(
+            action,
+            indoc! {r#"
+                never: ${{ github.event.pull_request.title }}
+                afterChosen: ${{ github.event.pull_request.title }}
+                maybe: ${{ github.event.pull_request.body }}
+            "#}
+        ),
+        expected: [finding("github.event.pull_request.body")]
+    );
+}
+
+#[test]
+fn an_action_that_calls_one_nested_action_twice_forwards_the_input_of_each_call() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: pull_request
+            permissions: {}
+            jobs:
+              format:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./wrapper
+                    with:
+                      title: ${{ github.event.pull_request.title }}
+                      body: ${{ github.event.pull_request.body }}
+        "#},
+    );
+    let wrapper = fixture.manifest(
+        "wrapper/action.yml",
+        indoc! {r#"
+            name: Wrapper
+            description: Call the inner action twice
+            inputs:
+              title: {description: t}
+              body: {description: b}
+            runs:
+              using: composite
+              steps:
+                - uses: ./inner
+                  with:
+                    pasted: ${{ inputs.title }}
+                - uses: ./inner
+                  with:
+                    pasted: ${{ inputs.body }}
+        "#},
+    );
+    let inner = fixture.manifest(
+        "inner/action.yml",
+        indoc! {r#"
+            name: Inner
+            description: Paste one input
+            inputs:
+              pasted: {description: p}
+            runs:
+              using: composite
+              steps:
+                - shell: bash
+                  run: echo ${{ inputs.pasted }}
+        "#},
+    );
+    fixture.resolve_all_to_manifest("./wrapper", wrapper, "wrapper");
+    fixture.resolve_all_to_manifest("./inner", inner, "inner");
+    similar_asserts::assert_eq!(
+        actual: texts(&findings(&fixture.build(), RULE)),
+        expected: [
+            ("workflow.yml", CODE, "github.event.pull_request.title"),
+            ("workflow.yml", CODE, "github.event.pull_request.body"),
+        ]
+    );
+}
