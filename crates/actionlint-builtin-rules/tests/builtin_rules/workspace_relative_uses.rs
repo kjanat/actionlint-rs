@@ -3,22 +3,12 @@ use crate::common::{
     manifest_findings, workflow_findings,
 };
 use actionlint_diagnostic::FixApplicability;
-use indoc::indoc;
 
 const RULE: &str = "workspace-relative-uses";
 
 #[test]
 fn a_workspace_path_in_an_action_manifest_is_a_warning_with_a_reviewed_fix_to_its_repository() {
-    let manifest = indoc! {r#"
-        name: n
-        description: d
-        runs:
-          using: composite
-          steps:
-            - uses: ./inner
-            - uses: $/inner
-            - uses: "./quoted"
-    "#};
+    let manifest = include_str!("fixtures/workspace-paths-in-a-composite-action.yml");
     let findings = manifest_findings(manifest, RULE);
     similar_asserts::assert_eq!(
         actual: findings
@@ -59,30 +49,7 @@ fn a_workspace_path_in_an_action_manifest_is_a_warning_with_a_reviewed_fix_to_it
 
 #[test]
 fn a_workspace_path_in_a_workflow_is_information_with_a_fix_to_review_when_no_checkout_is_known() {
-    let workflow = indoc! {r#"
-        on: push
-        jobs:
-          self-hosted:
-            runs-on: self-hosted
-            steps:
-              - uses: ./local
-          checked-out:
-            runs-on: ubuntu-latest
-            steps:
-              - uses: actions/checkout@v6
-              - uses: ./local
-          other-repository:
-            runs-on: ubuntu-latest
-            steps:
-              - uses: actions/checkout@v6
-                with:
-                  repository: other/repository
-              - uses: ./local
-          self-repository:
-            runs-on: ubuntu-latest
-            steps:
-              - uses: $/local
-    "#};
+    let workflow = include_str!("fixtures/workspace-paths-by-checkout-workflow.yml");
     let findings = workflow_findings(workflow, RULE);
     similar_asserts::assert_eq!(
         actual: findings
@@ -116,14 +83,7 @@ fn a_workspace_path_in_a_workflow_is_information_with_a_fix_to_review_when_no_ch
 
 #[test]
 fn a_workspace_path_before_any_checkout_offers_the_action_repository_to_review() {
-    let workflow = indoc! {r#"
-        on: push
-        jobs:
-          test:
-            runs-on: ubuntu-latest
-            steps:
-              - uses: ./local
-    "#};
+    let workflow = include_str!("fixtures/workspace-path-before-any-checkout-workflow.yml");
     similar_asserts::assert_eq!(
         actual: workflow_findings(workflow, RULE),
         expected: []
@@ -141,17 +101,7 @@ fn a_workspace_path_before_any_checkout_offers_the_action_repository_to_review()
 
 #[test]
 fn a_workspace_path_after_a_checkout_with_default_inputs_is_no_finding_even_after_other_steps() {
-    let workflow = indoc! {r#"
-        on: push
-        jobs:
-          test:
-            runs-on: ubuntu-latest
-            steps:
-              - uses: actions/checkout@v6
-              - run: npm ci
-              - uses: ./first
-              - uses: ./second
-    "#};
+    let workflow = include_str!("fixtures/workspace-paths-after-a-checkout-workflow.yml");
     similar_asserts::assert_eq!(
         actual: workflow_findings(workflow, RULE),
         expected: []
@@ -163,26 +113,11 @@ fn a_workspace_path_that_local_actions_maps_to_a_source_directory_is_no_finding(
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        indoc! {r#"
-            on: push
-            jobs:
-              test:
-                runs-on: self-hosted
-                steps:
-                  - uses: ./generated
-                  - uses: ./unmapped
-        "#},
+        include_str!("fixtures/workspace-paths-with-a-mapped-source-directory-workflow.yml"),
     );
     fixture.manifest(
         "action.yml",
-        indoc! {r#"
-            name: n
-            description: d
-            runs:
-              using: composite
-              steps:
-                - uses: ./generated
-        "#},
+        include_str!("fixtures/workspace-path-with-a-mapped-source-directory-action.yml"),
     );
     fixture.local_action_source("generated", "actions/source");
     similar_asserts::assert_eq!(
