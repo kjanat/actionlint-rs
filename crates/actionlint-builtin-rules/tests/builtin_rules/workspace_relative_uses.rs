@@ -128,3 +128,17 @@ fn a_workspace_path_that_local_actions_maps_to_a_source_directory_is_no_finding(
         expected: [("workflow.yml", "./unmapped")]
     );
 }
+
+#[test]
+fn a_skipped_checkout_is_no_known_checkout() {
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
+            include_str!("fixtures/workspace-path-after-a-skipped-checkout-workflow.yml"),
+            RULE
+        )
+        .iter()
+        .map(|finding| finding.code.as_str())
+        .collect::<Vec<_>>(),
+        expected: ["workspace-path-without-a-known-checkout"]
+    );
+}

@@ -8,7 +8,9 @@ use actionlint_rule_api::{
     RuleMetadata, UsesStep, UsesStepView,
 };
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{StepExecution, UsesReference, UsesSpecification};
+use actionlint_workflow_model::{
+    StaticCondition, StepExecution, UsesReference, UsesSpecification, static_condition,
+};
 
 pub struct WorkspaceRelativeUses;
 
@@ -98,7 +100,13 @@ impl Rule for WorkspaceRelativeUses {
                 .into_iter()
                 .any(|step| match &step.execution {
                     StepExecution::UsesAction(uses_step) => {
-                        checks_out_project_repository_unmodified(uses_step)
+                        let runs_and_completes = matches!(
+                            static_condition(uses_step.condition.as_ref()),
+                            StaticCondition::Absent | StaticCondition::ConstantTrue
+                        ) && step.continue_on_error.as_ref().is_none_or(
+                            |continue_on_error| continue_on_error.literal() == Some(&false),
+                        );
+                        runs_and_completes && checks_out_project_repository_unmodified(uses_step)
                     }
                     StepExecution::RunScript(_)
                     | StepExecution::WaitForBackgroundSteps(_)

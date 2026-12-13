@@ -1,0 +1,8 @@
+on: push
+jobs:
+  self-hosted:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v6
+        if: false
+      - uses: ./local
