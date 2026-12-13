@@ -1,0 +1,10 @@
+on: pull_request
+permissions: {}
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./wrapper
+        with:
+          which: title
+          title: ${{ github.event.pull_request.title }}

@@ -15,8 +15,8 @@ use actionlint_workflow_model::{
 
 use crate::expression_rule_support::{quoted_list, source_span};
 use crate::script_value_outcomes::{
-    composite_steps, embedded_expressions, environment_variables_reaching, inputs_reaching,
-    pasted_script_expressions, tainted_input_defaults,
+    composite_steps, embedded_expressions, environment_variables_reaching,
+    inputs_of_the_action_reaching, pasted_script_expressions, tainted_input_defaults,
 };
 
 pub struct UntrustedActionInput;
@@ -79,7 +79,13 @@ impl Rule for UntrustedActionInput {
             for expression in embedded_expressions(value) {
                 let uses = subject.uses.text.value.as_str();
                 let input = name.value.as_str();
-                for forwarded in inputs_reaching(&expression.expression) {
+                let forwarded_inputs = context
+                    .scope()
+                    .document
+                    .action_manifest()
+                    .map(|calling| inputs_of_the_action_reaching(calling, &expression.expression))
+                    .unwrap_or_default();
+                for forwarded in forwarded_inputs {
                     let Some(sources) = untrusted_defaults_of_the_calling_action.get(&forwarded)
                     else {
                         continue;
@@ -266,7 +272,7 @@ impl<'project> PastedInputsOfActions<'project> {
             inputs: steps
                 .iter()
                 .flat_map(|step| pasted_script_expressions(step))
-                .flat_map(inputs_reaching)
+                .flat_map(|expression| inputs_of_the_action_reaching(manifest, expression))
                 .collect(),
             cut_short_by_a_call_cycle: false,
         };
@@ -299,11 +305,15 @@ impl<'project> PastedInputsOfActions<'project> {
                     .inputs
                     .contains(&name.value.to_ascii_lowercase())
                 {
-                    pasted.inputs.extend(
-                        embedded_expressions(value)
-                            .into_iter()
-                            .flat_map(|expression| inputs_reaching(&expression.expression)),
-                    );
+                    pasted
+                        .inputs
+                        .extend(
+                            embedded_expressions(value)
+                                .into_iter()
+                                .flat_map(|expression| {
+                                    inputs_of_the_action_reaching(manifest, &expression.expression)
+                                }),
+                        );
                 }
             }
         }

@@ -335,3 +335,26 @@ fn each_finding_states_the_problem_in_a_short_statement_and_names_the_value_in_i
         ]
     );
 }
+
+#[test]
+fn an_input_chosen_by_a_dynamic_index_carries_every_input_to_the_nested_action() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        include_str!("fixtures/caller-choosing-an-input-of-a-dynamic-wrapper-workflow.yml"),
+    );
+    let wrapper = fixture.manifest(
+        "wrapper/action.yml",
+        include_str!("fixtures/wrapper-forwarding-an-input-chosen-by-name-action.yml"),
+    );
+    let inner = fixture.manifest(
+        "inner/action.yml",
+        include_str!("fixtures/inner-pasting-the-input-of-a-dynamic-wrapper-action.yml"),
+    );
+    fixture.resolve_all_to_manifest("./wrapper", wrapper, "wrapper");
+    fixture.resolve_all_to_manifest("./inner", inner, "inner");
+    similar_asserts::assert_eq!(
+        actual: texts(&findings(&fixture.build(), RULE)),
+        expected: [("workflow.yml", CODE, "github.event.pull_request.title")]
+    );
+}
