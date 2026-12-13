@@ -1288,6 +1288,45 @@ fn a_default_shell_set_at_run_time_is_noted_once_and_leaves_a_directive_on_a_che
 }
 
 #[test]
+fn a_script_without_a_plugin_is_noted_only_while_a_script_rule_is_enabled() {
+    let checked_with = |configuration: Option<&str>| {
+        let mut file_system = InMemoryFileSystem::new()
+            .with_file("repo/.git/HEAD", "")
+            .with_file(
+                "repo/.github/workflows/ci.yml",
+                include_str!("fixtures/powershell-step-workflow.yml"),
+            );
+        if let Some(configuration) = configuration {
+            file_system = file_system.with_file("repo/.github/actionlint.yaml", configuration);
+        }
+        let checked = check(
+            &file_system,
+            &CommandLineSettings {
+                plugin_components: vec![misbehaving_plugin_component()],
+                ..CommandLineSettings::default()
+            },
+        )
+        .unwrap();
+        checked[0]
+            .analysis
+            .completeness
+            .reasons_for_incompleteness()
+            .into_iter()
+            .filter(|reason| reason.contains("not checked"))
+            .collect::<Vec<String>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            checked_with(None),
+            checked_with(Some(include_str!(
+                "fixtures/every-script-rule-disabled-configuration.yaml"
+            ))),
+        ],
+        expected: [vec![r#""pwsh": not checked (no plugin)"#.to_owned()], Vec::new()]
+    );
+}
+
+#[test]
 fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_noted_unless_an_error_stands_there()
  {
     let file_system = InMemoryFileSystem::new()

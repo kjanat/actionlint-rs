@@ -17,7 +17,7 @@ use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
 use actionlint_configuration::NO_PLUGIN_OPTIONS;
 use actionlint_diagnostic::{Completeness, Diagnostic, InvalidIdentifier};
 #[cfg(not(target_arch = "wasm32"))]
-use actionlint_diagnostic::{IncompleteRuleAnalysis, Location, Severity};
+use actionlint_diagnostic::{IncompleteRuleAnalysis, Location, RuleId, Severity};
 use actionlint_host_interfaces::{FileSystem, GitRepository, RemoteRepositoryFiles};
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_host_interfaces::{
@@ -364,9 +364,10 @@ fn run_check_plugins(
             noted_shells.push(noted);
         }
     }
-    let unchecked_scripts = noted_shells
-        .into_iter()
-        .map(|(reason, location)| Completeness::incomplete_at(reason, location));
+    let script_rule_ids: Vec<RuleId> = script_rules.iter().map(|rule| (*rule).clone()).collect();
+    let unchecked_scripts = noted_shells.into_iter().map(|(reason, location)| {
+        Completeness::incomplete_for_rules_at(reason, &script_rule_ids, location)
+    });
     let completeness = plugin_run
         .failures
         .iter()

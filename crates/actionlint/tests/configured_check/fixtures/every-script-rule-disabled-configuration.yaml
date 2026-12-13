@@ -1,0 +1,5 @@
+lint:
+  rules:
+    disable:
+      - misbehaving:report-shell-scripts
+      - misbehaving:report-python-scripts
