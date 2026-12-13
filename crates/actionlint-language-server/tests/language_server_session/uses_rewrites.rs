@@ -54,7 +54,7 @@ fn rewrites_at(editor: &mut Editor, text: &str, range: Value) -> Vec<(String, St
 }
 
 #[test]
-fn a_uses_value_offers_the_other_local_prefix_and_a_pin_to_the_cached_commit() {
+fn a_uses_value_offers_the_other_prefix_and_a_commit_with_a_ref_comment_outside_block_scalars() {
     let mut editor = Editor::in_workspace();
     editor.remote_files =
         Box::new(|_policy, _directory| Box::new(github_with_the_remote_setup_action()));
@@ -69,6 +69,7 @@ fn a_uses_value_offers_the_other_local_prefix_and_a_pin_to_the_cached_commit() {
             rewrites_at(&mut editor, text, range_of(text, "- uses: octo/setup@v1")),
             rewrites_at(&mut editor, text, range_of(text, "\"octo/setup@v1\"")),
             rewrites_at(&mut editor, text, range_of(text, "{ uses: octo/setup@v1")),
+            rewrites_at(&mut editor, text, range_of(text, "|-")),
         ],
         expected: [
             vec![(
@@ -91,6 +92,10 @@ fn a_uses_value_offers_the_other_local_prefix_and_a_pin_to_the_cached_commit() {
                 ),
             )],
             Vec::new(),
+            vec![(
+                format!("Pin \"v1\" to commit {COMMIT}"),
+                rewritten("|-\n          octo/setup@v1", &format!("|-\n          octo/setup@{COMMIT}")),
+            )],
         ]
     );
 }

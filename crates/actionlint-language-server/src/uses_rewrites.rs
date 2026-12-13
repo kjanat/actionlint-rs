@@ -85,22 +85,28 @@ fn pin_rewrite(
     if !rest_of_line.trim().is_empty() {
         return None;
     }
+    let mut edits = vec![RewriteEdit {
+        span: span_at(span.start().to_usize() + ref_start, git_ref.len())?,
+        replacement: commit.to_owned(),
+    }];
+    let value_start = site.specification.text.span.start().to_usize();
+    let block_scalar = source
+        .text()
+        .get(value_start..)
+        .is_some_and(|value| value.starts_with(['|', '>']));
+    if !block_scalar {
+        edits.push(RewriteEdit {
+            span: span_at(value_end, 0)?,
+            replacement: format!(" # {git_ref}"),
+        });
+    }
     Some(DescribedRewrite {
         location: Location {
             source: source.id(),
             span: site.specification.text.span,
         },
         title: format!("Pin \"{git_ref}\" to commit {commit}"),
-        edits: vec![
-            RewriteEdit {
-                span: span_at(span.start().to_usize() + ref_start, git_ref.len())?,
-                replacement: commit.to_owned(),
-            },
-            RewriteEdit {
-                span: span_at(value_end, 0)?,
-                replacement: format!(" # {git_ref}"),
-            },
-        ],
+        edits,
     })
 }
 

@@ -10,3 +10,5 @@ jobs:
       - uses: octo/setup@v1
       - uses: "octo/setup@v1"
       - { uses: octo/setup@v1, name: In a flow mapping }
+      - uses: |-
+          octo/setup@v1
