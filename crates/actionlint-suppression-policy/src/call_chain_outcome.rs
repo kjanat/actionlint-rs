@@ -8,6 +8,7 @@ use actionlint_project_model::{
     step_sequences_of, steps_in_sequence,
 };
 use actionlint_rule_api::GithubRunEffect;
+use actionlint_source_text::Span;
 use actionlint_workflow_model::{
     Condition, Document, EmbeddedExpression, EnvironmentVariables, Job, JobKind, Step,
     StepExecution, StepSequenceOwner, Templated,
@@ -239,6 +240,14 @@ fn step_condition(step: &Step) -> Option<&Condition> {
     }
 }
 
+fn condition_span(condition: &Condition) -> Span {
+    match condition {
+        Condition::Implicit(expression) => expression.delimited_span,
+        Condition::Templated(templated) => templated.span(),
+        Condition::Empty { span } => *span,
+    }
+}
+
 fn step_environment(step: &Step) -> Option<&Templated<EnvironmentVariables>> {
     match &step.execution {
         StepExecution::UsesAction(uses) => uses.environment_variables.as_ref(),
@@ -261,14 +270,17 @@ pub enum OriginGuards {
 /// The outcome of a call chain through the step or job that holds the finding.
 ///
 /// The runner evaluates the `env` of a step before its `if` and fails the step on an error
-/// there without applying its `continue-on-error`. Only the job guards a finding in a step `env`.
+/// there without applying its `continue-on-error`. An error while it evaluates the `if` fails the
+/// step the same way. Only the job guards a finding in a step `env` or a step `if`.
 /// A finding outside every job, such as one in the workflow `env`, fails the run when any job of
 /// the workflow that runs steps runs. A job that calls a reusable workflow passes it no `env`.
 ///
 /// - [`StepsRunner.cs`, lines 113 to 135][steps-runner]
+/// - [`StepsRunner.cs`, lines 217 to 242][steps-runner-condition]
 /// - [`CompositeActionHandler.cs`, line 293][composite-action-handler]
 ///
 /// [steps-runner]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/StepsRunner.cs#L113-L135
+/// [steps-runner-condition]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/StepsRunner.cs#L217-L242
 /// [composite-action-handler]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/Handlers/CompositeActionHandler.cs#L293
 pub fn outcome_through_the_origin_step(
     project: &Project,
@@ -293,7 +305,9 @@ pub fn outcome_through_the_origin_step(
         };
         let in_the_step_environment = step_environment(step)
             .is_some_and(|environment| environment.span().contains_span(origin.span));
-        let guards = if in_the_step_environment {
+        let in_the_step_condition = step_condition(step)
+            .is_some_and(|condition| condition_span(condition).contains_span(origin.span));
+        let guards = if in_the_step_environment || in_the_step_condition {
             OriginGuards::JobOnly
         } else {
             guards

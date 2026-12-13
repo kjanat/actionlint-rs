@@ -1,0 +1,11 @@
+on: workflow_call
+permissions: {}
+jobs:
+  guarded-steps:
+    runs-on: ubuntu-latest
+    steps:
+      - if: ${{ fromJSON('runtime-condition') }}
+        run: echo runtime
+      - if: ${{ fromJSON('tolerated-condition') }}
+        continue-on-error: true
+        run: echo tolerated
