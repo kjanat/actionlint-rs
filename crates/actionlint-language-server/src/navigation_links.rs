@@ -299,11 +299,11 @@ fn output_write_spans(site: &StepSite<'_>, name: &str) -> Vec<Span> {
                 return None;
             };
             let written_name = text.lines().find_map(|line| {
-                let written_name = line
-                    .split_once("<<")
-                    .or_else(|| line.split_once('='))
-                    .map_or("", |(written_name, _)| written_name)
-                    .trim();
+                let separator = [line.find('='), line.find("<<")]
+                    .into_iter()
+                    .flatten()
+                    .min();
+                let written_name = separator.map_or("", |separator| &line[..separator]).trim();
                 written_name
                     .eq_ignore_ascii_case(name)
                     .then_some(written_name)
