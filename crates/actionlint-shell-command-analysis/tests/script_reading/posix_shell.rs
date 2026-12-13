@@ -538,6 +538,8 @@ fn a_quoted_or_expanded_name_that_a_builtin_assigns_is_a_read_the_reader_cannot_
         getopts "ab:" opt
         mapfile -t B\C < lines.txt
         read -r <<< changed HEA"D_REF"
+        read <<< changed
+        env=production
     "#};
     let assignment =
         |builtin: &str| UnlistedEnvironmentReadForm::AssignmentToAComputedName(builtin.to_owned());
@@ -549,6 +551,13 @@ fn a_quoted_or_expanded_name_that_a_builtin_assigns_is_a_read_the_reader_cannot_
             (assignment("printf"), r#"printf -v "$target" '%s' x"#),
             (assignment("mapfile"), r"mapfile -t B\C"),
             (assignment("read"), r#"read -r <<< changed HEA"D_REF""#),
+            (
+                UnlistedEnvironmentReadForm::ImplicitAssignment {
+                    command: "read".to_owned(),
+                    variable: "REPLY",
+                },
+                "read",
+            ),
         ]
     );
 }
@@ -583,6 +592,7 @@ fn a_shell_that_runs_a_script_argument_is_evaluated_code() {
         bash -c 'echo "$NAME"'
         sudo sh -ec 'echo "$NAME"'
         bash script.sh
+        echo bash
         bash -o pipefail -e script.sh 2> errors.log
         bash -e <<'EOF'
         echo "$NAME"
@@ -671,4 +681,27 @@ fn an_exit_inside_a_subshell_ends_only_the_subshell() {
         actual: read(script, BASH).runner_files,
         expected: vec![truncated("invalid\n"), truncated("key=ok\n")]
     );
+}
+
+#[test]
+fn evaluated_code_writes_unknown_text_to_every_runner_file() {
+    let script = indoc! {r#"
+        echo invalid > "$GITHUB_OUTPUT"
+        eval 'echo key=ok > "$GITHUB_OUTPUT"'
+    "#};
+    let mut expected = vec![(
+        RunnerFile::Output,
+        RunnerFileWriteMode::Truncate,
+        Some("invalid\n".to_owned()),
+        "\"$GITHUB_OUTPUT\"",
+    )];
+    expected.extend(RunnerFile::ALL.map(|file| {
+        (
+            file,
+            RunnerFileWriteMode::Append,
+            None,
+            "eval 'echo key=ok > \"$GITHUB_OUTPUT\"'",
+        )
+    }));
+    similar_asserts::assert_eq!(actual: read(script, BASH).runner_files, expected: expected);
 }

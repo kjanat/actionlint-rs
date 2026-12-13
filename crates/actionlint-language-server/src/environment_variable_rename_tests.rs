@@ -83,6 +83,40 @@ const OWNER_EXAMPLE: &str = indoc! {r#"
 "#};
 
 #[test]
+fn read_without_a_name_refuses_only_a_rename_from_or_to_reply() {
+    let text = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            env:
+              HEAD_REF: main
+              REPLY: none
+            steps:
+              - run: |
+                  read <<< changed
+                  echo "$HEAD_REF $REPLY"
+    "#};
+    similar_asserts::assert_eq!(
+        actual: [
+            renamed(text, "      HEAD_", "BRANCH"),
+            renamed(text, "      REP", "ANSWER"),
+            renamed(text, "      HEAD_", "REPLY"),
+        ],
+        expected: [
+            RenameAnswer::Renamed(text.replace("HEAD_REF", "BRANCH")),
+            RenameAnswer::Refused(
+                "the run script on line 11 assigns \"REPLY\" with \"read\"\n\nhelp: rename \"REPLY\" by hand where you know every reader".to_owned()
+            ),
+            RenameAnswer::Refused(
+                "the run script on line 11 assigns \"REPLY\" with \"read\"\n\nhelp: rename \"HEAD_REF\" by hand where you know every reader".to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
 fn renaming_at_the_declaration_or_at_a_script_read_renames_the_key_and_every_read() {
     let all_renamed = RenameAnswer::Renamed(OWNER_EXAMPLE.replace("HEAD_REF", "SOURCE_BRANCH"));
     similar_asserts::assert_eq!(
