@@ -413,7 +413,7 @@ fn a_name_assigned_from_an_open_handle_writes_to_its_file() {
         actual: read(script, PYTHON).runner_files,
         expected: vec![
             appended(RunnerFile::Output, "name<<EOF\n", "f"),
-            appended(RunnerFile::Output, "value\nEOF\n", "g"),
+            appended(RunnerFile::Output, concat!("value\n", "EOF\n"), "g"),
         ]
     );
 }
