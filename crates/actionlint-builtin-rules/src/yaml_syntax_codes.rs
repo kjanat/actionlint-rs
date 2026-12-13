@@ -13,7 +13,7 @@ const fn fails_the_step_that_uses_the_action(name: &'static str) -> RuleCode {
     RuleCode::new(
         name,
         Severity::Error,
-        GithubRunEffect::StepOrJobFailsWhenReached,
+        GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
     )
 }
 
