@@ -77,100 +77,112 @@ impl Rule for UntrustedActionInput {
                 continue;
             }
             for expression in embedded_expressions(value) {
+                let uses = subject.uses.text.value.as_str();
+                let input = name.value.as_str();
                 for forwarded in inputs_reaching(&expression.expression) {
                     let Some(sources) = untrusted_defaults_of_the_calling_action.get(&forwarded)
                     else {
                         continue;
                     };
                     for source in sources {
-                        let (code, statement) = match source {
-                            TaintSource::UntrustedEventInput { paths } => (
-                                &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
-                                format!(
-                                    "the default of input \"{forwarded}\" holds untrusted input {}, and action \"{}\" pastes input \"{}\" into a script",
-                                    quoted_list(paths.iter().map(String::as_str)),
-                                    subject.uses.text.value,
-                                    name.value
-                                ),
-                            ),
-                            TaintSource::Secret { name: secret } => (
-                                &SECRET_PASTED_INTO_ACTION_SCRIPT,
-                                format!(
-                                    "the default of input \"{forwarded}\" holds secret \"{secret}\", and action \"{}\" pastes input \"{}\" into a script",
-                                    subject.uses.text.value, name.value
-                                ),
-                            ),
-                        };
-                        report.report(
-                            code,
-                            expression.delimited_span,
-                            DiagnosticWording::stating(statement).with_help(
-                                "pass the value to a step through an environment variable, or let the action read the input from its environment",
-                            ),
+                        let (code, wording) = pasted_value_wording(
+                            source,
+                            &PastedValueOrigin::DefaultOfInput(&forwarded),
+                            uses,
+                            input,
                         );
+                        report.report(code, expression.delimited_span, wording);
                     }
                 }
                 for variable in environment_variables_reaching(&expression.expression) {
                     for source in
                         taint_of_environment_variable(&context.inherited().environment, &variable)
                     {
-                        let (code, statement) = match &source {
-                            TaintSource::UntrustedEventInput { paths } => (
-                                &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
-                                format!(
-                                    "variable \"{variable}\" holds untrusted input {}, and action \"{}\" pastes input \"{}\" into a script",
-                                    quoted_list(paths.iter().map(String::as_str)),
-                                    subject.uses.text.value,
-                                    name.value
-                                ),
-                            ),
-                            TaintSource::Secret { name: secret } => (
-                                &SECRET_PASTED_INTO_ACTION_SCRIPT,
-                                format!(
-                                    "variable \"{variable}\" holds secret \"{secret}\", and action \"{}\" pastes input \"{}\" into a script",
-                                    subject.uses.text.value, name.value
-                                ),
-                            ),
-                        };
-                        report.report(
-                            code,
-                            expression.delimited_span,
-                            DiagnosticWording::stating(statement).with_help(
-                                "pass the value to a step through an environment variable, or let the action read the input from its environment",
-                            ),
+                        let (code, wording) = pasted_value_wording(
+                            &source,
+                            &PastedValueOrigin::EnvironmentVariable(&variable),
+                            uses,
+                            input,
                         );
+                        report.report(code, expression.delimited_span, wording);
                     }
                 }
                 for tainted in tainted_values_in_rendered_text(&expression.expression) {
-                    let (code, statement) = match &tainted.source {
-                        TaintSource::UntrustedEventInput { paths } => (
-                            &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
-                            format!(
-                                "{} is untrusted input, and action \"{}\" pastes input \"{}\" into a script, where it can run as code",
-                                quoted_list(paths.iter().map(String::as_str)),
-                                subject.uses.text.value,
-                                name.value
-                            ),
-                        ),
-                        TaintSource::Secret { name: secret } => (
-                            &SECRET_PASTED_INTO_ACTION_SCRIPT,
-                            format!(
-                                "action \"{}\" pastes input \"{}\" into a script, where tracing and error messages can show secret \"{secret}\"",
-                                subject.uses.text.value, name.value
-                            ),
-                        ),
-                    };
-                    report.report(
-                        code,
-                        source_span(expression, tainted.span),
-                        DiagnosticWording::stating(statement).with_help(
-                            "pass the value to a step through an environment variable, or let the action read the input from its environment",
-                        ),
+                    let (code, wording) = pasted_value_wording(
+                        &tainted.source,
+                        &PastedValueOrigin::TheArgument,
+                        uses,
+                        input,
                     );
+                    report.report(code, source_span(expression, tainted.span), wording);
                 }
             }
         }
     }
+}
+
+enum PastedValueOrigin<'name> {
+    TheArgument,
+    DefaultOfInput(&'name str),
+    EnvironmentVariable(&'name str),
+}
+
+fn pasted_value_wording(
+    source: &TaintSource,
+    origin: &PastedValueOrigin<'_>,
+    uses: &str,
+    input: &str,
+) -> (&'static RuleCode, DiagnosticWording) {
+    let (code, value, statement) = match (source, origin) {
+        (TaintSource::UntrustedEventInput { paths }, PastedValueOrigin::TheArgument) => (
+            &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
+            quoted_list(paths.iter().map(String::as_str)),
+            "untrusted input goes into a script of the called action, where it can run as code",
+        ),
+        (TaintSource::Secret { name }, PastedValueOrigin::TheArgument) => (
+            &SECRET_PASTED_INTO_ACTION_SCRIPT,
+            format!("secret \"{name}\""),
+            "a secret goes into a script of the called action, where tracing and error messages can show it",
+        ),
+        (
+            TaintSource::UntrustedEventInput { paths },
+            PastedValueOrigin::DefaultOfInput(forwarded),
+        ) => (
+            &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
+            format!(
+                "the default of input \"{forwarded}\", {}",
+                quoted_list(paths.iter().map(String::as_str))
+            ),
+            "the default of an input holds untrusted input, and the called action puts it into a script",
+        ),
+        (TaintSource::Secret { name }, PastedValueOrigin::DefaultOfInput(forwarded)) => (
+            &SECRET_PASTED_INTO_ACTION_SCRIPT,
+            format!("the default of input \"{forwarded}\", secret \"{name}\""),
+            "the default of an input holds a secret, and the called action puts it into a script",
+        ),
+        (
+            TaintSource::UntrustedEventInput { paths },
+            PastedValueOrigin::EnvironmentVariable(variable),
+        ) => (
+            &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
+            format!(
+                "variable \"{variable}\", {}",
+                quoted_list(paths.iter().map(String::as_str))
+            ),
+            "an environment variable holds untrusted input, and the called action puts it into a script",
+        ),
+        (TaintSource::Secret { name }, PastedValueOrigin::EnvironmentVariable(variable)) => (
+            &SECRET_PASTED_INTO_ACTION_SCRIPT,
+            format!("variable \"{variable}\", secret \"{name}\""),
+            "an environment variable holds a secret, and the called action puts it into a script",
+        ),
+    };
+    (
+        code,
+        DiagnosticWording::stating(statement).with_help(format!(
+            "action \"{uses}\" pastes input \"{input}\" ({value}) into a script. pass the value to a step through an environment variable, or let the action read the input from its environment"
+        )),
+    )
 }
 
 /// The untrusted values and secrets in the value of the innermost `env` declaration of `variable`.

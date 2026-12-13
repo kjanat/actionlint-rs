@@ -306,3 +306,32 @@ fn an_environment_variable_that_holds_untrusted_input_is_reported_at_the_caller(
         ]
     );
 }
+
+#[test]
+fn each_finding_states_the_problem_in_a_short_statement_and_names_the_value_in_its_help() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        include_str!(
+            "fixtures/caller-passing-environment-variables-to-the-format-action-workflow.yml"
+        ),
+    );
+    let action = fixture.manifest("format/action.yml", FORMAT_ACTION);
+    fixture.resolve_all_to_manifest("./format", action, "format");
+    similar_asserts::assert_eq!(
+        actual: findings(&fixture.build(), RULE)
+            .into_iter()
+            .map(|finding| (finding.message, finding.help))
+            .collect::<Vec<_>>(),
+        expected: [
+            (
+                "an environment variable holds untrusted input, and the called action puts it into a script".to_owned(),
+                Some("action \"./format\" pastes input \"extraArgs\" (variable \"title\", \"github.event.pull_request.title\") into a script. pass the value to a step through an environment variable, or let the action read the input from its environment".to_owned()),
+            ),
+            (
+                "an environment variable holds a secret, and the called action puts it into a script".to_owned(),
+                Some("action \"./format\" pastes input \"derived\" (variable \"token\", secret \"secrets.TOKEN\") into a script. pass the value to a step through an environment variable, or let the action read the input from its environment".to_owned()),
+            ),
+        ]
+    );
+}
