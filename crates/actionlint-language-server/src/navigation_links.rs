@@ -460,26 +460,30 @@ impl<'project> NavigationIndex<'project> {
                     self.collector.link(*reference, at(source, job.id.span));
                 }
             }
-            ("needs" | "jobs", [_, (_, outputs), (reference, output)])
+            ("needs" | "jobs", [(job_reference, job_name), (_, outputs), (reference, output)])
                 if outputs.eq_ignore_ascii_case("outputs") =>
             {
                 let Some(job) = scope
                     .workflow()
-                    .and_then(|workflow| job_named(workflow, &segments[0].1))
+                    .and_then(|workflow| job_named(workflow, job_name))
                 else {
                     return;
                 };
-                self.collector
-                    .link_all(*reference, here(job_output_declarations(job, output)));
+                self.collector.link_all_through(
+                    *reference,
+                    here(job_output_declarations(job, output)),
+                    *job_reference,
+                );
                 if let Some(callee) = self.called_workflow_document(scope.document, job)
                     && let Some(callee_workflow) = callee.workflow()
                 {
                     let callee_source = callee.source().id();
-                    self.collector.link_all(
+                    self.collector.link_all_through(
                         *reference,
                         workflow_output_declarations(callee_workflow, output)
                             .into_iter()
                             .map(|span| at(callee_source, span)),
+                        *job_reference,
                     );
                 }
             }
@@ -491,17 +495,22 @@ impl<'project> NavigationIndex<'project> {
                     }
                 }
             }
-            ("steps", [(_, step_id), (_, outputs), (reference, output)])
+            ("steps", [(step_reference, step_id), (_, outputs), (reference, output)])
                 if outputs.eq_ignore_ascii_case("outputs") =>
             {
                 for site in self.steps_with_id(scope, step_id) {
                     let writes = output_write_spans(&site, output);
                     if writes.is_empty() {
                         if let Some(id) = &site.step.id {
-                            self.collector.link(*reference, at(source, id.span));
+                            self.collector.link_all_through(
+                                *reference,
+                                [at(source, id.span)],
+                                *step_reference,
+                            );
                         }
                     } else {
-                        self.collector.link_all(*reference, here(writes));
+                        self.collector
+                            .link_all_through(*reference, here(writes), *step_reference);
                     }
                 }
             }
@@ -735,11 +744,12 @@ impl<'project> NavigationIndex<'project> {
             });
         for mapping in passed {
             for (key, span) in named_keys(mapping) {
-                self.collector.link_all(
+                self.collector.link_all_through(
                     at(source, span),
                     secret_declarations(callee_workflow, key)
                         .into_iter()
                         .map(|declaration| at(callee.source().id(), declaration)),
+                    at(source, site.specification.text.span),
                 );
             }
         }

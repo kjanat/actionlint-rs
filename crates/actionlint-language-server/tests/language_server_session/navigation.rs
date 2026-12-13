@@ -5,11 +5,13 @@ use actionlint_host_interfaces::{
     CommitId, CommittedFileLocation, RemoteCommit, RemoteRepository, RemoteRepositoryHost,
     RemoteRevision,
 };
-use actionlint_language_server::{RemoteDocumentFilesInDirectory, file_uri_of_path};
+use actionlint_language_server::{
+    RemoteDocumentFilesBelowTheProjectCache, RemoteDocumentFilesInDirectory, file_uri_of_path,
+};
 use serde_json::{Value, json};
 
 use crate::uses_rewrites::github_with_the_remote_setup_action;
-use crate::{Editor, WORKSPACE_URI, byte_offset_at, offset_of, position_at, uri_of};
+use crate::{Editor, WORKSPACE_URI, byte_offset_at, disk, offset_of, position_at, uri_of};
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
 const CALLED_WORKFLOW: &str = ".github/workflows/build.yml";
@@ -496,6 +498,38 @@ fn a_definition_request_on_a_remote_action_leads_into_the_manifest_written_below
 }
 
 #[test]
+fn a_definition_request_on_a_remote_action_uses_the_configured_cache_directory() {
+    let cache = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("navigation-configured-cache");
+    std::fs::remove_dir_all(&cache).ok();
+    let mut editor = Editor::in_workspace();
+    editor.remote_files =
+        Box::new(|_policy, _directory| Box::new(github_with_a_remote_manifest_with_an_input()));
+    editor.remote_document_files = Box::new(RemoteDocumentFilesBelowTheProjectCache);
+    let configuration = indoc::formatdoc! {r#"
+        network:
+          cache-directory: {}
+    "#, cache.display()};
+    editor.disk = disk(&[(".github/actionlint.yaml", &configuration)]);
+    let text = WORKFLOW_CALLING_THE_REMOTE_SETUP_ACTION;
+    editor.open(WORKFLOW, 1, text);
+    editor.analyze();
+    let manifest_file = cache.join("remote-documents/github.com/octo/setup/v1/action.yml");
+    let definition = editor.request(
+        "textDocument/definition",
+        json!({
+            "textDocument": { "uri": uri_of(WORKFLOW) },
+            "position": position_at(text, offset_of(text, "octo/setup"))
+        }),
+    )["result"]
+        .clone();
+    std::fs::remove_dir_all(&cache).ok();
+    similar_asserts::assert_eq!(
+        actual: definition[0]["uri"].as_str(),
+        expected: Some(file_uri_of_path(&manifest_file).unwrap().as_str())
+    );
+}
+
+#[test]
 fn an_edit_of_the_uses_value_withholds_the_links_of_its_with_keys() {
     let mut editor = analysed_editor();
     let edited = WORKFLOW_TEXT.replace("$/actions/setup", "$/actions/other");
@@ -512,4 +546,42 @@ fn an_edit_of_the_uses_value_withholds_the_links_of_its_with_keys() {
             .clone(),
         expected: Value::Null
     );
+}
+
+#[test]
+fn an_edit_of_a_step_job_or_callee_withholds_the_links_that_go_through_it() {
+    let edits = [
+        (
+            "steps.pack.outputs.file",
+            "steps.plain.outputs.file",
+            "file }}",
+        ),
+        (
+            "needs.build.outputs.artifact",
+            "needs.other.outputs.artifact",
+            "artifact }}",
+        ),
+        (
+            "uses: ./.github/workflows/build.yml",
+            "uses: ./.github/workflows/other.yml",
+            "token: ",
+        ),
+    ];
+    let definitions: Vec<Value> = edits
+        .iter()
+        .map(|(from, to, reference)| {
+            let mut editor = analysed_editor();
+            let edited = WORKFLOW_TEXT.replace(from, to);
+            editor.replace_text(WORKFLOW, 2, &edited);
+            editor.request(
+                "textDocument/definition",
+                json!({
+                    "textDocument": { "uri": uri_of(WORKFLOW) },
+                    "position": position_at(&edited, offset_of(&edited, reference) + 1)
+                }),
+            )["result"]
+                .clone()
+        })
+        .collect();
+    similar_asserts::assert_eq!(actual: definitions, expected: [Value::Null, Value::Null, Value::Null]);
 }

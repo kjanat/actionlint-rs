@@ -49,7 +49,9 @@ pub use crate::published_diagnostics::{
 };
 pub use crate::remote_document_files::{RemoteDocumentFiles, WithoutRemoteDocumentFiles};
 #[cfg(not(target_arch = "wasm32"))]
-pub use crate::remote_document_files_in_directory::RemoteDocumentFilesInDirectory;
+pub use crate::remote_document_files_in_directory::{
+    RemoteDocumentFilesBelowTheProjectCache, RemoteDocumentFilesInDirectory,
+};
 pub use crate::rule_explanation::{
     RuleCodeDetail, RuleCodeFamilyListing, RuleCodeListing, RuleListing, RuleListingError,
     RulesListing, builtin_rule_listings, render_rule_listing, render_rules_listing,
