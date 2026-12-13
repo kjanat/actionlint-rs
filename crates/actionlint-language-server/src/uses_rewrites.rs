@@ -95,8 +95,8 @@ fn pin_rewrite(
     let value_start = site.specification.text.span.start().to_usize();
     let block_scalar = source
         .text()
-        .get(value_start..)
-        .is_some_and(|value| value.starts_with(['|', '>']));
+        .get(value_start..span.start().to_usize())
+        .is_some_and(|header| header.contains('\n'));
     if !block_scalar {
         edits.push(RewriteEdit {
             span: span_at(value_end, 0)?,
