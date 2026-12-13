@@ -150,3 +150,16 @@ fn a_regular_expression_literal_is_neither_code_nor_a_string() {
     "#};
     similar_asserts::assert_eq!(actual: read(script, JAVASCRIPT).variables, expected: reads(&["HEAD_REF", "TAIL_REF"]));
 }
+
+#[test]
+fn a_script_with_letters_outside_ascii_reads_its_variables() {
+    let script = indoc! {r#"
+        const café = process.env.HOME; // ünïcode
+        /* naïve */ const naïve = 'é' / 2;
+        console.log(café, naïve, process.env.MODE);
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, JAVASCRIPT).variables,
+        expected: reads(&["HOME", "MODE"])
+    );
+}
