@@ -96,7 +96,45 @@ pub(crate) fn read(text: &str) -> ScriptReading {
     for index in 0..tokens.len() {
         read_output(&cursor, index, &mut reading, &mut bindings);
     }
+    for write in &mut reading.runner_file_writes {
+        if !runs_on_every_run(text, write.destination_byte_range.start) {
+            write.text = WrittenText::Unknown;
+        }
+    }
     reading
+}
+
+/// A statement inside a `with` block runs with the code around it. A statement inside a `def`,
+/// `if`, loop, `try` or other block may run another number of times, or not at all.
+fn runs_on_every_run(text: &str, at: usize) -> bool {
+    let line_start = text[..at].rfind('\n').map_or(0, |position| position + 1);
+    let mut indentation = indentation_of(&text[line_start..]);
+    for line in text[..line_start].lines().rev() {
+        let code = line.trim_start();
+        if code.is_empty() || code.starts_with('#') {
+            continue;
+        }
+        let line_indentation = indentation_of(line);
+        if line_indentation >= indentation {
+            continue;
+        }
+        indentation = line_indentation;
+        let header = code.strip_prefix("async ").unwrap_or(code).trim_start();
+        let opens_a_with_block = header
+            .strip_prefix("with")
+            .is_some_and(|rest| rest.starts_with([' ', '\t', '(']));
+        if !opens_a_with_block {
+            return false;
+        }
+        if indentation == 0 {
+            break;
+        }
+    }
+    true
+}
+
+fn indentation_of(line: &str) -> usize {
+    line.len() - line.trim_start_matches([' ', '\t']).len()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -208,3 +208,36 @@ fn imported_os_functions_and_module_aliases_read_variables() {
         expected: (variables, vec![])
     );
 }
+
+#[test]
+fn a_write_inside_a_function_or_a_condition_is_unknown_and_one_inside_with_is_known() {
+    let script = indoc! {r#"
+        import os
+
+        def debug():
+            open(os.environ['GITHUB_OUTPUT'], 'a').write('debug\n')
+
+        if os.environ.get('VERBOSE'):
+            open(os.environ['GITHUB_OUTPUT'], 'a').write('verbose=1\n')
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+            output.write('key=ok\n')
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PYTHON).runner_files,
+        expected: vec![
+            (
+                RunnerFile::Output,
+                RunnerFileWriteMode::Append,
+                None,
+                "open(os.environ['GITHUB_OUTPUT'], 'a')"
+            ),
+            (
+                RunnerFile::Output,
+                RunnerFileWriteMode::Append,
+                None,
+                "open(os.environ['GITHUB_OUTPUT'], 'a')"
+            ),
+            appended(RunnerFile::Output, "key=ok\n", "output"),
+        ]
+    );
+}
