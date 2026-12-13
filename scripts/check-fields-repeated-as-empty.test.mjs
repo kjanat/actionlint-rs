@@ -140,6 +140,55 @@ test('a complete struct pattern inside matches! does not count', () => {
 	assert.deepStrictEqual(fieldsRepeatedAsEmpty(files), []);
 });
 
+test('a literal in the guard of matches! counts', () => {
+	const check = [
+		'fn is_first(value: Option<u8>) -> bool {',
+		'    matches!(value, Some(run) if accepts(Measurement { run, message: None }))',
+		'}',
+	].join('\n');
+	const files = Array.from({ length: mostLiteralsThatGiveOneFieldAnEmptyValue + 1 }, (_, index) => ({
+		path: `crates/probe/src/check_${index}.rs`,
+		text: check,
+	}));
+	assert.deepStrictEqual(
+		fieldsRepeatedAsEmpty(files).map(({ typeName, fieldName, count }) => ({ typeName, fieldName, count })),
+		[{ typeName: 'Measurement', fieldName: 'message', count: mostLiteralsThatGiveOneFieldAnEmptyValue + 1 }],
+	);
+});
+
+test('a struct pattern inside a tuple pattern does not count', () => {
+	const check = [
+		'fn first(pair: (Measurement, u8)) -> u8 {',
+		'    let (Measurement { message: None, run }, _) = pair else { return 0; };',
+		'    match pair {',
+		'        (Measurement { message: None, run: 1 }, count) => count,',
+		'        _ => run,',
+		'    }',
+		'}',
+	].join('\n');
+	const files = Array.from({ length: mostLiteralsThatGiveOneFieldAnEmptyValue + 1 }, (_, index) => ({
+		path: `crates/probe/src/check_${index}.rs`,
+		text: check,
+	}));
+	assert.deepStrictEqual(fieldsRepeatedAsEmpty(files), []);
+});
+
+test('a literal inside a tuple expression counts', () => {
+	const rows = [
+		'fn pairs() -> Vec<(Measurement, u8)> {',
+		'    vec![(Measurement { run: 1, message: None }, 1)]',
+		'}',
+	].join('\n');
+	const files = Array.from({ length: mostLiteralsThatGiveOneFieldAnEmptyValue + 1 }, (_, index) => ({
+		path: `crates/probe/src/rows_${index}.rs`,
+		text: rows,
+	}));
+	assert.deepStrictEqual(
+		fieldsRepeatedAsEmpty(files).map(({ typeName, fieldName, count }) => ({ typeName, fieldName, count })),
+		[{ typeName: 'Measurement', fieldName: 'message', count: mostLiteralsThatGiveOneFieldAnEmptyValue + 1 }],
+	);
+});
+
 test('the literals of a test function outside a test module are test code', () => {
 	const productAndTestFunction = [
 		table(measurementsWithoutAMessage(5)),

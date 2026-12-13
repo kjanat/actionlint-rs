@@ -144,15 +144,44 @@ function rangesOfMatchesPatterns(code) {
 				}
 				depth--;
 			} else if (character === ',' && depth === 0 && patternStart < 0) patternStart = index + 1;
+			else if (
+				depth === 0 && patternStart >= 0 && /^if\b/.test(code.slice(index, index + 3)) && /\W/.test(code[index - 1])
+			) {
+				ranges.push([patternStart, index]);
+				break;
+			}
 		}
 	}
 	return ranges;
 }
 
+/** The offset after the tuples and slices that enclose `position`, past their other elements. */
+function endOfEnclosingTuples(code, position) {
+	let index = position;
+	while (index < code.length) {
+		if (/[\s)\]]/.test(code[index])) {
+			index++;
+			continue;
+		}
+		if (code[index] !== ',') break;
+		let depth = 0;
+		for (index++; index < code.length; index++) {
+			if ('([{'.includes(code[index])) depth++;
+			else if (')]}'.includes(code[index])) {
+				if (depth === 0) break;
+				depth--;
+			}
+		}
+		if (code[index] === '}') break;
+	}
+	return index;
+}
+
 function isLiteralAPattern(code, entries, literalType, closingBrace) {
 	if (entries.some((entry) => entry.text.trim() === '..')) return true;
 	if (/\blet\s*$/.test(code.slice(Math.max(0, literalType.start - 10), literalType.start))) return true;
-	const after = code.slice(closingBrace + 1, closingBrace + 200).replace(/^[\s)\]]*/, '');
+	const afterTuples = endOfEnclosingTuples(code, closingBrace + 1);
+	const after = code.slice(afterTuples, afterTuples + 200);
 	return /^(=>|=(?!=)|\|(?!\|)|if\b|:(?!:))/.test(after);
 }
 
