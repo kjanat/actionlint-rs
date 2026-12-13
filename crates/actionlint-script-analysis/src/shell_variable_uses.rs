@@ -4,7 +4,7 @@ use actionlint_expression_syntax::scan_template_expressions;
 use rshellcheck_core::analyzer_lib::{StackData, make_parameters_ext};
 use rshellcheck_core::ast::{InnerToken, Token};
 use rshellcheck_core::ast_lib::get_literal_string;
-use rshellcheck_core::interface::PositionMap;
+use rshellcheck_core::interface::{ExtendedAnalysisMode, PositionMap};
 use rshellcheck_core::parser::parse_script_with;
 use rshellcheck_core::{Severity, Shell};
 
@@ -128,7 +128,13 @@ pub fn shell_variable_uses(
     let masked = text_with_masked_templates(text);
     let shell = shell_of(dialect);
     let (root, positions) = parsed_shell_script(&masked, shell)?;
-    let parameters = make_parameters_ext(root, positions, Some(shell), None, Some(false));
+    let parameters = make_parameters_ext(
+        root,
+        positions,
+        Some(shell),
+        None,
+        Some(ExtendedAnalysisMode::None),
+    );
     let positions = &parameters.token_positions;
     let mut uses = ShellVariableUses::default();
     for event in &parameters.variable_flow {
