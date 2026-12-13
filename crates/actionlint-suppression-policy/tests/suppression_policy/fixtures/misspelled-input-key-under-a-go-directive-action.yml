@@ -1,0 +1,11 @@
+name: n
+description: d
+inputs:
+  level:
+    description: l
+    descripton: text # ignore misspelled-action-metadata-key
+runs:
+  using: composite
+  steps:
+    - run: echo
+      shell: bash
