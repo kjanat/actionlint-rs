@@ -1,0 +1,22 @@
+on: pull_request
+permissions: {}
+env:
+  TITLE: ${{ github.event.pull_request.title }}
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ${{ secrets.TOKEN }}
+    steps:
+      - uses: ./format
+        env:
+          SAFE_TITLE: fixed
+        with:
+          extraArgs: ${{ env.TITLE }}
+          derived: ${{ env.TOKEN }}
+          safe: ${{ env.TITLE }}
+      - uses: ./format
+        env:
+          TITLE: fixed
+        with:
+          extraArgs: ${{ env.TITLE }}

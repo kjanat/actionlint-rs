@@ -9,12 +9,14 @@ use actionlint_rule_api::{
     GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith,
     StepWithView,
 };
-use actionlint_workflow_model::{StepExecution, Templated, TemplatedMappingEntry};
+use actionlint_workflow_model::{
+    InheritedEnvironment, StepExecution, Templated, TemplatedMappingEntry,
+};
 
 use crate::expression_rule_support::{quoted_list, source_span};
 use crate::script_value_outcomes::{
-    composite_steps, embedded_expressions, inputs_reaching, pasted_script_expressions,
-    tainted_input_defaults,
+    composite_steps, embedded_expressions, environment_variables_reaching, inputs_reaching,
+    pasted_script_expressions, tainted_input_defaults,
 };
 
 pub struct UntrustedActionInput;
@@ -108,6 +110,37 @@ impl Rule for UntrustedActionInput {
                         );
                     }
                 }
+                for variable in environment_variables_reaching(&expression.expression) {
+                    for source in
+                        taint_of_environment_variable(&context.inherited().environment, &variable)
+                    {
+                        let (code, statement) = match &source {
+                            TaintSource::UntrustedEventInput { paths } => (
+                                &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
+                                format!(
+                                    "variable \"{variable}\" holds untrusted input {}, and action \"{}\" pastes input \"{}\" into a script",
+                                    quoted_list(paths.iter().map(String::as_str)),
+                                    subject.uses.text.value,
+                                    name.value
+                                ),
+                            ),
+                            TaintSource::Secret { name: secret } => (
+                                &SECRET_PASTED_INTO_ACTION_SCRIPT,
+                                format!(
+                                    "variable \"{variable}\" holds secret \"{secret}\", and action \"{}\" pastes input \"{}\" into a script",
+                                    subject.uses.text.value, name.value
+                                ),
+                            ),
+                        };
+                        report.report(
+                            code,
+                            expression.delimited_span,
+                            DiagnosticWording::stating(statement).with_help(
+                                "pass the value to a step through an environment variable, or let the action read the input from its environment",
+                            ),
+                        );
+                    }
+                }
                 for tainted in tainted_values_in_rendered_text(&expression.expression) {
                     let (code, statement) = match &tainted.source {
                         TaintSource::UntrustedEventInput { paths } => (
@@ -138,6 +171,36 @@ impl Rule for UntrustedActionInput {
             }
         }
     }
+}
+
+/// The untrusted values and secrets in the value of the innermost `env` declaration of `variable`.
+fn taint_of_environment_variable(
+    environment: &InheritedEnvironment<'_>,
+    variable: &str,
+) -> Vec<TaintSource> {
+    for block in environment.blocks().iter().rev() {
+        let Templated::Literal(mapping) = block else {
+            continue;
+        };
+        let declared = mapping.value.entries.iter().find_map(|entry| match entry {
+            TemplatedMappingEntry::Named { name, value }
+                if name.value.eq_ignore_ascii_case(variable) =>
+            {
+                Some(value)
+            }
+            TemplatedMappingEntry::Named { .. }
+            | TemplatedMappingEntry::ComputedName { .. }
+            | TemplatedMappingEntry::Inserted { .. } => None,
+        });
+        if let Some(value) = declared {
+            return embedded_expressions(value)
+                .into_iter()
+                .flat_map(|expression| tainted_values_in_rendered_text(&expression.expression))
+                .map(|tainted| tainted.source)
+                .collect();
+        }
+    }
+    Vec::new()
 }
 
 /// The inputs that each action pastes into a script, also through a `with` value of a nested
