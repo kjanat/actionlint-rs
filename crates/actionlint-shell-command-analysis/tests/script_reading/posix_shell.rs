@@ -581,6 +581,11 @@ fn a_shell_that_runs_a_script_argument_is_evaluated_code() {
         bash -c 'echo "$NAME"'
         sudo sh -ec 'echo "$NAME"'
         bash script.sh
+        bash -o pipefail -e script.sh 2> errors.log
+        bash -e <<'EOF'
+        echo "$NAME"
+        EOF
+        echo 'echo "$NAME"' | sh
     "#};
     similar_asserts::assert_eq!(
         actual: read(script, BASH).unlisted,
@@ -593,6 +598,8 @@ fn a_shell_that_runs_a_script_argument_is_evaluated_code() {
                 UnlistedEnvironmentReadForm::EvaluatedCode,
                 r#"sudo sh -ec 'echo "$NAME"'"#
             ),
+            (UnlistedEnvironmentReadForm::EvaluatedCode, "bash -e"),
+            (UnlistedEnvironmentReadForm::EvaluatedCode, "sh"),
         ]
     );
 }
