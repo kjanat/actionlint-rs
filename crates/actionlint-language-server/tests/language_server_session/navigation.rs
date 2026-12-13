@@ -566,6 +566,11 @@ fn an_edit_of_a_step_job_or_callee_withholds_the_links_that_go_through_it() {
             "uses: ./.github/workflows/other.yml",
             "token: ",
         ),
+        (
+            "uses: ./.github/workflows/build.yml",
+            "uses: ./.github/workflows/other.yml",
+            "result }}",
+        ),
     ];
     let definitions: Vec<Value> = edits
         .iter()
@@ -583,5 +588,8 @@ fn an_edit_of_a_step_job_or_callee_withholds_the_links_that_go_through_it() {
                 .clone()
         })
         .collect();
-    similar_asserts::assert_eq!(actual: definitions, expected: [Value::Null, Value::Null, Value::Null]);
+    similar_asserts::assert_eq!(
+        actual: definitions,
+        expected: [Value::Null, Value::Null, Value::Null, Value::Null]
+    );
 }

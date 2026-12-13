@@ -107,7 +107,7 @@ pub struct PlacedText {
 pub struct PublishedNavigationLink {
     pub reference: PlacedText,
     pub declaration: PlacedText,
-    pub binding: Option<PlacedText>,
+    pub bindings: Vec<PlacedText>,
     pub validity: PublishedValidity,
 }
 
@@ -115,7 +115,7 @@ impl PublishedNavigationLink {
     pub fn places(&self) -> impl Iterator<Item = &PlacedText> {
         [&self.reference, &self.declaration]
             .into_iter()
-            .chain(self.binding.as_ref())
+            .chain(&self.bindings)
     }
 }
 
@@ -605,21 +605,18 @@ pub fn published_analysis(
             ) else {
                 continue;
             };
-            let binding = match link.binding {
-                Some(binding) => {
-                    let Some(binding) =
-                        placed_text(checked, binding, uri_of, remote_document_files)
-                    else {
-                        continue;
-                    };
-                    Some(binding)
-                }
-                None => None,
+            let Some(bindings) = link
+                .bindings
+                .iter()
+                .map(|binding| placed_text(checked, *binding, uri_of, remote_document_files))
+                .collect::<Option<Vec<PlacedText>>>()
+            else {
+                continue;
             };
             let published = PublishedNavigationLink {
                 reference,
                 declaration,
-                binding,
+                bindings,
                 validity: PublishedValidity::MatchesTheCurrentText,
             };
             if !links.contains(&published) {
