@@ -420,3 +420,26 @@ fn a_secret_default_forwarded_to_a_nested_action_that_pastes_it_is_reported_at_t
         )]
     );
 }
+
+#[test]
+fn a_property_of_a_forwarded_input_carries_the_input_to_the_nested_action() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        include_str!("fixtures/caller-passing-an-untrusted-payload-workflow.yml"),
+    );
+    let wrapper = fixture.manifest(
+        "wrapper/action.yml",
+        include_str!("fixtures/wrapper-forwarding-a-property-of-a-payload-action.yml"),
+    );
+    let inner = fixture.manifest(
+        "inner/action.yml",
+        include_str!("fixtures/inner-pasting-an-input-action.yml"),
+    );
+    fixture.resolve_all_to_manifest("./wrapper", wrapper, "wrapper");
+    fixture.resolve_all_to_manifest("./inner", inner, "inner");
+    similar_asserts::assert_eq!(
+        actual: texts(&findings(&fixture.build(), RULE)),
+        expected: [("workflow.yml", CODE, "github.event.pull_request")]
+    );
+}
