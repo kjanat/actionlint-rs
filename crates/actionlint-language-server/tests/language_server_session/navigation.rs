@@ -104,7 +104,7 @@ fn found(path: &str, line: &str, text: &str) -> Vec<LocatedText> {
 #[test]
 fn a_definition_request_on_a_reference_finds_its_declaration() {
     let mut editor = analysed_editor();
-    let cases: [(&str, &str, Vec<LocatedText>); 30] = [
+    let cases: [(&str, &str, Vec<LocatedText>); 31] = [
         (
             WORKFLOW,
             "      - uses: ",
@@ -210,6 +210,15 @@ fn a_definition_request_on_a_reference_finds_its_declaration() {
                 WORKFLOW,
                 r#"echo "name=a-long-literal-value-written-for-the-output" >> "$GITHUB_OUTPUT""#,
                 "name",
+            ),
+        ),
+        (
+            WORKFLOW,
+            "steps.delimited.outputs.",
+            found(
+                WORKFLOW,
+                r#"run: echo 'result=a<<b' >> "$GITHUB_OUTPUT""#,
+                "result",
             ),
         ),
         (WORKFLOW, "steps['", found(WORKFLOW, "- id: first", "first")),
