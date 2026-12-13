@@ -142,3 +142,20 @@ fn a_skipped_checkout_is_no_known_checkout() {
         expected: ["workspace-path-without-a-known-checkout"]
     );
 }
+
+#[test]
+fn a_background_checkout_counts_only_after_a_wait_for_it() {
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
+            include_str!("fixtures/workspace-paths-after-background-checkouts-workflow.yml"),
+            RULE
+        )
+        .iter()
+        .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+        .collect::<Vec<_>>(),
+        expected: [
+            ("workspace-path-without-a-known-checkout", "./unwaited"),
+            ("workspace-path-without-a-known-checkout", "./after-another-wait"),
+        ]
+    );
+}
