@@ -344,6 +344,7 @@ fn run_check_plugins(
 #[derive(Default)]
 struct NotesHiddenByAnError {
     unchecked_scripts: Vec<UncheckedScript>,
+    script_rules: Vec<RuleId>,
     skipped_rules: Vec<UnevaluatedPlace>,
 }
 
@@ -364,8 +365,9 @@ impl NotesHiddenByAnError {
             .into_iter()
             .filter(|script| !errors().any(|error| error.origin() == script.location))
             .fold(completeness, |completeness, script| {
-                completeness.combined_with(Completeness::incomplete_at(
+                completeness.combined_with(Completeness::incomplete_for_rules_at(
                     script.reason.to_string(),
+                    &self.script_rules,
                     script.location,
                 ))
             });
@@ -438,6 +440,7 @@ fn run_check_plugins(
     let diagnostics = &analysis.diagnostics;
     let mut hidden = NotesHiddenByAnError::default();
     let script_rule_ids: Vec<RuleId> = script_rules.iter().map(|rule| (*rule).clone()).collect();
+    hidden.script_rules.clone_from(&script_rule_ids);
     let mut unchecked_scripts = Vec::new();
     let mut noted_shells: Vec<(String, Location)> = Vec::new();
     for script in plugin_run.unchecked_scripts {
