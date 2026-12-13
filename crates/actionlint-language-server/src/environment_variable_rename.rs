@@ -1245,6 +1245,9 @@ fn unlisted_read_description(form: &UnlistedEnvironmentReadForm) -> String {
         UnlistedEnvironmentReadForm::UnsetOfAComputedName => {
             "unsets a variable whose name is computed".to_owned()
         }
+        UnlistedEnvironmentReadForm::AssignmentToAComputedName(builtin) => {
+            format!("assigns a variable whose name is computed with \"{builtin}\"")
+        }
         UnlistedEnvironmentReadForm::NestingDeeperThanTheReaderFollows => {
             "nests substitutions deeper than the reader follows".to_owned()
         }
