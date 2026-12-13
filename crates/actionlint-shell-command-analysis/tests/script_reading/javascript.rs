@@ -289,3 +289,20 @@ fn a_write_through_a_name_bound_under_a_condition_is_unknown() {
         )]
     );
 }
+
+#[test]
+fn a_stream_write_names_no_file_and_bun_write_replaces_one() {
+    let script = indoc! {r#"
+        process.stderr.write(process.env.GITHUB_OUTPUT, 'utf8');
+        Bun.write(process.env.GITHUB_OUTPUT, 'key=ok\n');
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, JAVASCRIPT).runner_files,
+        expected: vec![(
+            RunnerFile::Output,
+            RunnerFileWriteMode::Truncate,
+            Some("key=ok\n".to_owned()),
+            "process.env.GITHUB_OUTPUT",
+        )]
+    );
+}
