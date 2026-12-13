@@ -242,3 +242,29 @@ fn an_unmodelled_write_option_or_call_writes_unknown_text() {
         ]
     );
 }
+
+#[test]
+fn an_explicit_flag_decides_the_mode_of_an_append_call() {
+    let script = indoc! {r#"
+        const fs = require('fs');
+        fs.writeFileSync(process.env.GITHUB_OUTPUT, 'invalid\n');
+        fs.appendFileSync(process.env.GITHUB_OUTPUT, 'key=ok\n', { flag: 'w' });
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, JAVASCRIPT).runner_files,
+        expected: vec![
+            (
+                RunnerFile::Output,
+                RunnerFileWriteMode::Truncate,
+                Some("invalid\n".to_owned()),
+                "process.env.GITHUB_OUTPUT",
+            ),
+            (
+                RunnerFile::Output,
+                RunnerFileWriteMode::Truncate,
+                Some("key=ok\n".to_owned()),
+                "process.env.GITHUB_OUTPUT",
+            ),
+        ]
+    );
+}
