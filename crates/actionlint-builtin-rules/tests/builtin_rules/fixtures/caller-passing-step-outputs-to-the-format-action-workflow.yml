@@ -1,0 +1,19 @@
+on: pull_request
+permissions: {}
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - id: read
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: echo "title=$TITLE" >> "$GITHUB_OUTPUT"
+      - id: fixed
+        shell: bash
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: echo "title=fixed" >> "$GITHUB_OUTPUT"
+      - uses: ./format
+        with:
+          extraArgs: ${{ steps.read.outputs.title }}
+          derived: ${{ steps.fixed.outputs.title }}
