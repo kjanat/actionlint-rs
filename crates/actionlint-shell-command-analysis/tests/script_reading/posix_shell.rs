@@ -412,6 +412,34 @@ fn tee_with_its_own_input_writes_unknown_text_and_noexec_ends_the_writes() {
 }
 
 #[test]
+fn a_command_that_a_function_of_the_script_shadows_writes_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        echo() { :; }
+        echo invalid >> "$GITHUB_OUTPUT"
+        function printf { :; }
+        printf 'invalid\n' >> "$GITHUB_OUTPUT"
+        tee () { :; }
+        echo invalid | tee -a "$GITHUB_OUTPUT"
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, BASH).runner_files,
+        expected: vec![
+            unknown("\"$GITHUB_OUTPUT\""),
+            unknown("\"$GITHUB_OUTPUT\""),
+            unknown("\"$GITHUB_OUTPUT\""),
+        ]
+    );
+}
+
+#[test]
 fn a_write_inside_a_function_a_loop_or_a_case_has_unknown_text() {
     let unknown = |destination| {
         (
