@@ -3,7 +3,7 @@ use actionlint_shell_command_analysis::{
 };
 use indoc::indoc;
 
-use crate::{appended, printed, read};
+use crate::{appended, printed, read, reads};
 
 const CMD: ScriptReaderLanguage = ScriptReaderLanguage::WindowsCommandPrompt;
 
@@ -85,5 +85,13 @@ fn an_arithmetic_set_reads_every_name_it_does_not_assign() {
             (EnvironmentVariableAccess::Read, "OLD"),
             (EnvironmentVariableAccess::Set, "COUNT"),
         ]
+    );
+}
+
+#[test]
+fn a_substring_or_replacement_expansion_reads_its_variable() {
+    similar_asserts::assert_eq!(
+        actual: read("echo %HEAD_REF:~0,4% %BASE_REF:main=trunk%\n", CMD).variables,
+        expected: reads(&["HEAD_REF", "BASE_REF"])
     );
 }

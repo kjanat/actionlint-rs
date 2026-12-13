@@ -455,8 +455,16 @@ fn read_statement(
         OutputCommand::WriteOutput | OutputCommand::BareValue => WRITE_OUTPUT_SWITCHES,
     };
     let arguments = command_arguments(cursor, arguments_start..arguments_end, switches);
-    let values = literal_values(cursor, &values_of(cursor, &arguments.positional));
-    let value_range = match (arguments.positional.first(), arguments.positional.last()) {
+    let value_arguments: Vec<Range<usize>> = match command {
+        OutputCommand::WriteOutput => arguments.named(&["InputObject"]).into_iter().collect(),
+        OutputCommand::WriteHost => arguments.named(&["Object"]).into_iter().collect(),
+        OutputCommand::BareValue => Vec::new(),
+    }
+    .into_iter()
+    .chain(arguments.positional.iter().cloned())
+    .collect();
+    let values = literal_values(cursor, &values_of(cursor, &value_arguments));
+    let value_range = match (value_arguments.first(), value_arguments.last()) {
         (Some(first), Some(last)) => cursor.source_range(first.start..last.end),
         _ => cursor.range(start),
     };
@@ -517,12 +525,12 @@ fn read_statement(
     if let [Some(path)] = arguments.bound([path_names])
         && let Some(file) = runner_file_path(cursor, reading, bindings, path.clone())
     {
-        reading.write_runner_file(
-            file,
-            write_mode(appends),
-            written_values(values, arguments.has_switch("NoNewline")),
-            cursor.source_range(path),
-        );
+        let text = if arguments.has_switch("WhatIf") {
+            WrittenText::Unknown
+        } else {
+            written_values(values, arguments.has_switch("NoNewline"))
+        };
+        reading.write_runner_file(file, write_mode(appends), text, cursor.source_range(path));
     }
 }
 
@@ -554,7 +562,11 @@ fn write_content_command(
         return;
     };
     let values = literal_values(cursor, &values_of(cursor, &[value]));
-    let text = written_values(values, arguments.has_switch("NoNewline"));
+    let text = if arguments.has_switch("WhatIf") {
+        WrittenText::Unknown
+    } else {
+        written_values(values, arguments.has_switch("NoNewline"))
+    };
     let appends = matches!(name, Some("add-content" | "ac"));
     reading.write_runner_file(file, write_mode(appends), text, cursor.source_range(path));
 }

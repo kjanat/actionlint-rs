@@ -7,6 +7,7 @@ use super::source_tokens::{
 };
 use super::{
     EnvironmentVariableAccess, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm,
+    WrittenText,
 };
 
 const SYNTAX: LanguageSyntax = LanguageSyntax {
@@ -359,12 +360,24 @@ fn read_output(
         }
         return;
     }
+    // Node formats `%s`, `%d` and the other placeholders of a first string argument with the
+    // arguments after it.
+    // https://nodejs.org/api/util.html#utilformatformat-args
     if cursor.sequence(index, &["console", "."])
         && !cursor.is_punctuation(index.wrapping_sub(1), b'.')
         && matches!(cursor.word(index + 2), Some("log" | "info" | "debug"))
         && let Some((arguments, _)) = cursor.arguments(index + 3)
     {
         let range = arguments_range(cursor, &arguments).unwrap_or_else(|| cursor.range(index));
+        let formats_its_arguments = arguments.len() > 1
+            && !matches!(
+                arguments.first().map(|first| cursor.literal_value(first.clone())),
+                Some(WrittenText::Literal(format)) if !format.contains('%')
+            );
+        if formats_its_arguments {
+            reading.print(WrittenText::Unknown, range);
+            return;
+        }
         let values = arguments
             .iter()
             .map(|argument| cursor.literal_value(argument.clone()));

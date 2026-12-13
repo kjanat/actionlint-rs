@@ -26,7 +26,7 @@ const fn raw(prefix: &'static str, quote: &'static str) -> QuotedStringSyntax {
         prefix,
         quote,
         quote,
-        EscapeStyle::Raw,
+        EscapeStyle::RawWithEscapedQuotes,
         InterpolationStyle::NoInterpolation,
     )
 }
@@ -301,6 +301,11 @@ fn read_environment_access(
     if let Some(access) = member.access() {
         if cursor.is_punctuation(end, b'(') {
             mention_first_argument(text, cursor, end, access, reading);
+        } else {
+            reading.unlisted(
+                UnlistedEnvironmentReadForm::ComputedName,
+                cursor.range(index).start..cursor.range(end - 1).end,
+            );
         }
         return;
     }

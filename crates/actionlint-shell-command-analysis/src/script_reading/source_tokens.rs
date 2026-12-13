@@ -41,6 +41,8 @@ pub(crate) enum EscapeStyle {
     DoubledQuote,
     Backtick,
     Raw,
+    /// A backslash keeps the next character from ending the string, and both stay in the value.
+    RawWithEscapedQuotes,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -318,7 +320,10 @@ fn interpolation_at(
         InterpolationStyle::Brace => braced(1, b'{', b'}'),
         InterpolationStyle::DollarNameOrParenthesis => match bytes.get(start + 1) {
             Some(b'(') => braced(2, b'(', b')'),
-            Some(b'{') => braced(2, b'{', b'}'),
+            Some(b'{') => braced(2, b'{', b'}').map(|variable| Interpolation {
+                code_range: variable.range.clone(),
+                ..variable
+            }),
             _ => named(start + 1, true, true),
         },
         InterpolationStyle::PerlSigil => match bytes.get(start + 1) {
@@ -374,7 +379,9 @@ fn quoted_string(
         }
         let character = rest.chars().next().unwrap_or('\0');
         let escape = match syntax.escapes {
-            EscapeStyle::Backslash | EscapeStyle::BackslashBeforeQuoteOrBackslash => '\\',
+            EscapeStyle::Backslash
+            | EscapeStyle::BackslashBeforeQuoteOrBackslash
+            | EscapeStyle::RawWithEscapedQuotes => '\\',
             EscapeStyle::Backtick => '`',
             EscapeStyle::DoubledQuote | EscapeStyle::Raw => '\0',
         };
@@ -389,6 +396,11 @@ fn quoted_string(
             match (syntax.escapes, escaped) {
                 (_, None) => {
                     index += 1;
+                }
+                (EscapeStyle::RawWithEscapedQuotes, Some(escaped)) => {
+                    value.push('\\');
+                    value.push(escaped);
+                    index += 1 + escaped.len_utf8();
                 }
                 (EscapeStyle::BackslashBeforeQuoteOrBackslash, Some(escaped)) => {
                     if escaped == '\\' || syntax.closing.starts_with(escaped) {

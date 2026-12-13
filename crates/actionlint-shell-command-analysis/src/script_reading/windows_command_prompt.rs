@@ -130,6 +130,13 @@ fn runner_file_named_without_case(name: &str) -> Option<RunnerFile> {
         .find(|file| file.variable_name().eq_ignore_ascii_case(name))
 }
 
+/// `%NAME:~start,length%` and `%NAME:old=new%` read `NAME`.
+///
+/// - [CMD variable substring][substring]
+/// - [CMD variable edit and replace][replace]
+///
+/// [substring]: https://ss64.com/nt/syntax-substring.html
+/// [replace]: https://ss64.com/nt/syntax-replace.html
 fn read_expansions(line: &str, offset: usize, reading: &mut ScriptReading) {
     for marker in ['%', '!'] {
         let mut position = 0;
@@ -137,7 +144,10 @@ fn read_expansions(line: &str, offset: usize, reading: &mut ScriptReading) {
             let Some(length) = line[start + 1..].find(marker) else {
                 break;
             };
-            let name = &line[start + 1..start + 1 + length];
+            let expansion = &line[start + 1..start + 1 + length];
+            let name = expansion
+                .split_once(':')
+                .map_or(expansion, |(name, _)| name);
             let plain_name = !name.is_empty()
                 && name
                     .bytes()
@@ -145,7 +155,7 @@ fn read_expansions(line: &str, offset: usize, reading: &mut ScriptReading) {
             if plain_name {
                 reading.mention(
                     name,
-                    offset + start + 1..offset + start + 1 + length,
+                    offset + start + 1..offset + start + 1 + name.len(),
                     EnvironmentVariableAccess::Read,
                 );
                 position = start + length + 2;
