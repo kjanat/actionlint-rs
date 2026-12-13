@@ -256,6 +256,7 @@ fn shell_word_part_of(part: &Token) -> ShellWordPart<'_> {
         | InnerToken::T_UnparsedIndex { .. }
         | InnerToken::T_Assignment { .. }
         | InnerToken::T_Backgrounded(_)
+        | InnerToken::T_KshCoprocess(_)
         | InnerToken::T_Backticked(_)
         | InnerToken::T_Bang
         | InnerToken::T_Banged(_)
