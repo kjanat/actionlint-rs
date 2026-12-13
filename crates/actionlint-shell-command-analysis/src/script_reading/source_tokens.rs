@@ -831,6 +831,17 @@ fn is_the_whole_lookup(
     significant: Range<usize>,
     mention: &Range<usize>,
 ) -> bool {
+    let mention_token = (significant.clone()).find(|index| {
+        let range = cursor.range(*index);
+        range.start <= mention.start && mention.end <= range.end
+    });
+    let wraps_the_lookup = |index: usize| {
+        mention_token.is_some_and(|mention_token| index + 1 < mention_token)
+            && (cursor.is_punctuation(index, b'(') || cursor.is_punctuation(index, b'['))
+    };
+    if (significant.clone()).any(wraps_the_lookup) {
+        return false;
+    }
     let mut index = significant.start;
     while index < significant.end {
         let range = cursor.range(index);

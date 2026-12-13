@@ -227,6 +227,15 @@ fn contains_sequence(cursor: &TokenCursor<'_>, range: Range<usize>, sequence: &[
 
 /// `File::open` reads, `File::create` truncates, and `OpenOptions` writes over the start of the
 /// file with `write(true)` alone.
+fn opened_path(cursor: &TokenCursor<'_>, value: Range<usize>) -> Option<Range<usize>> {
+    let call = value.clone().find(|index| {
+        (cursor.is_word(*index, "open") || cursor.is_word(*index, "create"))
+            && cursor.is_punctuation(index + 1, b'(')
+    })?;
+    let (arguments, _) = cursor.arguments(call + 1)?;
+    arguments.into_iter().next()
+}
+
 fn open_mode(cursor: &TokenCursor<'_>, value: Range<usize>) -> Option<OpenMode> {
     if contains_sequence(cursor, value.clone(), &["File", ":", ":", "create"]) {
         return Some(OpenMode::Write(RunnerFileWriteMode::Truncate));
@@ -295,7 +304,8 @@ fn read_output(
             + 1;
         let end = statement_end(cursor, value_start);
         let value = value_start..end;
-        let Some(file) = runner_file_path(cursor, reading, bindings, value.clone()) else {
+        let path = opened_path(cursor, value.clone()).unwrap_or_else(|| value.clone());
+        let Some(file) = runner_file_path(cursor, reading, bindings, path) else {
             bindings.unbind(variable);
             return;
         };
