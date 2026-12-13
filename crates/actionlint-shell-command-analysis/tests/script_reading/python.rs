@@ -349,3 +349,19 @@ fn a_write_through_a_name_bound_under_a_condition_is_unknown() {
         expected: vec![unknown("open(path, 'a')"), unknown("output")]
     );
 }
+
+#[test]
+fn a_raw_formatted_string_keeps_its_backslashes() {
+    let script = indoc! {r#"
+        import os
+        open(os.environ['GITHUB_OUTPUT'], 'a').write(rf"key=ok\ninvalid")
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PYTHON).runner_files,
+        expected: vec![appended(
+            RunnerFile::Output,
+            "key=ok\\ninvalid",
+            "open(os.environ['GITHUB_OUTPUT'], 'a')"
+        )]
+    );
+}

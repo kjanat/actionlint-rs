@@ -31,6 +31,16 @@ const fn raw(prefix: &'static str, quote: &'static str) -> QuotedStringSyntax {
     )
 }
 
+const fn raw_formatted(prefix: &'static str, quote: &'static str) -> QuotedStringSyntax {
+    quoted(
+        prefix,
+        quote,
+        quote,
+        EscapeStyle::RawWithEscapedQuotes,
+        InterpolationStyle::Brace,
+    )
+}
+
 const fn formatted(prefix: &'static str, quote: &'static str) -> QuotedStringSyntax {
     quoted(
         prefix,
@@ -51,10 +61,14 @@ const SYNTAX: LanguageSyntax = LanguageSyntax {
         raw("rb", "'"),
         raw("br", "\""),
         raw("br", "'"),
-        formatted("fr", "\""),
-        formatted("fr", "'"),
-        formatted("rf", "\""),
-        formatted("rf", "'"),
+        raw_formatted("fr", "\"\"\""),
+        raw_formatted("fr", "'''"),
+        raw_formatted("fr", "\""),
+        raw_formatted("fr", "'"),
+        raw_formatted("rf", "\"\"\""),
+        raw_formatted("rf", "'''"),
+        raw_formatted("rf", "\""),
+        raw_formatted("rf", "'"),
         raw("r", "\"\"\""),
         raw("r", "'''"),
         raw("r", "\""),
