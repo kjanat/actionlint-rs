@@ -98,6 +98,14 @@ fn read_line(
         Some(operator) => (&rest[..operator], Some(&rest[operator..])),
         None => (rest, None),
     };
+    let handle = redirection
+        .and_then(|_| message.bytes().last())
+        .filter(u8::is_ascii_digit);
+    let message = match handle {
+        Some(_) => &message[..message.len() - 1],
+        None => message,
+    };
+    let redirects_standard_output = !matches!(handle, Some(handle) if handle != b'1');
     let message_offset = statement_offset + 5;
     if separator == b' '
         && redirection.is_none()
@@ -120,6 +128,13 @@ fn read_line(
         reading.print(text, message_range);
         return;
     };
+    let handle_length = usize::from(handle.is_some());
+    let (text, redirection) = if redirects_standard_output {
+        (text, redirection)
+    } else {
+        reading.print(text, message_range);
+        (WrittenText::Literal(String::new()), redirection)
+    };
     let (mode, target) = match redirection.strip_prefix(">>") {
         Some(target) => (RunnerFileWriteMode::Append, target),
         None => (RunnerFileWriteMode::Truncate, &redirection[1..]),
@@ -127,6 +142,7 @@ fn read_line(
     let target_text = target.trim();
     let target_offset = message_offset
         + message.len()
+        + handle_length
         + (redirection.len() - target.len())
         + (target.len() - target.trim_start().len());
     let unquoted = target_text
@@ -148,7 +164,12 @@ fn read_line(
 }
 
 /// cmd reads `^` as an escape and `"` as the start or end of a quoted part, and a `>` in either
-/// is text.
+/// is text. A digit right before `>` names the handle that the redirection takes, and `2>`
+/// redirects only the standard error of `echo`.
+///
+/// - [Redirecting error messages from Command Prompt][handles]
+///
+/// [handles]: https://learn.microsoft.com/en-us/troubleshoot/cpp/redirecting-error-command-prompt
 ///
 /// - [cmd][cmd]
 ///
