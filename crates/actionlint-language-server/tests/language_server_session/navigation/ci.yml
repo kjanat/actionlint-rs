@@ -69,6 +69,11 @@ jobs:
           echo "EOF" >> "$GITHUB_OUTPUT"
           echo "answer=real" >> "$GITHUB_OUTPUT"
       - run: echo "${{ steps.streamed.outputs.answer }}"
+      - id: rewritten
+        run: |
+          echo "answer=old" >> "$GITHUB_OUTPUT"
+          echo "answer=new" > "$GITHUB_OUTPUT"
+      - run: echo "${{ steps.rewritten.outputs.answer }}"
   windows:
     runs-on: windows-latest
     env:
