@@ -106,7 +106,7 @@ fn found(path: &str, line: &str, text: &str) -> Vec<LocatedText> {
 #[test]
 fn a_definition_request_on_a_reference_finds_its_declaration() {
     let mut editor = analysed_editor();
-    let cases: [(&str, &str, Vec<LocatedText>); 33] = [
+    let cases: [(&str, &str, Vec<LocatedText>); 34] = [
         (
             WORKFLOW,
             "      - uses: ",
@@ -229,6 +229,15 @@ fn a_definition_request_on_a_reference_finds_its_declaration() {
             found(
                 WORKFLOW,
                 r#"echo "answer=real" >> "$GITHUB_OUTPUT""#,
+                "answer",
+            ),
+        ),
+        (
+            WORKFLOW,
+            "steps.rewritten.outputs.",
+            found(
+                WORKFLOW,
+                r#"echo "answer=new" > "$GITHUB_OUTPUT""#,
                 "answer",
             ),
         ),

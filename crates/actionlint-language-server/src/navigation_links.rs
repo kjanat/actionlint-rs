@@ -299,6 +299,7 @@ fn output_write_spans(site: &StepSite<'_>, name: &str) -> Vec<Span> {
     {
         if write.mode == RunnerFileWriteMode::Truncate {
             record_stream = OutputRecordStream::default();
+            records.clear();
         }
         match &write.text {
             WrittenText::Literal(text) => {
