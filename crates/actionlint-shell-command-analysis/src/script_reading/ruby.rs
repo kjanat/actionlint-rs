@@ -229,17 +229,14 @@ fn read_environment_access(
             _ => None,
         };
         if let Some(access) = access {
-            let argument = if cursor.is_punctuation(index + 3, b'(') {
+            let after_name = if cursor.is_punctuation(index + 3, b'?') {
                 index + 4
-            } else if cursor.is_punctuation(index + 3, b'?')
-                && cursor.is_punctuation(index + 4, b'(')
-            {
-                index + 5
             } else {
                 index + 3
             };
-            let mentioned = cursor
-                .text(argument)
+            let mentioned = call_arguments(cursor, after_name)
+                .first()
+                .and_then(|first| cursor.literal_argument(first.clone()))
                 .is_some_and(|literal| mention_string_name(reading, text, literal, access));
             if !mentioned {
                 reading.unlisted(

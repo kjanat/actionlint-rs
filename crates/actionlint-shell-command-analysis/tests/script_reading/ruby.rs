@@ -188,3 +188,20 @@ fn an_output_field_separator_makes_printed_text_unknown() {
         ]
     );
 }
+
+#[test]
+fn an_environment_method_with_a_key_built_from_parts_reads_a_computed_name() {
+    let script = indoc! {r#"
+        puts ENV.fetch('HEAD_' + 'REF')
+        puts ENV.fetch('BASE_REF', 'main')
+        puts ENV.key?('MODE')
+    "#};
+    let reading = read(script, RUBY);
+    similar_asserts::assert_eq!(
+        actual: (reading.variables, reading.unlisted),
+        expected: (
+            reads(&["BASE_REF", "MODE"]),
+            vec![(UnlistedEnvironmentReadForm::ComputedName, "ENV.fetch")],
+        )
+    );
+}
