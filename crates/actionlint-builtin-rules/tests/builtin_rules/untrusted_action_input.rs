@@ -1,30 +1,11 @@
 use crate::common::{ProjectFixture, findings, texts};
-use indoc::{formatdoc, indoc};
+use indoc::indoc;
 
 const RULE: &str = "untrusted-action-input";
 const CODE: &str = "untrusted-value-pasted-into-action-script";
 
-const FORMAT_ACTION: &str = indoc! {r#"
-    name: Format
-    description: Format the code
-    inputs:
-      autofix: {description: a}
-      extraArgs: {description: e}
-      derived: {description: d}
-      safe: {description: s}
-    runs:
-      using: composite
-      steps:
-        - id: args
-          shell: bash
-          run: echo "value=${{ inputs.derived }}" >> "$GITHUB_OUTPUT"
-        - shell: bash
-          env:
-            SAFE: ${{ inputs.safe }}
-          run: |
-            fmt ${{ case(inputs.autofix == 'true', ' --excludes .github', '') }} ${{ inputs.extraArgs }}
-            fmt ${{ steps.args.outputs.value }} "$SAFE"
-"#};
+const FORMAT_ACTION: &str =
+    include_str!("fixtures/format-action-pasting-and-reading-inputs-action.yml");
 
 fn findings_of_a_caller_passing(with: &str) -> Vec<(String, String, String)> {
     findings_of_a_caller_passing_to(FORMAT_ACTION, with)
@@ -35,16 +16,10 @@ fn findings_of_a_caller_passing_to(action: &str, with: &str) -> Vec<(String, Str
         .lines()
         .map(|line| format!("          {line}\n"))
         .collect();
-    let workflow = formatdoc! {r#"
-        on: pull_request
-        permissions: {{}}
-        jobs:
-          format:
-            runs-on: ubuntu-latest
-            steps:
-              - uses: ./format
-                with:
-        {with}"#};
+    let workflow = format!(
+        "{}{with}",
+        include_str!("fixtures/caller-of-the-format-action-workflow.yml")
+    );
     let mut fixture = ProjectFixture::new();
     fixture.workflow("workflow.yml", &workflow);
     let action = fixture.manifest("format/action.yml", action);
@@ -87,17 +62,7 @@ fn an_untrusted_value_for_an_input_the_action_reads_as_data_or_compares_is_no_fi
 
 #[test]
 fn an_input_that_only_decides_between_literals_of_the_action_is_no_finding() {
-    let action = indoc! {r#"
-        name: Format
-        description: Format the code
-        inputs:
-          flag: {description: f}
-        runs:
-          using: composite
-          steps:
-            - shell: bash
-              run: fmt ${{ inputs.flag && '--fix' || '' }}
-    "#};
+    let action = include_str!("fixtures/format-action-deciding-between-literals-action.yml");
     similar_asserts::assert_eq!(
         actual: findings_of_a_caller_passing_to(
             action,
@@ -109,18 +74,7 @@ fn an_input_that_only_decides_between_literals_of_the_action_is_no_finding() {
 
 #[test]
 fn an_input_the_action_pastes_into_a_github_script_is_reported_at_the_caller() {
-    let action = indoc! {r#"
-        name: Comment
-        description: Comment on the pull request
-        inputs:
-          message: {description: m}
-        runs:
-          using: composite
-          steps:
-            - uses: actions/github-script@v7
-              with:
-                script: console.log('${{ inputs.message }}')
-    "#};
+    let action = include_str!("fixtures/comment-action-pasting-into-github-script-action.yml");
     similar_asserts::assert_eq!(
         actual: findings_of_a_caller_passing_to(
             action,
@@ -135,52 +89,15 @@ fn an_input_forwarded_to_a_nested_action_that_pastes_it_is_reported_at_the_calle
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        indoc! {r#"
-            on: pull_request
-            permissions: {}
-            jobs:
-              format:
-                runs-on: ubuntu-latest
-                steps:
-                  - uses: ./wrapper
-                    with:
-                      title: ${{ github.event.pull_request.title }}
-                      body: ${{ github.event.pull_request.body }}
-        "#},
+        include_str!("fixtures/caller-passing-a-title-and-a-body-to-a-wrapper-workflow.yml"),
     );
     let wrapper = fixture.manifest(
         "wrapper/action.yml",
-        indoc! {r#"
-            name: Wrapper
-            description: Forward to the inner action
-            inputs:
-              title: {description: t}
-              body: {description: b}
-            runs:
-              using: composite
-              steps:
-                - uses: ./inner
-                  with:
-                    pasted: ${{ inputs.title }}
-                    read: ${{ inputs.body }}
-        "#},
+        include_str!("fixtures/wrapper-forwarding-a-title-and-a-body-action.yml"),
     );
     let inner = fixture.manifest(
         "inner/action.yml",
-        indoc! {r#"
-            name: Inner
-            description: Paste one input
-            inputs:
-              pasted: {description: p}
-              read: {description: r}
-            runs:
-              using: composite
-              steps:
-                - shell: bash
-                  env:
-                    READ: ${{ inputs.read }}
-                  run: echo ${{ inputs.pasted }} "$READ"
-        "#},
+        include_str!("fixtures/inner-pasting-one-input-and-reading-another-action.yml"),
     );
     fixture.resolve_all_to_manifest("./wrapper", wrapper, "wrapper");
     fixture.resolve_all_to_manifest("./inner", inner, "inner");
@@ -195,34 +112,11 @@ fn an_action_that_calls_itself_is_read_once() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        indoc! {r#"
-            on: pull_request
-            permissions: {}
-            jobs:
-              format:
-                runs-on: ubuntu-latest
-                steps:
-                  - uses: ./loop
-                    with:
-                      value: ${{ github.event.pull_request.title }}
-        "#},
+        include_str!("fixtures/caller-of-an-action-calling-itself-workflow.yml"),
     );
     let action = fixture.manifest(
         "loop/action.yml",
-        indoc! {r#"
-            name: Loop
-            description: Call itself
-            inputs:
-              value: {description: v}
-            runs:
-              using: composite
-              steps:
-                - uses: ./loop
-                  with:
-                    value: ${{ inputs.value }}
-                - shell: bash
-                  run: echo ${{ inputs.value }}
-        "#},
+        include_str!("fixtures/action-calling-itself-action.yml"),
     );
     fixture.resolve_all_to_manifest("./loop", action, "loop");
     similar_asserts::assert_eq!(
@@ -233,23 +127,7 @@ fn an_action_that_calls_itself_is_read_once() {
 
 #[test]
 fn an_input_only_in_a_case_branch_that_cannot_be_chosen_is_no_finding() {
-    let action = indoc! {r#"
-        name: Format
-        description: Format the code
-        inputs:
-          never: {description: n}
-          afterChosen: {description: a}
-          maybe: {description: m}
-          mode: {description: o}
-        runs:
-          using: composite
-          steps:
-            - shell: bash
-              run: |
-                fmt ${{ case(false, inputs.never, 'safe') }}
-                fmt ${{ case(true, 'safe', inputs.mode == 'x', inputs.afterChosen, 'safe') }}
-                fmt ${{ case(inputs.mode == 'x', inputs.maybe, 'safe') }}
-    "#};
+    let action = include_str!("fixtures/format-action-with-case-branches-action.yml");
     similar_asserts::assert_eq!(
         actual: findings_of_a_caller_passing_to(
             action,
@@ -268,51 +146,17 @@ fn an_action_that_calls_one_nested_action_twice_forwards_the_input_of_each_call(
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        indoc! {r#"
-            on: pull_request
-            permissions: {}
-            jobs:
-              format:
-                runs-on: ubuntu-latest
-                steps:
-                  - uses: ./wrapper
-                    with:
-                      title: ${{ github.event.pull_request.title }}
-                      body: ${{ github.event.pull_request.body }}
-        "#},
+        include_str!(
+            "fixtures/caller-passing-a-title-and-a-body-to-a-twice-calling-wrapper-workflow.yml"
+        ),
     );
     let wrapper = fixture.manifest(
         "wrapper/action.yml",
-        indoc! {r#"
-            name: Wrapper
-            description: Call the inner action twice
-            inputs:
-              title: {description: t}
-              body: {description: b}
-            runs:
-              using: composite
-              steps:
-                - uses: ./inner
-                  with:
-                    pasted: ${{ inputs.title }}
-                - uses: ./inner
-                  with:
-                    pasted: ${{ inputs.body }}
-        "#},
+        include_str!("fixtures/wrapper-calling-an-inner-action-twice-action.yml"),
     );
     let inner = fixture.manifest(
         "inner/action.yml",
-        indoc! {r#"
-            name: Inner
-            description: Paste one input
-            inputs:
-              pasted: {description: p}
-            runs:
-              using: composite
-              steps:
-                - shell: bash
-                  run: echo ${{ inputs.pasted }}
-        "#},
+        include_str!("fixtures/inner-pasting-its-input-for-a-twice-calling-wrapper-action.yml"),
     );
     fixture.resolve_all_to_manifest("./wrapper", wrapper, "wrapper");
     fixture.resolve_all_to_manifest("./inner", inner, "inner");
@@ -342,22 +186,7 @@ fn a_secret_for_an_input_the_action_pastes_into_a_script_is_reported_at_the_call
 
 #[test]
 fn an_input_only_in_a_logical_operand_that_is_never_chosen_is_no_finding() {
-    let action = indoc! {r#"
-        name: Format
-        description: Format the code
-        inputs:
-          afterTruthy: {description: a}
-          afterFalsy: {description: f}
-          chosen: {description: c}
-        runs:
-          using: composite
-          steps:
-            - shell: bash
-              run: |
-                fmt ${{ 'safe' || inputs.afterTruthy }}
-                fmt ${{ false && inputs.afterFalsy }}
-                fmt ${{ inputs.mode == 'x' && inputs.chosen }}
-    "#};
+    let action = include_str!("fixtures/format-action-with-logical-operands-action.yml");
     similar_asserts::assert_eq!(
         actual: findings_of_a_caller_passing_to(
             action,

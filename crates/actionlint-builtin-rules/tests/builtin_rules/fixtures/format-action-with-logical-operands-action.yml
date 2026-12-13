@@ -1,0 +1,14 @@
+name: Format
+description: Format the code
+inputs:
+  afterTruthy: {description: a}
+  afterFalsy: {description: f}
+  chosen: {description: c}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        fmt ${{ 'safe' || inputs.afterTruthy }}
+        fmt ${{ false && inputs.afterFalsy }}
+        fmt ${{ inputs.mode == 'x' && inputs.chosen }}

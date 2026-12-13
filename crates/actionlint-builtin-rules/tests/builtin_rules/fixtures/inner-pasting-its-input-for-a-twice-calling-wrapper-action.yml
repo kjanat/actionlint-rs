@@ -1,0 +1,9 @@
+name: Inner
+description: Paste one input
+inputs:
+  pasted: {description: p}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: echo ${{ inputs.pasted }}

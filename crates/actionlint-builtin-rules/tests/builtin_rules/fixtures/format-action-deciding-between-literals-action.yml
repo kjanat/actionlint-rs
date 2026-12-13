@@ -1,0 +1,9 @@
+name: Format
+description: Format the code
+inputs:
+  flag: {description: f}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: fmt ${{ inputs.flag && '--fix' || '' }}
