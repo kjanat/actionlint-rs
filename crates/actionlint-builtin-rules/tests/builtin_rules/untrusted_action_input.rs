@@ -272,3 +272,17 @@ fn a_property_of_a_forwarded_input_carries_the_input_to_the_nested_action() {
         expected: [("workflow.yml", CODE, "github.event.pull_request")]
     );
 }
+
+#[test]
+fn a_join_separator_is_pasted_only_between_the_elements_of_an_array() {
+    similar_asserts::assert_eq!(
+        actual: findings_of_a_caller_passing_to(
+            include_str!("fixtures/format-action-joining-with-input-separators-action.yml"),
+            indoc! {r#"
+                unused: ${{ github.event.pull_request.title }}
+                listed: ${{ github.event.pull_request.body }}
+            "#}
+        ),
+        expected: [finding("github.event.pull_request.body")]
+    );
+}

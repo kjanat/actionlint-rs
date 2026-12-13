@@ -4,7 +4,7 @@ use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_expression_types::{
     ConstantValue, TaintSource, evaluate_constant, tainted_values_in_rendered_text,
 };
-use actionlint_github_runner_compatibility::is_truthy;
+use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
 use actionlint_project_model::{EffectiveShell, SettingOrigin, steps_in_sequence};
 use actionlint_run_script_reading::{RunnerFile, literal_runner_file_contents, read_script};
 use actionlint_shell_command_analysis::CustomShells;
@@ -104,6 +104,17 @@ fn outcomes_with(expression: &Expression, and_operands: AndOperands) -> Vec<Outc
                 }
                 reachable.extend(fallback.iter().flat_map(of));
                 reachable
+            }
+            "join"
+                if arguments.first().is_some_and(|items| {
+                    matches!(
+                        evaluate_constant(items),
+                        ConstantValue::Known(items)
+                            if !matches!(&items, LooseJsonValue::Array(elements) if elements.len() > 1)
+                    )
+                }) =>
+            {
+                arguments.first().map(of).unwrap_or_default()
             }
             "format" | "join" | "tojson" | "fromjson" => arguments.iter().flat_map(of).collect(),
             _ => vec![Outcome::Computed],

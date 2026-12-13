@@ -1,0 +1,12 @@
+name: Format
+description: Format the code
+inputs:
+  unused: {description: u}
+  listed: {description: l}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        fmt ${{ join('safe', inputs.unused) }}
+        fmt ${{ join(fromJSON('["a", "b"]'), inputs.listed) }}
