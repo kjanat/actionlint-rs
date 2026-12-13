@@ -1151,9 +1151,11 @@ fn statement_is_guarded(statement: &[Token], guard_words: &[&str]) -> bool {
 }
 
 /// Parts of the names of calls that write to a file they receive, such as `syswrite`, `fprintf`,
-/// `fputcsv`, `io.WriteString`, `writelines`, `copyfile` or `ftruncate`.
-const WRITING_CALL_NAME_PARTS: [&str; 10] = [
+/// `fputcsv`, `io.WriteString`, `writelines`, `copyfile` or `ftruncate`, or that move the
+/// position of the next write, such as `seek` or `rewind`.
+const WRITING_CALL_NAME_PARTS: [&str; 12] = [
     "write", "append", "put", "print", "copy", "move", "rename", "dump", "save", "truncate",
+    "seek", "rewind",
 ];
 
 /// A call whose name says that it writes writes unknown text to a runner file that it receives

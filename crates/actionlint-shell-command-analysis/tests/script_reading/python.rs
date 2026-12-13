@@ -264,3 +264,34 @@ fn an_environment_function_used_without_a_call_is_an_unlisted_read() {
         expected: vec![(UnlistedEnvironmentReadForm::ComputedName, "os.getenv")]
     );
 }
+
+#[test]
+fn bytes_accessors_read_variables_and_a_seek_makes_the_written_text_unknown() {
+    let script = indoc! {r#"
+        import os
+        ref = os.getenvb(b'HEAD_REF')
+        base = os.environb[b'BASE_REF']
+        with open(os.environ['GITHUB_OUTPUT'], 'w') as output:
+            output.write('bad\n')
+            output.seek(0)
+            output.write('key=ok\n')
+    "#};
+    let reading = read(script, PYTHON);
+    similar_asserts::assert_eq!(
+        actual: (reading.variables, reading.runner_files),
+        expected: (
+            reads(&["HEAD_REF", "BASE_REF", "GITHUB_OUTPUT"]),
+            vec![
+                (
+                    RunnerFile::Output,
+                    RunnerFileWriteMode::Truncate,
+                    Some(String::new()),
+                    "open"
+                ),
+                appended(RunnerFile::Output, "bad\n", "output"),
+                (RunnerFile::Output, RunnerFileWriteMode::Append, None, "seek"),
+                appended(RunnerFile::Output, "key=ok\n", "output"),
+            ]
+        )
+    );
+}
