@@ -310,3 +310,17 @@ fn a_lookup_continued_on_the_next_line_inside_parentheses_or_after_a_backslash_i
         expected: reads(&["HEAD_REF", "BASE_REF"])
     );
 }
+
+#[test]
+fn a_call_or_an_index_around_the_lookup_names_another_file() {
+    let script = indoc! {r#"
+        import os
+        open(os.path.basename(os.environ['GITHUB_OUTPUT']), 'a').write('debug\n')
+        open(paths[os.environ['GITHUB_OUTPUT']], 'a').write('debug\n')
+        open(os.environ.get('GITHUB_OUTPUT'), 'a').write('ok=1\n')
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PYTHON).runner_files,
+        expected: vec![appended(RunnerFile::Output, "ok=1\n", "open(os.environ.get('GITHUB_OUTPUT'), 'a')")]
+    );
+}
