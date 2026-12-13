@@ -2,8 +2,8 @@ use std::ops::Range;
 
 use super::source_tokens::{
     EscapeStyle, InterpolationStyle, LanguageSyntax, RunnerFileBindings, RunnerFileReference,
-    TokenCursor, append_marker, joined_literals, mention_string_name, quoted, runner_file_path,
-    statement_end, tokens, tokens_with_interpolated_code, with_newline, write_mode,
+    TokenCursor, joined_literals, mention_string_name, quoted, runner_file_path, statement_end,
+    tokens, tokens_with_interpolated_code, with_newline,
 };
 use super::{
     EnvironmentVariableAccess, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm,
@@ -52,7 +52,13 @@ pub(crate) fn read(text: &str) -> ScriptReading {
     }
     let mut bindings = RunnerFileBindings::default();
     for index in 0..tokens.len() {
-        read_output(&cursor, index, &mut reading, &mut bindings);
+        super::source_tokens::read_with_unmodelled_call_fallback(
+            &cursor,
+            index,
+            &mut reading,
+            &mut bindings,
+            |reading, bindings| read_output(&cursor, index, reading, bindings),
+        );
     }
     super::source_tokens::writes_in_braced_blocks_are_unknown(&mut reading, &tokens, |_| false);
     super::source_tokens::writes_in_guarded_statements_are_unknown(
@@ -420,14 +426,30 @@ fn read_output(
     let Some(file) = runner_file_path(cursor, reading, bindings, path.clone()) else {
         return;
     };
-    let mode = match call {
-        FileWriteCall::Appends => RunnerFileWriteMode::Append,
-        FileWriteCall::TruncatesUnlessAskedToAppend => write_mode(
-            arguments
-                .iter()
-                .skip(2)
-                .any(|argument| append_marker(cursor, argument.clone())),
-        ),
+    let options = arguments
+        .get(2..)
+        .unwrap_or_default()
+        .iter()
+        .map(|argument| file_write_option(cursor, argument.clone()))
+        .collect::<Option<Vec<FileWriteOption>>>();
+    let Some(options) = options else {
+        reading.write_runner_file(
+            file,
+            RunnerFileWriteMode::Append,
+            WrittenText::Unknown,
+            cursor.source_range(path.clone()),
+        );
+        return;
+    };
+    let asked_to_append = options.iter().find_map(|option| match option {
+        FileWriteOption::Appends(appends) => Some(*appends),
+        FileWriteOption::LeavesTheTextAsWritten => None,
+    });
+    let mode = match (call, asked_to_append) {
+        (FileWriteCall::Appends, _) | (_, Some(true)) => RunnerFileWriteMode::Append,
+        (FileWriteCall::TruncatesUnlessAskedToAppend, Some(false) | None) => {
+            RunnerFileWriteMode::Truncate
+        }
     };
     reading.write_runner_file(
         file,
@@ -435,6 +457,67 @@ fn read_output(
         cursor.literal_value(content.clone()),
         cursor.source_range(path.clone()),
     );
+}
+
+enum FileWriteOption {
+    Appends(bool),
+    LeavesTheTextAsWritten,
+}
+
+/// The options of a Node.js, Deno or Bun file write that the reader models: an encoding of
+/// UTF-8, a callback, and an object of `flag`, `encoding`, `mode`, `append` and `create`.
+fn file_write_option(cursor: &TokenCursor<'_>, argument: Range<usize>) -> Option<FileWriteOption> {
+    let argument = cursor.significant_range(argument);
+    if let Some(literal) = cursor.literal_argument(argument.clone()) {
+        return is_utf8(literal.value.as_deref())
+            .then_some(FileWriteOption::LeavesTheTextAsWritten);
+    }
+    let is_callback = cursor.is_word(argument.start, "function")
+        || argument.clone().any(|index| {
+            cursor.is_punctuation(index, b'=') && cursor.is_punctuation(index + 1, b'>')
+        });
+    if is_callback {
+        return Some(FileWriteOption::LeavesTheTextAsWritten);
+    }
+    let (properties, after) = cursor.arguments(argument.start)?;
+    if !cursor.is_punctuation(argument.start, b'{') || after != argument.end {
+        return None;
+    }
+    let mut appends = None;
+    for property in properties {
+        let property = cursor.significant_range(property);
+        if property.len() < 3 || !cursor.is_punctuation(property.start + 1, b':') {
+            return None;
+        }
+        let value = property.start + 2..property.end;
+        let literal = cursor
+            .literal_argument(value.clone())
+            .and_then(|literal| literal.value.as_deref());
+        match cursor.word(property.start)? {
+            "flag" => match literal? {
+                "a" | "a+" | "as" | "as+" => appends = Some(true),
+                "w" | "w+" => appends = Some(false),
+                _ => return None,
+            },
+            "append" => match cursor.word(value.start).filter(|_| value.len() == 1)? {
+                "true" => appends = Some(true),
+                "false" => appends = Some(false),
+                _ => return None,
+            },
+            "encoding" if is_utf8(literal) => {}
+            "mode" | "create" if value.len() == 1 => {}
+            _ => return None,
+        }
+    }
+    Some(appends.map_or(
+        FileWriteOption::LeavesTheTextAsWritten,
+        FileWriteOption::Appends,
+    ))
+}
+
+fn is_utf8(encoding: Option<&str>) -> bool {
+    encoding
+        .is_some_and(|encoding| matches!(encoding.to_ascii_lowercase().as_str(), "utf8" | "utf-8"))
 }
 
 fn arguments_range(cursor: &TokenCursor<'_>, arguments: &[Range<usize>]) -> Option<Range<usize>> {

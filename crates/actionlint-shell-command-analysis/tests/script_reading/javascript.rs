@@ -212,3 +212,33 @@ fn a_write_inside_a_condition_function_or_loop_has_unknown_text() {
         ]
     );
 }
+
+#[test]
+fn an_unmodelled_write_option_or_call_writes_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        const fs = require('fs');
+        fs.appendFileSync(process.env.GITHUB_OUTPUT, 'a=1\n', 'utf8');
+        fs.appendFileSync(process.env.GITHUB_OUTPUT, 'b=1\n', 'utf16le');
+        fs.writeFileSync(process.env.GITHUB_OUTPUT, 'c=1\n', { flag: 'r+' });
+        fs.copyFileSync('result.txt', process.env.GITHUB_OUTPUT);
+        Deno.writeTextFileSync(Deno.env.get('GITHUB_OUTPUT'), 'd=1\n', { append: false });
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, JAVASCRIPT).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "a=1\n", "process.env.GITHUB_OUTPUT"),
+            unknown("process.env.GITHUB_OUTPUT"),
+            unknown("process.env.GITHUB_OUTPUT"),
+            unknown("copyFileSync"),
+            (RunnerFile::Output, RunnerFileWriteMode::Truncate, Some("d=1\n".to_owned()), "Deno.env.get('GITHUB_OUTPUT')"),
+        ]
+    );
+}

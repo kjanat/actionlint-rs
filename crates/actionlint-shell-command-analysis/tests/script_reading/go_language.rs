@@ -140,3 +140,38 @@ fn a_write_inside_a_condition_function_or_loop_has_unknown_text() {
         ]
     );
 }
+
+#[test]
+fn an_unmodelled_call_on_a_runner_file_writes_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        package main
+
+        import (
+            "io"
+            "os"
+        )
+
+        func main() {
+            output, _ := os.OpenFile(os.Getenv("GITHUB_OUTPUT"), os.O_APPEND|os.O_WRONLY, 0644)
+            output.WriteString("a=1\n")
+            io.WriteString(output, "b=1\n")
+            output.Write([]byte("c=1\n"))
+        }
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, GO).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "a=1\n", "output"),
+            unknown("WriteString"),
+            unknown("Write"),
+        ]
+    );
+}

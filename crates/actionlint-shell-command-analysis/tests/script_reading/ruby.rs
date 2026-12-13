@@ -139,3 +139,52 @@ fn a_write_inside_a_condition_function_or_loop_has_unknown_text() {
         ]
     );
 }
+
+#[test]
+fn an_unmodelled_write_option_or_call_writes_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        File.write(ENV['GITHUB_OUTPUT'], "a=1\n", mode: 'a')
+        File.write(ENV['GITHUB_OUTPUT'], "b=1\n", 3)
+        File.open(ENV['GITHUB_OUTPUT'], 'a') do |out|
+          out.printf("%s=1\n", 'c')
+        end
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, RUBY).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "a=1\n", "ENV['GITHUB_OUTPUT']"),
+            unknown("ENV['GITHUB_OUTPUT']"),
+            unknown("printf"),
+        ]
+    );
+}
+
+#[test]
+fn an_output_field_separator_makes_printed_text_unknown() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        $, = '-'
+        File.open(ENV['GITHUB_OUTPUT'], 'a') { |out| out.print 'a=1', "\n" }
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, RUBY).runner_files,
+        expected: vec![
+            unknown("out"),
+        ]
+    );
+}

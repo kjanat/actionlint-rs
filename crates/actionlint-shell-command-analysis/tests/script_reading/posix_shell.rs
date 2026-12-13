@@ -449,3 +449,33 @@ fn a_write_inside_a_function_a_loop_or_a_case_has_unknown_text() {
         ]
     );
 }
+
+#[test]
+fn a_command_that_names_a_runner_file_as_an_argument_writes_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        echo 'a=1' >> "$GITHUB_OUTPUT"
+        cp result.txt "$GITHUB_OUTPUT"
+        sed -i 's/a/b/' "$GITHUB_OUTPUT"
+        tee -a "$GITHUB_OUTPUT" <<'EOF'
+        c=1
+        EOF
+        cat "$GITHUB_OUTPUT"
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, BASH).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "a=1\n", "\"$GITHUB_OUTPUT\""),
+            unknown("\"$GITHUB_OUTPUT\""),
+            unknown("\"$GITHUB_OUTPUT\""),
+            unknown("\"$GITHUB_OUTPUT\""),
+        ]
+    );
+}

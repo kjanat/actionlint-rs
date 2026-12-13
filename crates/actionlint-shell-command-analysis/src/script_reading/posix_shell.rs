@@ -877,6 +877,61 @@ const CONTROL_WORDS: [&str; 11] = [
     "if", "then", "else", "elif", "fi", "do", "done", "while", "until", "!", "time",
 ];
 
+/// Commands that read, print or test the files that they name and leave their text as it is.
+const COMMANDS_THAT_LEAVE_THEIR_FILE_ARGUMENTS: [&str; 51] = [
+    "cat",
+    "grep",
+    "egrep",
+    "fgrep",
+    "rg",
+    "head",
+    "tail",
+    "wc",
+    "test",
+    "[",
+    "[[",
+    "echo",
+    "printf",
+    "ls",
+    "stat",
+    "file",
+    "less",
+    "more",
+    "diff",
+    "cmp",
+    "md5sum",
+    "sha1sum",
+    "sha256sum",
+    "sha512sum",
+    "source",
+    ".",
+    "touch",
+    "realpath",
+    "readlink",
+    "basename",
+    "dirname",
+    "export",
+    "local",
+    "declare",
+    "readonly",
+    "unset",
+    "cd",
+    "true",
+    ":",
+    "jq",
+    "cut",
+    "tr",
+    "uniq",
+    "column",
+    "xxd",
+    "od",
+    "hexdump",
+    "nl",
+    "tac",
+    "chmod",
+    "wait",
+];
+
 const SILENT_BUILTINS: [&str; 18] = [
     "set", "shopt", "export", "readonly", "local", "declare", "typeset", "unset", "cd", ":",
     "true", "shift", "trap", "umask", "return", "esac", "source", ".",
@@ -962,6 +1017,7 @@ impl CommandEvaluator<'_, '_> {
             {
                 self.flag_listings(producer);
                 self.flag_listings(tee);
+                self.write_through_file_arguments(producer);
                 let (produced, range) = match self.output_of(producer) {
                     CommandOutput::Text(text, range) => (text, range),
                     CommandOutput::Nothing | CommandOutput::EndsTheScript => (
@@ -1032,6 +1088,7 @@ impl CommandEvaluator<'_, '_> {
                 for command in commands {
                     if let Command::Simple(simple) = command {
                         self.flag_listings(simple);
+                        self.write_through_file_arguments(simple);
                     }
                 }
                 let last_redirections: Vec<Redirection> = match commands.last() {
@@ -1086,6 +1143,7 @@ impl CommandEvaluator<'_, '_> {
         execution: Execution,
     ) -> bool {
         self.flag_listings(command);
+        self.write_through_file_arguments(command);
         if self.command_name(command) == Some("set") && enables_noexec(self.arguments(command)) {
             return false;
         }
@@ -1284,6 +1342,27 @@ impl CommandEvaluator<'_, '_> {
                 .reading
                 .unlisted(UnlistedEnvironmentReadForm::UnsetOfAComputedName, range),
             _ => {}
+        }
+    }
+
+    /// A command outside [`COMMANDS_THAT_LEAVE_THEIR_FILE_ARGUMENTS`] that names a runner file
+    /// as an argument, such as `cp`, `sed -i` or `curl -o`, writes unknown text to it.
+    fn write_through_file_arguments(&mut self, command: &SimpleCommand) {
+        let Some(name) = self.command_name(command) else {
+            return;
+        };
+        if COMMANDS_THAT_LEAVE_THEIR_FILE_ARGUMENTS.contains(&name) {
+            return;
+        }
+        for argument in self.arguments(command) {
+            if let Some(file) = runner_file_of_word(self.text, argument) {
+                self.reading.write_runner_file(
+                    file,
+                    RunnerFileWriteMode::Append,
+                    WrittenText::Unknown,
+                    argument.range.clone(),
+                );
+            }
         }
     }
 

@@ -44,7 +44,13 @@ pub(crate) fn read(text: &str) -> ScriptReading {
     }
     let mut bindings = RunnerFileBindings::default();
     for index in 0..tokens.len() {
-        read_output(&cursor, index, &mut reading, &mut bindings);
+        super::source_tokens::read_with_unmodelled_call_fallback(
+            &cursor,
+            index,
+            &mut reading,
+            &mut bindings,
+            |reading, bindings| read_output(&cursor, index, reading, bindings),
+        );
     }
     super::source_tokens::writes_in_braced_blocks_are_unknown(&mut reading, &tokens, |_| false);
     super::source_tokens::writes_in_guarded_statements_are_unknown(
@@ -52,6 +58,7 @@ pub(crate) fn read(text: &str) -> ScriptReading {
         &tokens,
         &["if", "unless", "while", "until", "for", "foreach", "and"],
     );
+    super::source_tokens::printed_text_is_unknown_with_output_separators(&mut reading, &tokens);
     reading
 }
 
@@ -215,9 +222,10 @@ fn read_output(
         }
         return;
     }
-    let adds_newline = match cursor.word(index) {
-        Some("print") => false,
-        Some("say") => true,
+    let (adds_newline, formats) = match cursor.word(index) {
+        Some("print") => (false, false),
+        Some("say") => (true, false),
+        Some("printf") => (false, true),
         _ => return,
     };
     let mut start = index + 1;
@@ -276,7 +284,11 @@ fn read_output(
     } else {
         print_arguments(cursor, start)
     };
-    let mut text = concatenated(cursor, &arguments);
+    let mut text = if formats {
+        WrittenText::Unknown
+    } else {
+        concatenated(cursor, &arguments)
+    };
     if adds_newline && let WrittenText::Literal(value) = &mut text {
         value.push('\n');
     }
