@@ -2,9 +2,9 @@ use std::ops::Range;
 
 use super::source_tokens::{
     EscapeStyle, InterpolationStyle, LanguageSyntax, OpenMode, QuotedStringSyntax,
-    RunnerFileBindings, RunnerFileReference, Token, TokenCursor, TokenKind, bind_opened_file,
-    joined_literals, mention_string_name, open_handle, open_mode_of_letters, quoted,
-    runner_file_path, statement_end, tokens, tokens_with_interpolated_code,
+    RunnerFileBindings, Token, TokenCursor, TokenKind, bind_opened_file, joined_literals,
+    mention_string_name, open_handle, open_mode_of_letters, quoted, runner_file_path,
+    runner_file_reference, statement_end, tokens, tokens_with_interpolated_code,
 };
 use super::{
     EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReading,
@@ -549,8 +549,8 @@ fn read_output(
             return;
         }
         let end = statement_end(cursor, index + 2);
-        match runner_file_path(cursor, reading, bindings, index + 2..end) {
-            Some(file) => bindings.bind(variable, RunnerFileReference::Path(file)),
+        match runner_file_reference(cursor, reading, bindings, index + 2..end) {
+            Some(reference) => bindings.bind(variable, reference),
             None => bindings.unbind(variable),
         }
         return;

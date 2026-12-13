@@ -398,3 +398,22 @@ fn doubled_braces_of_a_formatted_string_are_text() {
         )
     );
 }
+
+#[test]
+fn a_name_assigned_from_an_open_handle_writes_to_its_file() {
+    let script = indoc! {r#"
+        import os
+        f = open(os.environ['GITHUB_OUTPUT'], 'a')
+        f.write('name<<EOF\n')
+        g = f
+        g.write('value\nEOF\n')
+        g.close()
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PYTHON).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "name<<EOF\n", "f"),
+            appended(RunnerFile::Output, "value\nEOF\n", "g"),
+        ]
+    );
+}

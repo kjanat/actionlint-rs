@@ -1,8 +1,8 @@
 use super::source_tokens::{
-    EscapeStyle, InterpolationStyle, LanguageSyntax, RunnerFileBindings, RunnerFileReference,
-    TokenCursor, append_marker, block_comment, mention_string_name, open_handle, open_runner_file,
-    quoted, runner_file_path, statement_end, tokens, tokens_with_interpolated_code, with_newline,
-    write_mode,
+    EscapeStyle, InterpolationStyle, LanguageSyntax, RunnerFileBindings, TokenCursor,
+    append_marker, block_comment, mention_string_name, open_handle, open_runner_file, quoted,
+    runner_file_path, runner_file_reference, statement_end, tokens, tokens_with_interpolated_code,
+    with_newline, write_mode,
 };
 use super::{
     EnvironmentVariableAccess, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm,
@@ -153,8 +153,8 @@ fn read_output(
             ) && cursor.is_punctuation(position + 1, b'(')
         });
         let Some(opener) = opener else {
-            match runner_file_path(cursor, reading, bindings, value) {
-                Some(file) => bindings.bind(variable, RunnerFileReference::Path(file)),
+            match runner_file_reference(cursor, reading, bindings, value) {
+                Some(reference) => bindings.bind(variable, reference),
                 None => bindings.unbind(variable),
             }
             return;

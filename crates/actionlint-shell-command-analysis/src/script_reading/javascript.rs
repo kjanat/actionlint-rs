@@ -1,9 +1,9 @@
 use std::ops::Range;
 
 use super::source_tokens::{
-    EscapeStyle, InterpolationStyle, LanguageSyntax, RunnerFileBindings, RunnerFileReference,
-    TokenCursor, block_comment, joined_literals, mention_string_name, quoted, runner_file_path,
-    statement_end, tokens, tokens_with_interpolated_code, with_newline,
+    EscapeStyle, InterpolationStyle, LanguageSyntax, RunnerFileBindings, TokenCursor,
+    block_comment, joined_literals, mention_string_name, quoted, runner_file_path,
+    runner_file_reference, statement_end, tokens, tokens_with_interpolated_code, with_newline,
 };
 use super::{
     EnvironmentVariableAccess, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm,
@@ -366,8 +366,8 @@ fn read_output(
         && !cursor.is_punctuation(variable_index + 2, b'=')
     {
         let value = variable_index + 2..statement_end(cursor, variable_index + 2);
-        match runner_file_path(cursor, reading, bindings, value) {
-            Some(file) => bindings.bind(variable, RunnerFileReference::Path(file)),
+        match runner_file_reference(cursor, reading, bindings, value) {
+            Some(reference) => bindings.bind(variable, reference),
             None => bindings.unbind(variable),
         }
         return;
