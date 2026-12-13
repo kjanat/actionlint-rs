@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_types::{TaintSource, tainted_values_in_rendered_text};
@@ -48,7 +48,9 @@ impl Rule for UntrustedActionInput {
         let Templated::Literal(inputs) = subject.inputs else {
             return;
         };
-        let pasted_inputs = pasted_inputs_of_action(context.project(), *manifest, &mut Vec::new());
+        let pasted_inputs = PastedInputsOfActions::new(context.project())
+            .of_action(*manifest)
+            .inputs;
         for entry in &inputs.value.entries {
             let TemplatedMappingEntry::Named { name, value } = entry else {
                 continue;
@@ -80,63 +82,103 @@ impl Rule for UntrustedActionInput {
     }
 }
 
-/// The inputs that an action pastes into a script, also through a `with` value of a nested
+/// The inputs that each action pastes into a script, also through a `with` value of a nested
 /// action that pastes that value.
-fn pasted_inputs_of_action(
-    project: &Project,
-    manifest_document: DocumentId,
-    actions_being_read: &mut Vec<DocumentId>,
-) -> BTreeSet<String> {
-    if actions_being_read.contains(&manifest_document) {
-        return BTreeSet::new();
-    }
-    let Some(manifest) = project
-        .document(manifest_document)
-        .and_then(ProjectDocument::action_manifest)
-    else {
-        return BTreeSet::new();
-    };
-    actions_being_read.push(manifest_document);
-    let steps = composite_steps(manifest);
-    let mut pasted: BTreeSet<String> = steps
-        .iter()
-        .flat_map(|step| pasted_script_expressions(step))
-        .flat_map(inputs_reaching)
-        .collect();
-    for step in &steps {
-        let StepExecution::UsesAction(uses_step) = &step.execution else {
-            continue;
-        };
-        let (Some(uses), Some(Templated::Literal(with))) = (&uses_step.uses, &uses_step.inputs)
-        else {
-            continue;
-        };
-        let Some(UsesResolution::Action(nested)) =
-            project.uses_resolution(UsesSiteId::step(manifest_document, uses))
-        else {
-            continue;
-        };
-        let Some(ActionDeclaration::ManifestFile {
-            manifest: nested_manifest,
-        }) = project.action(nested).map(|action| &action.declaration)
-        else {
-            continue;
-        };
-        let pasted_by_nested =
-            pasted_inputs_of_action(project, *nested_manifest, actions_being_read);
-        for entry in &with.value.entries {
-            let TemplatedMappingEntry::Named { name, value } = entry else {
-                continue;
-            };
-            if pasted_by_nested.contains(&name.value.to_ascii_lowercase()) {
-                pasted.extend(
-                    embedded_expressions(value)
-                        .into_iter()
-                        .flat_map(|expression| inputs_reaching(&expression.expression)),
-                );
-            }
+struct PastedInputsOfActions<'project> {
+    project: &'project Project,
+    actions_being_read: Vec<DocumentId>,
+    complete_results: HashMap<DocumentId, BTreeSet<String>>,
+}
+
+struct PastedInputs {
+    inputs: BTreeSet<String>,
+    cut_short_by_a_call_cycle: bool,
+}
+
+impl<'project> PastedInputsOfActions<'project> {
+    fn new(project: &'project Project) -> Self {
+        Self {
+            project,
+            actions_being_read: Vec::new(),
+            complete_results: HashMap::new(),
         }
     }
-    actions_being_read.pop();
-    pasted
+
+    fn of_action(&mut self, manifest_document: DocumentId) -> PastedInputs {
+        if let Some(inputs) = self.complete_results.get(&manifest_document) {
+            return PastedInputs {
+                inputs: inputs.clone(),
+                cut_short_by_a_call_cycle: false,
+            };
+        }
+        if self.actions_being_read.contains(&manifest_document) {
+            return PastedInputs {
+                inputs: BTreeSet::new(),
+                cut_short_by_a_call_cycle: true,
+            };
+        }
+        let project = self.project;
+        let Some(manifest) = project
+            .document(manifest_document)
+            .and_then(ProjectDocument::action_manifest)
+        else {
+            return PastedInputs {
+                inputs: BTreeSet::new(),
+                cut_short_by_a_call_cycle: false,
+            };
+        };
+        self.actions_being_read.push(manifest_document);
+        let steps = composite_steps(manifest);
+        let mut pasted = PastedInputs {
+            inputs: steps
+                .iter()
+                .flat_map(|step| pasted_script_expressions(step))
+                .flat_map(inputs_reaching)
+                .collect(),
+            cut_short_by_a_call_cycle: false,
+        };
+        for step in &steps {
+            let StepExecution::UsesAction(uses_step) = &step.execution else {
+                continue;
+            };
+            let (Some(uses), Some(Templated::Literal(with))) = (&uses_step.uses, &uses_step.inputs)
+            else {
+                continue;
+            };
+            let Some(UsesResolution::Action(nested)) =
+                project.uses_resolution(UsesSiteId::step(manifest_document, uses))
+            else {
+                continue;
+            };
+            let Some(ActionDeclaration::ManifestFile {
+                manifest: nested_manifest,
+            }) = project.action(nested).map(|action| &action.declaration)
+            else {
+                continue;
+            };
+            let pasted_by_nested = self.of_action(*nested_manifest);
+            pasted.cut_short_by_a_call_cycle |= pasted_by_nested.cut_short_by_a_call_cycle;
+            for entry in &with.value.entries {
+                let TemplatedMappingEntry::Named { name, value } = entry else {
+                    continue;
+                };
+                if pasted_by_nested
+                    .inputs
+                    .contains(&name.value.to_ascii_lowercase())
+                {
+                    pasted.inputs.extend(
+                        embedded_expressions(value)
+                            .into_iter()
+                            .flat_map(|expression| inputs_reaching(&expression.expression)),
+                    );
+                }
+            }
+        }
+        self.actions_being_read.pop();
+        if !pasted.cut_short_by_a_call_cycle {
+            self.complete_results
+                .insert(manifest_document, pasted.inputs.clone());
+        }
+        pasted
+    }
 }

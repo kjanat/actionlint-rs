@@ -1,7 +1,10 @@
 use std::collections::{BTreeSet, HashMap};
 
 use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
-use actionlint_expression_types::{TaintSource, tainted_values_in_rendered_text};
+use actionlint_expression_types::{
+    ConstantValue, TaintSource, evaluate_constant, tainted_values_in_rendered_text,
+};
+use actionlint_github_runner_compatibility::is_truthy;
 use actionlint_project_model::{EffectiveShell, SettingOrigin, steps_in_sequence};
 use actionlint_run_script_reading::{RunnerFile, literal_runner_file_contents, read_script};
 use actionlint_shell_command_analysis::CustomShells;
@@ -68,12 +71,22 @@ fn outcomes_with(expression: &Expression, and_operands: AndOperands) -> Vec<Outc
             function,
             arguments,
         } => match function.case_insensitive_name().as_str() {
-            "case" if arguments.len() >= 3 && arguments.len() % 2 == 1 => arguments
-                .iter()
-                .enumerate()
-                .filter(|(index, _)| index % 2 == 1 || *index == arguments.len() - 1)
-                .flat_map(|(_, argument)| of(argument))
-                .collect(),
+            "case" if arguments.len() >= 3 && arguments.len() % 2 == 1 => {
+                let mut reachable = Vec::new();
+                let (pairs, fallback) = arguments.as_chunks::<2>();
+                for [condition, value] in pairs {
+                    match evaluate_constant(condition) {
+                        ConstantValue::Known(constant) if is_truthy(&constant) => {
+                            reachable.extend(of(value));
+                            return reachable;
+                        }
+                        ConstantValue::Known(_) => {}
+                        ConstantValue::DependsOnRuntime => reachable.extend(of(value)),
+                    }
+                }
+                reachable.extend(fallback.iter().flat_map(of));
+                reachable
+            }
             "format" | "join" | "tojson" | "fromjson" => arguments.iter().flat_map(of).collect(),
             _ => vec![Outcome::Computed],
         },
