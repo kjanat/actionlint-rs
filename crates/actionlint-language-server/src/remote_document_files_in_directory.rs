@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::remote_document_files::RemoteDocumentFiles;
 
@@ -32,6 +33,8 @@ pub(crate) fn relative_path_of(name: &str) -> Option<PathBuf> {
     .then(|| all_segments.iter().collect())
 }
 
+static TEMPORARY_FILES_WRITTEN: AtomicU64 = AtomicU64::new(0);
+
 pub struct RemoteDocumentFilesInDirectory {
     directory: PathBuf,
 }
@@ -47,7 +50,8 @@ impl RemoteDocumentFiles for RemoteDocumentFilesInDirectory {
         let path = self.directory.join(relative_path_of(name)?);
         if std::fs::read_to_string(&path).ok().as_deref() != Some(text) {
             std::fs::create_dir_all(path.parent()?).ok()?;
-            let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+            let written = TEMPORARY_FILES_WRITTEN.fetch_add(1, Ordering::Relaxed);
+            let temporary = path.with_extension(format!("{}.{written}.tmp", std::process::id()));
             std::fs::write(&temporary, text).ok()?;
             std::fs::rename(&temporary, &path).ok()?;
         }
@@ -58,6 +62,38 @@ impl RemoteDocumentFiles for RemoteDocumentFilesInDirectory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn concurrent_writes_of_one_document_all_return_its_file() {
+        let directory = std::env::temp_dir().join(format!(
+            "actionlint-concurrent-remote-document-writes-{}",
+            std::process::id()
+        ));
+        let files = RemoteDocumentFilesInDirectory::new(directory.clone());
+        let text = "name: Setup\n";
+        let returned: Vec<Option<PathBuf>> = std::thread::scope(|scope| {
+            let writers: Vec<_> = (0..8)
+                .map(|_| {
+                    scope.spawn(|| {
+                        (0..50)
+                            .map(|_| files.file_of("github.com/octo/setup/action.yml@v1", text))
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            writers
+                .into_iter()
+                .flat_map(|writer| writer.join().unwrap())
+                .collect()
+        });
+        let expected = directory.join("github.com/octo/setup/v1/action.yml");
+        let failed = returned
+            .iter()
+            .filter(|path| path.as_ref() != Some(&expected))
+            .count();
+        std::fs::remove_dir_all(&directory).unwrap();
+        similar_asserts::assert_eq!(actual: failed, expected: 0);
+    }
 
     #[test]
     fn a_remote_document_name_becomes_a_path_by_repository_ref_and_file_and_others_have_none() {
