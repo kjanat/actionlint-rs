@@ -379,3 +379,22 @@ fn an_os_alias_after_a_comma_of_an_import_reads_variables() {
         expected: reads(&["HEAD_REF"])
     );
 }
+
+#[test]
+fn doubled_braces_of_a_formatted_string_are_text() {
+    let script = indoc! {r#"
+        import os
+        print(f"{{os.getenv('HEAD_REF')}}")
+    "#};
+    let reading = read(script, PYTHON);
+    similar_asserts::assert_eq!(
+        actual: (reading.variables, reading.printed),
+        expected: (
+            Vec::new(),
+            vec![printed(
+                "{os.getenv('HEAD_REF')}\n",
+                "f\"{{os.getenv('HEAD_REF')}}\""
+            )],
+        )
+    );
+}

@@ -461,6 +461,13 @@ fn quoted_string(
                 index + syntax.closing.len(),
             );
         }
+        if syntax.interpolation == InterpolationStyle::Brace
+            && (rest.starts_with("{{") || rest.starts_with("}}"))
+        {
+            value.push_str(&rest[..1]);
+            index += 2;
+            continue;
+        }
         if interpolates_at(rest, syntax.interpolation) {
             known = false;
             if let Some(interpolation) = interpolation_at(text, index, syntax.interpolation) {
@@ -554,7 +561,7 @@ fn interpolates_at(rest: &str, interpolation: InterpolationStyle) -> bool {
                 })
         }
         InterpolationStyle::HashBrace => rest.starts_with("#{"),
-        InterpolationStyle::Brace => rest.starts_with('{') && !rest.starts_with("{{"),
+        InterpolationStyle::Brace => rest.starts_with('{'),
         InterpolationStyle::PerlSigil => {
             (rest.starts_with('$') || rest.starts_with('@'))
                 && next.is_some_and(|next| {
