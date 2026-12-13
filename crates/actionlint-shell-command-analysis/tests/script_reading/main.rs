@@ -46,7 +46,7 @@ fn texts_of<'script>(script: &'script str, reading: &ScriptReading) -> ReadingTe
         unlisted: reading
             .unlisted_environment_reads
             .iter()
-            .map(|read| (read.form, &script[read.byte_range.clone()]))
+            .map(|read| (read.form.clone(), &script[read.byte_range.clone()]))
             .collect(),
         printed: reading
             .standard_output

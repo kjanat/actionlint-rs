@@ -56,6 +56,7 @@ enum QuotingContext {
     SingleQuoted,
     AnsiCQuoted,
     ExpandingHereDocumentBody,
+    ExpansionOperandInsideDoubleQuotes,
     LiteralHereDocumentBody,
 }
 
@@ -220,7 +221,8 @@ impl<'script> ShellScriptTextScanner<'script> {
                 (
                     QuotingContext::Unquoted
                     | QuotingContext::DoubleQuoted
-                    | QuotingContext::ExpandingHereDocumentBody,
+                    | QuotingContext::ExpandingHereDocumentBody
+                    | QuotingContext::ExpansionOperandInsideDoubleQuotes,
                     b'\\',
                 ) => self.index_after_escaped_byte(index + 1),
                 (QuotingContext::AnsiCQuoted, b'\\') => index + 2,
@@ -265,7 +267,8 @@ impl<'script> ShellScriptTextScanner<'script> {
                 (
                     QuotingContext::Unquoted
                     | QuotingContext::DoubleQuoted
-                    | QuotingContext::ExpandingHereDocumentBody,
+                    | QuotingContext::ExpandingHereDocumentBody
+                    | QuotingContext::ExpansionOperandInsideDoubleQuotes,
                     b'$',
                 ) if self.bytes[index..end].starts_with(b"$((") => {
                     self.index_after_arithmetic(index + 3, end)
@@ -273,9 +276,10 @@ impl<'script> ShellScriptTextScanner<'script> {
                 (
                     QuotingContext::Unquoted
                     | QuotingContext::DoubleQuoted
-                    | QuotingContext::ExpandingHereDocumentBody,
+                    | QuotingContext::ExpandingHereDocumentBody
+                    | QuotingContext::ExpansionOperandInsideDoubleQuotes,
                     b'$',
-                ) => self.index_after_parameter_expansion(index, end),
+                ) => self.index_after_parameter_expansion(index, end, context),
                 (
                     QuotingContext::SingleQuoted
                     | QuotingContext::AnsiCQuoted
@@ -362,7 +366,12 @@ impl<'script> ShellScriptTextScanner<'script> {
         end
     }
 
-    fn index_after_parameter_expansion(&mut self, dollar: usize, end: usize) -> usize {
+    fn index_after_parameter_expansion(
+        &mut self,
+        dollar: usize,
+        end: usize,
+        enclosing_context: QuotingContext,
+    ) -> usize {
         let after_dollar = after_line_continuations(self.bytes, dollar + 1);
         match self.bytes.get(after_dollar) {
             Some(b'$') => after_dollar + 1,
@@ -386,7 +395,7 @@ impl<'script> ShellScriptTextScanner<'script> {
                 if prefix == Some(b'!') {
                     self.unlisted.push((
                         if lists_names_with_this_prefix {
-                            UnlistedEnvironmentReadForm::WholeEnvironment
+                            UnlistedEnvironmentReadForm::NamesWithPrefix(scanned.name.clone())
                         } else {
                             UnlistedEnvironmentReadForm::IndirectExpansion
                         },
@@ -403,7 +412,17 @@ impl<'script> ShellScriptTextScanner<'script> {
                     },
                 );
                 let closing = closing_brace(self.bytes, name_end, end);
-                self.scan_expansion_text(name_end, closing);
+                if enclosing_context == QuotingContext::Unquoted {
+                    self.scan_expansion_text(name_end, closing);
+                } else {
+                    self.scan(
+                        name_end,
+                        closing,
+                        QuotingContext::ExpansionOperandInsideDoubleQuotes,
+                        UnquotedText::ExpansionText,
+                        SubstitutionEnd::NoEnd,
+                    );
+                }
                 (closing + 1).min(end)
             }
             Some(_) => match scanned_name(self.bytes, after_dollar, true) {
@@ -437,6 +456,7 @@ impl<'script> ShellScriptTextScanner<'script> {
             QuotingContext::Unquoted
                 | QuotingContext::DoubleQuoted
                 | QuotingContext::ExpandingHereDocumentBody
+                | QuotingContext::ExpansionOperandInsideDoubleQuotes
         );
         let Some(scanned) = scanned_name(self.bytes, start, joins_line_continuations) else {
             return start
@@ -701,6 +721,28 @@ mod tests {
                 (PlainExpansion, "C"),
                 (PlainExpansion, "D"),
                 (PlainExpansion, "E"),
+            ]
+        );
+    }
+
+    #[test]
+    fn single_quotes_in_an_expansion_operand_inside_double_quotes_keep_its_dollar_sign_expanding() {
+        use ShellVariableMentionForm::{OtherForm, PlainExpansion};
+        similar_asserts::assert_eq!(
+            actual: forms_and_texts(indoc! {r#"
+                echo "${A:-'$B'}" ${C:-'$D'}
+                cat <<EOF
+                ${E:-'$F'}
+                EOF
+            "#}),
+            expected: [
+                (OtherForm, "echo"),
+                (PlainExpansion, "A"),
+                (PlainExpansion, "B"),
+                (PlainExpansion, "C"),
+                (OtherForm, "cat"),
+                (PlainExpansion, "E"),
+                (PlainExpansion, "F"),
             ]
         );
     }

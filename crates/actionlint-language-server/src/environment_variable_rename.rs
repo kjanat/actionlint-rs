@@ -686,7 +686,7 @@ impl<'project> EnvironmentIndex<'project> {
             self.obstacles.push(ScopedObstacle {
                 chain: chain.clone(),
                 span: source_span_of(unlisted.byte_range),
-                obstacle: Obstacle::ScriptReadsNamesItCannotList(unlisted.form),
+                obstacle: Obstacle::ScriptReadsNamesItCannotList(unlisted.form.clone()),
             });
         }
         for mention in reading.environment_variables {
@@ -961,6 +961,14 @@ impl<'project> EnvironmentIndex<'project> {
             });
         }
         for scoped in &self.obstacles {
+            if let Obstacle::ScriptReadsNamesItCannotList(
+                UnlistedEnvironmentReadForm::NamesWithPrefix(prefix),
+            ) = &scoped.obstacle
+                && !name.starts_with(prefix.as_str())
+                && !new_name.is_some_and(|new_name| new_name.starts_with(prefix.as_str()))
+            {
+                continue;
+            }
             if self.reached(&scoped.chain, name, target)? {
                 return Err(self.obstacle_reason(scoped));
             }
@@ -1036,7 +1044,10 @@ impl<'project> EnvironmentIndex<'project> {
                 RefusalReason::ScriptShellStopsBeforeTheScript { line }
             }
             Obstacle::ScriptReadsNamesItCannotList(form) => {
-                RefusalReason::ScriptReadsNamesItCannotList { line, form: *form }
+                RefusalReason::ScriptReadsNamesItCannotList {
+                    line,
+                    form: form.clone(),
+                }
             }
             Obstacle::ScriptComesFromAnExpression => {
                 RefusalReason::ScriptComesFromAnExpression { line }
@@ -1219,22 +1230,27 @@ fn unchecked_shell_description(shell: &UncheckedScriptShell) -> String {
     }
 }
 
-fn unlisted_read_description(form: UnlistedEnvironmentReadForm) -> &'static str {
+fn unlisted_read_description(form: &UnlistedEnvironmentReadForm) -> String {
     match form {
-        UnlistedEnvironmentReadForm::ComputedName => "reads a variable by a computed name",
-        UnlistedEnvironmentReadForm::WholeEnvironment => "reads the whole environment",
-        UnlistedEnvironmentReadForm::EvaluatedCode => "evaluates code built at run time",
+        UnlistedEnvironmentReadForm::NamesWithPrefix(prefix) => {
+            format!("lists the variables whose names start with \"{prefix}\"")
+        }
+        UnlistedEnvironmentReadForm::ComputedName => {
+            "reads a variable by a computed name".to_owned()
+        }
+        UnlistedEnvironmentReadForm::WholeEnvironment => "reads the whole environment".to_owned(),
+        UnlistedEnvironmentReadForm::EvaluatedCode => "evaluates code built at run time".to_owned(),
         UnlistedEnvironmentReadForm::IndirectExpansion => {
-            "expands a variable whose name another variable holds"
+            "expands a variable whose name another variable holds".to_owned()
         }
         UnlistedEnvironmentReadForm::EnvironmentListingCommand => {
-            "runs a command that lists the environment"
+            "runs a command that lists the environment".to_owned()
         }
         UnlistedEnvironmentReadForm::UnsetOfAComputedName => {
-            "unsets a variable whose name is computed"
+            "unsets a variable whose name is computed".to_owned()
         }
         UnlistedEnvironmentReadForm::NestingDeeperThanTheReaderFollows => {
-            "nests substitutions deeper than the reader follows"
+            "nests substitutions deeper than the reader follows".to_owned()
         }
     }
 }
@@ -1337,7 +1353,7 @@ fn refusal_wording(refusal: &RenameRefusal) -> DiagnosticWording {
         RefusalReason::ScriptReadsNamesItCannotList { line, form } => {
             DiagnosticWording::stating(format!(
                 "the run script on line {line} {}",
-                unlisted_read_description(*form)
+                unlisted_read_description(form)
             ))
             .with_help(by_hand)
         }

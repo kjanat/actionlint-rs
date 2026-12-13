@@ -98,6 +98,31 @@ fn renaming_at_the_declaration_or_at_a_script_read_renames_the_key_and_every_rea
 }
 
 #[test]
+fn a_listing_of_names_by_prefix_refuses_only_a_rename_from_or_to_that_prefix() {
+    let text = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            env:
+              HEAD_REF: main
+            steps:
+              - run: |
+                  echo "${!BASE_*}" "$HEAD_REF"
+    "#};
+    let refused = |answer: RenameAnswer| matches!(answer, RenameAnswer::Refused(_));
+    similar_asserts::assert_eq!(
+        actual: renamed(text, "      HEAD_", "BRANCH"),
+        expected: RenameAnswer::Renamed(text.replace("HEAD_REF", "BRANCH"))
+    );
+    similar_asserts::assert_eq!(
+        actual: refused(renamed(text, "      HEAD_", "BASE_REF")),
+        expected: true
+    );
+}
+
+#[test]
 fn single_quotes_comments_and_quoted_here_documents_stay() {
     let text = indoc! {r#"
         on: push
@@ -845,6 +870,24 @@ fn refusal_cases() -> Vec<RefusalCase> {
                       - run: echo "${!NAME}"
             "#},
             "the run script on line 9 expands a variable whose name another variable holds",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: echo "${!HEAD_*}"
+            "#},
+            "the run script on line 9 lists the variables whose names start with \"HEAD_\"",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: echo '$HEAD_REF' | LC_ALL=C envsubst
+            "#},
+            "the run script on line 9 reads a variable by a computed name",
         ),
         script_case(
             indoc! {r#"

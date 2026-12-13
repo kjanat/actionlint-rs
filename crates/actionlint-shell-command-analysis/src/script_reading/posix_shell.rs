@@ -1207,6 +1207,9 @@ impl CommandEvaluator<'_, '_> {
                     range,
                 );
             }
+            Some("envsubst") => self
+                .reading
+                .unlisted(UnlistedEnvironmentReadForm::ComputedName, range),
             Some("compgen") => self.reading.unlisted(
                 UnlistedEnvironmentReadForm::EnvironmentListingCommand,
                 range,

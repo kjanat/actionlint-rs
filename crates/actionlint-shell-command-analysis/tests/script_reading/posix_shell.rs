@@ -111,7 +111,7 @@ fn an_unknown_command_prints_unknown_text_and_exit_ends_the_output() {
 }
 
 #[test]
-fn computed_names_evaluated_code_and_listings_are_reads_the_reader_cannot_list() {
+fn computed_names_evaluated_code_listings_and_envsubst_are_reads_the_reader_cannot_list() {
     let script = indoc! {r#"
         echo "${!name}" "${!PREFIX_*}"
         eval "$command"
@@ -121,17 +121,22 @@ fn computed_names_evaluated_code_and_listings_are_reads_the_reader_cannot_list()
         printenv HOME
         unset "$name" OTHER
         unset LITERAL
+        LC_ALL=C envsubst < template
     "#};
     similar_asserts::assert_eq!(
         actual: read(script, BASH).unlisted,
         expected: vec![
             (UnlistedEnvironmentReadForm::IndirectExpansion, "${!name"),
-            (UnlistedEnvironmentReadForm::WholeEnvironment, "${!PREFIX_"),
+            (
+                UnlistedEnvironmentReadForm::NamesWithPrefix("PREFIX_".to_owned()),
+                "${!PREFIX_",
+            ),
             (UnlistedEnvironmentReadForm::EvaluatedCode, "eval \"$command\""),
             (UnlistedEnvironmentReadForm::EnvironmentListingCommand, "env"),
             (UnlistedEnvironmentReadForm::EnvironmentListingCommand, "printenv"),
             (UnlistedEnvironmentReadForm::EnvironmentListingCommand, "declare -p"),
             (UnlistedEnvironmentReadForm::UnsetOfAComputedName, "unset \"$name\" OTHER"),
+            (UnlistedEnvironmentReadForm::ComputedName, "LC_ALL=C envsubst"),
         ]
     );
 }
