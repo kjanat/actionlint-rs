@@ -98,6 +98,38 @@ fn command_name(cursor: &TokenCursor<'_>, index: usize) -> Option<String> {
     Some(first.to_ascii_lowercase())
 }
 
+/// The item commands of PowerShell and their aliases, which take a provider path such as
+/// `Env:HEAD_REF` positionally or through `-Path` or `-LiteralPath`.
+///
+/// - [about_Environment_Provider][provider]
+///
+/// [provider]: https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_provider
+const PROVIDER_ITEM_COMMANDS: [&str; 23] = [
+    "get-childitem",
+    "gci",
+    "dir",
+    "ls",
+    "get-item",
+    "gi",
+    "get-content",
+    "gc",
+    "cat",
+    "type",
+    "test-path",
+    "set-item",
+    "si",
+    "new-item",
+    "ni",
+    "remove-item",
+    "ri",
+    "rm",
+    "del",
+    "clear-item",
+    "cli",
+    "rename-item",
+    "copy-item",
+];
+
 fn command_name_length(cursor: &TokenCursor<'_>, index: usize) -> usize {
     match command_name(cursor, index) {
         Some(name) if name.contains('-') => 3,
@@ -142,15 +174,27 @@ fn read_environment_access(
         );
         return;
     }
-    if matches!(
-        command.as_deref(),
-        Some("get-childitem" | "gci" | "dir" | "ls" | "get-item")
-    ) {
+    if command
+        .as_deref()
+        .is_some_and(|command| PROVIDER_ITEM_COMMANDS.contains(&command))
+    {
         let after = index + command_name_length(cursor, index);
-        if cursor.is_word_ignoring_case(after, "env") && cursor.is_punctuation(after + 1, b':') {
+        let provider_path = (after..)
+            .take_while(|argument| {
+                *argument < cursor.tokens.len()
+                    && !cursor.is_line_break(*argument)
+                    && !cursor.is_punctuation(*argument, b';')
+                    && !cursor.is_punctuation(*argument, b'|')
+            })
+            .find(|argument| {
+                cursor.is_word_ignoring_case(*argument, "env")
+                    && cursor.is_punctuation(argument + 1, b':')
+                    && !cursor.is_punctuation(argument.wrapping_sub(1), b'{')
+            });
+        if let Some(provider_path) = provider_path {
             reading.unlisted(
                 UnlistedEnvironmentReadForm::WholeEnvironment,
-                cursor.range(index).start..cursor.range(after + 1).end,
+                cursor.range(index).start..cursor.range(provider_path + 1).end,
             );
         }
         return;

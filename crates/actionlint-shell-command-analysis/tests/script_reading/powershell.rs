@@ -279,3 +279,21 @@ fn an_unmodelled_parameter_operator_command_or_call_writes_unknown_text() {
         ]
     );
 }
+
+#[test]
+fn an_item_command_with_a_named_environment_path_is_an_unlisted_read() {
+    let script = indoc! {r#"
+        (Get-Item -Path Env:HEAD_REF).Value
+        Get-Content -LiteralPath env:BASE_REF
+        Test-Path Env:\MODE
+        Get-Item -Path ${env:TEMP}
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, POWERSHELL).unlisted,
+        expected: vec![
+            (UnlistedEnvironmentReadForm::WholeEnvironment, "Get-Item -Path Env:"),
+            (UnlistedEnvironmentReadForm::WholeEnvironment, "Get-Content -LiteralPath env:"),
+            (UnlistedEnvironmentReadForm::WholeEnvironment, "Test-Path Env:"),
+        ]
+    );
+}
