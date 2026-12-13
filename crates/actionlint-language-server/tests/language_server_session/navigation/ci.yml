@@ -62,6 +62,13 @@ jobs:
       - id: delimited
         run: echo 'result=a<<b' >> "$GITHUB_OUTPUT"
       - run: echo "${{ steps.delimited.outputs.result }}"
+      - id: streamed
+        run: |
+          echo "body<<EOF" >> "$GITHUB_OUTPUT"
+          echo "answer=payload" >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+          echo "answer=real" >> "$GITHUB_OUTPUT"
+      - run: echo "${{ steps.streamed.outputs.answer }}"
   windows:
     runs-on: windows-latest
     env:
