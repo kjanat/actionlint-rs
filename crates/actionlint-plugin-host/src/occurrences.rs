@@ -857,36 +857,12 @@ fn environment_names(
 mod tests {
     use actionlint_project_model::{DocumentRole, ProjectBuilder};
     use actionlint_script_analysis::CustomShell;
-    use indoc::indoc;
 
     use super::*;
 
-    const WORKFLOW: &str = indoc! {r#"
-        on: push
-        jobs:
-          build:
-            name: Build ${{ github.ref }}
-            runs-on: ubuntu-latest
-            steps:
-              - id: greet
-                name: Greet
-                run: echo hi
-                shell: bash
-              - uses: actions/checkout@v4
-              - name: Nothing to do
-          call:
-            uses: ./.github/workflows/reusable.yml
-    "#};
+    const WORKFLOW: &str = include_str!("occurrences_fixtures/jobs-and-steps-workflow.yml");
 
-    const MANIFEST: &str = indoc! {r#"
-        name: Composite
-        description: d
-        runs:
-          using: composite
-          steps:
-            - run: echo composite
-              shell: bash
-    "#};
+    const MANIFEST: &str = include_str!("occurrences_fixtures/composite-action.yml");
 
     fn text(text: &str, start: u32, end: u32) -> types::SpannedText {
         types::SpannedText {
@@ -1029,14 +1005,7 @@ mod tests {
 
     #[test]
     fn a_run_script_arrives_decoded_with_segments_that_point_at_its_source() {
-        let workflow = indoc! {r#"
-            on: push
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: "echo \"$HOME\"\techo ${{ matrix.x }}"
-        "#};
+        let workflow = include_str!("occurrences_fixtures/run-script-with-escapes-workflow.yml");
         let [script] = run_scripts_of(workflow).try_into().unwrap();
         similar_asserts::assert_eq!(actual: script.text, expected: "echo \"$HOME\"\techo ${{ matrix.x }}");
         let segments: Vec<(&str, &str, types::SourceSegmentKind)> = script
@@ -1085,15 +1054,8 @@ mod tests {
     #[test]
     fn a_template_with_literal_outcomes_lists_its_alternatives_and_a_plain_script_has_no_templates()
     {
-        let workflow = indoc! {r#"
-            on: push
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo ${{ github.ref == 'main' && '--fast' || '' }}
-                  - run: echo plain
-        "#};
+        let workflow =
+            include_str!("occurrences_fixtures/template-with-literal-outcomes-workflow.yml");
         let templates: Vec<Vec<(String, Option<Vec<String>>)>> = run_scripts_of(workflow)
             .iter()
             .map(|script| {
@@ -1221,57 +1183,8 @@ mod tests {
 
     #[test]
     fn the_language_and_shell_of_a_script_follow_its_command_origin_and_startup_options() {
-        let workflow = indoc! {r#"
-            on: push
-            defaults:
-              run:
-                shell: sh
-            jobs:
-              from-workflow-defaults:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo 1
-                  - run: print(1)
-                    shell: python
-                  - run: echo 2
-                    shell: bash -eo pipefail -c {0}
-              from-job-defaults:
-                runs-on: ubuntu-latest
-                defaults:
-                  run:
-                    shell: bash --noprofile -x {0}
-                steps:
-                  - run: echo 3
-              in-a-container:
-                runs-on: ubuntu-latest
-                container: alpine:3
-                defaults:
-                  run:
-                    shell: ${{ matrix.shell }}
-                steps:
-                  - run: echo 4
-        "#};
-        let other = indoc! {r#"
-            on: push
-            jobs:
-              on-linux:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo 5
-              in-a-container:
-                runs-on: ubuntu-latest
-                container: alpine:3
-                steps:
-                  - run: echo 6
-              on-windows:
-                runs-on: windows-latest
-                steps:
-                  - run: echo 7
-              on-a-label:
-                runs-on: my-runner
-                steps:
-                  - run: echo 8
-        "#};
+        let workflow = include_str!("occurrences_fixtures/shells-by-origin-workflow.yml");
+        let other = include_str!("occurrences_fixtures/shells-by-runner-workflow.yml");
         let shells = CustomShells::default();
         similar_asserts::assert_eq!(
             actual: outcomes_of(workflow, &shells),
@@ -1344,19 +1257,7 @@ mod tests {
 
     #[test]
     fn the_shells_table_gives_a_custom_shell_its_language_and_startup_options() {
-        let workflow = indoc! {r#"
-            on: push
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo 1
-                    shell: nix  develop -c bash {0}
-                  - run: fn main() {}
-                    shell: actions-shell rust-script {0}
-                  - run: print(1)
-                    shell: /opt/py/bin/python3 {0}
-        "#};
+        let workflow = include_str!("occurrences_fixtures/custom-shells-workflow.yml");
         let language = |name: &str| ScriptLanguage::new(name).unwrap();
         let shells = CustomShells::new(vec![
             CustomShell::new("nix develop -c bash {0}", language("bash")).with_startup_options(
@@ -1395,36 +1296,7 @@ mod tests {
 
     #[test]
     fn a_shell_expression_with_literal_outcomes_gives_one_script_per_outcome() {
-        let workflow = indoc! {r#"
-            on: push
-            jobs:
-              matrix:
-                strategy:
-                  matrix:
-                    shell: [bash, pwsh, bash]
-                    flags: [-e, -x]
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo 1
-                    shell: ${{ matrix.shell }}
-                  - run: echo 2
-                    shell: bash ${{ matrix.flags }} {0}
-                  - run: echo 3
-                    shell: ${{ github.ref == 'main' && 'sh' || 'nix-shell {0}' }}
-                  - run: echo 4
-                    shell: ${{ inputs.shell }}
-              expression-defaults:
-                runs-on: ubuntu-latest
-                defaults:
-                  run: ${{ fromJSON(vars.DEFAULTS) }}
-                steps:
-                  - run: echo 5
-              expression-container:
-                runs-on: ubuntu-latest
-                container: ${{ vars.IMAGE }}
-                steps:
-                  - run: echo 6
-        "#};
+        let workflow = include_str!("occurrences_fixtures/shell-expressions-workflow.yml");
         let bash_with = |command_line: &str, option: &str| {
             checked(
                 "bash",
@@ -1493,31 +1365,7 @@ mod tests {
 
     #[test]
     fn a_shell_with_too_many_or_non_text_outcomes_is_set_at_run_time() {
-        let workflow = indoc! {r#"
-            on: push
-            jobs:
-              matrix:
-                strategy:
-                  matrix:
-                    first: [a, b, c, d, e, f]
-                    second: [a, b, c, d, e, f]
-                    number: [1, 2]
-                    include:
-                      - first: a
-                        extra: bash
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo 1
-                    shell: ${{ matrix.first }} ${{ matrix.second }}
-                  - run: echo 2
-                    shell: ${{ matrix.number }}
-                  - run: echo 3
-                    shell: ${{ matrix.extra }}
-                  - run: echo 4
-                    shell: ${{ matrix.missing }}
-                  - run: echo 5
-                    shell: ${{ fromJSON(inputs.shells).first }}
-        "#};
+        let workflow = include_str!("occurrences_fixtures/shells-set-at-run-time-workflow.yml");
         let set_at_run_time = |shell: &str| {
             vec![unchecked(
                 &format!(r#""{shell}": not checked (shell set at run time)"#),
@@ -1538,18 +1386,7 @@ mod tests {
 
     #[test]
     fn a_composite_step_has_no_outcome_without_a_shell_and_no_matrix_for_its_shell_expression() {
-        let composite = indoc! {r#"
-            name: Composite
-            description: d
-            runs:
-              using: composite
-              steps:
-                - run: echo composite
-                - run: echo literal outcomes
-                  shell: ${{ inputs.posix == 'true' && 'sh' || 'bash' }}
-                - run: echo matrix
-                  shell: ${{ matrix.shell }}
-        "#};
+        let composite = include_str!("occurrences_fixtures/composite-shell-expressions-action.yml");
         let mut builder = ProjectBuilder::new();
         let manifest = builder
             .add_document(
@@ -1588,23 +1425,7 @@ mod tests {
 
     #[test]
     fn the_environment_names_list_the_declared_names_then_the_runtime_names() {
-        let workflow = indoc! {r#"
-            on: push
-            env:
-              FIRST: 1
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                env:
-                  SECOND: 2
-                steps:
-                  - run: echo literal
-                    env:
-                      FIRST: again
-                  - run: echo computed
-                    env:
-                      ${{ matrix.name }}: 3
-        "#};
+        let workflow = include_str!("occurrences_fixtures/environment-names-workflow.yml");
         let environments: Vec<(Vec<String>, bool)> = run_scripts_of(workflow)
             .into_iter()
             .map(|script| (script.environment.names, script.environment.complete))
@@ -1623,15 +1444,7 @@ mod tests {
                 (with_runtime(&["FIRST", "SECOND"]), false),
             ]
         );
-        let composite = indoc! {r#"
-            name: Composite
-            description: d
-            runs:
-              using: composite
-              steps:
-                - run: echo composite
-                  shell: bash
-        "#};
+        let composite = include_str!("occurrences_fixtures/composite-with-bash-action.yml");
         let mut builder = ProjectBuilder::new();
         let manifest = builder
             .add_document(

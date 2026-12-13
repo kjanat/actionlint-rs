@@ -1,0 +1,19 @@
+on: push
+jobs:
+  on-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 5
+  in-a-container:
+    runs-on: ubuntu-latest
+    container: alpine:3
+    steps:
+      - run: echo 6
+  on-windows:
+    runs-on: windows-latest
+    steps:
+      - run: echo 7
+  on-a-label:
+    runs-on: my-runner
+    steps:
+      - run: echo 8

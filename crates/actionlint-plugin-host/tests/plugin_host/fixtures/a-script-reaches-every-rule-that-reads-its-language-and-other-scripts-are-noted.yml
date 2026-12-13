@@ -1,0 +1,17 @@
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo plugin-script
+      - run: echo plugin-script
+        shell: sh
+      - run: print('plugin-script')
+        shell: python
+      - run: Write-Output plugin-script
+        shell: pwsh
+      - run: echo plugin-script
+        shell: nix develop -c bash {0}
+      - run: echo plugin-script
+        shell: perl {0}
+      - run: echo unmarked

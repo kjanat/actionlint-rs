@@ -1,0 +1,23 @@
+on: push
+jobs:
+  matrix:
+    strategy:
+      matrix:
+        first: [a, b, c, d, e, f]
+        second: [a, b, c, d, e, f]
+        number: [1, 2]
+        include:
+          - first: a
+            extra: bash
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 1
+        shell: ${{ matrix.first }} ${{ matrix.second }}
+      - run: echo 2
+        shell: ${{ matrix.number }}
+      - run: echo 3
+        shell: ${{ matrix.extra }}
+      - run: echo 4
+        shell: ${{ matrix.missing }}
+      - run: echo 5
+        shell: ${{ fromJSON(inputs.shells).first }}

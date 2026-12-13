@@ -1,0 +1,28 @@
+on: push
+jobs:
+  matrix:
+    strategy:
+      matrix:
+        shell: [bash, pwsh, bash]
+        flags: [-e, -x]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 1
+        shell: ${{ matrix.shell }}
+      - run: echo 2
+        shell: bash ${{ matrix.flags }} {0}
+      - run: echo 3
+        shell: ${{ github.ref == 'main' && 'sh' || 'nix-shell {0}' }}
+      - run: echo 4
+        shell: ${{ inputs.shell }}
+  expression-defaults:
+    runs-on: ubuntu-latest
+    defaults:
+      run: ${{ fromJSON(vars.DEFAULTS) }}
+    steps:
+      - run: echo 5
+  expression-container:
+    runs-on: ubuntu-latest
+    container: ${{ vars.IMAGE }}
+    steps:
+      - run: echo 6
