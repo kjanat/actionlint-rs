@@ -911,6 +911,12 @@ impl<'project> EnvironmentIndex<'project> {
             });
         }
         for scoped in &self.obstacles {
+            if let Obstacle::ScriptReadsComputedNames(read) = &scoped.obstacle
+                && !read.can_name(name)
+                && !new_name.is_some_and(|new_name| read.can_name(new_name))
+            {
+                continue;
+            }
             if self.reached(&scoped.chain, name, target)? {
                 return Err(self.obstacle_reason(scoped));
             }
@@ -1231,6 +1237,9 @@ fn refusal_wording(refusal: &RenameRefusal) -> DiagnosticWording {
                 }
                 ComputedNameRead::UnsetOfAComputedName => {
                     "unsets a variable whose name is computed".to_owned()
+                }
+                ComputedNameRead::NamesWithPrefix(prefix) => {
+                    format!("lists the variables whose names start with \"{prefix}\"")
                 }
             };
             DiagnosticWording::stating(format!("the run script on line {line} {read}"))
