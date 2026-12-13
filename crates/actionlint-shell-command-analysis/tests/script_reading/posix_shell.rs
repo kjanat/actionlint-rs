@@ -351,3 +351,44 @@ fn a_redirection_opens_its_file_once_whatever_the_command_prints() {
         )
     );
 }
+
+#[test]
+fn a_quoted_command_name_a_prefixed_unset_operand_set_and_a_redirection_first_are_unlisted_reads() {
+    let script = indoc! {r#"
+        "eval" "$code"
+        unset "HEAD_${suffix}"
+        set > saved.env
+        <template.txt envsubst
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, BASH).unlisted,
+        expected: vec![
+            (UnlistedEnvironmentReadForm::EvaluatedCode, "\"eval\" \"$code\""),
+            (UnlistedEnvironmentReadForm::UnsetOfAComputedName, "unset \"HEAD_${suffix}\""),
+            (UnlistedEnvironmentReadForm::EnvironmentListingCommand, "set"),
+            (UnlistedEnvironmentReadForm::ComputedName, "envsubst"),
+        ]
+    );
+}
+
+#[test]
+fn a_read_after_quoted_braces_an_empty_or_split_delimiter_or_a_positional_operand_is_read() {
+    let reads_of_name = |script: &str| {
+        read(script, BASH)
+            .variables
+            .into_iter()
+            .filter(|(access, name)| *access == EnvironmentVariableAccess::Read && *name == "NAME")
+            .count()
+    };
+    let scripts = [
+        indoc! {r#"
+            echo ${A:-"}"} "it's $NAME"
+        "#},
+        concat!("cat <<''\n", "it's literal\n", "\n", "echo \"$NAME\"\n"),
+        indoc! {r#"
+            echo ${1:- #$NAME}
+        "#},
+        concat!("cat <<EO\\\n", "F\n", "body\n", "EOF\n", "echo \"$NAME\"\n"),
+    ];
+    similar_asserts::assert_eq!(actual: scripts.map(reads_of_name), expected: [1, 1, 1, 1]);
+}
