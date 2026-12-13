@@ -3,131 +3,103 @@
 [![CI](https://github.com/kjanat/actionlint-rs/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/kjanat/actionlint-rs/actions/workflows/ci.yml)
 [![Compatibility](https://github.com/kjanat/actionlint-rs/actions/workflows/compatibility.yml/badge.svg?branch=master)](https://github.com/kjanat/actionlint-rs/actions/workflows/compatibility.yml)
 
-actionlint in Rust: a linter for GitHub Actions workflows and actions.
-[PLAN.md](PLAN.md) holds the architecture and the order of work.
+A linter for GitHub Actions workflows and actions, written in Rust. It runs as a
+command, as a language server and in the browser.
 
-## Build and test
-
-```sh
-mise bootstrap --only tools,repos
-pnpm install
-mise run check
-```
-
-`mise run check` builds the WebAssembly package and the site, runs the Node.js
-and Rust tests, checks formatting and runs Clippy.
-
-## Compatibility
-
-`mise run test:compatibility` runs the tests that depend on where an `upstream/`
-pin stands:
-
-- the comparison with the findings of the Go implementation,
-- the list of every diagnostic of the Go implementation against its source,
-- the `github.event` payload table against the payload catalogue,
-- the YamlDotNet verdicts against the inputs they were recorded on,
-- the number of cases in each reference suite.
-
-The Compatibility workflow runs it on every push to `master`. `mise run check`
-and the CI workflow leave these tests out, so a pull request that moves a pin
-passes CI before its recordings are renewed. The tests of our own parser against
-the reference suites, YamlDotNet and yaml-rust2 stay in `mise run check`.
-
-## Command line
+## Usage
 
 ```sh
-cargo run --bin actionlint -- check
-cargo run --bin actionlint -- check --format json path/to/repository
-cargo run --bin actionlint -- check .github/workflows/ci.yml
+actionlint check # the repository in the current directory
+actionlint check path/to/repository
+actionlint check .github/workflows/ci.yml
+actionlint check --format json
+actionlint lsp # language server on stdin and stdout
 ```
 
-`check` lints each directory argument, or the current directory without
-arguments: the workflows in `.github/workflows` and every `action.yml` or
-`action.yaml`. It also lints named files, and the local actions that their
-`uses:` keys reference. Inside a Git working tree, `check` takes the file list
-from Git and skips ignored files. `--format` selects `pretty` (the default) or
-`json`. The command exits 0 without error diagnostics, 1 with error diagnostics
-and 2 on an operational failure.
+`check` lints the workflows in `.github/workflows`, every `action.yml` and
+`action.yaml`, and the local actions that `uses:` references. In a Git working
+tree it skips ignored files.
 
-`actionlint lsp` runs the language server on standard input and output. It
-publishes diagnostics, offers their fixes as code actions, explains the rule of
-a finding on hover, and renames an environment variable at its declaration and
-its uses. Each analysis runs on its own thread, and a newer edit cancels it.
+| Option     | Values                       |
+| ---------- | ---------------------------- |
+| `--format` | `pretty` (default) or `json` |
 
-Two extensions of the protocol reach only a client that asks for them:
+| Exit code | Meaning                 |
+| --------- | ----------------------- |
+| 0         | clean, or warnings only |
+| 1         | error diagnostics       |
+| 2         | the check failed to run |
 
-- `actionlint/analysisNotes`, a notification after each published analysis
-  with `{ "notes": [...] }`, the parts the analysis left out. A client asks
-  for it with `capabilities.experimental["actionlint/analysisNotes"]: true`.
-- `data: { "rule", "statement", "help" }` on each diagnostic, for a client that
-  declares `textDocument.publishDiagnostics.dataSupport`.
+## Language server
+
+`actionlint lsp` publishes diagnostics, offers fixes as code actions, explains
+rules on hover, and renames environment variables across declarations and uses.
+
+Clients can opt in to two extensions:
+
+| Extension                                        | Opt in with                                                   |
+| ------------------------------------------------ | ------------------------------------------------------------- |
+| `actionlint/analysisNotes`                       | `capabilities.experimental["actionlint/analysisNotes"]: true` |
+| `data: { rule, statement, help }` on diagnostics | `textDocument.publishDiagnostics.dataSupport`                 |
+
+`actionlint/analysisNotes` sends `{ "notes": [...] }` after each analysis: the
+parts the analysis left out.
 
 ## ShellCheck
 
-ShellCheck runs as the plugin `plugins/rshellcheck`, a WebAssembly component
-that links `rshellcheck-core`. `mise run plugins` builds it to
-`target/wasm32-wasip2/release/actionlint_plugin_rshellcheck.wasm`, and
-`actionlint plugin install <component>` declares it in the configuration file.
-Its findings read `rshellcheck/SC2086`. Its options sit under the `options` key
-of its `plugins` entry:
+ShellCheck runs as the plugin `plugins/rshellcheck`:
+
+```sh
+mise run plugins
+actionlint plugin install target/wasm32-wasip2/release/actionlint_plugin_rshellcheck.wasm
+```
 
 ```yaml
 plugins:
   - name: rshellcheck
     component: plugins/rshellcheck.wasm
     options:
-      exclude: [SC2034]
-      severity: warning
+      exclude: [SC2034] # codes to skip
+      severity: warning # lowest severity: error, warning, info or style
 ```
 
-`exclude` adds ShellCheck codes to the codes the plugin never reports, and
-`severity` sets the lowest severity it reports: `error`, `warning`, `info` or
-`style`.
+Findings read `rshellcheck/SC2086`. The plugin also holds these rules for bash
+and sh scripts:
 
-The plugin holds three more rules that read bash and sh scripts with the
-ShellCheck parser:
+| Rule                                  | Checks                                                           |
+| ------------------------------------- | ---------------------------------------------------------------- |
+| `rshellcheck:invalid-output-file`     | records written to `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_STATE` |
+| `rshellcheck:workflow-command-syntax` | printed workflow commands, such as `::notice::`                  |
+| `rshellcheck:errexit-status`          | a read of `$?` right after a command under errexit               |
 
-- `rshellcheck:invalid-output-file` checks the records that literal commands
-  write to `GITHUB_OUTPUT`, `GITHUB_ENV` and `GITHUB_STATE`.
-- `rshellcheck:workflow-command-syntax` checks the workflow commands that a
-  script prints, such as `::notice::`.
-- `rshellcheck:errexit-status` reports a read of `$?` right after a command
-  under errexit.
-
-`options` sets `exclude` and `severity` for the ShellCheck codes alone.
+`exclude` and `severity` apply to ShellCheck codes only.
 
 ## Script languages
 
-A plugin rule on `run:` scripts declares the script languages it reads.
-`rshellcheck` reads `bash` and `sh`. The check sends each script to every rule
-that reads the language of its shell, and `rules list` and
-`plugin inspect <component>` show the languages of each rule.
+Plugin rules on `run:` scripts declare the languages they read. `rules list`
+and `plugin inspect <component>` show them.
 
-- `bash`, `sh`, `pwsh`, `powershell`, `python` and `cmd` name their own
-  language, alone or with arguments. A step without a shell runs `bash` on Linux
-  and macOS, `pwsh` on Windows and `sh` in a job container.
-- The `shells` table of the configuration names the language of any other
-  command, such as `nix develop -c bash {0}` or `/usr/bin/bash {0}`.
-- A shell expression, such as `${{ matrix.shell }}`, takes the language of each
-  literal value it can have.
+| Shell                                               | Language                                                              |
+| --------------------------------------------------- | --------------------------------------------------------------------- |
+| `bash`, `sh`, `pwsh`, `powershell`, `python`, `cmd` | its own name, with or without arguments                               |
+| none                                                | `bash` on Linux and macOS, `pwsh` on Windows, `sh` in a job container |
+| an expression, such as `${{ matrix.shell }}`        | each literal value it can have                                        |
+| any other command                                   | the `shells` table of the configuration                               |
 
 ```yaml
 shells:
   - command: nix develop -c bash {0}
     language: bash
-    options: [errexit]
+    options: [errexit] # shell options on at start, bash and sh only
   - command: actions-shell rust-script {0}
     language: rust
 ```
 
-`command` matches the `shell:` value of a step exactly, after each run of
-spaces and tabs becomes one space. Two entries with the same command are a
-configuration error. `options` lists the shell options that are on when the
-script starts. Only `bash` and `sh` take options.
+`command` matches the step's `shell:` exactly, with runs of spaces and tabs
+read as one space. Each command may appear once.
 
-While a plugin reads run scripts, the check notes each script that no rule
-reads, such as `"pwsh": not checked (no plugin)` or
-`"perl {0}": not checked (unknown shell)`.
+When a plugin reads run scripts, scripts that no rule reads get a note, such as
+`"pwsh": not checked (no plugin)` or `"perl {0}": not checked (unknown shell)`.
 
 ## Browser
 
@@ -142,24 +114,23 @@ const result = lintFiles([
 console.log(result.diagnostics, result.incompleteness);
 ```
 
-`lintFiles(files, configuration?, retrievedRemoteData?)` runs `actionlint check`
-on the given files, read as a repository: workflows in `.github/workflows`,
-action manifests and the local actions that `uses:` names. The optional
-`configuration` is a configuration file with its path. It is synchronous after
-initialization. Columns count UTF-16 code units.
+`lintFiles(files, configuration?, retrievedRemoteData?)` lints the files as a
+repository. It is synchronous after `init()`. Columns count UTF-16 code units.
+`pkg/` includes TypeScript definitions.
 
-The package reads no network. `unansweredRemoteRequests` lists what the check
-needs from github.com: the commit of a revision, then the text of a file at
-that commit. Retrieve each one, pass the answers as `retrievedRemoteData`, and
-lint again until the list is empty. `examples/playground-remote-retrieval.mjs`
-does this with `fetch`.
+The package reads remote actions and reusable workflows only from answers the
+caller passes:
 
-`incompleteness` names what the result leaves out: plugins and
-remote data the caller has yet to retrieve. `pkg/` includes TypeScript
-definitions. `mise run wasm` rebuilds `pkg/`.
+1. Read `result.unansweredRemoteRequests`.
+2. Fetch each one from github.com.
+3. Call `lintFiles` again with the answers as `retrievedRemoteData`.
+4. Repeat until the list is empty.
 
-`LanguageServer` is the language server of `actionlint lsp`, compiled to
-WebAssembly. It speaks the same protocol through strings of JSON-RPC:
+`examples/playground-remote-retrieval.mjs` does this with `fetch`.
+`result.incompleteness` lists what is still missing. Plugins run only in the
+command line and the language server.
+
+`LanguageServer` is the language server compiled to WebAssembly:
 
 ```js
 import init, { LanguageServer } from './pkg/actionlint_rs.js';
@@ -170,77 +141,62 @@ const sent = server.handleMessage(JSON.stringify(message));
 if (server.hasScheduledAnalysis()) sent.push(...server.runScheduledAnalysis());
 ```
 
-`handleMessage` takes one client message and returns the messages the server
-sends. An edit schedules an analysis, and `runScheduledAnalysis` runs the newest
-one. An edit that arrives before the run replaces the scheduled analysis. The
-open documents are the files of the workspace folder. For remote data the
-server sends the request `actionlint/retrieveRemoteData` with
-`{ "requests": [...] }`, the same requests as `unansweredRemoteRequests`. The
-client answers `{ "retrieved": [...] }` in the form of `retrievedRemoteData`,
-and the server checks again. The notes name plugins as unavailable.
+`handleMessage` returns the messages the server sends. For remote data the
+server sends `actionlint/retrieveRemoteData` with `{ "requests": [...] }`; the
+client answers `{ "retrieved": [...] }`.
 
-The package runs no plugin, so it reports no finding of `rshellcheck`.
+### Playground
 
-`pnpm exec vite` starts the Vite development server for the playground at
-<http://localhost:5173/>. Run `pnpm run build:wasm` before it to
-create `pkg/`. The playground is an editor with a file explorer, tabs, a
-problems panel, quick fixes, hovers and rename (F2). It runs `LanguageServer` in
-a Web Worker (`examples/playground-language-server-worker.mjs`), and
-`examples/playground-language-client.mjs` connects it to the Monaco editor. It
-keeps its files and its layout in the browser's local storage, and asks
-api.github.com and raw.githubusercontent.com for remote actions and reusable
-workflows.
+```sh
+pnpm run build:wasm
+pnpm exec vite # http://localhost:5173/
+```
 
-## GitHub Pages
+An editor with a file explorer, problems panel, quick fixes, hovers and rename
+(F2), running `LanguageServer` in a Web Worker. It stores files in local storage
+and fetches remote actions from api.github.com and raw.githubusercontent.com.
 
-`turbo run build:site` builds `pkg/` and the Rust API documentation, bundles the
-playground with Vite (`vite.config.mjs`) and creates `_site/` with the
-playground at its root, its content-hashed files under `assets/` and the Rust
-API documentation under `api/`. The Pages workflow builds, tests and deploys it
-on pushes to `master`.
+## Development
 
-Turborepo runs the three steps as the tasks `build:wasm`,
-`build:rust-api-documentation` and `build:site` in `turbo.json`, and restores
-the output of a step whose inputs are unchanged from its cache. The `mise`
-tasks `check`, `test`, `test:js` and `lint` run their `turbo.json` tasks,
-and the CI and Pages workflows call `turbo run` with the Vercel Remote Cache.
-Vercel builds the site from `vercel.json`.
+```sh
+mise bootstrap --only tools,repos
+pnpm install
+mise run check
+```
 
-## Compare with the Go implementation
+| Command                       | Does                                                        |
+| ----------------------------- | ----------------------------------------------------------- |
+| `mise run check`              | Node.js and Rust tests, formatting, Clippy                  |
+| `mise run test:compatibility` | tests against the pinned `upstream/` checkouts              |
+| `mise run record:go-findings` | records the Go implementation's findings after a pin change |
+| `mise run wasm`               | rebuilds `pkg/`                                             |
+| `turbo run build:site`        | builds the GitHub Pages site into `_site/`                  |
 
-`crates/actionlint-conformance-testing/go_findings.json` records what the Go
-implementation at the commit pinned for `upstream/actionlint` reports on the
-fixtures in `tests/fixtures` and on every workflow under
-`internal/development/tests/integration/workflow/testdata` of that checkout.
-Both sides run offline. The Go implementation runs with its external tools off,
-and `actionlint check` loads no plugin, so neither side runs ShellCheck.
-`go_differences.json` assigns every difference between that record and
-`actionlint check` to an assessment group with a category, a rationale and its
-sources.
-`mise run test:compatibility` fails on a difference without an assessment and on
-an assessment whose
-difference is gone, and prints the counts per category.
+The `mise` tasks run their `turbo.json` tasks. Turborepo restores the output
+of a task whose inputs are unchanged from its cache, and the CI and Pages
+workflows share that cache through the Vercel Remote Cache.
 
-`go_diagnostic_inventory.json` lists every diagnostic the Go implementation can
-report: its rule, code and message, whether this implementation reports the
-same defect, and the fixture under `tests/fixtures/go-codes` that makes Go
-report it. A gap of this implementation is a difference in the
-`actionlint-gap` category. `mise run test:compatibility` fails when the pinned
-Go source holds a rule or code the list lacks, when the list holds one the
-source lacks, and when a fixture makes Go report anything other than its row.
-A fixture under
-`.github/workflows` of a directory brings that directory to both runs as a
-project, so a call can resolve its callee.
+[PLAN.md](PLAN.md) describes the architecture.
 
-After a change to the pin or to `tests/fixtures`, run
-`mise run record:go-findings`. It needs Go and the pinned checkout.
-`cargo run -p actionlint-conformance-testing --example go_comparison_differences`
-prints the current differences with the messages of both sides.
+### Compatibility with the Go implementation
 
-`node scripts/compare.mjs --corpus --strict` runs both binaries side by side and
-writes `reports/latest/report.md`, `report.json` and the raw result of each
-input. `--no-build` uses existing binaries; `--reference PATH` selects another
-Go checkout.
+`mise run test:compatibility` covers:
+
+- the findings of the Go implementation (`go_findings.json`) against
+  `actionlint check`, with every difference assessed in `go_differences.json`;
+- every diagnostic of the Go implementation (`go_diagnostic_inventory.json`),
+  each with a fixture under `tests/fixtures/go-codes`;
+- the `github.event` payload table, the YamlDotNet verdicts and the reference
+  suite case counts.
+
+Both sides run offline, with ShellCheck off. Only the Compatibility workflow
+runs
+these, on every push to `master`.
+
+```sh
+cargo run -p actionlint-conformance-testing --example go_comparison_differences
+node scripts/compare.mjs --corpus --strict # writes reports/latest/
+```
 
 ## License
 
