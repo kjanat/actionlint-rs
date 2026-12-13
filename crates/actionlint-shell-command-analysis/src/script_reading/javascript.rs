@@ -408,7 +408,13 @@ fn read_output(
     }
     let call = match cursor.word(index) {
         Some("appendFileSync" | "appendFile") => FileWriteCall::Appends,
-        Some("writeFileSync" | "writeFile" | "writeTextFileSync" | "writeTextFile" | "write") => {
+        Some("writeFileSync" | "writeFile" | "writeTextFileSync" | "writeTextFile") => {
+            FileWriteCall::TruncatesUnlessAskedToAppend
+        }
+        Some("write")
+            if cursor.is_word(index.wrapping_sub(2), "Bun")
+                && cursor.is_punctuation(index.wrapping_sub(1), b'.') =>
+        {
             FileWriteCall::TruncatesUnlessAskedToAppend
         }
         _ => return,

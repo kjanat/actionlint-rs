@@ -1345,6 +1345,17 @@ pub(crate) fn write_through_unmodelled_call(
     {
         return;
     }
+    let writes_to_a_standard_stream = index >= 2
+        && cursor.is_punctuation(index - 1, b'.')
+        && cursor.word(index - 2).is_some_and(|stream| {
+            matches!(
+                stream.to_ascii_lowercase().trim_start_matches('$'),
+                "stderr" | "stdout"
+            )
+        });
+    if writes_to_a_standard_stream {
+        return;
+    }
     let receiver = if index >= 2 && cursor.is_punctuation(index - 1, b'.') {
         Some(index - 2)
     } else if index >= 3
