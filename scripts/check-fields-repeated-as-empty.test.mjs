@@ -126,6 +126,38 @@ test('a literal nested in a match arm pattern does not count', () => {
 	assert.deepStrictEqual(fieldsRepeatedAsEmpty(files), []);
 });
 
+test('a complete struct pattern inside matches! does not count', () => {
+	const check = [
+		'fn is_first(measurement: &Measurement) -> bool {',
+		'    matches!(measurement, Measurement { run: 0, message: None });',
+		'    matches!(measurement, Measurement { run: 1, message: None } if true)',
+		'}',
+	].join('\n');
+	const files = Array.from({ length: mostLiteralsThatGiveOneFieldAnEmptyValue + 1 }, (_, index) => ({
+		path: `crates/probe/src/check_${index}.rs`,
+		text: check,
+	}));
+	assert.deepStrictEqual(fieldsRepeatedAsEmpty(files), []);
+});
+
+test('the literals of a test function outside a test module are test code', () => {
+	const productAndTestFunction = [
+		table(measurementsWithoutAMessage(5)),
+		'',
+		'#[test]',
+		'fn rows_are_measured() {',
+		'    let rows = vec![',
+		'        Measurement { run: 10, message: None },',
+		'        Measurement { run: 11, message: None },',
+		'    ];',
+		'}',
+	].join('\n');
+	assert.deepStrictEqual(
+		fieldsRepeatedAsEmpty([{ path: 'crates/probe/src/table.rs', text: productAndTestFunction }]),
+		[],
+	);
+});
+
 test('a literal with explicit generic arguments counts', () => {
 	const rows = Array.from(
 		{ length: mostLiteralsThatGiveOneFieldAnEmptyValue + 1 },

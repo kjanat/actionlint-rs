@@ -121,6 +121,31 @@ function rangesOfTestItems(code) {
 		if (!predicateRequiresTest(attribute[1])) continue;
 		ranges.push([attribute.index, endOfItem(code, attribute.index + attribute[0].length)]);
 	}
+	for (const attribute of code.matchAll(/#\[(?:\w+::)*test\]/g)) {
+		ranges.push([attribute.index, endOfItem(code, attribute.index + attribute[0].length)]);
+	}
+	return ranges;
+}
+
+/** The second argument of `matches!` is a pattern, up to the closing parenthesis or an `if` guard. */
+function rangesOfMatchesPatterns(code) {
+	const ranges = [];
+	for (const call of code.matchAll(/\bmatches!\s*\(/g)) {
+		const argumentsStart = call.index + call[0].length;
+		let depth = 0;
+		let patternStart = -1;
+		for (let index = argumentsStart; index < code.length; index++) {
+			const character = code[index];
+			if ('([{'.includes(character)) depth++;
+			else if (')]}'.includes(character)) {
+				if (depth === 0) {
+					if (patternStart >= 0) ranges.push([patternStart, index]);
+					break;
+				}
+				depth--;
+			} else if (character === ',' && depth === 0 && patternStart < 0) patternStart = index + 1;
+		}
+	}
 	return ranges;
 }
 
@@ -157,6 +182,7 @@ function literalTypeBefore(code, openingBrace) {
 function emptyFieldInitialisersIn(rustSource) {
 	const code = codeWithoutCommentsAndStringContents(rustSource);
 	const testRanges = rangesOfTestItems(code);
+	const matchesPatternRanges = rangesOfMatchesPatterns(code);
 	const lineStarts = [0];
 	for (let index = 0; index < code.length; index++) if (code[index] === '\n') lineStarts.push(index + 1);
 	const lineOf = (offset) => {
@@ -177,7 +203,10 @@ function emptyFieldInitialisersIn(rustSource) {
 		if (literalType === null) continue;
 		const closingBrace = closingBraceOf(code, openingBrace);
 		const entries = topLevelEntriesBetween(code, openingBrace + 1, closingBrace);
-		if (isLiteralAPattern(code, entries, literalType, closingBrace)) {
+		const inMatchesPattern = matchesPatternRanges.some(([from, to]) =>
+			from <= literalType.start && literalType.start < to
+		);
+		if (inMatchesPattern || isLiteralAPattern(code, entries, literalType, closingBrace)) {
 			endOfEnclosingPattern = closingBrace;
 			continue;
 		}
