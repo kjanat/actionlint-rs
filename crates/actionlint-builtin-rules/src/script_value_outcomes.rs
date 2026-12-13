@@ -248,6 +248,28 @@ pub(crate) fn inputs_reaching(expression: &Expression) -> BTreeSet<String> {
         .collect()
 }
 
+/// The inputs of `manifest` whose values reach the rendered text of `expression`, in lower case. A
+/// read of the whole `inputs` context, such as `inputs[inputs.which]`, reaches every input.
+pub(crate) fn inputs_of_the_action_reaching(
+    manifest: &ActionManifest,
+    expression: &Expression,
+) -> BTreeSet<String> {
+    let mut inputs = inputs_reaching(expression);
+    let reads_every_input = rendered_text_outcomes(expression)
+        .iter()
+        .any(|outcome| matches!(outcome, Outcome::Reference(path) if path == "inputs"));
+    if reads_every_input {
+        inputs.extend(
+            manifest
+                .inputs
+                .iter()
+                .flat_map(|section| &section.declarations)
+                .map(|input| input.id.value.to_ascii_lowercase()),
+        );
+    }
+    inputs
+}
+
 /// The names of the `env` variables whose values reach the rendered text of `expression`, in lower
 /// case.
 pub(crate) fn environment_variables_reaching(expression: &Expression) -> BTreeSet<String> {
