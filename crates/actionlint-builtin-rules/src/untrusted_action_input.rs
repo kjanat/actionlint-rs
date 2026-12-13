@@ -24,13 +24,22 @@ pub const UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT: RuleCode = RuleCode::new(
     GithubRunEffect::NoEffectOnTheRun,
 );
 
+pub const SECRET_PASTED_INTO_ACTION_SCRIPT: RuleCode = RuleCode::new(
+    "secret-pasted-into-action-script",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
+
 impl Rule for UntrustedActionInput {
     type Subject = StepWith;
 
     const METADATA: RuleMetadata = RuleMetadata::new(
         "untrusted-action-input",
-        "Report untrusted input that a step passes to an action input which the action pastes into script text",
-        &[&UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT],
+        "Report untrusted input and secrets that a step passes to an action input which the action pastes into script text",
+        &[
+            &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
+            &SECRET_PASTED_INTO_ACTION_SCRIPT,
+        ],
     );
 
     fn check<'project>(
@@ -60,19 +69,28 @@ impl Rule for UntrustedActionInput {
             }
             for expression in embedded_expressions(value) {
                 for tainted in tainted_values_in_rendered_text(&expression.expression) {
-                    let TaintSource::UntrustedEventInput { paths } = &tainted.source else {
-                        continue;
+                    let (code, statement) = match &tainted.source {
+                        TaintSource::UntrustedEventInput { paths } => (
+                            &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
+                            format!(
+                                "{} is untrusted input, and action \"{}\" pastes input \"{}\" into a script, where it can run as code",
+                                quoted_list(paths.iter().map(String::as_str)),
+                                subject.uses.text.value,
+                                name.value
+                            ),
+                        ),
+                        TaintSource::Secret { name: secret } => (
+                            &SECRET_PASTED_INTO_ACTION_SCRIPT,
+                            format!(
+                                "action \"{}\" pastes input \"{}\" into a script, where tracing and error messages can show secret \"{secret}\"",
+                                subject.uses.text.value, name.value
+                            ),
+                        ),
                     };
                     report.report(
-                        &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
+                        code,
                         source_span(expression, tainted.span),
-                        DiagnosticWording::stating(format!(
-                            "{} is untrusted input, and action \"{}\" pastes input \"{}\" into a script, where it can run as code",
-                            quoted_list(paths.iter().map(String::as_str)),
-                            subject.uses.text.value,
-                            name.value
-                        ))
-                        .with_help(
+                        DiagnosticWording::stating(statement).with_help(
                             "pass the value to a step through an environment variable, or let the action read the input from its environment",
                         ),
                     );

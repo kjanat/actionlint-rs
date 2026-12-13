@@ -61,12 +61,29 @@ fn outcomes_with(expression: &Expression, and_operands: AndOperands) -> Vec<Outc
         | ExpressionKind::StringLiteral(_) => vec![Outcome::WrittenLiteral],
         ExpressionKind::Grouping { inner } => of(inner),
         ExpressionKind::LogicalChain {
+            operator: LogicalOperator::Or,
+            operands,
+        } => {
+            let chosen = operands
+                .iter()
+                .position(|operand| constant_truthiness(operand) == Some(true))
+                .map_or(operands.len(), |truthy| truthy + 1);
+            operands[..chosen].iter().flat_map(of).collect()
+        }
+        ExpressionKind::LogicalChain {
             operator: LogicalOperator::And,
             operands,
-        } if and_operands == AndOperands::OnlyTheLast => {
-            operands.last().map(of).unwrap_or_default()
-        }
-        ExpressionKind::LogicalChain { operands, .. } => operands.iter().flat_map(of).collect(),
+        } => match operands
+            .iter()
+            .position(|operand| constant_truthiness(operand) == Some(false))
+        {
+            Some(_) if and_operands == AndOperands::OnlyTheLast => vec![Outcome::WrittenLiteral],
+            Some(falsy) => operands[..=falsy].iter().flat_map(of).collect(),
+            None if and_operands == AndOperands::OnlyTheLast => {
+                operands.last().map(of).unwrap_or_default()
+            }
+            None => operands.iter().flat_map(of).collect(),
+        },
         ExpressionKind::FunctionCall {
             function,
             arguments,
@@ -97,6 +114,14 @@ fn outcomes_with(expression: &Expression, and_operands: AndOperands) -> Vec<Outc
         | ExpressionKind::LogicalNot { .. }
         | ExpressionKind::Comparison { .. }
         | ExpressionKind::MissingAfterSyntaxError => vec![Outcome::Computed],
+    }
+}
+
+/// `Some(true)` or `Some(false)` for an operand whose value the file fixes, `None` otherwise.
+fn constant_truthiness(operand: &Expression) -> Option<bool> {
+    match evaluate_constant(operand) {
+        ConstantValue::Known(constant) => Some(is_truthy(&constant)),
+        ConstantValue::DependsOnRuntime => None,
     }
 }
 
