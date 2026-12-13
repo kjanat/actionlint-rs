@@ -152,11 +152,18 @@ enum OsModuleMember {
 }
 
 impl OsModuleMember {
-    const ALL: [(&'static str, Self); 4] = [
+    /// `getenvb` and `environb` read the environment as bytes on POSIX systems.
+    ///
+    /// - [Python `os.getenvb`][getenvb]
+    ///
+    /// [getenvb]: https://docs.python.org/3/library/os.html#os.getenvb
+    const ALL: [(&'static str, Self); 6] = [
         ("getenv", Self::Getenv),
+        ("getenvb", Self::Getenv),
         ("putenv", Self::Putenv),
         ("unsetenv", Self::Unsetenv),
         ("environ", Self::Environ),
+        ("environb", Self::Environ),
     ];
 
     fn named(name: &str) -> Option<Self> {
