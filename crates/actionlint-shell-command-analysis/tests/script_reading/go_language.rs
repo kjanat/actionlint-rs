@@ -105,3 +105,38 @@ fn a_reassignment_ends_the_handle_and_an_open_without_append_or_truncation_write
         ]
     );
 }
+
+#[test]
+fn a_write_inside_a_condition_function_or_loop_has_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        package main
+
+        import (
+            "fmt"
+            "os"
+        )
+
+        func main() {
+            output, _ := os.OpenFile(os.Getenv("GITHUB_OUTPUT"), os.O_APPEND|os.O_WRONLY, 0644)
+            fmt.Fprintln(output, "ran=1")
+            if len(os.Args) > 1 {
+                fmt.Fprintln(output, "debug")
+            }
+        }
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, GO).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "ran=1\n", "output"),
+            unknown("output"),
+        ]
+    );
+}

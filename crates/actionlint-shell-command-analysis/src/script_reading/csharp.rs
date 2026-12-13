@@ -65,6 +65,21 @@ pub(crate) fn read(text: &str) -> ScriptReading {
     for index in 0..tokens.len() {
         read_output(&cursor, index, &mut reading, &mut bindings);
     }
+    super::source_tokens::writes_in_braced_blocks_are_unknown(&mut reading, &tokens, |header| {
+        super::source_tokens::header_starts_with(header, &["using", "namespace"])
+            || header.iter().any(|token| {
+                matches!(
+                    &token.kind,
+                    super::source_tokens::TokenKind::Word(word)
+                        if matches!(word.as_str(), "class" | "struct" | "record" | "Main")
+                )
+            })
+    });
+    super::source_tokens::writes_in_guarded_statements_are_unknown(
+        &mut reading,
+        &tokens,
+        &["if", "else", "while", "for", "foreach", "do"],
+    );
     reading
 }
 

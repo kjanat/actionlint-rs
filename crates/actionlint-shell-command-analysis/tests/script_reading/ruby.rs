@@ -1,5 +1,6 @@
 use actionlint_shell_command_analysis::{
-    EnvironmentVariableAccess, RunnerFile, ScriptReaderLanguage, UnlistedEnvironmentReadForm,
+    EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReaderLanguage,
+    UnlistedEnvironmentReadForm,
 };
 use indoc::indoc;
 
@@ -89,7 +90,7 @@ fn a_file_open_handle_ends_with_its_block_and_a_block_parameter_shadows_it() {
         actual: read(script, RUBY).runner_files,
         expected: vec![
             appended(RunnerFile::Output, "ok=1\n", "f"),
-            appended(RunnerFile::Output, "n=1\n", "out"),
+            (RunnerFile::Output, RunnerFileWriteMode::Append, None, "out"),
         ]
     );
 }
@@ -107,5 +108,34 @@ fn a_reassigned_path_variable_and_a_read_only_open_write_nothing() {
     similar_asserts::assert_eq!(
         actual: read(script, RUBY).runner_files,
         expected: vec![appended(RunnerFile::Output, "bad\n", "ENV['GITHUB_OUTPUT']")]
+    );
+}
+
+#[test]
+fn a_write_inside_a_condition_function_or_loop_has_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        File.open(ENV['GITHUB_OUTPUT'], 'a') do |out|
+          out.puts 'ran=1'
+          if ENV['DEBUG']
+            out.puts 'debug'
+          end
+          out.puts 'maybe' if ENV['DEBUG']
+        end
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, RUBY).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "ran=1\n", "out"),
+            unknown("out"),
+            unknown("out"),
+        ]
     );
 }

@@ -69,6 +69,8 @@ pub(crate) fn read(text: &str) -> ScriptReading {
             start = index + 1;
         }
     }
+    super::source_tokens::writes_in_braced_blocks_are_unknown(&mut reading, &tokens, |_| false);
+    super::source_tokens::writes_in_guarded_statements_are_unknown(&mut reading, &tokens, &[]);
     reading
 }
 

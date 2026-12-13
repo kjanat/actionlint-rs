@@ -46,6 +46,12 @@ pub(crate) fn read(text: &str) -> ScriptReading {
     for index in 0..tokens.len() {
         read_output(&cursor, index, &mut reading, &mut bindings);
     }
+    super::source_tokens::writes_in_braced_blocks_are_unknown(&mut reading, &tokens, |_| false);
+    super::source_tokens::writes_in_guarded_statements_are_unknown(
+        &mut reading,
+        &tokens,
+        &["if", "unless", "while", "until", "for", "foreach", "and"],
+    );
     reading
 }
 

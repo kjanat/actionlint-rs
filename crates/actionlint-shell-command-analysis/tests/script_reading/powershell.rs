@@ -223,3 +223,28 @@ fn a_braced_variable_inside_a_string_is_read() {
         expected: reads(&["HEAD_REF"])
     );
 }
+
+#[test]
+fn a_write_inside_a_condition_function_or_loop_has_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        'ran=1' >> $env:GITHUB_OUTPUT
+        if ($env:DEBUG) {
+            'debug' >> $env:GITHUB_OUTPUT
+        }
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, POWERSHELL).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "ran=1\n", "$env:GITHUB_OUTPUT"),
+            unknown("$env:GITHUB_OUTPUT"),
+        ]
+    );
+}

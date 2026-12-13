@@ -122,3 +122,38 @@ fn file_open_reads_and_file_create_truncates_the_file_it_names() {
         ]
     );
 }
+
+#[test]
+fn a_write_inside_a_condition_function_or_loop_has_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        use std::env;
+        use std::fs::OpenOptions;
+        use std::io::Write;
+
+        fn main() {
+            let mut output = OpenOptions::new()
+                .append(true)
+                .open(env::var("GITHUB_OUTPUT").unwrap())
+                .unwrap();
+            writeln!(output, "ran=1").unwrap();
+            if env::args().count() > 1 {
+                writeln!(output, "debug").unwrap();
+            }
+        }
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, RUST).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "ran=1\n", "\"ran=1\""),
+            unknown("\"debug\""),
+        ]
+    );
+}

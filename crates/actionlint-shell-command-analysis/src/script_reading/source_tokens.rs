@@ -952,3 +952,161 @@ pub(crate) fn joined_literals(
     }
     WrittenText::Literal(joined.join(separator))
 }
+
+/// A `{ ... }` block and whether its code runs exactly once, in order, whenever the code around
+/// it runs.
+struct BracedBlock {
+    range: Range<usize>,
+    runs_once: bool,
+}
+
+/// The tokens from the start of the statement that a `{` opens a block for, up to that `{`.
+fn block_header(tokens: &[Token], opening: usize) -> &[Token] {
+    let start = tokens[..opening]
+        .iter()
+        .rposition(|token| {
+            matches!(
+                token.kind,
+                TokenKind::Punctuation(b';' | b'{' | b'}') | TokenKind::LineBreak
+            )
+        })
+        .map_or(0, |boundary| boundary + 1);
+    &tokens[start..opening]
+}
+
+fn braced_blocks(tokens: &[Token], runs_once: impl Fn(&[Token]) -> bool) -> Vec<BracedBlock> {
+    let mut blocks = Vec::new();
+    let mut open: Vec<(usize, bool)> = Vec::new();
+    for (index, token) in tokens.iter().enumerate() {
+        match token.kind {
+            TokenKind::Punctuation(b'{') => {
+                open.push((token.range.start, runs_once(block_header(tokens, index))));
+            }
+            TokenKind::Punctuation(b'}') => {
+                if let Some((start, runs_once)) = open.pop() {
+                    blocks.push(BracedBlock {
+                        range: start..token.range.end,
+                        runs_once,
+                    });
+                }
+            }
+            TokenKind::Word(_)
+            | TokenKind::Text(_)
+            | TokenKind::Punctuation(_)
+            | TokenKind::LineBreak
+            | TokenKind::Template => {}
+        }
+    }
+    for (start, runs_once) in open {
+        blocks.push(BracedBlock {
+            range: start..usize::MAX,
+            runs_once,
+        });
+    }
+    blocks
+}
+
+/// A write inside a function, a condition, a loop or another block that may run any number of
+/// times has text the reader cannot know. `runs_once` names the blocks whose header makes them
+/// run once, such as the body of `main`.
+pub(crate) fn writes_in_braced_blocks_are_unknown(
+    reading: &mut ScriptReading,
+    tokens: &[Token],
+    runs_once: impl Fn(&[Token]) -> bool,
+) {
+    let blocks = braced_blocks(tokens, runs_once);
+    for write in &mut reading.runner_file_writes {
+        let at = write.destination_byte_range.start;
+        let inside_a_block_that_may_not_run = blocks
+            .iter()
+            .any(|block| !block.runs_once && block.range.contains(&at));
+        if inside_a_block_that_may_not_run {
+            write.text = WrittenText::Unknown;
+        }
+    }
+}
+
+/// Whether the header holds `word` followed by `(`, such as `func main(`.
+pub(crate) fn header_declares(header: &[Token], keyword: &str, name: &str) -> bool {
+    header.windows(3).any(|window| {
+        matches!(&window[0].kind, TokenKind::Word(word) if word == keyword)
+            && matches!(&window[1].kind, TokenKind::Word(word) if word == name)
+            && matches!(window[2].kind, TokenKind::Punctuation(b'('))
+    })
+}
+
+pub(crate) fn header_starts_with(header: &[Token], words: &[&str]) -> bool {
+    header.first().is_some_and(
+        |token| matches!(&token.kind, TokenKind::Word(word) if words.contains(&word.as_str())),
+    )
+}
+
+/// A write in a statement that a condition, a loop or a short-circuit operator guards, such as
+/// `print $fh "x" if $verbose;` or `ok && fs.appendFileSync(path, x)`, may not run, and its text
+/// is unknown. `|| die`, `or die`, `|| exit` and `|| throw` stop the script and guard nothing.
+pub(crate) fn writes_in_guarded_statements_are_unknown(
+    reading: &mut ScriptReading,
+    tokens: &[Token],
+    guard_words: &[&str],
+) {
+    for write in &mut reading.runner_file_writes {
+        let at = write.destination_byte_range.start;
+        let Some(position) = tokens.iter().position(|token| token.range.end > at) else {
+            continue;
+        };
+        let is_boundary = |token: &Token| {
+            matches!(
+                token.kind,
+                TokenKind::Punctuation(b';' | b'{' | b'}') | TokenKind::LineBreak
+            )
+        };
+        let start = tokens[..position]
+            .iter()
+            .rposition(is_boundary)
+            .map_or(0, |boundary| boundary + 1);
+        let end = tokens[position..]
+            .iter()
+            .position(is_boundary)
+            .map_or(tokens.len(), |offset| position + offset);
+        if statement_is_guarded(&tokens[start..end], guard_words) {
+            write.text = WrittenText::Unknown;
+        }
+    }
+}
+
+fn statement_is_guarded(statement: &[Token], guard_words: &[&str]) -> bool {
+    let stops_the_script = |index: usize| {
+        statement[index..]
+            .iter()
+            .find_map(|token| match &token.kind {
+                TokenKind::Word(word) => Some(word.as_str()),
+                TokenKind::Punctuation(b'|' | b'&') => None,
+                TokenKind::Text(_)
+                | TokenKind::Punctuation(_)
+                | TokenKind::LineBreak
+                | TokenKind::Template => Some(""),
+            })
+            .is_some_and(|word| matches!(word, "die" | "exit" | "throw" | "croak"))
+    };
+    statement
+        .iter()
+        .enumerate()
+        .any(|(index, token)| match &token.kind {
+            TokenKind::Word(word) if word == "or" => !stops_the_script(index + 1),
+            TokenKind::Word(word) => guard_words.contains(&word.as_str()),
+            TokenKind::Punctuation(b'?') => !matches!(
+                statement.get(index + 1).map(|next| &next.kind),
+                Some(TokenKind::Punctuation(b'.'))
+            ),
+            TokenKind::Punctuation(operator @ (b'&' | b'|')) => {
+                let doubled = statement
+                    .get(index + 1)
+                    .is_some_and(|next| next.kind == TokenKind::Punctuation(*operator));
+                doubled && !stops_the_script(index + 2)
+            }
+            TokenKind::Text(_)
+            | TokenKind::Punctuation(_)
+            | TokenKind::LineBreak
+            | TokenKind::Template => false,
+        })
+}

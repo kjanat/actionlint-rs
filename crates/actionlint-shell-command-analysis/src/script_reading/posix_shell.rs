@@ -668,7 +668,27 @@ enum Command {
     Group {
         commands: Vec<ListItem>,
         redirections: Vec<Redirection>,
+        runs: GroupRuns,
     },
+}
+
+/// A function body runs each time a later command calls the function, which can be never.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GroupRuns {
+    WhereItStands,
+    WhenTheFunctionIsCalled,
+}
+
+/// `name()`, `function name` and `function name()` start a function definition before `{`.
+fn is_function_header(command: &SimpleCommand) -> bool {
+    if !command.redirections.is_empty() {
+        return false;
+    }
+    match command.words.as_slice() {
+        [name] => command.opaque && name.literal.is_some(),
+        [keyword, name] => keyword.literal.as_deref() == Some("function") && name.literal.is_some(),
+        _ => false,
+    }
 }
 
 /// `&&` and `||` run the pipeline after them only when the one before them succeeds or fails.
@@ -723,11 +743,33 @@ fn command_list(tokens: &[ShellToken], position: &mut usize, depth: usize) -> Ve
     while *position < tokens.len() {
         match &tokens[*position] {
             ShellToken::Word(word)
-                if current.words.is_empty()
-                    && current.redirections.is_empty()
-                    && depth < MOST_NESTED_GROUPS_THE_READER_FOLLOWS
-                    && word.literal.as_deref() == Some("{") =>
+                if depth < MOST_NESTED_GROUPS_THE_READER_FOLLOWS
+                    && word.literal.as_deref() == Some("{")
+                    && (is_function_header(&current)
+                        || (current.words.is_empty() && current.redirections.is_empty())) =>
             {
+                let header_on_the_line_before = current.words.is_empty()
+                    && pipeline.is_empty()
+                    && items.last().is_some_and(|item| {
+                        item.connector == ListConnector::Sequence
+                            && matches!(
+                                item.pipeline.as_slice(),
+                                [Command::Simple(header)] if is_function_header(header)
+                            )
+                    });
+                if header_on_the_line_before {
+                    items.pop();
+                }
+                let runs = if header_on_the_line_before || is_function_header(&current) {
+                    GroupRuns::WhenTheFunctionIsCalled
+                } else {
+                    GroupRuns::WhereItStands
+                };
+                current = SimpleCommand {
+                    words: Vec::new(),
+                    redirections: Vec::new(),
+                    opaque: false,
+                };
                 *position += 1;
                 let inner = command_list(tokens, position, depth + 1);
                 let mut redirections = Vec::new();
@@ -738,6 +780,7 @@ fn command_list(tokens: &[ShellToken], position: &mut usize, depth: usize) -> Ve
                 pipeline.push(Command::Group {
                     commands: inner,
                     redirections,
+                    runs,
                 });
                 continue;
             }
@@ -902,8 +945,13 @@ impl CommandEvaluator<'_, '_> {
                 Command::Group {
                     commands,
                     redirections,
+                    runs,
                 },
             ] => {
+                let execution = match runs {
+                    GroupRuns::WhereItStands => execution,
+                    GroupRuns::WhenTheFunctionIsCalled => Execution::Conditionally,
+                };
                 self.open_truncated_files(redirections, None, execution);
                 let mut combined = outer.to_vec();
                 combined.extend(redirections.iter().map(appending_instead_of_truncating));
