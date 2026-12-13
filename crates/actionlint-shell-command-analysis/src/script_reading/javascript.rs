@@ -445,9 +445,9 @@ fn read_output(
         FileWriteOption::Appends(appends) => Some(*appends),
         FileWriteOption::LeavesTheTextAsWritten => None,
     });
-    let mode = match (call, asked_to_append) {
-        (FileWriteCall::Appends, _) | (_, Some(true)) => RunnerFileWriteMode::Append,
-        (FileWriteCall::TruncatesUnlessAskedToAppend, Some(false) | None) => {
+    let mode = match (asked_to_append, call) {
+        (Some(true), _) | (None, FileWriteCall::Appends) => RunnerFileWriteMode::Append,
+        (Some(false), _) | (None, FileWriteCall::TruncatesUnlessAskedToAppend) => {
             RunnerFileWriteMode::Truncate
         }
     };
