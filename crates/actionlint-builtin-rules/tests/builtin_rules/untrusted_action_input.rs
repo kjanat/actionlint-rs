@@ -324,3 +324,49 @@ fn an_action_that_calls_one_nested_action_twice_forwards_the_input_of_each_call(
         ]
     );
 }
+
+#[test]
+fn a_secret_for_an_input_the_action_pastes_into_a_script_is_reported_at_the_caller() {
+    similar_asserts::assert_eq!(
+        actual: findings_of_a_caller_passing(indoc! {r#"
+            extraArgs: --token ${{ secrets.TOKEN }}
+            safe: ${{ secrets.OTHER }}
+        "#}),
+        expected: [(
+            "workflow.yml".to_owned(),
+            "secret-pasted-into-action-script".to_owned(),
+            "secrets.TOKEN".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn an_input_only_in_a_logical_operand_that_is_never_chosen_is_no_finding() {
+    let action = indoc! {r#"
+        name: Format
+        description: Format the code
+        inputs:
+          afterTruthy: {description: a}
+          afterFalsy: {description: f}
+          chosen: {description: c}
+        runs:
+          using: composite
+          steps:
+            - shell: bash
+              run: |
+                fmt ${{ 'safe' || inputs.afterTruthy }}
+                fmt ${{ false && inputs.afterFalsy }}
+                fmt ${{ inputs.mode == 'x' && inputs.chosen }}
+    "#};
+    similar_asserts::assert_eq!(
+        actual: findings_of_a_caller_passing_to(
+            action,
+            indoc! {r#"
+                afterTruthy: ${{ github.event.pull_request.title }}
+                afterFalsy: ${{ github.event.pull_request.title }}
+                chosen: ${{ github.event.pull_request.body }}
+            "#}
+        ),
+        expected: [finding("github.event.pull_request.body")]
+    );
+}
