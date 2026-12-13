@@ -1133,3 +1133,75 @@ fn shell_startup_may_change_through_startup_and_loader_variables_of_the_step_and
         .collect();
     similar_asserts::assert_eq!(actual: actual, expected: expected);
 }
+
+#[test]
+fn invocations_of_eight_composites_each_calling_the_next_ten_times_take_under_half_a_second() {
+    const CHAIN_LENGTH: usize = 8;
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            "workflow.yml",
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: ./link0
+            "#},
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let mut manifests = Vec::new();
+    for link in 0..CHAIN_LENGTH {
+        let step = if link + 1 == CHAIN_LENGTH {
+            indoc! {r#"
+                - run: echo last
+                  shell: bash
+            "#}
+            .to_owned()
+        } else {
+            formatdoc! {r#"
+                - uses: ./link{next}
+                "#,
+                next = link + 1,
+            }
+            .repeat(10)
+        };
+        let steps: String = step.lines().map(|line| format!("    {line}\n")).collect();
+        manifests.push(
+            builder
+                .add_document(
+                    format!("link{link}/action.yml"),
+                    formatdoc! {r#"
+                        name: n
+                        description: d
+                        runs:
+                          using: composite
+                          steps:
+                        {steps}"#},
+                    DocumentKind::ActionManifest,
+                    DocumentRole::ActionManifestByFileName,
+                )
+                .unwrap(),
+        );
+    }
+    for (link, manifest) in manifests.into_iter().enumerate() {
+        resolve_local_action(&mut builder, &format!("./link{link}"), manifest);
+    }
+    let project = builder.build();
+    let call_graph = ProjectCallGraph::new(&project);
+    let started = std::time::Instant::now();
+    let last = sites(&call_graph)
+        .into_iter()
+        .find(|site| matches!(&site.step.execution, StepExecution::RunScript(_)))
+        .unwrap();
+    let invocations = call_graph.step_sequence_invocations(last.document, last.owner);
+    let elapsed = started.elapsed();
+    assert!(!invocations.is_empty());
+    assert!(
+        elapsed < std::time::Duration::from_millis(500),
+        "{elapsed:?}"
+    );
+}

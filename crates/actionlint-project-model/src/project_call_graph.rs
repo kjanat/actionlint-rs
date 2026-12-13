@@ -107,8 +107,8 @@ impl<'project> ProjectCallGraph<'project> {
                 if let Some(known) = self.composite_invocations.borrow().get(&document.id()) {
                     return known.clone();
                 }
-                let mut invocations =
-                    self.composite_invocations_within(document, &mut BTreeSet::new());
+                let (mut invocations, _) =
+                    self.composite_invocations_within(document, &mut InvocationWalk::default());
                 if invocations.is_empty() {
                     invocations.push(invocation_by_unknown_caller());
                 }
@@ -120,18 +120,23 @@ impl<'project> ProjectCallGraph<'project> {
         }
     }
 
+    /// Returns the invocations and whether a call cycle cut the walk short.
     fn composite_invocations_within(
         &self,
         document: &ProjectDocument,
-        visiting: &mut BTreeSet<DocumentId>,
-    ) -> Vec<StepSequenceInvocation<'project>> {
+        walk: &mut InvocationWalk<StepSequenceInvocation<'project>>,
+    ) -> (Vec<StepSequenceInvocation<'project>>, bool) {
+        if let Some(complete) = walk.complete.get(&document.id()) {
+            return (complete.clone(), false);
+        }
         let callers = self.composite_callers(document);
         if callers.is_empty() {
-            return vec![invocation_by_unknown_caller()];
+            return (vec![invocation_by_unknown_caller()], false);
         }
-        if !visiting.insert(document.id()) {
-            return Vec::new();
+        if !walk.visiting.insert(document.id()) {
+            return (Vec::new(), true);
         }
+        let mut cut_short = false;
         let mut merged: Vec<(SettingsGivenByCaller<'project>, Vec<UsesLocation>)> = Vec::new();
         for caller in callers {
             let caller_invocations = match caller.owner {
@@ -139,7 +144,10 @@ impl<'project> ProjectCallGraph<'project> {
                     vec![job_invocation(workflow, job)]
                 }
                 StepSequenceOwner::CompositeAction { .. } => {
-                    self.composite_invocations_within(caller.document, visiting)
+                    let (invocations, caller_cut_short) =
+                        self.composite_invocations_within(caller.document, walk);
+                    cut_short |= caller_cut_short;
+                    invocations
                 }
             };
             let Some(location) = uses_location_of_step(&caller) else {
@@ -157,11 +165,15 @@ impl<'project> ProjectCallGraph<'project> {
                 merge_invocation(&mut merged, given, called_through);
             }
         }
-        visiting.remove(&document.id());
-        merged
+        walk.visiting.remove(&document.id());
+        let invocations: Vec<StepSequenceInvocation<'project>> = merged
             .into_iter()
             .map(|(given, called_through)| given.called_through(called_through))
-            .collect()
+            .collect();
+        if !cut_short {
+            walk.complete.insert(document.id(), invocations.clone());
+        }
+        (invocations, cut_short)
     }
 
     pub fn workflow_call_sites(&self) -> Vec<WorkflowCallSite<'project>> {
@@ -179,7 +191,8 @@ impl<'project> ProjectCallGraph<'project> {
         if let Some(known) = self.workflow_invocations.borrow().get(&document.id()) {
             return known.clone();
         }
-        let mut invocations = self.workflow_invocations_within(document, &mut BTreeSet::new());
+        let (mut invocations, _) =
+            self.workflow_invocations_within(document, &mut InvocationWalk::default());
         if invocations.is_empty() {
             invocations.push(WorkflowInvocation {
                 granted: GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS,
@@ -192,18 +205,25 @@ impl<'project> ProjectCallGraph<'project> {
         invocations
     }
 
+    /// Returns the invocations and whether a call cycle cut the walk short.
     fn workflow_invocations_within(
         &self,
         document: &ProjectDocument,
-        visiting: &mut BTreeSet<DocumentId>,
-    ) -> Vec<WorkflowInvocation<'project>> {
+        walk: &mut InvocationWalk<WorkflowInvocation<'project>>,
+    ) -> (Vec<WorkflowInvocation<'project>>, bool) {
+        if let Some(complete) = walk.complete.get(&document.id()) {
+            return (complete.clone(), false);
+        }
+        let mut cut_short = false;
         let callers = self.edges.workflow_callers(document.id());
         let mut merged: Vec<(CallerGrants<'project>, Vec<UsesLocation>)> = Vec::new();
         let starts_by_itself = document.workflow().is_none_or(starts_from_events);
         if starts_by_itself || callers.is_empty() {
             merged.push((GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS, Vec::new()));
         }
-        if !callers.is_empty() && visiting.insert(document.id()) {
+        if !callers.is_empty() && !walk.visiting.insert(document.id()) {
+            cut_short = true;
+        } else if !callers.is_empty() {
             for (caller_document, index) in callers {
                 let Some(caller_document) = self.project.document(*caller_document) else {
                     continue;
@@ -212,8 +232,10 @@ impl<'project> ProjectCallGraph<'project> {
                 else {
                     continue;
                 };
-                for caller_invocation in self.workflow_invocations_within(caller_document, visiting)
-                {
+                let (caller_invocations, caller_cut_short) =
+                    self.workflow_invocations_within(caller_document, walk);
+                cut_short |= caller_cut_short;
+                for caller_invocation in caller_invocations {
                     let grant =
                         effective_caller_grants(call.workflow, call.job, caller_invocation.granted);
                     let mut called_through = caller_invocation.called_through;
@@ -221,15 +243,19 @@ impl<'project> ProjectCallGraph<'project> {
                     merge_invocation(&mut merged, grant, called_through);
                 }
             }
-            visiting.remove(&document.id());
+            walk.visiting.remove(&document.id());
         }
-        merged
+        let invocations: Vec<WorkflowInvocation<'project>> = merged
             .into_iter()
             .map(|(granted, called_through)| WorkflowInvocation {
                 granted,
                 called_through,
             })
-            .collect()
+            .collect();
+        if !cut_short {
+            walk.complete.insert(document.id(), invocations.clone());
+        }
+        (invocations, cut_short)
     }
 
     pub fn calls_from_project_files_reaching(&self, document: DocumentId) -> Vec<UsesLocation> {
@@ -288,6 +314,22 @@ impl<'project> ProjectCallGraph<'project> {
 
     pub fn workflow_call_returns_to_caller(&self, caller: DocumentId, callee: DocumentId) -> bool {
         self.edges.reaches(callee, caller)
+    }
+}
+
+/// The documents on the current call path, and the invocations of each document whose walk no call
+/// cycle cut short.
+struct InvocationWalk<Invocation> {
+    visiting: BTreeSet<DocumentId>,
+    complete: BTreeMap<DocumentId, Vec<Invocation>>,
+}
+
+impl<Invocation> Default for InvocationWalk<Invocation> {
+    fn default() -> Self {
+        Self {
+            visiting: BTreeSet::new(),
+            complete: BTreeMap::new(),
+        }
     }
 }
 
