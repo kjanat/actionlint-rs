@@ -106,3 +106,29 @@ fn a_write_inside_a_condition_function_or_loop_has_unknown_text() {
         ]
     );
 }
+
+#[test]
+fn an_extra_argument_or_an_unmodelled_call_writes_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        var path = Environment.GetEnvironmentVariable("GITHUB_OUTPUT");
+        File.AppendAllText(path, "a=1\n");
+        File.AppendAllText(path, "b=1\n", Encoding.Unicode);
+        File.AppendAllLines(path, new[] { "c=1" });
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, CSHARP).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "a=1\n", "path"),
+            unknown("path"),
+            unknown("AppendAllLines"),
+        ]
+    );
+}

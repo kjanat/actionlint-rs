@@ -136,7 +136,7 @@ fn a_braced_environment_variable_is_a_read_or_a_set() {
 fn named_parameters_bind_before_positional_ones() {
     let script = indoc! {r#"
         Add-Content -Value 'bad' $env:GITHUB_OUTPUT
-        Set-Content -Encoding utf8 $env:GITHUB_ENV 'A=1'
+        Set-Content -LiteralPath $env:GITHUB_ENV 'A=1'
         Write-Host -Separator '-' 'a' 'b'
     "#};
     let reading = read(script, POWERSHELL);
@@ -245,6 +245,37 @@ fn a_write_inside_a_condition_function_or_loop_has_unknown_text() {
         expected: vec![
             appended(RunnerFile::Output, "ran=1\n", "$env:GITHUB_OUTPUT"),
             unknown("$env:GITHUB_OUTPUT"),
+        ]
+    );
+}
+
+#[test]
+fn an_unmodelled_parameter_operator_command_or_call_writes_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        'a=1' >> $env:GITHUB_OUTPUT
+        '{0}=1' -f 'b' >> $env:GITHUB_OUTPUT
+        Get-Date | Out-File -Append $env:GITHUB_OUTPUT
+        Add-Content -Path $env:GITHUB_OUTPUT -Value 'c=1' -Encoding unicode
+        'd=1' | Tee-Object -FilePath $env:GITHUB_OUTPUT -Append
+        [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "e=1`n")
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, POWERSHELL).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "a=1\n", "$env:GITHUB_OUTPUT"),
+            unknown("$env:GITHUB_OUTPUT"),
+            unknown("$env:GITHUB_OUTPUT"),
+            unknown("$env:GITHUB_OUTPUT"),
+            unknown("$env:GITHUB_OUTPUT"),
+            unknown("AppendAllText"),
         ]
     );
 }

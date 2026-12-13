@@ -146,3 +146,27 @@ fn a_script_that_jumps_to_a_label_writes_unknown_text() {
         )]
     );
 }
+
+#[test]
+fn a_command_that_names_a_runner_file_as_an_argument_writes_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        echo a=1>>"%GITHUB_OUTPUT%"
+        copy /y result.txt "%GITHUB_OUTPUT%"
+        type "%GITHUB_OUTPUT%"
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, CMD).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "a=1\r\n", "\"%GITHUB_OUTPUT%\""),
+            unknown("\"%GITHUB_OUTPUT%\""),
+        ]
+    );
+}

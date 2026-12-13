@@ -81,6 +81,7 @@ fn read_line(
     }
     if !lowercase.starts_with("echo") {
         write_unknown_text_through_redirections(statement, statement_offset, reading);
+        write_unknown_text_through_file_arguments(statement, statement_offset, reading);
         return;
     }
     let after_echo = &statement[4..];
@@ -214,6 +215,55 @@ fn write_unknown_text_through_redirections(
             );
         }
         position = (target_start + target_length).max(after_operator);
+    }
+}
+
+/// Commands that read, print or test the files that they name and leave their text as it is.
+const COMMANDS_THAT_LEAVE_THEIR_FILE_ARGUMENTS: [&str; 14] = [
+    "type", "findstr", "find", "more", "dir", "if", "for", "rem", "set", "cd", "pushd", "exit",
+    "goto", "call",
+];
+
+/// A command outside [`COMMANDS_THAT_LEAVE_THEIR_FILE_ARGUMENTS`] that names a runner file as an
+/// argument, such as `copy` or `move`, writes unknown text to it.
+fn write_unknown_text_through_file_arguments(
+    statement: &str,
+    offset: usize,
+    reading: &mut ScriptReading,
+) {
+    let mut position = 0;
+    let mut words = statement.split_ascii_whitespace().map(|word| {
+        let start = position + statement[position..].find(word).unwrap_or(0);
+        position = start + word.len();
+        (start, word)
+    });
+    let Some((_, name)) = words.next() else {
+        return;
+    };
+    if COMMANDS_THAT_LEAVE_THEIR_FILE_ARGUMENTS.contains(&name.to_ascii_lowercase().as_str()) {
+        return;
+    }
+    let mut after_a_redirection = false;
+    for (start, word) in words {
+        let redirection_target = after_a_redirection || word.starts_with('>');
+        after_a_redirection = word.ends_with('>');
+        let unquoted = word
+            .strip_prefix('"')
+            .and_then(|inner| inner.strip_suffix('"'))
+            .unwrap_or(word);
+        if let Some(file) = unquoted
+            .strip_prefix('%')
+            .and_then(|inner| inner.strip_suffix('%'))
+            .and_then(runner_file_named_without_case)
+            .filter(|_| !redirection_target)
+        {
+            reading.write_runner_file(
+                file,
+                RunnerFileWriteMode::Append,
+                WrittenText::Unknown,
+                offset + start..offset + start + word.len(),
+            );
+        }
     }
 }
 

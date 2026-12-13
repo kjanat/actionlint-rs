@@ -157,3 +157,36 @@ fn a_write_inside_a_condition_function_or_loop_has_unknown_text() {
         ]
     );
 }
+
+#[test]
+fn an_unmodelled_call_on_a_runner_file_writes_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        use std::env;
+        use std::fs::OpenOptions;
+        use std::io::Write;
+
+        fn main() {
+            let mut output = OpenOptions::new()
+                .append(true)
+                .open(env::var("GITHUB_OUTPUT").unwrap())
+                .unwrap();
+            writeln!(output, "a=1").unwrap();
+            output.write(b"b=1\n").unwrap();
+        }
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, RUST).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "a=1\n", "\"a=1\""),
+            unknown("write"),
+        ]
+    );
+}

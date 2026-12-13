@@ -94,7 +94,13 @@ pub(crate) fn read(text: &str) -> ScriptReading {
     }
     let mut bindings = RunnerFileBindings::default();
     for index in 0..tokens.len() {
-        read_output(&cursor, index, &mut reading, &mut bindings);
+        super::source_tokens::read_with_unmodelled_call_fallback(
+            &cursor,
+            index,
+            &mut reading,
+            &mut bindings,
+            |reading, bindings| read_output(&cursor, index, reading, bindings),
+        );
     }
     for write in &mut reading.runner_file_writes {
         if !runs_on_every_run(text, write.destination_byte_range.start) {

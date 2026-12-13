@@ -1110,3 +1110,149 @@ fn statement_is_guarded(statement: &[Token], guard_words: &[&str]) -> bool {
             | TokenKind::Template => false,
         })
 }
+
+/// Parts of the names of calls that write to a file they receive, such as `syswrite`, `fprintf`,
+/// `fputcsv`, `io.WriteString`, `writelines`, `copyfile` or `ftruncate`.
+const WRITING_CALL_NAME_PARTS: [&str; 10] = [
+    "write", "append", "put", "print", "copy", "move", "rename", "dump", "save", "truncate",
+];
+
+/// A call whose name says that it writes writes unknown text to a runner file that it receives
+/// as its receiver or as an argument, unless the reader recorded a write of that call.
+pub(crate) fn write_through_unmodelled_call(
+    cursor: &TokenCursor<'_>,
+    index: usize,
+    reading: &mut ScriptReading,
+    bindings: &RunnerFileBindings,
+) {
+    let Some(name) = cursor.word(index) else {
+        return;
+    };
+    let lowercase = name.to_ascii_lowercase();
+    if !WRITING_CALL_NAME_PARTS
+        .iter()
+        .any(|part| lowercase.contains(part))
+    {
+        return;
+    }
+    let receiver = if index >= 2 && cursor.is_punctuation(index - 1, b'.') {
+        Some(index - 2)
+    } else if index >= 3
+        && cursor.is_punctuation(index - 1, b'>')
+        && cursor.is_punctuation(index - 2, b'-')
+    {
+        Some(index - 3)
+    } else {
+        None
+    };
+    let receiver_file = receiver.and_then(|receiver| {
+        runner_file_reference(cursor, reading, bindings, receiver..receiver + 1)
+    });
+    let (arguments, last) = if cursor.is_punctuation(index + 1, b'(') {
+        match cursor.arguments(index + 1) {
+            Some((arguments, after_closing)) => (arguments, after_closing - 1),
+            None => (Vec::new(), index),
+        }
+    } else {
+        (std::iter::once(index + 1..index + 2).collect(), index + 1)
+    };
+    let call_start = receiver.unwrap_or(index);
+    let call_source = cursor.range(call_start).start..cursor.range(last).end;
+    if reading
+        .runner_file_writes
+        .iter()
+        .any(|write| call_source.contains(&write.destination_byte_range.start))
+        || binds_its_result(cursor, bindings, call_start)
+    {
+        return;
+    }
+    let argument_file = arguments.into_iter().find_map(|argument| {
+        let named = cursor.word(argument.start).is_some()
+            && (cursor.is_punctuation(argument.start + 1, b'=')
+                && !cursor.is_punctuation(argument.start + 2, b'=')
+                || cursor.is_punctuation(argument.start + 1, b':')
+                    && !cursor.is_punctuation(argument.start + 2, b':'));
+        let value = if named {
+            argument.start + 2..argument.end
+        } else {
+            argument
+        };
+        runner_file_reference(cursor, reading, bindings, value)
+    });
+    let file = match receiver_file.or(argument_file) {
+        Some(RunnerFileReference::Path(file) | RunnerFileReference::OpenHandle(file)) => file,
+        None => return,
+    };
+    reading.write_runner_file(
+        file,
+        RunnerFileWriteMode::Append,
+        WrittenText::Unknown,
+        cursor.range(index),
+    );
+}
+
+/// Whether the statement assigns the call that starts at `call_start` to a variable that the reader
+/// bound to a runner file, such as `var writer = File.AppendText(path)`.
+fn binds_its_result(
+    cursor: &TokenCursor<'_>,
+    bindings: &RunnerFileBindings,
+    call_start: usize,
+) -> bool {
+    let statement_start = cursor.tokens[..call_start]
+        .iter()
+        .rposition(|token| {
+            matches!(
+                token.kind,
+                TokenKind::Punctuation(b';' | b'{' | b'}') | TokenKind::LineBreak
+            )
+        })
+        .map_or(0, |boundary| boundary + 1);
+    let assigns =
+        (statement_start..call_start).any(|position| cursor.is_punctuation(position, b'='));
+    assigns
+        && (statement_start..call_start).any(|position| {
+            cursor
+                .word(position)
+                .is_some_and(|word| bindings.lookup(word).is_some())
+        })
+}
+
+/// Runs a reader's step for the token at `index`, then reads a writing call that the step did
+/// not record as a write of unknown text.
+pub(crate) fn read_with_unmodelled_call_fallback(
+    cursor: &TokenCursor<'_>,
+    index: usize,
+    reading: &mut ScriptReading,
+    bindings: &mut RunnerFileBindings,
+    read_output: impl FnOnce(&mut ScriptReading, &mut RunnerFileBindings),
+) {
+    let recorded = reading.runner_file_writes.len() + reading.standard_output.len();
+    read_output(reading, bindings);
+    if reading.runner_file_writes.len() + reading.standard_output.len() == recorded {
+        write_through_unmodelled_call(cursor, index, reading, bindings);
+    }
+}
+
+/// Perl and Ruby `print` writes `$,` between its values and `$\` after them. A script that names
+/// either variable prints and appends text that the reader cannot know.
+pub(crate) fn printed_text_is_unknown_with_output_separators(
+    reading: &mut ScriptReading,
+    tokens: &[Token],
+) {
+    let names_a_separator = tokens.windows(2).any(|pair| {
+        pair[0].kind == TokenKind::Punctuation(b'$')
+            && matches!(pair[1].kind, TokenKind::Punctuation(b',' | b'\\'))
+            && pair[0].range.end == pair[1].range.start
+    });
+    if !names_a_separator {
+        return;
+    }
+    for write in &mut reading.standard_output {
+        write.text = WrittenText::Unknown;
+    }
+    for write in &mut reading.runner_file_writes {
+        if write.mode == RunnerFileWriteMode::Append {
+            write.text = WrittenText::Unknown;
+        }
+    }
+}

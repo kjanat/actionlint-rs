@@ -65,6 +65,14 @@ pub(crate) fn read(text: &str) -> ScriptReading {
         {
             if start < index {
                 read_statement(&cursor, start..index, &mut reading, &mut bindings);
+                for call in start..index {
+                    super::source_tokens::write_through_unmodelled_call(
+                        &cursor,
+                        call,
+                        &mut reading,
+                        &bindings,
+                    );
+                }
             }
             start = index + 1;
         }
@@ -270,6 +278,31 @@ const CONTENT_SWITCHES: &[&str] = &[
     "UseTransaction",
 ];
 
+/// The parameters of `Out-File` whose effect on the written text the reader models.
+const OUT_FILE_MODELLED_PARAMETERS: &[&str] = &[
+    "FilePath",
+    "Path",
+    "LiteralPath",
+    "Append",
+    "Force",
+    "NoClobber",
+    "NoNewline",
+    "WhatIf",
+    "Confirm",
+];
+/// The parameters of `Add-Content` and `Set-Content` whose effect on the written text the reader
+/// models.
+const CONTENT_MODELLED_PARAMETERS: &[&str] = &[
+    "Path",
+    "LiteralPath",
+    "Value",
+    "NoNewline",
+    "Force",
+    "PassThru",
+    "WhatIf",
+    "Confirm",
+];
+
 /// The arguments of a command, after PowerShell binds each named parameter to the value after it
 /// and leaves the other values to the positional parameters in order.
 struct CommandArguments<'cursor> {
@@ -283,6 +316,15 @@ impl CommandArguments<'_> {
             .iter()
             .find(|(name, _)| names.iter().any(|wanted| name.eq_ignore_ascii_case(wanted)))
             .map(|(_, value)| value.clone())
+    }
+
+    /// Whether every named parameter is one that the reader models for the command.
+    fn names_only(&self, modelled: &[&str]) -> bool {
+        self.named.iter().all(|(name, _)| {
+            modelled
+                .iter()
+                .any(|modelled| name.eq_ignore_ascii_case(modelled))
+        })
     }
 
     fn has_switch(&self, switch: &str) -> bool {
@@ -442,6 +484,9 @@ fn read_statement(
         _ => None,
     };
     let Some(command) = command else {
+        write_unknown_text_from_an_unmodelled_command(
+            cursor, &statement, &producer, pipe, reading, bindings,
+        );
         return;
     };
     let arguments_start = match command {
@@ -465,7 +510,16 @@ fn read_statement(
     .into_iter()
     .chain(arguments.positional.iter().cloned())
     .collect();
-    let values = literal_values(cursor, &values_of(cursor, &value_arguments));
+    let modelled_names: &[&str] = match command {
+        OutputCommand::WriteOutput => &["InputObject", "NoEnumerate"],
+        OutputCommand::WriteHost => &["Object", "Separator", "NoNewline"],
+        OutputCommand::BareValue => &[],
+    };
+    let values = if arguments.names_only(modelled_names) {
+        literal_values(cursor, &values_of(cursor, &value_arguments))
+    } else {
+        vec![WrittenText::Unknown]
+    };
     let value_range = match (value_arguments.first(), value_arguments.last()) {
         (Some(first), Some(last)) => cursor.source_range(first.start..last.end),
         _ => cursor.range(start),
@@ -507,32 +561,95 @@ fn read_statement(
         reading.print(lines_of(values, None, true), value_range);
         return;
     };
-    let consumer = pipe + 1..statement.end;
+    write_piped_values(cursor, pipe + 1..statement.end, values, reading, bindings);
+}
+
+/// A file command at the end of a pipeline writes the values that the pipeline hands it.
+fn write_piped_values(
+    cursor: &TokenCursor<'_>,
+    consumer: Range<usize>,
+    values: Vec<WrittenText>,
+    reading: &mut ScriptReading,
+    bindings: &RunnerFileBindings,
+) {
     let consumer_name = command_name(cursor, consumer.start);
     let consumer_arguments =
         consumer.start + command_name_length(cursor, consumer.start)..consumer.end;
-    let (arguments, path_names, appends) = match consumer_name.as_deref() {
+    let (arguments, path_names, appends, modelled_names) = match consumer_name.as_deref() {
         Some("out-file") => {
             let arguments = command_arguments(cursor, consumer_arguments, OUT_FILE_SWITCHES);
             let appends = arguments.has_switch("Append");
-            (arguments, &["FilePath", "Path", "LiteralPath"][..], appends)
+            (
+                arguments,
+                &["FilePath", "Path", "LiteralPath"][..],
+                appends,
+                OUT_FILE_MODELLED_PARAMETERS,
+            )
         }
         Some(name @ ("add-content" | "set-content" | "ac" | "sc")) => (
             command_arguments(cursor, consumer_arguments, CONTENT_SWITCHES),
             &["Path", "LiteralPath"][..],
             matches!(name, "add-content" | "ac"),
+            CONTENT_MODELLED_PARAMETERS,
         ),
+        Some("tee-object" | "tee") => {
+            let arguments = command_arguments(cursor, consumer_arguments, &["Append"]);
+            let appends = arguments.has_switch("Append");
+            (
+                arguments,
+                &["FilePath", "LiteralPath"][..],
+                appends,
+                &[][..],
+            )
+        }
         _ => return,
     };
     if let [Some(path)] = arguments.bound([path_names])
         && let Some(file) = runner_file_path(cursor, reading, bindings, path.clone())
     {
-        let text = if arguments.has_switch("WhatIf") {
+        let text = if arguments.has_switch("WhatIf") || !arguments.names_only(modelled_names) {
             WrittenText::Unknown
         } else {
             written_values(values, arguments.has_switch("NoNewline"))
         };
         reading.write_runner_file(file, write_mode(appends), text, cursor.source_range(path));
+    }
+}
+
+/// A command that the reader does not model writes unknown text through a redirection or a
+/// file command after it in the pipeline.
+fn write_unknown_text_from_an_unmodelled_command(
+    cursor: &TokenCursor<'_>,
+    statement: &Range<usize>,
+    producer: &Range<usize>,
+    pipe: Option<usize>,
+    reading: &mut ScriptReading,
+    bindings: &RunnerFileBindings,
+) {
+    if let Some((operator, mode)) = redirection(cursor, producer) {
+        let target_start = match mode {
+            RunnerFileWriteMode::Append => operator + 2,
+            RunnerFileWriteMode::Truncate => operator + 1,
+        };
+        if let Some(file) = runner_file_path(cursor, reading, bindings, target_start..producer.end)
+        {
+            reading.write_runner_file(
+                file,
+                mode,
+                WrittenText::Unknown,
+                cursor.source_range(target_start..producer.end),
+            );
+        }
+        return;
+    }
+    if let Some(pipe) = pipe {
+        write_piped_values(
+            cursor,
+            pipe + 1..statement.end,
+            vec![WrittenText::Unknown],
+            reading,
+            bindings,
+        );
     }
 }
 
@@ -564,11 +681,12 @@ fn write_content_command(
         return;
     };
     let values = literal_values(cursor, &values_of(cursor, &[value]));
-    let text = if arguments.has_switch("WhatIf") {
-        WrittenText::Unknown
-    } else {
-        written_values(values, arguments.has_switch("NoNewline"))
-    };
+    let text =
+        if arguments.has_switch("WhatIf") || !arguments.names_only(CONTENT_MODELLED_PARAMETERS) {
+            WrittenText::Unknown
+        } else {
+            written_values(values, arguments.has_switch("NoNewline"))
+        };
     let appends = matches!(name, Some("add-content" | "ac"));
     reading.write_runner_file(file, write_mode(appends), text, cursor.source_range(path));
 }

@@ -146,3 +146,32 @@ fn a_write_inside_a_condition_function_or_loop_has_unknown_text() {
         ]
     );
 }
+
+#[test]
+fn an_unmodelled_write_flag_argument_or_call_writes_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        <?php
+        file_put_contents(getenv('GITHUB_OUTPUT'), "a=1\n", FILE_APPEND | LOCK_EX);
+        file_put_contents(getenv('GITHUB_OUTPUT'), "b=1\n", FILE_USE_INCLUDE_PATH);
+        $out = fopen(getenv('GITHUB_OUTPUT'), 'a');
+        fwrite($out, "c=1\n", 2);
+        fprintf($out, "%s=1\n", 'd');
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PHP).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "a=1\n", "getenv('GITHUB_OUTPUT')"),
+            unknown("getenv('GITHUB_OUTPUT')"),
+            unknown("$out"),
+            unknown("fprintf"),
+        ]
+    );
+}

@@ -44,7 +44,13 @@ pub(crate) fn read(text: &str) -> ScriptReading {
     }
     let mut bindings = RunnerFileBindings::default();
     for index in 0..tokens.len() {
-        read_output(&cursor, index, &mut reading, &mut bindings);
+        super::source_tokens::read_with_unmodelled_call_fallback(
+            &cursor,
+            index,
+            &mut reading,
+            &mut bindings,
+            |reading, bindings| read_output(&cursor, index, reading, bindings),
+        );
     }
     super::source_tokens::writes_in_braced_blocks_are_unknown(&mut reading, &tokens, |header| {
         super::source_tokens::header_declares(header, "func", "main")

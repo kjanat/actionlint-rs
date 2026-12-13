@@ -6,6 +6,7 @@ use super::source_tokens::{
 };
 use super::{
     EnvironmentVariableAccess, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm,
+    WrittenText,
 };
 
 const SYNTAX: LanguageSyntax = LanguageSyntax {
@@ -63,7 +64,13 @@ pub(crate) fn read(text: &str) -> ScriptReading {
     }
     let mut bindings = RunnerFileBindings::default();
     for index in 0..tokens.len() {
-        read_output(&cursor, index, &mut reading, &mut bindings);
+        super::source_tokens::read_with_unmodelled_call_fallback(
+            &cursor,
+            index,
+            &mut reading,
+            &mut bindings,
+            |reading, bindings| read_output(&cursor, index, reading, bindings),
+        );
     }
     super::source_tokens::writes_in_braced_blocks_are_unknown(&mut reading, &tokens, |header| {
         super::source_tokens::header_starts_with(header, &["using", "namespace"])
@@ -181,10 +188,15 @@ fn read_output(
         && let (Some(path), Some(content)) = (arguments.first(), arguments.get(1))
         && let Some(file) = runner_file_path(cursor, reading, bindings, path.clone())
     {
+        let text = if arguments.len() == 2 {
+            cursor.literal_value(content.clone())
+        } else {
+            WrittenText::Unknown
+        };
         reading.write_runner_file(
             file,
             write_mode(cursor.is_word(index + 2, "AppendAllText")),
-            cursor.literal_value(content.clone()),
+            text,
             cursor.source_range(path.clone()),
         );
         return;
@@ -204,9 +216,9 @@ fn read_output(
         return;
     };
     let text = match arguments.as_slice() {
-        [] => super::WrittenText::Literal(String::new()),
+        [] => WrittenText::Literal(String::new()),
         [only] => cursor.literal_value(only.clone()),
-        _ => super::WrittenText::Unknown,
+        _ => WrittenText::Unknown,
     };
     let text = if newline { with_newline(text) } else { text };
     let range = arguments.first().map_or(cursor.range(index), |first| {

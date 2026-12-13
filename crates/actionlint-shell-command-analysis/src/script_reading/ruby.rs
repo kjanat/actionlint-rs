@@ -4,7 +4,7 @@ use super::source_tokens::{
     EscapeStyle, InterpolationStyle, LanguageSyntax, OpenMode, RunnerFileBindings,
     RunnerFileReference, Token, TokenCursor, TokenKind, append_marker, bind_opened_file,
     mention_string_name, open_handle, open_mode_of_letters, quoted, runner_file_path,
-    statement_end, tokens, tokens_with_interpolated_code, write_mode,
+    statement_end, tokens, tokens_with_interpolated_code,
 };
 use super::{
     EnvironmentVariableAccess, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm,
@@ -53,12 +53,12 @@ pub(crate) fn read(text: &str) -> ScriptReading {
             }
             open
         });
-        read_output(
+        super::source_tokens::read_with_unmodelled_call_fallback(
             &cursor,
             index,
             &mut reading,
             &mut bindings,
-            &mut block_handles,
+            |reading, bindings| read_output(&cursor, index, reading, bindings, &mut block_handles),
         );
     }
     super::source_tokens::writes_in_braced_blocks_are_unknown(&mut reading, &tokens, |header| {
@@ -72,6 +72,7 @@ pub(crate) fn read(text: &str) -> ScriptReading {
         &tokens,
         &["if", "unless", "while", "until", "and"],
     );
+    super::source_tokens::printed_text_is_unknown_with_output_separators(&mut reading, &tokens);
     reading
 }
 
@@ -361,18 +362,20 @@ fn read_output(
         && let (Some(path), Some(content)) = (arguments.first(), arguments.get(1))
         && let Some(file) = runner_file_path(cursor, reading, bindings, path.clone())
     {
-        let mode = write_mode(
-            arguments
-                .iter()
-                .skip(2)
-                .any(|argument| append_marker(cursor, argument.clone())),
-        );
-        reading.write_runner_file(
-            file,
-            mode,
-            cursor.literal_value(content.clone()),
-            cursor.source_range(path.clone()),
-        );
+        let modes: Vec<Option<OpenMode>> = arguments
+            .iter()
+            .skip(2)
+            .map(|argument| file_write_mode_option(cursor, argument.clone()))
+            .collect();
+        let (mode, text) = match modes.as_slice() {
+            [] => (
+                RunnerFileWriteMode::Truncate,
+                cursor.literal_value(content.clone()),
+            ),
+            [Some(OpenMode::Write(mode))] => (*mode, cursor.literal_value(content.clone())),
+            _ => (RunnerFileWriteMode::Append, WrittenText::Unknown),
+        };
+        reading.write_runner_file(file, mode, text, cursor.source_range(path.clone()));
         return;
     }
     if let Some(variable) = cursor.word(index)
@@ -489,4 +492,21 @@ fn writes_in_keyword_blocks_are_unknown(reading: &mut ScriptReading, tokens: &[T
             write.text = WrittenText::Unknown;
         }
     }
+}
+
+/// `File.write` takes its mode as `mode: 'a'`. An offset or another option makes the written text
+/// unknown.
+fn file_write_mode_option(cursor: &TokenCursor<'_>, argument: Range<usize>) -> Option<OpenMode> {
+    let argument = cursor.significant_range(argument);
+    if argument.len() != 3
+        || !cursor.is_word(argument.start, "mode")
+        || !cursor.is_punctuation(argument.start + 1, b':')
+    {
+        return None;
+    }
+    let WrittenText::Literal(letters) = cursor.literal_value(argument.start + 2..argument.end)
+    else {
+        return None;
+    };
+    Some(open_mode_of_letters(&letters))
 }

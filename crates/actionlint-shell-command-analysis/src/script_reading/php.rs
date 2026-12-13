@@ -2,8 +2,8 @@ use std::ops::Range;
 
 use super::source_tokens::{
     EscapeStyle, InterpolationStyle, LanguageSyntax, OpenMode, RunnerFileBindings,
-    RunnerFileReference, TokenCursor, append_marker, bind_opened_file, mention_string_name,
-    open_handle, open_mode_of_letters, quoted, runner_file_path, statement_end, tokens,
+    RunnerFileReference, TokenCursor, bind_opened_file, mention_string_name, open_handle,
+    open_mode_of_letters, quoted, runner_file_path, statement_end, tokens,
     tokens_with_interpolated_code, write_mode,
 };
 use super::{
@@ -110,7 +110,13 @@ pub(crate) fn read(text: &str) -> ScriptReading {
             );
             print_arguments(&cursor, index, end, short_echo.clone(), &mut reading);
         }
-        read_output(&cursor, index, &mut reading, &mut bindings);
+        super::source_tokens::read_with_unmodelled_call_fallback(
+            &cursor,
+            index,
+            &mut reading,
+            &mut bindings,
+            |reading, bindings| read_output(&cursor, index, reading, bindings),
+        );
     }
     reading
         .standard_output
@@ -315,16 +321,18 @@ fn read_output(
         && let (Some(path), Some(content)) = (arguments.first(), arguments.get(1))
         && let Some(file) = runner_file_path(cursor, reading, bindings, path.clone())
     {
-        let appends = arguments
-            .iter()
-            .skip(2)
-            .any(|argument| append_marker(cursor, argument.clone()));
-        reading.write_runner_file(
-            file,
-            write_mode(appends),
-            cursor.literal_value(content.clone()),
-            cursor.source_range(path.clone()),
-        );
+        let (mode, text) = match arguments.get(2..) {
+            Some([]) | None => (
+                RunnerFileWriteMode::Truncate,
+                cursor.literal_value(content.clone()),
+            ),
+            Some([flags]) => match file_put_contents_appends(cursor, flags.clone()) {
+                Some(appends) => (write_mode(appends), cursor.literal_value(content.clone())),
+                None => (RunnerFileWriteMode::Append, WrittenText::Unknown),
+            },
+            Some(_) => (RunnerFileWriteMode::Append, WrittenText::Unknown),
+        };
+        reading.write_runner_file(file, mode, text, cursor.source_range(path.clone()));
         return;
     }
     if (cursor.is_word(index, "fwrite") || cursor.is_word(index, "fputs"))
@@ -332,10 +340,15 @@ fn read_output(
         && let (Some(handle), Some(content)) = (arguments.first(), arguments.get(1))
         && let Some(file) = open_handle(cursor, reading, bindings, handle.clone())
     {
+        let text = if arguments.len() == 2 {
+            cursor.literal_value(content.clone())
+        } else {
+            WrittenText::Unknown
+        };
         reading.write_runner_file(
             file,
             RunnerFileWriteMode::Append,
-            cursor.literal_value(content.clone()),
+            text,
             cursor.source_range(handle.clone()),
         );
         return;
@@ -377,4 +390,24 @@ fn print_arguments(
         _ => statement_range,
     };
     reading.print(concatenated(cursor, &arguments), range);
+}
+
+/// The flags of `file_put_contents` that the reader models are `FILE_APPEND`, `LOCK_EX` and `0`,
+/// joined with `|`. Returns whether they append, or nothing for other flags.
+fn file_put_contents_appends(cursor: &TokenCursor<'_>, flags: Range<usize>) -> Option<bool> {
+    let flags = cursor.significant_range(flags);
+    let mut appends = false;
+    for (position, index) in flags.enumerate() {
+        let is_flag = position % 2 == 0;
+        if is_flag {
+            match cursor.word(index) {
+                Some("FILE_APPEND") => appends = true,
+                Some("LOCK_EX" | "0") => {}
+                _ => return None,
+            }
+        } else if !cursor.is_punctuation(index, b'|') {
+            return None;
+        }
+    }
+    Some(appends)
 }

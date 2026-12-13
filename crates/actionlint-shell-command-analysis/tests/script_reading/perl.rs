@@ -130,3 +130,52 @@ fn a_write_inside_a_condition_function_or_loop_has_unknown_text() {
         ]
     );
 }
+
+#[test]
+fn a_format_string_or_an_unmodelled_call_writes_unknown_text() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        open(my $out, '>>', $ENV{GITHUB_OUTPUT}) or die;
+        print $out "a=1\n";
+        printf $out "%s=1\n", 'b';
+        syswrite($out, "c=1\n");
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PERL).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "a=1\n", "\"a=1\\n\""),
+            unknown("\"%s=1\\n\", 'b'"),
+            unknown("syswrite"),
+        ]
+    );
+}
+
+#[test]
+fn an_output_record_separator_makes_printed_text_unknown() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        $\ = "\n";
+        open(my $out, '>>', $ENV{GITHUB_OUTPUT}) or die;
+        print $out "a=1";
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PERL).runner_files,
+        expected: vec![
+            unknown("\"a=1\""),
+        ]
+    );
+}
