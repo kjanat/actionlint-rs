@@ -73,7 +73,7 @@ pub const EXTRA_KEY: RuleCode = RuleCode::new(
 pub const UNKNOWN_KEY_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
     "unknown-key-in-action-manifest",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
+    GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
 );
 pub const MISSING_REQUIRED_KEY: RuleCode = rejected_by_github("missing-required-key");
 pub const MISSING_ONE_OF_KEYS: RuleCode = rejected_by_github("missing-one-of-keys");
