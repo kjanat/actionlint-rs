@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_expression_types::{
@@ -247,22 +247,8 @@ pub(crate) struct CallerSuppliedValues<'manifest> {
 
 impl<'manifest> CallerSuppliedValues<'manifest> {
     pub(crate) fn new(manifest: &'manifest ActionManifest) -> Self {
-        let inputs_with_untrusted_defaults = manifest
-            .inputs
-            .iter()
-            .flat_map(|section| &section.declarations)
-            .filter(|input| {
-                input.default.as_ref().is_some_and(|default| {
-                    embedded_expressions(default).into_iter().any(|expression| {
-                        tainted_values_in_rendered_text(&expression.expression)
-                            .iter()
-                            .any(|tainted| {
-                                matches!(tainted.source, TaintSource::UntrustedEventInput { .. })
-                            })
-                    })
-                })
-            })
-            .map(|input| input.id.value.to_ascii_lowercase())
+        let inputs_with_untrusted_defaults = untrusted_paths_in_input_defaults(manifest)
+            .into_keys()
             .collect();
         Self {
             steps: composite_steps(manifest),
@@ -316,6 +302,30 @@ impl<'manifest> CallerSuppliedValues<'manifest> {
         })?;
         Some((index, name.to_ascii_lowercase()))
     }
+}
+
+/// The untrusted event paths in the default of each input of an action, by the input name in
+/// lower case. The default reaches the action when a caller omits the input.
+pub(crate) fn untrusted_paths_in_input_defaults(
+    manifest: &ActionManifest,
+) -> BTreeMap<String, Vec<String>> {
+    manifest
+        .inputs
+        .iter()
+        .flat_map(|section| &section.declarations)
+        .filter_map(|input| {
+            let paths: Vec<String> = embedded_expressions(input.default.as_ref()?)
+                .into_iter()
+                .flat_map(|expression| tainted_values_in_rendered_text(&expression.expression))
+                .filter_map(|tainted| match tainted.source {
+                    TaintSource::UntrustedEventInput { paths } => Some(paths),
+                    TaintSource::Secret { .. } => None,
+                })
+                .flatten()
+                .collect();
+            (!paths.is_empty()).then(|| (input.id.value.to_ascii_lowercase(), paths))
+        })
+        .collect()
 }
 
 /// The template values in the last record of an output that a run step writes, or `None` when
