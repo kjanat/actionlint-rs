@@ -110,8 +110,8 @@ shells:
 ```
 
 `command` matches the `shell:` value of a step exactly, after each run of
-spaces and tabs becomes one space. A later entry wins over an earlier entry
-with the same command. `options` lists the shell options that are on when the
+spaces and tabs becomes one space. Two entries with the same command are a
+configuration error. `options` lists the shell options that are on when the
 script starts. Only `bash` and `sh` take options.
 
 While a plugin reads run scripts, the check notes each script that no rule
