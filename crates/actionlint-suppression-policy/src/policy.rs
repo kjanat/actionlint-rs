@@ -16,7 +16,8 @@ use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{Document, JobKind, StepExecution, Templated};
 
 use crate::call_chain_outcome::{
-    call_chain_outcome, caller_establishes_the_failure, outcome_through_the_origin_step,
+    OriginGuards, call_chain_outcome, caller_establishes_the_failure,
+    outcome_through_the_origin_step,
 };
 use crate::directives::{
     DirectiveDefect, DirectivePlacement, LineRange, SuppressionDirective, SuppressionSelector,
@@ -1000,9 +1001,20 @@ fn with_dependency_blocking(
     let established = diagnostic.reported_through().iter().any(|call| {
         call_chain_outcome(project, *call, origin)
             .map(|outcome| match effect {
-                GithubRunEffect::StepOrJobFailsWhenReached => {
-                    outcome_through_the_origin_step(project, outcome, origin, diagnostic.origin())
-                }
+                GithubRunEffect::StepOrJobFailsWhenReached => outcome_through_the_origin_step(
+                    project,
+                    outcome,
+                    origin,
+                    diagnostic.origin(),
+                    OriginGuards::StepAndJob,
+                ),
+                GithubRunEffect::JobFailsWhileTheRunnerSetsItUp => outcome_through_the_origin_step(
+                    project,
+                    outcome,
+                    origin,
+                    diagnostic.origin(),
+                    OriginGuards::JobOnly,
+                ),
                 GithubRunEffect::RunFailsAtLoadOrStartup
                 | GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
                 | GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing

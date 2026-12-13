@@ -12,10 +12,18 @@ use actionlint_workflow_model::{
 
 pub struct UsesReferenceCheck;
 
+/// The runner downloads the action of every step, inside composite actions too, while it sets up
+/// the job, before step conditions apply.
+///
+/// - [`JobExtension.cs`, line 301][prepare-actions]
+/// - [`ActionManager.cs`, line 69][prepare-actions-async]
+///
+/// [prepare-actions]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/JobExtension.cs#L301
+/// [prepare-actions-async]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/ActionManager.cs#L69
 pub const UNRESOLVABLE_REPOSITORY_REFERENCE: RuleCode = RuleCode::new(
     "unresolvable-repository-reference",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
+    GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
 );
 
 pub const UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE: RuleCode = RuleCode::new(
@@ -36,7 +44,7 @@ pub const UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE: RuleCode = RuleCode::new(
 pub const EMPTY_DOCKER_IMAGE_TAG: RuleCode = RuleCode::new(
     "empty-docker-image-tag",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
+    GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
 );
 
 /// GitHub fails the job before its steps for `%` in the image name, as
@@ -44,7 +52,7 @@ pub const EMPTY_DOCKER_IMAGE_TAG: RuleCode = RuleCode::new(
 pub const CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE: RuleCode = RuleCode::new(
     "character-not-allowed-in-docker-image",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
+    GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
 );
 
 /// GitHub rejects a workflow file with a step that names a workflow file.

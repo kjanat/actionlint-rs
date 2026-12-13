@@ -267,7 +267,8 @@ impl<'p, S: Subject> RuleContext<'p, S> {
 - `RuleMetadata` lists the rule id and its codes. Each `RuleCode` carries its
   default severity and its `GithubRunEffect`: the run fails at load or startup,
   the step or job fails when reached, the step that uses the action fails when
-  the runner loads it, the run succeeds while the step or job does nothing, or
+  the runner loads it, the job fails while the runner sets it up, the run
+  succeeds while the step or job does nothing, or
   the run is unaffected. A plugin code without an effect is unaffected.
 - A rule that wraps a tool declares a `RuleCodeFamily` next to its codes: a
   prefix of capital letters, possibly empty, and a `GithubRunEffect`. A code of

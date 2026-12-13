@@ -372,6 +372,7 @@ fn run_verdict_of_the_pipeline(
             effect,
             GithubRunEffect::StepOrJobFailsWhenReached
                 | GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
+                | GithubRunEffect::JobFailsWhileTheRunnerSetsItUp
         )
     }) {
         RunVerdict::FailsWhenItsStepOrJobIsReached

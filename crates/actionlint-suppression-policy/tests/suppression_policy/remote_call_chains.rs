@@ -696,3 +696,101 @@ fn a_remote_failure_at_the_load_of_an_always_called_action_blocks_in_any_inner_s
         ]
     );
 }
+
+#[test]
+fn a_remote_failure_at_job_set_up_blocks_in_any_inner_step_of_an_always_called_action() {
+    similar_asserts::assert_eq!(
+        actual: blocking_of_findings_in_the_inner_steps_of_the_guarded_action(
+            GithubRunEffect::JobFailsWhileTheRunnerSetsItUp
+        ),
+        expected: [
+            Blocking::BlocksTheCheck,
+            Blocking::BlocksTheCheck,
+            Blocking::BlocksTheCheck,
+        ]
+    );
+}
+
+const GUARDED_CALLED_WORKFLOW: &str =
+    include_str!("remote_call_chains/guarded-called-workflow.yml");
+
+#[test]
+fn a_remote_failure_at_job_set_up_passes_step_guards_and_stops_at_job_guards() {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            ".github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  call:
+                    uses: octo/flows/.github/workflows/guarded.yml@v1
+            "#},
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let called = builder
+        .add_remote_document(
+            "github.com/octo/flows/.github/workflows/guarded.yml@v1",
+            GUARDED_CALLED_WORKFLOW,
+            DocumentKind::Workflow,
+            DocumentRole::ReusableWorkflowReferencedByUses,
+        )
+        .unwrap();
+    let site = builder.uses_sites()[0].id;
+    builder
+        .resolve_uses(site, UsesResolution::ReusableWorkflow(called))
+        .unwrap();
+    let project = builder.build();
+    let call = project
+        .uses_sites()
+        .iter()
+        .find(|site| site.id.document != called)
+        .map(|site| Location {
+            source: site.location.document.source(),
+            span: site.location.span,
+        })
+        .unwrap();
+    let finding_at = |text: &str| {
+        let start = GUARDED_CALLED_WORKFLOW.find(text).unwrap();
+        Diagnostic::new(
+            RuleId::new("remote-check").unwrap(),
+            DiagnosticCode::new("remote-failure").unwrap(),
+            Severity::Error,
+            Location {
+                source: called.source(),
+                span: Span::new(
+                    ByteOffset::from_usize(start).unwrap(),
+                    ByteOffset::from_usize(start + text.len()).unwrap(),
+                )
+                .unwrap(),
+            },
+            "remote failure",
+        )
+        .with_reported_through(call)
+    };
+    let blocking: Vec<Blocking> = apply_policy(
+        &project,
+        &[declaration(GithubRunEffect::JobFailsWhileTheRunnerSetsItUp)],
+        vec![
+            finding_at("docker://alpine%step"),
+            finding_at("docker://alpine%job"),
+        ],
+        &Completeness::complete(),
+        &SuppressionPolicy {
+            remote_findings: RemoteFindingVisibility::EveryFinding,
+            ..SuppressionPolicy::default()
+        },
+    )
+    .unwrap()
+    .diagnostics
+    .iter()
+    .map(Diagnostic::blocking)
+    .collect();
+    similar_asserts::assert_eq!(
+        actual: blocking,
+        expected: [Blocking::BlocksTheCheck, Blocking::ReportedWithoutBlocking]
+    );
+}

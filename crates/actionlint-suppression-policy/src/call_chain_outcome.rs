@@ -65,6 +65,7 @@ pub fn caller_establishes_the_failure(
         | (
             GithubRunEffect::StepOrJobFailsWhenReached
             | GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
+            | GithubRunEffect::JobFailsWhileTheRunnerSetsItUp
             | GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing
             | GithubRunEffect::NoEffectOnTheRun,
             _,
@@ -227,11 +228,19 @@ fn step_condition(step: &Step) -> Option<&Condition> {
     }
 }
 
+/// Which conditions of the code that holds a finding decide whether its failure happens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OriginGuards {
+    StepAndJob,
+    JobOnly,
+}
+
 pub fn outcome_through_the_origin_step(
     project: &Project,
     chain: CallChainOutcome,
     origin_document: DocumentId,
     origin: Location,
+    guards: OriginGuards,
 ) -> CallChainOutcome {
     let Some(model) = project
         .document(origin_document)
@@ -247,10 +256,17 @@ pub fn outcome_through_the_origin_step(
             StepSequenceOwner::Job { job, .. } => Some(job),
             StepSequenceOwner::CompositeAction { .. } => None,
         };
-        Some(CallConditions {
-            step_condition: step_condition(step),
-            step_continue_on_error: step.continue_on_error.as_ref(),
-            job,
+        Some(match guards {
+            OriginGuards::StepAndJob => CallConditions {
+                step_condition: step_condition(step),
+                step_continue_on_error: step.continue_on_error.as_ref(),
+                job,
+            },
+            OriginGuards::JobOnly => CallConditions {
+                step_condition: None,
+                step_continue_on_error: None,
+                job,
+            },
         })
     });
     match holding_step {
