@@ -2,9 +2,9 @@ use std::ops::Range;
 
 use super::source_tokens::{
     EscapeStyle, InterpolationStyle, LanguageSyntax, OpenMode, QuotedStringSyntax,
-    RunnerFileBindings, RunnerFileReference, TokenCursor, bind_opened_file, joined_literals,
-    mention_string_name, open_handle, open_mode_of_letters, quoted, runner_file_path,
-    statement_end, tokens, tokens_with_interpolated_code,
+    RunnerFileBindings, RunnerFileReference, Token, TokenCursor, TokenKind, bind_opened_file,
+    joined_literals, mention_string_name, open_handle, open_mode_of_letters, quoted,
+    runner_file_path, statement_end, tokens, tokens_with_interpolated_code,
 };
 use super::{
     EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReading,
@@ -77,10 +77,10 @@ const SYNTAX: LanguageSyntax = LanguageSyntax {
 };
 
 pub(crate) fn read(text: &str) -> ScriptReading {
-    let tokens = tokens(text, &SYNTAX);
+    let tokens = logical_lines(tokens(text, &SYNTAX));
     let cursor = TokenCursor::new(&tokens);
     let mut reading = ScriptReading::default();
-    let code_tokens = tokens_with_interpolated_code(text, &SYNTAX);
+    let code_tokens = logical_lines(tokens_with_interpolated_code(text, &SYNTAX));
     let code_cursor = TokenCursor::new(&code_tokens);
     let imports = os_imports(&code_cursor, code_tokens.len());
     for index in 0..code_tokens.len() {
@@ -108,6 +108,39 @@ pub(crate) fn read(text: &str) -> ScriptReading {
         }
     }
     reading
+}
+
+/// Python joins the lines inside parentheses, brackets and braces, and a line that ends in a
+/// backslash with the next one, into one logical line.
+///
+/// - [The Python Language Reference, Line structure][lines]
+///
+/// [lines]: https://docs.python.org/3/reference/lexical_analysis.html#line-structure
+fn logical_lines(tokens: Vec<Token>) -> Vec<Token> {
+    let mut joined: Vec<Token> = Vec::with_capacity(tokens.len());
+    let mut depth = 0_usize;
+    for token in tokens {
+        match token.kind {
+            TokenKind::Punctuation(b'(' | b'[' | b'{') => depth += 1,
+            TokenKind::Punctuation(b')' | b']' | b'}') => depth = depth.saturating_sub(1),
+            TokenKind::LineBreak if depth > 0 => continue,
+            TokenKind::LineBreak
+                if joined
+                    .last()
+                    .is_some_and(|last| last.kind == TokenKind::Punctuation(b'\\')) =>
+            {
+                joined.pop();
+                continue;
+            }
+            TokenKind::Word(_)
+            | TokenKind::Text(_)
+            | TokenKind::Punctuation(_)
+            | TokenKind::LineBreak
+            | TokenKind::Template => {}
+        }
+        joined.push(token);
+    }
+    joined
 }
 
 /// A statement inside a `with` block runs with the code around it. A statement inside a `def`,

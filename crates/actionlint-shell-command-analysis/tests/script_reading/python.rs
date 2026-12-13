@@ -295,3 +295,18 @@ fn bytes_accessors_read_variables_and_a_seek_makes_the_written_text_unknown() {
         )
     );
 }
+
+#[test]
+fn a_lookup_continued_on_the_next_line_inside_parentheses_or_after_a_backslash_is_read() {
+    let script = indoc! {r#"
+        import os
+        print((os
+            .getenv('HEAD_REF')))
+        base = os.environ \
+            ['BASE_REF']
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PYTHON).variables,
+        expected: reads(&["HEAD_REF", "BASE_REF"])
+    );
+}
