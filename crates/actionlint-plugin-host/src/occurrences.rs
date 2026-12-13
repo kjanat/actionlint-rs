@@ -1077,15 +1077,8 @@ mod tests {
 
     #[test]
     fn a_run_value_that_a_quote_closes_inside_its_text_goes_to_no_plugin() {
-        let workflow = indoc! {r#"
-            on: push
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: 'echo ${{ case(github.ref == 'main', 'a', 'b') }}'
-                  - run: echo checked
-        "#};
+        let workflow =
+            include_str!("occurrences_fixtures/run-value-closed-inside-its-text-workflow.yml");
         let texts: Vec<String> = run_scripts_of(workflow)
             .into_iter()
             .map(|script| script.text)
