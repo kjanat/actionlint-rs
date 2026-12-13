@@ -521,3 +521,25 @@ fn a_continued_body_line_and_an_ansi_c_quoted_delimiter_end_a_here_document_as_b
         expected: reads(&["A", "C"])
     );
 }
+
+#[test]
+fn a_shell_that_runs_a_script_argument_is_evaluated_code() {
+    let script = indoc! {r#"
+        bash -c 'echo "$NAME"'
+        sudo sh -ec 'echo "$NAME"'
+        bash script.sh
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, BASH).unlisted,
+        expected: vec![
+            (
+                UnlistedEnvironmentReadForm::EvaluatedCode,
+                r#"bash -c 'echo "$NAME"'"#
+            ),
+            (
+                UnlistedEnvironmentReadForm::EvaluatedCode,
+                r#"sudo sh -ec 'echo "$NAME"'"#
+            ),
+        ]
+    );
+}
