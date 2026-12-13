@@ -387,7 +387,16 @@ impl<'script> ShellScriptTextScanner<'script> {
                 let prefix = self.bytes.get(after_brace).copied();
                 let name_start = after_brace + usize::from(matches!(prefix, Some(b'#' | b'!')));
                 let Some(scanned) = scanned_name(self.bytes, name_start, true) else {
-                    return after_brace;
+                    let Some(parameter_end) =
+                        special_or_positional_parameter_end(self.bytes, name_start)
+                    else {
+                        return after_brace;
+                    };
+                    return self.index_after_expansion_operand(
+                        parameter_end,
+                        end,
+                        enclosing_context,
+                    );
                 };
                 let name_end = scanned.end;
                 let lists_names_with_this_prefix =
@@ -411,19 +420,7 @@ impl<'script> ShellScriptTextScanner<'script> {
                         ShellVariableMentionForm::PlainExpansion
                     },
                 );
-                let closing = closing_brace(self.bytes, name_end, end);
-                if enclosing_context == QuotingContext::Unquoted {
-                    self.scan_expansion_text(name_end, closing);
-                } else {
-                    self.scan(
-                        name_end,
-                        closing,
-                        QuotingContext::ExpansionOperandInsideDoubleQuotes,
-                        UnquotedText::ExpansionText,
-                        SubstitutionEnd::NoEnd,
-                    );
-                }
-                (closing + 1).min(end)
+                self.index_after_expansion_operand(name_end, end, enclosing_context)
             }
             Some(_) => match scanned_name(self.bytes, after_dollar, true) {
                 Some(scanned) => {
@@ -481,6 +478,27 @@ impl<'script> ShellScriptTextScanner<'script> {
         end
     }
 
+    fn index_after_expansion_operand(
+        &mut self,
+        operand_start: usize,
+        end: usize,
+        enclosing_context: QuotingContext,
+    ) -> usize {
+        let closing = closing_brace(self.bytes, operand_start, end);
+        if enclosing_context == QuotingContext::Unquoted {
+            self.scan_expansion_text(operand_start, closing);
+        } else {
+            self.scan(
+                operand_start,
+                closing,
+                QuotingContext::ExpansionOperandInsideDoubleQuotes,
+                UnquotedText::ExpansionText,
+                SubstitutionEnd::NoEnd,
+            );
+        }
+        (closing + 1).min(end)
+    }
+
     fn here_document_operator(
         &self,
         after_operator: usize,
@@ -512,6 +530,10 @@ impl<'script> ShellScriptTextScanner<'script> {
                     quoted = true;
                     index += 1;
                     while index < end && self.bytes[index] != b'"' {
+                        if self.bytes[index..end].starts_with(LINE_CONTINUATION) {
+                            index += LINE_CONTINUATION.len();
+                            continue;
+                        }
                         let escapes_next = self.bytes[index] == b'\\'
                             && self.bytes[index + 1..end]
                                 .first()
@@ -523,6 +545,9 @@ impl<'script> ShellScriptTextScanner<'script> {
                         index += 1;
                     }
                     index = (index + 1).min(end);
+                }
+                b'\\' if self.bytes[index..end].starts_with(LINE_CONTINUATION) => {
+                    index += LINE_CONTINUATION.len();
                 }
                 b'\\' => {
                     quoted = true;
@@ -537,7 +562,7 @@ impl<'script> ShellScriptTextScanner<'script> {
                 }
             }
         }
-        if delimiter.is_empty() {
+        if delimiter.is_empty() && !quoted {
             return None;
         }
         Some((
@@ -610,6 +635,12 @@ fn closing_brace(bytes: &[u8], start: usize, end: usize) -> usize {
                     .position(|byte| *byte == b'\'')
                     .map_or(end - index, |offset| offset + 1);
             }
+            b'"' => {
+                index += 1;
+                while index < end && bytes[index] != b'"' {
+                    index += if bytes[index] == b'\\' { 2 } else { 1 };
+                }
+            }
             b'$' if bytes.get(index + 1) == Some(&b'{') => {
                 depth += 1;
                 index += 1;
@@ -625,6 +656,26 @@ fn closing_brace(bytes: &[u8], start: usize, end: usize) -> usize {
         index += 1;
     }
     end
+}
+
+/// `$0` to `$9` and `${10}` onwards are positional parameters, and `@ * # ? - $ !` are special
+/// parameters.
+///
+/// - [Bash Reference Manual, Shell Parameters][parameters]
+///
+/// [parameters]: https://www.gnu.org/software/bash/manual/html_node/Shell-Parameters.html
+fn special_or_positional_parameter_end(bytes: &[u8], start: usize) -> Option<usize> {
+    let first = *bytes.get(start)?;
+    if first.is_ascii_digit() {
+        return Some(
+            start
+                + bytes[start..]
+                    .iter()
+                    .take_while(|byte| byte.is_ascii_digit())
+                    .count(),
+        );
+    }
+    matches!(first, b'@' | b'*' | b'#' | b'?' | b'-' | b'$' | b'!').then_some(start + 1)
 }
 
 fn after_line_continuations(bytes: &[u8], mut index: usize) -> usize {
