@@ -1,7 +1,7 @@
 name: Loop
 description: Call itself
 inputs:
-  value: {description: v}
+  value: { description: v }
 runs:
   using: composite
   steps:

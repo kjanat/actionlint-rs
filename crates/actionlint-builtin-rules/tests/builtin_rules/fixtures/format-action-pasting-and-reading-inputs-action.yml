@@ -1,10 +1,10 @@
 name: Format
 description: Format the code
 inputs:
-  autofix: {description: a}
-  extraArgs: {description: e}
-  derived: {description: d}
-  safe: {description: s}
+  autofix: { description: a }
+  extraArgs: { description: e }
+  derived: { description: d }
+  safe: { description: s }
 runs:
   using: composite
   steps:

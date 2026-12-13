@@ -1,8 +1,8 @@
 name: Format
 description: Format the code
 inputs:
-  unused: {description: u}
-  listed: {description: l}
+  unused: { description: u }
+  listed: { description: l }
 runs:
   using: composite
   steps:

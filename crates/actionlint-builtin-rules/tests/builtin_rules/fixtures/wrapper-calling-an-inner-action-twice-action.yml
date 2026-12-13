@@ -1,8 +1,8 @@
 name: Wrapper
 description: Call the inner action twice
 inputs:
-  title: {description: t}
-  body: {description: b}
+  title: { description: t }
+  body: { description: b }
 runs:
   using: composite
   steps:
