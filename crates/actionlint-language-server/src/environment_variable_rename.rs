@@ -965,6 +965,14 @@ impl<'project> EnvironmentIndex<'project> {
             {
                 continue;
             }
+            if let Obstacle::ScriptReadsNamesItCannotList(
+                UnlistedEnvironmentReadForm::ImplicitAssignment { variable, .. },
+            ) = &scoped.obstacle
+                && name != *variable
+                && new_name != Some(*variable)
+            {
+                continue;
+            }
             if self.reached(&scoped.chain, name, target)? {
                 return Err(self.obstacle_reason(scoped));
             }
@@ -1244,6 +1252,9 @@ fn unlisted_read_description(form: &UnlistedEnvironmentReadForm) -> String {
         }
         UnlistedEnvironmentReadForm::UnsetOfAComputedName => {
             "unsets a variable whose name is computed".to_owned()
+        }
+        UnlistedEnvironmentReadForm::ImplicitAssignment { command, variable } => {
+            format!("assigns \"{variable}\" with \"{command}\"")
         }
         UnlistedEnvironmentReadForm::AssignmentToAComputedName(builtin) => {
             format!("assigns a variable whose name is computed with \"{builtin}\"")

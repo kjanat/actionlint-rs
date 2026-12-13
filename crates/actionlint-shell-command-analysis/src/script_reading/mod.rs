@@ -77,6 +77,16 @@ pub enum UnlistedEnvironmentReadForm {
     EnvironmentListingCommand,
     UnsetOfAComputedName,
     AssignmentToAComputedName(String),
+    /// `read` without a name operand assigns `REPLY`, and `mapfile` without one assigns
+    /// `MAPFILE`.
+    ///
+    /// - [Bash Reference Manual, Bash Builtin Commands][builtins]
+    ///
+    /// [builtins]: https://www.gnu.org/software/bash/manual/html_node/Bash-Builtins.html
+    ImplicitAssignment {
+        command: String,
+        variable: &'static str,
+    },
     NestingDeeperThanTheReaderFollows,
 }
 

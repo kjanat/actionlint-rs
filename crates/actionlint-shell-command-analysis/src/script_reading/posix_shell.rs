@@ -1029,6 +1029,10 @@ const COMMANDS_THAT_LEAVE_THEIR_FILE_ARGUMENTS: [&str; 51] = [
     "wait",
 ];
 
+const COMMANDS_RUNNING_THEIR_ARGUMENTS: [&str; 9] = [
+    "sudo", "env", "exec", "nohup", "timeout", "nice", "xargs", "stdbuf", "time",
+];
+
 /// A shell that runs the script after `-c`, such as `bash -c 'echo "$NAME"'`, reads variables in
 /// text that the reader sees as a quoted argument. A shell without a script file operand reads
 /// its commands from the standard input, such as a here-document.
@@ -1433,28 +1437,36 @@ impl CommandEvaluator<'_, '_> {
         };
         let shell_arguments = if is_a_shell(name) {
             Some(arguments)
-        } else {
+        } else if name.is_some_and(|name| COMMANDS_RUNNING_THEIR_ARGUMENTS.contains(&name)) {
             arguments
                 .iter()
                 .position(|word| is_a_shell(word.literal.as_deref()))
                 .map(|position| &arguments[position + 1..])
+        } else {
+            None
         };
-        let passes_a_script = arguments.iter().any(|word| {
-            word.literal.as_deref().is_some_and(|option| {
-                option.starts_with('-') && !option.starts_with("--") && option.contains('c')
-            })
+        let runs_a_script_from_this_text = shell_arguments.is_some_and(|arguments| {
+            let passes_a_script = arguments.iter().any(|word| {
+                word.literal.as_deref().is_some_and(|option| {
+                    option.starts_with('-') && !option.starts_with("--") && option.contains('c')
+                })
+            });
+            passes_a_script || !names_a_script_file(arguments)
         });
-        let runs_a_script_from_this_text = shell_arguments
-            .is_some_and(|arguments| passes_a_script || !names_a_script_file(arguments));
-        if runs_a_script_from_this_text {
+        if runs_a_script_from_this_text || name == Some("eval") {
             self.reading
-                .unlisted(UnlistedEnvironmentReadForm::EvaluatedCode, range);
+                .unlisted(UnlistedEnvironmentReadForm::EvaluatedCode, range.clone());
+            for file in RunnerFile::ALL {
+                self.reading.write_runner_file(
+                    file,
+                    RunnerFileWriteMode::Append,
+                    WrittenText::Unknown,
+                    range.clone(),
+                );
+            }
             return;
         }
         match name {
-            Some("eval") => self
-                .reading
-                .unlisted(UnlistedEnvironmentReadForm::EvaluatedCode, range),
             Some("printenv") if arguments.iter().any(|word| word.literal.is_none()) => self
                 .reading
                 .unlisted(UnlistedEnvironmentReadForm::ComputedName, range),
@@ -1484,6 +1496,21 @@ impl CommandEvaluator<'_, '_> {
             {
                 self.reading
                     .unlisted(UnlistedEnvironmentReadForm::UnsetOfAComputedName, range);
+            }
+            Some(builtin @ ("read" | "mapfile" | "readarray"))
+                if assigned_names(self.text, builtin, arguments).is_empty() =>
+            {
+                self.reading.unlisted(
+                    UnlistedEnvironmentReadForm::ImplicitAssignment {
+                        command: builtin.to_owned(),
+                        variable: if builtin == "read" {
+                            "REPLY"
+                        } else {
+                            "MAPFILE"
+                        },
+                    },
+                    range,
+                );
             }
             Some(builtin)
                 if assigned_names(self.text, builtin, arguments)
