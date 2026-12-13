@@ -1268,3 +1268,27 @@ fn a_windows_script_that_spells_the_name_in_another_case_refuses_the_rename() {
     let (actual, expected) = refusal_answers(std::slice::from_ref(&case));
     similar_asserts::assert_eq!(actual: actual, expected: expected);
 }
+
+#[test]
+fn a_windows_script_that_assigns_the_name_in_another_case_refuses_the_rename() {
+    let case = RefusalCase::new(
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              test:
+                runs-on: windows-latest
+                env:
+                  HEAD_REF: a
+                steps:
+                  - shell: pwsh
+                    run: $env:head_ref = 'changed'; Write-Output $env:HEAD_REF
+        "#}
+        .to_owned(),
+        "      HEAD_",
+        "the run script on line 10 names \"head_ref\", and Windows runners match it to \"HEAD_REF\"",
+        "write \"HEAD_REF\" in the script",
+    );
+    let (actual, expected) = refusal_answers(std::slice::from_ref(&case));
+    similar_asserts::assert_eq!(actual: actual, expected: expected);
+}
