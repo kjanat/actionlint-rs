@@ -1444,43 +1444,22 @@ fn checked_with_rshellcheck(workflow: &str, configuration: &str) -> CheckedProje
 #[test]
 fn a_script_that_fails_to_parse_gets_no_unevaluated_note_of_rshellcheck_beside_its_shown_parse_error()
  {
-    let workflow = indoc! {r#"
-        on: push
-        permissions: {}
-        jobs:
-          build:
-            runs-on: ubuntu-latest
-            steps:
-              - run: echo "unterminated
-    "#};
+    let workflow = include_str!("fixtures/unterminated-quote-in-script-workflow.yml");
     let configurations = [
         ("every rule at its default", "lint: {}\n"),
         (
             "rshellcheck disabled",
-            indoc! {r#"
-                lint:
-                  rules:
-                    disable: [rshellcheck]
-            "#},
+            include_str!("fixtures/rshellcheck-disabled-configuration.yaml"),
         ),
         (
             "rshellcheck lowered to a warning",
-            indoc! {r#"
-                lint:
-                  rules:
-                    suspicious:
-                      rshellcheck: warn
-            "#},
+            include_str!("fixtures/rshellcheck-lowered-to-a-warning-configuration.yaml"),
         ),
         (
             "rshellcheck disabled and rshellcheck:errexit-status enabled",
-            indoc! {r#"
-                lint:
-                  rules:
-                    disable: [rshellcheck]
-                    suspicious:
-                      rshellcheck:errexit-status: warn
-            "#},
+            include_str!(
+                "fixtures/rshellcheck-disabled-and-errexit-status-enabled-configuration.yaml"
+            ),
         ),
     ];
     let actual: Vec<(&str, bool, Vec<Vec<String>>)> = configurations
@@ -1537,20 +1516,9 @@ fn a_script_that_fails_to_parse_gets_no_unevaluated_note_of_rshellcheck_beside_i
 
 #[test]
 fn an_ignored_parse_error_leaves_the_unevaluated_note_of_rshellcheck_on_the_script() {
-    let workflow = indoc! {r#"
-        on: push
-        permissions: {}
-        jobs:
-          build:
-            runs-on: ubuntu-latest
-            steps:
-              - run: echo "unterminated
-    "#};
-    let configuration = indoc! {r#"
-        ignores:
-          - rule: rshellcheck
-            file: .github/workflows/ci.yml
-    "#};
+    let workflow = include_str!("fixtures/ignored-parse-error-workflow.yml");
+    let configuration =
+        include_str!("fixtures/rshellcheck-ignored-in-the-workflow-configuration.yaml");
     let checked = checked_with_rshellcheck(workflow, configuration);
     let shows_a_parse_error_of_rshellcheck =
         checked.analysis.diagnostics.iter().any(|diagnostic| {
@@ -1573,24 +1541,11 @@ fn an_ignored_shell_name_error_leaves_the_unchecked_script_note_on_the_shell() {
         .with_file("repo/.git/HEAD", "")
         .with_file(
             "repo/.github/workflows/ci.yml",
-            indoc! {r#"
-                on: push
-                permissions: {}
-                jobs:
-                  build:
-                    runs-on: ubuntu-latest
-                    steps:
-                      - run: echo 1
-                        shell: bsh
-            "#},
+            include_str!("fixtures/unknown-shell-name-workflow.yml"),
         )
         .with_file(
             "repo/.github/actionlint.yaml",
-            indoc! {r#"
-                ignores:
-                  - rule: shell-name
-                    file: .github/workflows/ci.yml
-            "#},
+            include_str!("fixtures/shell-name-ignored-in-the-workflow-configuration.yaml"),
         );
     let checked = check(
         &file_system,
@@ -1611,16 +1566,8 @@ fn an_ignored_shell_name_error_leaves_the_unchecked_script_note_on_the_shell() {
 
 #[test]
 fn an_ignore_of_an_rshellcheck_rule_on_a_script_that_fails_to_parse_is_no_unused_suppression() {
-    let workflow = indoc! {r#"
-        on: push
-        permissions: {}
-        jobs:
-          build:
-            runs-on: ubuntu-latest
-            steps:
-              - run: | # ignore[rshellcheck:invalid-output-file]
-                  echo "unterminated
-    "#};
+    let workflow =
+        include_str!("fixtures/rshellcheck-rule-ignore-on-an-unparsable-script-workflow.yml");
     let checked = checked_with_rshellcheck(workflow, "lint: {}\n");
     let shows_a_parse_error_of_rshellcheck =
         checked.analysis.diagnostics.iter().any(|diagnostic| {
@@ -1642,18 +1589,7 @@ fn an_ignore_of_an_rshellcheck_rule_on_a_script_that_fails_to_parse_is_no_unused
 #[test]
 fn errexit_status_and_workflow_command_syntax_of_rshellcheck_stay_silent_until_the_configuration_enables_them()
  {
-    let workflow = indoc! {r#"
-        on: push
-        permissions: {}
-        jobs:
-          build:
-            runs-on: ubuntu-latest
-            steps:
-              - run: |
-                  echo "::notise::text"
-                  make
-                  echo "$?"
-    "#};
+    let workflow = include_str!("fixtures/errexit-status-and-workflow-command-syntax-workflow.yml");
     let opt_in_codes = |configuration: &str| -> Vec<(String, String)> {
         checked_with_rshellcheck(workflow, configuration)
             .analysis
@@ -1666,13 +1602,9 @@ fn errexit_status_and_workflow_command_syntax_of_rshellcheck_stay_silent_until_t
     similar_asserts::assert_eq!(
         actual: [
             opt_in_codes("lint: {}\n"),
-            opt_in_codes(indoc! {r#"
-                lint:
-                  rules:
-                    suspicious:
-                      rshellcheck:errexit-status: warn
-                      rshellcheck:workflow-command-syntax: true
-            "#}),
+            opt_in_codes(include_str!(
+                "fixtures/errexit-status-and-workflow-command-syntax-enabled-configuration.yaml"
+            )),
         ],
         expected: [
             Vec::new(),
