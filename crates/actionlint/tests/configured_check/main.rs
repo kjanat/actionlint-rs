@@ -1250,6 +1250,44 @@ fn a_script_rule_directive_stays_used_on_a_script_whose_shell_is_set_at_run_time
 }
 
 #[test]
+fn a_default_shell_set_at_run_time_is_noted_once_and_leaves_a_directive_on_a_checked_step_unused() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            include_str!("fixtures/default-shell-set-at-run-time-beside-a-bash-step-directive.yml"),
+        );
+    let checked = check(
+        &file_system,
+        &CommandLineSettings {
+            plugin_components: vec![misbehaving_plugin_component()],
+            ..CommandLineSettings::default()
+        },
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: findings(&checked)
+            .into_iter()
+            .filter(|(_, rule, _, _)| rule == "unused-suppression")
+            .count(),
+        expected: 1,
+    );
+    let shell_notes: Vec<usize> = checked[0]
+        .analysis
+        .completeness
+        .notes()
+        .into_iter()
+        .filter_map(|note| match note {
+            IncompletenessNote::Reason { reason, locations } if reason.contains("not checked") => {
+                Some(locations.len())
+            }
+            IncompletenessNote::Reason { .. } | IncompletenessNote::RulesSkipped { .. } => None,
+        })
+        .collect();
+    similar_asserts::assert_eq!(actual: shell_notes, expected: [1]);
+}
+
+#[test]
 fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_noted_unless_an_error_stands_there()
  {
     let file_system = InMemoryFileSystem::new()

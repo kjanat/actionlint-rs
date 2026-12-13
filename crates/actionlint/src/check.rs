@@ -17,7 +17,7 @@ use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
 use actionlint_configuration::NO_PLUGIN_OPTIONS;
 use actionlint_diagnostic::{Completeness, Diagnostic, InvalidIdentifier};
 #[cfg(not(target_arch = "wasm32"))]
-use actionlint_diagnostic::{IncompleteRuleAnalysis, Severity};
+use actionlint_diagnostic::{IncompleteRuleAnalysis, Location, Severity};
 use actionlint_host_interfaces::{FileSystem, GitRepository, RemoteRepositoryFiles};
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_host_interfaces::{
@@ -349,20 +349,24 @@ fn run_check_plugins(
         .flat_map(|script| {
             script_rules.iter().map(|rule| IncompleteRuleAnalysis {
                 rule: (*rule).clone(),
-                unchecked_location: script.location,
+                unchecked_location: script.step_location,
             })
         })
         .collect();
     let diagnostics = &analysis.diagnostics;
-    let unchecked_scripts = plugin_run
-        .unchecked_scripts
+    let mut noted_shells: Vec<(String, Location)> = Vec::new();
+    for script in &plugin_run.unchecked_scripts {
+        let noted = (script.reason.to_string(), script.location);
+        let error_stands_there = diagnostics.iter().any(|diagnostic| {
+            diagnostic.severity() == Severity::Error && diagnostic.origin() == script.location
+        });
+        if !error_stands_there && !noted_shells.contains(&noted) {
+            noted_shells.push(noted);
+        }
+    }
+    let unchecked_scripts = noted_shells
         .into_iter()
-        .filter(|script| {
-            !diagnostics.iter().any(|diagnostic| {
-                diagnostic.severity() == Severity::Error && diagnostic.origin() == script.location
-            })
-        })
-        .map(|script| Completeness::incomplete_at(script.reason.to_string(), script.location));
+        .map(|(reason, location)| Completeness::incomplete_at(reason, location));
     let completeness = plugin_run
         .failures
         .iter()

@@ -68,6 +68,7 @@ pub fn run_plugins(
                     let unchecked = UncheckedScript {
                         reason,
                         location: found.shell_location,
+                        step_location: found.step_location,
                     };
                     if !run.unchecked_scripts.contains(&unchecked) {
                         run.unchecked_scripts.push(unchecked);

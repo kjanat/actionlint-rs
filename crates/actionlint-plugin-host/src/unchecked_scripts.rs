@@ -58,6 +58,7 @@ impl fmt::Display for UncheckedScriptReason {
 pub struct UncheckedScript {
     pub reason: UncheckedScriptReason,
     pub location: Location,
+    pub step_location: Location,
 }
 
 #[cfg(test)]

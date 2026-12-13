@@ -47,6 +47,7 @@ pub(crate) struct RunScriptOccurrence<'project> {
     pub called_through: Vec<UsesLocation>,
     pub outcomes: Vec<ScriptShellOutcome>,
     pub shell_location: Location,
+    pub step_location: Location,
 }
 
 pub(crate) struct OccurrenceToCheck<'found> {
@@ -149,6 +150,10 @@ impl<'project> SubjectOccurrences<'project> {
                     shell_location: Location {
                         source: source.id(),
                         span: written_shell_span(settings.shell).unwrap_or(view.step.span),
+                    },
+                    step_location: Location {
+                        source: source.id(),
+                        span: view.step.span,
                     },
                 }
             })
