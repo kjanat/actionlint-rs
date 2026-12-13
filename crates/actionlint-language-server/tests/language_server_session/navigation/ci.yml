@@ -62,3 +62,10 @@ jobs:
       - id: delimited
         run: echo 'result=a<<b' >> "$GITHUB_OUTPUT"
       - run: echo "${{ steps.delimited.outputs.result }}"
+  windows:
+    runs-on: windows-latest
+    env:
+      HEAD_REF: main
+    steps:
+      - shell: cmd
+        run: echo %head_ref%

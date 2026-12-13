@@ -174,6 +174,10 @@ enum DeclarationLookup {
 
 impl EnvironmentBlock<'_> {
     fn lookup(&self, name: &str) -> DeclarationLookup {
+        self.lookup_spelled(name, NameMatching::CaseSensitive)
+    }
+
+    fn lookup_spelled(&self, name: &str, matching: NameMatching) -> DeclarationLookup {
         let Templated::Literal(mapping) = self.variables else {
             return DeclarationLookup::TakesKeysFromAnExpression;
         };
@@ -181,7 +185,9 @@ impl EnvironmentBlock<'_> {
         let mut takes_keys_from_an_expression = false;
         for entry in &mapping.value.entries {
             match entry {
-                TemplatedMappingEntry::Named { name: key, .. } if key.value == name => {
+                TemplatedMappingEntry::Named { name: key, .. }
+                    if matching.names_match(&key.value, name) =>
+                {
                     key_spans.push(key.span);
                 }
                 TemplatedMappingEntry::Named { .. } => {}
@@ -251,8 +257,12 @@ enum Binding {
 }
 
 fn binding(chain: &[EnvironmentBlock<'_>], name: &str) -> Binding {
+    binding_spelled(chain, name, NameMatching::CaseSensitive)
+}
+
+fn binding_spelled(chain: &[EnvironmentBlock<'_>], name: &str, matching: NameMatching) -> Binding {
     for block in chain {
-        match block.lookup(name) {
+        match block.lookup_spelled(name, matching) {
             DeclarationLookup::Declares { key_spans, .. } => {
                 return Binding::Declared(key_spans.into_iter().collect());
             }
@@ -278,6 +288,15 @@ enum MentionKind {
 enum NameMatching {
     CaseSensitive,
     CaseInsensitiveOnWindows,
+}
+
+impl NameMatching {
+    fn names_match(self, declared: &str, mentioned: &str) -> bool {
+        match self {
+            Self::CaseSensitive => declared == mentioned,
+            Self::CaseInsensitiveOnWindows => declared.eq_ignore_ascii_case(mentioned),
+        }
+    }
 }
 
 struct Mention<'project> {
@@ -370,17 +389,19 @@ pub(crate) fn environment_variable_links<'project>(
                 MentionKind::ExpressionRead | MentionKind::ScriptRead
             )
         })
-        .filter_map(|mention| match binding(&mention.chain, &mention.name) {
-            Binding::Declared(spans) => Some((
-                mention.span,
-                spans
-                    .into_iter()
-                    .map(|span| {
-                        name_span_in_source(index.source, span, &mention.name).unwrap_or(span)
-                    })
-                    .collect(),
-            )),
-            Binding::UndeterminedBlock(_) | Binding::NotDeclared => None,
+        .filter_map(|mention| {
+            match binding_spelled(&mention.chain, &mention.name, mention.matching) {
+                Binding::Declared(spans) => Some((
+                    mention.span,
+                    spans
+                        .into_iter()
+                        .map(|span| {
+                            name_span_in_source(index.source, span, &mention.name).unwrap_or(span)
+                        })
+                        .collect(),
+                )),
+                Binding::UndeterminedBlock(_) | Binding::NotDeclared => None,
+            }
         })
         .collect()
 }
