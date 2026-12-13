@@ -713,13 +713,26 @@ enum Execution {
 /// Deeper groups read as words of the innermost group the reader follows.
 const MOST_NESTED_GROUPS_THE_READER_FOLLOWS: usize = 64;
 
-fn commands(tokens: Vec<ShellToken>) -> Vec<ListItem> {
-    let mut position = 0;
-    command_list(&tokens, &mut position, 0)
+/// What ends a list of commands: the end of the script, the `}` of a group or the `)` of a
+/// subshell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ListEnd {
+    EndOfScript,
+    ClosingBrace,
+    ClosingParenthesis,
 }
 
-fn command_list(tokens: &[ShellToken], position: &mut usize, depth: usize) -> Vec<ListItem> {
-    let in_group = depth > 0;
+fn commands(tokens: Vec<ShellToken>) -> Vec<ListItem> {
+    let mut position = 0;
+    command_list(&tokens, &mut position, 0, ListEnd::EndOfScript)
+}
+
+fn command_list(
+    tokens: &[ShellToken],
+    position: &mut usize,
+    depth: usize,
+    end: ListEnd,
+) -> Vec<ListItem> {
     let mut items: Vec<ListItem> = Vec::new();
     let mut pipeline: Vec<Command> = Vec::new();
     let mut connector = ListConnector::Sequence;
@@ -771,7 +784,7 @@ fn command_list(tokens: &[ShellToken], position: &mut usize, depth: usize) -> Ve
                     opaque: false,
                 };
                 *position += 1;
-                let inner = command_list(tokens, position, depth + 1);
+                let inner = command_list(tokens, position, depth + 1, ListEnd::ClosingBrace);
                 let mut redirections = Vec::new();
                 while let Some(ShellToken::Redirection(redirection)) = tokens.get(*position) {
                     redirections.push(redirection.clone());
@@ -785,7 +798,9 @@ fn command_list(tokens: &[ShellToken], position: &mut usize, depth: usize) -> Ve
                 continue;
             }
             ShellToken::Word(word)
-                if in_group && current.words.is_empty() && word.literal.as_deref() == Some("}") =>
+                if end == ListEnd::ClosingBrace
+                    && current.words.is_empty()
+                    && word.literal.as_deref() == Some("}") =>
             {
                 *position += 1;
                 finish(&mut current, &mut pipeline);
@@ -814,6 +829,40 @@ fn command_list(tokens: &[ShellToken], position: &mut usize, depth: usize) -> Ve
                     connector = ListConnector::AndOr;
                 }
             }
+            ShellToken::OpeningParenthesis(_)
+                if depth < MOST_NESTED_GROUPS_THE_READER_FOLLOWS
+                    && current.words.is_empty()
+                    && current.redirections.is_empty()
+                    && !matches!(
+                        tokens.get(*position + 1),
+                        Some(ShellToken::OpeningParenthesis(_))
+                    ) =>
+            {
+                *position += 1;
+                let inner = command_list(tokens, position, depth + 1, ListEnd::ClosingParenthesis);
+                let mut redirections = Vec::new();
+                while let Some(ShellToken::Redirection(redirection)) = tokens.get(*position) {
+                    redirections.push(redirection.clone());
+                    *position += 1;
+                }
+                pipeline.push(Command::Group {
+                    commands: inner,
+                    redirections,
+                    runs: GroupRuns::WhereItStands,
+                });
+                continue;
+            }
+            ShellToken::ClosingParenthesis(_) if end == ListEnd::ClosingParenthesis => {
+                *position += 1;
+                finish(&mut current, &mut pipeline);
+                if !pipeline.is_empty() {
+                    items.push(ListItem {
+                        pipeline,
+                        connector,
+                    });
+                }
+                return items;
+            }
             ShellToken::OpeningParenthesis(_) => {
                 let mut depth = 0;
                 while *position < tokens.len() {
@@ -834,7 +883,17 @@ fn command_list(tokens: &[ShellToken], position: &mut usize, depth: usize) -> Ve
                 }
                 current.opaque = true;
             }
-            ShellToken::ClosingParenthesis(_) => current.opaque = true,
+            ShellToken::ClosingParenthesis(_) => {
+                current.opaque = true;
+                finish(&mut current, &mut pipeline);
+                if !pipeline.is_empty() {
+                    items.push(ListItem {
+                        pipeline: std::mem::take(&mut pipeline),
+                        connector,
+                    });
+                    connector = ListConnector::Sequence;
+                }
+            }
         }
         *position += 1;
     }
@@ -1148,6 +1207,7 @@ impl CommandEvaluator<'_, '_> {
     ) -> bool {
         self.flag_listings(command);
         self.write_through_file_arguments(command);
+        self.write_through_exec_redirections(command);
         if self.command_name(command) == Some("set") && enables_noexec(self.arguments(command)) {
             return false;
         }
@@ -1340,6 +1400,9 @@ impl CommandEvaluator<'_, '_> {
             Some("eval") => self
                 .reading
                 .unlisted(UnlistedEnvironmentReadForm::EvaluatedCode, range),
+            Some("printenv") if arguments.iter().any(|word| word.literal.is_none()) => self
+                .reading
+                .unlisted(UnlistedEnvironmentReadForm::ComputedName, range),
             Some("env" | "printenv") if only_options => {
                 self.reading.unlisted(
                     UnlistedEnvironmentReadForm::EnvironmentListingCommand,
@@ -1387,6 +1450,27 @@ impl CommandEvaluator<'_, '_> {
                     RunnerFileWriteMode::Append,
                     WrittenText::Unknown,
                     argument.range.clone(),
+                );
+            }
+        }
+    }
+
+    /// `exec` without a command keeps its redirections for the rest of the script, so later
+    /// commands write through descriptors that the reader does not follow.
+    fn write_through_exec_redirections(&mut self, command: &SimpleCommand) {
+        if self.command_name(command) != Some("exec") || !self.arguments(command).is_empty() {
+            return;
+        }
+        for redirection in &command.redirections {
+            let Some(target) = &redirection.target else {
+                continue;
+            };
+            if let Some(file) = runner_file_of_word(self.text, target) {
+                self.reading.write_runner_file(
+                    file,
+                    RunnerFileWriteMode::Append,
+                    WrittenText::Unknown,
+                    target.range.clone(),
                 );
             }
         }

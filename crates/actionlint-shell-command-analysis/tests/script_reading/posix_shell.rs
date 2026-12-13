@@ -543,3 +543,49 @@ fn a_shell_that_runs_a_script_argument_is_evaluated_code() {
         ]
     );
 }
+
+#[test]
+fn a_subshell_writes_its_runner_files_and_exec_redirections_make_them_unknown() {
+    let unknown = |destination| {
+        (
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            None,
+            destination,
+        )
+    };
+    let script = indoc! {r#"
+        echo invalid >> "$GITHUB_OUTPUT"; (echo key=ok > "$GITHUB_OUTPUT")
+        exec 3>>"$GITHUB_OUTPUT"
+        printf 'value\nEOF\n' >&3
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, BASH).runner_files,
+        expected: vec![
+            appended(RunnerFile::Output, "invalid\n", "\"$GITHUB_OUTPUT\""),
+            (
+                RunnerFile::Output,
+                RunnerFileWriteMode::Truncate,
+                Some("key=ok\n".to_owned()),
+                "\"$GITHUB_OUTPUT\""
+            ),
+            unknown("\"$GITHUB_OUTPUT\""),
+        ]
+    );
+}
+
+#[test]
+fn a_computed_printenv_name_and_a_command_in_a_case_arm_are_reads_the_reader_cannot_list() {
+    let script = indoc! {r#"
+        printenv "$VARIABLE_NAME"
+        printenv HOME
+        case x in x) envsubst < template.txt;; esac
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, BASH).unlisted,
+        expected: vec![
+            (UnlistedEnvironmentReadForm::ComputedName, "printenv \"$VARIABLE_NAME\""),
+            (UnlistedEnvironmentReadForm::ComputedName, "envsubst"),
+        ]
+    );
+}
