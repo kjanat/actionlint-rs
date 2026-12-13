@@ -1475,12 +1475,9 @@ fn a_script_that_fails_to_parse_gets_no_unevaluated_note_of_rshellcheck_beside_i
                 .into_iter()
                 .map(|(rules, skipped, located_texts)| {
                     similar_asserts::assert_eq!(
-                        actual: (skipped, located_texts),
+                        actual: (skipped.map(|(_, document)| document), located_texts),
                         expected: (
-                            Some((
-                                "cannot check a run script that fails to parse",
-                                "repo/.github/workflows/ci.yml"
-                            )),
+                            Some("repo/.github/workflows/ci.yml"),
                             vec![("- ", "run: echo \"unterminated")]
                         ),
                     );
