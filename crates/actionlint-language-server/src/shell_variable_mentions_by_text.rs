@@ -369,10 +369,21 @@ fn without_quotes(word: &[u8]) -> Vec<u8> {
         .collect()
 }
 
+fn push_unless_a_redirection_target<'script>(
+    words: &mut Vec<&'script [u8]>,
+    word: &'script [u8],
+    skips_a_redirection_target: &mut bool,
+) {
+    if !std::mem::take(skips_a_redirection_target) {
+        words.push(word);
+    }
+}
+
 fn shell_words(bytes: &[u8], start: usize) -> (Vec<&[u8]>, usize) {
     let mut words: Vec<&[u8]> = Vec::new();
     let mut word_start: Option<usize> = None;
     let mut quote: Option<u8> = None;
+    let mut skips_a_redirection_target = false;
     let mut index = start;
     while let Some(&byte) = bytes.get(index) {
         match quote {
@@ -381,10 +392,33 @@ fn shell_words(bytes: &[u8], start: usize) -> (Vec<&[u8]>, usize) {
             Some(b'"') if byte == b'\\' => index += 1,
             Some(_) => {}
             None => match byte {
-                b'\n' | b';' | b'&' | b'|' | b')' | b'<' | b'>' => break,
+                b'\n' | b';' | b'&' | b'|' | b')' => break,
+                b'<' | b'>' => {
+                    if let Some(word_start) = word_start.take() {
+                        let word = &bytes[word_start..index];
+                        if !word.iter().all(u8::is_ascii_digit) {
+                            push_unless_a_redirection_target(
+                                &mut words,
+                                word,
+                                &mut skips_a_redirection_target,
+                            );
+                        }
+                    }
+                    while bytes
+                        .get(index + 1)
+                        .is_some_and(|next| matches!(next, b'<' | b'>' | b'&' | b'|' | b'-'))
+                    {
+                        index += 1;
+                    }
+                    skips_a_redirection_target = true;
+                }
                 b' ' | b'\t' => {
                     if let Some(word_start) = word_start.take() {
-                        words.push(&bytes[word_start..index]);
+                        push_unless_a_redirection_target(
+                            &mut words,
+                            &bytes[word_start..index],
+                            &mut skips_a_redirection_target,
+                        );
                     }
                 }
                 _ => {
@@ -401,7 +435,11 @@ fn shell_words(bytes: &[u8], start: usize) -> (Vec<&[u8]>, usize) {
     }
     let end = index.min(bytes.len());
     if let Some(word_start) = word_start {
-        words.push(&bytes[word_start..end]);
+        push_unless_a_redirection_target(
+            &mut words,
+            &bytes[word_start..end],
+            &mut skips_a_redirection_target,
+        );
     }
     let blanks = bytes[start..end]
         .iter()
@@ -686,12 +724,15 @@ mod tests {
                 printf '%s\n' HEA"D_REF"
                 getopts "ab:" opt
                 mapfile -t B\C < lines.txt
+                read -r <<< changed HEA"D_REF"
+                read -r 2> errors.log NAME
             "#}),
             expected: [
-                (AssignmentToAComputedName("read".to_owned()), r#"read -r HEA"D_REF""#),
+                (AssignmentToAComputedName("read".to_owned()), r#"read -r HEA"D_REF" <<< changed"#),
                 (AssignmentToAComputedName("declare".to_owned()), r#"declare "$name"=1 B=2"#),
                 (AssignmentToAComputedName("printf".to_owned()), r#"printf -v "$target" '%s' x"#),
-                (AssignmentToAComputedName("mapfile".to_owned()), r"mapfile -t B\C"),
+                (AssignmentToAComputedName("mapfile".to_owned()), r"mapfile -t B\C < lines.txt"),
+                (AssignmentToAComputedName("read".to_owned()), r#"read -r <<< changed HEA"D_REF""#),
             ]
         );
     }
