@@ -358,3 +358,21 @@ fn an_input_chosen_by_a_dynamic_index_carries_every_input_to_the_nested_action()
         expected: [("workflow.yml", CODE, "github.event.pull_request.title")]
     );
 }
+
+#[test]
+fn an_object_filter_pastes_its_elements_only_through_join_to_json_or_an_index() {
+    similar_asserts::assert_eq!(
+        actual: findings_of_a_caller_passing_to(
+            include_str!("fixtures/format-action-filtering-object-inputs-action.yml"),
+            indoc! {r#"
+                payload: ${{ toJSON(github.event.pull_request) }}
+                listed: ${{ github.event.pull_request.title }}
+                indexed: ${{ github.event.pull_request.body }}
+            "#}
+        ),
+        expected: [
+            finding("github.event.pull_request.title"),
+            finding("github.event.pull_request.body"),
+        ]
+    );
+}

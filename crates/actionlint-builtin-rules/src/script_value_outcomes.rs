@@ -116,18 +116,31 @@ fn outcomes_with(expression: &Expression, and_operands: AndOperands) -> Vec<Outc
             {
                 arguments.first().map(of).unwrap_or_default()
             }
-            "format" | "join" | "tojson" | "fromjson" => arguments.iter().flat_map(of).collect(),
+            "join" | "tojson" => arguments
+                .iter()
+                .flat_map(|argument| of(without_object_filters(argument)))
+                .collect(),
+            "format" | "fromjson" => arguments.iter().flat_map(of).collect(),
             _ => vec![Outcome::Computed],
         },
+        ExpressionKind::ObjectFilter { .. } => vec![Outcome::WrittenLiteral],
         ExpressionKind::PropertyDereference {
             receiver: operand, ..
-        }
-        | ExpressionKind::ObjectFilter { receiver: operand }
-        | ExpressionKind::IndexAccess { operand, .. } => of(operand),
+        } => of(operand),
+        ExpressionKind::IndexAccess { operand, .. } => of(without_object_filters(operand)),
         ExpressionKind::ContextAccess(_)
         | ExpressionKind::LogicalNot { .. }
         | ExpressionKind::Comparison { .. }
         | ExpressionKind::MissingAfterSyntaxError => vec![Outcome::Computed],
+    }
+}
+
+/// An object filter such as `inputs.payload.*` gives an array, which renders as `Array`. Its
+/// elements reach text through an index, `join` or `toJSON`.
+fn without_object_filters(expression: &Expression) -> &Expression {
+    match &expression.kind {
+        ExpressionKind::ObjectFilter { receiver } => without_object_filters(receiver),
+        _ => expression,
     }
 }
 
