@@ -11,11 +11,14 @@ use actionlint_project_model::{
     DocumentId, DocumentKind, DocumentOrigin, Project, ProjectDocument, step_sequences_of,
     steps_in_sequence,
 };
-use actionlint_rule_api::{GithubRunEffect, RuleCode, RuleDeclaration, RunEffectMeasurement};
+use actionlint_rule_api::{GithubRunEffect, RuleCode, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{Document, JobKind, StepExecution, Templated};
 
-use crate::call_chain_outcome::{call_chain_outcome, caller_establishes_the_failure};
+use crate::call_chain_outcome::{
+    OriginGuards, call_chain_outcome, caller_establishes_the_failure,
+    outcome_through_the_origin_step,
+};
 use crate::directives::{
     DirectiveDefect, DirectivePlacement, LineRange, SuppressionDirective, SuppressionSelector,
     directives_of, line_of,
@@ -977,29 +980,13 @@ fn remote_origin(project: &Project, diagnostic: &Diagnostic) -> Option<(Document
 }
 
 fn effect_of(rules: &[RuleDeclaration], diagnostic: &Diagnostic) -> GithubRunEffect {
-    effect_and_measurement_of(rules, diagnostic).0
-}
-
-fn effect_and_measurement_of(
-    rules: &[RuleDeclaration],
-    diagnostic: &Diagnostic,
-) -> (GithubRunEffect, RunEffectMeasurement) {
     rules
         .iter()
         .find(|declaration| declaration.id() == diagnostic.rule())
         .and_then(|declaration| declaration.code_declaration(diagnostic.code().as_str()))
-        .map_or(
-            (
-                GithubRunEffect::NoEffectOnTheRun,
-                RunEffectMeasurement::NotMeasured,
-            ),
-            |declared| {
-                (
-                    declared.effect_on_github_run(),
-                    declared.effect_measurement(),
-                )
-            },
-        )
+        .map_or(GithubRunEffect::NoEffectOnTheRun, |declared| {
+            declared.effect_on_github_run()
+        })
 }
 
 fn with_dependency_blocking(
@@ -1010,11 +997,30 @@ fn with_dependency_blocking(
     let Some((origin, origin_kind)) = remote_origin(project, &diagnostic) else {
         return diagnostic;
     };
-    let (effect, measurement) = effect_and_measurement_of(rules, &diagnostic);
+    let effect = effect_of(rules, &diagnostic);
     let established = diagnostic.reported_through().iter().any(|call| {
-        call_chain_outcome(project, *call, origin).is_some_and(|outcome| {
-            caller_establishes_the_failure(effect, measurement, origin_kind, outcome)
-        })
+        call_chain_outcome(project, *call, origin)
+            .map(|outcome| match effect {
+                GithubRunEffect::StepOrJobFailsWhenReached => outcome_through_the_origin_step(
+                    project,
+                    outcome,
+                    origin,
+                    diagnostic.origin(),
+                    OriginGuards::StepAndJob,
+                ),
+                GithubRunEffect::JobFailsWhileTheRunnerSetsItUp => outcome_through_the_origin_step(
+                    project,
+                    outcome,
+                    origin,
+                    diagnostic.origin(),
+                    OriginGuards::JobOnly,
+                ),
+                GithubRunEffect::RunFailsAtLoadOrStartup
+                | GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
+                | GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing
+                | GithubRunEffect::NoEffectOnTheRun => outcome,
+            })
+            .is_some_and(|outcome| caller_establishes_the_failure(effect, origin_kind, outcome))
     });
     if established {
         diagnostic

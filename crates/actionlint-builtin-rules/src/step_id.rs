@@ -28,8 +28,7 @@ pub const DUPLICATE_STEP_ID: RuleCode = RuleCode::new(
     "duplicate-step-id",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 impl Rule for StepId {
     type Subject = Step;

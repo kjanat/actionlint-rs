@@ -1,0 +1,8 @@
+name: probe
+description: probe
+runs:
+  using: composite
+  steps:
+    - &first
+      run: echo probe
+      shell: bash

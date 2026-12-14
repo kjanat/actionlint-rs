@@ -1,0 +1,13 @@
+on: workflow_call
+permissions: {}
+jobs:
+  guarded-step:
+    runs-on: ubuntu-latest
+    steps:
+      - if: ${{ false }}
+        uses: docker://alpine%step
+  skipped-job:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker://alpine%job

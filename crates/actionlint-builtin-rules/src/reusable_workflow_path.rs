@@ -11,22 +11,19 @@ pub const REUSABLE_WORKFLOW_NOT_A_YAML_FILE: RuleCode = RuleCode::new(
     "reusable-workflow-not-a-yaml-file",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY: RuleCode = RuleCode::new(
     "reusable-workflow-outside-workflows-directory",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const JOB_USES_NAMES_NO_WORKFLOW: RuleCode = RuleCode::new(
     "job-uses-names-no-workflow",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 const WORKFLOW_CALL_FORMS: &str = "write owner/repo/.github/workflows/FILE.yml@REF, or \
                                    ./.github/workflows/FILE.yml for a workflow of this repository";

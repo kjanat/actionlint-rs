@@ -1,0 +1,13 @@
+env:
+    FIRST: one
+  SECOND: two
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - run: echo probe

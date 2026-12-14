@@ -12,19 +12,25 @@ use actionlint_workflow_model::{
 
 pub struct UsesReferenceCheck;
 
+/// The runner downloads the action of every step, inside composite actions too, while it sets up
+/// the job, before step conditions apply.
+///
+/// - [`JobExtension.cs`, line 301][prepare-actions]
+/// - [`ActionManager.cs`, line 69][prepare-actions-async]
+///
+/// [prepare-actions]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/JobExtension.cs#L301
+/// [prepare-actions-async]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/ActionManager.cs#L69
 pub const UNRESOLVABLE_REPOSITORY_REFERENCE: RuleCode = RuleCode::new(
     "unresolvable-repository-reference",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
+    GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
+);
 
 pub const UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE: RuleCode = RuleCode::new(
     "unresolvable-reusable-workflow-reference",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 /// A `docker://` image that Docker cannot pull fails the job before its first step.
 ///
@@ -38,27 +44,40 @@ pub const UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE: RuleCode = RuleCode::new(
 pub const EMPTY_DOCKER_IMAGE_TAG: RuleCode = RuleCode::new(
     "empty-docker-image-tag",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
+    GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
+);
 
 /// GitHub fails the job before its steps for `%` in the image name, as
 /// [`EMPTY_DOCKER_IMAGE_TAG`] shows.
 pub const CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE: RuleCode = RuleCode::new(
     "character-not-allowed-in-docker-image",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
+    GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
+);
+
+/// GitHub rejects a workflow file with a step that names a workflow file.
+///
+/// ```yaml
+/// steps:
+///   - uses: octo-org/repo/.github/workflows/callee.yml@v1
+/// ```
+///
+/// GitHub said "reusable workflows should be referenced at the top-level `jobs.*.uses' key, not
+/// within steps".
+pub const STEP_USES_NAMES_A_WORKFLOW_FILE: RuleCode = RuleCode::new(
+    "step-uses-names-a-workflow-file",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+);
 
 /// The runner looks for `action.yml`, `action.yaml` or `Dockerfile` in the directory that the
-/// path names, and fails the step without one.
+/// path of a composite action step names, and fails the step without one.
 ///
 /// - [`ActionManager.cs`, line 1544][no-action]
 ///
 /// [no-action]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L1544
-pub const STEP_USES_NAMES_A_WORKFLOW_FILE: RuleCode = RuleCode::new(
-    "step-uses-names-a-workflow-file",
+pub const COMPOSITE_STEP_USES_NAMES_A_WORKFLOW_FILE: RuleCode = RuleCode::new(
+    "composite-step-uses-names-a-workflow-file",
     Severity::Error,
     GithubRunEffect::StepOrJobFailsWhenReached,
 );
@@ -75,6 +94,7 @@ impl Rule for UsesReferenceCheck {
             &EMPTY_DOCKER_IMAGE_TAG,
             &CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE,
             &STEP_USES_NAMES_A_WORKFLOW_FILE,
+            &COMPOSITE_STEP_USES_NAMES_A_WORKFLOW_FILE,
         ],
     );
 
@@ -123,7 +143,7 @@ impl Rule for UsesReferenceCheck {
             UsesReferenceKind::Repository(repository) => {
                 match subject.site {
                     UsesReferenceSite::Step { .. } => {
-                        report_workflow_file_at_step(report, subject, repository);
+                        report_workflow_file_at_step(report, subject, context, repository);
                     }
                     UsesReferenceSite::ReusableWorkflowCall { .. } => {}
                 }
@@ -156,6 +176,7 @@ impl Rule for UsesReferenceCheck {
 fn report_workflow_file_at_step(
     report: &mut Reporter,
     subject: &UsesReferenceView<'_>,
+    context: &RuleContext<'_, UsesReference>,
     repository: &RepositoryReference,
 ) {
     let Some(subpath) = &repository.subpath else {
@@ -164,11 +185,25 @@ fn report_workflow_file_at_step(
     if !(subpath.ends_with(".yml") || subpath.ends_with(".yaml")) {
         return;
     }
+    let (code, consequence) = match context.scope().owner {
+        ScopeOwner::Steps(StepSequenceOwner::CompositeAction { .. }) => (
+            &COMPOSITE_STEP_USES_NAMES_A_WORKFLOW_FILE,
+            "the runner fails the step",
+        ),
+        ScopeOwner::Steps(StepSequenceOwner::Job { .. })
+        | ScopeOwner::DocumentFile
+        | ScopeOwner::Workflow { .. }
+        | ScopeOwner::Job { .. }
+        | ScopeOwner::ActionManifest { .. } => (
+            &STEP_USES_NAMES_A_WORKFLOW_FILE,
+            "GitHub rejects the workflow file",
+        ),
+    };
     report.report(
-        &STEP_USES_NAMES_A_WORKFLOW_FILE,
+        code,
         subject.specification.text.span,
         DiagnosticWording::stating(format!(
-            "path \"{subpath}\" names a workflow file, and a step runs only an action"
+            "step uses path \"{subpath}\", which names a workflow file, and {consequence}"
         ))
         .with_help("call the reusable workflow from jobs.<job_id>.uses"),
     );

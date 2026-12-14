@@ -131,7 +131,19 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
             },
             CorrespondingCheck::OneCode {
                 rule: "expression-type",
-                code: "result-type",
+                code: "result-type-in-run-startup-field",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "expression-type",
+                code: "result-type-in-job-field",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "expression-type",
+                code: "result-type-in-step-field",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "expression-type",
+                code: "result-type-in-step-setting-the-runner-ignores",
             },
             CorrespondingCheck::OneCode {
                 rule: "expression-type",
@@ -284,7 +296,19 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
             },
             CorrespondingCheck::OneCode {
                 rule: "expression-type",
-                code: "result-type",
+                code: "result-type-in-run-startup-field",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "expression-type",
+                code: "result-type-in-job-field",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "expression-type",
+                code: "result-type-in-step-field",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "expression-type",
+                code: "result-type-in-step-setting-the-runner-ignores",
             },
             CorrespondingCheck::OneCode {
                 rule: "inserted-mapping",
@@ -321,6 +345,10 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
             CorrespondingCheck::OneCode {
                 rule: "uses-reference",
                 code: "step-uses-names-a-workflow-file",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "uses-reference",
+                code: "composite-step-uses-names-a-workflow-file",
             },
         ],
     },

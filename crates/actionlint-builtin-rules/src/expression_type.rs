@@ -33,18 +33,36 @@ pub const OPERAND_TYPE_MISMATCH: RuleCode = RuleCode::new(
     GithubRunEffect::NoEffectOnTheRun,
 );
 
-pub const RESULT_TYPE_MISMATCH: RuleCode = RuleCode::new(
-    "result-type",
+pub const RESULT_TYPE_IN_RUN_STARTUP_FIELD: RuleCode = RuleCode::new(
+    "result-type-in-run-startup-field",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+);
+
+pub const RESULT_TYPE_IN_JOB_FIELD: RuleCode = RuleCode::new(
+    "result-type-in-job-field",
     Severity::Error,
     GithubRunEffect::StepOrJobFailsWhenReached,
 );
+
+pub const RESULT_TYPE_IN_STEP_FIELD: RuleCode = RuleCode::new(
+    "result-type-in-step-field",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached,
+);
+
+pub const RESULT_TYPE_IN_STEP_SETTING_THE_RUNNER_IGNORES: RuleCode = RuleCode::new(
+    "result-type-in-step-setting-the-runner-ignores",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+)
+.reporting_text_without_effect();
 
 pub const INPUT_DEFAULT_RESULT_TYPE_MISMATCH: RuleCode = RuleCode::new(
     "input-default-result-type",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 impl Rule for ExpressionType {
     type Subject = Expression;
@@ -56,7 +74,10 @@ impl Rule for ExpressionType {
             &ARGUMENT_TYPE_MISMATCH,
             &ARGUMENT_CONTENT_UNUSED,
             &OPERAND_TYPE_MISMATCH,
-            &RESULT_TYPE_MISMATCH,
+            &RESULT_TYPE_IN_RUN_STARTUP_FIELD,
+            &RESULT_TYPE_IN_JOB_FIELD,
+            &RESULT_TYPE_IN_STEP_FIELD,
+            &RESULT_TYPE_IN_STEP_SETTING_THE_RUNNER_IGNORES,
             &INPUT_DEFAULT_RESULT_TYPE_MISMATCH,
         ],
     );
@@ -211,6 +232,132 @@ fn parameter_description(expected: ParameterType) -> &'static str {
 
 const RUNS_ON_MAPPING_KEYS: [&str; 2] = ["group", "labels"];
 
+/// When GitHub reads the value of a field, and what it does with a value of the wrong type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FieldReading {
+    /// GitHub reads the field when it starts the run, and fails the run before any job.
+    AtRunStartup,
+    /// The runner reads the field for its job, and fails the job.
+    ForTheJob,
+    /// The runner reads the field for its step, and fails the step.
+    ForTheStep,
+    /// The runner logs an error, and runs the step without a timeout.
+    StepTimeoutTheRunnerIgnores,
+    /// The runner reads the field only after the step failed, logs an error, and reads false.
+    StepContinueOnErrorTheRunnerIgnores,
+}
+
+impl FieldReading {
+    fn code(self) -> &'static RuleCode {
+        match self {
+            Self::AtRunStartup => &RESULT_TYPE_IN_RUN_STARTUP_FIELD,
+            Self::ForTheJob => &RESULT_TYPE_IN_JOB_FIELD,
+            Self::ForTheStep => &RESULT_TYPE_IN_STEP_FIELD,
+            Self::StepTimeoutTheRunnerIgnores | Self::StepContinueOnErrorTheRunnerIgnores => {
+                &RESULT_TYPE_IN_STEP_SETTING_THE_RUNNER_IGNORES
+            }
+        }
+    }
+
+    fn consequence(self) -> &'static str {
+        match self {
+            Self::AtRunStartup => "GitHub fails the run at startup",
+            Self::ForTheJob => "the runner fails the job",
+            Self::ForTheStep => "the runner fails the step",
+            Self::StepTimeoutTheRunnerIgnores => "the runner runs the step without a timeout",
+            Self::StepContinueOnErrorTheRunnerIgnores => "the runner reads false if the step fails",
+        }
+    }
+}
+
+/// GitHub fails the run at startup for a value of the wrong type in `strategy`, a job
+/// `timeout-minutes` or `continue-on-error`, `environment`, `runs-on` or `concurrency`. The job
+/// fails at "Set up job" for one in `defaults.run`, the job `env` or a container's `ports`.
+///
+/// ```yaml
+/// timeout-minutes: ${{ github.sha }}
+/// ```
+///
+/// On a step, the runner logs "An error occurred when attempting to determine the step timeout"
+/// and runs the step, and it reads `continue-on-error` only after the step failed.
+///
+/// - the step timeout: [`StepsRunner.cs`, lines 299 to 313][step-timeout]
+/// - the step `continue-on-error`: [`ExecutionContext.cs`, lines 1424 to 1441][step-continue]
+///
+/// [step-timeout]: https://github.com/actions/runner/blob/4f3a1023d8715cf4e18d94a16429ba99901182ac/src/Runner.Worker/StepsRunner.cs#L299-L313
+/// [step-continue]: https://github.com/actions/runner/blob/4f3a1023d8715cf4e18d94a16429ba99901182ac/src/Runner.Worker/ExecutionContext.cs#L1424-L1441
+fn field_reading(site: ExpressionSite) -> FieldReading {
+    match site {
+        ExpressionSite::WorkflowRunName
+        | ExpressionSite::WorkflowConcurrency
+        | ExpressionSite::WorkflowCallInputDefault
+        | ExpressionSite::JobStrategy
+        | ExpressionSite::JobRunsOn
+        | ExpressionSite::JobTimeoutMinutes
+        | ExpressionSite::JobCancelTimeoutMinutes
+        | ExpressionSite::JobContinueOnError
+        | ExpressionSite::JobDeploymentEnvironment
+        | ExpressionSite::JobDeploymentEnvironmentName
+        | ExpressionSite::JobConcurrency
+        | ExpressionSite::ReusableWorkflowCallInput
+        | ExpressionSite::ReusableWorkflowCallSecret => FieldReading::AtRunStartup,
+        ExpressionSite::WorkflowEnvironmentVariables
+        | ExpressionSite::WorkflowCallOutputValue
+        | ExpressionSite::JobName
+        | ExpressionSite::JobCondition
+        | ExpressionSite::JobContainer
+        | ExpressionSite::JobContainerEnvironmentVariables
+        | ExpressionSite::JobContainerCredentials
+        | ExpressionSite::JobServices
+        | ExpressionSite::JobServiceEnvironmentVariables
+        | ExpressionSite::JobServiceCredentials
+        | ExpressionSite::JobEnvironmentVariables
+        | ExpressionSite::JobDeploymentEnvironmentUrl
+        | ExpressionSite::JobOutputValue
+        | ExpressionSite::JobDefaultsRun
+        | ExpressionSite::JobSnapshotCondition => FieldReading::ForTheJob,
+        ExpressionSite::JobStepName
+        | ExpressionSite::JobStepCondition
+        | ExpressionSite::JobStepRunScript
+        | ExpressionSite::JobStepWorkingDirectory
+        | ExpressionSite::JobStepEnvironmentVariables
+        | ExpressionSite::JobStepInputs
+        | ExpressionSite::JobStepWaitTargets
+        | ExpressionSite::JobStepCancelTarget
+        | ExpressionSite::ActionInputDefault
+        | ExpressionSite::ActionOutputValue
+        | ExpressionSite::ContainerActionArgument
+        | ExpressionSite::ContainerActionEnvironmentVariables
+        | ExpressionSite::ActionLifecycleCondition
+        | ExpressionSite::CompositeStepName
+        | ExpressionSite::CompositeStepCondition
+        | ExpressionSite::CompositeStepRunScript
+        | ExpressionSite::CompositeStepWorkingDirectory
+        | ExpressionSite::CompositeStepShell
+        | ExpressionSite::CompositeStepEnvironmentVariables
+        | ExpressionSite::CompositeStepInputs => FieldReading::ForTheStep,
+        ExpressionSite::JobStepTimeoutMinutes => FieldReading::StepTimeoutTheRunnerIgnores,
+        ExpressionSite::JobStepContinueOnError | ExpressionSite::CompositeStepContinueOnError => {
+            FieldReading::StepContinueOnErrorTheRunnerIgnores
+        }
+    }
+}
+
+/// What is wrong with an expression result for the field it fills, and what the field needs.
+struct WrongResult {
+    problem: String,
+    help: String,
+}
+
+impl WrongResult {
+    fn of_type(field: &str, needed: &str, found: &ValueType) -> Self {
+        Self {
+            problem: format!("yields a value of type {found} for {field}"),
+            help: format!("{field} needs {needed}"),
+        }
+    }
+}
+
 /// The template evaluator in the runner validates an expression result against the definition it
 /// fills, and it rejects an unknown mapping key.
 ///
@@ -227,7 +374,21 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
         return;
     }
     let found = &analysis.value_type;
-    let message = match (subject.fills, found) {
+    if matches!(
+        (subject.fills, found),
+        (
+            FilledValueDefinition::BooleanInputDefault | FilledValueDefinition::NumberInputDefault,
+            ValueType::String,
+        )
+    ) {
+        report.report(
+            &INPUT_DEFAULT_RESULT_TYPE_MISMATCH,
+            subject.expression.delimited_span,
+            input_default_message(subject.fills),
+        );
+        return;
+    }
+    let wrong = match (subject.fills, found) {
         (
             FilledValueDefinition::Number,
             ValueType::String
@@ -235,7 +396,7 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
             | ValueType::Null
             | ValueType::Array(_)
             | ValueType::Object(_),
-        ) => filled_field_message(subject.site, "a number", found),
+        ) => WrongResult::of_type(filled_field(subject.site), "a number", found),
         (
             FilledValueDefinition::Boolean,
             ValueType::String
@@ -243,7 +404,7 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
             | ValueType::Null
             | ValueType::Array(_)
             | ValueType::Object(_),
-        ) => filled_field_message(subject.site, "a boolean", found),
+        ) => WrongResult::of_type(filled_field(subject.site), "a boolean", found),
         (
             FilledValueDefinition::MappingOfStrings,
             ValueType::String
@@ -251,42 +412,37 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
             | ValueType::Number
             | ValueType::Null
             | ValueType::Array(_),
-        ) => filled_field_message(subject.site, "a mapping", found),
-        (
-            FilledValueDefinition::BooleanInputDefault | FilledValueDefinition::NumberInputDefault,
-            ValueType::String,
-        ) => input_default_message(subject.fills),
-        (
-            FilledValueDefinition::String { field },
-            ValueType::Array(_) | ValueType::Object(_),
-        ) => evaluated_field_message(field, "a string", found),
+        ) => WrongResult::of_type(filled_field(subject.site), "a mapping", found),
+        (FilledValueDefinition::String { field }, ValueType::Array(_) | ValueType::Object(_)) => {
+            WrongResult::of_type(field, "a string", found)
+        }
         (
             FilledValueDefinition::StringOrObjectWithRequiredProperty { field, .. },
             ValueType::Array(_),
-        ) => evaluated_field_message(field, "a string or an object", found),
+        ) => WrongResult::of_type(field, "a string or an object", found),
         (
             FilledValueDefinition::ObjectWithProperties { field, .. },
             ValueType::String | ValueType::Boolean | ValueType::Number | ValueType::Array(_),
-        ) => evaluated_field_message(field, "an object", found),
+        ) => WrongResult::of_type(field, "an object", found),
         (
             FilledValueDefinition::ListOfStrings { field },
             ValueType::String | ValueType::Boolean | ValueType::Number | ValueType::Object(_),
-        ) => evaluated_field_message(field, "an array of strings", found),
+        ) => WrongResult::of_type(field, "an array of strings", found),
         (
             FilledValueDefinition::MatrixAxes,
             ValueType::String | ValueType::Boolean | ValueType::Number | ValueType::Array(_),
-        ) => evaluated_field_message("matrix", "an object of axes", found),
+        ) => WrongResult::of_type("matrix", "an object of axes", found),
         (
             FilledValueDefinition::MatrixAxisValues,
             ValueType::String | ValueType::Boolean | ValueType::Number | ValueType::Object(_),
-        ) => evaluated_field_message("a matrix axis", "an array of values", found),
+        ) => WrongResult::of_type("a matrix axis", "an array of values", found),
         (
             FilledValueDefinition::MatrixCombinations,
             ValueType::String | ValueType::Boolean | ValueType::Number | ValueType::Object(_),
-        ) => DiagnosticWording::stating(format!(
-            "this ${{{{ }}}} yields a value of type {found}, which the runner rejects when it evaluates matrix include or exclude"
-        ))
-        .with_help("include and exclude need an array of objects"),
+        ) => WrongResult {
+            problem: format!("yields a value of type {found} for matrix include or exclude"),
+            help: "include and exclude need an array of objects".to_owned(),
+        },
         (_, ValueType::Object(object)) if subject.site == ExpressionSite::JobRunsOn => {
             let Some(property) = object.properties().find(|property| {
                 !RUNS_ON_MAPPING_KEYS
@@ -295,11 +451,13 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
             }) else {
                 return;
             };
-            DiagnosticWording::stating(format!(
-                "this ${{{{ }}}} yields an object with the property \"{}\", which the runner rejects when it evaluates runs-on",
-                property.spelling
-            ))
-            .with_help("give runs-on an object with the keys \"group\" and \"labels\"")
+            WrongResult {
+                problem: format!(
+                    "yields an object with the property \"{}\" for runs-on",
+                    property.spelling
+                ),
+                help: "give runs-on an object with the keys \"group\" and \"labels\"".to_owned(),
+            }
         }
         (
             FilledValueDefinition::UncheckedValue
@@ -317,37 +475,24 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
             | FilledValueDefinition::NumberInputDefault,
             _,
         ) => match evaluate_constant(&subject.expression.expression) {
-            ConstantValue::Known(value) => match constant_value_message(subject.fills, &value) {
-                Some(message) => message,
+            ConstantValue::Known(value) => match wrong_constant_value(subject.fills, &value) {
+                Some(wrong) => wrong,
                 None => return,
             },
             ConstantValue::DependsOnRuntime => return,
         },
     };
-    let code = match subject.fills {
-        FilledValueDefinition::BooleanInputDefault | FilledValueDefinition::NumberInputDefault => {
-            &INPUT_DEFAULT_RESULT_TYPE_MISMATCH
-        }
-        FilledValueDefinition::UncheckedValue
-        | FilledValueDefinition::Number
-        | FilledValueDefinition::Boolean
-        | FilledValueDefinition::String { .. }
-        | FilledValueDefinition::MappingOfStrings
-        | FilledValueDefinition::StringOrObjectWithRequiredProperty { .. }
-        | FilledValueDefinition::ObjectWithProperties { .. }
-        | FilledValueDefinition::ListOfStrings { .. }
-        | FilledValueDefinition::MatrixAxes
-        | FilledValueDefinition::MatrixAxisValues
-        | FilledValueDefinition::MatrixCombinations => &RESULT_TYPE_MISMATCH,
-    };
-    report.report(code, subject.expression.delimited_span, message);
-}
-
-fn evaluated_field_message(field: &str, needed: &str, found: &ValueType) -> DiagnosticWording {
-    DiagnosticWording::stating(format!(
-        "this ${{{{ }}}} yields a value of type {found}, which the runner rejects when it evaluates {field}"
-    ))
-    .with_help(format!("{field} needs {needed}"))
+    let reading = field_reading(subject.site);
+    report.report(
+        reading.code(),
+        subject.expression.delimited_span,
+        DiagnosticWording::stating(format!(
+            "this ${{{{ }}}} {}, and {}",
+            wrong.problem,
+            reading.consequence()
+        ))
+        .with_help(wrong.help),
+    );
 }
 
 /// The runner validates the keys and items of an evaluated object or array against the workflow
@@ -363,17 +508,15 @@ fn evaluated_field_message(field: &str, needed: &str, found: &ValueType) -> Diag
 /// [required]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L267
 /// [scalar]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L360
 /// [mapping]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L139
-fn constant_value_message(
+fn wrong_constant_value(
     fills: FilledValueDefinition,
     value: &LooseJsonValue,
-) -> Option<DiagnosticWording> {
+) -> Option<WrongResult> {
     match (fills, value) {
         (FilledValueDefinition::MappingOfStrings, LooseJsonValue::Object(properties)) => {
-            properties.contains_key("").then(|| {
-                DiagnosticWording::stating(
-                    "this ${{ }} yields an object with an empty property name, which the runner rejects when it evaluates env",
-                )
-                .with_help("give every variable a name")
+            properties.contains_key("").then(|| WrongResult {
+                problem: "yields an object with an empty property name for env".to_owned(),
+                help: "give every variable a name".to_owned(),
             })
         }
         (
@@ -385,11 +528,11 @@ fn constant_value_message(
         ) => (!properties
             .keys()
             .any(|key| key.eq_ignore_ascii_case(required_property)))
-        .then(|| {
-            DiagnosticWording::stating(format!(
-                "this ${{{{ }}}} yields an object without the property \"{required_property}\", which the runner rejects when it evaluates {field}"
-            ))
-            .with_help(format!("add \"{required_property}\" to the object"))
+        .then(|| WrongResult {
+            problem: format!(
+                "yields an object without the property \"{required_property}\" for {field}"
+            ),
+            help: format!("add \"{required_property}\" to the object"),
         }),
         (
             FilledValueDefinition::ObjectWithProperties { field, properties },
@@ -404,28 +547,24 @@ fn constant_value_message(
                 .iter()
                 .map(|property| format!("\"{property}\""))
                 .collect();
-            Some(
-                DiagnosticWording::stating(format!(
-                    "this ${{{{ }}}} yields an object with the property \"{unknown}\", which the runner rejects when it evaluates {field}"
-                ))
-                .with_help(format!(
-                    "give {field} only the properties {}",
-                    listed.join(" and ")
-                )),
-            )
+            Some(WrongResult {
+                problem: format!("yields an object with the property \"{unknown}\" for {field}"),
+                help: format!("give {field} only the properties {}", listed.join(" and ")),
+            })
         }
         (FilledValueDefinition::MatrixCombinations, LooseJsonValue::Array(items)) => {
             let (index, item) = items
                 .iter()
                 .enumerate()
                 .find(|(_, item)| !matches!(item, LooseJsonValue::Object(_)))?;
-            Some(
-                DiagnosticWording::stating(format!(
-                    "this ${{{{ }}}} yields an array whose item {index} is a {}, which the runner rejects when it evaluates matrix include or exclude",
+            Some(WrongResult {
+                problem: format!(
+                    "yields an array whose item {index} is a {} for matrix include or exclude",
                     ValueType::of_json_value(item)
-                ))
-                .with_help("give each item of include and exclude as an object of axis values"),
-            )
+                ),
+                help: "give each item of include and exclude as an object of axis values"
+                    .to_owned(),
+            })
         }
         (
             FilledValueDefinition::UncheckedValue
@@ -446,17 +585,9 @@ fn constant_value_message(
     }
 }
 
-fn filled_field_message(
-    site: ExpressionSite,
-    needed: &str,
-    found: &ValueType,
-) -> DiagnosticWording {
+fn filled_field(site: ExpressionSite) -> &'static str {
     let path = site_description(site);
-    let field = path.rsplit('.').next().unwrap_or(path);
-    DiagnosticWording::stating(format!(
-        "this ${{{{ }}}} yields a value of type {found}, which the runner rejects when it evaluates {field}"
-    ))
-    .with_help(format!("{field} needs {needed}"))
+    path.rsplit('.').next().unwrap_or(path)
 }
 
 /// GitHub fails the calling run before any job for a boolean input whose default expression,

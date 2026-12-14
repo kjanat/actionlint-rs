@@ -1,0 +1,13 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - id: first
+        run: echo probe
+concurrency:
+  group: probe-group

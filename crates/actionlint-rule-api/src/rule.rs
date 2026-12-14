@@ -11,6 +11,12 @@ pub enum GithubRunEffect {
     RunFailsAtLoadOrStartup,
     /// The step or job fails when the run reaches it.
     StepOrJobFailsWhenReached,
+    /// The step that uses an action fails while the runner loads the action manifest, whatever
+    /// the condition of the inner step that holds the problem.
+    StepFailsWhenTheRunnerLoadsTheAction,
+    /// The job fails while the runner sets it up, before its first step, whatever the condition
+    /// of the step that holds the problem.
+    JobFailsWhileTheRunnerSetsItUp,
     /// The run succeeds, and the step or job does nothing.
     RunSucceedsWhileTheStepOrJobDoesNothing,
     NoEffectOnTheRun,
@@ -19,17 +25,13 @@ pub enum GithubRunEffect {
 impl GithubRunEffect {
     pub fn fails_the_run(self) -> bool {
         match self {
-            Self::RunFailsAtLoadOrStartup | Self::StepOrJobFailsWhenReached => true,
+            Self::RunFailsAtLoadOrStartup
+            | Self::StepOrJobFailsWhenReached
+            | Self::StepFailsWhenTheRunnerLoadsTheAction
+            | Self::JobFailsWhileTheRunnerSetsItUp => true,
             Self::RunSucceedsWhileTheStepOrJobDoesNothing | Self::NoEffectOnTheRun => false,
         }
     }
-}
-
-/// Whether a probe on GitHub showed the effect of a code on the run.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum RunEffectMeasurement {
-    MeasuredOnGithub,
-    NotMeasured,
 }
 
 /// What the text under a finding of a code is to the reader of the finding.
@@ -48,7 +50,6 @@ pub struct RuleCode {
     pub default_severity: Severity,
     pub reported_text: Option<ReportedText>,
     pub effect_on_github_run: GithubRunEffect,
-    pub effect_measurement: RunEffectMeasurement,
 }
 
 impl RuleCode {
@@ -62,15 +63,6 @@ impl RuleCode {
             default_severity,
             effect_on_github_run,
             reported_text: None,
-            effect_measurement: RunEffectMeasurement::NotMeasured,
-        }
-    }
-
-    /// A probe on GitHub showed the effect of this code on the run.
-    pub const fn measured_on_github(self) -> Self {
-        Self {
-            effect_measurement: RunEffectMeasurement::MeasuredOnGithub,
-            ..self
         }
     }
 

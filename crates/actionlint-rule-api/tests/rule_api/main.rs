@@ -15,8 +15,8 @@ use actionlint_rule_api::{
     CodeDeclaration, DeclaredCode, DeclaredCodeFamily, DocumentFile, GithubRunEffect,
     InvalidRuleDeclaration, NotACallSite, NothingInherited, NothingPrecedes, ProposedEdit,
     ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleCodeFamily, RuleContext,
-    RuleDeclaration, RuleDefect, RuleMetadata, RuleSet, RunEffectMeasurement, SUBJECTS, ScopeOwner,
-    Step, UsesStep, UsesStepView, subject_description,
+    RuleDeclaration, RuleDefect, RuleMetadata, RuleSet, SUBJECTS, ScopeOwner, Step, UsesStep,
+    UsesStepView, subject_description,
 };
 use actionlint_semantic_facts::SemanticFacts;
 use indoc::indoc;
@@ -521,51 +521,19 @@ fn a_rule_reports_a_code_of_its_family_with_the_given_severity_and_a_non_member_
     );
 }
 
-const MEASURED_CODE: RuleCode = RuleCode::new(
-    "measured-code",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
-
-declared_rule!(
-    DeclaresAMeasuredCode,
-    "declares-a-measured-code",
-    &[&MEASURED_CODE, &FIRST]
-);
-
-#[test]
-fn a_declaration_keeps_whether_github_measured_the_effect_of_each_code() {
-    let rules = RuleSet::new().with_rule(DeclaresAMeasuredCode).unwrap();
-    let declarations = rules.declarations();
-    let measurements: Vec<Option<RunEffectMeasurement>> = ["measured-code", "first-code"]
-        .iter()
-        .map(|code| {
-            declarations[0]
-                .code_declaration(code)
-                .map(|declared| declared.effect_measurement())
-        })
-        .collect();
-    similar_asserts::assert_eq!(
-        actual: measurements,
-        expected: [
-            Some(RunEffectMeasurement::MeasuredOnGithub),
-            Some(RunEffectMeasurement::NotMeasured),
-        ]
-    );
-}
-
 #[test]
 fn only_an_effect_that_fails_the_step_job_or_run_fails_the_run() {
     similar_asserts::assert_eq!(
         actual: [
             GithubRunEffect::RunFailsAtLoadOrStartup,
             GithubRunEffect::StepOrJobFailsWhenReached,
+            GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
+            GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
             GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
             GithubRunEffect::NoEffectOnTheRun,
         ]
         .map(GithubRunEffect::fails_the_run),
-        expected: [true, true, false, false]
+        expected: [true, true, true, true, false, false]
     );
 }
 

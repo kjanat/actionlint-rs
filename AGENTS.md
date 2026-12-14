@@ -115,6 +115,24 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - GitHub rejects `snapshot.version` with a pattern syntax defect, such as `v[0-`.
 - GitHub keeps the first 10 errors, 10 warnings and 10 notices of a step and 50 annotations of a job, and drops the others without a message.
 - GitHub stores an annotation over several lines without its columns and shows every annotation under the last line of its span. The diff view keeps the line breaks and leading spaces of a message. The file view shows no annotations.
+- An expression result of the wrong type in `strategy`, `runs-on`, `environment`, `concurrency.group` or a job `timeout-minutes` or `continue-on-error` fails the run at startup with no job.
+- An expression result of the wrong type in `defaults.run`, a job `env` or a container `ports` fails the job at "Set up job".
+- A step `timeout-minutes` expression that yields a string logs an error, and the step runs without a timeout.
+- The runner reads a step `continue-on-error` only after the step failed, and an expression of the wrong type there reads as false.
+- A matrix include value nested 30 levels deep loads, and its job never starts. A value nested 60 levels fails the file at load, also in a skipped job.
+- GitHub rejects a workflow file whose aliases expand to more than 50000 YAML events.
+- `concurrency.group` takes at most 400 characters. GitHub rejects an empty group and one of 401 characters at load.
+- GitHub rejects an expression longer than 21000 characters at load, a value that is one string literal expression included. Text around an expression counts toward the `format()` call GitHub builds from it.
+- `case` takes an odd number of arguments. GitHub rejects an even count, and a wrong argument count of any function, at load.
+- A step id starts with a letter or `_`, holds letters, digits, `-` and `_`, and is shorter than 100 characters. An id that starts with `__` is reserved. GitHub rejects other ids at load.
+- GitHub rejects a workflow file with a step `uses` that names a workflow file.
+- A step `uses: https://github.com/owner/repository@ref` fails the job at "Set up job".
+- `shell: dash` fails the step, and so does a shell command without `{0}`, such as `bash -e`.
+- GitHub rejects a `needs` on an unknown job, a cycle of `needs`, a workflow without a job free of `needs`, and an empty `jobs` mapping at load.
+- GitHub rejects an empty matrix include or exclude entry and an exclude key the matrix lacks at load.
+- GitHub rejects `!!int` on a quoted scalar or a word, `!!bool` on `yes`, an unknown tag such as `!custom`, and a second `%TAG` for one handle at load.
+- A YAML anchor, alias, merge key, bare `!` tag, `:` inside a flow plain scalar or second document in an action manifest fails the step that uses the action. A merge key in a workflow file fails the file at load.
+- GitHub reads the first document of a workflow file up to its root node and ignores the rest. A workflow file that holds only `"a" "b"` reads as the scalar `a` and fails at load.
 
 ## Commands
 

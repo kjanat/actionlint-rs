@@ -264,14 +264,14 @@ fn a_step_that_names_a_workflow_file_finds_no_action() {
                 "workflow.yml",
                 "step-uses-names-a-workflow-file",
                 "octo-org/repo/.github/workflows/ci.yaml@v1",
-                "path \".github/workflows/ci.yaml\" names a workflow file, and a step runs only an action",
+                "step uses path \".github/workflows/ci.yaml\", which names a workflow file, and GitHub rejects the workflow file",
                 Some("call the reusable workflow from jobs.<job_id>.uses"),
             ),
             (
                 "action.yml",
-                "step-uses-names-a-workflow-file",
+                "composite-step-uses-names-a-workflow-file",
                 "octo-org/repo/.github/workflows/ci.yml@v1",
-                "path \".github/workflows/ci.yml\" names a workflow file, and a step runs only an action",
+                "step uses path \".github/workflows/ci.yml\", which names a workflow file, and the runner fails the step",
                 Some("call the reusable workflow from jobs.<job_id>.uses"),
             ),
         ]

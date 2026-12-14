@@ -1,0 +1,8 @@
+on: workflow_call
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-slim
+    steps:
+      - uses: docker://alpine:3
+        continue-on-error: true

@@ -1,0 +1,14 @@
+on: workflow_call
+permissions: {}
+jobs:
+  guarded-steps:
+    runs-on: ubuntu-latest
+    steps:
+      - if: ${{ false }}
+        env:
+          PROBE: skipped-step-env
+        run: echo skipped-step-script
+      - continue-on-error: true
+        env:
+          PROBE: tolerated-step-env
+        run: echo tolerated

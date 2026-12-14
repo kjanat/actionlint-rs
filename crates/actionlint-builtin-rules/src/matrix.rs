@@ -18,15 +18,13 @@ pub const EMPTY_MATRIX_VECTOR: RuleCode = RuleCode::new(
     "empty-matrix-vector",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const MATRIX_WITHOUT_VECTOR: RuleCode = RuleCode::new(
     "matrix-without-vector",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const EMPTY_MATRIX_INCLUDE_ENTRY: RuleCode = RuleCode::new(
     "empty-matrix-include-entry",

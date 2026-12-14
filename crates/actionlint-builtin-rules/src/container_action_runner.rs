@@ -13,15 +13,19 @@ pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode::new(
     "container-action-on-runner-without-linux",
     Severity::Error,
     GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
+);
 
+/// The runner pulls or builds the image of a Docker container action in a step of its own before
+/// the first step of the job, so the step guards of the action do not apply.
+///
+/// - [`ActionManager.cs`, lines 136 to 146][action-manager]
+///
+/// [action-manager]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/ActionManager.cs#L136-L146
 pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode::new(
     "container-action-on-runner-without-docker-daemon",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
+    GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
+);
 
 impl Rule for ContainerActionRunner {
     type Subject = UsesStep;

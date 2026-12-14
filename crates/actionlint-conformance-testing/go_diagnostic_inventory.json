@@ -1144,10 +1144,10 @@
 			"source": "internal/model/workflows/schema/values.go",
 			"classification": "covered",
 			"rust": [
-				"expression-type/result-type"
+				"expression-type/result-type-in-job-field"
 			],
 			"fixture": "tests/fixtures/go-codes/expression/schema-empty-property-name.yml",
-			"note": "Rust reports the constant expression result at the same value: an env object with an empty key, against non-empty-string (TemplateEvaluator.cs:360). The runner fails the step or job when it evaluates the value."
+			"note": "Rust reports the constant expression result at the same value: an env object with an empty key, against non-empty-string (TemplateEvaluator.cs:360). The runner fails the job when it evaluates the value."
 		},
 		{
 			"rule": "expression",
@@ -1246,10 +1246,10 @@
 			"source": "internal/model/workflows/schema/values.go",
 			"classification": "covered",
 			"rust": [
-				"expression-type/result-type"
+				"expression-type/result-type-in-job-field"
 			],
 			"fixture": "tests/fixtures/go-codes/expression/schema-unknown-property.yml",
-			"note": "Rust reports the constant expression result at the same value: an unknown key of job-defaults-run (TemplateEvaluator.cs:223). The runner fails the step or job when it evaluates the value."
+			"note": "Rust reports the constant expression result at the same value: an unknown key of job-defaults-run (TemplateEvaluator.cs:223). The runner fails the job when it evaluates the value."
 		},
 		{
 			"rule": "expression",
@@ -1257,10 +1257,10 @@
 			"source": "internal/model/workflows/schema/values.go",
 			"classification": "covered",
 			"rust": [
-				"expression-type/result-type"
+				"expression-type/result-type-in-run-startup-field"
 			],
 			"fixture": "tests/fixtures/go-codes/expression/schema-union-unsupported-type.yml",
-			"note": "Rust reports the constant expression result at the same value: a sequence where job-environment is a string or a mapping (TemplateEvaluator.cs:103). The runner fails the step or job when it evaluates the value."
+			"note": "Rust reports the constant expression result at the same value: a sequence where job-environment is a string or a mapping (TemplateEvaluator.cs:103). GitHub fails the run at startup when it evaluates the value."
 		},
 		{
 			"rule": "expression",
@@ -1268,10 +1268,10 @@
 			"source": "internal/model/workflows/schema/values.go",
 			"classification": "covered",
 			"rust": [
-				"expression-type/result-type"
+				"expression-type/result-type-in-run-startup-field"
 			],
 			"fixture": "tests/fixtures/go-codes/expression/schema-scalar-wrong-type.yml",
-			"note": "Rust reports the constant expression result at the same value: a sequence where concurrency.group is a string (TemplateEvaluator.cs:103). The runner fails the step or job when it evaluates the value."
+			"note": "Rust reports the constant expression result at the same value: a sequence where concurrency.group is a string (TemplateEvaluator.cs:103). GitHub fails the run at startup when it evaluates the value."
 		},
 		{
 			"rule": "expression",
@@ -1279,10 +1279,10 @@
 			"source": "internal/model/workflows/schema/values.go",
 			"classification": "covered",
 			"rust": [
-				"expression-type/result-type"
+				"expression-type/result-type-in-job-field"
 			],
 			"fixture": "tests/fixtures/go-codes/expression/schema-not-array.yml",
-			"note": "Rust reports the constant expression result at the same value: a string where ports is sequence-of-non-empty-string (TemplateEvaluator.cs:360). The runner fails the step or job when it evaluates the value."
+			"note": "Rust reports the constant expression result at the same value: a string where ports is sequence-of-non-empty-string (TemplateEvaluator.cs:360). The runner fails the job when it evaluates the value."
 		},
 		{
 			"rule": "expression",
@@ -1290,7 +1290,7 @@
 			"source": "internal/model/workflows/schema/values.go",
 			"classification": "covered",
 			"rust": [
-				"expression-type/result-type"
+				"expression-type/result-type-in-job-field"
 			],
 			"fixture": "tests/fixtures/go-codes/expression/schema-not-object.yml",
 			"note": "Reached through fields.go:538. Rust covers env (MappingOfStrings) only; other object-shaped fields (defaults.run, container, credentials, strategy, services) are UncheckedValue."
@@ -1301,10 +1301,10 @@
 			"source": "internal/model/workflows/schema/values.go",
 			"classification": "covered",
 			"rust": [
-				"expression-type/result-type"
+				"expression-type/result-type-in-run-startup-field"
 			],
 			"fixture": "tests/fixtures/go-codes/expression/schema-required-property.yml",
-			"note": "Rust reports the constant expression result at the same value: an object without group where concurrency-mapping requires it (TemplateEvaluator.cs:267). The runner fails the step or job when it evaluates the value."
+			"note": "Rust reports the constant expression result at the same value: an object without group where concurrency-mapping requires it (TemplateEvaluator.cs:267). GitHub fails the run at startup when it evaluates the value."
 		},
 		{
 			"rule": "expression",
@@ -1355,10 +1355,10 @@
 			"source": "internal/checking/expressions/matrix.go",
 			"classification": "covered",
 			"rust": [
-				"expression-type/result-type"
+				"expression-type/result-type-in-run-startup-field"
 			],
 			"fixture": "tests/fixtures/go-codes/expression/matrix-include-element-not-object.yml",
-			"note": "Rust reports the constant expression result at the same value: a scalar where matrix-filter-item is a mapping (TemplateEvaluator.cs:360). The runner fails the step or job when it evaluates the value."
+			"note": "Rust reports the constant expression result at the same value: a scalar where matrix-filter-item is a mapping (TemplateEvaluator.cs:360). GitHub fails the run at startup when it evaluates the value."
 		},
 		{
 			"rule": "expression",
@@ -1366,10 +1366,10 @@
 			"source": "internal/checking/expressions/matrix.go",
 			"classification": "covered",
 			"rust": [
-				"expression-type/result-type"
+				"expression-type/result-type-in-run-startup-field"
 			],
 			"fixture": "tests/fixtures/go-codes/expression/matrix-include-not-object.yml",
-			"note": "Rust reports the constant expression result at the same value: a value that is no array of objects (TemplateEvaluator.cs:360). The runner also rejects a single object, which Go accepts. The runner fails the step or job when it evaluates the value."
+			"note": "Rust reports the constant expression result at the same value: a value that is no array of objects (TemplateEvaluator.cs:360). The runner also rejects a single object, which Go accepts. GitHub fails the run at startup when it evaluates the value."
 		},
 		{
 			"rule": "expression",
@@ -1377,10 +1377,10 @@
 			"source": "internal/checking/expressions/fields.go",
 			"classification": "covered",
 			"rust": [
-				"expression-type/result-type"
+				"expression-type/result-type-in-step-field"
 			],
 			"fixture": "tests/fixtures/go-codes/expression/object-in-template.yml",
-			"note": "Rust reports the constant expression result at the same value: a mapping where a step-env value is a string (TemplateEvaluator.cs:139). The runner fails the step or job when it evaluates the value."
+			"note": "Rust reports the constant expression result at the same value: a mapping where a step-env value is a string (TemplateEvaluator.cs:139). The runner fails the step when it evaluates the value."
 		},
 		{
 			"rule": "expression",
@@ -1407,7 +1407,7 @@
 			"source": "internal/checking/expressions/workflow.go",
 			"classification": "covered",
 			"rust": [
-				"expression-type/result-type"
+				"expression-type/result-type-in-run-startup-field"
 			],
 			"fixture": "tests/fixtures/go-codes/expression/runs-on-labels-not-string-or-array.yml",
 			"note": "Rust reports an object only when it has a key other than group or labels (expression_type.rs:254); a number, bool or null labels value gives no Rust finding."
@@ -1418,10 +1418,10 @@
 			"source": "internal/checking/expressions/fields.go",
 			"classification": "covered",
 			"rust": [
-				"expression-type/result-type"
+				"expression-type/result-type-in-run-startup-field"
 			],
 			"fixture": "tests/fixtures/go-codes/expression/matrix-row-not-array.yml",
-			"note": "Rust reports the constant expression result at the same value: a string where a matrix axis is a sequence (TemplateEvaluator.cs:360). The runner fails the step or job when it evaluates the value."
+			"note": "Rust reports the constant expression result at the same value: a string where a matrix axis is a sequence (TemplateEvaluator.cs:360). GitHub fails the run at startup when it evaluates the value."
 		},
 		{
 			"rule": "expression",
@@ -1429,7 +1429,7 @@
 			"source": "internal/checking/expressions/fields.go",
 			"classification": "covered",
 			"rust": [
-				"expression-type/result-type"
+				"expression-type/result-type-in-run-startup-field"
 			],
 			"fixture": "tests/fixtures/go-codes/expression/timeout-minutes-not-number.yml",
 			"note": "Also reached from max-parallel through checkMaxParallel; Rust fills both with FilledValueDefinition::Number."
@@ -1440,10 +1440,10 @@
 			"source": "internal/checking/expressions/fields.go",
 			"classification": "covered",
 			"rust": [
-				"expression-type/result-type"
+				"expression-type/result-type-in-run-startup-field"
 			],
 			"fixture": "tests/fixtures/go-codes/expression/matrix-expression-not-object.yml",
-			"note": "Rust reports the constant expression result at the same value: a string where matrix is a mapping (TemplateEvaluator.cs:360). The runner fails the step or job when it evaluates the value."
+			"note": "Rust reports the constant expression result at the same value: a string where matrix is a mapping (TemplateEvaluator.cs:360). GitHub fails the run at startup when it evaluates the value."
 		},
 		{
 			"rule": "expression",
@@ -1451,7 +1451,7 @@
 			"source": "internal/checking/expressions/fields.go",
 			"classification": "covered",
 			"rust": [
-				"expression-type/result-type"
+				"expression-type/result-type-in-step-setting-the-runner-ignores"
 			],
 			"fixture": "tests/fixtures/go-codes/expression/bool-field-not-bool.yml",
 			"note": ""
@@ -1462,7 +1462,7 @@
 			"source": "internal/checking/expressions/workflow.go",
 			"classification": "covered",
 			"rust": [
-				"expression-type/result-type"
+				"expression-type/input-default-result-type"
 			],
 			"fixture": "tests/fixtures/go-codes/expression/workflow-call-boolean-default-not-bool.yml",
 			"note": ""
@@ -1473,7 +1473,7 @@
 			"source": "internal/checking/expressions/workflow.go",
 			"classification": "covered",
 			"rust": [
-				"expression-type/result-type"
+				"expression-type/input-default-result-type"
 			],
 			"fixture": "tests/fixtures/go-codes/expression/workflow-call-number-default-not-number.yml",
 			"note": ""
@@ -4491,7 +4491,7 @@
 			"source": "internal/checking/rules/correctness/actioncheck/check.go",
 			"classification": "covered",
 			"rust": [
-				"expression-type/result-type"
+				"expression-type/result-type-in-step-setting-the-runner-ignores"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/invalid-field-type-expression-result/action.yml",
 			"note": "Expression result type mismatch; the inner message comes from the table at schema.go:391-396."
@@ -4518,7 +4518,7 @@
 				"syntax-check/wrong-value-shape"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/invalid-field-type-mapping/action.yml",
-			"note": "Emitted at schema.go:234. A constant expression such as with: ${{ fromJSON('[1]') }} reaches the same line; Rust reports that one as expression-type/result-type."
+			"note": "Emitted at schema.go:234. A constant expression such as with: ${{ fromJSON('[1]') }} reaches the same line; Rust reports that one as expression-type/result-type-in-step-field."
 		},
 		{
 			"rule": "syntax-check",
@@ -5850,10 +5850,10 @@
 			"source": "internal/checking/rules/correctness/actioncheck/check.go",
 			"classification": "covered",
 			"rust": [
-				"uses-reference/step-uses-names-a-workflow-file"
+				"uses-reference/composite-step-uses-names-a-workflow-file"
 			],
 			"fixture": "tests/fixtures/go-codes/workflow-call/reusable-workflow/action.yml",
-			"note": "Rust reports a step of a composite action or a workflow that names a workflow file. The runner fails the step: it finds no action.yml (ActionManager.cs:1544)."
+			"note": "Rust reports a composite action step that names a workflow file. The runner fails the step: it finds no action.yml (ActionManager.cs:1544)."
 		},
 		{
 			"rule": "workflow-command-syntax",

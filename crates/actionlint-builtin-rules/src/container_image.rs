@@ -12,15 +12,13 @@ pub const SERVICE_CONTAINER_WITHOUT_IMAGE: RuleCode = RuleCode::new(
     "service-container-without-image",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY: RuleCode = RuleCode::new(
     "job-container-mapping-without-image-key",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const EMPTY_IMAGE_AFTER_DOCKER_PREFIX: RuleCode = RuleCode::new(
     "empty-image-after-docker-prefix",

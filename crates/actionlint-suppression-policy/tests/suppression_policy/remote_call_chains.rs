@@ -5,7 +5,7 @@ use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
     ProjectBuilder, UsesResolution,
 };
-use actionlint_rule_api::{DeclaredCode, GithubRunEffect, RuleDeclaration, RunEffectMeasurement};
+use actionlint_rule_api::{DeclaredCode, GithubRunEffect, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_suppression_policy::{
     CallChainOutcome, RemoteFindingVisibility, SuppressionPolicy, apply_policy, call_chain_outcome,
@@ -320,18 +320,16 @@ fn calling_project() -> CallingProject {
     }
 }
 
-fn declaration(effect: GithubRunEffect, measurement: RunEffectMeasurement) -> RuleDeclaration {
-    let mut code = DeclaredCode::new(
-        DiagnosticCode::new("remote-failure").unwrap(),
-        Severity::Error,
-        effect,
-    );
-    code.effect_measurement = measurement;
+fn declaration(effect: GithubRunEffect) -> RuleDeclaration {
     RuleDeclaration::new(
         RuleId::new("remote-check").unwrap(),
         "test rule",
         "DocumentFile",
-        vec![code],
+        vec![DeclaredCode::new(
+            DiagnosticCode::new("remote-failure").unwrap(),
+            Severity::Error,
+            effect,
+        )],
         Vec::new(),
     )
     .unwrap()
@@ -361,10 +359,9 @@ fn remote_finding(origin: DocumentId, calls: &[Location]) -> Diagnostic {
 fn blocking_per_call<'job>(
     calling: &CallingProject,
     effect: GithubRunEffect,
-    measurement: RunEffectMeasurement,
     jobs: &[&'job str],
 ) -> Vec<(&'job str, Vec<Blocking>)> {
-    let rules = [declaration(effect, measurement)];
+    let rules = [declaration(effect)];
     jobs.iter()
         .map(|job| {
             let outcome = apply_policy(
@@ -434,7 +431,6 @@ fn a_remote_failure_reached_by_a_step_blocks_only_through_a_call_that_always_run
         actual: blocking_per_call(
             &calling,
             GithubRunEffect::StepOrJobFailsWhenReached,
-            RunEffectMeasurement::MeasuredOnGithub,
             &jobs
         ),
         expected: [
@@ -477,7 +473,6 @@ fn a_remote_workflow_load_failure_blocks_through_every_call_and_an_action_one_th
         actual: blocking_per_call(
             &calling,
             GithubRunEffect::RunFailsAtLoadOrStartup,
-            RunEffectMeasurement::MeasuredOnGithub,
             &jobs
         ),
         expected: [
@@ -493,46 +488,32 @@ fn a_remote_workflow_load_failure_blocks_through_every_call_and_an_action_one_th
 }
 
 #[test]
-fn a_remote_failure_without_a_measurement_or_a_call_never_blocks() {
+fn a_remote_finding_without_run_effect_or_without_a_call_never_blocks() {
     let calling = calling_project();
     let jobs: Vec<&str> = EXPECTED_OUTCOMES.iter().map(|(job, _)| *job).collect();
-    for (effect, measurement) in [
-        (
-            GithubRunEffect::RunFailsAtLoadOrStartup,
-            RunEffectMeasurement::NotMeasured,
-        ),
-        (
-            GithubRunEffect::NoEffectOnTheRun,
-            RunEffectMeasurement::MeasuredOnGithub,
-        ),
-    ] {
-        let reported_without_blocking: Vec<_> = jobs
-            .iter()
-            .map(|job| (*job, vec![Blocking::ReportedWithoutBlocking]))
-            .collect();
-        similar_asserts::assert_eq!(
-            actual: blocking_per_call(&calling, effect, measurement, &jobs),
-            expected: reported_without_blocking
-        );
-        let mut established = Vec::new();
-        for outcome in EXPECTED_OUTCOMES
-            .into_iter()
-            .filter_map(|(_, outcome)| outcome)
-        {
-            for origin in [DocumentKind::Workflow, DocumentKind::ActionManifest] {
-                if caller_establishes_the_failure(effect, measurement, origin, outcome) {
-                    established.push((origin, outcome));
-                }
+    let reported_without_blocking: Vec<_> = jobs
+        .iter()
+        .map(|job| (*job, vec![Blocking::ReportedWithoutBlocking]))
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: blocking_per_call(&calling, GithubRunEffect::NoEffectOnTheRun, &jobs),
+        expected: reported_without_blocking
+    );
+    let mut established = Vec::new();
+    for outcome in EXPECTED_OUTCOMES
+        .into_iter()
+        .filter_map(|(_, outcome)| outcome)
+    {
+        for origin in [DocumentKind::Workflow, DocumentKind::ActionManifest] {
+            if caller_establishes_the_failure(GithubRunEffect::NoEffectOnTheRun, origin, outcome) {
+                established.push((origin, outcome));
             }
         }
-        similar_asserts::assert_eq!(actual: established, expected: []);
     }
+    similar_asserts::assert_eq!(actual: established, expected: []);
     let outcome = apply_policy(
         &calling.project,
-        &[declaration(
-            GithubRunEffect::RunFailsAtLoadOrStartup,
-            RunEffectMeasurement::MeasuredOnGithub,
-        )],
+        &[declaration(GithubRunEffect::RunFailsAtLoadOrStartup)],
         vec![remote_finding(calling.inner, &[])],
         &Completeness::complete(),
         &SuppressionPolicy::default(),
@@ -552,10 +533,7 @@ fn a_remote_failure_without_a_measurement_or_a_call_never_blocks() {
 #[test]
 fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_every_finding_is_shown() {
     let calling = calling_project();
-    let rules = [declaration(
-        GithubRunEffect::NoEffectOnTheRun,
-        RunEffectMeasurement::NotMeasured,
-    )];
+    let rules = [declaration(GithubRunEffect::NoEffectOnTheRun)];
     let finding = || {
         vec![remote_finding(
             calling.inner,
@@ -590,10 +568,7 @@ fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_every_findin
     );
     let failing = apply_policy(
         &calling.project,
-        &[declaration(
-            GithubRunEffect::RunFailsAtLoadOrStartup,
-            RunEffectMeasurement::MeasuredOnGithub,
-        )],
+        &[declaration(GithubRunEffect::RunFailsAtLoadOrStartup)],
         finding(),
         &Completeness::complete(),
         &SuppressionPolicy::default(),
@@ -601,4 +576,362 @@ fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_every_findin
     .unwrap();
     similar_asserts::assert_eq!(actual: failing.hidden_remote_findings, expected: 0);
     similar_asserts::assert_eq!(actual: failing.diagnostics.len(), expected: 1);
+}
+
+const GUARDED_ACTION: &str = indoc! {r#"
+    name: Guarded
+    description: d
+    runs:
+      using: composite
+      steps:
+        - if: ${{ false }}
+          run: echo skipped
+          shell: dash
+        - continue-on-error: true
+          run: echo tolerated
+          shell: bash
+        - run: echo ran
+          shell: bash
+        - continue-on-error: ${{ fromJSON('"true"') }}
+          run: echo string tolerance
+          shell: bash
+"#};
+
+fn blocking_of_findings_in_the_inner_steps_of_the_guarded_action(
+    effect: GithubRunEffect,
+) -> Vec<Blocking> {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            ".github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  ordinary:
+                    runs-on: windows-latest
+                    steps:
+                      - uses: octo/guarded@v1
+            "#},
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let (guarded, guarded_action) = action(&mut builder, "guarded", GUARDED_ACTION);
+    let guarded_action = builder.add_action(guarded_action).unwrap();
+    let site = builder.uses_sites()[0].id;
+    builder
+        .resolve_uses(site, UsesResolution::Action(guarded_action))
+        .unwrap();
+    let project = builder.build();
+    let call = project
+        .uses_sites()
+        .iter()
+        .find(|site| site.specification.text.value == "octo/guarded@v1")
+        .map(|site| Location {
+            source: site.location.document.source(),
+            span: site.location.span,
+        })
+        .unwrap();
+    let finding_at = |text: &str| {
+        let start = GUARDED_ACTION.find(text).unwrap();
+        Diagnostic::new(
+            RuleId::new("remote-check").unwrap(),
+            DiagnosticCode::new("remote-failure").unwrap(),
+            Severity::Error,
+            Location {
+                source: guarded.source(),
+                span: Span::new(
+                    ByteOffset::from_usize(start).unwrap(),
+                    ByteOffset::from_usize(start + text.len()).unwrap(),
+                )
+                .unwrap(),
+            },
+            "remote failure",
+        )
+        .with_reported_through(call)
+    };
+    apply_policy(
+        &project,
+        &[declaration(effect)],
+        vec![
+            finding_at("dash"),
+            finding_at("echo tolerated"),
+            finding_at("echo ran"),
+            finding_at("echo string tolerance"),
+        ],
+        &Completeness::complete(),
+        &SuppressionPolicy {
+            remote_findings: RemoteFindingVisibility::EveryFinding,
+            ..SuppressionPolicy::default()
+        },
+    )
+    .unwrap()
+    .diagnostics
+    .iter()
+    .map(Diagnostic::blocking)
+    .collect()
+}
+
+#[test]
+fn a_remote_failure_in_a_skipped_or_tolerated_step_of_an_always_called_action_never_blocks() {
+    similar_asserts::assert_eq!(
+        actual: blocking_of_findings_in_the_inner_steps_of_the_guarded_action(
+            GithubRunEffect::StepOrJobFailsWhenReached
+        ),
+        expected: [
+            Blocking::ReportedWithoutBlocking,
+            Blocking::ReportedWithoutBlocking,
+            Blocking::BlocksTheCheck,
+            Blocking::BlocksTheCheck,
+        ]
+    );
+}
+
+#[test]
+fn a_remote_failure_at_the_load_of_an_always_called_action_blocks_in_any_inner_step() {
+    similar_asserts::assert_eq!(
+        actual: blocking_of_findings_in_the_inner_steps_of_the_guarded_action(
+            GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
+        ),
+        expected: [
+            Blocking::BlocksTheCheck,
+            Blocking::BlocksTheCheck,
+            Blocking::BlocksTheCheck,
+            Blocking::BlocksTheCheck,
+        ]
+    );
+}
+
+#[test]
+fn a_remote_failure_at_job_set_up_blocks_in_any_inner_step_of_an_always_called_action() {
+    similar_asserts::assert_eq!(
+        actual: blocking_of_findings_in_the_inner_steps_of_the_guarded_action(
+            GithubRunEffect::JobFailsWhileTheRunnerSetsItUp
+        ),
+        expected: [
+            Blocking::BlocksTheCheck,
+            Blocking::BlocksTheCheck,
+            Blocking::BlocksTheCheck,
+            Blocking::BlocksTheCheck,
+        ]
+    );
+}
+
+const GUARDED_CALLED_WORKFLOW: &str =
+    include_str!("remote_call_chains/guarded-called-workflow.yml");
+
+fn blocking_of_findings_in_a_called_workflow(
+    called_workflow: &str,
+    effect: GithubRunEffect,
+    finding_texts: &[&str],
+) -> Vec<Blocking> {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            ".github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  call:
+                    uses: octo/flows/.github/workflows/guarded.yml@v1
+            "#},
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let called = builder
+        .add_remote_document(
+            "github.com/octo/flows/.github/workflows/guarded.yml@v1",
+            called_workflow,
+            DocumentKind::Workflow,
+            DocumentRole::ReusableWorkflowReferencedByUses,
+        )
+        .unwrap();
+    let site = builder.uses_sites()[0].id;
+    builder
+        .resolve_uses(site, UsesResolution::ReusableWorkflow(called))
+        .unwrap();
+    let project = builder.build();
+    let call = project
+        .uses_sites()
+        .iter()
+        .find(|site| site.id.document != called)
+        .map(|site| Location {
+            source: site.location.document.source(),
+            span: site.location.span,
+        })
+        .unwrap();
+    let finding_at = |text: &str| {
+        let start = called_workflow.find(text).unwrap();
+        Diagnostic::new(
+            RuleId::new("remote-check").unwrap(),
+            DiagnosticCode::new("remote-failure").unwrap(),
+            Severity::Error,
+            Location {
+                source: called.source(),
+                span: Span::new(
+                    ByteOffset::from_usize(start).unwrap(),
+                    ByteOffset::from_usize(start + text.len()).unwrap(),
+                )
+                .unwrap(),
+            },
+            "remote failure",
+        )
+        .with_reported_through(call)
+    };
+    apply_policy(
+        &project,
+        &[declaration(effect)],
+        finding_texts.iter().map(|text| finding_at(text)).collect(),
+        &Completeness::complete(),
+        &SuppressionPolicy {
+            remote_findings: RemoteFindingVisibility::EveryFinding,
+            ..SuppressionPolicy::default()
+        },
+    )
+    .unwrap()
+    .diagnostics
+    .iter()
+    .map(Diagnostic::blocking)
+    .collect()
+}
+
+#[test]
+fn a_remote_failure_at_job_set_up_passes_step_guards_and_stops_at_job_guards() {
+    similar_asserts::assert_eq!(
+        actual: blocking_of_findings_in_a_called_workflow(
+            GUARDED_CALLED_WORKFLOW,
+            GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
+            &["docker://alpine%step", "docker://alpine%job"],
+        ),
+        expected: [Blocking::BlocksTheCheck, Blocking::ReportedWithoutBlocking]
+    );
+}
+
+#[test]
+fn a_remote_failure_outside_every_step_stops_at_the_guards_of_its_job() {
+    similar_asserts::assert_eq!(
+        actual: blocking_of_findings_in_a_called_workflow(
+            include_str!("remote_call_chains/job-environments-called-workflow.yml"),
+            GithubRunEffect::StepOrJobFailsWhenReached,
+            &["skipped-job-env", "ran-job-env"],
+        ),
+        expected: [Blocking::ReportedWithoutBlocking, Blocking::BlocksTheCheck]
+    );
+}
+
+#[test]
+fn a_remote_failure_in_a_step_env_passes_the_step_guards() {
+    similar_asserts::assert_eq!(
+        actual: blocking_of_findings_in_a_called_workflow(
+            include_str!("remote_call_chains/step-environments-called-workflow.yml"),
+            GithubRunEffect::StepOrJobFailsWhenReached,
+            &["skipped-step-env", "echo skipped-step-script", "tolerated-step-env"],
+        ),
+        expected: [
+            Blocking::BlocksTheCheck,
+            Blocking::ReportedWithoutBlocking,
+            Blocking::BlocksTheCheck,
+        ]
+    );
+}
+
+#[test]
+fn a_remote_failure_in_a_step_if_passes_the_step_guards() {
+    similar_asserts::assert_eq!(
+        actual: blocking_of_findings_in_a_called_workflow(
+            include_str!("remote_call_chains/step-conditions-called-workflow.yml"),
+            GithubRunEffect::StepOrJobFailsWhenReached,
+            &["runtime-condition", "tolerated-condition"],
+        ),
+        expected: [Blocking::BlocksTheCheck, Blocking::BlocksTheCheck]
+    );
+}
+
+#[test]
+fn a_remote_failure_in_the_workflow_env_blocks_only_when_a_job_with_steps_runs() {
+    similar_asserts::assert_eq!(
+        actual: [
+            include_str!(
+                "remote_call_chains/workflow-environment-with-every-job-skipped-called-workflow.yml"
+            ),
+            include_str!(
+                "remote_call_chains/workflow-environment-with-a-running-job-called-workflow.yml"
+            ),
+            include_str!(
+                "remote_call_chains/workflow-environment-with-only-a-workflow-call-called-workflow.yml"
+            ),
+        ]
+        .map(|called_workflow| blocking_of_findings_in_a_called_workflow(
+            called_workflow,
+            GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
+            &["workflow-env"],
+        )),
+        expected: [
+            vec![Blocking::ReportedWithoutBlocking],
+            vec![Blocking::BlocksTheCheck],
+            vec![Blocking::ReportedWithoutBlocking],
+        ]
+    );
+}
+
+#[test]
+fn a_docker_action_on_a_runner_without_a_daemon_fails_the_job_past_step_tolerance() {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            ".github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  call:
+                    uses: octo/flows/.github/workflows/slim.yml@v1
+            "#},
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let called = builder
+        .add_remote_document(
+            "github.com/octo/flows/.github/workflows/slim.yml@v1",
+            include_str!(
+                "remote_call_chains/tolerated-docker-step-on-ubuntu-slim-called-workflow.yml"
+            ),
+            DocumentKind::Workflow,
+            DocumentRole::ReusableWorkflowReferencedByUses,
+        )
+        .unwrap();
+    let site = builder.uses_sites()[0].id;
+    builder
+        .resolve_uses(site, UsesResolution::ReusableWorkflow(called))
+        .unwrap();
+    let project = builder.build();
+    let rules = actionlint_builtin_rules::builtin_rule_set().unwrap();
+    let analysis = actionlint_analysis_engine::analyze(&project, &rules);
+    let blocking: Vec<(String, Blocking)> = apply_policy(
+        &project,
+        &rules.declarations(),
+        analysis.diagnostics,
+        &analysis.completeness,
+        &SuppressionPolicy {
+            remote_findings: RemoteFindingVisibility::EveryFinding,
+            ..SuppressionPolicy::default()
+        },
+    )
+    .unwrap()
+    .diagnostics
+    .iter()
+    .filter(|diagnostic| diagnostic.rule().as_str() == "container-action-runner")
+    .map(|diagnostic| (diagnostic.code().to_string(), diagnostic.blocking()))
+    .collect();
+    similar_asserts::assert_eq!(
+        actual: blocking,
+        expected: [(
+            "container-action-on-runner-without-docker-daemon".to_owned(),
+            Blocking::BlocksTheCheck
+        )]
+    );
 }

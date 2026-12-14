@@ -4,6 +4,7 @@ use crate::common::{
 };
 use actionlint_diagnostic::FixApplicability;
 use actionlint_project_model::DocumentKind;
+use actionlint_rule_api::GithubRunEffect;
 use indoc::{formatdoc, indoc};
 
 const RULE: &str = "syntax-check";
@@ -525,5 +526,32 @@ fn a_path_in_this_repository_with_a_ref_loses_the_ref() {
             "#},
             &[],
         )]
+    );
+}
+
+#[test]
+fn a_yaml_form_that_only_the_runner_rejects_fails_the_step_when_the_runner_loads_the_action() {
+    let syntax_check = actionlint_builtin_rules::builtin_rule_set()
+        .unwrap()
+        .declarations()
+        .into_iter()
+        .find(|declaration| declaration.id().as_str() == RULE)
+        .unwrap();
+    let effect_of = |name: &str| {
+        syntax_check
+            .codes()
+            .iter()
+            .find(|declared| declared.code.as_str() == name)
+            .map(|declared| declared.effect_on_github_run)
+    };
+    let loaded_by_the_runner = [
+        "content-after-document-root",
+        "non-specific-tag",
+        "colon-inside-flow-plain-scalar",
+        "missing-document-start-marker",
+    ];
+    similar_asserts::assert_eq!(
+        actual: loaded_by_the_runner.map(effect_of),
+        expected: [Some(GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction); 4]
     );
 }

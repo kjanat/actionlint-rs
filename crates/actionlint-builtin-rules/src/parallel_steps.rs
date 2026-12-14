@@ -29,43 +29,37 @@ pub const WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode::new(
     "wait-or-cancel-inside-parallel-group",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const NESTED_PARALLEL_GROUP: RuleCode = RuleCode::new(
     "nested-parallel-group",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const WAIT_ALL_SET_TO_FALSE: RuleCode = RuleCode::new(
     "wait-all-set-to-false",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const REFERENCE_TO_RESERVED_STEP_ID: RuleCode = RuleCode::new(
     "reference-to-reserved-step-id",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const STEP_REFERENCES_ITSELF: RuleCode = RuleCode::new(
     "step-references-itself",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const REFERENCE_TO_UNKNOWN_STEP: RuleCode = RuleCode::new(
     "reference-to-unknown-step",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const REFERENCE_TO_STEP_NOT_IN_BACKGROUND: RuleCode = RuleCode::new(
     "reference-to-step-not-in-background",
