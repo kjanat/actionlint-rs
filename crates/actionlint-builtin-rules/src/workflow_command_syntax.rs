@@ -1,7 +1,6 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, PinnedSourceLine, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    RunEffectEvidence, RunStep, RunStepView,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
 };
 use actionlint_script_analysis::{
     LiteralStandardOutput, WorkflowCommandLineProblem, WorkflowCommandReader,
@@ -15,27 +14,16 @@ use crate::skipped_script_explanation::{UNPARSED_SCRIPT_EXPLANATION, skipped_scr
 
 pub struct WorkflowCommandSyntax;
 
-const fn action_command_line(line: u32) -> GithubRunEffect {
-    GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(
-        RunEffectEvidence::ActionsRunnerSource(PinnedSourceLine {
-            repository: "actions/runner",
-            commit: "34c96b712197f3952e87e3c45135824c8d3b96ab",
-            file: "src/Runner.Common/ActionCommand.cs",
-            line,
-        }),
-    )
-}
-
 pub const UNKNOWN_WORKFLOW_COMMAND: RuleCode = RuleCode::new(
     "unknown-workflow-command",
     Severity::Warning,
-    action_command_line(86),
+    GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
 );
 
 pub const WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR: RuleCode = RuleCode::new(
     "workflow-command-without-closing-separator",
     Severity::Warning,
-    action_command_line(70),
+    GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
 );
 
 const HELP: &str = "write ::name::message or ::name key=value::message, and wrap an intended example in ::stop-commands::";

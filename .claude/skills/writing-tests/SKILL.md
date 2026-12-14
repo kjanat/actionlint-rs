@@ -95,8 +95,8 @@ that meeting point and nothing below it. Examples:
    fixture file that this test alone reads. A fixture that several tests
    share is a stage: a test on it compares what the test is about and never a
    line number, a count of all findings or a full report.
-   An evidence file is shared on purpose: a probe file, a Go fixture. A test
-   on it compares GitHub's verdict and the codes that support it.
+   Probe files and Go fixtures are shared on purpose. A test on one of them
+   compares GitHub's verdict and the codes that support it.
 7. **A test runs the product.** A test that checks the pipeline uses
    `actionlint::builtin_rule_set()` and the product's resolver. A test of one
    rule filters the findings to that rule. A test builds no rule list and no
@@ -131,7 +131,7 @@ that meeting point and nothing below it. Examples:
     `rustfmt` laid out.
 14. **A table row spells out what most rows have.** A row type takes the
     values every row has in a constructor and each rare value through a
-    method, such as `GithubProbeRun::new(…).with_evidence(…)` in
+    method, such as `ProbeFile::new(…).with_required_findings(…)` in
     `pipeline_against_github_probes.rs`. When two kinds of row hold different
     things, use two row types.
 
@@ -139,7 +139,7 @@ that meeting point and nothing below it. Examples:
 
 - A test of a crate's own logic, however small.
 - A test that cites a probe, a run, a runner source line, the YAML test suite
-  or a Go conformance case. The evidence is its reason. When it sits in the
+  or a Go conformance case. That source is its reason. When it sits in the
   wrong crate, move it with its citation.
 - `tests/pipeline_against_github_probes.rs`: each probe file with GitHub's
   verdict. A test includes every probe file.

@@ -107,13 +107,9 @@ fn properties(diagnostic: &Diagnostic) -> Value {
 /// `message.markdown` and the `properties` of a result, so the help text is the second paragraph
 /// of `message.text`.
 ///
-/// - one SARIF file with the help text in four places, uploaded to code scanning of
-///   `kjanat/action-ref-lab` at commit `33007b32338c7402ea0fe5877c453ab5de4ef917`
-///   ([uploaded file][sarif-help-text-placement]). The alerts API returned the second paragraph of
-///   `message.text` and the `help` of a rule, and returned neither `properties.help` nor
-///   `message.markdown`.
-///
-/// [sarif-help-text-placement]: https://github.com/kjanat/actionlint-rs/blob/a4d173dbbea5ed5ac2d1fdc8b0f5f2f6fb4c4bef/crates/actionlint-conformance-testing/probes/github/2026-12-09-sarif-help-text-placement/sarif-help-text-placement.sarif
+/// For a SARIF file with the help text in four places, the alerts API of code scanning returned
+/// the second paragraph of `message.text` and the `help` of a rule, and returned neither
+/// `properties.help` nor `message.markdown`.
 fn message_text(diagnostic: &Diagnostic) -> String {
     match diagnostic.help() {
         None => diagnostic.message().to_owned(),

@@ -3,43 +3,26 @@ use actionlint_expression_semantics::{ConstantValue, ExpressionSite, evaluate_co
 use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    RunEffectEvidence,
 };
 use actionlint_semantic_facts::{ExpressionOccurrence, ExpressionPlacement};
-
-use crate::github_probe_runs;
 
 pub struct InsertedMapping;
 
 /// GitHub loads an inserted mapping with an empty key and fails where it evaluates the env.
 ///
-/// - workflow `env`: the job failed before its steps ran, and GitHub said "Unexpected value ''"
-///   ([probe file][workflow-env], [run][workflow-env-run])
-/// - job `env`: the job failed before its steps ran, and GitHub said "Unexpected value ''"
-///   ([probe file][job-env], [run][job-env-run])
-/// - step `env`: the step failed, and GitHub said "Unexpected value ''"
-///   ([probe file][step-env], [run][step-env-run])
-/// - job `env` with the key `A`: the workflow ran ([probe file][control], [run][control-run])
+/// ```yaml
+/// env:
+///   ${{ insert }}: ${{ fromJSON('{"":"x"}') }}
+/// ```
 ///
-/// [workflow-env]: https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-insert-with-empty-key.yml
-/// [workflow-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48311699329
-/// [job-env]: https://github.com/kjanat/action-ref-lab/blob/ebd49028a3cf050282143658d522c355b572fc3f/.github/workflows/probe-empty-inserted-key-in-job-env.yml
-/// [job-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326233042
-/// [step-env]: https://github.com/kjanat/action-ref-lab/blob/ebd49028a3cf050282143658d522c355b572fc3f/.github/workflows/probe-empty-inserted-key-in-step-env.yml
-/// [step-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326233111
-/// [control]: https://github.com/kjanat/action-ref-lab/blob/ebd49028a3cf050282143658d522c355b572fc3f/.github/workflows/probe-control.yml
-/// [control-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326232650
+/// In a workflow or job `env` the job failed before its steps ran, and in a step `env` the step
+/// failed. GitHub said "Unexpected value ''" each time.
 pub const EMPTY_KEY_IN_INSERTED_MAPPING: RuleCode = RuleCode::new(
     "empty-key-in-inserted-mapping",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::INSERT_WITH_EMPTY_KEY_PROBE,
-            github_probe_runs::EMPTY_INSERTED_KEY_IN_JOB_ENV_PROBE,
-            github_probe_runs::EMPTY_INSERTED_KEY_IN_STEP_ENV_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
 
 impl Rule for InsertedMapping {
     type Subject = Expression;

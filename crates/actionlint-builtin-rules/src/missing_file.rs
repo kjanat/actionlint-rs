@@ -1,4 +1,3 @@
-use crate::github_probe_runs;
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::{
     RepositoryPathPresence, UnknownRepositoryPathPresence, action_execution_files,
@@ -6,7 +5,6 @@ use actionlint_project_model::{
 };
 use actionlint_rule_api::{
     ActionManifestFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    RunEffectEvidence,
 };
 use actionlint_workflow_model::ActionManifest;
 
@@ -15,10 +13,9 @@ pub struct MissingFile;
 pub const EXECUTION_FILE_MISSING: RuleCode = RuleCode::new(
     "execution-file-missing",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::EXECUTION_FILE_MISSING_PROBE],
-    }),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
 
 pub const EXECUTION_FILE_IS_UNBUILT_OUTPUT: RuleCode = RuleCode::new(
     "execution-file-is-unbuilt-output",

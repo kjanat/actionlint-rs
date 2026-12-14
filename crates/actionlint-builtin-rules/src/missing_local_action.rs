@@ -1,10 +1,9 @@
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
-use crate::{github_probe_runs, pinned_sources};
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_project_model::{ReferenceUnavailability, UnavailableReference};
 use actionlint_rule_api::{
     GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext,
-    RuleMetadata, RunEffectEvidence, UsesStep, UsesStepView,
+    RuleMetadata, UsesStep, UsesStepView,
 };
 use actionlint_semantic_facts::{RunnerOperatingSystem, WorkspaceCheckout};
 use actionlint_workflow_model::{UsesReference, UsesSpecification};
@@ -14,58 +13,42 @@ pub struct MissingLocalAction;
 pub const LOCAL_ACTION_NOT_FOUND: RuleCode = RuleCode::new(
     "local-action-not-found",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(pinned_sources::actions_runner_line(
-        "src/Runner.Worker/ActionManager.cs",
-        912,
-    )),
+    GithubRunEffect::StepOrJobFailsWhenReached,
 );
 
 pub const LOCAL_ACTION_BEFORE_CHECKOUT: RuleCode = RuleCode::new(
     "local-action-before-checkout",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(pinned_sources::actions_runner_line(
-        "src/Runner.Worker/ActionManager.cs",
-        912,
-    )),
+    GithubRunEffect::StepOrJobFailsWhenReached,
 );
 
 /// A local action directory spelled in another case than the repository spells it fails the step
 /// on Linux and runs on Windows.
 ///
-/// - `./Probe-Case-Action` on `ubuntu-slim`: the step failed, and GitHub said
-///   "Can't find 'action.yml', 'action.yaml' or 'Dockerfile' under"
-///   ([probe file][differs-on-ubuntu], [run][differs-on-ubuntu-run])
-/// - `./Probe-Case-Action` on `windows-latest`: the workflow ran
-///   ([probe file][differs-on-windows], [run][differs-on-windows-run])
-/// - `./probe-case-action` on `ubuntu-slim`: the workflow ran
-///   ([probe file][matches-on-ubuntu], [run][matches-on-ubuntu-run])
-/// - `./probe-case-action` on `windows-latest`: the workflow ran
-///   ([probe file][matches-on-windows], [run][matches-on-windows-run])
+/// ```yaml
+/// runs-on: ubuntu-slim
+/// steps:
+///   - uses: actions/checkout@v4
+///   - uses: ./Probe-Case-Action
+/// ```
 ///
-/// [differs-on-ubuntu]: https://github.com/kjanat/action-ref-lab/blob/faab2cac367d8848c4d95cc92d84ba42b08d2fdf/.github/workflows/probe-local-action-case-differs-on-ubuntu.yml
-/// [differs-on-ubuntu-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48324342250
-/// [differs-on-windows]: https://github.com/kjanat/action-ref-lab/blob/faab2cac367d8848c4d95cc92d84ba42b08d2fdf/.github/workflows/probe-local-action-case-differs-on-windows.yml
-/// [differs-on-windows-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48324341975
-/// [matches-on-ubuntu]: https://github.com/kjanat/action-ref-lab/blob/faab2cac367d8848c4d95cc92d84ba42b08d2fdf/.github/workflows/probe-local-action-case-matches-on-ubuntu.yml
-/// [matches-on-ubuntu-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48324342242
-/// [matches-on-windows]: https://github.com/kjanat/action-ref-lab/blob/faab2cac367d8848c4d95cc92d84ba42b08d2fdf/.github/workflows/probe-local-action-case-matches-on-windows.yml
-/// [matches-on-windows-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48324342254
+/// With the directory `probe-case-action`, the step failed, and GitHub said "Can't find
+/// 'action.yml', 'action.yaml' or 'Dockerfile' under".
 pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS: RuleCode = RuleCode::new(
     "local-action-directory-case-differs",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::LOCAL_ACTION_CASE_DIFFERS_ON_UBUNTU_PROBE],
-    }),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
 
 /// The macOS runner is unmeasured, so a macOS job and a job of unknown platform get this code.
-pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS_ON_AN_UNDETERMINED_PLATFORM: RuleCode = RuleCode::new(
-    "local-action-directory-case-differs-on-an-undetermined-platform",
-    Severity::Warning,
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::LOCAL_ACTION_CASE_DIFFERS_ON_UBUNTU_PROBE],
-    }),
-);
+pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS_ON_AN_UNDETERMINED_PLATFORM: RuleCode =
+    RuleCode::new(
+        "local-action-directory-case-differs-on-an-undetermined-platform",
+        Severity::Warning,
+        GithubRunEffect::StepOrJobFailsWhenReached,
+    )
+    .measured_on_github();
 
 impl Rule for MissingLocalAction {
     type Subject = UsesStep;

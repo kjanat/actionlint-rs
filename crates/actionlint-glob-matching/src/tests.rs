@@ -1230,15 +1230,14 @@ fn glob_fuzz_test_go_seed_and_hostile_inputs_keep_invariants() {
     }
 }
 
-/// GitHub loaded a workflow whose push filter is `probe/backslash-before-letter-\a`, and the push
-/// to `probe/backslash-before-letter-a` started no run of it ([commit][push]).
+/// GitHub loads a workflow with this push filter, and a push to `probe/backslash-before-letter-a`
+/// starts no run of it. A control workflow of the same push ran.
 ///
-/// - the control workflow of the same push: the workflow ran ([probe file][control],
-///   [run][control-run])
-///
-/// [push]: https://github.com/kjanat/action-ref-lab/commit/c6ff08f542134c09ac1c02adef7064dc79cebbd3
-/// [control]: https://github.com/kjanat/action-ref-lab/blob/c6ff08f542134c09ac1c02adef7064dc79cebbd3/.github/workflows/probe-branch-filter-backslash-before-letter-control.yml
-/// [control-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48386278180
+/// ```yaml
+/// on:
+///   push:
+///     branches: ['probe/backslash-before-letter-\a']
+/// ```
 #[test]
 fn a_backslash_before_a_letter_is_a_literal_backslash_that_no_branch_name_holds() {
     let pattern = r"probe/backslash-before-letter-\a";

@@ -42,12 +42,10 @@ pub enum WorkflowNameDeclaration {
 /// literal expression is the string it holds.
 ///
 /// - [Workflow syntax, `name`][name]
-/// - `name: ${{ 'probe-literal-name' }}`, and GitHub named the run `probe-literal-name`: the
-///   workflow ran ([probe file][literal-name-probe], [run][literal-name-run])
+///
+/// GitHub named the run of `name: ${{ 'probe-literal-name' }}` `probe-literal-name`.
 ///
 /// [name]: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#name
-/// [literal-name-probe]: https://github.com/kjanat/action-ref-lab/blob/54c1ea05b0e338bcaccd33bfa19aded292234413/.github/workflows/probe-workflow-name-from-a-literal-expression.yml
-/// [literal-name-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326958374
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeclaredWorkflowName {
     WithoutName,

@@ -3,8 +3,7 @@ use actionlint_expression_semantics::{ConstantValue, evaluate_constant};
 use actionlint_expression_syntax::{Expression, ExpressionKind};
 use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
-    RunsOn, RunsOnView,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
 };
 use actionlint_semantic_facts::{
     MatrixDomains, MatrixKeyDomain, MatrixKeyValues, matrix_domains_of,
@@ -15,7 +14,6 @@ use actionlint_workflow_model::{
     Templated,
 };
 
-use crate::github_probe_runs;
 use crate::runner_label_patterns::RunnerLabelPattern;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -51,13 +49,9 @@ pub const EMPTY_RUNNER_LABEL_LIST: RuleCode = RuleCode::new(
 pub const INVALID_RUNNER_GROUP_NAME: RuleCode = RuleCode::new(
     "invalid-runner-group-name",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::RUNNER_GROUP_WITH_UNKNOWN_PREFIX_PROBE,
-            github_probe_runs::RUNNER_GROUP_WITHOUT_NAME_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RunnerImage {
@@ -190,12 +184,6 @@ impl Rule for RunnerLabel {
         let labels: &[Templated<String>] = match &runs_on.value {
             // GitHub loads `runs-on: []`, and the job waits for a runner until the run is
             // cancelled.
-            //
-            // - `runs-on: []`: the run was cancelled while its job waited for a runner
-            //   ([probe file][empty-runs-on-sequence], [run][empty-runs-on-sequence-run])
-            //
-            // [empty-runs-on-sequence]: https://github.com/kjanat/actionlint-rs/blob/2a070a00d9f72aa65865364c451cd61f2761bbf2/.github/workflows/probe-empty-runs-on-sequence.yml
-            // [empty-runs-on-sequence-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48074542907
             RunsOnDeclaration::Labels(labels) if labels.is_empty() => {
                 report_empty_label_list(runs_on.span, report);
                 return;

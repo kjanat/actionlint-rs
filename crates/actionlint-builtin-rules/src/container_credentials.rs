@@ -72,13 +72,8 @@ impl Rule for ContainerCredentials {
 /// a username.
 ///
 /// - registry login: [`ContainerOperationProvider.cs`, line 455][registry-login-credentials]
-/// - credentials with only a username: the workflow ran
-///   ([probe file][container-credentials-with-username-only],
-///   [run][container-credentials-with-username-only-run])
 ///
 /// [registry-login-credentials]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ContainerOperationProvider.cs#L455
-/// [container-credentials-with-username-only]: https://github.com/kjanat/actionlint-rs/blob/2a070a00d9f72aa65865364c451cd61f2761bbf2/.github/workflows/probe-container-credentials-with-username-only.yml
-/// [container-credentials-with-username-only-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48074542895
 fn report_incomplete_credentials(
     credentials: &Credentials,
     span: Span,

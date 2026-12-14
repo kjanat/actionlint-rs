@@ -3,12 +3,11 @@ use actionlint_glob_matching::{
     FilterPatternPolarity, FilterPatternProblemKind, GitReferenceNameViolation,
 };
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
-    TriggerFilter, TriggerFilterView,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, TriggerFilter,
+    TriggerFilterView,
 };
 use actionlint_workflow_model::{ParsedFilterPattern, TriggerFilterKind};
 
-use crate::github_probe_runs;
 use crate::syntax_check::code_point;
 
 pub struct Glob;
@@ -16,22 +15,12 @@ pub struct Glob;
 pub const INVALID_FILTER_PATTERN: RuleCode = RuleCode::new(
     "invalid-filter-pattern",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::FILTER_PATTERN_EMPTY_CHARACTER_CLASS_PROBE,
-            github_probe_runs::FILTER_PATTERN_PLUS_AFTER_WILDCARD_PROBE,
-            github_probe_runs::FILTER_PATTERN_QUESTION_MARK_AFTER_WILDCARD_PROBE,
-            github_probe_runs::FILTER_PATTERN_RANGE_OF_LETTER_AND_DIGIT_PROBE,
-            github_probe_runs::FILTER_PATTERN_RANGE_WITHOUT_END_PROBE,
-            github_probe_runs::FILTER_PATTERN_REVERSED_RANGE_PROBE,
-            github_probe_runs::FILTER_PATTERN_UNDERSCORE_IN_CHARACTER_CLASS_PROBE,
-            github_probe_runs::FILTER_PATTERN_UNTERMINATED_CHARACTER_CLASS_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
-/// GitHub ran a workflow with each of these patterns in the runs that
-/// tests/pipeline_against_github_probes.rs records for 2026-12-08-run-effect-evidence.
+/// GitHub runs a workflow with each of these patterns. The probes are in
+/// `probes/github/2026-12-08-run-effects`.
 pub const FILTER_PATTERN_THAT_MATCHES_NOTHING: RuleCode = RuleCode::new(
     "filter-pattern-that-matches-nothing",
     Severity::Warning,

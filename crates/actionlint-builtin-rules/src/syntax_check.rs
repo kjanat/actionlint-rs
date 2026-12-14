@@ -1,8 +1,8 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_project_model::{DocumentOrigin, ProjectDocument};
 use actionlint_rule_api::{
-    DocumentFile, GithubProbeMeasurement, GithubRunEffect, ProposedEdit, ProposedFix, Reporter,
-    Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
+    DocumentFile, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode,
+    RuleContext, RuleMetadata,
 };
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_template_tree::{TemplateProblem, TemplateProblemKind};
@@ -14,7 +14,6 @@ use actionlint_workflow_lowering::{
 use actionlint_workflow_model::{TRIGGER_EVENT_NAMES, TriggerEventName, UnknownUsesReason};
 use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
 
-use crate::github_probe_runs;
 use crate::mapping_position_names::mapping_position_name;
 use crate::permissions::is_permissions_problem;
 use crate::source_text_edits::{
@@ -28,290 +27,127 @@ use crate::yaml_syntax_problem_wording::{
 
 pub struct SyntaxCheck;
 
-const fn rejected_by_github(name: &'static str, evidence: RunEffectEvidence) -> RuleCode {
+const fn rejected_by_github(name: &'static str) -> RuleCode {
     RuleCode::new(
         name,
         Severity::Error,
-        GithubRunEffect::RunFailsAtLoadOrStartup(evidence),
+        GithubRunEffect::RunFailsAtLoadOrStartup,
     )
 }
 
-const fn measured_on_github(measurements: &'static [GithubProbeMeasurement]) -> RunEffectEvidence {
-    RunEffectEvidence::MeasuredOnGithub { measurements }
-}
-
-const fn actions_runner_source(file: &'static str, line: u32) -> RunEffectEvidence {
-    crate::pinned_sources::actions_runner_line(file, line)
-}
-
-const WORKFLOW_YAML_READER: &str = "src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs";
-const ACTION_MANIFEST_YAML_READER: &str =
-    "src/Sdk/DTPipelines/Pipelines/ObjectTemplating/YamlObjectReader.cs";
-
-pub const UNKNOWN_KEY: RuleCode = rejected_by_github(
-    "unknown-key",
-    measured_on_github(&[
-        github_probe_runs::UNKNOWN_KEY_AT_WORKFLOW_ROOT_PROBE,
-        github_probe_runs::STEP_KEY_IN_UPPER_CASE_PROBE,
-    ]),
-);
+pub const UNKNOWN_KEY: RuleCode = rejected_by_github("unknown-key").measured_on_github();
 pub const IGNORED_UNKNOWN_KEY: RuleCode = RuleCode::new(
     "ignored-unknown-key",
     Severity::Warning,
     GithubRunEffect::NoEffectOnTheRun,
 )
 .reporting_text_without_effect();
-pub const MISSING_REQUIRED_KEY: RuleCode = rejected_by_github(
-    "missing-required-key",
-    measured_on_github(&[github_probe_runs::SCHEDULE_ENTRY_WITHOUT_CRON_PROBE]),
-);
-pub const MISSING_ONE_OF_KEYS: RuleCode = rejected_by_github(
-    "missing-one-of-keys",
-    measured_on_github(&[github_probe_runs::STEP_WITHOUT_RUN_OR_USES_PROBE]),
-);
-pub const AMBIGUOUS_STEP_KIND: RuleCode = rejected_by_github(
-    "ambiguous-step-kind",
-    measured_on_github(&[github_probe_runs::STEP_WITH_RUN_AND_USES_PROBE]),
-);
-pub const WRONG_VALUE_SHAPE: RuleCode = rejected_by_github(
-    "wrong-value-shape",
-    measured_on_github(&[
-        github_probe_runs::SCHEDULE_WITH_NULL_VALUE_PROBE,
-        github_probe_runs::ALIAS_TO_SCALAR_WHERE_MAPPING_IS_EXPECTED_PROBE,
-        github_probe_runs::STRING_AS_EVENT_CONFIGURATION_PROBE,
-    ]),
-);
-pub const EMPTY_STRING: RuleCode = rejected_by_github(
-    "empty-string",
-    measured_on_github(&[github_probe_runs::JOB_CONTAINER_WITH_EMPTY_IMAGE_PROBE]),
-);
-pub const EXPRESSION_NOT_ALLOWED: RuleCode = rejected_by_github(
-    "expression-not-allowed",
-    measured_on_github(&[
-        github_probe_runs::EXPRESSION_IN_BACKGROUND_PROBE,
-        github_probe_runs::EXPRESSION_AS_DEFAULTS_PROBE,
-        github_probe_runs::EXPRESSION_AS_EVENT_CONFIGURATION_PROBE,
-        github_probe_runs::EXPRESSION_AS_JOB_OUTPUTS_PROBE,
-        github_probe_runs::EXPRESSION_AS_JOB_PROBE,
-        github_probe_runs::EXPRESSION_AS_SCHEDULE_ENTRY_PROBE,
-        github_probe_runs::EXPRESSION_AS_STEP_PROBE,
-        github_probe_runs::EXPRESSION_AS_WORKFLOW_DISPATCH_INPUT_PROBE,
-        github_probe_runs::INSERT_A_NEW_KEY_UNDER_CALL_WITH_PROBE,
-        github_probe_runs::INSERT_REPEATING_A_LITERAL_KEY_UNDER_CALL_WITH_PROBE,
-        github_probe_runs::INSERT_EXPRESSION_UNDER_CALL_WITH_PROBE,
-    ]),
-);
-pub const DUPLICATE_KEY: RuleCode = rejected_by_github(
-    "duplicate-key",
-    measured_on_github(&[github_probe_runs::EVENT_NAME_TWICE_IGNORING_CASE_PROBE]),
-);
-pub const DISALLOWED_VALUE: RuleCode = rejected_by_github(
-    "disallowed-value",
-    measured_on_github(&[
-        github_probe_runs::JOB_PERMISSIONS_WRITE_STRING_PROBE,
-        github_probe_runs::JOB_PERMISSIONS_NULL_PROBE,
-    ]),
-);
-pub const INVALID_USES_REFERENCE: RuleCode = rejected_by_github(
-    "invalid-uses-reference",
-    measured_on_github(&[
-        github_probe_runs::STEP_USES_BUILTIN_NAME_PROBE,
-        github_probe_runs::JOB_USES_BUILTIN_NAME_PROBE,
-    ]),
-);
+pub const MISSING_REQUIRED_KEY: RuleCode =
+    rejected_by_github("missing-required-key").measured_on_github();
+pub const MISSING_ONE_OF_KEYS: RuleCode =
+    rejected_by_github("missing-one-of-keys").measured_on_github();
+pub const AMBIGUOUS_STEP_KIND: RuleCode =
+    rejected_by_github("ambiguous-step-kind").measured_on_github();
+pub const WRONG_VALUE_SHAPE: RuleCode =
+    rejected_by_github("wrong-value-shape").measured_on_github();
+pub const EMPTY_STRING: RuleCode = rejected_by_github("empty-string").measured_on_github();
+pub const EXPRESSION_NOT_ALLOWED: RuleCode =
+    rejected_by_github("expression-not-allowed").measured_on_github();
+pub const DUPLICATE_KEY: RuleCode = rejected_by_github("duplicate-key").measured_on_github();
+pub const DISALLOWED_VALUE: RuleCode = rejected_by_github("disallowed-value").measured_on_github();
+pub const INVALID_USES_REFERENCE: RuleCode =
+    rejected_by_github("invalid-uses-reference").measured_on_github();
 pub const INVALID_CONTAINER_IMAGE: RuleCode = RuleCode::new(
     "invalid-container-image",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(actions_runner_source(
-        "src/Runner.Worker/ActionManager.cs",
-        1479,
-    )),
+    GithubRunEffect::StepOrJobFailsWhenReached,
 );
 /// GitHub runs a local action whose `runs.image` is `alpine:3`.
-///
-/// - `runs.image: alpine:3`: the workflow ran ([probe file][invalid-container-image],
-///   [run][invalid-container-image-run])
-///
-/// [invalid-container-image]: https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-invalid-container-image.yml
-/// [invalid-container-image-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48170481954
 pub const CONTAINER_IMAGE_WITHOUT_DOCKER_PREFIX: RuleCode = RuleCode::new(
     "container-image-without-docker-prefix",
     Severity::Warning,
     GithubRunEffect::NoEffectOnTheRun,
 );
-/// GitHub rejects a workflow file that holds no YAML document.
-///
-/// - zero bytes: GitHub rejected the workflow file at load ([probe file][empty],
-///   [run][empty-run])
-/// - only a comment: GitHub rejected the workflow file at load ([probe file][comment],
-///   [run][comment-run])
-///
-/// [empty]: https://github.com/kjanat/action-ref-lab/blob/e6065cc0fbe5970a8e3eaabfb47751f73484fe7e/.github/workflows/probe-empty-workflow-file.yml
-/// [empty-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48389530051
-/// [comment]: https://github.com/kjanat/action-ref-lab/blob/e6065cc0fbe5970a8e3eaabfb47751f73484fe7e/.github/workflows/probe-workflow-file-with-only-a-comment.yml
-/// [comment-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48389526706
-pub const NO_YAML_DOCUMENT: RuleCode = rejected_by_github(
-    "no-yaml-document",
-    measured_on_github(&[
-        github_probe_runs::EMPTY_WORKFLOW_FILE_PROBE,
-        github_probe_runs::WORKFLOW_FILE_WITH_ONLY_A_COMMENT_PROBE,
-    ]),
-);
+/// GitHub rejects a workflow file that is empty or holds only a comment.
+pub const NO_YAML_DOCUMENT: RuleCode = rejected_by_github("no-yaml-document").measured_on_github();
 pub const NO_YAML_DOCUMENT_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
     "no-yaml-document-in-action-manifest",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(measured_on_github(&[
-        github_probe_runs::EMPTY_ACTION_MANIFEST_PROBE,
-    ])),
-);
-pub const ADDITIONAL_YAML_DOCUMENT: RuleCode = rejected_by_github(
-    "additional-yaml-document",
-    actions_runner_source(ACTION_MANIFEST_YAML_READER, 172),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
+pub const ADDITIONAL_YAML_DOCUMENT: RuleCode = rejected_by_github("additional-yaml-document");
 pub const IGNORED_YAML_DOCUMENT: RuleCode = RuleCode::new(
     "ignored-yaml-document",
     Severity::Warning,
     GithubRunEffect::NoEffectOnTheRun,
 )
 .reporting_text_without_effect();
-pub const UNKNOWN_EVENT: RuleCode = rejected_by_github(
-    "unknown-event",
-    measured_on_github(&[
-        github_probe_runs::UNKNOWN_EVENT_NAME_PROBE,
-        github_probe_runs::UNKNOWN_EVENT_NAME_AS_STRING_PROBE,
-        github_probe_runs::UNKNOWN_EVENT_NAME_IN_SEQUENCE_PROBE,
-    ]),
-);
-pub const FILE_DIALECT_VIOLATION: RuleCode = rejected_by_github(
-    "file-dialect-violation",
-    actions_runner_source(ACTION_MANIFEST_YAML_READER, 227),
-);
-pub const INVALID_TEMPLATE: RuleCode = rejected_by_github(
-    "invalid-template",
-    measured_on_github(&[github_probe_runs::RECURSIVE_ALIAS_PROBE]),
-);
-pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = rejected_by_github(
-    "template-limit-exceeded",
-    actions_runner_source(
-        "src/Sdk/WorkflowParser/ObjectTemplating/TemplateMemory.cs",
-        371,
-    ),
-);
+pub const UNKNOWN_EVENT: RuleCode = rejected_by_github("unknown-event").measured_on_github();
+pub const FILE_DIALECT_VIOLATION: RuleCode = rejected_by_github("file-dialect-violation");
+pub const INVALID_TEMPLATE: RuleCode = rejected_by_github("invalid-template").measured_on_github();
+pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = rejected_by_github("template-limit-exceeded");
 pub const TEMPLATE_LIMIT_EXCEEDED_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
     "template-limit-exceeded-in-action-manifest",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(measured_on_github(&[
-        github_probe_runs::ACTION_MANIFEST_NESTED_101_LEVELS_PROBE,
-        github_probe_runs::UNKNOWN_KEY_NESTED_101_LEVELS_PROBE,
-    ])),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
 /// GitHub loads a workflow whose `${{ insert }}` repeats a key of the mapping it inserts into, and
 /// fails the run at startup when it expands the insert:
 /// [`TemplateEvaluator.cs`, line 191][evaluator].
 ///
-/// - `strategy.matrix` inserts `os` next to `os`: the run failed at startup
-///   ([probe file][matrix-repeat], [run][matrix-repeat-run])
-/// - `strategy.matrix` inserts `arch` next to `os`: the workflow ran
-///   ([probe file][matrix-new-axis], [run][matrix-new-axis-run])
-/// - `strategy` inserts `fail-fast` next to `fail-fast`: the run failed at startup
-///   ([probe file][strategy-repeat], [run][strategy-repeat-run])
-/// - `strategy` inserts `max-parallel` next to `fail-fast`: the workflow ran
-///   ([probe file][strategy-new-key], [run][strategy-new-key-run])
+/// ```yaml
+/// strategy:
+///   matrix:
+///     os: [literal]
+///     ${{ insert }}:
+///       os: [inserted]
+/// ```
+///
+/// The run failed at startup, and so did `strategy` inserting `fail-fast` next to `fail-fast`. An
+/// insert of a new key, such as `arch` next to `os`, ran.
 ///
 /// [evaluator]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L191
-/// [matrix-repeat]: https://github.com/kjanat/action-ref-lab/blob/b6b5ad2ec5a3bcf9afb2426f7f8531035c0daf18/.github/workflows/probe-matrix-insert-repeating-an-axis.yml
-/// [matrix-repeat-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48331007202
-/// [matrix-new-axis]: https://github.com/kjanat/action-ref-lab/blob/b6b5ad2ec5a3bcf9afb2426f7f8531035c0daf18/.github/workflows/probe-matrix-insert-a-new-axis.yml
-/// [matrix-new-axis-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48331007198
-/// [strategy-repeat]: https://github.com/kjanat/action-ref-lab/blob/b6b5ad2ec5a3bcf9afb2426f7f8531035c0daf18/.github/workflows/probe-strategy-insert-repeating-fail-fast.yml
-/// [strategy-repeat-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48331007052
-/// [strategy-new-key]: https://github.com/kjanat/action-ref-lab/blob/b6b5ad2ec5a3bcf9afb2426f7f8531035c0daf18/.github/workflows/probe-strategy-insert-max-parallel.yml
-/// [strategy-new-key-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48331006818
-pub const INSERTED_KEY_REPEATS_A_KEY: RuleCode = rejected_by_github(
-    "inserted-key-repeats-a-key",
-    measured_on_github(&[
-        github_probe_runs::MATRIX_INSERT_REPEATING_AN_AXIS_PROBE,
-        github_probe_runs::STRATEGY_INSERT_REPEATING_FAIL_FAST_PROBE,
-    ]),
-);
+pub const INSERTED_KEY_REPEATS_A_KEY: RuleCode =
+    rejected_by_github("inserted-key-repeats-a-key").measured_on_github();
 /// GitHub rejects a workflow file with a mapping or sequence under `${{ insert }}` in a mapping of
 /// strings.
 ///
-/// - step `env`: GitHub rejected the workflow file at load ([probe file][step-env],
-///   [run][step-env-run])
-/// - job `env`: GitHub rejected the workflow file at load ([probe file][job-env],
-///   [run][job-env-run])
-/// - workflow `env`: GitHub rejected the workflow file at load ([probe file][workflow-env],
-///   [run][workflow-env-run])
-/// - step `with`: GitHub rejected the workflow file at load ([probe file][step-with],
-///   [run][step-with-run])
-/// - job container `env`: GitHub rejected the workflow file at load
-///   ([probe file][container-env], [run][container-env-run])
-/// - service `env`: GitHub rejected the workflow file at load ([probe file][service-env],
-///   [run][service-env-run])
-/// - a sequence in step `env`: GitHub rejected the workflow file at load
-///   ([probe file][sequence-step-env], [run][sequence-step-env-run])
+/// ```yaml
+/// - run: echo "A is $A"
+///   env:
+///     ${{ insert }}:
+///       A: b
+/// ```
 ///
-/// [step-env]: https://github.com/kjanat/action-ref-lab/blob/15a9a9b36bf4a0525314e9b156f311df71a30b1e/.github/workflows/probe-insert-mapping-in-workflow-step-env.yml
-/// [step-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326963030
-/// [job-env]: https://github.com/kjanat/action-ref-lab/blob/15a9a9b36bf4a0525314e9b156f311df71a30b1e/.github/workflows/probe-insert-mapping-in-job-env.yml
-/// [job-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326959648
-/// [workflow-env]: https://github.com/kjanat/action-ref-lab/blob/57635faa340be0d1f903895a4a53c89cd7aa8d61/.github/workflows/probe-insert-mapping-in-workflow-env.yml
-/// [workflow-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48333671664
-/// [step-with]: https://github.com/kjanat/action-ref-lab/blob/57635faa340be0d1f903895a4a53c89cd7aa8d61/.github/workflows/probe-insert-mapping-in-workflow-step-with.yml
-/// [step-with-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48333668132
-/// [container-env]: https://github.com/kjanat/action-ref-lab/blob/96171f1a5f5d2fa14e7fecf3cff5f4df3b239948/.github/workflows/probe-insert-mapping-in-job-container-env.yml
-/// [container-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48330744547
-/// [service-env]: https://github.com/kjanat/action-ref-lab/blob/96171f1a5f5d2fa14e7fecf3cff5f4df3b239948/.github/workflows/probe-insert-mapping-in-service-env.yml
-/// [service-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48330748685
-/// [sequence-step-env]: https://github.com/kjanat/action-ref-lab/blob/c095d0e67b02c9fb8c04b7364e041e3280f82c10/.github/workflows/probe-insert-sequence-in-workflow-step-env.yml
-/// [sequence-step-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48334683746
-pub const INSERTED_COLLECTION_NOT_EXPECTED: RuleCode = rejected_by_github(
-    "inserted-collection-not-expected",
-    measured_on_github(&[
-        github_probe_runs::INSERT_MAPPING_IN_WORKFLOW_STEP_ENV_PROBE,
-        github_probe_runs::INSERT_MAPPING_IN_JOB_ENV_PROBE,
-        github_probe_runs::INSERT_MAPPING_IN_WORKFLOW_ENV_PROBE,
-        github_probe_runs::INSERT_MAPPING_IN_WORKFLOW_STEP_WITH_PROBE,
-        github_probe_runs::INSERT_MAPPING_IN_JOB_CONTAINER_ENV_PROBE,
-        github_probe_runs::INSERT_MAPPING_IN_SERVICE_ENV_PROBE,
-        github_probe_runs::INSERT_SEQUENCE_IN_WORKFLOW_STEP_ENV_PROBE,
-    ]),
-);
+/// GitHub rejected the workflow file at load, as it did for the same insert in a job, workflow,
+/// job container or service `env` and in a step `with`.
+pub const INSERTED_COLLECTION_NOT_EXPECTED: RuleCode =
+    rejected_by_github("inserted-collection-not-expected").measured_on_github();
 /// The runner fails the step that uses an action manifest with a mapping or sequence under
 /// `${{ insert }}` in a mapping of strings.
 ///
-/// - composite step `with`: the step failed, and GitHub said "A mapping was not expected"
-///   ([probe file][step-with], [run][step-with-run])
-/// - composite step `env`: the step failed, and GitHub said "A mapping was not expected"
-///   ([probe file][step-env], [run][step-env-run])
-/// - Docker container action `runs.env`: the step failed, and GitHub said "A mapping was not
-///   expected" ([probe file][runs-env], [run][runs-env-run])
-/// - a sequence in composite step `env`: the step failed, and GitHub said "A sequence was not
-///   expected" ([probe file][sequence-step-env], [run][sequence-step-env-run])
+/// ```yaml
+/// runs:
+///   using: composite
+///   steps:
+///     - uses: ./inner-action
+///       with:
+///         ${{ insert }}:
+///           A: b
+/// ```
 ///
-/// [step-with]: https://github.com/kjanat/action-ref-lab/blob/15a9a9b36bf4a0525314e9b156f311df71a30b1e/.github/workflows/probe-insert-mapping-in-action-step-with.yml
-/// [step-with-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326967721
-/// [step-env]: https://github.com/kjanat/action-ref-lab/blob/9dc5c2f2a3bb2939db2fa28826826928b214df3a/.github/workflows/probe-action-manifest-nested-6-levels.yml
-/// [step-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48323976074
-/// [runs-env]: https://github.com/kjanat/action-ref-lab/blob/96171f1a5f5d2fa14e7fecf3cff5f4df3b239948/.github/workflows/probe-insert-mapping-in-container-action-env.yml
-/// [runs-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48330753408
-/// [sequence-step-env]: https://github.com/kjanat/action-ref-lab/blob/c095d0e67b02c9fb8c04b7364e041e3280f82c10/.github/workflows/probe-insert-sequence-in-action-step-env.yml
-/// [sequence-step-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48334686377
+/// The step failed, and GitHub said "A mapping was not expected". A composite step `env` and a
+/// Docker container action `runs.env` fail the same way, and a sequence gives "A sequence was not
+/// expected".
 pub const INSERTED_COLLECTION_NOT_EXPECTED_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
     "inserted-collection-not-expected-in-action-manifest",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(measured_on_github(&[
-        github_probe_runs::INSERT_MAPPING_IN_ACTION_STEP_WITH_PROBE,
-        github_probe_runs::INSERT_MAPPING_IN_ACTION_STEP_ENV_PROBE,
-        github_probe_runs::INSERT_MAPPING_IN_CONTAINER_ACTION_ENV_PROBE,
-        github_probe_runs::INSERT_SEQUENCE_IN_ACTION_STEP_ENV_PROBE,
-    ])),
-);
-pub const INVALID_SCALAR_TAG: RuleCode = rejected_by_github(
-    "invalid-scalar-tag",
-    actions_runner_source(WORKFLOW_YAML_READER, 72),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
+pub const INVALID_SCALAR_TAG: RuleCode = rejected_by_github("invalid-scalar-tag");
 
 impl Rule for SyntaxCheck {
     type Subject = DocumentFile;

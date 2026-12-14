@@ -1,53 +1,31 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, JobCacheMode, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    RunEffectEvidence, StepCacheMode, UsesStep, UsesStepView,
+    StepCacheMode, UsesStep, UsesStepView,
 };
 use actionlint_semantic_facts::CacheModeGrant;
 use actionlint_workflow_model::CacheMode;
-
-use crate::github_probe_runs;
 
 pub struct CacheOperation;
 
 /// A cache action that the cache-mode forbids logs a warning, and its step succeeds.
 ///
-/// - `actions/cache/save` under `cache-mode: read`: the workflow ran, and GitHub said
-///   "Cache reservation failed: cache write denied: token has no writable scopes"
-///   ([probe file][save-under-read], [run][save-under-read-run])
-/// - `actions/cache/restore` under `cache-mode: write-only`: the workflow ran, and GitHub said
-///   "cache read denied: token has no readable scopes"
-///   ([probe file][restore-under-write-only], [run][restore-under-write-only-run])
-/// - `actions/cache` under `cache-mode: none`: the workflow ran
-///   ([probe file][under-none], [run][under-none-run])
-/// - a called job without cache-mode that saves, under the caller's `cache-mode: read`: the
-///   workflow ran, and GitHub said "cache write denied: token has no writable scopes"
-///   ([probe file][caller-read], [run][caller-read-run])
-/// - `actions/cache/save` without cache-mode: the workflow ran
-///   ([probe file][control], [run][control-run])
+/// ```yaml
+/// cache-mode: read
+/// steps:
+///   - uses: actions/cache/save@v4
+/// ```
 ///
-/// [save-under-read]: https://github.com/kjanat/action-ref-lab/blob/36ad02dd929489005fc13dfdb5ce5a5c30a423be/.github/workflows/probe-cache-save-under-read-cache-mode.yml
-/// [save-under-read-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326279161
-/// [restore-under-write-only]: https://github.com/kjanat/action-ref-lab/blob/36ad02dd929489005fc13dfdb5ce5a5c30a423be/.github/workflows/probe-cache-restore-under-write-only-cache-mode.yml
-/// [restore-under-write-only-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326279487
-/// [under-none]: https://github.com/kjanat/action-ref-lab/blob/36ad02dd929489005fc13dfdb5ce5a5c30a423be/.github/workflows/probe-cache-under-none-cache-mode.yml
-/// [under-none-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326279226
-/// [caller-read]: https://github.com/kjanat/action-ref-lab/blob/36ad02dd929489005fc13dfdb5ce5a5c30a423be/.github/workflows/probe-caller-read-cache-mode-calls-a-saving-workflow.yml
-/// [caller-read-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326279522
-/// [control]: https://github.com/kjanat/action-ref-lab/blob/36ad02dd929489005fc13dfdb5ce5a5c30a423be/.github/workflows/probe-cache-save-without-cache-mode.yml
-/// [control-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326279506
+/// The workflow ran, and GitHub said "Cache reservation failed: cache write denied: token has no
+/// writable scopes". `actions/cache/restore` under `cache-mode: write-only` logs "cache read
+/// denied: token has no readable scopes", and a called job that saves under the caller's
+/// `cache-mode: read` logs "cache write denied: token has no writable scopes".
 pub const CACHE_OPERATION_BLOCKED_BY_CACHE_MODE: RuleCode = RuleCode::new(
     "cache-operation-blocked-by-cache-mode",
     Severity::Warning,
-    GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::CACHE_SAVE_UNDER_READ_CACHE_MODE_PROBE,
-            github_probe_runs::CACHE_RESTORE_UNDER_WRITE_ONLY_CACHE_MODE_PROBE,
-            github_probe_runs::CACHE_UNDER_NONE_CACHE_MODE_PROBE,
-            github_probe_runs::CALLER_READ_CACHE_MODE_CALLS_A_SAVING_WORKFLOW_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
+)
+.measured_on_github();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct CacheAccess {

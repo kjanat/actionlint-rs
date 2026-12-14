@@ -51,6 +51,14 @@ test('an allowed line in a file with CRLF line ends passes', () => {
 	assert.deepStrictEqual(bannedWordFindings(files, allowed), []);
 });
 
+test('the second banned word is reported with its own reason', () => {
+	const [, second] = bannedWords;
+	const text = `/// The ${second.word} of a rule.`;
+	assert.deepStrictEqual(bannedWordFindings([{ path: 'crates/probe/src/lib.rs', text }], []), [
+		{ place: 'line', path: 'crates/probe/src/lib.rs', line: 1, word: second.word, reason: second.reason },
+	]);
+});
+
 test('a file without a banned word passes', () => {
 	const text = ['/// An action declares inputs and outputs.', 'pub struct ActionInterface;'].join('\n');
 	assert.deepStrictEqual(bannedWordFindings([{ path: 'crates/probe/src/lib.rs', text }], []), []);

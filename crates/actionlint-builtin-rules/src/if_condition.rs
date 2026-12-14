@@ -3,15 +3,12 @@ use actionlint_expression_semantics::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::is_truthy;
 use actionlint_rule_api::{
     Condition, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    RunEffectEvidence,
 };
 use actionlint_semantic_facts::ConditionOccurrence;
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{
     Condition as ConditionValue, EmbeddedExpression, InterpolatedSegment, Templated,
 };
-
-use crate::github_probe_runs;
 
 pub struct IfCondition;
 
@@ -30,13 +27,9 @@ pub const CONSTANT_TRUE_CONDITION: RuleCode = RuleCode::new(
 pub const CONSTANT_FALSE_CONDITION: RuleCode = RuleCode::new(
     "constant-false-condition",
     Severity::Warning,
-    GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::DOCKER_ACTION_CALL_IN_SKIPPED_JOB_PROBE,
-            github_probe_runs::DOCKER_ACTION_CALL_IN_SKIPPED_STEP_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
+)
+.measured_on_github();
 
 impl Rule for IfCondition {
     type Subject = Condition;
