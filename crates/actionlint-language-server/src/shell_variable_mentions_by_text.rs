@@ -713,7 +713,10 @@ mod tests {
     fn a_quoted_listing_flag_lists_the_variables() {
         use ComputedNameRead::VariableListing;
         similar_asserts::assert_eq!(
-            actual: computed_name_reads_and_texts("export \"-p\" > saved.env\ndeclare '-p'\n"),
+            actual: computed_name_reads_and_texts(indoc! {r#"
+                export "-p" > saved.env
+                declare '-p'
+            "#}),
             expected: [
                 (VariableListing("export".to_owned()), "export \"-p\" > saved.env"),
                 (VariableListing("declare".to_owned()), "declare '-p'"),
