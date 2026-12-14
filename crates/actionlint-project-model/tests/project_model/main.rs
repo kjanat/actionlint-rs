@@ -1,3 +1,5 @@
+mod project_call_graph_and_step_site_settings;
+
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionExecutionFileKey, ActionIdentity, DocumentKind,
     DocumentOrigin, DocumentRole, InvocationKind, JobReference, Project, ProjectBuilder,
@@ -583,7 +585,7 @@ fn the_error_for_too_many_sources_names_the_id_limit() {
 }
 
 #[test]
-fn repository_path_presence_and_document_paths_are_recorded_facts() {
+fn the_project_records_repository_path_presence_and_document_paths() {
     let mut builder = ProjectBuilder::new();
     let manifest = builder
         .add_document(

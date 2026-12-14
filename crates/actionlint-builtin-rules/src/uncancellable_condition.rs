@@ -1,11 +1,11 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_expression_semantics::ExpressionSite;
 use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
+use actionlint_expression_types::ExpressionSite;
 use actionlint_rule_api::{
     Condition, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
     RuleMetadata,
 };
-use actionlint_semantic_facts::ConditionOccurrence;
+use actionlint_typed_project_expressions::ConditionOccurrence;
 use actionlint_workflow_model::{Condition as ConditionValue, EmbeddedExpression, Templated};
 
 pub struct UncancellableCondition;
@@ -64,7 +64,7 @@ impl Rule for UncancellableCondition {
         &[&JOB_RUNS_AFTER_CANCELLATION],
     );
 
-    /// The status semantics follow `conditionContextTruth` in the Go implementation.
+    /// The truth of each status function follows `conditionContextTruth` in the Go implementation.
     ///
     /// - [`condition.go`, line 119][condition-context-truth]
     ///

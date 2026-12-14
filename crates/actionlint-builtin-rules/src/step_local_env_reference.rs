@@ -1,18 +1,16 @@
 use actionlint_diagnostic::{DiagnosticWording, Location, Severity};
 use actionlint_expression_syntax::{Expression as ExpressionNode, ExpressionKind};
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
-use actionlint_project_model::{ProjectDocument, steps_in_sequence};
+use actionlint_project_model::{ProjectDocument, StepPosition, StepSite, steps_in_sequence};
 use actionlint_rule_api::{
     Expression, ExpressionSettings, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext,
     RuleMetadata,
 };
-use actionlint_semantic_facts::{
-    ExpressionOccurrence, ExpressionOwner, RunnerPlatform, StepPosition, StepSite,
-};
 use actionlint_source_text::Span;
+use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
 use actionlint_workflow_model::{
-    Defaults, EnvironmentVariables, Step, StepExecution, StepSequenceOwner, Templated,
-    TemplatedMappingEntry,
+    Defaults, EnvironmentVariables, RunnerPlatform, Step, StepExecution, StepSequenceOwner,
+    Templated, TemplatedMappingEntry,
 };
 
 use crate::expression_rule_support::{evaluated_subexpressions, source_span};

@@ -3,7 +3,7 @@ use actionlint_rule_api::{
     ContainerOrService, ContainerOrServiceView, ContainerRole, GithubRunEffect, Reporter, Rule,
     RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_semantic_facts::RunnerOperatingSystem;
+use actionlint_workflow_model::RunnerOperatingSystem;
 
 pub struct ContainerRunner;
 

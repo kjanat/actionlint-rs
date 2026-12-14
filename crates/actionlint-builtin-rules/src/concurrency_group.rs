@@ -1,5 +1,5 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_semantics::{ConstantValue, evaluate_constant};
+use actionlint_expression_types::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
     BlockView, ConcurrencyBlock, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext,

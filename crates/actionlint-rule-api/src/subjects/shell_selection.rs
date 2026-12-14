@@ -1,6 +1,8 @@
-use actionlint_semantic_facts::{RunnerKnowledge, SemanticFacts, runner_knowledge_of_job};
-use actionlint_workflow_model::{Defaults, JobKind, Step, StepExecution, Templated};
+use actionlint_workflow_model::{
+    Defaults, JobKind, RunnerKnowledge, Step, StepExecution, Templated, runner_knowledge_of_job,
+};
 
+use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::{Scope, ScopeOwner};
 use crate::subject::{NotACallSite, NothingPrecedes, Occurrence, Subject};
 use crate::subjects::step_context::step_scope;
@@ -30,9 +32,12 @@ impl Subject for ShellSelection {
     const OCCURS_IN: &'static str =
         "shell: of each run: step, and defaults.run.shell of a workflow and of a job";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         let mut occurrences = Vec::new();
-        for document in facts.project().documents() {
+        for document in call_graph.project().documents() {
             let Some(workflow) = document.workflow() else {
                 continue;
             };
@@ -74,14 +79,14 @@ impl Subject for ShellSelection {
                 }
             }
         }
-        for site in facts.step_sites() {
+        for site in call_graph.step_sites() {
             let StepExecution::RunScript(run) = &site.step.execution else {
                 continue;
             };
             let Some(selection) = &run.shell else {
                 continue;
             };
-            for invocation in facts.step_sequence_invocations(site.document, site.owner) {
+            for invocation in call_graph.step_sequence_invocations(site.document, site.owner) {
                 occurrences.push(
                     Occurrence::new(
                         ShellSelectionView {

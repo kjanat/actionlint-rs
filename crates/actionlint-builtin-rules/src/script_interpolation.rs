@@ -1,22 +1,23 @@
 use std::collections::BTreeMap;
 
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_semantics::{
-    ConstantValue, ExpressionAnalysis, ExpressionProblemKind, ValueType, evaluate_constant,
-};
 use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
+use actionlint_expression_types::{
+    ConstantValue, ExpressionAnalysis, ExpressionProblemKind, ValueType, evaluate_constant,
+    tainted_values_in_rendered_text,
+};
 use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
 use actionlint_rule_api::{
     Expression as ExpressionSubject, ExpressionSettings, GithubRunEffect, Reporter, Rule, RuleCode,
     RuleContext, RuleMetadata,
 };
-use actionlint_semantic_facts::{
-    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner, MatrixDomains, MatrixKeyPresence,
-    MatrixKeyValues, RunnerPlatform, matrix_domains_of, tainted_values_in_rendered_text,
+use actionlint_typed_project_expressions::{
+    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
 };
 use actionlint_workflow_model::{
-    EnvironmentVariables, MappingKey, RawValue, RawValueKind, ScalarValue, StepExecution,
-    StepSequenceOwner, Templated, TemplatedMappingEntry,
+    EnvironmentVariables, MappingKey, MatrixDomains, MatrixKeyPresence, MatrixKeyValues, RawValue,
+    RawValueKind, RunnerPlatform, ScalarValue, StepExecution, StepSequenceOwner, Templated,
+    TemplatedMappingEntry, matrix_domains_of,
 };
 
 use crate::expression_rule_support::source_span;

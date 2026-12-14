@@ -1,5 +1,5 @@
+use actionlint_project_model::UndeterminedShell;
 use actionlint_script_analysis::{UndeterminedShellArguments, UnsupportedShellInvocation};
-use actionlint_semantic_facts::UndeterminedShell;
 
 use crate::script_shell::UncheckedScriptShell;
 

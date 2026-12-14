@@ -1,4 +1,5 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_project_model::UndeterminedShell;
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
 };
@@ -6,7 +7,6 @@ use actionlint_script_analysis::{
     RunnerFileRecordProblem, RunnerFileWrites, literal_runner_file_writes,
     runner_file_record_problem,
 };
-use actionlint_semantic_facts::UndeterminedShell;
 
 use crate::run_script_source_span::source_span_of_run_script_bytes;
 use crate::script_shell::{ScriptShell, UncheckedScriptShell, shell_invocation_of};

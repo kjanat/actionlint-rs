@@ -1,7 +1,7 @@
 use indoc::{formatdoc, indoc};
 mod remote_call_chains;
 mod remote_call_site_directives;
-mod suppressions_of_rules_that_lacked_facts;
+mod suppressions_of_rules_that_left_a_location_unchecked;
 mod unused_selector_removal;
 
 use actionlint_analysis_engine::analyze;

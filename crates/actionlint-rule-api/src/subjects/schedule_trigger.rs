@@ -1,6 +1,6 @@
-use actionlint_semantic_facts::SemanticFacts;
 use actionlint_workflow_model::{ScheduleEntry, TriggerConfiguration};
 
+use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::{Scope, ScopeOwner};
 use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
 
@@ -15,9 +15,12 @@ impl Subject for ScheduleTrigger {
     const NAME: &'static str = "ScheduleTrigger";
     const OCCURS_IN: &'static str = "each cron entry under on.schedule";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         let mut occurrences = Vec::new();
-        for document in facts.project().documents() {
+        for document in call_graph.project().documents() {
             let Some(workflow) = document.workflow() else {
                 continue;
             };

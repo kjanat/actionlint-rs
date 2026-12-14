@@ -1,6 +1,7 @@
-use actionlint_semantic_facts::SemanticFacts;
+use actionlint_project_model::ProjectCallGraph;
 use actionlint_workflow_model::{ActionInput, ActionManifest, ActionOutput, ActionRuns, Branding};
 
+use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
 use crate::subjects::document_iteration::{action_manifests_of, manifest_scope};
 use crate::subjects::workflow_file::occurrence_without_context;
@@ -16,7 +17,7 @@ pub struct ActionExecution;
 pub struct ActionBranding;
 
 fn manifest_part_occurrences<'project, S, Part: 'project>(
-    facts: &SemanticFacts<'project>,
+    call_graph: &ProjectCallGraph<'project>,
     parts_of: impl Fn(&'project ActionManifest) -> Vec<&'project Part>,
 ) -> Vec<Occurrence<'project, S>>
 where
@@ -27,7 +28,7 @@ where
             Callee<'project> = NotACallSite,
         >,
 {
-    action_manifests_of(facts.project())
+    action_manifests_of(call_graph.project())
         .flat_map(|(document, manifest)| {
             parts_of(manifest).into_iter().map(move |part| {
                 occurrence_without_context(part, manifest_scope(document, manifest))
@@ -45,8 +46,11 @@ impl Subject for ActionManifestFile {
     const NAME: &'static str = "ActionManifestFile";
     const OCCURS_IN: &'static str = "every action manifest";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
-        manifest_part_occurrences(facts, |manifest| vec![manifest])
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
+        manifest_part_occurrences(call_graph, |manifest| vec![manifest])
     }
 }
 
@@ -59,8 +63,11 @@ impl Subject for ActionInputDeclaration {
     const NAME: &'static str = "ActionInputDeclaration";
     const OCCURS_IN: &'static str = "each input under inputs: of an action manifest";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
-        manifest_part_occurrences(facts, |manifest| {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
+        manifest_part_occurrences(call_graph, |manifest| {
             manifest
                 .inputs
                 .iter()
@@ -79,8 +86,11 @@ impl Subject for ActionOutputDeclaration {
     const NAME: &'static str = "ActionOutputDeclaration";
     const OCCURS_IN: &'static str = "each output under outputs: of an action manifest";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
-        manifest_part_occurrences(facts, |manifest| {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
+        manifest_part_occurrences(call_graph, |manifest| {
             manifest
                 .outputs
                 .iter()
@@ -99,8 +109,11 @@ impl Subject for ActionExecution {
     const NAME: &'static str = "ActionExecution";
     const OCCURS_IN: &'static str = "runs: of an action manifest";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
-        manifest_part_occurrences(facts, |manifest| manifest.runs.iter().collect())
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
+        manifest_part_occurrences(call_graph, |manifest| manifest.runs.iter().collect())
     }
 }
 
@@ -113,7 +126,10 @@ impl Subject for ActionBranding {
     const NAME: &'static str = "ActionBranding";
     const OCCURS_IN: &'static str = "branding: of an action manifest";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
-        manifest_part_occurrences(facts, |manifest| manifest.branding.iter().collect())
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
+        manifest_part_occurrences(call_graph, |manifest| manifest.branding.iter().collect())
     }
 }

@@ -1,5 +1,5 @@
-use actionlint_expression_semantics::{ConstantValue, evaluate_constant};
 use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator, parse_expression};
+use actionlint_expression_types::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::LooseJsonValue;
 
 const MAXIMUM_ALTERNATIVES: usize = 32;
@@ -28,7 +28,7 @@ impl Alternative {
 }
 
 /// The enumeration follows `StringAlternatives` in the Go implementation, limited to the constant
-/// folding that `actionlint-expression-semantics` implements.
+/// folding that `actionlint-expression-types` implements.
 ///
 /// - [`string_alternatives.go`, line 19][string-alternatives]
 ///

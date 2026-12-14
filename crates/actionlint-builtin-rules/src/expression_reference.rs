@@ -1,17 +1,18 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity, single_close_spelling};
-use actionlint_expression_semantics::{
+use actionlint_expression_syntax::{Expression as SyntaxExpression, ExpressionKind};
+use actionlint_expression_types::{
     ConfigurationVariableNameDefect, ContextName, ExpressionProblemKind, ObjectType, ValueType,
 };
-use actionlint_expression_syntax::{Expression as SyntaxExpression, ExpressionKind};
+use actionlint_project_model::StepSite;
 use actionlint_rule_api::{
     Expression, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
     RuleMetadata,
 };
-use actionlint_semantic_facts::{
-    EventPayloadCoverage, ExpressionMeaning, ExpressionOccurrence, ExpressionOwner, StepSite,
+use actionlint_source_text::{ByteOffset, SourceText, Span};
+use actionlint_typed_project_expressions::{
+    EventPayloadCoverage, ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
     UntypedEventPayload, declared_event_names, event_payload_coverage,
 };
-use actionlint_source_text::{ByteOffset, SourceText, Span};
 use actionlint_workflow_lowering::activity_types_of;
 use actionlint_workflow_model::{StepSequenceOwner, TriggerEvent, Workflow};
 use actionlint_yaml_syntax::{CollectionStyle, Node, NodeKind, ScalarStyle, parse_yaml};
@@ -162,7 +163,7 @@ impl Rule for ExpressionReference {
                         format!(
                             "the functions are {}",
                             quoted_list(
-                                actionlint_expression_semantics::BuiltinFunction::ALL
+                                actionlint_expression_types::BuiltinFunction::ALL
                                     .iter()
                                     .map(|function| function.canonical_name())
                             )
@@ -170,7 +171,7 @@ impl Rule for ExpressionReference {
                     ),
                     rename(
                         spelling,
-                        actionlint_expression_semantics::BuiltinFunction::ALL
+                        actionlint_expression_types::BuiltinFunction::ALL
                             .iter()
                             .map(|function| function.canonical_name().to_owned())
                             .collect(),

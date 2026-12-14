@@ -1,11 +1,10 @@
 use actionlint::diagnostic::Location;
 use actionlint::project_model::{
     ActionDeclaration, ActionIdentity, DocumentOrigin, Project, ProjectDocument, UsesCaller,
-    UsesResolution, UsesSite, step_sequences_of, steps_in_sequence,
+    UsesResolution, UsesSite, step_sequences_of, steps_in_sequence, workflow_call_configuration,
 };
 use actionlint::source_text::{SourceText, Span};
 use actionlint::unavailability_reason;
-use actionlint_semantic_facts::workflow_call_configuration;
 use actionlint_workflow_model::{
     ActionHost, ActionManifest, JobKind, ScalarValue, Spanned, StepExecution, Templated,
     TemplatedMapping, TemplatedMappingEntry, UsesReference, Workflow,
@@ -373,16 +372,16 @@ pub fn described_uses_locations(project: &Project) -> Vec<DescribedLocation> {
     described
 }
 
-fn input_facts(input: &DescribedInput) -> Vec<HoverInline> {
-    let mut facts = Vec::new();
+fn input_deprecation_and_description(input: &DescribedInput) -> Vec<HoverInline> {
+    let mut cell = Vec::new();
     if let Some(message) = &input.deprecation_message {
-        facts.push(HoverInline::Strong("Deprecated:".to_owned()));
-        facts.push(text(format!(" {message} ")));
+        cell.push(HoverInline::Strong("Deprecated:".to_owned()));
+        cell.push(text(format!(" {message} ")));
     }
     if let Some(description) = &input.description {
-        facts.push(text(description.as_str()));
+        cell.push(text(description.as_str()));
     }
-    facts
+    cell
 }
 
 fn callee_blocks(callee: &DescribedCallee) -> Vec<HoverBlock> {
@@ -408,7 +407,7 @@ fn callee_blocks(callee: &DescribedCallee) -> Vec<HoverBlock> {
                             .iter()
                             .map(|default| HoverInline::Code(default.clone()))
                             .collect(),
-                        input_facts(input),
+                        input_deprecation_and_description(input),
                     ]
                 })
                 .collect(),

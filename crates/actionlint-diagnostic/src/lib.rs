@@ -396,7 +396,7 @@ impl Diagnostic {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IncompleteRuleAnalysis {
     pub rule: RuleId,
-    pub location_lacking_facts: Location,
+    pub unchecked_location: Location,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1012,11 +1012,11 @@ mod tests {
     fn completeness_keeps_each_incomplete_rule_analysis_once() {
         let unknown_input = IncompleteRuleAnalysis {
             rule: RuleId::new("unknown-input").unwrap(),
-            location_lacking_facts: location(0, 3, 22),
+            unchecked_location: location(0, 3, 22),
         };
         let required_input = IncompleteRuleAnalysis {
             rule: RuleId::new("required-input").unwrap(),
-            location_lacking_facts: location(0, 3, 22),
+            unchecked_location: location(0, 3, 22),
         };
         let first = Completeness::complete().with_incomplete_rule_analysis(unknown_input.clone());
         assert!(!first.is_complete());

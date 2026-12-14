@@ -1,9 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
+use actionlint_project_model::steps_of_sequence_owner;
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner, Step,
 };
-use actionlint_semantic_facts::steps_of_sequence_owner;
 use actionlint_workflow_model::Step as StepDeclaration;
 
 use crate::identifier_validation::{

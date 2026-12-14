@@ -1,5 +1,6 @@
-use actionlint_project_model::{ProjectDocument, UsesLocation};
-use actionlint_semantic_facts::{CacheModeGrant, PermissionGrant, SemanticFacts};
+use actionlint_project_model::{
+    CacheModeGrant, PermissionGrant, ProjectCallGraph, ProjectDocument, UsesLocation,
+};
 use actionlint_workflow_model::{CacheMode, Job, Spanned, Workflow};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -28,7 +29,7 @@ pub struct WorkflowCallGrants<'project> {
 }
 
 pub(crate) fn job_cache_mode<'project>(
-    facts: &SemanticFacts<'project>,
+    call_graph: &ProjectCallGraph<'project>,
     document: &ProjectDocument,
     workflow: &'project Workflow,
     job: &'project Job,
@@ -40,7 +41,7 @@ pub(crate) fn job_cache_mode<'project>(
         return JobCacheMode::DeclaredByTheWorkflow(declared);
     }
     let mut callers: Vec<CallerCacheMode<'project>> = Vec::new();
-    for invocation in facts.workflow_invocations(document) {
+    for invocation in call_graph.workflow_invocations(document) {
         let grant = invocation.granted.cache_mode;
         match callers.iter_mut().find(|caller| caller.grant == grant) {
             Some(caller) => {

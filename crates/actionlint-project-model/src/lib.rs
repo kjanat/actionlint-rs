@@ -1,24 +1,38 @@
 mod actions;
+mod call_graph;
 mod documents;
 mod project;
+mod project_call_graph;
 mod repository_files;
 mod step_sequences;
+mod step_site_settings;
+mod step_sites;
 mod unavailable_references;
 mod uses_sites;
 mod workflow_names;
 
 pub use crate::actions::{Action, ActionDeclaration, ActionId, ActionIdentity};
+pub use crate::call_graph::{
+    CacheModeGrant, CallableInput, CallableInterface, CallableSecret, CallerGrants,
+    PermissionGrant, WorkflowCallSite, WorkflowCallTrigger, WorkflowInvocation,
+    workflow_call_configuration, workflow_call_sites_of,
+};
 pub use crate::documents::{
     DocumentId, DocumentLayout, DocumentOrigin, DocumentProblems, DocumentRole, JobReference,
     ProjectDocument, StepReference,
 };
 pub use crate::project::{Project, ProjectBuilder, ProjectBuilderError};
+pub use crate::project_call_graph::{ProjectCallGraph, StepSequenceInvocation};
 pub use crate::repository_files::{
     ActionExecutionFile, ActionExecutionFileKey, RepositoryFileMode, RepositoryFileModes,
     RepositoryFileScope, RepositoryPathPresence, UnavailableRepositoryFileModes,
     UnknownRepositoryPathPresence, action_execution_files, repository_path_in_action_directory,
 };
 pub use crate::step_sequences::{step_sequences_of, steps_in_sequence};
+pub use crate::step_site_settings::{
+    EffectiveShell, EffectiveWorkingDirectory, SettingOrigin, UndeterminedShell, WorkspaceCheckout,
+};
+pub use crate::step_sites::{StepPosition, StepSite, step_sites_of, steps_of_sequence_owner};
 pub use crate::unavailable_references::{
     CachedAnswerAfterRefetchFailure, ReferenceUnavailability, UnavailableReference,
 };
