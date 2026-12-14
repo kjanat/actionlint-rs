@@ -9,7 +9,7 @@ use actionlint_rule_api::{
     ReusableWorkflowCallee, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
 };
 use actionlint_semantic_facts::{
-    CacheModeGrant, CallableContract, ExpressionInputValue, PermissionGrant,
+    CacheModeGrant, CallableInterface, ExpressionInputValue, PermissionGrant,
 };
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{
@@ -359,16 +359,16 @@ impl Rule for WorkflowCall {
                 }
             }
         }
-        let contract = trigger.contract();
-        check_input_types(report, uses, &contract, subject.call.inputs.as_ref());
+        let interface = trigger.interface();
+        check_input_types(report, uses, &interface, subject.call.inputs.as_ref());
         check_expression_input_types(
             context,
             report,
             uses,
-            &contract,
+            &interface,
             &subject.expression_input_values,
         );
-        let inputs: Vec<DeclaredParameter<'_>> = contract
+        let inputs: Vec<DeclaredParameter<'_>> = interface
             .inputs
             .iter()
             .map(|input| DeclaredParameter {
@@ -392,7 +392,7 @@ impl Rule for WorkflowCall {
                 every_name_is_literal: true,
             },
         };
-        let secrets: Vec<DeclaredParameter<'_>> = contract
+        let secrets: Vec<DeclaredParameter<'_>> = interface
             .secrets
             .iter()
             .map(|secret| DeclaredParameter {
@@ -450,7 +450,7 @@ impl Rule for WorkflowCall {
 fn check_input_types(
     report: &mut Reporter,
     uses: &Spanned<String>,
-    contract: &CallableContract<'_>,
+    interface: &CallableInterface<'_>,
     supplied: Option<&TemplatedMapping<Templated<ScalarValue>>>,
 ) {
     for entry in supplied.iter().flat_map(|mapping| &mapping.entries) {
@@ -461,7 +461,7 @@ fn check_input_types(
         else {
             continue;
         };
-        let Some(input_type) = contract
+        let Some(input_type) = interface
             .inputs
             .iter()
             .find(|input| equals_ordinal_ignore_case(&input.name.value, &name.value))
@@ -570,11 +570,11 @@ fn check_expression_input_types(
     context: &RuleContext<'_, ReusableWorkflowCall>,
     report: &mut Reporter,
     uses: &Spanned<String>,
-    contract: &CallableContract<'_>,
+    interface: &CallableInterface<'_>,
     supplied: &[ExpressionInputValue<'_>],
 ) {
     for supplied in supplied {
-        let Some(input_type) = contract
+        let Some(input_type) = interface
             .inputs
             .iter()
             .find(|input| equals_ordinal_ignore_case(&input.name.value, &supplied.name.value))

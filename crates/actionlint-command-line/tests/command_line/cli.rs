@@ -566,7 +566,7 @@ fn the_stdio_server_checks_again_after_a_watched_file_changes_on_disk() {
 }
 
 #[test]
-fn check_reads_remote_contracts_offline_from_a_warm_cache_directory() {
+fn check_reads_remote_action_manifests_offline_from_a_warm_cache_directory() {
     let tree = ScratchTree::git_repository_in_target_directory("cli-warm-cache");
     tree.write(
         WORKFLOW,

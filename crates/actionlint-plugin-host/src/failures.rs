@@ -35,7 +35,7 @@ impl fmt::Display for PluginCallFailure {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PluginContractViolation {
+pub enum PluginProtocolViolation {
     UndeclaredCode {
         code: String,
     },
@@ -53,7 +53,7 @@ pub enum PluginContractViolation {
     InvalidFix(InvalidFix),
 }
 
-impl fmt::Display for PluginContractViolation {
+impl fmt::Display for PluginProtocolViolation {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UndeclaredCode { code } => {
@@ -86,7 +86,7 @@ impl fmt::Display for PluginContractViolation {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginFailureCause {
     Call(PluginCallFailure),
-    ContractViolation(PluginContractViolation),
+    ProtocolViolation(PluginProtocolViolation),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,7 +106,7 @@ impl fmt::Display for PluginFailure {
         )?;
         match &self.cause {
             PluginFailureCause::Call(failure) => failure.fmt(formatter),
-            PluginFailureCause::ContractViolation(violation) => violation.fmt(formatter),
+            PluginFailureCause::ProtocolViolation(violation) => violation.fmt(formatter),
         }
     }
 }
@@ -255,30 +255,30 @@ mod tests {
                 "it returned an error: refused",
             ),
             (
-                PluginFailureCause::ContractViolation(PluginContractViolation::UndeclaredCode {
+                PluginFailureCause::ProtocolViolation(PluginProtocolViolation::UndeclaredCode {
                     code: "other".to_owned(),
                 }),
                 "it reported code \"other\", which it does not declare",
             ),
             (
-                PluginFailureCause::ContractViolation(
-                    PluginContractViolation::SeverityForFixedCode {
+                PluginFailureCause::ProtocolViolation(
+                    PluginProtocolViolation::SeverityForFixedCode {
                         code: "declared".to_owned(),
                     },
                 ),
                 "it reported a severity for code \"declared\", which has the default severity it declares",
             ),
             (
-                PluginFailureCause::ContractViolation(
-                    PluginContractViolation::FamilyCodeWithoutSeverity {
+                PluginFailureCause::ProtocolViolation(
+                    PluginProtocolViolation::FamilyCodeWithoutSeverity {
                         code: "PYI044".to_owned(),
                     },
                 ),
                 "it reported code \"PYI044\" of a code family without a severity",
             ),
             (
-                PluginFailureCause::ContractViolation(
-                    PluginContractViolation::SpanOutsideDocument {
+                PluginFailureCause::ProtocolViolation(
+                    PluginProtocolViolation::SpanOutsideDocument {
                         start: 1,
                         end: 99,
                         document_length: 10,
@@ -287,7 +287,7 @@ mod tests {
                 "it reported bytes 1..99, which are not a span of characters in the 10 bytes of the document",
             ),
             (
-                PluginFailureCause::ContractViolation(PluginContractViolation::InvalidFix(
+                PluginFailureCause::ProtocolViolation(PluginProtocolViolation::InvalidFix(
                     InvalidFix::NoEdits,
                 )),
                 "it reported an invalid fix: a fix needs at least one edit",

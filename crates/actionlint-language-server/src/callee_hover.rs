@@ -1,6 +1,6 @@
 use actionlint::diagnostic::Location;
 use actionlint::project_model::{
-    ActionContract, ActionDeclaration, ActionIdentity, DocumentOrigin, Project, ProjectDocument,
+    ActionDeclaration, ActionIdentity, ActionInterface, DocumentOrigin, Project, ProjectDocument,
     UsesCaller, UsesResolution, UsesSite, step_sequences_of, steps_in_sequence,
 };
 use actionlint::source_text::{SourceText, Span};
@@ -230,7 +230,7 @@ fn described_callee(project: &Project, site: &UsesSite<'_>) -> Option<HoverTarge
     let described = match project.uses_resolution(site.id) {
         Some(UsesResolution::Action(action)) => {
             let action = project.action(action)?;
-            let ActionContract::Declared { manifest } = project.action_contract(action) else {
+            let ActionInterface::Declared { manifest } = project.action_interface(action) else {
                 return None;
             };
             let manifest_source = match &action.declaration {

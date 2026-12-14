@@ -3,7 +3,7 @@
 		{
 			"findings": [
 				{
-					"category": "contract-difference",
+					"category": "intended-difference",
 					"rationale": "Go stops checking a file after a YAML syntax error or a schema error it treats as fatal and reports only that error. This implementation recovers, lowers what it can read and keeps running the rules, so it also reports the later syntax problems and the findings of rules on the recovered structure, such as a job without permissions or steps.",
 					"evidence": [
 						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/yaml_syntax_error.out:1",
@@ -386,7 +386,7 @@
 		{
 			"findings": [
 				{
-					"category": "contract-difference",
+					"category": "intended-difference",
 					"rationale": "A step with an unknown key and none of run, uses, wait, wait-all, cancel and parallel breaks two schema rules. This implementation reports the unknown key and the missing step kind as two diagnostics; Go reports one of them.",
 					"evidence": [
 						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/invalid_steps.out:8",
@@ -4208,7 +4208,7 @@
 		{
 			"findings": [
 				{
-					"category": "contract-difference",
+					"category": "intended-difference",
 					"rationale": "Go looks up a local-actions source mapping without case on a windows-latest job and reports a lookup that matches two mappings. That case folding is a setting of the Go configuration, and no runner source or GitHub measurement backs it. This implementation matches mapping paths exactly, so the lookup finds one mapping.",
 					"evidence": [
 						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/input/references/actions/localactions/resolver.go#L233"
@@ -4367,7 +4367,7 @@
 		{
 			"findings": [
 				{
-					"category": "contract-difference",
+					"category": "intended-difference",
 					"rationale": "The fixture configuration enables a Go rule this implementation does not have, and this implementation reports the setting as naming an unknown rule. The missing rule is an actionlint-gap difference of the same fixture.",
 					"evidence": [
 						"crates/actionlint-configuration/src/configuration_file.rs"
@@ -5394,7 +5394,7 @@
 		{
 			"findings": [
 				{
-					"category": "contract-difference",
+					"category": "intended-difference",
 					"rationale": "Go reads runs.image: Containerfile of a local action as a Dockerfile path with the wrong name. This implementation reads the value as a registry image without the docker:// prefix and reports that in the action manifest, which the comparison leaves out. AGENTS.md records that a ./path action with runs.image: alpine:3 and without docker:// pulls and runs the registry image.",
 					"evidence": [
 						"AGENTS.md",

@@ -510,7 +510,7 @@ fn an_input_declared_with_a_null_value_stays_declared() {
 }
 
 #[test]
-fn a_workflow_that_was_not_found_at_its_reference_has_no_contract_to_check() {
+fn a_workflow_that_was_not_found_at_its_reference_has_no_declared_inputs_to_check() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "caller.yml",
