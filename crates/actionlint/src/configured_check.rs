@@ -545,11 +545,7 @@ pub fn check_configuration_file(
     let (diagnostics, completeness) = configuration_diagnostics(&problems, source)?;
     Ok(Some(CheckedProject {
         project: builder.build(),
-        analysis: AnalysisReport {
-            diagnostics,
-            completeness,
-            rule_defects: Vec::new(),
-        },
+        analysis: AnalysisReport::new(completeness).with_diagnostics(diagnostics),
         plugin_failures: Vec::new(),
         unavailable_plugins: Vec::new(),
         hidden_remote_findings: 0,

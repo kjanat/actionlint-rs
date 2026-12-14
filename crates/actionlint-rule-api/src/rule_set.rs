@@ -12,7 +12,7 @@ use actionlint_diagnostic::{
 use actionlint_semantic_facts::SemanticFacts;
 
 use crate::context::RuleContext;
-use crate::reporter::{Reporter, RuleDefect, SkippedRuleAnalysis};
+use crate::reporter::{PanicPayload, Reporter, RuleDefect, SkippedRuleAnalysis};
 use crate::rule::{
     GithubRunEffect, ReportedText, Rule, RuleMetadata, code_belongs_to_family, code_family_pattern,
     code_family_prefix_is_valid,
@@ -443,16 +443,17 @@ fn run_recording_a_panic_as_a_rule_defect(
     if let Err(payload) = ran {
         output.defects.push(RuleDefect::Panicked {
             rule: rule.clone(),
-            message: text_of_panic_payload(payload.as_ref()),
+            payload: text_of_panic_payload(payload.as_ref()),
         });
     }
 }
 
-fn text_of_panic_payload(payload: &(dyn Any + Send)) -> Option<String> {
+fn text_of_panic_payload(payload: &(dyn Any + Send)) -> PanicPayload {
     payload
         .downcast_ref::<&'static str>()
         .map(|text| (*text).to_owned())
         .or_else(|| payload.downcast_ref::<String>().cloned())
+        .map_or(PanicPayload::NotText, PanicPayload::Text)
 }
 
 fn merged_by_origin(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {

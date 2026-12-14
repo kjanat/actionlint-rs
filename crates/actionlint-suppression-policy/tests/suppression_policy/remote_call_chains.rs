@@ -392,16 +392,15 @@ fn blocking_per_call<'job>(
 }
 
 const MEASURED: RunEffectEvidence = RunEffectEvidence::MeasuredOnGithub {
-    measurements: &[GithubProbeMeasurement {
-        push: GithubProbePush {
+    measurements: &[GithubProbeMeasurement::new(
+        GithubProbePush {
             repository: "kjanat/actionlint-rs",
             commit: "2c1224374f02a962afccc78042d8d9202dcb4f56",
         },
-        workflow_file: ".github/workflows/probe-unknown-key-at-workflow-root.yml",
-        run: 48019666809,
-        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-        github_message: None,
-    }],
+        ".github/workflows/probe-unknown-key-at-workflow-root.yml",
+        48019666809,
+        GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+    )],
 };
 
 #[test]

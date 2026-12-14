@@ -1,6 +1,6 @@
 use actionlint_diagnostic::{Blocking, Diagnostic, Location, RuleId, Severity};
 use actionlint_project_model::Project;
-use actionlint_rule_api::RuleDefect;
+use actionlint_rule_api::{PanicPayload, RuleDefect};
 use actionlint_source_text::{SourceText, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -176,11 +176,11 @@ pub(crate) fn rule_defect_sentence(defect: &RuleDefect) -> String {
         }
         RuleDefect::Panicked {
             rule,
-            message: Some(message),
+            payload: PanicPayload::Text(message),
         } => format!("rule {rule} panicked: {message}"),
         RuleDefect::Panicked {
             rule,
-            message: None,
+            payload: PanicPayload::NotText,
         } => format!("rule {rule} panicked"),
     }
 }

@@ -5,7 +5,7 @@ use actionlint_diagnostic::{
 };
 use actionlint_project_model::{Project, ProjectBuilder};
 use actionlint_report_rendering::{ProjectAnalysis, ReportFormat};
-use actionlint_rule_api::RuleDefect;
+use actionlint_rule_api::{PanicPayload, RuleDefect};
 use indoc::indoc;
 use serde_json::{Value, json};
 
@@ -58,8 +58,8 @@ fn a_sarif_report_follows_version_2_1_0() {
         "#},
     );
     let at_the_trigger = workflow.location_of("on: ", "push");
-    let analysis = AnalysisReport {
-        diagnostics: vec![
+    let analysis = AnalysisReport::new(Completeness::incomplete("the plugin timed out"))
+        .with_diagnostics(vec![
             sample_error(
                 at_the_trigger,
                 indoc! {r#"
@@ -87,10 +87,7 @@ fn a_sarif_report_follows_version_2_1_0() {
                 location_in_a_source_no_project_holds(7),
                 "unknown source",
             ),
-        ],
-        completeness: Completeness::incomplete("the plugin timed out"),
-        rule_defects: Vec::new(),
-    };
+        ]);
     similar_asserts::assert_eq!(
         actual: sarif_of_report(&workflow.project, &analysis),
         expected: serde_json::from_str::<Value>(include_str!(
@@ -503,9 +500,8 @@ fn each_note_about_incompleteness_is_a_sarif_notification_with_its_places_and_sk
         document: "ci.yml".to_owned(),
         location: workflow.location_of("", text_under_the_span),
     };
-    let analysis = AnalysisReport {
-        diagnostics: Vec::new(),
-        completeness: Completeness::incomplete("the plugin timed out")
+    let analysis = AnalysisReport::new(
+        Completeness::incomplete("the plugin timed out")
             .combined_with(Completeness::incomplete_at(
                 "the action could not be fetched",
                 workflow.location_of("", "steps"),
@@ -513,8 +509,7 @@ fn each_note_about_incompleteness_is_a_sarif_notification_with_its_places_and_sk
             .with_skipped_rule_note(skipped("shellcheck", "run: a"))
             .with_skipped_rule_note(skipped("invalid-output-file", "run: a"))
             .with_skipped_rule_note(skipped("shellcheck", "run: b")),
-        rule_defects: Vec::new(),
-    };
+    );
     let sentence_of_the_skipped_rules_note = analysis.completeness.notes()[2].to_string();
     let located_in_the_workflow = |region: Value| {
         json!({
@@ -554,10 +549,8 @@ fn each_note_about_incompleteness_is_a_sarif_notification_with_its_places_and_sk
 #[test]
 fn each_rule_defect_is_a_sarif_notification_at_level_error_before_the_notes_of_its_project() {
     let first = ProjectBuilder::new().build();
-    let first_analysis = AnalysisReport {
-        diagnostics: Vec::new(),
-        completeness: Completeness::incomplete("the plugin timed out"),
-        rule_defects: vec![
+    let first_analysis = AnalysisReport::new(Completeness::incomplete("the plugin timed out"))
+        .with_rule_defects(vec![
             RuleDefect::UndeclaredCode {
                 rule: RuleId::new("sample-rule").unwrap(),
                 code: "missing-code".to_owned(),
@@ -566,23 +559,18 @@ fn each_rule_defect_is_a_sarif_notification_at_level_error_before_the_notes_of_i
                 rule: RuleId::new("fixing-rule").unwrap(),
                 defect: InvalidFix::NoEdits,
             },
-        ],
-    };
+        ]);
     let second = ProjectBuilder::new().build();
-    let second_analysis = AnalysisReport {
-        diagnostics: Vec::new(),
-        completeness: Completeness::complete(),
-        rule_defects: vec![
-            RuleDefect::Panicked {
-                rule: RuleId::new("loud-rule").unwrap(),
-                message: Some("index out of bounds".to_owned()),
-            },
-            RuleDefect::Panicked {
-                rule: RuleId::new("quiet-rule").unwrap(),
-                message: None,
-            },
-        ],
-    };
+    let second_analysis = AnalysisReport::new(Completeness::complete()).with_rule_defects(vec![
+        RuleDefect::Panicked {
+            rule: RuleId::new("loud-rule").unwrap(),
+            payload: PanicPayload::Text("index out of bounds".to_owned()),
+        },
+        RuleDefect::Panicked {
+            rule: RuleId::new("quiet-rule").unwrap(),
+            payload: PanicPayload::NotText,
+        },
+    ]);
     let sarif = sarif_of_projects(&[
         ProjectAnalysis {
             project: &first,

@@ -33,13 +33,15 @@ impl Subject for Step {
             .flat_map(|site| {
                 step_invocations(facts, &site)
                     .into_iter()
-                    .map(move |invocation| Occurrence {
-                        view: site.step,
-                        scope: step_scope(&site),
-                        inherited: invocation.settings,
-                        preceding: invocation.preceding,
-                        callee: NotACallSite,
-                        called_through: invocation.called_through,
+                    .map(move |invocation| {
+                        Occurrence::new(
+                            site.step,
+                            step_scope(&site),
+                            invocation.settings,
+                            invocation.preceding,
+                            NotACallSite,
+                        )
+                        .with_called_through(invocation.called_through)
                     })
             })
             .collect()
@@ -66,18 +68,20 @@ impl Subject for RunScript {
                 continue;
             };
             for invocation in step_invocations(facts, &site) {
-                occurrences.push(Occurrence {
-                    view: RunScriptView {
-                        step: site.step,
-                        run,
-                        script,
-                    },
-                    scope: step_scope(&site),
-                    inherited: invocation.settings,
-                    preceding: invocation.preceding,
-                    callee: NotACallSite,
-                    called_through: invocation.called_through,
-                });
+                occurrences.push(
+                    Occurrence::new(
+                        RunScriptView {
+                            step: site.step,
+                            run,
+                            script,
+                        },
+                        step_scope(&site),
+                        invocation.settings,
+                        invocation.preceding,
+                        NotACallSite,
+                    )
+                    .with_called_through(invocation.called_through),
+                );
             }
         }
         occurrences

@@ -129,6 +129,11 @@ that meeting point and nothing below it. Examples:
     reference suites stays in `mise run test`.
 13. **A generator is tested on its typed table.** No test compares text that
     `rustfmt` laid out.
+14. **A table row spells out what most rows have.** A row type takes the
+    values every row has in a constructor and each rare value through a
+    method, such as `GithubProbeRun::new(…).with_evidence(…)` in
+    `pipeline_against_github_probes.rs`. When two kinds of row hold different
+    things, use two row types.
 
 ## What stays
 

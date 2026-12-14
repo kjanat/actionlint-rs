@@ -63,12 +63,30 @@ pub struct SpecialFunctionAvailability {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct SiteAvailability {
     pub contexts: &'static [ContextName],
     pub special_functions: &'static [SpecialFunctionAvailability],
 }
 
 impl SiteAvailability {
+    pub const fn new(contexts: &'static [ContextName]) -> Self {
+        Self {
+            contexts,
+            special_functions: &[],
+        }
+    }
+
+    pub const fn with_special_functions(
+        self,
+        special_functions: &'static [SpecialFunctionAvailability],
+    ) -> Self {
+        Self {
+            special_functions,
+            ..self
+        }
+    }
+
     pub fn allows_context(&self, context: ContextName) -> bool {
         self.contexts.contains(&context)
     }
@@ -112,21 +130,12 @@ const STEP_STATUS_FUNCTIONS: [SpecialFunctionAvailability; 4] = [
     special(BuiltinFunction::Success, ArgumentCountRange::between(0, 0)),
 ];
 
-const WORKFLOW_LEVEL: SiteAvailability = SiteAvailability {
-    contexts: &[Github, Inputs, Vars],
-    special_functions: &[],
-};
-const WORKFLOW_ENVIRONMENT: SiteAvailability = SiteAvailability {
-    contexts: &[Github, Inputs, Vars, Secrets],
-    special_functions: &[],
-};
-const WORKFLOW_OUTPUT: SiteAvailability = SiteAvailability {
-    contexts: &[Github, Inputs, Vars, Jobs],
-    special_functions: &[],
-};
-const JOB_CONDITION: SiteAvailability = SiteAvailability {
-    contexts: &[Github, Inputs, Vars, Needs],
-    special_functions: &[
+const WORKFLOW_LEVEL: SiteAvailability = SiteAvailability::new(&[Github, Inputs, Vars]);
+const WORKFLOW_ENVIRONMENT: SiteAvailability =
+    SiteAvailability::new(&[Github, Inputs, Vars, Secrets]);
+const WORKFLOW_OUTPUT: SiteAvailability = SiteAvailability::new(&[Github, Inputs, Vars, Jobs]);
+const JOB_CONDITION: SiteAvailability = SiteAvailability::new(&[Github, Inputs, Vars, Needs])
+    .with_special_functions(&[
         special(BuiltinFunction::Always, ArgumentCountRange::between(0, 0)),
         special(BuiltinFunction::Failure, ArgumentCountRange::at_least(0)),
         special(
@@ -134,84 +143,54 @@ const JOB_CONDITION: SiteAvailability = SiteAvailability {
             ArgumentCountRange::between(0, 0),
         ),
         special(BuiltinFunction::Success, ArgumentCountRange::at_least(0)),
-    ],
-};
-const JOB_STRATEGY: SiteAvailability = SiteAvailability {
-    contexts: &[Github, Inputs, Vars, Needs],
-    special_functions: &[],
-};
-const STRATEGY_CONTEXT: SiteAvailability = SiteAvailability {
-    contexts: &[Github, Inputs, Vars, Needs, Strategy, Matrix],
-    special_functions: &[],
-};
-const STRATEGY_CONTEXT_WITH_SECRETS: SiteAvailability = SiteAvailability {
-    contexts: &[Github, Inputs, Vars, Needs, Strategy, Matrix, Secrets],
-    special_functions: &[],
-};
-const CONTAINER_CREDENTIALS: SiteAvailability = SiteAvailability {
-    contexts: &[Github, Inputs, Vars, Needs, Strategy, Matrix, Secrets, Env],
-    special_functions: &[],
-};
-const RUNNER_CONTEXT: SiteAvailability = SiteAvailability {
-    contexts: &[
-        Github, Inputs, Vars, Needs, Strategy, Matrix, Secrets, Steps, Job, Runner, Env,
-    ],
-    special_functions: &[],
-};
-const RUNNER_CONTEXT_WITHOUT_SECRETS: SiteAvailability = SiteAvailability {
-    contexts: &[
-        Github, Inputs, Vars, Needs, Strategy, Matrix, Steps, Job, Runner, Env,
-    ],
-    special_functions: &[],
-};
-const JOB_DEFAULTS_RUN: SiteAvailability = SiteAvailability {
-    contexts: &[Github, Inputs, Vars, Strategy, Matrix, Needs, Env],
-    special_functions: &[],
-};
-const STEPS_CONTEXT: SiteAvailability = SiteAvailability {
-    contexts: &[
-        Github, Inputs, Vars, Needs, Strategy, Matrix, Secrets, Steps, Job, Runner, Env,
-    ],
-    special_functions: &[HASH_FILES],
-};
-const STEP_CONDITION: SiteAvailability = SiteAvailability {
-    contexts: &[
-        Github, Inputs, Vars, Needs, Strategy, Matrix, Steps, Job, Runner, Env,
-    ],
-    special_functions: &[
-        STEP_STATUS_FUNCTIONS[0],
-        STEP_STATUS_FUNCTIONS[1],
-        STEP_STATUS_FUNCTIONS[2],
-        STEP_STATUS_FUNCTIONS[3],
-        HASH_FILES,
-    ],
-};
-const ACTION_INPUT_DEFAULT: SiteAvailability = SiteAvailability {
-    contexts: &[Github, Strategy, Matrix, Job, Runner],
-    special_functions: &[HASH_FILES],
-};
-const ACTION_OUTPUT_VALUE: SiteAvailability = SiteAvailability {
-    contexts: &[Github, Strategy, Matrix, Steps, Inputs, Job, Runner, Env],
-    special_functions: &[],
-};
-const CONTAINER_ACTION: SiteAvailability = SiteAvailability {
-    contexts: &[Inputs],
-    special_functions: &[],
-};
-const ACTION_STEPS_CONTEXT: SiteAvailability = SiteAvailability {
-    contexts: &[Github, Inputs, Strategy, Matrix, Steps, Job, Runner, Env],
-    special_functions: &[HASH_FILES],
-};
-const ACTION_STEP_CONDITION: SiteAvailability = SiteAvailability {
-    contexts: &[Github, Inputs, Strategy, Matrix, Steps, Job, Runner, Env],
-    special_functions: &[
-        STEP_STATUS_FUNCTIONS[0],
-        STEP_STATUS_FUNCTIONS[1],
-        STEP_STATUS_FUNCTIONS[2],
-        STEP_STATUS_FUNCTIONS[3],
-        HASH_FILES,
-    ],
-};
+    ]);
+const JOB_STRATEGY: SiteAvailability = SiteAvailability::new(&[Github, Inputs, Vars, Needs]);
+const STRATEGY_CONTEXT: SiteAvailability =
+    SiteAvailability::new(&[Github, Inputs, Vars, Needs, Strategy, Matrix]);
+const STRATEGY_CONTEXT_WITH_SECRETS: SiteAvailability =
+    SiteAvailability::new(&[Github, Inputs, Vars, Needs, Strategy, Matrix, Secrets]);
+const CONTAINER_CREDENTIALS: SiteAvailability =
+    SiteAvailability::new(&[Github, Inputs, Vars, Needs, Strategy, Matrix, Secrets, Env]);
+const RUNNER_CONTEXT: SiteAvailability = SiteAvailability::new(&[
+    Github, Inputs, Vars, Needs, Strategy, Matrix, Secrets, Steps, Job, Runner, Env,
+]);
+const RUNNER_CONTEXT_WITHOUT_SECRETS: SiteAvailability = SiteAvailability::new(&[
+    Github, Inputs, Vars, Needs, Strategy, Matrix, Steps, Job, Runner, Env,
+]);
+const JOB_DEFAULTS_RUN: SiteAvailability =
+    SiteAvailability::new(&[Github, Inputs, Vars, Strategy, Matrix, Needs, Env]);
+const STEPS_CONTEXT: SiteAvailability = SiteAvailability::new(&[
+    Github, Inputs, Vars, Needs, Strategy, Matrix, Secrets, Steps, Job, Runner, Env,
+])
+.with_special_functions(&[HASH_FILES]);
+const STEP_CONDITION: SiteAvailability = SiteAvailability::new(&[
+    Github, Inputs, Vars, Needs, Strategy, Matrix, Steps, Job, Runner, Env,
+])
+.with_special_functions(&[
+    STEP_STATUS_FUNCTIONS[0],
+    STEP_STATUS_FUNCTIONS[1],
+    STEP_STATUS_FUNCTIONS[2],
+    STEP_STATUS_FUNCTIONS[3],
+    HASH_FILES,
+]);
+const ACTION_INPUT_DEFAULT: SiteAvailability =
+    SiteAvailability::new(&[Github, Strategy, Matrix, Job, Runner])
+        .with_special_functions(&[HASH_FILES]);
+const ACTION_OUTPUT_VALUE: SiteAvailability =
+    SiteAvailability::new(&[Github, Strategy, Matrix, Steps, Inputs, Job, Runner, Env]);
+const CONTAINER_ACTION: SiteAvailability = SiteAvailability::new(&[Inputs]);
+const ACTION_STEPS_CONTEXT: SiteAvailability =
+    SiteAvailability::new(&[Github, Inputs, Strategy, Matrix, Steps, Job, Runner, Env])
+        .with_special_functions(&[HASH_FILES]);
+const ACTION_STEP_CONDITION: SiteAvailability =
+    SiteAvailability::new(&[Github, Inputs, Strategy, Matrix, Steps, Job, Runner, Env])
+        .with_special_functions(&[
+            STEP_STATUS_FUNCTIONS[0],
+            STEP_STATUS_FUNCTIONS[1],
+            STEP_STATUS_FUNCTIONS[2],
+            STEP_STATUS_FUNCTIONS[3],
+            HASH_FILES,
+        ]);
 
 impl ExpressionSite {
     pub const ALL: [Self; 51] = [

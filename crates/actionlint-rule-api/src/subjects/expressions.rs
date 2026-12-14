@@ -67,14 +67,16 @@ impl Subject for Expression {
                 }
             };
             for (inherited, called_through) in settings {
-                occurrences.push(Occurrence {
-                    scope: expression_scope(occurrence.document, occurrence.owner),
-                    view: occurrence.clone(),
-                    inherited,
-                    preceding: NothingPrecedes,
-                    callee: NotACallSite,
-                    called_through,
-                });
+                occurrences.push(
+                    Occurrence::new(
+                        occurrence.clone(),
+                        expression_scope(occurrence.document, occurrence.owner),
+                        inherited,
+                        NothingPrecedes,
+                        NotACallSite,
+                    )
+                    .with_called_through(called_through),
+                );
             }
         }
         occurrences
@@ -94,13 +96,14 @@ impl Subject for Condition {
         facts
             .condition_occurrences()
             .iter()
-            .map(|occurrence| Occurrence {
-                scope: expression_scope(occurrence.document, occurrence.owner),
-                view: *occurrence,
-                inherited: NothingInherited,
-                preceding: NothingPrecedes,
-                callee: NotACallSite,
-                called_through: Vec::new(),
+            .map(|occurrence| {
+                Occurrence::new(
+                    *occurrence,
+                    expression_scope(occurrence.document, occurrence.owner),
+                    NothingInherited,
+                    NothingPrecedes,
+                    NotACallSite,
+                )
             })
             .collect()
     }

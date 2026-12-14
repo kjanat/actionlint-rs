@@ -27,11 +27,7 @@ fn project_of_workflows(names: &[&str]) -> Project {
 }
 
 fn report_without_findings() -> AnalysisReport {
-    AnalysisReport {
-        diagnostics: Vec::new(),
-        completeness: Completeness::complete(),
-        rule_defects: Vec::new(),
-    }
+    AnalysisReport::new(Completeness::complete())
 }
 
 fn rendered(format: ReportFormat, projects: &[ProjectAnalysis<'_>], hidden: usize) -> String {
@@ -89,19 +85,13 @@ fn the_json_report_and_the_json_lines_summary_count_checked_files_and_hidden_rem
 fn rule_defect_lines_and_incompleteness_note_lines_render_apart_from_the_pretty_report() {
     let first = project_of_workflows(&["ci.yml"]);
     let second = project_of_workflows(&["nightly.yml"]);
-    let with_a_defect_and_a_note = AnalysisReport {
-        diagnostics: Vec::new(),
-        completeness: Completeness::incomplete("the cache holds no answer"),
-        rule_defects: vec![RuleDefect::UndeclaredCode {
-            rule: RuleId::new("sample-rule").unwrap(),
-            code: "missing".to_owned(),
-        }],
-    };
-    let with_a_note = AnalysisReport {
-        diagnostics: Vec::new(),
-        completeness: Completeness::incomplete("the plugin stopped"),
-        rule_defects: Vec::new(),
-    };
+    let with_a_defect_and_a_note =
+        AnalysisReport::new(Completeness::incomplete("the cache holds no answer"))
+            .with_rule_defects(vec![RuleDefect::UndeclaredCode {
+                rule: RuleId::new("sample-rule").unwrap(),
+                code: "missing".to_owned(),
+            }]);
+    let with_a_note = AnalysisReport::new(Completeness::incomplete("the plugin stopped"));
     let projects = [
         ProjectAnalysis {
             project: &first,

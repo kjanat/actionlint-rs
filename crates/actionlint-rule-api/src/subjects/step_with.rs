@@ -41,19 +41,21 @@ impl Subject for StepWith {
             };
             let callee = action_callee(project, site.document, uses);
             for invocation in step_invocations(facts, &site) {
-                occurrences.push(Occurrence {
-                    view: StepWithView {
-                        step: site.step,
-                        uses_step,
-                        uses,
-                        inputs,
-                    },
-                    scope: step_scope(&site),
-                    inherited: invocation.settings,
-                    preceding: invocation.preceding,
-                    callee,
-                    called_through: invocation.called_through,
-                });
+                occurrences.push(
+                    Occurrence::new(
+                        StepWithView {
+                            step: site.step,
+                            uses_step,
+                            uses,
+                            inputs,
+                        },
+                        step_scope(&site),
+                        invocation.settings,
+                        invocation.preceding,
+                        callee,
+                    )
+                    .with_called_through(invocation.called_through),
+                );
             }
         }
         occurrences
