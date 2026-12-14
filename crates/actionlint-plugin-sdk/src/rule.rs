@@ -1,5 +1,5 @@
 use crate::bindings::actionlint::plugin::types::{
-    self, Document, GithubRunEffect, Occurrence, PluginDescription, Report, RuleDeclaration,
+    self, CheckResult, Document, GithubRunEffect, Occurrence, PluginDescription, RuleDeclaration,
     Severity, SubjectKind,
 };
 use crate::reporter::Reporter;
@@ -70,6 +70,12 @@ impl RuleMetadata {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct CheckInput<'call> {
+    pub document: &'call Document,
+    pub options: &'call str,
+}
+
 pub trait Rule {
     type Subject: Subject;
 
@@ -78,9 +84,9 @@ pub trait Rule {
     fn check(
         &self,
         subject: &<Self::Subject as Subject>::View,
-        document: &Document,
+        input: &CheckInput<'_>,
         report: &mut Reporter,
-    );
+    ) -> Result<(), String>;
 }
 
 pub trait Plugin {
@@ -94,11 +100,7 @@ trait RegisteredRule {
 
     fn subject(&self) -> SubjectKind;
 
-    fn check_occurrences(
-        &self,
-        document: &Document,
-        occurrences: &[Occurrence],
-    ) -> Result<Vec<Report>, String>;
+    fn check_occurrences(&self, input: &CheckInput<'_>, occurrences: &[Occurrence]) -> CheckResult;
 }
 
 fn subject_name(subject: SubjectKind) -> &'static str {
@@ -106,6 +108,7 @@ fn subject_name(subject: SubjectKind) -> &'static str {
         SubjectKind::DocumentFile => "document-file",
         SubjectKind::Job => "job",
         SubjectKind::Step => "step",
+        SubjectKind::RunScript => "run-script",
     }
 }
 
@@ -118,23 +121,22 @@ impl<R: Rule> RegisteredRule for R {
         <R::Subject as Subject>::KIND
     }
 
-    fn check_occurrences(
-        &self,
-        document: &Document,
-        occurrences: &[Occurrence],
-    ) -> Result<Vec<Report>, String> {
+    fn check_occurrences(&self, input: &CheckInput<'_>, occurrences: &[Occurrence]) -> CheckResult {
         let mut reporter = Reporter::default();
         for occurrence in occurrences {
-            let view = <R::Subject as Subject>::view_of(occurrence, document).ok_or_else(|| {
-                format!(
+            let Some(view) = <R::Subject as Subject>::view_of(occurrence, input.document) else {
+                let failure = format!(
                     "rule {} checks {} occurrences and received another subject",
                     R::METADATA.id,
                     subject_name(<R::Subject as Subject>::KIND)
-                )
-            })?;
-            self.check(view, document, &mut reporter);
+                );
+                return reporter.into_result(Some(failure));
+            };
+            if let Err(failure) = self.check(view, input, &mut reporter) {
+                return reporter.into_result(Some(failure));
+            }
         }
-        Ok(reporter.into_reports())
+        reporter.into_result(None)
     }
 }
 
@@ -191,14 +193,17 @@ pub fn describe_plugin<P: Plugin>() -> PluginDescription {
 
 pub fn check_plugin_rule<P: Plugin>(
     rule: &str,
-    document: &Document,
+    input: &CheckInput<'_>,
     occurrences: &[Occurrence],
-) -> Result<Vec<Report>, String> {
+) -> CheckResult {
     let rules = P::rules();
-    let registered = rules
+    match rules
         .rules
         .iter()
         .find(|registered| registered.metadata().id == rule)
-        .ok_or_else(|| format!("plugin {} declares no rule {rule}", P::NAME))?;
-    registered.check_occurrences(document, occurrences)
+    {
+        Some(registered) => registered.check_occurrences(input, occurrences),
+        None => Reporter::default()
+            .into_result(Some(format!("plugin {} declares no rule {rule}", P::NAME))),
+    }
 }

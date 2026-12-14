@@ -1,12 +1,14 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use actionlint::configuration::{ConfigurationFormat, default_configuration_file_path};
+use actionlint::configuration::{
+    ConfigurationFormat, NO_PLUGIN_OPTIONS, default_configuration_file_path,
+};
 use actionlint::configuration_editing::{
     ConfigurationEditError, PluginEntry, add_plugin, remove_plugin,
 };
 use actionlint::{
-    ConfigurationChoice, NativeFileSystem, PluginLimits, PluginReference, PluginRuntime,
+    ConfigurationChoice, ConfiguredPlugin, NativeFileSystem, PluginLimits, PluginRuntime,
     load_configuration, load_plugins,
 };
 use fujo::{CliError, Command, arg, flag, group};
@@ -85,9 +87,10 @@ fn install_command() -> Command {
         .inputs((component, configuration_flag()))
         .action(|context, (component, configuration), ()| {
             let plugins = load_plugins(
-                &[PluginReference::LocalComponentFile {
-                    path: component.clone(),
-                }],
+                &[ConfiguredPlugin::component(
+                    component.clone(),
+                    NO_PLUGIN_OPTIONS.to_owned(),
+                )],
                 &PluginRuntime::in_user_cache_directory(PluginLimits::default()),
             )
             .map_err(|error| operational_failure("PLUGIN_FAILED", error))?;

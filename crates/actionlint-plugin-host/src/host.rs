@@ -14,11 +14,13 @@ use actionlint_rule_api::{
     Subject,
 };
 use sha2::{Digest, Sha256};
-use wasmtime::component::{Component, Linker};
+use wasmtime::component::{Component, Linker, ResourceTable};
 use wasmtime::{Cache, CacheConfig, Config, Engine, ResourceLimiter, Store, Trap};
+use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
+use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
 use crate::bindings::actionlint::plugin::types::{
-    self, Document, Occurrence, PluginDescription, Report, SubjectKind,
+    self, CheckResult, Document, Occurrence, PluginDescription, SubjectKind,
 };
 use crate::bindings::{Plugin, PluginPre};
 use crate::failures::{PluginCallFailure, PluginLoadError};
@@ -29,6 +31,10 @@ use crate::plugin_interface_versions::{
 const MEBIBYTE: usize = 1 << 20;
 
 const TABLE_ELEMENT_LIMIT: usize = 1 << 16;
+
+const STANDARD_ERROR_CAPACITY: usize = 64 * 1024;
+
+pub const NO_PLUGIN_OPTIONS: &str = "{}";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PluginLimits {
@@ -95,12 +101,21 @@ pub struct LoadedPluginRule {
 pub struct LoadedPlugin {
     name: RuleNamespace,
     rules: Vec<LoadedPluginRule>,
+    options: String,
     instance: PluginPre<CallState>,
 }
 
 impl LoadedPlugin {
     pub fn name(&self) -> &RuleNamespace {
         &self.name
+    }
+
+    pub fn with_options(self, options: String) -> Self {
+        Self { options, ..self }
+    }
+
+    pub fn options(&self) -> &str {
+        &self.options
     }
 
     pub fn rules(&self) -> &[LoadedPluginRule] {
@@ -146,6 +161,26 @@ impl ResourceLimiter for MemoryLimiter {
 
 pub(crate) struct CallState {
     limiter: MemoryLimiter,
+    wasi: WasiCtx,
+    resources: ResourceTable,
+}
+
+impl WasiView for CallState {
+    fn ctx(&mut self) -> WasiCtxView<'_> {
+        WasiCtxView {
+            ctx: &mut self.wasi,
+            table: &mut self.resources,
+        }
+    }
+}
+
+fn wasi_context(standard_error: MemoryOutputPipe) -> WasiCtx {
+    WasiCtx::builder()
+        .stderr(standard_error)
+        .allow_tcp(false)
+        .allow_udp(false)
+        .allow_ip_name_lookup(false)
+        .build()
 }
 
 impl PluginHost {
@@ -239,6 +274,7 @@ impl PluginHost {
             detail: error.to_string(),
         };
         let mut linker = Linker::new(&self.engine);
+        wasmtime_wasi::p2::add_to_linker_sync(&mut linker).map_err(instantiation_failure)?;
         linker
             .define_unknown_imports_as_traps(&compiled_component)
             .map_err(instantiation_failure)?;
@@ -258,6 +294,7 @@ impl PluginHost {
         Ok(LoadedPlugin {
             name,
             rules,
+            options: NO_PLUGIN_OPTIONS.to_owned(),
             instance,
         })
     }
@@ -268,16 +305,16 @@ impl PluginHost {
         rule: &LoadedPluginRule,
         document: &Document,
         occurrences: &[Occurrence],
-    ) -> Result<Vec<Report>, PluginCallFailure> {
+    ) -> Result<CheckResult, PluginCallFailure> {
         self.call(&plugin.instance, |bindings, store| {
             bindings.actionlint_plugin_rules().call_check(
                 store,
                 &rule.local_id,
+                &plugin.options,
                 document,
                 occurrences,
             )
-        })?
-        .map_err(|message| PluginCallFailure::ReturnedError { message })
+        })
     }
 
     fn call<T>(
@@ -285,6 +322,7 @@ impl PluginHost {
         instance: &PluginPre<CallState>,
         call: impl FnOnce(&Plugin, &mut Store<CallState>) -> wasmtime::Result<T>,
     ) -> Result<T, PluginCallFailure> {
+        let standard_error = MemoryOutputPipe::new(STANDARD_ERROR_CAPACITY);
         let mut store = Store::new(
             &self.engine,
             CallState {
@@ -292,6 +330,8 @@ impl PluginHost {
                     limit_bytes: self.limits.memory_bytes,
                     exceeded: false,
                 },
+                wasi: wasi_context(standard_error.clone()),
+                resources: ResourceTable::new(),
             },
         );
         store.limiter(|state| &mut state.limiter);
@@ -308,13 +348,17 @@ impl PluginHost {
                     limit_bytes: self.limits.memory_bytes,
                 }
             } else {
+                let standard_error =
+                    String::from_utf8_lossy(&standard_error.contents()).into_owned();
                 match error.downcast_ref::<Trap>() {
                     Some(Trap::Interrupt) => PluginCallFailure::DeadlineExceeded { deadline },
                     Some(trap) => PluginCallFailure::Trapped {
                         trap: trap.to_string(),
+                        standard_error,
                     },
                     None => PluginCallFailure::Trapped {
                         trap: error.to_string(),
+                        standard_error,
                     },
                 }
             }
@@ -367,6 +411,15 @@ pub(crate) fn subject_name(subject: SubjectKind) -> &'static str {
         SubjectKind::DocumentFile => actionlint_rule_api::DocumentFile::NAME,
         SubjectKind::Job => actionlint_rule_api::Job::NAME,
         SubjectKind::Step => actionlint_rule_api::Step::NAME,
+        SubjectKind::RunScript => actionlint_rule_api::RunScript::NAME,
+    }
+}
+
+fn plugin_rule_id(plugin: &RuleNamespace, local: &RuleId) -> RuleId {
+    if local.as_str() == plugin.as_str() {
+        local.clone()
+    } else {
+        RuleId::in_namespace(plugin, local)
     }
 }
 
@@ -390,7 +443,7 @@ pub(crate) fn validated_description(
         let local = RuleId::new(&declared.id)
             .map_err(InvalidRuleDeclaration::InvalidRuleId)
             .map_err(invalid)?;
-        let id = RuleId::in_namespace(&name, &local);
+        let id = plugin_rule_id(&name, &local);
         if !seen_rules.insert(id.clone()) {
             return Err(invalid(InvalidRuleDeclaration::DuplicateRuleId(id)));
         }
@@ -543,6 +596,38 @@ mod tests {
                     Severity::Error,
                     GithubRunEffect::NoEffectOnTheRun,
                 ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_rule_named_like_its_plugin_takes_the_plugin_name_as_its_id() {
+        let (_, rules) = validated_description(
+            "plugin.wasm",
+            description(
+                "rshellcheck",
+                vec![
+                    rule("rshellcheck", SubjectKind::RunScript, Vec::new()),
+                    rule("other", SubjectKind::RunScript, Vec::new()),
+                ],
+            ),
+        )
+        .unwrap();
+        let ids: Vec<(&str, &str, &str)> = rules
+            .iter()
+            .map(|rule| {
+                (
+                    rule.local_id.as_str(),
+                    rule.declaration.id().as_str(),
+                    rule.declaration.subject(),
+                )
+            })
+            .collect();
+        similar_asserts::assert_eq!(
+            actual: ids,
+            expected: [
+                ("rshellcheck", "rshellcheck", "RunScript"),
+                ("other", "rshellcheck:other", "RunScript"),
             ]
         );
     }

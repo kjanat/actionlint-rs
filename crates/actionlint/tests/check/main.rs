@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 
 use actionlint::diagnostic::{Blocking, RuleId, RuleNamespace};
 use actionlint::{
-    CheckError, CheckVerdict, CheckedProject, CompiledComponentStorage, InMemoryFileSystem,
-    InMemoryRemoteRepositoryFiles, PluginCallFailure, PluginFailure, PluginFailureCause,
-    PluginLimits, PluginReference, PluginRuntime, check_paths, check_paths_with_plugins,
+    CheckError, CheckVerdict, CheckedProject, CompiledComponentStorage, ConfiguredPlugin,
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, PluginCallFailure, PluginFailure,
+    PluginFailureCause, PluginLimits, PluginRuntime, check_paths, check_paths_with_plugins,
     check_verdict, load_plugins,
 };
 use actionlint_host_interfaces::{
@@ -285,7 +285,7 @@ fn discovery_failures_stop_the_check_and_unreadable_references_leave_it_incomple
             (vec![], None, vec![("- uses: ", "actions/checkout@v4")]),
             (vec![], None, vec![("- uses: ", "./actions/setup")]),
             (
-                vec!["invalid-output-file", "shellcheck"],
+                vec!["invalid-output-file"],
                 Some((
                     "cannot check the run scripts under shell \"fish\", a shell other than bash and sh",
                     "loose.yml"
@@ -1178,7 +1178,7 @@ fn misbehaving_plugin_component() -> PathBuf {
         .join("../wasm32-wasip2/release/actionlint_example_misbehaving_plugin.wasm");
     assert!(
         path.is_file(),
-        "{}: `mise run plugins:examples` builds the example plugin components",
+        "{}: `mise run plugins` builds the plugin components",
         path.display()
     );
     path
@@ -1205,9 +1205,10 @@ fn a_trapping_plugin_gives_the_plugin_failures_verdict() {
         CompiledComponentStorage::ProcessMemory,
     );
     let plugins = load_plugins(
-        &[PluginReference::LocalComponentFile {
-            path: misbehaving_plugin_component(),
-        }],
+        &[ConfiguredPlugin::component(
+            misbehaving_plugin_component(),
+            "{}".to_owned(),
+        )],
         &runtime,
     )
     .unwrap_or_else(|error| panic!("{error}"));

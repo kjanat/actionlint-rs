@@ -1,6 +1,3 @@
-lint:
-  rules:
-    disable: [shellcheck]
 local-actions:
   ./generated: ./one
   ./Generated: ./two

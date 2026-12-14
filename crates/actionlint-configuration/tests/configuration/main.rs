@@ -79,6 +79,7 @@ const YAML: &str = indoc! {r#"
     plugins:
       - name: example
         component: plugins/example.wasm
+        options: { exclude: [SC2086], severity: warning, depth: 2, strict: true }
     files:
       includes: ["**/*.yml", "!skip/**"]
       excludes: ["**/testdata/**"]
@@ -110,6 +111,7 @@ const TOML: &str = indoc! {r#"
     [[plugins]]
     name = "example"
     component = "plugins/example.wasm"
+    options = { exclude = ["SC2086"], severity = "warning", depth = 2, strict = true }
 
     [files]
     includes = ["**/*.yml", "!skip/**"]
@@ -127,7 +129,7 @@ const JSONC: &str = indoc! {r#"
       "$schema": "x",
       "lint": {"rules": {"preset": "all", "disable": ["glob"], "correctness": {"deprecated-commands": "warn", "job-id": false}, "conventions": {"job-timeout": {"level": "error"}, "forbidden-suppression": {"level": "on", "options": {"rules": ["job-id"], "report": "suppression"}}}}},
       "ignores": [{"rule": "job-id", "file": ".github/workflows/*.yml", "reason": "generated"}],
-      "plugins": [{"name": "example", "component": "plugins/example.wasm"}],
+      "plugins": [{"name": "example", "component": "plugins/example.wasm", "options": {"exclude": ["SC2086"], "severity": "warning", "depth": 2, "strict": true}}],
       "files": {"includes": ["**/*.yml", "!skip/**"], "excludes": ["**/testdata/**"]},
       "network": {"offline": true, "cache-directory": ".cache/actionlint", "refetch-named-references-after": "1h30m"},
     }
@@ -212,9 +214,17 @@ fn assert_full_configuration(parsed: &ParsedConfigurationFile, text: &str) {
         actual: configuration
             .plugins
             .iter()
-            .map(|plugin| (plugin.name.value.as_str(), plugin.component.value.as_str()))
+            .map(|plugin| (
+                plugin.name.value.as_str(),
+                plugin.component.value.as_str(),
+                plugin.options.as_str()
+            ))
             .collect::<Vec<_>>(),
-        expected: [("example", "plugins/example.wasm")]
+        expected: [(
+            "example",
+            "plugins/example.wasm",
+            r#"{"depth":2,"exclude":["SC2086"],"severity":"warning","strict":true}"#
+        )]
     );
     let selection = &configuration.file_selection;
     similar_asserts::assert_eq!(actual: selection.selects_every_file(), expected: false);
@@ -727,6 +737,7 @@ fn invalid_values_name_the_setting_and_the_expected_value() {
               - { component: a.wasm }
               - { name: a }
               - 3
+              - { name: b, component: b.wasm, options: [exclude] }
             files: { includes: ["["], excludes: 3 }
             network: { offline: yes-please, refetch-named-references-after: soon, cache-directory: 3 }
         "#},
@@ -801,6 +812,7 @@ fn invalid_values_name_the_setting_and_the_expected_value() {
             "missing plugins[0] name",
             "missing plugins[1] component",
             "type plugins[2] TextOrMapping a number",
+            "type plugins[3].options Mapping a list",
             "pattern files.includes[0] [",
             "type files.excludes List a number",
             "type network.offline Boolean a string",

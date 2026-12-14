@@ -1,4 +1,4 @@
-use actionlint_language_server::{AnalysisNote, RuleUnavailabilityReason};
+use actionlint_language_server::AnalysisNote;
 use indoc::indoc;
 use serde_json::{Value, json};
 
@@ -18,9 +18,8 @@ const WORKFLOW_WITH_A_PWSH_STEP: &str = indoc! {r#"
 "#};
 
 fn note_of_the_host() -> AnalysisNote {
-    AnalysisNote::RuleNotAvailableHere {
-        rule: "shellcheck".to_owned(),
-        reason: RuleUnavailabilityReason::LinksGplLicensedShellCheck,
+    AnalysisNote::PluginNotAvailableHere {
+        plugin: "./example.wasm".to_owned(),
     }
 }
 
@@ -50,8 +49,8 @@ fn a_client_with_the_notes_capability_receives_the_notes_and_no_note_diagnostic(
             notes[1]
         ]),
         expected: json!([
-            { "kind": "rule-skipped", "rules": ["invalid-output-file", "shellcheck"], "uri": uri_of(WORKFLOW) },
-            { "kind": "rule-not-available-here", "rule": "shellcheck", "reason": "links-gpl-licensed-shell-check" }
+            { "kind": "rule-skipped", "rules": ["invalid-output-file"], "uri": uri_of(WORKFLOW) },
+            { "kind": "plugin-not-available-here", "plugin": "./example.wasm" }
         ])
     );
     similar_asserts::assert_eq!(
@@ -79,7 +78,7 @@ fn a_client_without_the_notes_capability_receives_a_located_note_as_an_informati
                     "code": "analysis-incomplete",
                     "source": "actionlint",
                     "message": format!(
-                        "rules invalid-output-file and shellcheck {}",
+                        "rule invalid-output-file {}",
                         note["reason"].as_str().unwrap()
                     )
                 }]
@@ -156,7 +155,7 @@ fn the_scripts_of_disabled_rules_give_neither_a_note_diagnostic_nor_a_message() 
             indoc! {r#"
                 lint:
                   rules:
-                    disable: [invalid-output-file, shellcheck]
+                    disable: [invalid-output-file]
             "#},
         ),
     ]);

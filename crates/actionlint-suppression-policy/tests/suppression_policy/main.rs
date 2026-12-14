@@ -7,13 +7,14 @@ mod unused_selector_removal;
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
 use actionlint_diagnostic::{
-    Diagnostic, DiagnosticCode, IncompletenessNote, Location, RuleId, Severity,
+    Diagnostic, DiagnosticCode, DiagnosticWording, IncompletenessNote, Location, RuleId, Severity,
 };
 use actionlint_glob_matching::{FilterPatternKind, parse_filter_pattern};
 use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, ProjectBuilder, ReferenceUnavailability,
     UnavailableReference,
 };
+use actionlint_rule_api::{DeclaredCodeFamily, GithubRunEffect, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_suppression_policy::{
     ConfiguredIgnore, ForbiddenRules, ForbiddenSuppressionReporting, GO_RULE_CORRESPONDENCES,
@@ -662,7 +663,6 @@ fn a_disabled_rule_leaves_no_skipped_rule_note_and_a_shared_note_keeps_its_enabl
     let script_rules = [
         "errexit-status",
         "invalid-output-file",
-        "shellcheck",
         "workflow-command-syntax",
     ];
     let notes_of_script_rules = |states: &[(&str, RuleState)]| {
@@ -725,16 +725,16 @@ fn a_disabled_rule_leaves_no_skipped_rule_note_and_a_shared_note_keeps_its_enabl
         actual: vec![
             ("every rule enabled", notes_of_script_rules(&[])),
             (
-                "shellcheck with its own severity",
+                "invalid-output-file with its own severity",
                 notes_of_script_rules(&[(
-                    "shellcheck",
+                    "invalid-output-file",
                     RuleState::EnabledWithSeverity(Severity::Warning),
                 )]),
             ),
             (
-                "shellcheck and errexit-status disabled",
+                "invalid-output-file and errexit-status disabled",
                 notes_of_script_rules(&[
-                    ("shellcheck", RuleState::Disabled),
+                    ("invalid-output-file", RuleState::Disabled),
                     ("errexit-status", RuleState::Disabled),
                 ]),
             ),
@@ -747,10 +747,10 @@ fn a_disabled_rule_leaves_no_skipped_rule_note_and_a_shared_note_keeps_its_enabl
         ],
         expected: vec![
             ("every rule enabled", note_of(&script_rules)),
-            ("shellcheck with its own severity", note_of(&script_rules)),
+            ("invalid-output-file with its own severity", note_of(&script_rules)),
             (
-                "shellcheck and errexit-status disabled",
-                note_of(&["invalid-output-file", "workflow-command-syntax"]),
+                "invalid-output-file and errexit-status disabled",
+                note_of(&["workflow-command-syntax"]),
             ),
             ("every script rule disabled", Vec::new()),
         ],
@@ -884,16 +884,76 @@ fn severity_overrides_apply_to_rule_and_policy_diagnostics() {
     );
 }
 
-fn shellcheck_codes_and_severities(outcome: &PolicyOutcome) -> Vec<(&str, Severity)> {
-    of_rules(&outcome.diagnostics, &["shellcheck"])
+const FAMILY_RULE: &str = "rshellcheck";
+
+fn family_rule_declaration() -> RuleDeclaration {
+    RuleDeclaration::new(
+        RuleId::new(FAMILY_RULE).unwrap(),
+        "Check bash and sh run scripts with ShellCheck",
+        "RunScript",
+        Vec::new(),
+        vec![DeclaredCodeFamily {
+            prefix: "SC".to_owned(),
+            effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+        }],
+    )
+    .unwrap()
+}
+
+fn outcome_with_family_findings(
+    project: &Project,
+    findings: &[(&str, Severity, &str)],
+    policy: &SuppressionPolicy,
+) -> PolicyOutcome {
+    let rules = builtin_rule_set().unwrap();
+    let analysis = analyze(project, &rules);
+    let mut declarations = rules.declarations();
+    declarations.push(family_rule_declaration());
+    let source = project.documents()[0].source();
+    let mut diagnostics = analysis.diagnostics;
+    for (code, severity, text) in findings {
+        let start = source.text().find(text).unwrap();
+        let span = Span::new(
+            ByteOffset::from_usize(start).unwrap(),
+            ByteOffset::from_usize(start + text.len()).unwrap(),
+        )
+        .unwrap();
+        diagnostics.push(Diagnostic::new(
+            RuleId::new(FAMILY_RULE).unwrap(),
+            DiagnosticCode::new(code).unwrap(),
+            *severity,
+            Location {
+                source: source.id(),
+                span,
+            },
+            DiagnosticWording::stating("a finding of the wrapped tool"),
+        ));
+    }
+    apply_policy(
+        project,
+        &declarations,
+        diagnostics,
+        &analysis.completeness,
+        policy,
+    )
+    .unwrap()
+}
+
+const UNQUOTED_FINDINGS: [(&str, Severity, &str); 2] = [
+    ("SC2086", Severity::Information, "$1"),
+    ("SC2046", Severity::Warning, "$(date)"),
+];
+
+fn family_codes_and_severities(outcome: &PolicyOutcome) -> Vec<(&str, Severity)> {
+    of_rules(&outcome.diagnostics, &[FAMILY_RULE])
         .map(|diagnostic| (diagnostic.code().as_str(), diagnostic.severity()))
         .collect()
 }
 
-fn with_shellcheck_code_state(code: &str, state: RuleState) -> SuppressionPolicy {
+fn with_family_code_state(code: &str, state: RuleState) -> SuppressionPolicy {
     SuppressionPolicy {
         enablement: RuleEnablement::every_rule_enabled().with_code_state(
-            RuleId::new("shellcheck").unwrap(),
+            RuleId::new(FAMILY_RULE).unwrap(),
             DiagnosticCode::new(code).unwrap(),
             state,
         ),
@@ -902,7 +962,7 @@ fn with_shellcheck_code_state(code: &str, state: RuleState) -> SuppressionPolicy
 }
 
 #[test]
-fn a_severity_a_disable_and_a_directive_for_one_shellcheck_code_leave_the_other_codes_alone() {
+fn a_severity_a_disable_and_a_directive_for_one_family_code_leave_the_other_codes_alone() {
     let project = workflow_project(indoc! {r#"
         on: push
         jobs:
@@ -911,25 +971,25 @@ fn a_severity_a_disable_and_a_directive_for_one_shellcheck_code_leave_the_other_
             steps:
               - run: echo $1 $(date)
     "#});
-    let default_outcome = outcome(&project, &SuppressionPolicy::default());
+    let with_policy = |policy: &SuppressionPolicy| {
+        outcome_with_family_findings(&project, &UNQUOTED_FINDINGS, policy)
+    };
     similar_asserts::assert_eq!(
-        actual: shellcheck_codes_and_severities(&default_outcome),
+        actual: family_codes_and_severities(&with_policy(&SuppressionPolicy::default())),
         expected: [("SC2086", Severity::Information), ("SC2046", Severity::Warning)]
     );
-    let raised = outcome(
-        &project,
-        &with_shellcheck_code_state("SC2086", RuleState::EnabledWithSeverity(Severity::Error)),
-    );
     similar_asserts::assert_eq!(
-        actual: shellcheck_codes_and_severities(&raised),
+        actual: family_codes_and_severities(&with_policy(&with_family_code_state(
+            "SC2086",
+            RuleState::EnabledWithSeverity(Severity::Error)
+        ))),
         expected: [("SC2086", Severity::Error), ("SC2046", Severity::Warning)]
     );
-    let disabled = outcome(
-        &project,
-        &with_shellcheck_code_state("SC2086", RuleState::Disabled),
-    );
     similar_asserts::assert_eq!(
-        actual: shellcheck_codes_and_severities(&disabled),
+        actual: family_codes_and_severities(&with_policy(&with_family_code_state(
+            "SC2086",
+            RuleState::Disabled
+        ))),
         expected: [("SC2046", Severity::Warning)]
     );
     let with_directive = workflow_project(indoc! {r#"
@@ -938,53 +998,58 @@ fn a_severity_a_disable_and_a_directive_for_one_shellcheck_code_leave_the_other_
           build:
             runs-on: ubuntu-latest
             steps:
-              - run: echo $1 $(date) # ignore[shellcheck/SC2086]
+              - run: echo $1 $(date) # ignore[rshellcheck/SC2086]
     "#});
-    let directive_outcome = outcome(&with_directive, &SuppressionPolicy::default());
-    let rules = ["shellcheck", "unused-suppression"];
+    let directive_outcome = outcome_with_family_findings(
+        &with_directive,
+        &UNQUOTED_FINDINGS,
+        &SuppressionPolicy::default(),
+    );
+    let rules = [FAMILY_RULE, "unused-suppression"];
     similar_asserts::assert_eq!(
         actual: (
             reported(&with_directive, &directive_outcome, &rules),
             suppressed(&with_directive, &directive_outcome, &rules),
         ),
         expected: (
-            vec![triple("shellcheck", "SC2046", "$(date)")],
-            vec![by_directive("shellcheck", "SC2086", "$1")],
+            vec![triple(FAMILY_RULE, "SC2046", "$(date)")],
+            vec![by_directive(FAMILY_RULE, "SC2086", "$1")],
         )
     );
-    let directive_of_a_disabled_code = outcome(
+    let directive_of_a_disabled_code = outcome_with_family_findings(
         &with_directive,
-        &with_shellcheck_code_state("SC2086", RuleState::Disabled),
+        &UNQUOTED_FINDINGS,
+        &with_family_code_state("SC2086", RuleState::Disabled),
     );
     similar_asserts::assert_eq!(
         actual: reported(&with_directive, &directive_of_a_disabled_code, &rules),
-        expected: [triple("shellcheck", "SC2046", "$(date)")]
+        expected: [triple(FAMILY_RULE, "SC2046", "$(date)")]
     );
 }
 
 #[test]
-fn a_directive_naming_a_code_outside_the_shellcheck_family_is_an_unknown_code() {
+fn a_directive_naming_a_code_outside_the_code_family_is_an_unknown_code() {
     let project = workflow_project(indoc! {r#"
         on: push
         jobs:
           build:
             runs-on: ubuntu-latest
             steps:
-              - run: echo $1 # ignore[shellcheck/SC20x5]
-              - run: echo $2 # ignore[shellcheck/shellcheck-error]
+              - run: echo $1 # ignore[rshellcheck/SC20x5]
+              - run: echo $2 # ignore[rshellcheck/shellcheck-error]
     "#});
-    let outcome = outcome(&project, &SuppressionPolicy::default());
+    let outcome = outcome_with_family_findings(&project, &[], &SuppressionPolicy::default());
     similar_asserts::assert_eq!(
         actual: messages(&outcome, &["inline-suppression"]),
         expected: [
             (
                 "inline-suppression",
-                "rule \"shellcheck\" has no diagnostic code \"SC20x5\"",
+                "rule \"rshellcheck\" has no diagnostic code \"SC20x5\"",
                 None,
             ),
             (
                 "inline-suppression",
-                "rule \"shellcheck\" has no diagnostic code \"shellcheck-error\"",
+                "rule \"rshellcheck\" has no diagnostic code \"shellcheck-error\"",
                 None,
             ),
         ]
@@ -993,7 +1058,7 @@ fn a_directive_naming_a_code_outside_the_shellcheck_family_is_an_unknown_code() 
 
 #[test]
 fn a_code_state_applies_inside_an_enabled_rule_and_a_disabled_rule_disables_every_code() {
-    let rule = RuleId::new("shellcheck").unwrap();
+    let rule = RuleId::new(FAMILY_RULE).unwrap();
     let code = |name: &str| DiagnosticCode::new(name).unwrap();
     let rule_at_warning_with_codes = RuleEnablement::every_rule_enabled()
         .with_state(
@@ -1033,8 +1098,8 @@ fn a_code_state_applies_inside_an_enabled_rule_and_a_disabled_rule_disables_ever
             .map(|(rule, code, state)| (rule.as_str(), code.as_str(), state))
             .collect::<Vec<_>>(),
         expected: [
-            ("shellcheck", "SC2046", RuleState::EnabledWithSeverity(Severity::Error)),
-            ("shellcheck", "SC2086", RuleState::Enabled),
+            (FAMILY_RULE, "SC2046", RuleState::EnabledWithSeverity(Severity::Error)),
+            (FAMILY_RULE, "SC2086", RuleState::Enabled),
         ]
     );
 }

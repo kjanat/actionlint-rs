@@ -10,8 +10,9 @@ use actionlint_builtin_rules::{
 };
 use actionlint_configuration::{
     CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat, ConfigurationProblem,
-    ConfigurationProblemSeverity, FileSelection, LocalActionSource, ParsedConfigurationFile,
-    ResolvedLintSettings, RuleOptions, parse_configuration_file, resolve_lint_settings,
+    ConfigurationProblemSeverity, FileSelection, LocalActionSource, NO_PLUGIN_OPTIONS,
+    ParsedConfigurationFile, ResolvedLintSettings, RuleOptions, parse_configuration_file,
+    resolve_lint_settings,
 };
 use actionlint_diagnostic::{Completeness, Diagnostic, DiagnosticCode, Location, RuleId, Severity};
 use actionlint_host_interfaces::{
@@ -37,8 +38,8 @@ use actionlint_suppression_policy::{
 #[cfg(not(target_arch = "wasm32"))]
 use crate::check::load_plugins;
 use crate::check::{
-    AnalysisSettings, CheckError, CheckPlugins, CheckedProject, PluginSupport, ProjectHosts,
-    analyze_discovered_project,
+    AnalysisSettings, CheckError, CheckPlugins, CheckedProject, ConfiguredPlugin, PluginSupport,
+    ProjectHosts, analyze_discovered_project,
 };
 use crate::configuration_messages::configuration_problem_wording;
 
@@ -122,7 +123,7 @@ pub struct EffectiveSettings {
     pub network_access: SettingValue<NetworkAccess>,
     pub cache_directory: SettingValue<Option<PathBuf>>,
     pub named_reference_freshness: SettingValue<Duration>,
-    pub plugin_components: Vec<SettingValue<PathBuf>>,
+    pub plugin_components: Vec<SettingValue<ConfiguredPlugin>>,
     pub remote_findings: SettingValue<RemoteFindingVisibility>,
 }
 
@@ -404,7 +405,10 @@ pub fn effective_settings(
         .into_iter()
         .flat_map(|file| &file.plugins)
         .map(|plugin| SettingValue {
-            value: project_root.join(&plugin.component.value),
+            value: ConfiguredPlugin::component(
+                project_root.join(&plugin.component.value),
+                plugin.options.clone(),
+            ),
             origin: SettingOrigin::ConfigurationFile {
                 span: plugin.component.span,
             },
@@ -414,7 +418,7 @@ pub fn effective_settings(
                 .plugin_components
                 .iter()
                 .map(|path| SettingValue {
-                    value: path.clone(),
+                    value: ConfiguredPlugin::component(path.clone(), NO_PLUGIN_OPTIONS.to_owned()),
                     origin: SettingOrigin::CommandLine,
                 }),
         )
@@ -724,12 +728,14 @@ pub fn check_paths_with_configuration_until_cancelled(
             ),
             None => None,
         };
-        let plugin_references: Vec<PluginReference> = settings
+        let configured_plugins: Vec<ConfiguredPlugin> = settings
             .plugin_components
             .iter()
-            .map(|component| PluginReference::LocalComponentFile {
-                path: component.value.clone(),
-            })
+            .map(|plugin| plugin.value.clone())
+            .collect();
+        let plugin_references: Vec<PluginReference> = configured_plugins
+            .iter()
+            .map(|plugin| plugin.reference.clone())
             .collect();
         let cache_directory = settings
             .cache_directory
@@ -738,7 +744,7 @@ pub fn check_paths_with_configuration_until_cancelled(
             .ok_or(CheckError::NoCacheDirectory)?;
         let plugins = match &environment.plugins {
             #[cfg(not(target_arch = "wasm32"))]
-            PluginSupport::RunComponents(runtime) => load_plugins(&plugin_references, runtime)?,
+            PluginSupport::RunComponents(runtime) => load_plugins(&configured_plugins, runtime)?,
             PluginSupport::ReportConfiguredPluginsAsUnavailable => {
                 CheckPlugins::unavailable(&plugin_references)
             }

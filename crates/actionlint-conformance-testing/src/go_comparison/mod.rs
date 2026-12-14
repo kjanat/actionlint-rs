@@ -23,7 +23,7 @@ pub use recorded_go_findings::{
     read_recorded_go_findings, sha256_hexadecimal,
 };
 pub use rust_findings::{
-    GoTestProject, GoTestProjectFile, RUST_CONFIGURATION_DISABLING_SHELLCHECK,
-    RUST_CONFIGURATION_FILE_NAME, RustFinding, RustFindingsError, go_test_project,
+    GoTestProject, GoTestProjectFile, RUST_CONFIGURATION_FILE_NAME,
+    RUST_CONFIGURATION_WITHOUT_SETTINGS, RustFinding, RustFindingsError, go_test_project,
     observe_rust_findings, rust_configuration_text, rust_findings_of_report,
 };

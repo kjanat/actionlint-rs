@@ -4,8 +4,8 @@ mod configured_check;
 mod in_memory_check;
 
 pub use crate::check::{
-    CheckError, CheckPlugins, CheckVerdict, CheckedProject, PluginFailure, PluginSupport,
-    check_paths, check_paths_with_plugins, check_verdict,
+    CheckError, CheckPlugins, CheckVerdict, CheckedProject, ConfiguredPlugin, PluginFailure,
+    PluginSupport, check_paths, check_paths_with_plugins, check_verdict,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use crate::check::{

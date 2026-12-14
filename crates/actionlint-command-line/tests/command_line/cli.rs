@@ -1,4 +1,4 @@
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Output, Stdio};
@@ -7,9 +7,9 @@ use serde_json::{Value, json};
 
 use crate::binary_under_test::actionlint_command;
 use crate::command_line_test_support::{
-    Finding, JsonCheckReport, MISBEHAVING_PLUGIN, STEP_NAME_REQUIRED_PLUGIN, ScratchTree,
-    actionlint_in, example_plugin_component, file_at_named_reference, finding, github_repository,
-    json_check_report_of, offline_json_check_report, parsed_json, run_in, text,
+    Finding, JsonCheckReport, MISBEHAVING_PLUGIN, RSHELLCHECK_PLUGIN, STEP_NAME_REQUIRED_PLUGIN,
+    ScratchTree, actionlint_in, file_at_named_reference, finding, github_repository,
+    json_check_report_of, offline_json_check_report, parsed_json, plugin_component, run_in, text,
 };
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
@@ -81,39 +81,65 @@ fn a_check_with_an_error_finding_exits_with_status_one() {
     );
 }
 
+const WORKFLOW_WITH_UNQUOTED_EXPANSIONS: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo $1 $(date)
+"#};
+
 #[test]
-fn a_shellcheck_finding_has_its_shellcheck_code_and_the_configuration_file_disables_that_code() {
-    let tree = ScratchTree::git_repository_in_target_directory("cli-shellcheck-code");
-    tree.write(
-        WORKFLOW,
-        indoc! {r#"
-            on: push
-            permissions: {}
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo $1 $(date)
-        "#},
+fn a_check_without_a_configured_plugin_reports_no_shellcheck_code() {
+    let tree = ScratchTree::git_repository_in_target_directory("cli-no-shellcheck-without-plugin");
+    tree.write(WORKFLOW, WORKFLOW_WITH_UNQUOTED_EXPANSIONS);
+    let report = check(&tree, &[]);
+    similar_asserts::assert_eq!(
+        actual: (report.findings, report.exit_code),
+        expected: (Vec::<Finding>::new(), Some(0)),
     );
-    let without_configuration = check(&tree, &[]).findings;
+}
+
+#[test]
+fn an_installed_rshellcheck_plugin_reports_its_shellcheck_codes_and_the_configuration_file_disables_one()
+ {
+    let tree = ScratchTree::git_repository_in_target_directory("cli-rshellcheck-plugin");
+    tree.write(WORKFLOW, WORKFLOW_WITH_UNQUOTED_EXPANSIONS);
+    let component = plugin_component(RSHELLCHECK_PLUGIN);
+    let installed = run_in(
+        tree.root(),
+        &["plugin", "install", "--json", component.to_str().unwrap()],
+    );
+    similar_asserts::assert_eq!(
+        actual: (parsed_json(&installed), installed.status.code()),
+        expected: (
+            json!({ "plugin": "rshellcheck", "configuration_file": ".github/actionlint.toml" }),
+            Some(0),
+        ),
+    );
+    let with_the_plugin = check(&tree, &[]).findings;
+    let installed_configuration = tree.read(".github/actionlint.toml");
     tree.write(
-        ".github/actionlint.yaml",
-        indoc! {r#"
-            lint:
-              rules:
-                disable: [shellcheck/SC2086]
-        "#},
+        ".github/actionlint.toml",
+        &formatdoc!(
+            r#"
+            [lint.rules]
+            disable = ["rshellcheck/SC2086"]
+
+            {installed_configuration}"#
+        ),
     );
     let with_sc2086_disabled = check(&tree, &[]).findings;
     similar_asserts::assert_eq!(
-        actual: (without_configuration, with_sc2086_disabled),
+        actual: (with_the_plugin, with_sc2086_disabled),
         expected: (
             vec![
-                finding(WORKFLOW, "shellcheck/SC2086", "information"),
-                finding(WORKFLOW, "shellcheck/SC2046", "warning"),
+                finding(WORKFLOW, "rshellcheck/SC2086", "information"),
+                finding(WORKFLOW, "rshellcheck/SC2046", "warning"),
             ],
-            vec![finding(WORKFLOW, "shellcheck/SC2046", "warning")],
+            vec![finding(WORKFLOW, "rshellcheck/SC2046", "warning")],
         ),
     );
 }
@@ -641,9 +667,7 @@ fn check_with_plugins(tree: &ScratchTree, components: &[&str], path: &str) -> Ou
         .args(["check", "--json", "--offline", "--cache-directory"])
         .arg(tree.cache_directory());
     for component in components {
-        command
-            .arg("--plugin")
-            .arg(example_plugin_component(component));
+        command.arg("--plugin").arg(plugin_component(component));
     }
     command.arg(path).output().unwrap()
 }
@@ -712,7 +736,7 @@ fn a_cache_directory_inside_the_repository_never_supplies_compiled_plugin_code()
     let check_with = |component: &str| {
         actionlint_in(tree.root())
             .args(["check", "--json", "--plugin"])
-            .arg(example_plugin_component(component))
+            .arg(plugin_component(component))
             .arg(WORKFLOW)
             .output()
             .unwrap()
@@ -758,7 +782,7 @@ fn compiled_plugin_code_lands_in_the_user_cache_directory_and_the_next_run_reads
             .args(["check", "--json", "--offline", "--cache-directory"])
             .arg(tree.cache_directory())
             .arg("--plugin")
-            .arg(example_plugin_component(STEP_NAME_REQUIRED_PLUGIN))
+            .arg(plugin_component(STEP_NAME_REQUIRED_PLUGIN))
             .env("HOME", tree.path("home"))
             .env("XDG_CACHE_HOME", &user_cache)
             .output()
@@ -836,7 +860,7 @@ fn a_report_format_without_notes_leaves_the_note_of_a_trapping_plugin_on_standar
             .args(["check", "-o", format, "--offline", "--cache-directory"])
             .arg(tree.cache_directory())
             .arg("--plugin")
-            .arg(example_plugin_component(MISBEHAVING_PLUGIN))
+            .arg(plugin_component(MISBEHAVING_PLUGIN))
             .arg(".")
             .output()
             .unwrap();
@@ -880,7 +904,7 @@ fn every_repeated_plugin_flag_runs_its_plugin() {
 #[test]
 fn plugins_that_cannot_load_are_operational_failures() {
     let tree = repository_with_unnamed_steps("cli-plugins-that-cannot-load");
-    let step_name_required = example_plugin_component(STEP_NAME_REQUIRED_PLUGIN);
+    let step_name_required = plugin_component(STEP_NAME_REQUIRED_PLUGIN);
     let check_with = |components: &[&Path]| {
         let mut command = actionlint_in(tree.root());
         command

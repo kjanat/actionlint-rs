@@ -1,5 +1,2 @@
-lint:
-  rules:
-    disable: [shellcheck]
 repository:
   service: github.com

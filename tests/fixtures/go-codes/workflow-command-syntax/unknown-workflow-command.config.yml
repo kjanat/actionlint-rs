@@ -1,5 +1,4 @@
 lint:
   rules:
-    disable: [shellcheck]
     suspicious:
       workflow-command-syntax: warn

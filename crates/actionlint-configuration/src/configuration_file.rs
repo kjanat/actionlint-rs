@@ -150,7 +150,10 @@ pub struct IgnoreDeclaration {
 pub struct LocalPluginDeclaration {
     pub name: Spanned<String>,
     pub component: Spanned<String>,
+    pub options: String,
 }
+
+pub const NO_PLUGIN_OPTIONS: &str = "{}";
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FileSelection {
@@ -217,6 +220,29 @@ pub struct ConfigurationFile {
     pub file_selection: FileSelection,
     pub network: NetworkSettings,
     pub remote_findings: Option<Spanned<RemoteFindingVisibility>>,
+}
+
+fn json_value_of(node: &ConfigurationNode) -> serde_json::Value {
+    match &node.value {
+        ConfigurationNodeValue::Null => serde_json::Value::Null,
+        ConfigurationNodeValue::Boolean(value) => serde_json::Value::Bool(*value),
+        ConfigurationNodeValue::Number(text) => text.parse::<serde_json::Number>().map_or_else(
+            |_| serde_json::Value::String(text.clone()),
+            serde_json::Value::Number,
+        ),
+        ConfigurationNodeValue::Text(text) | ConfigurationNodeValue::DateTime(text) => {
+            serde_json::Value::String(text.clone())
+        }
+        ConfigurationNodeValue::Sequence(items) => {
+            serde_json::Value::Array(items.iter().map(json_value_of).collect())
+        }
+        ConfigurationNodeValue::Mapping(entries) => serde_json::Value::Object(
+            entries
+                .iter()
+                .map(|entry| (entry.key.clone(), json_value_of(&entry.value)))
+                .collect(),
+        ),
+    }
 }
 
 impl ConfigurationFile {
@@ -752,12 +778,18 @@ impl Decoder {
             };
             let mut name = None;
             let mut component = None;
+            let mut options = NO_PLUGIN_OPTIONS.to_owned();
             let mut registry_entry = false;
             for entry in entries {
                 let entry_path = path.key(&entry.key);
                 match entry.key.as_str() {
                     "name" => name = self.text(&entry.value, &entry_path),
                     "component" => component = self.text(&entry.value, &entry_path),
+                    "options" => {
+                        if self.mapping(&entry.value, &entry_path).is_some() {
+                            options = json_value_of(&entry.value).to_string();
+                        }
+                    }
                     "version" | "registry" | "sha256" | "source" => registry_entry = true,
                     _ => self.unknown(entry, &entry_path),
                 }
@@ -774,7 +806,11 @@ impl Decoder {
             }
             match (name, component) {
                 (Some(name), Some(component)) => {
-                    plugins.push(LocalPluginDeclaration { name, component });
+                    plugins.push(LocalPluginDeclaration {
+                        name,
+                        component,
+                        options,
+                    });
                 }
                 (None, _) => self.report(
                     item.span,

@@ -1,10 +1,12 @@
 use actionlint_plugin_sdk::types::{
-    self, Document, DocumentKind, Fix, FixApplicability, GithubRunEffect, Occurrence, Report,
-    Severity, Span, SpannedText, StepExecution, StepOwner, SubjectKind, TextEdit,
+    self, CheckResult, Document, DocumentKind, Fix, FixApplicability, GithubRunEffect, Occurrence,
+    Report, Severity, SkippedAnalysis, Span, SpannedText, StepExecution, StepOwner, SubjectKind,
+    TextEdit,
 };
 use actionlint_plugin_sdk::{
-    DiagnosticWording, DocumentFile, Job, Plugin, PluginRules, Reporter, Rule, RuleCode,
-    RuleCodeFamily, RuleMetadata, Step, Subject, check_plugin_rule, describe_plugin,
+    CheckInput, DiagnosticWording, DocumentFile, Job, Plugin, PluginRules, Reporter, Rule,
+    RuleCode, RuleCodeFamily, RuleMetadata, RunScript, Step, Subject, check_plugin_rule,
+    describe_plugin,
 };
 
 const UNNAMED: RuleCode = RuleCode::new("unnamed", Severity::Warning);
@@ -22,10 +24,16 @@ impl Rule for StepNameRequired {
     const METADATA: RuleMetadata =
         RuleMetadata::new("step-name-required", "steps have names", &[&UNNAMED]);
 
-    fn check(&self, step: &types::Step, _document: &Document, report: &mut Reporter) {
+    fn check(
+        &self,
+        step: &types::Step,
+        _input: &CheckInput<'_>,
+        report: &mut Reporter,
+    ) -> Result<(), String> {
         if step.name.is_none() {
             report.report(&UNNAMED, step.span, "step has no name");
         }
+        Ok(())
     }
 }
 
@@ -37,7 +45,12 @@ impl Rule for DocumentNotEmpty {
     const METADATA: RuleMetadata =
         RuleMetadata::new("document-not-empty", "documents have content", &[&EMPTY]);
 
-    fn check(&self, document: &Document, _whole: &Document, report: &mut Reporter) {
+    fn check(
+        &self,
+        document: &Document,
+        _input: &CheckInput<'_>,
+        report: &mut Reporter,
+    ) -> Result<(), String> {
         if document.text.is_empty() {
             let start = Span { start: 0, end: 0 };
             report.report_with_fixes(
@@ -55,6 +68,7 @@ impl Rule for DocumentNotEmpty {
                 }],
             );
         }
+        Ok(())
     }
 }
 
@@ -66,10 +80,19 @@ impl Rule for ShortJobIds {
     const METADATA: RuleMetadata =
         RuleMetadata::new("short-job-ids", "job ids are short", &[&LONG_ID]);
 
-    fn check(&self, job: &types::Job, _document: &Document, report: &mut Reporter) {
+    fn check(
+        &self,
+        job: &types::Job,
+        input: &CheckInput<'_>,
+        report: &mut Reporter,
+    ) -> Result<(), String> {
+        if job.id.text == input.options {
+            return Err(format!("job {} is named like the options", job.id.text));
+        }
         if job.id.text.len() > 8 {
             report.report(&LONG_ID, job.id.span, "job id is long");
         }
+        Ok(())
     }
 }
 
@@ -90,7 +113,12 @@ impl Rule for WrappedTypeStubChecker {
     )
     .with_code_families(&[&TYPE_STUB_CODES]);
 
-    fn check(&self, document: &Document, _whole: &Document, report: &mut Reporter) {
+    fn check(
+        &self,
+        document: &Document,
+        _input: &CheckInput<'_>,
+        report: &mut Reporter,
+    ) -> Result<(), String> {
         if document.text.contains("from __future__") {
             report.report_family_code(
                 "PYI044",
@@ -99,6 +127,27 @@ impl Rule for WrappedTypeStubChecker {
                 "future import has no effect in a stub file",
             );
         }
+        Ok(())
+    }
+}
+
+struct UnquotedScripts;
+
+impl Rule for UnquotedScripts {
+    type Subject = RunScript;
+
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("unquoted-scripts", "a wrapped tool checks scripts", &[])
+            .with_code_families(&[&TYPE_STUB_CODES]);
+
+    fn check(
+        &self,
+        script: &types::RunScript,
+        _input: &CheckInput<'_>,
+        report: &mut Reporter,
+    ) -> Result<(), String> {
+        report.skip(script.step, "cannot check this script");
+        Ok(())
     }
 }
 
@@ -113,6 +162,7 @@ impl Plugin for TestPlugin {
             .with_rule(DocumentNotEmpty)
             .with_rule(ShortJobIds)
             .with_rule(WrappedTypeStubChecker)
+            .with_rule(UnquotedScripts)
     }
 }
 
@@ -205,9 +255,58 @@ fn the_description_lists_every_rule_with_its_subject_and_codes() {
                         effect_on_github_run: None,
                     }],
                 },
+                types::RuleDeclaration {
+                    id: "unquoted-scripts".to_owned(),
+                    description: "a wrapped tool checks scripts".to_owned(),
+                    subject: SubjectKind::RunScript,
+                    codes: Vec::new(),
+                    code_families: vec![types::RuleCodeFamily {
+                        prefix: "PYI".to_owned(),
+                        effect_on_github_run: None,
+                    }],
+                },
             ],
         }
     );
+}
+
+fn check(rule: &str, document: &Document, occurrences: &[Occurrence]) -> CheckResult {
+    check_plugin_rule::<TestPlugin>(
+        rule,
+        &CheckInput {
+            document,
+            options: "{}",
+        },
+        occurrences,
+    )
+}
+
+fn reported(reports: Vec<Report>) -> CheckResult {
+    CheckResult {
+        reports,
+        skipped: Vec::new(),
+        failure: None,
+    }
+}
+
+fn failed(failure: &str) -> CheckResult {
+    CheckResult {
+        reports: Vec::new(),
+        skipped: Vec::new(),
+        failure: Some(failure.to_owned()),
+    }
+}
+
+fn report(code: &str, severity: Option<Severity>, origin: Span, message: &str) -> Report {
+    Report {
+        code: code.to_owned(),
+        severity,
+        origin,
+        reported_through: Vec::new(),
+        message: message.to_owned(),
+        help: None,
+        fixes: Vec::new(),
+    }
 }
 
 #[test]
@@ -216,126 +315,170 @@ fn a_rule_reports_on_each_occurrence_of_its_subject() {
         text: "Named".to_owned(),
         span: span(12, 17),
     });
-    let reports = check_plugin_rule::<TestPlugin>(
-        "step-name-required",
-        &document("steps"),
-        &[step(named), step(None)],
-    )
-    .unwrap();
     similar_asserts::assert_eq!(
-        actual: reports,
-        expected: [Report {
-            code: "unnamed".to_owned(),
-            severity: None,
-            origin: span(10, 20),
-            reported_through: Vec::new(),
-            message: "step has no name".to_owned(),
-            help: None,
-            fixes: Vec::new(),
-        }]
+        actual: check("step-name-required", &document("steps"), &[step(named), step(None)]),
+        expected: reported(vec![report("unnamed", None, span(10, 20), "step has no name")])
     );
-    let reports = check_plugin_rule::<TestPlugin>(
+    similar_asserts::assert_eq!(
+        actual: check(
+            "short-job-ids",
+            &document("jobs"),
+            &[job("build"), job("integration-tests")]
+        ),
+        expected: reported(vec![report("long-id", None, span(2, 19), "job id is long")])
+    );
+}
+
+#[test]
+fn a_failing_rule_keeps_the_reports_of_the_occurrences_before_the_failure() {
+    let result = check_plugin_rule::<TestPlugin>(
         "short-job-ids",
-        &document("jobs"),
-        &[job("build"), job("integration-tests")],
-    )
-    .unwrap();
-    similar_asserts::assert_eq!(actual: reports.len(), expected: 1);
-    similar_asserts::assert_eq!(actual: reports[0].origin, expected: span(2, 19));
+        &CheckInput {
+            document: &document("jobs"),
+            options: "build",
+        },
+        &[
+            job("integration-tests"),
+            job("build"),
+            job("deployment-job"),
+        ],
+    );
+    similar_asserts::assert_eq!(
+        actual: result,
+        expected: CheckResult {
+            reports: vec![report("long-id", None, span(2, 19), "job id is long")],
+            skipped: Vec::new(),
+            failure: Some("job build is named like the options".to_owned()),
+        }
+    );
 }
 
 #[test]
 fn a_document_rule_receives_the_document_and_can_attach_fixes() {
-    let reports = check_plugin_rule::<TestPlugin>(
+    let result = check(
         "document-not-empty",
         &document(""),
         &[Occurrence::DocumentFile],
-    )
-    .unwrap();
-    similar_asserts::assert_eq!(actual: reports.len(), expected: 1);
-    similar_asserts::assert_eq!(actual: reports[0].code, expected: "empty");
-    similar_asserts::assert_eq!(actual: reports[0].message, expected: "document is empty");
+    );
+    let [reported] = result.reports.as_slice() else {
+        panic!("{result:?}");
+    };
+    similar_asserts::assert_eq!(actual: reported.code, expected: "empty");
+    similar_asserts::assert_eq!(actual: reported.message, expected: "document is empty");
     similar_asserts::assert_eq!(
-        actual: reports[0].help.as_deref(),
+        actual: reported.help.as_deref(),
         expected: Some(r#"add an "on" key that names the events"#)
     );
-    similar_asserts::assert_eq!(actual: reports[0].fixes[0].title, expected: "Add a trigger");
-    similar_asserts::assert_eq!(actual: reports[0].fixes[0].edits[0].replacement, expected: "on: push\n");
-    let reports = check_plugin_rule::<TestPlugin>(
-        "document-not-empty",
-        &document("on: push\n"),
-        &[Occurrence::DocumentFile],
-    )
-    .unwrap();
-    similar_asserts::assert_eq!(actual: reports, expected: []);
+    similar_asserts::assert_eq!(actual: reported.fixes[0].title, expected: "Add a trigger");
+    similar_asserts::assert_eq!(actual: reported.fixes[0].edits[0].replacement, expected: "on: push\n");
+    similar_asserts::assert_eq!(
+        actual: check(
+            "document-not-empty",
+            &document("on: push\n"),
+            &[Occurrence::DocumentFile]
+        ),
+        expected: reported_nothing()
+    );
+}
+
+fn reported_nothing() -> CheckResult {
+    reported(Vec::new())
 }
 
 #[test]
 fn a_report_of_a_family_code_carries_the_code_and_the_severity_of_the_finding() {
-    let reports = check_plugin_rule::<TestPlugin>(
-        "wrapped-type-stub-checker",
-        &document("from __future__ import annotations\n"),
-        &[Occurrence::DocumentFile],
-    )
-    .unwrap();
     similar_asserts::assert_eq!(
-        actual: reports,
-        expected: [Report {
-            code: "PYI044".to_owned(),
-            severity: Some(Severity::Error),
-            origin: span(0, 4),
-            reported_through: Vec::new(),
-            message: "future import has no effect in a stub file".to_owned(),
-            help: None,
-            fixes: Vec::new(),
-        }]
+        actual: check(
+            "wrapped-type-stub-checker",
+            &document("from __future__ import annotations\n"),
+            &[Occurrence::DocumentFile]
+        ),
+        expected: reported(vec![report(
+            "PYI044",
+            Some(Severity::Error),
+            span(0, 4),
+            "future import has no effect in a stub file"
+        )])
+    );
+}
+
+#[test]
+fn a_skipped_analysis_reaches_the_result_once() {
+    let scripts = [run_script(), run_script()];
+    similar_asserts::assert_eq!(
+        actual: check(
+            "unquoted-scripts",
+            &document("steps"),
+            &scripts.map(Occurrence::RunScript)
+        ),
+        expected: CheckResult {
+            reports: Vec::new(),
+            skipped: vec![SkippedAnalysis {
+                span: span(10, 40),
+                explanation: "cannot check this script".to_owned(),
+            }],
+            failure: None,
+        }
     );
 }
 
 #[test]
 fn an_unknown_rule_or_a_foreign_subject_is_an_error_for_the_host() {
     similar_asserts::assert_eq!(
-        actual: check_plugin_rule::<TestPlugin>("missing-rule", &document(""), &[]),
-        expected: Err("plugin test-plugin declares no rule missing-rule".to_owned())
+        actual: check("missing-rule", &document(""), &[]),
+        expected: failed("plugin test-plugin declares no rule missing-rule")
     );
     similar_asserts::assert_eq!(
-        actual: check_plugin_rule::<TestPlugin>(
-            "step-name-required",
-            &document(""),
-            &[job("build")]
-        ),
-        expected: Err(
+        actual: check("step-name-required", &document(""), &[job("build")]),
+        expected: failed(
             "rule step-name-required checks step occurrences and received another subject"
-                .to_owned()
         )
     );
     similar_asserts::assert_eq!(
-        actual: check_plugin_rule::<TestPlugin>(
-            "short-job-ids",
-            &document(""),
-            &[Occurrence::DocumentFile]
-        ),
-        expected: Err(
-            "rule short-job-ids checks job occurrences and received another subject".to_owned()
-        )
+        actual: check("short-job-ids", &document(""), &[Occurrence::DocumentFile]),
+        expected: failed("rule short-job-ids checks job occurrences and received another subject")
     );
     similar_asserts::assert_eq!(
-        actual: check_plugin_rule::<TestPlugin>(
-            "document-not-empty",
-            &document(""),
-            &[job("build")]
-        ),
-        expected: Err(
+        actual: check("document-not-empty", &document(""), &[job("build")]),
+        expected: failed(
             "rule document-not-empty checks document-file occurrences and received another subject"
-                .to_owned()
         )
     );
+    similar_asserts::assert_eq!(
+        actual: check("unquoted-scripts", &document(""), &[step(None)]),
+        expected: failed(
+            "rule unquoted-scripts checks run-script occurrences and received another subject"
+        )
+    );
+}
+
+fn run_script() -> types::RunScript {
+    types::RunScript {
+        step: span(10, 40),
+        span: span(20, 40),
+        text: String::new(),
+        segments: Vec::new(),
+        templates: Vec::new(),
+        shell: types::EffectiveShell::Undetermined(
+            types::UndeterminedShell::CompositeStepWithoutShell,
+        ),
+        platform: types::RunnerPlatform::LinuxOrMacos,
+        environment: types::EnvironmentNames {
+            names: Vec::new(),
+            complete: true,
+        },
+    }
 }
 
 #[test]
 fn each_subject_accepts_only_its_own_occurrences() {
     let text = document("text");
-    let occurrences = [Occurrence::DocumentFile, job("build"), step(None)];
+    let occurrences = [
+        Occurrence::DocumentFile,
+        job("build"),
+        step(None),
+        Occurrence::RunScript(run_script()),
+    ];
     let accepted = |view_of: fn(&Occurrence, &Document) -> bool| -> Vec<bool> {
         occurrences
             .iter()
@@ -344,17 +487,87 @@ fn each_subject_accepts_only_its_own_occurrences() {
     };
     similar_asserts::assert_eq!(
         actual: accepted(|occurrence, document| DocumentFile::view_of(occurrence, document).is_some()),
-        expected: [true, false, false]
+        expected: [true, false, false, false]
     );
     similar_asserts::assert_eq!(
         actual: accepted(|occurrence, document| Job::view_of(occurrence, document).is_some()),
-        expected: [false, true, false]
+        expected: [false, true, false, false]
     );
     similar_asserts::assert_eq!(
         actual: accepted(|occurrence, document| Step::view_of(occurrence, document).is_some()),
-        expected: [false, false, true]
+        expected: [false, false, true, false]
+    );
+    similar_asserts::assert_eq!(
+        actual: accepted(|occurrence, document| RunScript::view_of(occurrence, document).is_some()),
+        expected: [false, false, false, true]
     );
     similar_asserts::assert_eq!(actual: DocumentFile::KIND, expected: SubjectKind::DocumentFile);
     similar_asserts::assert_eq!(actual: Job::KIND, expected: SubjectKind::Job);
     similar_asserts::assert_eq!(actual: Step::KIND, expected: SubjectKind::Step);
+    similar_asserts::assert_eq!(actual: RunScript::KIND, expected: SubjectKind::RunScript);
+}
+
+#[test]
+fn a_range_of_the_script_text_maps_to_the_document_through_its_segments() {
+    let document_text = "run: \"echo\\t$1\"";
+    let script = types::RunScript {
+        text: "echo\t$1".to_owned(),
+        span: span(5, 15),
+        segments: vec![
+            types::SourceSegment {
+                text: types::TextRange { start: 0, end: 4 },
+                document: span(6, 10),
+                kind: types::SourceSegmentKind::Copied,
+            },
+            types::SourceSegment {
+                text: types::TextRange { start: 4, end: 5 },
+                document: span(10, 12),
+                kind: types::SourceSegmentKind::EscapeSequence,
+            },
+            types::SourceSegment {
+                text: types::TextRange { start: 5, end: 7 },
+                document: span(12, 14),
+                kind: types::SourceSegmentKind::Copied,
+            },
+        ],
+        ..run_script()
+    };
+    let under = |start: u32, end: u32| {
+        script.document_span(start, end).map(|mapped| {
+            &document_text
+                [usize::try_from(mapped.start).unwrap()..usize::try_from(mapped.end).unwrap()]
+        })
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            under(0, 4),
+            under(5, 7),
+            under(4, 5),
+            under(3, 6),
+            under(7, 7),
+            under(2, 2),
+            under(0, 8),
+            under(6, 5),
+        ],
+        expected: [
+            Some("echo"),
+            Some("$1"),
+            Some("\\t"),
+            Some("o\\t$"),
+            Some(""),
+            Some(""),
+            None,
+            None,
+        ]
+    );
+    let gap = types::RunScript {
+        text: "ab".to_owned(),
+        segments: vec![types::SourceSegment {
+            text: types::TextRange { start: 1, end: 2 },
+            document: span(6, 7),
+            kind: types::SourceSegmentKind::Copied,
+        }],
+        ..run_script()
+    };
+    similar_asserts::assert_eq!(actual: gap.document_span(0, 1), expected: None);
 }

@@ -14,8 +14,8 @@ pub use crate::browser_language_server::{
 pub use crate::lint_result::{
     ByteSpan, ColumnUnitName, DiagnosticSeverity, FixSafety, IncompletenessNote, LintDiagnostic,
     LintFix, LintResult, ProjectFile, RemoteRequest, RetrievedCommitOfRevision,
-    RetrievedRemoteData, RetrievedTextOfFile, RuleDefectReport, RuleUnavailabilityReason,
-    SourceLocation, SourcePosition, TextReplacement,
+    RetrievedRemoteData, RetrievedTextOfFile, RuleDefectReport, SourceLocation, SourcePosition,
+    TextReplacement,
 };
 pub use crate::project_file_linting::{ProjectFileLintError, lint_project_files};
 

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use actionlint::rule_api::{DeclaredCodeFamily, GithubRunEffect, ReportedText};
+use actionlint::rule_api::{DeclaredCodeFamily, GithubRunEffect, ReportedText, RuleDeclaration};
 use actionlint::{SUPPRESSION_POLICY_RULE_CODES, builtin_rule_set};
 
 use crate::rule_explanation::{RuleListingError, effect_on_github_run_name};
@@ -28,11 +28,16 @@ pub struct RuleCodeCatalogue {
 
 impl RuleCodeCatalogue {
     pub fn of_builtin_rules_and_the_suppression_policy() -> Result<Self, RuleListingError> {
+        Ok(Self::of_rules_and_the_suppression_policy(
+            builtin_rule_set()
+                .map_err(RuleListingError::InvalidRuleDeclaration)?
+                .declarations(),
+        ))
+    }
+
+    fn of_rules_and_the_suppression_policy(declarations: Vec<RuleDeclaration>) -> Self {
         let mut catalogue = Self::default();
-        for declaration in builtin_rule_set()
-            .map_err(RuleListingError::InvalidRuleDeclaration)?
-            .declarations()
-        {
+        for declaration in declarations {
             let rule = declaration.id().to_string();
             for declared in declaration.codes() {
                 catalogue.codes.insert(
@@ -50,7 +55,7 @@ impl RuleCodeCatalogue {
                 CataloguedRuleCode::of(code.effect_on_github_run, code.reported_text),
             );
         }
-        Ok(catalogue)
+        catalogue
     }
 
     pub fn code(&self, rule: &str, code: &str) -> Option<CataloguedRuleCode> {
@@ -66,6 +71,8 @@ impl RuleCodeCatalogue {
 
 #[cfg(test)]
 mod tests {
+    use actionlint::diagnostic::RuleId;
+
     use super::*;
 
     #[test]
@@ -81,14 +88,40 @@ mod tests {
                 reported_text_of("action-runtime", "runtime-replaced-by-node24"),
                 reported_text_of("unused-suppression", "unused-suppression-selector"),
                 reported_text_of("vendor-lock-in", "repository-url-in-uses"),
-                reported_text_of("shellcheck", "SC2086"),
-                reported_text_of("shellcheck", "unknown-code"),
             ],
             expected: [
                 Some(Some(ReportedText::Deprecated)),
                 Some(Some(ReportedText::WithoutEffect)),
                 Some(None),
-                Some(None),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_code_of_a_declared_code_family_is_catalogued_with_the_effect_of_the_family() {
+        let catalogue = RuleCodeCatalogue::of_rules_and_the_suppression_policy(vec![
+            RuleDeclaration::new(
+                RuleId::new("rshellcheck").unwrap(),
+                "Check bash and sh run scripts with ShellCheck",
+                "RunScript",
+                Vec::new(),
+                vec![DeclaredCodeFamily {
+                    prefix: "SC".to_owned(),
+                    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+                }],
+            )
+            .unwrap(),
+        ]);
+        similar_asserts::assert_eq!(
+            actual: [
+                catalogue.code("rshellcheck", "SC2086"),
+                catalogue.code("rshellcheck", "unknown-code"),
+            ],
+            expected: [
+                Some(CataloguedRuleCode {
+                    effect_on_github_run: "the run is unaffected",
+                    reported_text: None,
+                }),
                 None,
             ]
         );

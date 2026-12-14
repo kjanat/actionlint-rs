@@ -5,9 +5,9 @@ use rshellcheck_core::ast::{Dashed, InnerToken, Quoted, Token};
 use rshellcheck_core::interface::PositionMap;
 
 use crate::runner_file_writes::RunnerFile;
-use crate::script_diagnostics::ShellDialect;
+use crate::shell_dialect::ShellDialect;
 use crate::shell_variable_uses::{ShellParseFailure, parsed_shell_script, shell_of};
-use crate::shellcheck::byte_offset_of;
+use crate::shellcheck_positions::byte_offset_of;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StandardOutputLine {

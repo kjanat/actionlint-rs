@@ -16,7 +16,7 @@ pub use crate::rule::{
 };
 pub use crate::rule_set::{
     CodeDeclaration, DeclaredCode, DeclaredCodeFamily, InvalidRuleDeclaration, RuleDeclaration,
-    RuleRun, RuleSet,
+    RuleRun, RuleSet, merged_by_origin,
 };
 pub use crate::subject::{
     Callee, CalleeAvailability, EffectiveSettings, NotACallSite, NothingInherited, NothingPrecedes,

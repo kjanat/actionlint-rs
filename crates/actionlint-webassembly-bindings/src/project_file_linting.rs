@@ -5,34 +5,28 @@ use std::fmt;
 use std::path::Path;
 use std::rc::Rc;
 
-use actionlint::builtin_rules::SHELLCHECK_RULE_ID;
 use actionlint::diagnostic::IncompletenessNote as CompletenessNote;
-use actionlint::rule_api::InvalidRuleDeclaration;
 use actionlint::{
     CheckedProject, CommitId, CommittedFileLocation, InMemoryCheckError, InMemoryFile,
     RemoteFileCachePolicy, RemoteFileContent, RemoteRepositoryFiles, RemoteRetrievalFailure,
-    RemoteRevision, RevisionResolution, builtin_rule_set, check_in_memory_files,
+    RemoteRevision, RevisionResolution, check_in_memory_files,
 };
 
 use crate::lint_result::{
     ColumnUnitName, IncompletenessNote, LintResult, ProjectFile, RemoteRequest,
-    RetrievedCommitOfRevision, RetrievedRemoteData, RetrievedTextOfFile, RuleUnavailabilityReason,
-    lint_diagnostic, rule_defect_report, source_location,
+    RetrievedCommitOfRevision, RetrievedRemoteData, RetrievedTextOfFile, lint_diagnostic,
+    rule_defect_report, source_location,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProjectFileLintError {
     Check(InMemoryCheckError),
-    InvalidBuiltinRules(InvalidRuleDeclaration),
 }
 
 impl fmt::Display for ProjectFileLintError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Check(error) => error.fmt(formatter),
-            Self::InvalidBuiltinRules(error) => {
-                write!(formatter, "the built-in rules are invalid: {error}")
-            }
         }
     }
 }
@@ -41,7 +35,6 @@ impl ProjectFileLintError {
     pub fn help(&self) -> Option<&'static str> {
         match self {
             Self::Check(error) => error.help(),
-            Self::InvalidBuiltinRules(_) => None,
         }
     }
 }
@@ -148,29 +141,10 @@ fn in_memory_file(file: &ProjectFile) -> InMemoryFile {
     }
 }
 
-fn rule_notes() -> Result<Vec<IncompletenessNote>, ProjectFileLintError> {
-    let declarations = builtin_rule_set()
-        .map_err(ProjectFileLintError::InvalidBuiltinRules)?
-        .declarations();
-    let runs = |rule: &str| {
-        declarations
-            .iter()
-            .any(|declaration| declaration.id().as_str() == rule)
-    };
-    let mut notes = Vec::new();
-    if !runs(SHELLCHECK_RULE_ID) {
-        notes.push(IncompletenessNote::RuleNotAvailableHere {
-            rule: SHELLCHECK_RULE_ID.to_owned(),
-            reason: RuleUnavailabilityReason::LinksGplLicensedShellCheck,
-        });
-    }
-    Ok(notes)
-}
-
 fn lint_result(
     checked: &[CheckedProject],
     unanswered_remote_requests: Vec<RemoteRequest>,
-) -> Result<LintResult, ProjectFileLintError> {
+) -> LintResult {
     let mut incompleteness: Vec<IncompletenessNote> = checked
         .iter()
         .flat_map(|checked| {
@@ -205,7 +179,6 @@ fn lint_result(
                 .collect::<Vec<_>>()
         })
         .collect();
-    incompleteness.extend(rule_notes()?);
     incompleteness.extend(
         checked
             .iter()
@@ -214,7 +187,7 @@ fn lint_result(
                 plugin: plugin.to_string(),
             }),
     );
-    Ok(LintResult {
+    LintResult {
         column_unit: ColumnUnitName::Utf16CodeUnits,
         complete: incompleteness.is_empty(),
         incompleteness,
@@ -233,7 +206,7 @@ fn lint_result(
             .flat_map(|project| project.analysis.rule_defects.iter().map(rule_defect_report))
             .collect(),
         unanswered_remote_requests,
-    })
+    }
 }
 
 pub fn lint_project_files(
@@ -262,13 +235,12 @@ pub fn lint_project_files(
     let checked = check_in_memory_files(&files, configuration.as_ref(), &remote_files)
         .map_err(ProjectFileLintError::Check)?;
     let unanswered_remote_requests = unanswered.borrow().iter().cloned().collect();
-    lint_result(&checked, unanswered_remote_requests)
+    Ok(lint_result(&checked, unanswered_remote_requests))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint::diagnostic::RuleId;
     use indoc::indoc;
 
     fn file(path: &str, text: &str) -> ProjectFile {
@@ -319,7 +291,6 @@ mod tests {
             .filter_map(|note| match note {
                 IncompletenessNote::AnalysisIncomplete { locations, .. } => Some(locations),
                 IncompletenessNote::RuleSkipped { .. }
-                | IncompletenessNote::RuleNotAvailableHere { .. }
                 | IncompletenessNote::PluginNotAvailableHere { .. } => None,
             })
             .flatten()
@@ -356,7 +327,7 @@ mod tests {
                 .filter(|note| !matches!(note, IncompletenessNote::AnalysisIncomplete { .. }))
                 .cloned()
                 .collect::<Vec<_>>(),
-            expected: rule_notes().unwrap()
+            expected: []
         );
         similar_asserts::assert_eq!(actual: result.complete, expected: false);
         similar_asserts::assert_eq!(
@@ -409,7 +380,6 @@ mod tests {
                         .collect(),
                 )),
                 IncompletenessNote::AnalysisIncomplete { .. }
-                | IncompletenessNote::RuleNotAvailableHere { .. }
                 | IncompletenessNote::PluginNotAvailableHere { .. } => None,
             })
             .collect()
@@ -462,23 +432,6 @@ mod tests {
     }
 
     #[test]
-    fn the_shellcheck_note_follows_the_rules_of_this_build() {
-        let shellcheck_runs = builtin_rule_set()
-            .unwrap()
-            .declarations()
-            .iter()
-            .any(|declaration| declaration.id() == &RuleId::new(SHELLCHECK_RULE_ID).unwrap());
-        let notes = rule_notes().unwrap();
-        similar_asserts::assert_eq!(
-            actual: notes.contains(&IncompletenessNote::RuleNotAvailableHere {
-                rule: "shellcheck".to_owned(),
-                reason: RuleUnavailabilityReason::LinksGplLicensedShellCheck
-            }),
-            expected: !shellcheck_runs
-        );
-    }
-
-    #[test]
     fn a_configuration_applies_and_a_configured_plugin_is_a_note() {
         let result = lint_project_files(
             &[
@@ -519,14 +472,6 @@ mod tests {
             actual: error.help(),
             expected: Some("give a path relative to the repository root")
         );
-        let invalid_rules = ProjectFileLintError::InvalidBuiltinRules(
-            InvalidRuleDeclaration::DuplicateRuleId(RuleId::new("job-id").unwrap()),
-        );
-        similar_asserts::assert_eq!(
-            actual: invalid_rules.to_string(),
-            expected: "the built-in rules are invalid: rule job-id is declared twice"
-        );
-        similar_asserts::assert_eq!(actual: invalid_rules.help(), expected: None);
         similar_asserts::assert_eq!(actual: lint_project_files(&[], None, &[]).unwrap().diagnostics, expected: []);
     }
 }
@@ -606,7 +551,6 @@ mod remote_data_retrieved_by_the_caller {
             .filter_map(|note| match note {
                 IncompletenessNote::AnalysisIncomplete { reason, .. } => Some(reason.as_str()),
                 IncompletenessNote::RuleSkipped { .. }
-                | IncompletenessNote::RuleNotAvailableHere { .. }
                 | IncompletenessNote::PluginNotAvailableHere { .. } => None,
             })
             .collect()

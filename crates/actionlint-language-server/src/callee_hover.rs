@@ -1,7 +1,7 @@
 use actionlint::diagnostic::Location;
 use actionlint::project_model::{
-    ActionDeclaration, ActionIdentity, ActionInterface, DocumentOrigin, Project, ProjectDocument,
-    UsesCaller, UsesResolution, UsesSite, step_sequences_of, steps_in_sequence,
+    ActionDeclaration, ActionIdentity, DocumentOrigin, Project, ProjectDocument, UsesCaller,
+    UsesResolution, UsesSite, step_sequences_of, steps_in_sequence,
 };
 use actionlint::source_text::{SourceText, Span};
 use actionlint::unavailability_reason;
@@ -230,9 +230,7 @@ fn described_callee(project: &Project, site: &UsesSite<'_>) -> Option<HoverTarge
     let described = match project.uses_resolution(site.id) {
         Some(UsesResolution::Action(action)) => {
             let action = project.action(action)?;
-            let ActionInterface::Declared { manifest } = project.action_interface(action) else {
-                return None;
-            };
+            let manifest = project.manifest_of_action(action)?;
             let manifest_source = match &action.declaration {
                 ActionDeclaration::ManifestFile { manifest } => {
                     project.document(*manifest)?.source()

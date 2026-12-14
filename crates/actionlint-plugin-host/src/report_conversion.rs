@@ -1,11 +1,11 @@
 use actionlint_diagnostic::{
-    Diagnostic, DiagnosticWording, Fix, FixApplicability, Location, TextEdit,
+    Diagnostic, DiagnosticWording, Fix, FixApplicability, Location, SkippedRuleNote, TextEdit,
 };
 use actionlint_rule_api::{CodeDeclaration, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, SourceText, Span};
 use actionlint_workflow_model::AliasUseSite;
 
-use crate::bindings::actionlint::plugin::types::{self, Report};
+use crate::bindings::actionlint::plugin::types::{self, Report, SkippedAnalysis};
 use crate::failures::PluginProtocolViolation;
 use crate::host::severity_of;
 
@@ -46,6 +46,27 @@ fn fix_in(source: &SourceText, fix: types::Fix) -> Result<Fix, PluginProtocolVio
         .collect::<Result<Vec<_>, _>>()?;
     Fix::new(fix.title, fix_applicability(fix.applicability), edits)
         .map_err(PluginProtocolViolation::InvalidFix)
+}
+
+pub(crate) fn skipped_notes_from(
+    rule: &RuleDeclaration,
+    source: &SourceText,
+    skipped: Vec<SkippedAnalysis>,
+) -> Result<Vec<SkippedRuleNote>, PluginProtocolViolation> {
+    skipped
+        .into_iter()
+        .map(|skipped| {
+            span_in(source, skipped.span).map(|span| SkippedRuleNote {
+                rule: rule.id().clone(),
+                explanation: skipped.explanation,
+                document: source.name().to_owned(),
+                location: Location {
+                    source: source.id(),
+                    span,
+                },
+            })
+        })
+        .collect()
 }
 
 pub fn diagnostics_from_reports(
@@ -253,6 +274,50 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: codes_and_severities,
             expected: [("PYI044", Severity::Error)]
+        );
+    }
+
+    #[test]
+    fn a_skipped_analysis_becomes_a_skipped_rule_note_of_the_rule_in_the_document() {
+        let source = source();
+        let notes = skipped_notes_from(
+            &declaration(),
+            &source,
+            vec![SkippedAnalysis {
+                span: plugin_span(0, 8),
+                explanation: "cannot check this".to_owned(),
+            }],
+        )
+        .unwrap();
+        let summary: Vec<(&str, &str, &str, Option<&str>)> = notes
+            .iter()
+            .map(|note| {
+                (
+                    note.rule.as_str(),
+                    note.explanation.as_str(),
+                    note.document.as_str(),
+                    source.slice(note.location.span),
+                )
+            })
+            .collect();
+        similar_asserts::assert_eq!(
+            actual: summary,
+            expected: [("example:rule", "cannot check this", "ci.yml", Some("on: push"))]
+        );
+        similar_asserts::assert_eq!(
+            actual: skipped_notes_from(
+                &declaration(),
+                &source,
+                vec![SkippedAnalysis {
+                    span: plugin_span(0, 99),
+                    explanation: "outside".to_owned(),
+                }],
+            ),
+            expected: Err(PluginProtocolViolation::SpanOutsideDocument {
+                start: 0,
+                end: 99,
+                document_length: 14,
+            })
         );
     }
 

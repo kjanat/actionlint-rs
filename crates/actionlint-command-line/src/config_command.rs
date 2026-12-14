@@ -97,7 +97,7 @@ fn effective_listing(
     for plugin in &settings.plugin_components {
         push(
             "plugins",
-            plugin.value.display().to_string(),
+            plugin.value.reference.to_string(),
             settings.origin_label(plugin.origin),
         );
     }

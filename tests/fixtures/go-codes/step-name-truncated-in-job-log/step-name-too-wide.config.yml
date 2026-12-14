@@ -1,5 +1,4 @@
 lint:
   rules:
-    disable: [shellcheck]
     conventions:
       step-name-truncated-in-job-log: info

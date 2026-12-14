@@ -1,0 +1,29 @@
+[package]
+name        = "actionlint-plugin-rshellcheck"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Plugin that checks bash and sh run scripts with rshellcheck"
+repository  = { workspace = true }
+license     = "GPL-3.0-or-later"
+publish     = { workspace = true }
+
+[package.metadata.actionlint]
+layer = 4
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+actionlint-plugin-sdk = { workspace = true }
+rshellcheck-core      = { workspace = true }
+serde_json            = { workspace = true }
+
+[dev-dependencies]
+actionlint-diagnostic     = { workspace = true }
+actionlint-plugin-host    = { workspace = true }
+actionlint-project-model  = { workspace = true }
+indoc                     = { workspace = true }
+similar-asserts.workspace = true
+
+[lints]
+workspace = true
