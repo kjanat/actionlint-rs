@@ -28,11 +28,11 @@ interface types {
         text: string,
     }
 
-    enum subject-kind {
+    variant rule-subject {
         document-file,
         job,
         step,
-        run-script,
+        run-script(list<string>),
     }
 
     enum github-run-effect {
@@ -55,7 +55,7 @@ interface types {
     record rule-declaration {
         id: string,
         description: string,
-        subject: subject-kind,
+        subject: rule-subject,
         codes: list<rule-code>,
         code-families: list<rule-code-family>,
     }
@@ -182,20 +182,6 @@ interface types {
         sh-family: option<sh-family-shell>,
     }
 
-    enum undetermined-shell {
-        written-as-expression,
-        runner-default-on-windows,
-        runner-default-on-undetermined-platform,
-        run-defaults-written-as-expression,
-        job-container-undetermined,
-        composite-step-without-shell,
-    }
-
-    variant effective-shell {
-        command(shell-command),
-        undetermined(undetermined-shell),
-    }
-
     record environment-names {
         names: list<string>,
         complete: bool,
@@ -207,7 +193,8 @@ interface types {
         text: string,
         segments: list<source-segment>,
         templates: list<script-template>,
-        shell: effective-shell,
+        language: string,
+        shell: shell-command,
         platform: runner-platform,
         environment: environment-names,
     }

@@ -1,0 +1,14 @@
+on: push
+jobs:
+  build:
+    name: Build ${{ github.ref }}
+    runs-on: ubuntu-latest
+    steps:
+      - id: greet
+        name: Greet
+        run: echo hi
+        shell: bash
+      - uses: actions/checkout@v4
+      - name: Nothing to do
+  call:
+    uses: ./.github/workflows/reusable.yml

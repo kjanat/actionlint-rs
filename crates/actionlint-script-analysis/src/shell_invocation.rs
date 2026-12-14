@@ -136,7 +136,7 @@ const fn long(name: &'static str, behavior: OptionBehavior) -> InterpreterOption
     }
 }
 
-const BASH_SET_OPTION_NAMES: &[&str] = &[
+pub(crate) const BASH_SET_OPTION_NAMES: &[&str] = &[
     "allexport",
     "braceexpand",
     "emacs",
@@ -167,7 +167,7 @@ const BASH_SET_OPTION_NAMES: &[&str] = &[
     "xtrace",
 ];
 
-const BASH_SHOPT_OPTION_NAMES: &[&str] = &[
+pub(crate) const BASH_SHOPT_OPTION_NAMES: &[&str] = &[
     "array_expand_once",
     "assoc_expand_once",
     "autocd",
@@ -230,7 +230,7 @@ const BASH_SHOPT_OPTION_NAMES: &[&str] = &[
     "xpg_echo",
 ];
 
-const POSIX_SET_OPTION_NAMES: &[&str] = &[
+pub(crate) const POSIX_SET_OPTION_NAMES: &[&str] = &[
     "errexit",
     "nounset",
     "xtrace",

@@ -5,6 +5,7 @@ use actionlint_configuration::{
     ConfigurationProblemKind, ExpectedValue, LocalActionDirectoryDefect, UnsupportedSettingReason,
 };
 use actionlint_diagnostic::DiagnosticWording;
+use actionlint_script_analysis::InvalidScriptLanguage;
 
 fn runner_label_pattern_problem(problem: RunnerLabelPatternProblem) -> &'static str {
     match problem {
@@ -44,6 +45,29 @@ fn expected_description(expected: ExpectedValue) -> &'static str {
             "a rule level: default, off, on, info, warn, error, true, false or null"
         }
     }
+}
+
+fn character_name(character: char) -> String {
+    if character.is_ascii_graphic() {
+        format!("\"{character}\"")
+    } else {
+        format!("U+{:04X}", u32::from(character))
+    }
+}
+
+/// The characters of `text` that a reader cannot see or tell apart, by code point, such as
+/// `U+200B` in `erre\u{200B}xit`.
+fn unusual_characters(text: &str) -> Vec<String> {
+    let mut named: Vec<String> = Vec::new();
+    for character in text.chars().filter(|character| {
+        !(character.is_ascii_graphic() || *character == ' ' || character.is_alphanumeric())
+    }) {
+        let name = format!("U+{:04X}", u32::from(character));
+        if !named.contains(&name) {
+            named.push(name);
+        }
+    }
+    named
 }
 
 fn quoted_choices(choices: &[&str]) -> String {
@@ -90,6 +114,20 @@ fn configuration_problem_help(kind: &ConfigurationProblemKind) -> Option<String>
         ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. } => {
             Some("lower min-minutes or raise max-minutes".to_owned())
         }
+        ConfigurationProblemKind::InvalidScriptLanguage { .. } => Some(
+            "write lower-case letters, digits, \"+\", \"#\", \".\", \"_\" or \"-\", starting with a letter or a digit"
+                .to_owned(),
+        ),
+        ConfigurationProblemKind::ShellOptionsOfLanguageWithoutOptions { .. } => {
+            Some("remove the options".to_owned())
+        }
+        ConfigurationProblemKind::UnknownShellOption {
+            closest: Some(closest),
+            ..
+        } => Some(format!("write \"{closest}\" instead")),
+        ConfigurationProblemKind::DuplicateShellCommand { .. } => {
+            Some("keep one entry".to_owned())
+        }
         ConfigurationProblemKind::InvalidJsonSyntax { .. }
         | ConfigurationProblemKind::InvalidTomlSyntax { .. }
         | ConfigurationProblemKind::UnresolvableYamlAlias { .. }
@@ -107,7 +145,8 @@ fn configuration_problem_help(kind: &ConfigurationProblemKind) -> Option<String>
         | ConfigurationProblemKind::UnknownRuleCode { .. }
         | ConfigurationProblemKind::InvalidRunnerLabelPattern { .. }
         | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
-        | ConfigurationProblemKind::InvalidTimeoutMinutes { .. } => None,
+        | ConfigurationProblemKind::InvalidTimeoutMinutes { .. }
+        | ConfigurationProblemKind::UnknownShellOption { .. } => None,
     }
 }
 
@@ -230,6 +269,47 @@ fn configuration_problem_statement(kind: &ConfigurationProblemKind) -> String {
             format!(
                 "setting \"{path}\" names code \"{code}\", which rule \"{rule}\" does not declare"
             )
+        }
+        ConfigurationProblemKind::InvalidScriptLanguage {
+            path,
+            problem: InvalidScriptLanguage::Empty,
+            ..
+        } => format!("setting \"{path}\" names an empty script language"),
+        ConfigurationProblemKind::InvalidScriptLanguage {
+            path,
+            language,
+            problem: InvalidScriptLanguage::UnexpectedCharacter(character),
+        } => format!(
+            "setting \"{path}\" names the script language \"{language}\", which holds {}",
+            character_name(*character)
+        ),
+        ConfigurationProblemKind::ShellOptionsOfLanguageWithoutOptions { path, language } => {
+            format!(
+                "setting \"{path}\" lists startup options for language \"{language}\", and only bash and sh have them"
+            )
+        }
+        ConfigurationProblemKind::UnknownShellOption {
+            path,
+            language,
+            option,
+            ..
+        } => match unusual_characters(option).as_slice() {
+            [] => format!("setting \"{path}\" names \"{option}\", which is no {language} option"),
+            named => format!(
+                "setting \"{path}\" names \"{option}\", which holds {} and is no {language} option",
+                named.join(" and ")
+            ),
+        },
+        ConfigurationProblemKind::DuplicateShellCommand { path, command } => {
+            match unusual_characters(command).as_slice() {
+                [] => format!(
+                    "setting \"{path}\" declares the shell command \"{command}\" a second time"
+                ),
+                named => format!(
+                    "setting \"{path}\" declares the shell command \"{command}\", which holds {}, a second time",
+                    named.join(" and ")
+                ),
+            }
         }
     }
 }

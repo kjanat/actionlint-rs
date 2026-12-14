@@ -1,0 +1,10 @@
+name: Composite
+description: d
+runs:
+  using: composite
+  steps:
+    - run: echo composite
+    - run: echo literal outcomes
+      shell: ${{ inputs.posix == 'true' && 'sh' || 'bash' }}
+    - run: echo matrix
+      shell: ${{ matrix.shell }}

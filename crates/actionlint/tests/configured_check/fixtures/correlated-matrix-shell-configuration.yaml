@@ -1,0 +1,5 @@
+shells:
+  - command: nix-shell --pure {0}
+    language: bash
+  - command: nix develop {0}
+    language: bash

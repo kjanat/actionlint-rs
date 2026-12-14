@@ -10,7 +10,8 @@ use actionlint::builtin_rules::{
     parse_runner_label_pattern,
 };
 use actionlint::configuration::ResolvedLintSettings;
-use actionlint::diagnostic::{RuleId, Severity};
+use actionlint::diagnostic::{IncompletenessNote, RuleId, Severity};
+use actionlint::script_analysis::ScriptLanguage;
 use actionlint::source_text::{ByteOffset, SourceId, Span};
 use actionlint::{
     AnalysisCancellationRequester, AnalysisCancelled, CONFIGURATION_VARIABLE, CheckEnvironment,
@@ -18,7 +19,7 @@ use actionlint::{
     ConfigurationLoadError, ConfiguredPlugin, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
     NamedReferenceFreshness, NetworkAccess, PluginLimits, PluginRuntime, PluginSupport,
     RemoteFileCachePolicy, RemoteFindingVisibility, RemoteRepositoryFiles, RuleState,
-    SettingOrigin, SettingValue, builtin_rule_enablement, builtin_rule_set,
+    SettingOrigin, SettingValue, UncheckedScriptReason, builtin_rule_enablement, builtin_rule_set,
     check_configuration_file, check_paths_with_configuration,
     check_paths_with_configuration_until_cancelled, configuration_choice_with_variable,
     effective_settings, load_configuration, resolved_lint_settings,
@@ -1120,6 +1121,286 @@ fn every_remote_finding_with_plugins_notes_once_that_plugin_rules_skip_remote_do
         ]
     );
     similar_asserts::assert_eq!(actual: reasons(None), expected: Vec::<String>::new());
+}
+
+fn misbehaving_plugin_component() -> PathBuf {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("../wasm32-wasip2/release/actionlint_example_misbehaving_plugin.wasm");
+    assert!(
+        path.is_file(),
+        "{}: `mise run plugins` builds the plugin components",
+        path.display()
+    );
+    path
+}
+
+#[test]
+fn a_shell_built_from_matrix_keys_takes_the_values_of_one_combination_at_a_time() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            include_str!("fixtures/correlated-matrix-shell-workflow.yml"),
+        )
+        .with_file(
+            "repo/.github/actionlint.yaml",
+            include_str!("fixtures/correlated-matrix-shell-configuration.yaml"),
+        );
+    let checked = check(
+        &file_system,
+        &CommandLineSettings {
+            plugin_components: vec![misbehaving_plugin_component()],
+            ..CommandLineSettings::default()
+        },
+    )
+    .unwrap();
+    let unchecked_script_reasons: Vec<String> = checked[0]
+        .analysis
+        .completeness
+        .notes()
+        .into_iter()
+        .filter_map(|note| match note {
+            IncompletenessNote::Reason { reason, .. } => Some(reason.to_owned()),
+            IncompletenessNote::RulesSkipped { .. } => None,
+        })
+        .filter(|reason| reason.contains("not checked"))
+        .collect();
+    similar_asserts::assert_eq!(actual: unchecked_script_reasons, expected: Vec::<String>::new());
+}
+
+#[test]
+fn without_known_combinations_a_shell_takes_matrix_values_only_when_one_key_varies() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            include_str!("fixtures/matrix-shell-with-unknown-combinations-workflow.yml"),
+        )
+        .with_file(
+            "repo/.github/actionlint.yaml",
+            include_str!("fixtures/correlated-matrix-shell-configuration.yaml"),
+        );
+    let checked = check(
+        &file_system,
+        &CommandLineSettings {
+            plugin_components: vec![misbehaving_plugin_component()],
+            ..CommandLineSettings::default()
+        },
+    )
+    .unwrap();
+    let unchecked_scripts: Vec<(String, Vec<(&str, &str)>)> = checked[0]
+        .analysis
+        .completeness
+        .notes()
+        .into_iter()
+        .filter_map(|note| match note {
+            IncompletenessNote::Reason { reason, locations } if reason.contains("not checked") => {
+                Some((
+                    reason.to_owned(),
+                    locations
+                        .iter()
+                        .map(|location| {
+                            text_before_on_the_line_and_text_under_the_span(
+                                &checked[0].project,
+                                *location,
+                            )
+                        })
+                        .collect(),
+                ))
+            }
+            IncompletenessNote::Reason { .. } | IncompletenessNote::RulesSkipped { .. } => None,
+        })
+        .collect();
+    let two_keys = "${{ matrix.program }} ${{ matrix.flags }} {0}";
+    similar_asserts::assert_eq!(
+        actual: unchecked_scripts,
+        expected: [(
+            UncheckedScriptReason::ShellSetAtRunTime {
+                shell: two_keys.to_owned(),
+            }
+            .to_string(),
+            vec![("shell: ", two_keys)],
+        )],
+    );
+}
+
+#[test]
+fn a_script_rule_directive_stays_used_on_a_script_whose_shell_is_set_at_run_time() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            include_str!("fixtures/shell-set-at-run-time-under-a-plugin-rule-directive.yml"),
+        );
+    let checked = check(
+        &file_system,
+        &CommandLineSettings {
+            plugin_components: vec![misbehaving_plugin_component()],
+            ..CommandLineSettings::default()
+        },
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: findings(&checked)
+            .into_iter()
+            .filter(|(_, rule, _, _)| rule == "unused-suppression")
+            .collect::<Vec<_>>(),
+        expected: [],
+    );
+}
+
+#[test]
+fn a_default_shell_set_at_run_time_is_noted_once_and_leaves_a_directive_on_a_checked_step_unused() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            include_str!("fixtures/default-shell-set-at-run-time-beside-a-bash-step-directive.yml"),
+        );
+    let checked = check(
+        &file_system,
+        &CommandLineSettings {
+            plugin_components: vec![misbehaving_plugin_component()],
+            ..CommandLineSettings::default()
+        },
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: findings(&checked)
+            .into_iter()
+            .filter(|(_, rule, _, _)| rule == "unused-suppression")
+            .count(),
+        expected: 1,
+    );
+    let shell_notes: Vec<usize> = checked[0]
+        .analysis
+        .completeness
+        .notes()
+        .into_iter()
+        .filter_map(|note| match note {
+            IncompletenessNote::Reason { reason, locations } if reason.contains("not checked") => {
+                Some(locations.len())
+            }
+            IncompletenessNote::Reason { .. } | IncompletenessNote::RulesSkipped { .. } => None,
+        })
+        .collect();
+    similar_asserts::assert_eq!(actual: shell_notes, expected: [1]);
+}
+
+#[test]
+fn a_script_without_a_plugin_is_noted_only_while_a_script_rule_is_enabled() {
+    let checked_with = |configuration: Option<&str>| {
+        let mut file_system = InMemoryFileSystem::new()
+            .with_file("repo/.git/HEAD", "")
+            .with_file(
+                "repo/.github/workflows/ci.yml",
+                include_str!("fixtures/powershell-step-workflow.yml"),
+            );
+        if let Some(configuration) = configuration {
+            file_system = file_system.with_file("repo/.github/actionlint.yaml", configuration);
+        }
+        let checked = check(
+            &file_system,
+            &CommandLineSettings {
+                plugin_components: vec![misbehaving_plugin_component()],
+                ..CommandLineSettings::default()
+            },
+        )
+        .unwrap();
+        checked[0]
+            .analysis
+            .completeness
+            .reasons_for_incompleteness()
+            .into_iter()
+            .filter(|reason| reason.contains("not checked"))
+            .collect::<Vec<String>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            checked_with(None),
+            checked_with(Some(include_str!(
+                "fixtures/every-script-rule-disabled-configuration.yaml"
+            ))),
+        ],
+        expected: [vec![r#""pwsh": not checked (no plugin)"#.to_owned()], Vec::new()]
+    );
+}
+
+#[test]
+fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_noted_unless_an_error_stands_there()
+ {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            include_str!("fixtures/shells-table-routing-workflow.yml"),
+        )
+        .with_file(
+            "repo/.github/actionlint.yaml",
+            include_str!("fixtures/shells-table-routing-configuration.yaml"),
+        );
+    let checked = check(
+        &file_system,
+        &CommandLineSettings {
+            plugin_components: vec![misbehaving_plugin_component()],
+            ..CommandLineSettings::default()
+        },
+    )
+    .unwrap();
+    let scripts_and_shell_errors: Vec<(String, String)> = checked[0]
+        .analysis
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| ["script", "unknown-shell-name"].contains(&diagnostic.code().as_str()))
+        .map(|diagnostic| (diagnostic.rule().to_string(), diagnostic.code().to_string()))
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: scripts_and_shell_errors,
+        expected: [
+            ("misbehaving:report-shell-scripts".to_owned(), "script".to_owned()),
+            ("shell-name".to_owned(), "unknown-shell-name".to_owned()),
+        ]
+    );
+    let reasons_and_located_texts: Vec<(String, Vec<(&str, &str)>)> = checked[0]
+        .analysis
+        .completeness
+        .notes()
+        .into_iter()
+        .filter_map(|note| match note {
+            IncompletenessNote::Reason { reason, locations } => Some((
+                reason.to_owned(),
+                locations
+                    .iter()
+                    .map(|location| {
+                        text_before_on_the_line_and_text_under_the_span(
+                            &checked[0].project,
+                            *location,
+                        )
+                    })
+                    .collect(),
+            )),
+            IncompletenessNote::RulesSkipped { .. } => None,
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: reasons_and_located_texts,
+        expected: [
+            (
+                UncheckedScriptReason::NoPluginReadsLanguage {
+                    language: ScriptLanguage::new("pwsh").unwrap(),
+                }
+                .to_string(),
+                vec![("shell: ", "pwsh")],
+            ),
+            (
+                UncheckedScriptReason::UnknownShell {
+                    command: "perl {0}".to_owned(),
+                }
+                .to_string(),
+                vec![("shell: ", "perl {0}")],
+            ),
+        ]
+    );
 }
 
 fn fixture_findings(workflow: &str, configuration: &str) -> Vec<Finding> {

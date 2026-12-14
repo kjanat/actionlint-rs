@@ -1,0 +1,11 @@
+on: push
+jobs:
+  build:
+    strategy:
+      matrix:
+        tool: [bash, python]
+        os: ${{ fromJSON(vars.OSES) }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 1
+        shell: ./tools/${{ matrix.tool }}/${{ matrix.tool }} {0}

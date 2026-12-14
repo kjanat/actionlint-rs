@@ -1,0 +1,17 @@
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - program: nix-shell
+            flags: --pure
+          - program: nix
+            flags: develop
+    defaults:
+      run:
+        shell: ${{ matrix.program }} ${{ matrix.flags }} {0}
+    steps:
+      - run: echo correlated

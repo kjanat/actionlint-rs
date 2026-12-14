@@ -15,9 +15,9 @@ use actionlint_language_server::{builtin_rule_listings, render_rules_listing, ru
 use serde_json::{Value, json};
 
 use crate::command_line_test_support::{
-    Finding, JsonCheckReport, STEP_NAME_REQUIRED_PLUGIN, ScratchTree, actionlint_in, finding,
-    findings_of_json_report, json_check_report_of, offline_json_check_report, parsed_json,
-    plugin_component, run_in, text,
+    Finding, JsonCheckReport, MISBEHAVING_PLUGIN, STEP_NAME_REQUIRED_PLUGIN, ScratchTree,
+    actionlint_in, finding, findings_of_json_report, json_check_report_of,
+    offline_json_check_report, parsed_json, plugin_component, run_in, text,
 };
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
@@ -734,6 +734,27 @@ fn config_show_names_the_origin_of_each_value() {
 }
 
 #[test]
+fn config_show_in_a_subdirectory_resolves_configured_paths_against_the_project_root() {
+    let tree = ScratchTree::git_repository_in_target_directory("commands-config-show-subdirectory");
+    tree.write(
+        ".github/actionlint.toml",
+        include_str!("fixtures/cache-directory-configuration.toml"),
+    );
+    tree.write("src/README.md", "");
+    let (file, settings) = shown_settings(&run_in(
+        &tree.path("src"),
+        &["config", "show", "--json", "--offline"],
+    ));
+    similar_asserts::assert_eq!(
+        actual: (file, shown(&settings, &["network.cache-directory"])),
+        expected: (
+            json!("../.github/actionlint.toml"),
+            vec![setting("network.cache-directory", "../cache", "../.github/actionlint.toml")],
+        ),
+    );
+}
+
+#[test]
 fn config_show_names_the_level_of_one_code_and_its_origin() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-config-show-code");
     tree.write(
@@ -1009,6 +1030,179 @@ fn rules_list_prints_the_listing_of_the_builtin_rules() {
     similar_asserts::assert_eq!(actual: listed, expected: builtin);
 }
 
+#[test]
+fn rules_list_adds_the_rules_of_the_configured_plugins_with_their_script_languages() {
+    let tree = ScratchTree::git_repository_in_target_directory("commands-rules-list-plugin-rules");
+    fs::copy(
+        plugin_component(MISBEHAVING_PLUGIN),
+        tree.path("misbehaving.wasm"),
+    )
+    .unwrap();
+    tree.write(
+        ".github/actionlint.yaml",
+        include_str!("fixtures/rules-list-plugin-configuration.yaml"),
+    );
+    let as_json = parsed_json(&run_in(tree.root(), &["rules", "list", "--json"]));
+    let script_rules: Vec<(&str, Vec<&str>)> = as_json["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|rule| !rule["script_languages"].as_array().unwrap().is_empty())
+        .map(|rule| {
+            (
+                rule["rule"].as_str().unwrap(),
+                rule["script_languages"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|language| language.as_str().unwrap())
+                    .collect(),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: script_rules,
+        expected: [
+            ("misbehaving:report-python-scripts", vec!["python"]),
+            ("misbehaving:report-shell-scripts", vec!["bash", "sh"]),
+        ],
+    );
+    tree.write(
+        ".github/actionlint.yaml",
+        include_str!("fixtures/missing-plugin-configuration.yaml"),
+    );
+    similar_asserts::assert_eq!(
+        actual: empty_standard_output_some_standard_error_and_exit_code(&run_in(
+            tree.root(),
+            &["rules", "list"],
+        )),
+        expected: OPERATIONAL_FAILURE,
+    );
+}
+
+#[test]
+fn rules_list_and_rules_explain_in_a_subdirectory_load_the_plugins_of_the_project_root() {
+    let tree = ScratchTree::git_repository_in_target_directory("commands-rules-in-a-subdirectory");
+    fs::copy(
+        plugin_component(MISBEHAVING_PLUGIN),
+        tree.path("misbehaving.wasm"),
+    )
+    .unwrap();
+    tree.write(
+        ".github/actionlint.yaml",
+        include_str!("fixtures/rules-in-a-subdirectory-plugin-configuration.yaml"),
+    );
+    tree.write("src/README.md", "");
+    let subdirectory = tree.path("src");
+    let listed = parsed_json(&run_in(&subdirectory, &["rules", "list", "--json"]));
+    let explained = parsed_json(&run_in(
+        &subdirectory,
+        &[
+            "rules",
+            "explain",
+            "--json",
+            "misbehaving:report-python-scripts",
+        ],
+    ));
+    let plugin_rule_listed = listed["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|rule| rule["rule"] == "misbehaving:report-python-scripts");
+    similar_asserts::assert_eq!(
+        actual: (plugin_rule_listed, explained["rule"].clone()),
+        expected: (true, json!("misbehaving:report-python-scripts")),
+    );
+}
+
+#[test]
+fn rules_list_and_rules_explain_load_the_plugins_of_the_configuration_variable() {
+    let tree =
+        ScratchTree::git_repository_in_target_directory("commands-rules-configuration-variable");
+    fs::copy(
+        plugin_component(MISBEHAVING_PLUGIN),
+        tree.path("misbehaving.wasm"),
+    )
+    .unwrap();
+    tree.write(
+        "settings/plugins.yaml",
+        include_str!("fixtures/configuration-variable-plugin-configuration.yaml"),
+    );
+    let with_the_variable = |arguments: &[&str]| {
+        parsed_json(
+            &actionlint_in(tree.root())
+                .args(arguments)
+                .env("ACTIONLINT_CONFIG", "settings/plugins.yaml")
+                .output()
+                .unwrap(),
+        )
+    };
+    let listed = with_the_variable(&["rules", "list", "--json"]);
+    let explained = with_the_variable(&[
+        "rules",
+        "explain",
+        "--json",
+        "misbehaving:report-python-scripts",
+    ]);
+    let plugin_rule_listed = listed["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|rule| rule["rule"] == "misbehaving:report-python-scripts");
+    similar_asserts::assert_eq!(
+        actual: (plugin_rule_listed, explained["rule"].clone()),
+        expected: (true, json!("misbehaving:report-python-scripts")),
+    );
+}
+
+#[test]
+fn plugin_inspect_lists_the_rules_of_a_component_with_their_script_languages() {
+    let component = plugin_component(MISBEHAVING_PLUGIN);
+    let component = component.to_str().unwrap();
+    let inspected = parsed_json(&run_in(
+        manifest_directory(),
+        &["plugin", "inspect", "--json", component],
+    ));
+    let rules: Vec<(&str, &str, usize)> = inspected["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|rule| {
+            (
+                rule["rule"].as_str().unwrap(),
+                rule["subject"].as_str().unwrap(),
+                rule["script_languages"].as_array().unwrap().len(),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: (inspected["plugin"].as_str(), rules),
+        expected: (
+            Some("misbehaving"),
+            vec![
+                ("misbehaving:misbehave", "DocumentFile", 0),
+                ("misbehaving:report-marked-job", "Job", 0),
+                ("misbehaving:report-options", "DocumentFile", 0),
+                ("misbehaving:report-python-scripts", "RunScript", 1),
+                ("misbehaving:report-shell-scripts", "RunScript", 2),
+                ("misbehaving:report-wrapped-tool-findings", "DocumentFile", 0),
+            ],
+        ),
+    );
+    let as_text = run_in(manifest_directory(), &["plugin", "inspect", component]);
+    similar_asserts::assert_eq!(
+        actual: (text(&as_text.stdout).lines().next(), as_text.status.code()),
+        expected: (Some("plugin misbehaving"), Some(0)),
+    );
+    similar_asserts::assert_eq!(
+        actual: empty_standard_output_some_standard_error_and_exit_code(&run_in(
+            manifest_directory(),
+            &["plugin", "inspect", "missing.wasm"],
+        )),
+        expected: OPERATIONAL_FAILURE,
+    );
+}
+
 const CONFIGURATION_WITH_COMMENTS: &str = indoc! {r#"
     # shared settings
     [files]
@@ -1103,6 +1297,28 @@ fn plugin_install_without_a_configuration_file_writes_one_and_answers_json_as_an
             json!({ "plugin": "example", "configuration_file": ".github/actionlint.toml" }),
             Some(0),
         ),
+    );
+}
+
+#[test]
+fn plugin_install_in_a_subdirectory_writes_the_component_path_from_the_project_root() {
+    let tree = repository_with_the_example_plugin_file("commands-plugin-install-subdirectory");
+    tree.write("src/README.md", "");
+    let installed = run_in(&tree.path("src"), &["plugin", "install", "../example.wasm"]);
+    similar_asserts::assert_eq!(
+        actual: streams_and_exit_code(&installed),
+        expected: (
+            "declared plugin example in .github/actionlint.toml\n",
+            "",
+            Some(0),
+        ),
+    );
+    similar_asserts::assert_eq!(
+        actual: (
+            text(&run_in(tree.root(), &["plugin", "list"]).stdout),
+            tree.path("src/.github").exists(),
+        ),
+        expected: ("example example.wasm\n", false),
     );
 }
 

@@ -5,6 +5,7 @@ mod literal_script_output;
 #[cfg(feature = "shellcheck")]
 mod runner_file_writes;
 mod script_comments_and_writes;
+mod script_languages;
 #[cfg(feature = "shellcheck")]
 mod shell_argument_proofs;
 mod shell_dialect;
@@ -33,6 +34,11 @@ pub use crate::runner_file_writes::{
 pub use crate::script_comments_and_writes::{
     ScriptComment, ScriptCommentAndWriteReader, ScriptCommentsAndWrites, ScriptWrite,
     ScriptWriteTarget,
+};
+pub use crate::script_languages::{
+    BUILTIN_SHELL_LANGUAGES, CustomShell, CustomShells, InvalidScriptLanguage,
+    LANGUAGES_WITH_STARTUP_OPTIONS, ScriptLanguage, ShellLanguage, StartupOptionProblem,
+    normalized_shell_command, shell_language, startup_option,
 };
 #[cfg(feature = "shellcheck")]
 pub use crate::shell_argument_proofs::{ShellArgumentProofs, prove_shell_arguments};

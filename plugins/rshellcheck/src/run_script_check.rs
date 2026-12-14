@@ -1,7 +1,7 @@
 use actionlint_plugin_sdk::Reporter;
 use actionlint_plugin_sdk::types::{
-    EffectiveShell, RunScript, RunnerPlatform, Severity, ShFamilyShell, ShellCommand, ShellDialect,
-    ShellScriptInput, UndeterminedShell, UndeterminedShellArguments,
+    RunScript, RunnerPlatform, Severity, ShFamilyShell, ShellCommand, ShellDialect,
+    ShellScriptInput, UndeterminedShellArguments,
 };
 use rshellcheck_core::Shell;
 
@@ -13,30 +13,21 @@ use crate::template_variants::{
 };
 
 pub(crate) fn check_run_script(script: &RunScript, options: &Options, report: &mut Reporter) {
-    let (dialect, shell_options) = match &script.shell {
-        EffectiveShell::Command(ShellCommand {
-            sh_family:
-                Some(ShFamilyShell {
-                    dialect,
-                    input: ShellScriptInput::ScriptFile(shell_options),
-                }),
-            ..
+    let (dialect, shell_options) = match &script.shell.sh_family {
+        Some(ShFamilyShell {
+            dialect,
+            input: ShellScriptInput::ScriptFile(shell_options),
         }) => (dialect, shell_options),
-        EffectiveShell::Command(ShellCommand {
-            sh_family:
-                Some(ShFamilyShell {
-                    input: ShellScriptInput::InvalidArguments,
-                    ..
-                }),
+        Some(ShFamilyShell {
+            input: ShellScriptInput::InvalidArguments,
+            ..
+        }) => return,
+        Some(ShFamilyShell {
+            input: ShellScriptInput::OtherInput | ShellScriptInput::UndeterminedArguments(_),
             ..
         })
-        | EffectiveShell::Undetermined(UndeterminedShell::CompositeStepWithoutShell) => return,
-        EffectiveShell::Command(command) => {
-            report.skip(script.step, unchecked_command_explanation(command));
-            return;
-        }
-        EffectiveShell::Undetermined(reason) => {
-            report.skip(script.step, undetermined_shell_explanation(*reason));
+        | None => {
+            report.skip(script.step, unchecked_command_explanation(&script.shell));
             return;
         }
     };
@@ -122,29 +113,6 @@ fn unchecked_command_explanation(command: &ShellCommand) -> String {
         }) => format!(
             "cannot check the run scripts under shell \"{shell}\", where the shell reads no script file from {{0}}"
         ),
-    }
-}
-
-fn undetermined_shell_explanation(reason: UndeterminedShell) -> &'static str {
-    match reason {
-        UndeterminedShell::WrittenAsExpression => {
-            "cannot check the run scripts whose shell holds an expression"
-        }
-        UndeterminedShell::RunnerDefaultOnWindows => {
-            "cannot check the run scripts without a shell on Windows runners, which run them in PowerShell"
-        }
-        UndeterminedShell::RunnerDefaultOnUndeterminedPlatform => {
-            "cannot check the run scripts without a shell on runners of unknown platform"
-        }
-        UndeterminedShell::RunDefaultsWrittenAsExpression => {
-            "cannot check the run scripts under run defaults written as an expression"
-        }
-        UndeterminedShell::JobContainerUndetermined => {
-            "cannot check the run scripts without a shell in a job whose container image is an expression or missing"
-        }
-        UndeterminedShell::CompositeStepWithoutShell => {
-            "cannot check the run scripts without a shell in a composite action"
-        }
     }
 }
 
@@ -273,7 +241,13 @@ mod tests {
             text: "echo $1".to_owned(),
             segments: Vec::new(),
             templates: Vec::new(),
-            shell: EffectiveShell::Undetermined(UndeterminedShell::CompositeStepWithoutShell),
+            language: "bash".to_owned(),
+            shell: ShellCommand {
+                command_line: "bash".to_owned(),
+                origin: actionlint_plugin_sdk::types::ShellOrigin::Step,
+                interpreter: "bash".to_owned(),
+                sh_family: None,
+            },
             platform: RunnerPlatform::LinuxOrMacos,
             environment: EnvironmentNames {
                 names: Vec::new(),

@@ -9,14 +9,16 @@ use actionlint::configuration_editing::{
 };
 use actionlint::{
     ConfigurationChoice, ConfiguredPlugin, NativeFileSystem, PluginLimits, PluginRuntime,
-    load_configuration, load_plugins,
+    load_configuration, load_plugins, project_root_of_the_working_directory,
 };
+use actionlint_language_server::{
+    RuleCodeDetail, RuleListing, render_rule_listing, rule_listings_of,
+};
+use actionlint_project_discovery::display_path_from_working_directory;
 use fujo::{CliError, Command, arg, flag, group};
 use serde::Serialize;
 
 use crate::operational_failure::{operational_failure, with_help};
-
-const PROJECT_ROOT: &str = ".";
 
 struct EditedConfiguration {
     path: PathBuf,
@@ -25,13 +27,35 @@ struct EditedConfiguration {
     text: String,
 }
 
+fn project_root() -> Result<PathBuf, CliError> {
+    project_root_of_the_working_directory(&NativeFileSystem)
+        .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))
+}
+
+fn component_path_from_the_project_root(
+    project_root: &Path,
+    component: &Path,
+) -> Result<String, CliError> {
+    let absolute = |path: &Path| {
+        std::path::absolute(path).map_err(|error| {
+            operational_failure("PLUGIN_FAILED", format!("{}: {error}", path.display()))
+        })
+    };
+    Ok(
+        display_path_from_working_directory(&absolute(project_root)?, &absolute(component)?)
+            .to_string_lossy()
+            .into_owned(),
+    )
+}
+
 fn configuration_to_edit(
+    project_root: &Path,
     explicit: Option<&PathBuf>,
 ) -> Result<Option<EditedConfiguration>, CliError> {
     let choice = explicit.map_or(ConfigurationChoice::DiscoverInProjectRoot, |path| {
         ConfigurationChoice::UseFile(path.clone())
     });
-    let loaded = load_configuration(&NativeFileSystem, Path::new(PROJECT_ROOT), &choice)
+    let loaded = load_configuration(&NativeFileSystem, project_root, &choice)
         .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))?;
     Ok(loaded.map(|loaded| EditedConfiguration {
         format: loaded.parsed.configuration.format,
@@ -100,11 +124,13 @@ fn install_command() -> Command {
                     "the component declares no plugin",
                 ));
             };
+            let project_root = project_root()?;
             let entry = PluginEntry {
                 name: name.clone(),
-                component: component.to_string_lossy().into_owned(),
+                component: component_path_from_the_project_root(&project_root, component)?,
             };
-            let (path, display_name, edited) = match configuration_to_edit(configuration)? {
+            let existing = configuration_to_edit(&project_root, configuration)?;
+            let (path, display_name, edited) = match existing {
                 Some(existing) => (
                     existing.path,
                     existing.name,
@@ -113,7 +139,7 @@ fn install_command() -> Command {
                 None => {
                     let path = default_configuration_file_path(ConfigurationFormat::Toml);
                     (
-                        PathBuf::from(path),
+                        project_root.join(path),
                         path.to_owned(),
                         add_plugin("", ConfigurationFormat::Toml, &entry).map_err(edit_failure)?,
                     )
@@ -140,7 +166,7 @@ fn remove_command() -> Command {
         .describe("Remove a plugin from the configuration file")
         .inputs((name, configuration_flag()))
         .action(|context, (name, configuration), ()| {
-            let Some(existing) = configuration_to_edit(configuration)? else {
+            let Some(existing) = configuration_to_edit(&project_root()?, configuration)? else {
                 return Err(CliError::new(
                     "CONFIGURATION_EDIT_FAILED",
                     format!(
@@ -180,7 +206,7 @@ fn list_command() -> Command {
             let choice = configuration.map_or(ConfigurationChoice::DiscoverInProjectRoot, |path| {
                 ConfigurationChoice::UseFile(path.clone())
             });
-            let loaded = load_configuration(&NativeFileSystem, Path::new(PROJECT_ROOT), &choice)
+            let loaded = load_configuration(&NativeFileSystem, &project_root()?, &choice)
                 .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))?;
             let listings: Vec<PluginListing> = loaded
                 .iter()
@@ -205,10 +231,57 @@ fn list_command() -> Command {
         })
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+struct InspectedPlugin {
+    plugin: String,
+    rules: Vec<RuleListing>,
+}
+
+fn inspect_command() -> Command {
+    let component = arg::path("component").describe("WebAssembly component file of the plugin");
+    Command::new("inspect")
+        .describe("Load a plugin component and list its rules with their subjects, script languages and codes")
+        .inputs(component)
+        .action(|context, component: &PathBuf, ()| {
+            let plugins = load_plugins(
+                &[ConfiguredPlugin::component(
+                    component.clone(),
+                    NO_PLUGIN_OPTIONS.to_owned(),
+                )],
+                &PluginRuntime::in_user_cache_directory(PluginLimits::default()),
+            )
+            .map_err(|error| operational_failure("PLUGIN_FAILED", error))?;
+            let Some(name) = plugins.names().into_iter().next() else {
+                return Err(operational_failure(
+                    "PLUGIN_FAILED",
+                    "the component declares no plugin",
+                ));
+            };
+            let inspected = InspectedPlugin {
+                plugin: name,
+                rules: rule_listings_of(&plugins.declarations())
+                    .map_err(|error| operational_failure("INVALID_RULES", error))?
+                    .rules,
+            };
+            if context.out.options().json {
+                context.out.json(&inspected)?;
+            } else {
+                let mut text = format!("plugin {}\n", inspected.plugin);
+                for rule in &inspected.rules {
+                    text.push('\n');
+                    render_rule_listing(rule, RuleCodeDetail::SeverityAndEffect, &mut text);
+                }
+                context.out.raw_stdout(&text);
+            }
+            Ok(())
+        })
+}
+
 pub fn plugin_command() -> Command {
     group("plugin")
-        .describe("List, install and remove plugins in the configuration file")
+        .describe("List, install, inspect and remove plugins")
         .command(list_command())
         .command(install_command())
+        .command(inspect_command())
         .command(remove_command())
 }

@@ -1,0 +1,11 @@
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 1
+        shell: nix  develop -c bash {0}
+      - run: fn main() {}
+        shell: actions-shell rust-script {0}
+      - run: print(1)
+        shell: /opt/py/bin/python3 {0}

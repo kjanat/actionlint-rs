@@ -1,0 +1,28 @@
+on: push
+defaults:
+  run:
+    shell: sh
+jobs:
+  from-workflow-defaults:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 1
+      - run: print(1)
+        shell: python
+      - run: echo 2
+        shell: bash -eo pipefail -c {0}
+  from-job-defaults:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash --noprofile -x {0}
+    steps:
+      - run: echo 3
+  in-a-container:
+    runs-on: ubuntu-latest
+    container: alpine:3
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - run: echo 4

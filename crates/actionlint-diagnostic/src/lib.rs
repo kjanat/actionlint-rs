@@ -455,10 +455,34 @@ fn rules_skipped_reasons(notes: &[SkippedRuleNote]) -> Vec<RulesSkippedReason> {
     merged
 }
 
+/// The rules whose findings a reason for incompleteness leaves out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum AffectedRules {
+    Every,
+    Listed(Vec<RuleId>),
+}
+
+impl AffectedRules {
+    fn joined_with(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Listed(mut rules), Self::Listed(others)) => {
+                for rule in others {
+                    if let Err(position) = rules.binary_search(&rule) {
+                        rules.insert(position, rule);
+                    }
+                }
+                Self::Listed(rules)
+            }
+            (Self::Every, _) | (_, Self::Every) => Self::Every,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct LocatedReason {
     reason: String,
     locations: Vec<Location>,
+    affected_rules: AffectedRules,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -510,14 +534,32 @@ impl Completeness {
     }
 
     pub fn incomplete(reason: impl Into<String>) -> Self {
-        Self::complete().with_reason(reason.into(), &[])
+        Self::complete().with_reason(reason.into(), &[], AffectedRules::Every)
     }
 
     pub fn incomplete_at(reason: impl Into<String>, location: Location) -> Self {
-        Self::complete().with_reason(reason.into(), &[location])
+        Self::complete().with_reason(reason.into(), &[location], AffectedRules::Every)
     }
 
-    fn with_reason(mut self, reason: String, locations: &[Location]) -> Self {
+    /// A reason that leaves out only the findings of `rules`. It goes away when
+    /// [`Completeness::retaining_rules`] keeps none of them.
+    pub fn incomplete_for_rules_at(
+        reason: impl Into<String>,
+        rules: &[RuleId],
+        location: Location,
+    ) -> Self {
+        let mut listed = rules.to_vec();
+        listed.sort();
+        listed.dedup();
+        Self::complete().with_reason(reason.into(), &[location], AffectedRules::Listed(listed))
+    }
+
+    fn with_reason(
+        mut self,
+        reason: String,
+        locations: &[Location],
+        affected_rules: AffectedRules,
+    ) -> Self {
         let index = match self
             .reasons_for_incompleteness
             .iter()
@@ -528,11 +570,15 @@ impl Completeness {
                 self.reasons_for_incompleteness.push(LocatedReason {
                     reason,
                     locations: Vec::new(),
+                    affected_rules: AffectedRules::Listed(Vec::new()),
                 });
                 self.reasons_for_incompleteness.len() - 1
             }
         };
         let located = &mut self.reasons_for_incompleteness[index];
+        located.affected_rules =
+            std::mem::replace(&mut located.affected_rules, AffectedRules::Every)
+                .joined_with(affected_rules);
         for location in locations {
             if let Err(position) = located.locations.binary_search(location) {
                 located.locations.insert(position, *location);
@@ -550,6 +596,14 @@ impl Completeness {
     }
 
     pub fn retaining_rules(mut self, keeps: impl Fn(&RuleId) -> bool) -> Self {
+        self.reasons_for_incompleteness
+            .retain_mut(|located| match &mut located.affected_rules {
+                AffectedRules::Every => true,
+                AffectedRules::Listed(rules) => {
+                    rules.retain(|rule| keeps(rule));
+                    !rules.is_empty()
+                }
+            });
         self.skipped_rule_notes.retain(|note| keeps(&note.rule));
         self.rules_skipped_reasons = rules_skipped_reasons(&self.skipped_rule_notes);
         self.incomplete_rule_analyses
@@ -599,12 +653,17 @@ impl Completeness {
     }
 
     pub fn combined_with(self, other: Self) -> Self {
-        let with_reasons = other
-            .reasons_for_incompleteness
-            .into_iter()
-            .fold(self, |completeness, located| {
-                completeness.with_reason(located.reason, &located.locations)
-            });
+        let with_reasons =
+            other
+                .reasons_for_incompleteness
+                .into_iter()
+                .fold(self, |completeness, located| {
+                    completeness.with_reason(
+                        located.reason,
+                        &located.locations,
+                        located.affected_rules,
+                    )
+                });
         let combined = other
             .skipped_rule_notes
             .into_iter()
@@ -1006,6 +1065,38 @@ mod tests {
             .with_skipped_rule_note(note("shellcheck", pwsh, first_step))
             .retaining_rules(|rule| rule.as_str() != "shellcheck");
         assert!(only_notes.is_complete());
+    }
+
+    #[test]
+    fn a_reason_for_listed_rules_goes_with_the_last_of_them() {
+        let step = location(0, 3, 22);
+        let script_rules = [
+            RuleId::new("shellcheck").unwrap(),
+            RuleId::new("errexit-status").unwrap(),
+        ];
+        let completeness = Completeness::incomplete_for_rules_at(
+            "\"pwsh\": not checked (no plugin)",
+            &script_rules,
+            step,
+        )
+        .combined_with(Completeness::incomplete("plugin timed out"));
+        let without_shellcheck = completeness
+            .clone()
+            .retaining_rules(|rule| rule.as_str() != "shellcheck");
+        let without_either = completeness.retaining_rules(|_| false);
+        similar_asserts::assert_eq!(
+            actual: (
+                without_shellcheck.reasons_for_incompleteness(),
+                without_either.reasons_for_incompleteness(),
+            ),
+            expected: (
+                vec![
+                    "\"pwsh\": not checked (no plugin)".to_owned(),
+                    "plugin timed out".to_owned(),
+                ],
+                vec!["plugin timed out".to_owned()],
+            )
+        );
     }
 
     #[test]

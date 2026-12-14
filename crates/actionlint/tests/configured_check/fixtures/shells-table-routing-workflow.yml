@@ -1,0 +1,18 @@
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Nix
+        run: echo plugin-script
+        shell: nix develop -c bash {0}
+      - name: PowerShell
+        run: Write-Output 1
+        shell: pwsh
+      - name: Perl
+        run: print 1
+        shell: perl {0}
+      - name: Misspelled
+        run: echo 1
+        shell: bsh

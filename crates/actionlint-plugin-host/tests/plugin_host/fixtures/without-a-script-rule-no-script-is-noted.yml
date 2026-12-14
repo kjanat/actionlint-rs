@@ -1,0 +1,8 @@
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: PowerShell
+        run: Write-Output 1
+        shell: pwsh

@@ -6,6 +6,10 @@ use actionlint_builtin_rules::{
 };
 use actionlint_glob_matching::{FilterPattern, FilterPatternKind, parse_filter_pattern};
 use actionlint_rule_api::Rule;
+use actionlint_script_analysis::{
+    CustomShell, CustomShells, ScriptLanguage, ShellOptionSetting, StartupOptionProblem,
+    normalized_shell_command, startup_option,
+};
 use actionlint_source_text::{SourceText, Span};
 use actionlint_suppression_policy::{REMOTE_FINDING_VISIBILITY_NAMES, RemoteFindingVisibility};
 
@@ -208,6 +212,21 @@ pub struct LocalActionSource {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShellDeclaration {
+    pub path: SettingPath,
+    pub command: Spanned<String>,
+    pub language: Spanned<ScriptLanguage>,
+    pub startup_options: Vec<ShellOptionSetting>,
+}
+
+impl ShellDeclaration {
+    pub fn custom_shell(&self) -> CustomShell {
+        CustomShell::new(&self.command.value, self.language.value.clone())
+            .with_startup_options(self.startup_options.clone())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigurationFile {
     pub format: ConfigurationFormat,
     pub repository: RepositorySettings,
@@ -217,6 +236,7 @@ pub struct ConfigurationFile {
     pub disabled_rules: Vec<Spanned<String>>,
     pub ignores: Vec<IgnoreDeclaration>,
     pub plugins: Vec<LocalPluginDeclaration>,
+    pub shells: Vec<ShellDeclaration>,
     pub file_selection: FileSelection,
     pub network: NetworkSettings,
     pub remote_findings: Option<Spanned<RemoteFindingVisibility>>,
@@ -256,10 +276,20 @@ impl ConfigurationFile {
             disabled_rules: Vec::new(),
             ignores: Vec::new(),
             plugins: Vec::new(),
+            shells: Vec::new(),
             file_selection: FileSelection::default(),
             network: NetworkSettings::default(),
             remote_findings: None,
         }
+    }
+
+    pub fn custom_shells(&self) -> CustomShells {
+        CustomShells::new(
+            self.shells
+                .iter()
+                .map(ShellDeclaration::custom_shell)
+                .collect(),
+        )
     }
 }
 
@@ -510,6 +540,7 @@ impl Decoder {
                     legacy_runner_labels = self.decode_self_hosted_runner(&entry.value, &path);
                 }
                 "plugins" => configuration.plugins = self.decode_plugins(&entry.value, &path),
+                "shells" => configuration.shells = self.decode_shells(&entry.value, &path),
                 "files" => configuration.file_selection = self.decode_files(&entry.value, &path),
                 "lint" => self.decode_lint(&entry.value, &path, configuration),
                 "ignores" => configuration.ignores = self.decode_ignores(&entry.value, &path),
@@ -826,6 +857,151 @@ impl Decoder {
             }
         }
         plugins
+    }
+
+    fn script_language(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Option<Spanned<ScriptLanguage>> {
+        let text = self.text(node, path)?;
+        match ScriptLanguage::new(&text.value) {
+            Ok(language) => Some(Spanned {
+                value: language,
+                span: text.span,
+            }),
+            Err(problem) => {
+                self.report(
+                    text.span,
+                    ConfigurationProblemKind::InvalidScriptLanguage {
+                        path: path.clone(),
+                        language: text.value,
+                        problem,
+                    },
+                );
+                None
+            }
+        }
+    }
+
+    fn shell_options(
+        &mut self,
+        entry: &ConfigurationMappingEntry,
+        path: &SettingPath,
+        language: &ScriptLanguage,
+    ) -> Vec<ShellOptionSetting> {
+        let names = self.text_list(&entry.value, path);
+        let mut options = Vec::new();
+        for (index, name) in names.into_iter().enumerate() {
+            match startup_option(language, &name.value) {
+                Ok(option) => options.push(option),
+                Err(StartupOptionProblem::LanguageWithoutStartupOptions) => {
+                    self.report(
+                        entry.key_span,
+                        ConfigurationProblemKind::ShellOptionsOfLanguageWithoutOptions {
+                            path: path.clone(),
+                            language: language.as_str().to_owned(),
+                        },
+                    );
+                    return Vec::new();
+                }
+                Err(StartupOptionProblem::UnknownOption { closest }) => self.report(
+                    name.span,
+                    ConfigurationProblemKind::UnknownShellOption {
+                        path: path.index(index),
+                        language: language.as_str().to_owned(),
+                        option: name.value,
+                        closest: closest.map(|closest| closest.candidate.to_owned()),
+                    },
+                ),
+            }
+        }
+        options
+    }
+
+    fn decode_shells(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Vec<ShellDeclaration> {
+        let Some(items) = self.list(node, path) else {
+            return Vec::new();
+        };
+        let mut shells: Vec<ShellDeclaration> = Vec::new();
+        for (index, item) in items.iter().enumerate() {
+            let item_path = path.index(index);
+            let Some(entries) = self.mapping(item, &item_path) else {
+                continue;
+            };
+            let mut command = None;
+            let mut command_present = false;
+            let mut language = None;
+            let mut language_present = false;
+            let mut options = None;
+            for entry in entries {
+                let entry_path = item_path.key(&entry.key);
+                match entry.key.as_str() {
+                    "command" => {
+                        command_present = true;
+                        command = self.text(&entry.value, &entry_path);
+                    }
+                    "language" => {
+                        language_present = true;
+                        language = self.script_language(&entry.value, &entry_path);
+                    }
+                    "options" => options = Some((entry, entry_path)),
+                    _ => self.unknown(entry, &entry_path),
+                }
+            }
+            for (present, key) in [(command_present, "command"), (language_present, "language")] {
+                if !present {
+                    self.report(
+                        item.span,
+                        ConfigurationProblemKind::MissingRequiredKey {
+                            path: item_path.clone(),
+                            key,
+                        },
+                    );
+                }
+            }
+            let (Some(command), Some(language)) = (command, language) else {
+                continue;
+            };
+            let command_path = item_path.key("command");
+            if normalized_shell_command(&command.value).is_empty() {
+                self.report(
+                    command.span,
+                    ConfigurationProblemKind::EmptyText { path: command_path },
+                );
+                continue;
+            }
+            if shells.iter().any(|earlier| {
+                normalized_shell_command(&earlier.command.value)
+                    == normalized_shell_command(&command.value)
+            }) {
+                self.report(
+                    command.span,
+                    ConfigurationProblemKind::DuplicateShellCommand {
+                        path: command_path,
+                        command: normalized_shell_command(&command.value),
+                    },
+                );
+                continue;
+            }
+            let startup_options = match options {
+                Some((entry, entry_path)) => {
+                    self.shell_options(entry, &entry_path, &language.value)
+                }
+                None => Vec::new(),
+            };
+            shells.push(ShellDeclaration {
+                path: item_path,
+                command,
+                language,
+                startup_options,
+            });
+        }
+        shells
     }
 
     fn file_patterns(

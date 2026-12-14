@@ -36,7 +36,8 @@ pub use crate::jobs::{
     StepList, StepRunningJob,
 };
 pub use crate::matrix_domains::{
-    MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, matrix_domains_of,
+    MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, matrix_combinations_of,
+    matrix_domains_of,
 };
 pub use crate::positions::{
     AliasUseSite, ComputedKeyEntry, MappingPosition, UnknownKey, UnrecognizedContent,

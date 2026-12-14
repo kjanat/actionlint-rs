@@ -1,0 +1,13 @@
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: ${{ vars.SHELL }}
+    steps:
+      - run: echo unchecked
+      - run: echo also unchecked
+      - shell: bash
+        run: echo checked # actionlint:ignore misbehaving:report-python-scripts

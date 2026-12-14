@@ -1,7 +1,7 @@
 use actionlint_plugin_sdk::bindings::exports::actionlint::plugin::rules::Guest;
 use actionlint_plugin_sdk::types::{
     CheckResult, Document, Fix, FixApplicability, Occurrence, PluginDescription, Report, RuleCode,
-    RuleCodeFamily, RuleDeclaration, Severity, SkippedAnalysis, Span, SubjectKind, TextEdit,
+    RuleCodeFamily, RuleDeclaration, RuleSubject, Severity, SkippedAnalysis, Span, TextEdit,
 };
 
 struct MisbehavingPlugin;
@@ -30,6 +30,14 @@ const OPTIONS_MARKER: &str = "plugin-options";
 
 const SKIP_MARKER: &str = "plugin-skip";
 
+const SHELL_SCRIPTS_RULE: &str = "report-shell-scripts";
+
+const PYTHON_SCRIPTS_RULE: &str = "report-python-scripts";
+
+const SCRIPT_CODE: &str = "script";
+
+const SCRIPT_MARKER: &str = "plugin-script";
+
 const REPORT_THEN_FAIL_MARKER: &str = "plugin-report-then-fail";
 
 fn report_with_code(code: &str, origin: Span) -> Report {
@@ -57,6 +65,44 @@ fn reports_on_marked_jobs(occurrences: Vec<Occurrence>) -> Vec<Report> {
             | Occurrence::DocumentFile => None,
         })
         .collect()
+}
+
+fn reports_on_scripts(occurrences: Vec<Occurrence>) -> Vec<Report> {
+    occurrences
+        .into_iter()
+        .filter_map(|occurrence| match occurrence {
+            Occurrence::RunScript(script) if script.text.contains(SCRIPT_MARKER) => Some(Report {
+                message: format!(
+                    "{} script under {}",
+                    script.language, script.shell.command_line
+                ),
+                ..report_with_code(SCRIPT_CODE, script.step)
+            }),
+            Occurrence::RunScript(_)
+            | Occurrence::Job(_)
+            | Occurrence::Step(_)
+            | Occurrence::DocumentFile => None,
+        })
+        .collect()
+}
+
+fn script_rule(id: &str, description: &str, languages: &[&str]) -> RuleDeclaration {
+    RuleDeclaration {
+        id: id.to_owned(),
+        description: description.to_owned(),
+        subject: RuleSubject::RunScript(
+            languages
+                .iter()
+                .map(|language| (*language).to_owned())
+                .collect(),
+        ),
+        codes: vec![RuleCode {
+            name: SCRIPT_CODE.to_owned(),
+            default_severity: Severity::Information,
+            effect_on_github_run: None,
+        }],
+        code_families: Vec::new(),
+    }
 }
 
 fn report_with_marker_fix(text: &str, whole_document: Span) -> Result<Option<Report>, String> {
@@ -112,7 +158,7 @@ impl Guest for MisbehavingPlugin {
                 RuleDeclaration {
                     id: "misbehave".to_owned(),
                     description: "Misbehaves as the document text requests".to_owned(),
-                    subject: SubjectKind::DocumentFile,
+                    subject: RuleSubject::DocumentFile,
                     codes: vec![RuleCode {
                         name: DECLARED_CODE.to_owned(),
                         default_severity: Severity::Error,
@@ -123,7 +169,7 @@ impl Guest for MisbehavingPlugin {
                 RuleDeclaration {
                     id: MARKED_JOB_RULE.to_owned(),
                     description: "Reports each job whose id starts with plugin-marked-".to_owned(),
-                    subject: SubjectKind::Job,
+                    subject: RuleSubject::Job,
                     codes: vec![RuleCode {
                         name: MARKED_JOB_CODE.to_owned(),
                         default_severity: Severity::Warning,
@@ -134,7 +180,7 @@ impl Guest for MisbehavingPlugin {
                 RuleDeclaration {
                     id: OPTIONS_RULE.to_owned(),
                     description: "Reports the options it receives".to_owned(),
-                    subject: SubjectKind::DocumentFile,
+                    subject: RuleSubject::DocumentFile,
                     codes: vec![RuleCode {
                         name: OPTIONS_CODE.to_owned(),
                         default_severity: Severity::Information,
@@ -146,13 +192,23 @@ impl Guest for MisbehavingPlugin {
                     id: WRAPPED_TOOL_RULE.to_owned(),
                     description: "Reports the findings of a wrapped tool with the tool's codes"
                         .to_owned(),
-                    subject: SubjectKind::DocumentFile,
+                    subject: RuleSubject::DocumentFile,
                     codes: Vec::new(),
                     code_families: vec![RuleCodeFamily {
                         prefix: WRAPPED_TOOL_CODE_PREFIX.to_owned(),
                         effect_on_github_run: None,
                     }],
                 },
+                script_rule(
+                    SHELL_SCRIPTS_RULE,
+                    "Reports each bash and sh script",
+                    &["bash", "sh"],
+                ),
+                script_rule(
+                    PYTHON_SCRIPTS_RULE,
+                    "Reports each python script",
+                    &["python"],
+                ),
             ],
         }
     }
@@ -195,6 +251,9 @@ fn misbehave(
     };
     if rule == MARKED_JOB_RULE {
         return Ok(reported(reports_on_marked_jobs(occurrences)));
+    }
+    if rule == SHELL_SCRIPTS_RULE || rule == PYTHON_SCRIPTS_RULE {
+        return Ok(reported(reports_on_scripts(occurrences)));
     }
     if rule == WRAPPED_TOOL_RULE {
         return reports_of_the_wrapped_tool(text).map(reported);

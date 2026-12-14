@@ -1,0 +1,12 @@
+on: push
+jobs:
+  plugin-marked-build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo build
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo test
+  plugin-marked-deploy:
+    uses: ./.github/workflows/deploy.yml
