@@ -64,6 +64,27 @@ fn expression_syntax_reports_on_job_steps_and_composite_steps() {
     );
 }
 
+/// GitHub run 49587819243 rejected `${{ 1 == }}` at load: "Unexpected end of expression: '=='.
+/// Located at position 3 within expression: 1 ==".
+#[test]
+fn expression_syntax_reports_an_early_end_at_the_last_token_and_its_position() {
+    let found = job_step_and_composite_step_findings("1 ==", "a.b.", "expression-syntax");
+    similar_asserts::assert_eq!(
+        actual: texts(&found),
+        expected: [
+            ("workflow.yml", "invalid-syntax", "=="),
+            ("action.yml", "invalid-syntax", "."),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: found.iter().map(|finding| finding.message.as_str()).collect::<Vec<_>>(),
+        expected: [
+            "at expression position 3, a value is missing here, found the end of the expression",
+            "at expression position 4, \".\" must be followed by a property name or \"*\", found the end of the expression",
+        ]
+    );
+}
+
 /// GitHub run 49587776384 rejected `${{ 1e999 }}` at load: "Unexpected symbol: '1e999'. Located at
 /// position 1 within expression: 1e999".
 #[test]

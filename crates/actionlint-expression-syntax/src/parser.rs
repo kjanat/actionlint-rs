@@ -52,6 +52,7 @@ struct Parser<'text> {
     text: &'text str,
     lexer: Lexer<'text>,
     current: Token,
+    previous: Option<Token>,
     first_parser_error: Option<SyntaxError>,
 }
 
@@ -63,6 +64,7 @@ impl<'text> Parser<'text> {
             text,
             lexer,
             current,
+            previous: None,
             first_parser_error: None,
         }
     }
@@ -103,6 +105,7 @@ impl<'text> Parser<'text> {
     fn advance(&mut self) -> Token {
         let previous = self.current;
         self.current = self.lexer.next_token();
+        self.previous = Some(previous);
         previous
     }
 
@@ -110,13 +113,17 @@ impl<'text> Parser<'text> {
         self.first_parser_error.is_some()
     }
 
+    /// GitHub names the last token of an expression that ends too early: "Unexpected end of
+    /// expression: '=='. Located at position 3 within expression: 1 ==".
     fn fail(&mut self, kind: SyntaxErrorKind) {
-        if self.first_parser_error.is_none() {
-            self.first_parser_error = Some(SyntaxError {
-                kind,
-                span: self.current.span,
-            });
+        if self.first_parser_error.is_some() {
+            return;
         }
+        let span = match (self.current.kind, self.previous) {
+            (TokenKind::EndOfExpression, Some(previous)) => previous.span,
+            _ => self.current.span,
+        };
+        self.first_parser_error = Some(SyntaxError { kind, span });
     }
 
     fn missing_operand(&self) -> Subtree {
