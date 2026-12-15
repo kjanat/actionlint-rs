@@ -46,7 +46,7 @@ use crate::check::{
 };
 use crate::configuration_messages::configuration_problem_wording;
 use crate::enforced_lifecycle_policies::{
-    EnforcedLifecyclePolicyError, read_enforced_lifecycle_policies,
+    DownloadedPolicyDocuments, EnforcedLifecyclePolicyError, read_enforced_lifecycle_policies,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +65,7 @@ pub struct CommandLineSettings {
     pub remote_findings: Option<RemoteFindingVisibility>,
     pub runner_host_inputs: RunnerHostInputs,
     pub enforced_lifecycle_policy_files: Vec<PathBuf>,
+    pub downloaded_enforced_lifecycle_policies: DownloadedPolicyDocuments,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -155,6 +156,7 @@ impl Default for CommandLineSettings {
             remote_findings: None,
             runner_host_inputs: RunnerHostInputs::default(),
             enforced_lifecycle_policy_files: Vec::new(),
+            downloaded_enforced_lifecycle_policies: DownloadedPolicyDocuments::default(),
         }
     }
 }
@@ -480,6 +482,7 @@ pub fn effective_settings(
     let configuration = load_configuration(file_system, project_root, &command_line.configuration)?;
     let enforced_lifecycle_policies = read_enforced_lifecycle_policies(
         file_system,
+        &command_line.downloaded_enforced_lifecycle_policies,
         &command_line.enforced_lifecycle_policy_files,
     )
     .map_err(ConfigurationLoadError::EnforcedLifecyclePolicy)?;

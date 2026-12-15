@@ -8,6 +8,7 @@ use lsp_server::Connection;
 use crate::operational_failure::operational_failure;
 use crate::project_input_flags::{
     NativeCheckHost, configuration_choice_from_environment, enforce_policy_flag,
+    with_downloaded_enforced_policies,
 };
 use crate::runner_input_flags::{
     RunnerInputFlags, read_runner_snapshot, runner_host_inputs, runner_input_flags, today_in_utc,
@@ -47,14 +48,15 @@ pub fn language_server_command() -> Command {
             runners: runner_input_flags(),
         })
         .action(|context, values: LanguageServerValues<'_>, ()| {
-            let settings = CommandLineSettings {
+            let settings = with_downloaded_enforced_policies(CommandLineSettings {
                 configuration: configuration_choice_from_environment(
                     ConfigurationChoice::DiscoverInProjectRoot,
                 ),
                 runner_host_inputs: runner_host_inputs(&values.runners, &read_runner_snapshot)?,
                 enforced_lifecycle_policy_files: values.enforce_policy.clone(),
                 ..CommandLineSettings::default()
-            };
+            })
+            .map_err(|error| operational_failure("LANGUAGE_SERVER_FAILED", error))?;
             let (connection, input_output_threads) = Connection::stdio();
             let exit = serve(&connection, NativeCheckHost::new(), &settings)
                 .map_err(|error| operational_failure("LANGUAGE_SERVER_FAILED", error))?;

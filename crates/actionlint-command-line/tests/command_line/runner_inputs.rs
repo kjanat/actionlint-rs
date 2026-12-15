@@ -1,7 +1,8 @@
 use indoc::indoc;
+use std::process::Output;
 
 use crate::command_line_test_support::{
-    ScratchTree, finding, json_check_report_of, offline_json_check, parsed_json,
+    ScratchTree, actionlint_in, finding, json_check_report_of, offline_json_check, parsed_json,
 };
 
 const SELF_HOSTED_TPU_WORKFLOW: &str = indoc! {r#"
@@ -197,16 +198,35 @@ fn an_enforced_policy_flag_reports_a_supported_runtime_and_a_missing_policy_stop
         .filter(|(_, rule_and_code, _)| rule_and_code.starts_with("runtime-lifecycle/"))
         .collect::<Vec<_>>()
     };
-    let missing = offline_json_check(
+    let failure = |output: &Output| {
+        let failure = parsed_json(output);
+        (
+            output.status.code(),
+            failure["code"].as_str().map(str::to_owned),
+            failure["message"].as_str().map(str::to_owned),
+        )
+    };
+    let missing_while_offline = offline_json_check(
         tree.root(),
         &tree.cache_directory(),
         &["--enforce-policy", "missing-policy.yml"],
+    );
+    let missing_before_the_download = actionlint_in(tree.root())
+        .args(["check", "--json", "--enforce-policy", "missing-policy.yml"])
+        .output()
+        .expect("start the actionlint binary");
+    let remote_while_offline = offline_json_check(
+        tree.root(),
+        &tree.cache_directory(),
+        &["--enforce-policy", "https://example.com/policy.yml"],
     );
     similar_asserts::assert_eq!(
         actual: (
             runtime_lifecycle(&[]),
             runtime_lifecycle(&["--enforce-policy", "required-policy.yml"]),
-            (missing.status.code(), parsed_json(&missing)["code"].as_str().map(str::to_owned)),
+            failure(&missing_while_offline).1,
+            failure(&missing_before_the_download).1,
+            failure(&remote_while_offline),
         ),
         expected: (
             Vec::new(),
@@ -215,7 +235,16 @@ fn an_enforced_policy_flag_reports_a_supported_runtime_and_a_missing_policy_stop
                 "runtime-lifecycle/support-ends",
                 "warning"
             )],
-            (Some(2), Some("CHECK_FAILED".to_owned())),
+            Some("CHECK_FAILED".to_owned()),
+            Some("CHECK_FAILED".to_owned()),
+            (
+                Some(2),
+                Some("CHECK_FAILED".to_owned()),
+                Some(
+                    "https://example.com/policy.yml: the enforced lifecycle policy was not downloaded before the check"
+                        .to_owned()
+                ),
+            ),
         ),
     );
 }

@@ -28,6 +28,7 @@ dependencies = [
  "actionlint-workflow-model",
  "indoc",
  "similar-asserts",
+ "url",
 ]
 
 [[package]]
