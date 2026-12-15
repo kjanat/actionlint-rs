@@ -14,6 +14,29 @@ fn job(body: &str) -> String {
 }
 
 #[test]
+fn an_empty_filter_pattern_is_one_syntax_check_finding() {
+    similar_asserts::assert_eq!(
+        actual: crate::common::rule_code_and_text_of_every_workflow_finding(indoc! {r#"
+            on:
+              push:
+                paths: ['', 'src/**']
+            permissions: {}
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                timeout-minutes: 5
+                steps:
+                  - run: echo
+        "#}),
+        expected: [(
+            "syntax-check".to_owned(),
+            "empty-string".to_owned(),
+            "''".to_owned()
+        )]
+    );
+}
+
+#[test]
 fn glob_reports_pattern_problems_at_their_source_characters() {
     let findings = workflow_findings(
         indoc! {r#"
