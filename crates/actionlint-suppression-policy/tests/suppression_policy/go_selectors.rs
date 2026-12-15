@@ -5,7 +5,8 @@ use actionlint_diagnostic::{DiagnosticCode, RuleId};
 use actionlint_suppression_policy::{
     ForbiddenRules, ForbiddenSuppressionReporting, GO_CODE_CORRESPONDENCES, RuleCheck,
     SuppressionPermission, SuppressionPolicy, SuppressionSelector, UnresolvedRuleName,
-    code_of_any_rule, selector_naming, suppression_policy_rule_declarations,
+    code_of_any_rule, go_code_correspondence, selector_naming,
+    suppression_policy_rule_declarations,
 };
 
 use super::{by_directive, messages, outcome, reported, suppressed, triple, workflow_project};
@@ -286,5 +287,30 @@ fn a_forbidden_code_forbids_a_selector_of_its_whole_rule_and_leaves_other_codes(
             ],
             vec![by_directive("job-id", "reserved-job-id-prefix", "__job")],
         )
+    );
+}
+
+#[test]
+fn the_go_code_metadata_parse_covers_every_code_of_a_manifest_that_does_not_load() {
+    let covered: Vec<String> = go_code_correspondence("syntax-check", "metadata-parse")
+        .map(|correspondence| correspondence.checks)
+        .unwrap_or_default()
+        .iter()
+        .map(|check| check.text())
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: [
+            "syntax-check/unterminated-flow-collection",
+            "syntax-check/bad-indentation",
+            "syntax-check/content-after-document-root",
+            "syntax-check/non-specific-tag",
+            "syntax-check/wrong-value-shape",
+            "syntax-check/duplicate-key",
+            "syntax-check/file-dialect-violation",
+            "syntax-check/duplicate-anchor",
+            "syntax-check/no-yaml-document",
+        ]
+        .map(|check| covered.iter().any(|covered| covered == check)),
+        expected: [true, true, true, true, true, true, true, false, false]
     );
 }
