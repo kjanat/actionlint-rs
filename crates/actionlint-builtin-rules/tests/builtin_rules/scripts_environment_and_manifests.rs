@@ -764,9 +764,17 @@ fn an_unknown_branding_color_is_a_warning_that_the_marketplace_shows_no_color() 
 #[test]
 fn an_unknown_branding_icon_between_two_equally_close_icons_gets_no_rename() {
     let input = manifest_with_branding_icon("look");
+    let findings = manifest_findings(&input, "action-branding");
     similar_asserts::assert_eq!(
-        actual: texts(&manifest_findings(&input, "action-branding")),
+        actual: texts(&findings),
         expected: [("action.yml", "unknown-branding-icon", "look")]
+    );
+    similar_asserts::assert_eq!(
+        actual: (findings[0].message.as_str(), findings[0].help.as_deref()),
+        expected: (
+            "branding icon \"look\" is not an icon of GitHub Marketplace, so the Marketplace shows no icon",
+            Some("see https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#brandingicon"),
+        )
     );
     similar_asserts::assert_eq!(actual: applied_manifest_fixes(&input, "action-branding"), expected: []);
 }
