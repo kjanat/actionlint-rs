@@ -39,7 +39,7 @@ fn glob_reports_pattern_problems_at_their_source_characters() {
         expected: [
             ("workflow.yml", "invalid-filter-pattern", "a"),
             ("workflow.yml", "filter-pattern-that-matches-nothing", "/"),
-            ("workflow.yml", "no-including-filter-pattern", "workflows"),
+            ("workflow.yml", "no-including-filter-pattern", "['!Build']"),
         ]
     );
     similar_asserts::assert_eq!(
