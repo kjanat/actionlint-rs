@@ -29,6 +29,7 @@ actionlint-rule-api                    = { workspace = true }
 actionlint-shell-command-analysis      = { workspace = true }
 actionlint-source-text                 = { workspace = true }
 actionlint-suppression-policy          = { workspace = true }
+actionlint-workflow-model              = { workspace = true }
 
 [dev-dependencies]
 indoc                     = { workspace = true }

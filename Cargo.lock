@@ -25,6 +25,7 @@ dependencies = [
  "actionlint-shell-command-analysis",
  "actionlint-source-text",
  "actionlint-suppression-policy",
+ "actionlint-workflow-model",
  "indoc",
  "similar-asserts",
 ]

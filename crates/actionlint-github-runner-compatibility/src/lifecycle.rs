@@ -102,6 +102,40 @@ impl WorkflowService {
             Self::Unknown | Self::GitHubCom | Self::GitHubDataResidency => None,
         }
     }
+
+    pub fn parse(kind: &str, version: &str) -> Result<Self, WorkflowServiceProblem> {
+        let service = match kind {
+            "" | "unknown" => Self::Unknown,
+            "github.com" => Self::GitHubCom,
+            "github-data-residency" => Self::GitHubDataResidency,
+            "ghes" => {
+                return if version.is_empty() {
+                    Ok(Self::GitHubEnterpriseServer { version: None })
+                } else {
+                    ServerVersion::parse(version)
+                        .map(|version| Self::GitHubEnterpriseServer {
+                            version: Some(version),
+                        })
+                        .ok_or_else(|| WorkflowServiceProblem::InvalidVersion(version.to_owned()))
+                };
+            }
+            other => return Err(WorkflowServiceProblem::UnknownKind(other.to_owned())),
+        };
+        if version.is_empty() {
+            Ok(service)
+        } else {
+            Err(WorkflowServiceProblem::VersionWithoutEnterpriseServer {
+                kind: kind.to_owned(),
+            })
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum WorkflowServiceProblem {
+    UnknownKind(String),
+    VersionWithoutEnterpriseServer { kind: String },
+    InvalidVersion(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -266,7 +300,7 @@ mod tests {
     use super::{
         LifecycleEvent, LifecycleEventKind, LifecycleEventTiming, LifecycleNotification,
         LifecyclePolicy, LifecycleSubject, NotificationSeverity, NotificationStart, ServerVersion,
-        ServiceKind, lifecycle_event_is_reported,
+        ServiceKind, WorkflowService, WorkflowServiceProblem, lifecycle_event_is_reported,
     };
     use crate::calendar_date::CalendarDate;
 
@@ -403,6 +437,43 @@ mod tests {
                 None,
                 None,
             )
+        );
+    }
+
+    #[test]
+    fn a_service_is_a_known_kind_and_only_an_enterprise_server_takes_a_version() {
+        let parsed = |kind: &str, version: &str| WorkflowService::parse(kind, version);
+        similar_asserts::assert_eq!(
+            actual: [
+                parsed("", ""),
+                parsed("unknown", ""),
+                parsed("github.com", ""),
+                parsed("github-data-residency", ""),
+                parsed("ghes", ""),
+                parsed("ghes", "3.14"),
+                parsed("gitlab", ""),
+                parsed("github.com", "3.14"),
+                parsed("", "3.14"),
+                parsed("ghes", "3"),
+            ],
+            expected: [
+                Ok(WorkflowService::Unknown),
+                Ok(WorkflowService::Unknown),
+                Ok(WorkflowService::GitHubCom),
+                Ok(WorkflowService::GitHubDataResidency),
+                Ok(WorkflowService::GitHubEnterpriseServer { version: None }),
+                Ok(WorkflowService::GitHubEnterpriseServer {
+                    version: ServerVersion::parse("3.14")
+                }),
+                Err(WorkflowServiceProblem::UnknownKind("gitlab".to_owned())),
+                Err(WorkflowServiceProblem::VersionWithoutEnterpriseServer {
+                    kind: "github.com".to_owned()
+                }),
+                Err(WorkflowServiceProblem::VersionWithoutEnterpriseServer {
+                    kind: String::new()
+                }),
+                Err(WorkflowServiceProblem::InvalidVersion("3".to_owned())),
+            ]
         );
     }
 }

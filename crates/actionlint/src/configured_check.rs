@@ -13,7 +13,7 @@ use actionlint_configuration::{
     parse_runner_snapshot, resolve_lint_settings,
 };
 use actionlint_diagnostic::{Completeness, Diagnostic, DiagnosticCode, Location, RuleId, Severity};
-use actionlint_github_runner_compatibility::{CalendarDate, RunnerInventory};
+use actionlint_github_runner_compatibility::{CalendarDate, RunnerInventory, WorkflowService};
 use actionlint_host_interfaces::{
     EntryKindAfterFollowingLinks, FileSystem, FileSystemError, GitRepository, RemoteRepositoryFiles,
 };
@@ -23,7 +23,7 @@ use actionlint_project_discovery::{
     RequestedPathsInProjectRoot, discover_requested_paths, display_path_from_working_directory,
     lexically_normalized_path, locate_project_root,
 };
-use actionlint_project_model::{ProjectBuilder, RepositoryFileScope, RunnerProvider};
+use actionlint_project_model::{Project, ProjectBuilder, RepositoryFileScope, RunnerProvider};
 use actionlint_reference_resolution::{
     DEFAULT_NAMED_REFERENCE_FRESHNESS, NamedReferenceFreshness, NetworkAccess,
     RemoteFileCachePolicy,
@@ -34,6 +34,7 @@ use actionlint_source_text::{ColumnUnit, SourceId, SourceText, Span};
 use actionlint_suppression_policy::{
     RemoteFindingVisibility, RepositoryRootInSourceNames, RuleEnablement, SuppressionPolicy,
 };
+use actionlint_workflow_model::JobKind;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::check::load_plugins;
@@ -79,9 +80,36 @@ pub enum RunnerProviderChoice {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RunnerHostInputs {
     pub assessment_date: Option<CalendarDate>,
+    pub target: RunnerTarget,
     pub provider: RunnerProviderChoice,
     pub scope: Option<String>,
     pub snapshot_text: Option<String>,
+    pub service: Option<WorkflowService>,
+}
+
+/// Only the GitHub runner target has a runner provider here. Go fails a check of a job with
+/// `runs-on` under another target that no plugin serves.
+///
+/// - [`prepare.go`, lines 49 to 92][providers]
+///
+/// [providers]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/runneracquisition/prepare.go#L49-L92
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum RunnerTarget {
+    #[default]
+    GitHub,
+    Other(String),
+}
+
+fn selects_a_runner(project: &Project) -> bool {
+    project
+        .documents()
+        .iter()
+        .filter_map(|document| document.workflow())
+        .flat_map(|workflow| workflow.jobs.iter().flat_map(|jobs| &jobs.jobs))
+        .any(|job| match &job.kind {
+            JobKind::StepRunning(job) => job.runs_on.is_some(),
+            JobKind::ReusableWorkflowCall(_) => false,
+        })
 }
 
 impl RunnerHostInputs {
@@ -803,8 +831,12 @@ pub fn check_paths_with_configuration_until_cancelled(
             environment.platform_cache_directory.clone(),
         )
         .map_err(CheckError::Configuration)?;
-        let rules = builtin_rule_set_with_inputs(settings.builtin_rule_inputs())
-            .map_err(CheckError::InvalidBuiltinRules)?;
+        let mut rule_inputs = settings.builtin_rule_inputs();
+        if let Some(service) = &command_line.runner_host_inputs.service {
+            rule_inputs.repository_service = service.clone();
+        }
+        let rules =
+            builtin_rule_set_with_inputs(rule_inputs).map_err(CheckError::InvalidBuiltinRules)?;
         let selection = settings.file_selection();
         let mut project: DiscoveredProject = discover_requested_paths(
             environment.file_system,
@@ -911,6 +943,13 @@ pub fn check_paths_with_configuration_until_cancelled(
             },
             cancellation,
         )?;
+        if let RunnerTarget::Other(target) = &command_line.runner_host_inputs.target
+            && selects_a_runner(&project_result.project)
+        {
+            return Err(CheckError::NoRunnerProviderForTarget {
+                target: target.clone(),
+            });
+        }
         project_result
             .analysis
             .diagnostics

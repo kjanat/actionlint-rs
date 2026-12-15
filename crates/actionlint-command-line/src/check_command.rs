@@ -50,12 +50,12 @@ pub fn run_check(
 ) -> Result<Vec<CheckedProject>, CliError> {
     let paths = paths.map_or(&[][..], Vec::as_slice);
     let host = NativeCheckHost::new();
+    let mut runner_host_inputs = runner_host_inputs(runner_inputs, &read_runner_snapshot)?;
+    runner_host_inputs
+        .assessment_date
+        .get_or_insert_with(today_in_utc);
     let settings = CommandLineSettings {
-        runner_host_inputs: runner_host_inputs(
-            runner_inputs,
-            today_in_utc(),
-            &read_runner_snapshot,
-        )?,
+        runner_host_inputs,
         ..command_line_settings(project_inputs)
     };
     check_paths_with_configuration(&host.environment(), paths, &settings)
