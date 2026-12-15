@@ -5,7 +5,7 @@ use actionlint_source_text::{ByteOffset, ColumnUnit, LineColumn, Span};
 use actionlint_yaml_syntax::{Comment, CommentPlacement};
 
 use crate::go_rule_correspondence::{GO_RULE_CORRESPONDENCES, go_rule_selector};
-use crate::rule_name_resolution::{UnresolvedRuleName, selector_naming};
+use crate::rule_name_resolution::{UnresolvedRuleName, code_of_any_rule, selector_naming};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum RuleCheck {
@@ -62,6 +62,10 @@ pub enum SuppressionSelector {
         go_code: String,
         checks: Vec<RuleCheck>,
     },
+    CodeOfAnyRule {
+        code: DiagnosticCode,
+        declaring_rules: Vec<RuleId>,
+    },
 }
 
 impl SuppressionSelector {
@@ -71,6 +75,9 @@ impl SuppressionSelector {
             Self::GoRule { checks, .. } | Self::GoCode { checks, .. } => {
                 checks.iter().map(RuleCheck::rule).collect()
             }
+            Self::CodeOfAnyRule {
+                declaring_rules, ..
+            } => declaring_rules.iter().collect(),
         }
     }
 
@@ -82,6 +89,16 @@ impl SuppressionSelector {
                 code: code.clone(),
             }],
             Self::GoRule { checks, .. } | Self::GoCode { checks, .. } => checks.clone(),
+            Self::CodeOfAnyRule {
+                code,
+                declaring_rules,
+            } => declaring_rules
+                .iter()
+                .map(|rule| RuleCheck::OneCode {
+                    rule: rule.clone(),
+                    code: code.clone(),
+                })
+                .collect(),
         }
     }
 
@@ -95,6 +112,10 @@ impl SuppressionSelector {
             Self::GoRule { checks, .. } | Self::GoCode { checks, .. } => {
                 checks.iter().any(|check| check.selects(rule, code))
             }
+            Self::CodeOfAnyRule {
+                code: selected_code,
+                declaring_rules,
+            } => selected_code == code && declaring_rules.contains(rule),
         }
     }
 
@@ -106,6 +127,7 @@ impl SuppressionSelector {
             Self::GoCode {
                 go_rule, go_code, ..
             } => format!("{go_rule}/{go_code}"),
+            Self::CodeOfAnyRule { code, .. } => code.to_string(),
         }
     }
 }
@@ -266,9 +288,18 @@ fn reads_as_prose(text: &str, rules: &[RuleDeclaration]) -> bool {
         return true;
     };
     let first = selector.split(',').next().unwrap_or(selector);
-    !matches!(
+    matches!(
         parse_selector(first, rules),
-        Ok(_) | Err(DirectiveDefect::UnknownCode { .. })
+        Ok(SuppressionSelector::CodeOfAnyRule { .. })
+            | Err(DirectiveDefect::EmptyReason
+                | DirectiveDefect::UnclosedBracket
+                | DirectiveDefect::TextAfterBracket { .. }
+                | DirectiveDefect::UnknownCommand { .. }
+                | DirectiveDefect::SameLineFormAloneOnLine { .. }
+                | DirectiveDefect::NextLineFormAfterContent { .. }
+                | DirectiveDefect::NextLineFormBeforeNoDeclaration { .. }
+                | DirectiveDefect::NoSelector
+                | DirectiveDefect::UnknownRule { .. })
     )
 }
 
@@ -396,6 +427,14 @@ fn parse_directive(
     })
 }
 
+/// A bare word that names no rule selects a diagnostic code of any rule, and a bare `ignore`
+/// before such a word reads as prose, as in the Go implementation.
+///
+/// - `ParseSelector`: [`inline.go`, lines 58 to 67][parse-selector]
+/// - the prose check: [`inline.go`, line 88][prose]
+///
+/// [parse-selector]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/suppression/inline.go#L58-L67
+/// [prose]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/suppression/inline.go#L88
 fn parse_selector(
     name: &str,
     rules: &[RuleDeclaration],
@@ -405,7 +444,9 @@ fn parse_selector(
         Err(UnresolvedRuleName::UnknownCode { rule, code }) => {
             Err(DirectiveDefect::UnknownCode { rule, code })
         }
-        Err(UnresolvedRuleName::UnknownRule { .. }) => Err(unknown_rule(name, rules)),
+        Err(UnresolvedRuleName::UnknownRule { .. }) => {
+            code_of_any_rule(name, rules).ok_or_else(|| unknown_rule(name, rules))
+        }
     }
 }
 

@@ -327,6 +327,12 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
         ],
     },
     GoRuleCorrespondence {
+        go_rule: "unused-suppression",
+        checks: &[CorrespondingCheck::WholeRule {
+            rule: "inline-suppression",
+        }],
+    },
+    GoRuleCorrespondence {
         go_rule: "workflow-call",
         checks: &[
             CorrespondingCheck::WholeRule {

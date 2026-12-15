@@ -1,4 +1,4 @@
-use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::{DiagnosticCode, RuleId};
 use actionlint_rule_api::RuleDeclaration;
 
 use crate::directives::{RuleCheck, SuppressionSelector};
@@ -73,5 +73,21 @@ pub fn selector_naming(
         go_rule: rule_name.to_owned(),
         go_code: code_name.to_owned(),
         checks,
+    })
+}
+
+pub fn code_of_any_rule(name: &str, rules: &[RuleDeclaration]) -> Option<SuppressionSelector> {
+    if name.contains('/') {
+        return None;
+    }
+    let code = DiagnosticCode::new(name).ok()?;
+    let declaring_rules: Vec<RuleId> = rules
+        .iter()
+        .filter(|declaration| declaration.code_declaration(name).is_some())
+        .map(|declaration| declaration.id().clone())
+        .collect();
+    (!declaring_rules.is_empty()).then_some(SuppressionSelector::CodeOfAnyRule {
+        code,
+        declaring_rules,
     })
 }

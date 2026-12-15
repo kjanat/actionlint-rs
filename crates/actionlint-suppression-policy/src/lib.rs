@@ -29,4 +29,4 @@ pub use crate::policy::{
     UNUSED_SUPPRESSION_SELECTOR, UnusedConfiguredIgnoreReporting, apply_policy,
     evaluation_point_of, suppression_policy_rule_declarations,
 };
-pub use crate::rule_name_resolution::{UnresolvedRuleName, selector_naming};
+pub use crate::rule_name_resolution::{UnresolvedRuleName, code_of_any_rule, selector_naming};
