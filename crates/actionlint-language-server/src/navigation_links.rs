@@ -15,8 +15,8 @@ use actionlint_typed_project_expressions::ExpressionOwner;
 use actionlint_workflow_model::{
     ActionManifest, CalledWorkflowSecrets, Condition, EmbeddedExpression, Job, JobKind,
     RunnerPlatform, StepExecution, StepSequenceOwner, Templated, TemplatedMapping,
-    TemplatedMappingEntry, TriggerConfiguration, TriggerEvent, TriggerEventName, Workflow,
-    WorkflowDispatchInputs, runner_knowledge_of_job,
+    TemplatedMappingEntry, TriggerConfiguration, TriggerEvent, TriggerEventName,
+    UndeterminedRunnerPlatform, Workflow, WorkflowDispatchInputs, runner_knowledge_of_job,
 };
 
 use crate::callee_hover::with_keys_of_the_caller;
@@ -283,7 +283,9 @@ fn output_write_spans(site: &StepSite<'_>, name: &str) -> Vec<Span> {
     };
     let platform = match site.owner {
         StepSequenceOwner::Job { job, .. } => runner_knowledge_of_job(job).platform,
-        StepSequenceOwner::CompositeAction { .. } => RunnerPlatform::Undetermined,
+        StepSequenceOwner::CompositeAction { .. } => RunnerPlatform::Undetermined(
+            UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
+        ),
     };
     let ScriptReaderChoice::ReadsTheScriptAs(language) =
         script_reader_choice(site.effective_shell(), platform, &CustomShells::default())
