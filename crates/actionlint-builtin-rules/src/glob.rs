@@ -54,6 +54,10 @@ impl Rule for Glob {
         let filter = subject.filter;
         let mut every_pattern_excludes = !filter.patterns.is_empty();
         for pattern in &filter.patterns {
+            if pattern.text.value.is_empty() {
+                every_pattern_excludes = false;
+                continue;
+            }
             match &pattern.pattern {
                 ParsedFilterPattern::Parsed(parsed) => {
                     every_pattern_excludes &= parsed.polarity() == FilterPatternPolarity::Exclusion;
