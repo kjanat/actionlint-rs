@@ -7,6 +7,7 @@ mod composite_action_callers;
 mod cron_schedule;
 mod degenerate_documents;
 mod events;
+mod excessive_macos_runner_usage;
 mod executable_bit;
 mod expression_call;
 mod expression_length;

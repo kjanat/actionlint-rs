@@ -1,7 +1,7 @@
 use actionlint_analysis_engine::{AnalysisReport, analyze};
 use actionlint_builtin_rules::{
-    BuiltinRuleInputs, JobTimeoutLimits, PermissionRequirement, RepositoryNames,
-    RepositoryRunnerLabels, TimeoutMinutes, builtin_rule_set_with_inputs,
+    BuiltinRuleInputs, JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement,
+    RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes, builtin_rule_set_with_inputs,
     parse_runner_label_pattern,
 };
 use actionlint_diagnostic::{FixApplicability, IncompletenessNote};
@@ -790,6 +790,36 @@ fn a_missing_local_action_with_a_mapped_source_directory_names_the_mapping() {
             ),
         ]
     );
+}
+
+#[test]
+fn the_macos_job_limit_of_a_matrix_comes_from_the_configuration() {
+    let workflow = include_str!(
+        "../../../../tests/fixtures/go-codes/excessive-macos-runner-usage/matrix-above-macos-job-limit.yml"
+    );
+    let reported_at_limit = |jobs: usize| {
+        let findings = workflow_findings_of_rule(
+            workflow,
+            BuiltinRuleInputs {
+                mac_os_jobs_per_matrix_limit: MacOsJobsPerMatrixLimit::new(jobs).unwrap(),
+                ..BuiltinRuleInputs::default()
+            },
+            "excessive-macos-runner-usage",
+        );
+        codes_and_texts(&findings)
+            .into_iter()
+            .map(|(code, text)| (code.to_owned(), text.to_owned()))
+            .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: reported_at_limit(5),
+        expected: [(
+            "matrix-above-macos-job-limit".to_owned(),
+            "matrix".to_owned()
+        )]
+    );
+    similar_asserts::assert_eq!(actual: reported_at_limit(6), expected: []);
+    similar_asserts::assert_eq!(actual: MacOsJobsPerMatrixLimit::new(0), expected: None);
 }
 
 fn permissions_required_at(requirement: PermissionRequirement) -> BuiltinRuleInputs {

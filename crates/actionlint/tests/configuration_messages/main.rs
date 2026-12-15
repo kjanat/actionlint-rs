@@ -201,6 +201,16 @@ fn every_configuration_problem_has_a_message() {
             None,
         ),
         (
+            ConfigurationProblemKind::InvalidPositiveWholeNumber {
+                path: path(
+                    "lint.rules.conventions.excessive-macos-runner-usage.options.max-macos-jobs-per-matrix",
+                ),
+                text: "0".to_owned(),
+            },
+            "setting \"lint.rules.conventions.excessive-macos-runner-usage.options.max-macos-jobs-per-matrix\" is \"0\", and it must be a whole number of at least 1",
+            None,
+        ),
+        (
             ConfigurationProblemKind::EmptyList {
                 path: path("lint.rules.security.missing-permissions.options.require-at"),
             },

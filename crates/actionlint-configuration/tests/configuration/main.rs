@@ -6,8 +6,8 @@ use std::time::Duration;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
 use actionlint_builtin_rules::{
-    JobTimeoutLimits, PermissionRequirement, RepositoryRunnerLabels, RunnerLabelPatternProblem,
-    TimeoutMinutes,
+    JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement, RepositoryRunnerLabels,
+    RunnerLabelPatternProblem, TimeoutMinutes,
 };
 use actionlint_configuration::{
     CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat, ConfigurationProblemKind,
@@ -166,9 +166,12 @@ fn assert_full_configuration(parsed: &ParsedConfigurationFile, text: &str) {
             .iter()
             .find_map(|setting| match &setting.options {
                 Some(RuleOptions::ForbiddenSuppression(options)) => options.rules.clone(),
-                Some(RuleOptions::JobTimeout(_) | RuleOptions::MissingPermissions(_)) | None => {
-                    None
-                }
+                Some(
+                    RuleOptions::JobTimeout(_)
+                    | RuleOptions::MissingPermissions(_)
+                    | RuleOptions::ExcessiveMacOsRunnerUsage(_),
+                )
+                | None => None,
             });
     similar_asserts::assert_eq!(
         actual: settings,
@@ -560,6 +563,7 @@ fn unknown_keys_warn_at_the_top_level_and_fail_below_it() {
             | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
             | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }
             | ConfigurationProblemKind::InvalidTimeoutMinutes { .. }
+            | ConfigurationProblemKind::InvalidPositiveWholeNumber { .. }
             | ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. }
             | ConfigurationProblemKind::InvalidScriptLanguage { .. }
             | ConfigurationProblemKind::ShellOptionsOfLanguageWithoutOptions { .. }
@@ -679,6 +683,7 @@ fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
             | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
             | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }
             | ConfigurationProblemKind::InvalidTimeoutMinutes { .. }
+            | ConfigurationProblemKind::InvalidPositiveWholeNumber { .. }
             | ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. }
 
             | ConfigurationProblemKind::InvalidScriptLanguage { .. }
@@ -811,6 +816,7 @@ fn invalid_values_name_the_setting_and_the_expected_value() {
                 | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
                 | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }
                 | ConfigurationProblemKind::InvalidTimeoutMinutes { .. }
+                | ConfigurationProblemKind::InvalidPositiveWholeNumber { .. }
                 | ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. }
 
                 | ConfigurationProblemKind::InvalidScriptLanguage { .. }
@@ -1668,6 +1674,71 @@ fn job_timeout_options_read_a_minimum_and_a_maximum_in_minutes() {
                     path: options.key("min-minutes"),
                     minimum: minutes(60.0),
                     maximum: minutes(30.0),
+                }
+            )]
+        )
+    );
+}
+
+#[test]
+fn excessive_macos_runner_usage_options_read_a_whole_number_limit_of_at_least_one() {
+    let options_of = |limit: &str| {
+        let text = format!(
+            "lint: {{ rules: {{ conventions: {{ excessive-macos-runner-usage: {{ level: on, options: {{ max-macos-jobs-per-matrix: {limit} }} }} }} }} }}"
+        );
+        let parsed = parse(&text, ConfigurationFormat::Yaml);
+        (
+            parsed
+                .configuration
+                .rule_settings
+                .iter()
+                .map(|setting| setting.options.clone())
+                .collect::<Vec<_>>(),
+            problems_under_their_text(&parsed, &text)
+                .into_iter()
+                .map(|(under, kind)| (under.to_owned(), kind))
+                .collect::<Vec<_>>(),
+        )
+    };
+    let limited_to = |jobs: usize| {
+        vec![Some(RuleOptions::ExcessiveMacOsRunnerUsage(
+            MacOsJobsPerMatrixLimit::new(jobs).unwrap(),
+        ))]
+    };
+    let limit_path = path(&[
+        "lint",
+        "rules",
+        "conventions",
+        "excessive-macos-runner-usage",
+        "options",
+        "max-macos-jobs-per-matrix",
+    ]);
+    similar_asserts::assert_eq!(actual: options_of("8"), expected: (limited_to(8), vec![]));
+    for invalid in ["0", "2.5", "-1"] {
+        similar_asserts::assert_eq!(
+            actual: options_of(invalid),
+            expected: (
+                limited_to(5),
+                vec![(
+                    invalid.to_owned(),
+                    ConfigurationProblemKind::InvalidPositiveWholeNumber {
+                        path: limit_path.clone(),
+                        text: invalid.to_owned(),
+                    }
+                )]
+            )
+        );
+    }
+    similar_asserts::assert_eq!(
+        actual: options_of("many"),
+        expected: (
+            limited_to(5),
+            vec![(
+                "many".to_owned(),
+                ConfigurationProblemKind::UnexpectedValueType {
+                    path: limit_path,
+                    expected: ExpectedValue::Number,
+                    found: "a string",
                 }
             )]
         )
