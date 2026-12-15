@@ -252,6 +252,7 @@ pub fn observe_rust_findings(
         cache_directory: Some(PathBuf::from(CACHE_DIRECTORY)),
         plugin_components: Vec::new(),
         remote_findings: None,
+        ..CommandLineSettings::default()
     };
     let checked = check_paths_with_configuration(
         &environment,

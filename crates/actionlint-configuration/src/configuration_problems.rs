@@ -195,6 +195,22 @@ pub enum ConfigurationProblemKind {
         path: SettingPath,
         text: String,
     },
+    InvalidServerVersion {
+        path: SettingPath,
+        text: String,
+    },
+    InvalidDayCount {
+        path: SettingPath,
+        text: String,
+    },
+    DuplicateLifecyclePolicy {
+        path: SettingPath,
+        id: String,
+    },
+    NotExactlyOneKey {
+        path: SettingPath,
+        keys: &'static [&'static str],
+    },
     TimeoutMinimumAboveMaximum {
         path: SettingPath,
         minimum: TimeoutMinutes,
@@ -271,6 +287,10 @@ impl ConfigurationProblemKind {
             | Self::DuplicateLocalActionDirectory { .. }
             | Self::InvalidTimeoutMinutes { .. }
             | Self::InvalidPositiveWholeNumber { .. }
+            | Self::InvalidServerVersion { .. }
+            | Self::InvalidDayCount { .. }
+            | Self::DuplicateLifecyclePolicy { .. }
+            | Self::NotExactlyOneKey { .. }
             | Self::TimeoutMinimumAboveMaximum { .. }
             | Self::InvalidScriptLanguage { .. }
             | Self::ShellOptionsOfLanguageWithoutOptions { .. }
@@ -304,6 +324,10 @@ impl ConfigurationProblemKind {
             | Self::DuplicateLocalActionDirectory { .. }
             | Self::InvalidTimeoutMinutes { .. }
             | Self::InvalidPositiveWholeNumber { .. }
+            | Self::InvalidServerVersion { .. }
+            | Self::InvalidDayCount { .. }
+            | Self::DuplicateLifecyclePolicy { .. }
+            | Self::NotExactlyOneKey { .. }
             | Self::TimeoutMinimumAboveMaximum { .. }
             | Self::InvalidScriptLanguage { .. }
             | Self::ShellOptionsOfLanguageWithoutOptions { .. }

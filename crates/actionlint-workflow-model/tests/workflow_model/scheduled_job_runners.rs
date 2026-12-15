@@ -1,6 +1,6 @@
 use actionlint_workflow_model::{
-    RawValue, RawValueKind, RunnerHosting, RunnerOperatingSystem, ScalarValue,
-    scheduled_runners_of_job,
+    RawValue, RawValueKind, RunnerHosting, RunnerLabelsOfCombination, RunnerOperatingSystem,
+    ScalarValue, github_hosted_runner_architecture, scheduled_runners_of_job,
 };
 use indoc::indoc;
 
@@ -118,6 +118,59 @@ fn a_job_without_a_matrix_runs_once_on_its_labels() {
             RunnerHosting::SelfHostedOrUndetermined,
             Vec::new()
         )])
+    );
+}
+
+#[test]
+fn a_hosted_label_names_the_architecture_of_its_runner_image() {
+    similar_asserts::assert_eq!(
+        actual: ["ubuntu-latest", "Ubuntu-24.04-ARM", "macos-15", "macos-15-intel", "linux"]
+            .map(github_hosted_runner_architecture),
+        expected: [Some("x64"), Some("arm64"), Some("arm64"), Some("x64"), None]
+    );
+}
+
+#[test]
+fn a_runner_group_names_its_group_from_the_literal_or_the_matrix_value() {
+    let workflow = lowered_workflow(indoc! {r#"
+        on: push
+        jobs:
+          literal:
+            runs-on: { group: large, labels: [linux] }
+            steps:
+              - run: echo
+          matrix:
+            strategy:
+              matrix:
+                group: [small, 1]
+            runs-on: { group: '${{ matrix.group }}', labels: linux }
+            steps:
+              - run: echo
+    "#});
+    let labels: Vec<Vec<RunnerLabelsOfCombination>> = workflow
+        .jobs
+        .as_ref()
+        .unwrap()
+        .jobs
+        .iter()
+        .map(|job| {
+            scheduled_runners_of_job(job)
+                .unwrap()
+                .into_iter()
+                .map(|runner| runner.labels)
+                .collect()
+        })
+        .collect();
+    let in_group = |group: &str| RunnerLabelsOfCombination::Known {
+        labels: vec!["linux".to_owned()],
+        runner_group: Some(group.to_owned()),
+    };
+    similar_asserts::assert_eq!(
+        actual: labels,
+        expected: [
+            vec![in_group("large")],
+            vec![in_group("small"), RunnerLabelsOfCombination::Undetermined],
+        ]
     );
 }
 

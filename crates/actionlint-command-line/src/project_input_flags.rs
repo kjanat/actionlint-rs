@@ -87,6 +87,7 @@ pub fn command_line_settings(values: &ProjectInputValues<'_>) -> CommandLineSett
         remote_findings: values
             .remote_findings
             .and_then(|name| RemoteFindingVisibility::parse(name)),
+        ..CommandLineSettings::default()
     }
 }
 
@@ -180,6 +181,7 @@ mod tests {
                 cache_directory: None,
                 plugin_components: Vec::new(),
                 remote_findings: None,
+                ..CommandLineSettings::default()
             },
         );
         similar_asserts::assert_eq!(
@@ -201,6 +203,7 @@ mod tests {
                     PathBuf::from("second.wasm")
                 ],
                 remote_findings: Some(RemoteFindingVisibility::EveryFinding),
+                ..CommandLineSettings::default()
             },
         );
         let failing_and_online = Flags {

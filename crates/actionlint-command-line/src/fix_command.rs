@@ -20,6 +20,7 @@ use crate::check_command::{exit_status_of, paths_argument, run_check, terminal_c
 use crate::fixed_file_replacement::{FixedFile, commit_replacements, stage_replacements};
 use crate::operational_failure::operational_failure;
 use crate::project_input_flags::{ProjectInputFlags, project_input_flags};
+use crate::runner_input_flags::{RunnerInputFlags, runner_input_flags};
 
 fujo::inputs! {
     pub struct FixInputs => FixValues {
@@ -27,6 +28,7 @@ fujo::inputs! {
         include_suggested: Flag<bool, Required>,
         diff: Flag<bool, Required>,
         project: ProjectInputFlags,
+        runners: RunnerInputFlags,
     }
 }
 
@@ -128,6 +130,7 @@ pub fn fix_command() -> Command {
             include_suggested,
             diff,
             project: project_input_flags(),
+            runners: runner_input_flags(),
         })
         .action(|context, values: FixValues<'_>, ()| {
             let selection = if *values.include_suggested {
@@ -135,7 +138,7 @@ pub fn fix_command() -> Command {
             } else {
                 FixSelection::SafeFixes
             };
-            let checked = run_check(values.paths, &values.project)?;
+            let checked = run_check(values.paths, &values.project, &values.runners)?;
             let mut skipped = String::new();
             let mut skipped_count = 0;
             let fixed = fixed_sources(&checked, selection, &mut skipped, &mut skipped_count)?;
@@ -177,7 +180,7 @@ pub fn fix_command() -> Command {
             if replacements.written.is_empty() {
                 written.push_str("No fixes written.\n");
             }
-            let rechecked = run_check(values.paths, &values.project)?;
+            let rechecked = run_check(values.paths, &values.project, &values.runners)?;
             let analyses: Vec<ProjectAnalysis<'_>> =
                 rechecked.iter().map(CheckedProject::view).collect();
             context.out.raw_stdout(&render_pretty_report(
