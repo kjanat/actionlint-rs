@@ -409,6 +409,38 @@ fn null_defaults_get_one_finding_at_the_null_value() {
     );
 }
 
+/// GitHub rejects an unknown key under `defaults.run`, and the unknown-key finding covers it.
+///
+/// ```yaml
+/// defaults:
+///   run:
+///     invalid_key: bash
+/// ```
+///
+/// GitHub said "Unexpected value 'invalid_key'" at the key.
+#[test]
+fn empty_defaults_skips_a_run_mapping_that_holds_an_unknown_key() {
+    let workflow = indoc! {r#"
+        on: push
+        defaults:
+          run:
+            invalid_key: bash
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+    "#};
+    similar_asserts::assert_eq!(
+        actual: texts(&workflow_findings(workflow, "empty-defaults")),
+        expected: []
+    );
+    similar_asserts::assert_eq!(
+        actual: texts(&workflow_findings(workflow, "syntax-check")),
+        expected: [("workflow.yml", "unknown-key", "invalid_key")]
+    );
+}
+
 #[test]
 fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
     let findings = workflow_findings(
