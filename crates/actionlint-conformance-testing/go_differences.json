@@ -3214,7 +3214,7 @@
 			"findings": [
 				{
 					"category": "extra-lint",
-					"rationale": "This implementation reports a secret pasted into run script text, where tracing and process listings can show it. Go has no such lint and reports these secrets only as undeclared.",
+					"rationale": "This implementation reports a secret pasted into run script text, where tracing and process listings can show it. Go reports the same lint, and skips a secret that its type check reports. Go reports an undeclared secret of a workflow_call workflow, and this implementation reads it as empty.",
 					"sources": [
 						"crates/actionlint-builtin-rules/src/script_injection.rs",
 						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/workflow_call_secrets.yaml"
@@ -3222,15 +3222,6 @@
 				}
 			],
 			"differences": {
-				"bounded/go-codes/context-availability/expression-context-composite-secrets/action.yml": {
-					"only_rust": [
-						{
-							"line": 6,
-							"column": 21,
-							"rule": "script-injection"
-						}
-					]
-				},
 				"internal/development/tests/integration/workflow/testdata/err/reusable_workflow_empty_secrets.yaml": {
 					"only_rust": [
 						{
