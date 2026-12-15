@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -11,6 +11,7 @@ import {
 	compareResults,
 	comparisonInputs,
 	CORPUS_DIRECTORY,
+	corpusProjectDirectory,
 	discoverCorpus,
 	GO_ASSESSMENT_DATE,
 	goArguments,
@@ -25,6 +26,7 @@ import {
 	resolvedGoArguments,
 	runProcess,
 	rustConfiguration,
+	writeInputFile,
 	writeProjectFixture,
 } from './compare.mjs';
 
@@ -329,6 +331,28 @@ test('the inputs are the bounded fixtures, and the corpus when asked', () => {
 	const all = comparisonInputs(options.reference, true);
 	assert.equal(all.length, bounded.length + discoverCorpus(options.reference).workflowFileCount);
 	assert.ok(all.slice(bounded.length).every((input) => input.configPath === null));
+	const corpusInput = all.find((input) => input.id === `${CORPUS_DIRECTORY}/err/no_local_action_found.yaml`);
+	assert.deepEqual(corpusInput.project, {
+		id: `${CORPUS_DIRECTORY}/err`,
+		path: join(options.reference, CORPUS_DIRECTORY, 'err'),
+		subdirectory: '.github',
+	});
+});
+
+test('a corpus input brings the project directory that the Go fixture test loads', () => {
+	assert.deepEqual(corpusProjectDirectory(`${CORPUS_DIRECTORY}/projects/calls/workflows/test.yaml`), {
+		directory: `${CORPUS_DIRECTORY}/projects/calls`,
+		subdirectory: null,
+	});
+	for (const directory of ['ok', 'examples', 'err']) {
+		assert.deepEqual(corpusProjectDirectory(`${CORPUS_DIRECTORY}/${directory}/single.yaml`), {
+			directory: `${CORPUS_DIRECTORY}/${directory}`,
+			subdirectory: '.github',
+		});
+	}
+	assert.equal(corpusProjectDirectory(`${CORPUS_DIRECTORY}/bench/single.yaml`), null);
+	assert.equal(corpusProjectDirectory(`${CORPUS_DIRECTORY}/projects/calls`), null);
+	assert.equal(corpusProjectDirectory('single.yaml'), null);
 });
 
 test('fixture Go arguments come before the standard input name, and a fixture: argument names a fixture file', () => {
@@ -346,12 +370,18 @@ test('fixture Go arguments come before the standard input name, and a fixture: a
 	assert.deepEqual(resolvedGoArguments({}), []);
 });
 
-test('a fixture under .github/workflows of a directory brings that directory to the Go run as a project', () => {
+test('a fixture under .github/workflows or an action manifest brings its directory to the Go run as a project', () => {
 	assert.equal(
 		projectFixtureDirectory('go-codes/workflow-call/call/.github/workflows/caller.yml'),
 		'go-codes/workflow-call/call',
 	);
 	assert.equal(projectFixtureDirectory('go-codes/shell-name/invalid-option-value.yml'), null);
+	assert.equal(
+		projectFixtureDirectory('go-codes/missing-file/missing-file/action.yml'),
+		'go-codes/missing-file/missing-file',
+	);
+	assert.equal(projectFixtureDirectory('go-codes/action-runtime/x/action.yaml'), 'go-codes/action-runtime/x');
+	assert.equal(projectFixtureDirectory('action.yml'), null);
 	const directory = mkdtempSync(join(tmpdir(), 'actionlint-project-fixture-'));
 	try {
 		const project = join(directory, 'fixture');
@@ -363,6 +393,21 @@ test('a fixture under .github/workflows of a directory brings that directory to 
 		assert.equal(readFileSync(join(copied, '.github/workflows/callee.yml'), 'utf8'), 'on: workflow_call\n');
 		assert.equal(readFileSync(join(copied, '.git'), 'utf8'), '');
 		writeProjectFixture(run, { id: 'bounded/alone.yml' });
+		const corpus = join(directory, 'corpus');
+		mkdirSync(join(corpus, '.github/actions/a'), { recursive: true });
+		writeFileSync(join(corpus, '.github/actions/a/action.yml'), 'name: a\n');
+		writeFileSync(join(corpus, 'other.yaml'), 'on: push\n');
+		writeProjectFixture(run, { project: { id: 'testdata/err', path: corpus, subdirectory: '.github' } });
+		const copiedCorpus = join(run, 'inputs/testdata/err');
+		assert.equal(readFileSync(join(copiedCorpus, '.github/actions/a/action.yml'), 'utf8'), 'name: a\n');
+		assert.equal(existsSync(join(copiedCorpus, 'other.yaml')), false);
+		assert.equal(readFileSync(join(copiedCorpus, '.git'), 'utf8'), '');
+		writeProjectFixture(run, {
+			project: { id: 'testdata/ok', path: join(directory, 'missing'), subdirectory: '.github' },
+		});
+		assert.equal(readFileSync(join(run, 'inputs/testdata/ok/.git'), 'utf8'), '');
+		writeInputFile(run, 'inputs/testdata/ok/single.yaml', 'on: push\n');
+		assert.equal(readFileSync(join(run, 'inputs/testdata/ok/single.yaml'), 'utf8'), 'on: push\n');
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}

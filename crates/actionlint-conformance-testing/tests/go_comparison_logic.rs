@@ -640,7 +640,44 @@ fn a_bounded_fixture_under_a_workflows_directory_is_a_project_of_that_directory(
 }
 
 #[test]
-fn findings_in_other_files_of_a_go_test_project_stay_outside_the_comparison() {
+fn a_bounded_action_manifest_is_a_project_of_its_own_directory() {
+    let fixture = ProjectFixture::new("bounded-action-manifests");
+    fixture.write(
+        "tests/fixtures/go-codes/missing-file/missing-file/action.yml",
+        b"name: n\n",
+    );
+    fixture.write(
+        "tests/fixtures/go-codes/missing-file/missing-file/Dockerfile",
+        b"FROM alpine:3\n",
+    );
+    fixture.write("tests/fixtures/action.yml", b"name: n\n");
+    let project = go_test_project(
+        &fixture.0,
+        &recorded_input(
+            "bounded/go-codes/missing-file/missing-file/action.yml",
+            "tests/fixtures/go-codes/missing-file/missing-file/action.yml",
+        ),
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: project_paths(&project),
+        expected: (
+            Some("bounded/go-codes/missing-file/missing-file"),
+            vec!["Dockerfile", "action.yml"]
+        )
+    );
+    similar_asserts::assert_eq!(
+        actual: go_test_project(
+            &fixture.0,
+            &recorded_input("bounded/action.yml", "tests/fixtures/action.yml"),
+        )
+        .unwrap(),
+        expected: GoTestProject::InputAlone
+    );
+}
+
+#[test]
+fn findings_in_other_files_of_a_go_test_project_keep_their_file() {
     let texts = InputTexts {
         source: indoc! {r#"
             on: push
@@ -683,7 +720,7 @@ fn findings_in_other_files_of_a_go_test_project_stay_outside_the_comparison() {
             .iter()
             .map(|finding| finding.position.file.as_deref())
             .collect::<BTreeSet<_>>(),
-        expected: BTreeSet::from([None])
+        expected: BTreeSet::from([None, Some("inputs/fixtures/project/workflows/reusable.yaml")])
     );
     let workflow_call_codes = |findings: &[RustFinding]| {
         findings
