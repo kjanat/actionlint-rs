@@ -28,12 +28,14 @@ impl Rule for EmptyDefaults {
         _context: &RuleContext<'project, DefaultsBlock>,
         report: &mut Reporter,
     ) {
-        let sets_something = match &subject.block.run {
-            None => false,
-            Some(Templated::Literal(run)) => {
+        let Some(run) = &subject.block.run else {
+            return;
+        };
+        let sets_something = match run {
+            Templated::Literal(run) => {
                 run.value.shell.is_some() || run.value.working_directory.is_some()
             }
-            Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => true,
+            Templated::SingleExpression(_) | Templated::Interpolated(_) => true,
         };
         if !sets_something {
             report.report(
