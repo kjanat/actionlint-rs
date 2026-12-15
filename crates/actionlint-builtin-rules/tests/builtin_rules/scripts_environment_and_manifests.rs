@@ -263,6 +263,68 @@ fn empty_job_reports_jobs_without_steps() {
 }
 
 #[test]
+fn empty_job_skips_a_job_whose_steps_a_yaml_syntax_error_swallowed() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: [ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
+        "empty-job",
+    );
+    similar_asserts::assert_eq!(actual: texts(&findings), expected: []);
+}
+
+#[test]
+fn empty_job_skips_a_job_that_the_runner_event_limit_cut_off_before_its_steps() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                strategy:
+                  matrix:
+                    include:
+                      - a: &a [x, x, x, x, x, x, x, x, x, x]
+                        b: &b [*a, *a, *a, *a, *a, *a, *a, *a, *a, *a]
+                        c: &c [*b, *b, *b, *b, *b, *b, *b, *b, *b, *b]
+                        d: &d [*c, *c, *c, *c, *c, *c, *c, *c, *c, *c]
+                        e: &e [*d, *d, *d, *d, *d, *d, *d, *d, *d, *d]
+                        f: [*e, *e, *e, *e, *e, *e, *e, *e, *e, *e]
+                steps:
+                  - run: echo
+        "#},
+        "empty-job",
+    );
+    similar_asserts::assert_eq!(actual: texts(&findings), expected: []);
+}
+
+#[test]
+fn empty_job_reports_a_job_without_steps_next_to_a_job_with_a_yaml_syntax_error() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: push
+            jobs:
+              empty:
+                runs-on: ubuntu-latest
+              broken:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: foo:
+        "#},
+        "empty-job",
+    );
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [("workflow.yml", "job-without-steps", "empty")]
+    );
+}
+
+#[test]
 fn empty_triggers_reports_an_on_section_without_events() {
     let findings = workflow_findings(
         indoc! {r#"
