@@ -285,3 +285,29 @@ fn a_name_attached_to_its_option_is_assigned() {
         ]
     );
 }
+
+#[test]
+fn a_shell_that_runs_command_text_of_this_script_reads_names_from_it() {
+    use ComputedNameUse::CommandReadingVariablesByName;
+    similar_asserts::assert_eq!(
+        actual: computed_name_uses_and_texts(indoc! {r#"
+            bash -c 'echo "$NAME"'
+            sudo sh -ec 'echo "$NAME"'
+            nohup bash -c 'echo "$NAME"'
+            bash script.sh
+            echo bash
+            bash -o pipefail -e script.sh 2> errors.log
+            bash -e <<'EOF'
+            echo "$NAME"
+            EOF
+            echo 'echo "$NAME"' | sh
+        "#}),
+        expected: [
+            (CommandReadingVariablesByName("bash".to_owned()), "bash"),
+            (CommandReadingVariablesByName("sh".to_owned()), "sh"),
+            (CommandReadingVariablesByName("nohup".to_owned()), "nohup"),
+            (CommandReadingVariablesByName("bash".to_owned()), "bash"),
+            (CommandReadingVariablesByName("sh".to_owned()), "sh"),
+        ]
+    );
+}
