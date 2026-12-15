@@ -1528,6 +1528,7 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
             "events",
             "expression",
             "expression-syntax",
+            "glob",
             "invalid-action-reference",
             "parallel-steps",
             "permissions",

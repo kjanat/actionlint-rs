@@ -130,6 +130,10 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
                 code: "missing-concurrency-group",
             },
             CorrespondingCheck::OneCode {
+                rule: "concurrency-group",
+                code: "queue-maximum-with-cancel-in-progress",
+            },
+            CorrespondingCheck::OneCode {
                 rule: "expression-type",
                 code: "result-type",
             },
@@ -191,9 +195,15 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
     },
     GoRuleCorrespondence {
         go_rule: "glob",
-        checks: &[CorrespondingCheck::WholeRule {
-            rule: "snapshot-version-pattern",
-        }],
+        checks: &[
+            CorrespondingCheck::WholeRule {
+                rule: "snapshot-version-pattern",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "syntax-check",
+                code: "empty-string",
+            },
+        ],
     },
     GoRuleCorrespondence {
         go_rule: "id",
@@ -260,6 +270,10 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
                 code: "composite-output-without-value",
             },
             CorrespondingCheck::OneCode {
+                rule: "concurrency-group",
+                code: "queue-maximum-with-cancel-in-progress",
+            },
+            CorrespondingCheck::OneCode {
                 rule: "container-image",
                 code: "container-without-image",
             },
@@ -282,6 +296,10 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
             CorrespondingCheck::OneCode {
                 rule: "inserted-mapping",
                 code: "empty-key-in-inserted-mapping",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "matrix",
+                code: "empty-matrix-exclude-entry",
             },
             CorrespondingCheck::OneCode {
                 rule: "matrix",
