@@ -28,10 +28,13 @@ pub const FILTER_NOT_OF_EVENT: RuleCode = RuleCode::new(
 )
 .reporting_text_without_effect();
 
+/// GitHub rejects a filter together with its `-ignore` filter at load. Runs 49587890887 and
+/// 49587853305 rejected both orders, and run 49587879696 rejected the pair under an event that
+/// supports neither filter.
 pub const FILTER_WITH_ITS_IGNORE_FILTER: RuleCode = RuleCode::new(
     "filter-with-its-ignore-filter",
     Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
+    GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
 pub const WORKFLOW_RUN_WITHOUT_WORKFLOWS: RuleCode = RuleCode::new(
