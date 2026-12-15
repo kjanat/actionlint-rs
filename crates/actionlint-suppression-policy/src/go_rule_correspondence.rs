@@ -92,6 +92,12 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
         ],
     },
     GoRuleCorrespondence {
+        go_rule: "errexit-status",
+        checks: &[CorrespondingCheck::WholeRule {
+            rule: "rshellcheck:errexit-status",
+        }],
+    },
+    GoRuleCorrespondence {
         go_rule: "event-payload",
         checks: &[
             CorrespondingCheck::OneCode {

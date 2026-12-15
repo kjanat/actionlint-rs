@@ -1497,7 +1497,13 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
                 .map(|declaration| declaration.id().to_string());
             let declared_checks = same_named_rule
                 .into_iter()
-                .chain(correspondence.checks.iter().map(|check| check.text()))
+                .chain(
+                    correspondence
+                        .checks
+                        .iter()
+                        .filter(|check| !check.rule().contains(':'))
+                        .map(|check| check.text()),
+                )
                 .collect::<Vec<_>>();
             (
                 (
@@ -1508,7 +1514,7 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
                 (
                     correspondence.go_rule,
                     Some(*correspondence),
-                    Some(declared_checks),
+                    (!declared_checks.is_empty()).then_some(declared_checks),
                 ),
             )
         })
@@ -1539,6 +1545,35 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
     similar_asserts::assert_eq!(
         actual: go_rule_ids_selecting("shellcheck"),
         expected: Vec::<&str>::new()
+    );
+}
+
+#[test]
+fn the_go_rule_errexit_status_selects_the_errexit_status_rule_of_rshellcheck() {
+    let plugin_rule = RuleId::in_namespace(
+        &RuleNamespace::new("rshellcheck").unwrap(),
+        &RuleId::new("errexit-status").unwrap(),
+    );
+    let declarations = [RuleDeclaration::new(
+        plugin_rule.clone(),
+        "description",
+        "Step",
+        Vec::new(),
+        Vec::new(),
+    )
+    .unwrap()];
+    similar_asserts::assert_eq!(
+        actual: (
+            go_rule_selector("errexit-status", &declarations),
+            go_rule_selector("errexit-status", &builtin_rule_set().unwrap().declarations()),
+        ),
+        expected: (
+            Some(SuppressionSelector::GoRule {
+                go_rule: "errexit-status".to_owned(),
+                checks: vec![RuleCheck::WholeRule { rule: plugin_rule }],
+            }),
+            None,
+        )
     );
 }
 
