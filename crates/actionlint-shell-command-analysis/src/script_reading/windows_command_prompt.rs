@@ -81,12 +81,10 @@ pub(crate) fn read(text: &str) -> ScriptReading {
                     next
                 });
             }
-            Some(["endlocal", ..]) => {
-                if delayed_expansion.len() > 1 {
-                    let popped = delayed_expansion.pop();
-                    if may_not_run && popped != delayed_expansion.last().copied() {
-                        delayed_expansion.push(DelayedExpansion::Undetermined);
-                    }
+            Some(["endlocal", ..]) if delayed_expansion.len() > 1 => {
+                let popped = delayed_expansion.pop();
+                if may_not_run && popped != delayed_expansion.last().copied() {
+                    delayed_expansion.push(DelayedExpansion::Undetermined);
                 }
             }
             _ => {}
