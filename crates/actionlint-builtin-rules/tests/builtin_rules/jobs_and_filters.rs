@@ -828,6 +828,33 @@ fn an_empty_service_image_and_an_empty_concurrency_are_each_reported_once_by_the
             .to_owned(),
             vec![("concurrency-group", "missing-concurrency-group")],
         ),
+        (
+            indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    concurrency: ''
+                    steps:
+                      - run: echo
+            "#}
+            .to_owned(),
+            vec![("concurrency-group", "missing-concurrency-group")],
+        ),
+        (
+            indoc! {r#"
+                on: push
+                concurrency:
+                  group: ${{ '' }}
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#}
+            .to_owned(),
+            vec![("concurrency-group", "missing-concurrency-group")],
+        ),
     ];
     similar_asserts::assert_eq!(
         actual: cases
@@ -836,7 +863,7 @@ fn an_empty_service_image_and_an_empty_concurrency_are_each_reported_once_by_the
                 let findings_at_the_empty_value =
                     crate::common::rule_code_and_text_of_every_workflow_finding(workflow)
                         .into_iter()
-                        .filter(|(_, _, text)| text == "''")
+                        .filter(|(_, _, text)| text == "''" || text == "${{ '' }}")
                         .map(|(rule, code, _)| (rule, code))
                         .collect::<Vec<_>>();
                 (workflow.as_str(), findings_at_the_empty_value)

@@ -169,14 +169,13 @@ impl Lowerer {
     pub(crate) fn concurrency(
         &mut self,
         node: &TemplateNode<'_>,
-        group_emptiness: Emptiness,
     ) -> Option<Concurrency> {
         let Some(mapping) = node.as_mapping() else {
             return self
                 .templated(node, Expressions::Allowed, |lowerer, node| {
                     lowerer.text_expecting(
                         node,
-                        group_emptiness,
+                        Emptiness::Allowed,
                         &[ExpectedShape::String, ExpectedShape::Mapping],
                     )
                 })
@@ -191,7 +190,7 @@ impl Lowerer {
         Some(Concurrency::Configured(ConcurrencyConfiguration {
             span: fields.span,
             group: fields.value("group").and_then(|value| {
-                self.templated_text(value, Expressions::Allowed, Emptiness::Forbidden)
+                self.templated_text(value, Expressions::Allowed, Emptiness::Allowed)
             }),
             cancel_in_progress: fields
                 .value("cancel-in-progress")
