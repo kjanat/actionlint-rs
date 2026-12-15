@@ -727,7 +727,7 @@ fn command_outcome(
                 .map(|dialect| types::ShFamilyShell {
                     dialect: plugin_shell_dialect(dialect),
                     input: types::ShellScriptInput::ScriptFile(
-                        custom.startup_options().iter().map(shell_option).collect(),
+                        custom.shell_options().iter().map(shell_option).collect(),
                     ),
                 }),
         ),
@@ -768,11 +768,15 @@ fn shell_option(setting: &ShellOptionSetting) -> types::ShellOption {
 
 fn script_input(invocation: ShellInvocation) -> types::ShellScriptInput {
     match invocation {
-        ShellInvocation::ReadsRunBlockAsScriptFile { startup, .. } => {
-            types::ShellScriptInput::ScriptFile(
-                startup.settings().iter().map(shell_option).collect(),
-            )
-        }
+        ShellInvocation::ReadsRunBlockAsScriptFile {
+            options_at_start, ..
+        } => types::ShellScriptInput::ScriptFile(
+            options_at_start
+                .settings()
+                .iter()
+                .map(shell_option)
+                .collect(),
+        ),
         ShellInvocation::StopsBeforeTheScript(_) => types::ShellScriptInput::InvalidArguments,
         ShellInvocation::Unsupported(
             UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile(input),
@@ -1233,7 +1237,7 @@ mod tests {
     }
 
     #[test]
-    fn the_language_and_shell_of_a_script_follow_its_command_origin_and_startup_options() {
+    fn the_language_and_shell_of_a_script_follow_its_command_origin_and_shell_options() {
         let workflow = include_str!("occurrences_fixtures/shells-by-origin-workflow.yml");
         let other = include_str!("occurrences_fixtures/shells-by-runner-workflow.yml");
         let shells = CustomShells::default();
@@ -1309,17 +1313,17 @@ mod tests {
     }
 
     #[test]
-    fn the_shells_table_gives_a_custom_shell_its_language_and_startup_options() {
+    fn the_shells_table_gives_a_custom_shell_its_language_and_shell_options() {
         let workflow = include_str!("occurrences_fixtures/custom-shells-workflow.yml");
         let language = |name: &str| ScriptLanguage::new(name).unwrap();
         let shells = CustomShells::new(vec![
-            CustomShell::new("nix develop -c bash {0}", language("bash")).with_startup_options(
-                vec![ShellOptionSetting {
+            CustomShell::new("nix develop -c bash {0}", language("bash")).with_shell_options(vec![
+                ShellOptionSetting {
                     group: ShellOptionGroup::Set,
                     name: "errexit",
                     state: ShellOptionState::Enabled,
-                }],
-            ),
+                },
+            ]),
             CustomShell::new("actions-shell rust-script {0}", language("rust")),
         ]);
         similar_asserts::assert_eq!(
