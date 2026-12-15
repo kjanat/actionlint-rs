@@ -24,11 +24,11 @@ tree it skips ignored files.
 | ---------- | ---------------------------- |
 | `--format` | `pretty` (default) or `json` |
 
-| Exit code | Meaning                 |
-| --------- | ----------------------- |
-| 0         | clean, or warnings only |
-| 1         | error diagnostics       |
-| 2         | the check failed to run |
+| Exit code | Meaning                                                                       |
+| --------- | ----------------------------------------------------------------------------- |
+| 0         | clean, or warnings only                                                       |
+| 1         | error diagnostics                                                             |
+| 2         | the check failed to run, or a rule or plugin failed and the report is partial |
 
 ## Language server
 
