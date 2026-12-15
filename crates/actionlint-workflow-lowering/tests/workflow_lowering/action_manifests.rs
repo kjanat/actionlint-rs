@@ -3,8 +3,8 @@ use actionlint_workflow_lowering::{
     container_image_source, recognised_keys,
 };
 use actionlint_workflow_model::{
-    ActionExecution, ActionOutputValue, BrandingColor, Condition, ContainerImageSource,
-    MappingPosition, NodeRuntime, Templated,
+    ActionExecution, ActionOutputValue, BrandingColor, BrandingColorName, Condition,
+    ContainerImageSource, MappingPosition, NodeRuntime, Templated,
 };
 use indoc::{formatdoc, indoc};
 
@@ -71,7 +71,7 @@ fn a_javascript_action_lowers_metadata_inputs_outputs_and_branding() {
     similar_asserts::assert_eq!(actual: branding.icon.as_ref().unwrap().value, expected: "activity");
     similar_asserts::assert_eq!(
         actual: branding.color.as_ref().unwrap().value,
-        expected: BrandingColor::GrayDark
+        expected: BrandingColorName::Known(BrandingColor::GrayDark)
     );
 }
 
@@ -170,6 +170,22 @@ fn a_container_action_classifies_its_image() {
     }
 }
 
+/// GitHub run 49587897731 ran a step that uses an action with `branding.color: pink`.
+#[test]
+fn an_unknown_branding_color_lowers_without_a_problem() {
+    let (_, manifest) = manifest_without_problems(indoc! {r#"
+        runs:
+          using: composite
+          steps: []
+        branding:
+          color: pink
+    "#});
+    similar_asserts::assert_eq!(
+        actual: manifest.branding.unwrap().color.unwrap().value,
+        expected: BrandingColorName::Unrecognized("pink".to_owned())
+    );
+}
+
 #[test]
 fn plugin_runs_and_unsupported_runtimes() {
     let (_, manifest) = manifest_without_problems(indoc! {r#"
@@ -188,8 +204,6 @@ fn plugin_runs_and_unsupported_runtimes() {
             runs:
               using: node14
               main: index.js
-            branding:
-              color: pink
         "#});
     let lowered = fixture.manifest();
     similar_asserts::assert_eq!(
@@ -221,24 +235,6 @@ fn plugin_runs_and_unsupported_runtimes() {
                         "node16",
                         "node20",
                         "node24"
-                    ],
-                }
-            ),
-            (
-                "pink",
-                LoweringProblemKind::DisallowedValue {
-                    domain: ValueDomain::BrandingColor,
-                    found: "pink".to_owned(),
-                    allowed: &[
-                        "white",
-                        "black",
-                        "yellow",
-                        "blue",
-                        "green",
-                        "orange",
-                        "red",
-                        "purple",
-                        "gray-dark"
                     ],
                 }
             ),

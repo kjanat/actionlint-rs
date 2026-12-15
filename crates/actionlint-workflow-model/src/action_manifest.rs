@@ -120,7 +120,7 @@ pub struct PluginExecution {
 pub struct Branding {
     pub span: Span,
     pub icon: Option<Spanned<String>>,
-    pub color: Option<Spanned<BrandingColor>>,
+    pub color: Option<Spanned<BrandingColorName>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -135,3 +135,21 @@ pub enum BrandingColor {
     Purple,
     GrayDark,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum BrandingColorName {
+    Known(BrandingColor),
+    Unrecognized(String),
+}
+
+pub const BRANDING_COLOR_NAMES: [(BrandingColor, &str); 9] = [
+    (BrandingColor::White, "white"),
+    (BrandingColor::Black, "black"),
+    (BrandingColor::Yellow, "yellow"),
+    (BrandingColor::Blue, "blue"),
+    (BrandingColor::Green, "green"),
+    (BrandingColor::Orange, "orange"),
+    (BrandingColor::Red, "red"),
+    (BrandingColor::Purple, "purple"),
+    (BrandingColor::GrayDark, "gray-dark"),
+];

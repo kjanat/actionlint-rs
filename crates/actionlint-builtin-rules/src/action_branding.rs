@@ -2,7 +2,7 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     ActionBranding, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::Branding;
+use actionlint_workflow_model::{BRANDING_COLOR_NAMES, Branding, BrandingColorName};
 
 use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
 
@@ -10,6 +10,13 @@ pub struct ActionBrandingCheck;
 
 pub const UNKNOWN_BRANDING_ICON: RuleCode = RuleCode::new(
     "unknown-branding-icon",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
+
+/// GitHub run 49587897731 ran a step that uses an action with `branding.color: pink`.
+pub const UNKNOWN_BRANDING_COLOR: RuleCode = RuleCode::new(
+    "unknown-branding-color",
     Severity::Warning,
     GithubRunEffect::NoEffectOnTheRun,
 );
@@ -286,8 +293,8 @@ impl Rule for ActionBrandingCheck {
 
     const METADATA: RuleMetadata = RuleMetadata::new(
         "action-branding",
-        "Validate the branding icon of an action manifest against the icons GitHub Marketplace shows",
-        &[&UNKNOWN_BRANDING_ICON],
+        "Validate the branding icon and color of an action manifest against what GitHub Marketplace shows",
+        &[&UNKNOWN_BRANDING_ICON, &UNKNOWN_BRANDING_COLOR],
     );
 
     fn check<'project>(
@@ -296,6 +303,7 @@ impl Rule for ActionBrandingCheck {
         context: &RuleContext<'project, ActionBranding>,
         report: &mut Reporter,
     ) {
+        check_color(subject, report);
         let Some(icon) = &subject.icon else {
             return;
         };
@@ -320,4 +328,25 @@ impl Rule for ActionBrandingCheck {
             fix,
         );
     }
+}
+
+fn check_color(branding: &Branding, report: &mut Reporter) {
+    let Some(color) = &branding.color else {
+        return;
+    };
+    let BrandingColorName::Unrecognized(text) = &color.value else {
+        return;
+    };
+    let names: Vec<String> = BRANDING_COLOR_NAMES
+        .iter()
+        .map(|(_, name)| format!("\"{name}\""))
+        .collect();
+    report.report(
+        &UNKNOWN_BRANDING_COLOR,
+        color.span,
+        DiagnosticWording::stating(format!(
+            "branding color \"{text}\" is not a color of GitHub Marketplace, so the Marketplace shows no color"
+        ))
+        .with_help(format!("the colors are {}", names.join(", "))),
+    );
 }

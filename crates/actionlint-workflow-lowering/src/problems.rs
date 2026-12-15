@@ -162,6 +162,5 @@ pub enum ValueDomain {
     ConcurrencyQueue,
     CacheMode,
     ActionRuntime,
-    BrandingColor,
     CalledWorkflowSecrets,
 }

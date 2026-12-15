@@ -733,6 +733,34 @@ fn an_unknown_branding_icon_with_one_close_icon_is_renamed_to_it() {
     );
 }
 
+/// GitHub run 49587897731 ran a step that uses an action with `branding.color: pink`.
+#[test]
+fn an_unknown_branding_color_is_a_warning_that_the_marketplace_shows_no_color() {
+    let input = indoc! {r#"
+        name: n
+        description: d
+        runs:
+          using: node24
+          main: index.js
+        branding:
+          icon: activity
+          color: pink
+    "#};
+    let findings = manifest_findings(input, "action-branding");
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [("action.yml", "unknown-branding-color", "pink")]
+    );
+    similar_asserts::assert_eq!(
+        actual: (findings[0].message.as_str(), findings[0].help.as_deref()),
+        expected: (
+            "branding color \"pink\" is not a color of GitHub Marketplace, so the Marketplace shows no color",
+            Some("the colors are \"white\", \"black\", \"yellow\", \"blue\", \"green\", \"orange\", \"red\", \"purple\", \"gray-dark\""),
+        )
+    );
+    similar_asserts::assert_eq!(actual: texts(&manifest_findings(input, "syntax-check")), expected: []);
+}
+
 #[test]
 fn an_unknown_branding_icon_between_two_equally_close_icons_gets_no_rename() {
     let input = manifest_with_branding_icon("look");
