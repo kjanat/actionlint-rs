@@ -4,7 +4,8 @@ use actionlint_workflow_lowering::{
 };
 use actionlint_workflow_model::{
     ActionExecution, ActionOutputValue, BrandingColor, BrandingColorName, Condition,
-    ContainerImageSource, MappingPosition, NodeRuntime, Templated,
+    ContainerImageSource, MappingPosition, NodeRuntime, ResemblanceToAnAbsentDocumentedKey,
+    Templated,
 };
 use indoc::{formatdoc, indoc};
 
@@ -351,6 +352,77 @@ fn an_unknown_key_of_the_root_an_input_or_branding_is_an_extra_key_and_elsewhere
             ("timeout", MappingPosition::CompositeActionRuns, GithubAcceptance::Rejected),
             ("note", MappingPosition::CompositeRunScriptStep, GithubAcceptance::Rejected),
             ("note", MappingPosition::CompositeUsesActionStep, GithubAcceptance::Rejected),
+        ]
+    );
+}
+
+#[test]
+fn an_extra_root_or_input_key_one_edit_from_an_absent_documented_key_is_recorded_without_a_problem()
+{
+    let fixture = Fixture::new(indoc! {r#"
+        name: n
+        nam: close to a present key
+        autor: close to an absent key
+        outputz: close to an absent key
+        inputs:
+          level:
+            descripton: close to an absent key
+            requird: close to an absent key
+            required: true
+        branding:
+          colr: red
+        runs:
+          using: node20
+          main: index.js
+    "#});
+    let lowered = fixture.manifest();
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered)
+            .into_iter()
+            .map(|(slice, _)| slice)
+            .collect::<Vec<_>>(),
+        expected: ["nam", "requird", "colr"]
+    );
+    similar_asserts::assert_eq!(
+        actual: lowered
+            .value
+            .unwrap()
+            .unrecognized
+            .unknown_keys
+            .into_iter()
+            .map(|key| (key.key.value, key.resemblance_to_an_absent_documented_key))
+            .collect::<Vec<_>>(),
+        expected: [
+            (
+                "nam".to_owned(),
+                ResemblanceToAnAbsentDocumentedKey::NoAbsentDocumentedKeyWithinOneEdit
+            ),
+            (
+                "autor".to_owned(),
+                ResemblanceToAnAbsentDocumentedKey::OneEditFromAnAbsentDocumentedKey {
+                    documented_key: "author"
+                }
+            ),
+            (
+                "outputz".to_owned(),
+                ResemblanceToAnAbsentDocumentedKey::OneEditFromAnAbsentDocumentedKey {
+                    documented_key: "outputs"
+                }
+            ),
+            (
+                "descripton".to_owned(),
+                ResemblanceToAnAbsentDocumentedKey::OneEditFromAnAbsentDocumentedKey {
+                    documented_key: "description"
+                }
+            ),
+            (
+                "requird".to_owned(),
+                ResemblanceToAnAbsentDocumentedKey::NoAbsentDocumentedKeyWithinOneEdit
+            ),
+            (
+                "colr".to_owned(),
+                ResemblanceToAnAbsentDocumentedKey::NoAbsentDocumentedKeyWithinOneEdit
+            ),
         ]
     );
 }
