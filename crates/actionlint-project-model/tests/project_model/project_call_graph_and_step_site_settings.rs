@@ -259,6 +259,49 @@ fn runner_defaults_and_workspace_directories_apply_without_settings() {
 }
 
 #[test]
+fn a_workspace_action_before_any_checkout_leaves_the_workspace_empty() {
+    let project = workflow_project(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./missing-action
+                  - uses: ./missing-action
+                  - uses: $/missing-action
+                  - run: a
+        "#});
+    let call_graph = ProjectCallGraph::new(&project);
+    let described: Vec<_> = sites(&call_graph)
+        .iter()
+        .map(|site| {
+            (
+                site.document.source().slice(site.step.span),
+                site.workspace_before(&only_invocation(&call_graph, site)),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: described,
+        expected: [
+            (
+                Some("uses: ./missing-action"),
+                WorkspaceCheckout::NothingCheckedOut
+            ),
+            (
+                Some("uses: ./missing-action"),
+                WorkspaceCheckout::NothingCheckedOut
+            ),
+            (
+                Some("uses: $/missing-action"),
+                WorkspaceCheckout::NothingCheckedOut
+            ),
+            (Some("run: a"), WorkspaceCheckout::Undetermined),
+        ]
+    );
+}
+
+#[test]
 fn steps_in_parallel_groups_and_after_ambiguous_steps_have_no_known_workspace() {
     let project = workflow_project(indoc! {r#"
             on: push
