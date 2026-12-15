@@ -5,10 +5,10 @@ mod literal_script_output;
 mod options;
 #[cfg(test)]
 mod recorded_workflow_command_output_tests;
+mod rshellcheck_run;
 mod run_script_check;
 mod runner_file_writes;
 mod shell_script_parsing;
-mod shellcheck_diagnosis;
 mod startup_line;
 mod template_variants;
 mod workflow_command_syntax;
