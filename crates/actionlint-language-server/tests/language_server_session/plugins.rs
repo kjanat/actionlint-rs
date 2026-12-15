@@ -19,7 +19,7 @@ const WORKFLOW_WITH_AN_UNNAMED_STEP: &str = indoc! {r#"
           - run: echo unnamed
 "#};
 
-fn example_plugin_component(file_name: &str) -> PathBuf {
+pub(crate) fn plugin_component(file_name: &str) -> PathBuf {
     let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("../wasm32-wasip2/release")
         .join(file_name);
@@ -37,9 +37,8 @@ fn a_plugin_compiles_once_for_all_analyses_and_again_after_its_component_file_ch
         "language-server-session-plugin-{}.wasm",
         std::process::id()
     ));
-    let step_name_required =
-        example_plugin_component("actionlint_example_step_name_required_plugin.wasm");
-    let misbehaving = example_plugin_component("actionlint_example_misbehaving_plugin.wasm");
+    let step_name_required = plugin_component("actionlint_example_step_name_required_plugin.wasm");
+    let misbehaving = plugin_component("actionlint_example_misbehaving_plugin.wasm");
     std::fs::copy(&step_name_required, &component).unwrap();
     let runtime = PluginRuntime::new(
         PluginLimits::default(),
