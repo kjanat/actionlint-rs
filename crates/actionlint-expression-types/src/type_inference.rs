@@ -161,6 +161,7 @@ impl Inference<'_, '_> {
                 },
                 identifier.span,
             );
+            return ValueType::Any;
         }
         self.environment.context_types.type_of(context)
     }
@@ -253,6 +254,9 @@ impl Inference<'_, '_> {
             );
             return ValueType::Any;
         }
+        if let ExpressionKind::StringLiteral(key) = &index.kind {
+            self.check_configuration_variable_name(operand, key, index.span);
+        }
         match operand_type {
             ValueType::Any => ValueType::Any,
             ValueType::Array(array) if array.origin() == ArrayOrigin::ObjectFilter => {
@@ -266,7 +270,6 @@ impl Inference<'_, '_> {
                         OtherProperties::Rejected | OtherProperties::Undocumented => ValueType::Any,
                     };
                 };
-                self.check_configuration_variable_name(operand, key, index.span);
                 self.object_member(&object, key, index.span)
             }
             found @ (ValueType::Null
