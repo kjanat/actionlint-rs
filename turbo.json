@@ -128,7 +128,8 @@
 				".github/workflows/**",
 				"Cargo.toml",
 				"Cargo.lock",
-				".cargo/**"
+				".cargo/**",
+				"mise.toml"
 			],
 			"outputs": []
 		},
