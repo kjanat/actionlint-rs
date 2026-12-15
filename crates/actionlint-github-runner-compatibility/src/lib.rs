@@ -17,12 +17,13 @@ mod value_comparison;
 
 pub use calendar_date::CalendarDate;
 pub use lifecycle::{
-    LIFECYCLE_EVENT_KIND_NAMES, LIFECYCLE_SUBJECT_NAMES, LifecycleAssessment, LifecycleEnforcement,
-    LifecycleEvent, LifecycleEventKind, LifecycleEventTiming, LifecycleFindingDecision,
-    LifecycleNotification, LifecyclePolicy, LifecyclePolicySets, LifecycleProof,
-    LifecycleRuleLevel, LifecycleSubject, NOTIFICATION_SEVERITY_NAMES, NotificationSeverity,
-    NotificationStart, ProofCombination, SERVICE_KIND_NAMES, ServerVersion, ServiceKind,
-    WorkflowService, WorkflowServiceProblem, assess_lifecycle_finding, assess_lifecycle_proof,
+    LIFECYCLE_EVENT_KIND_NAMES, LIFECYCLE_SUBJECT_NAMES, LifecycleAssessment, LifecycleDecision,
+    LifecycleEnforcement, LifecycleEvent, LifecycleEventKind, LifecycleEventTiming,
+    LifecycleFindingDecision, LifecycleNotification, LifecyclePolicy, LifecyclePolicySets,
+    LifecycleProof, LifecycleRuleLevel, LifecycleSubject, NOTIFICATION_SEVERITY_NAMES,
+    NotificationSeverity, NotificationStart, ProofCombination, ReportedLifecyclePolicy,
+    SERVICE_KIND_NAMES, ServerVersion, ServiceKind, WorkflowService, WorkflowServiceProblem,
+    assess_lifecycle_finding, assess_lifecycle_proof,
 };
 pub use loose_json_failure::{
     LooseJsonReadFailure, LooseJsonReading, LooseJsonSyntaxError, LooseJsonSyntaxErrorReason,
@@ -31,7 +32,8 @@ pub use loose_json_failure::{
 pub use loose_json_reader::{loose_json_member_collisions, read_loose_json};
 pub use loose_json_value::LooseJsonValue;
 pub use node_releases::{
-    NodeLifecycle, NodeRelease, NodeReleasePhase, node_lifecycle, node_major_of_selector,
+    NODE_RELEASE_SCHEDULE_URL, NodeLifecycle, NodeRelease, NodeReleasePhase, node_lifecycle,
+    node_major_of_selector,
 };
 pub use number_coercion::{coerce_to_number, parse_runner_number};
 pub use ordinal_ignore_case::{

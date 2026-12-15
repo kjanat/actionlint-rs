@@ -46,6 +46,7 @@ mod job_id;
 mod job_needs;
 mod job_timeout;
 mod join_literal;
+mod lifecycle_report;
 mod local_action_pre_hook;
 mod mapping_position_names;
 mod matrix;

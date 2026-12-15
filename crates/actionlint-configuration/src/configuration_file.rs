@@ -384,6 +384,7 @@ pub fn parse_configuration_file(
     let tree = parse_configuration_tree(source, format);
     let mut decoder = Decoder {
         problems: tree.problems,
+        origin: source.name().to_owned(),
     };
     let mut configuration = ConfigurationFile::empty(format);
     if let Some(root) = &tree.root {
@@ -453,6 +454,7 @@ pub fn parse_enforced_lifecycle_policy_layer(
     let tree = parse_configuration_tree(source, format);
     let mut decoder = Decoder {
         problems: tree.problems,
+        origin: source.name().to_owned(),
     };
     let mut layer = EnforcedLifecyclePolicyLayer {
         extends: Vec::new(),
@@ -469,6 +471,7 @@ pub fn parse_enforced_lifecycle_policy_layer(
 
 struct Decoder {
     problems: Vec<ConfigurationProblem>,
+    origin: String,
 }
 
 fn is_empty_value(value: &ConfigurationNodeValue) -> bool {
@@ -1455,6 +1458,7 @@ impl Decoder {
         Some(LifecyclePolicy {
             id: id?.value,
             description: description?.value,
+            origin: self.origin.clone(),
             subjects,
             events,
             services,

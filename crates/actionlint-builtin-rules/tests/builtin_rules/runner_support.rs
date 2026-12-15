@@ -118,17 +118,17 @@ impl<'workflow> Assessment<'workflow> {
 }
 
 fn notice_before(days: u32, event: LifecycleEventKind) -> LifecyclePolicy {
-    LifecyclePolicy {
-        id: "notify-early".to_owned(),
-        description: "Notify before runner support changes.".to_owned(),
-        subjects: vec![LifecycleSubject::Runners],
-        events: vec![event],
-        services: Vec::new(),
-        notifications: vec![LifecycleNotification {
+    LifecyclePolicy::new(
+        "notify-early",
+        "Notify before runner support changes.",
+        "actionlint.yaml",
+        vec![LifecycleSubject::Runners],
+        vec![event],
+        vec![LifecycleNotification {
             start: NotificationStart::DaysBeforeTheEffectiveDate(days),
             severity: NotificationSeverity::Warning,
         }],
-    }
+    )
 }
 
 fn finding(code: &str, text: &str, statement: &str, help: &str) -> RuleFinding {

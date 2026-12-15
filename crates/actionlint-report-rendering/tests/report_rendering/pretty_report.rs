@@ -13,7 +13,7 @@ use indoc::indoc;
 use crate::{
     ProjectWithOneSourceFile, complete_report_of, finding, location_in_a_source_no_project_holds,
     location_inside_the_first_character_of, rendered_findings, rendered_projects, rendered_report,
-    sample_error,
+    retiring_runner_lifecycle, sample_error,
 };
 
 #[test]
@@ -547,5 +547,34 @@ fn colors_mark_the_place_the_severity_the_rule_the_gutter_and_the_carets() {
                 .to_owned(),
             "\x1b[1;36mnote\x1b[0m: the analysis is incomplete: the plugin timed out\n".to_owned(),
         ],
+    );
+}
+
+#[test]
+fn the_pretty_report_prints_the_lifecycle_event_and_each_started_policy_below_the_help() {
+    let workflow = ProjectWithOneSourceFile::named("ci.yml", "runs-on: ubuntu-22.04\n");
+    similar_asserts::assert_eq!(
+        actual: rendered_findings(
+            ReportFormat::Pretty,
+            &workflow.project,
+            vec![
+                sample_error(
+                    workflow.location_of("runs-on: ", "ubuntu-22.04"),
+                    DiagnosticWording::stating("the runner is retiring").with_help("move on"),
+                )
+                .with_lifecycle(retiring_runner_lifecycle()),
+            ],
+        ),
+        expected: indoc! {r#"
+            ci.yml:1:10: error: the runner is retiring [sample-rule/sample-error]
+              |
+            1 | runs-on: ubuntu-22.04
+              |          ^^^^^^^^^^^^
+              = help: move on
+              = lifecycle: support-ends on 2026-12-01 (https://example.com/notice)
+              = policy: retirement-warning (optional), starts 2026-09-01, from project
+              = policy: retirement-required (required), starts 2026-11-01, from organization
+
+        "#},
     );
 }

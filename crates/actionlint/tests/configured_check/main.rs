@@ -720,17 +720,17 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_ru
             repository_service: WorkflowService::GitHubEnterpriseServer {
                 version: ServerVersion::parse("3.14"),
             },
-            lifecycle_policies: vec![LifecyclePolicy {
-                id: "notify-early".to_owned(),
-                description: "Notify before support ends.".to_owned(),
-                subjects: vec![LifecycleSubject::LanguageRuntimes],
-                events: vec![LifecycleEventKind::SupportEnds],
-                services: Vec::new(),
-                notifications: vec![LifecycleNotification {
+            lifecycle_policies: vec![LifecyclePolicy::new(
+                "notify-early",
+                "Notify before support ends.",
+                "repo/.github/actionlint.yaml",
+                vec![LifecycleSubject::LanguageRuntimes],
+                vec![LifecycleEventKind::SupportEnds],
+                vec![LifecycleNotification {
                     start: NotificationStart::DaysBeforeTheEffectiveDate(30),
                     severity: NotificationSeverity::Warning,
                 }],
-            }],
+            )],
             enforced_lifecycle_policies: Vec::new(),
             custom_shells: CustomShells::new(vec![CustomShell::new(
                 "actions-shell rust-script {0}",
