@@ -82,7 +82,8 @@
 				"mise.lock"
 			],
 			"outputs": [
-				"target/debug/actionlint"
+				"target/debug/actionlint",
+				"target/debug/actionlint.exe"
 			]
 		},
 		"//#build:plugins": {
