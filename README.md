@@ -177,7 +177,7 @@ rules and `LanguageServer` out and stays under the MIT license. The package runs
 no plugin, so it reports no ShellCheck finding.
 
 `pnpm run playground` starts the Vite development server for the playground at
-<http://localhost:5173/playground.html>. Run `pnpm run build:wasm` before it to
+<http://localhost:5173/>. Run `pnpm run build:wasm` before it to
 create `pkg/`. The playground is an editor with a file explorer, tabs, a
 problems panel, quick fixes, hovers and rename (F2). It runs `LanguageServer` in
 a Web Worker (`examples/playground-language-server-worker.mjs`), and
@@ -196,8 +196,10 @@ on pushes to `master`.
 
 Turborepo runs the three steps as the tasks `build:wasm`,
 `build:rust-api-documentation` and `build:site` in `turbo.json`, and restores
-the output of a step whose inputs are unchanged from its cache. Vercel builds
-the site from `vercel.json` with the Vercel Remote Cache.
+the output of a step whose inputs are unchanged from its cache. The `mise`
+tasks `check`, `test`, `test:js` and `lint` run their `turbo.json` tasks,
+and the CI and Pages workflows call `turbo run` with the Vercel Remote Cache.
+Vercel builds the site from `vercel.json`.
 
 ## Compare with the Go implementation
 

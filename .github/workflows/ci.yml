@@ -13,12 +13,11 @@ jobs:
     runs-on: ubuntu-26.04
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+      "${{ insert }}": "${{ secrets }}"
     steps:
       - uses: actions/checkout@v7
       - uses: kjanat/mise-action@v6
         with: { bootstrap: true, bootstrap_args: "--yes --only tools,repos" }
       - uses: Swatinem/rust-cache@v2
       - run: mise deps
-      - run: mise run check
+      - run: turbo run check

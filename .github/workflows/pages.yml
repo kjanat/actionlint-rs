@@ -5,10 +5,10 @@ on:
     branches: [master]
     paths:
       - crates/**
+      - examples/index.html
       - examples/playground*
       - scripts/*
       - turbo.json
-      - tests/site.test.mjs
       - vite.config.mjs
       - tests/wasm.test.mjs
       - tests/playground*.test.mjs
@@ -34,14 +34,8 @@ jobs:
         with: { experimental: true }
       - uses: Swatinem/rust-cache@v2
       - run: mise deps
-      - name: Build playground and Rust API documentation
-        run: pnpm run site
-      - name: Build actionlint
-        run: cargo build --bin actionlint --target-dir target
-      - name: Format code
-        run: kprint fmt --no-gitignore pkg
-      - name: Verify browser package and site artifact
-        run: run -sK test:wasm test:playground test:site test:browser
+      - name: Build and verify browser package and site artifact
+        run: turbo run build:site test:wasm test:playground test:browser
       - uses: actions/upload-pages-artifact@v5
 
   deploy:

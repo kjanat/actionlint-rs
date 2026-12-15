@@ -1,9 +1,17 @@
 {
 	"$schema": "https://turborepo.dev/schema.json",
+	"globalPassThroughEnv": [
+		"CARGO_BUILD_JOBS",
+		"CARGO_HOME",
+		"CARGO_TERM_COLOR",
+		"RUSTUP_HOME"
+	],
 	"tasks": {
 		"//#build:wasm": {
-			"env": ["RUSTFLAGS", "RUSTUP_TOOLCHAIN"],
-			"passThroughEnv": ["CARGO_BUILD_JOBS", "CARGO_HOME", "RUSTUP_HOME"],
+			"env": [
+				"RUSTFLAGS",
+				"RUSTUP_TOOLCHAIN"
+			],
 			"inputs": [
 				"crates/**",
 				"!crates/*/tools/*/bin/**",
@@ -13,15 +21,21 @@
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
+				"kprint.toml",
+				"rustfmt.toml",
 				"mise.toml",
-				"mise.lock",
-				"scripts/build-wasm.mjs"
+				"mise.lock"
 			],
-			"outputs": ["pkg/**"]
+			"outputs": [
+				"pkg/**"
+			]
 		},
 		"//#build:rust-api-documentation": {
-			"env": ["RUSTDOCFLAGS", "RUSTFLAGS", "RUSTUP_TOOLCHAIN"],
-			"passThroughEnv": ["CARGO_BUILD_JOBS", "CARGO_HOME", "RUSTUP_HOME"],
+			"env": [
+				"RUSTDOCFLAGS",
+				"RUSTFLAGS",
+				"RUSTUP_TOOLCHAIN"
+			],
 			"inputs": [
 				"crates/**",
 				"!crates/*/tools/*/bin/**",
@@ -32,15 +46,320 @@
 				"Cargo.lock",
 				".cargo/**",
 				"mise.toml",
-				"mise.lock",
-				"scripts/build-rust-api-documentation.mjs"
+				"mise.lock"
 			],
-			"outputs": ["target/doc/**"]
+			"outputs": [
+				"target/doc/**"
+			]
 		},
 		"//#build:site": {
-			"dependsOn": ["//#build:wasm", "//#build:rust-api-documentation"],
-			"inputs": ["examples/**", "!examples/plugins/**", "vite.config.mjs", "scripts/build-site.mjs"],
-			"outputs": ["_site/**"]
+			"dependsOn": [
+				"//#build:wasm",
+				"//#build:rust-api-documentation"
+			],
+			"inputs": [
+				"examples/**",
+				"!examples/plugins/**",
+				"vite.config.mjs"
+			],
+			"outputs": [
+				"_site/**"
+			]
+		},
+		"//#build:actionlint-command-line-binary": {
+			"env": [
+				"CARGO_PROFILE_DEV_DEBUG",
+				"RUSTFLAGS",
+				"RUSTUP_TOOLCHAIN"
+			],
+			"inputs": [
+				"crates/**",
+				"!crates/*/tools/*/bin/**",
+				"!crates/*/tools/*/obj/**",
+				"plugins/*/Cargo.toml",
+				"examples/plugins/*/Cargo.toml",
+				"Cargo.toml",
+				"Cargo.lock",
+				".cargo/**",
+				"mise.toml",
+				"mise.lock"
+			],
+			"outputs": [
+				"target/debug/actionlint"
+			]
+		},
+		"//#build:plugins": {
+			"env": [
+				"RUSTFLAGS",
+				"RUSTUP_TOOLCHAIN"
+			],
+			"inputs": [
+				"crates/**",
+				"!crates/*/tools/*/bin/**",
+				"!crates/*/tools/*/obj/**",
+				"plugins/**",
+				"examples/plugins/**",
+				"Cargo.toml",
+				"Cargo.lock",
+				".cargo/**",
+				"mise.toml",
+				"mise.lock"
+			],
+			"outputs": [
+				"target/wasm32-wasip2/release/actionlint_plugin_rshellcheck.wasm",
+				"target/wasm32-wasip2/release/actionlint_example_step_name_required_plugin.wasm",
+				"target/wasm32-wasip2/release/actionlint_example_misbehaving_plugin.wasm"
+			]
+		},
+		"//#test:rust": {
+			"dependsOn": [
+				"//#build:plugins"
+			],
+			"env": [
+				"CARGO_PROFILE_DEV_DEBUG",
+				"RUSTFLAGS",
+				"RUSTUP_TOOLCHAIN"
+			],
+			"inputs": [
+				"crates/**",
+				"!crates/*/tools/*/bin/**",
+				"!crates/*/tools/*/obj/**",
+				"plugins/**",
+				"examples/plugins/**",
+				"tests/fixtures/**",
+				".github/workflows/**",
+				"Cargo.toml",
+				"Cargo.lock",
+				".cargo/**",
+				"mise.toml",
+				"mise.lock"
+			],
+			"outputs": []
+		},
+		"//#record:go-findings": {
+			"cache": false
+		},
+		"//#test:compatibility": {
+			"dependsOn": [
+				"//#record:go-findings"
+			],
+			"cache": false
+		},
+		"//#lint:format": {
+			"outputs": []
+		},
+		"//#lint:clippy": {
+			"env": [
+				"CARGO_PROFILE_DEV_DEBUG",
+				"RUSTFLAGS",
+				"RUSTUP_TOOLCHAIN"
+			],
+			"inputs": [
+				"crates/**",
+				"!crates/*/tools/*/bin/**",
+				"!crates/*/tools/*/obj/**",
+				"plugins/**",
+				"examples/plugins/**",
+				"tests/fixtures/**",
+				"Cargo.toml",
+				"Cargo.lock",
+				".cargo/**",
+				"clippy.toml",
+				"mise.toml",
+				"mise.lock"
+			],
+			"outputs": []
+		},
+		"//#lint:clippy-webassembly-bindings": {
+			"env": [
+				"RUSTFLAGS",
+				"RUSTUP_TOOLCHAIN"
+			],
+			"inputs": [
+				"crates/**",
+				"!crates/*/tools/*/bin/**",
+				"!crates/*/tools/*/obj/**",
+				"plugins/*/Cargo.toml",
+				"examples/plugins/*/Cargo.toml",
+				"Cargo.toml",
+				"Cargo.lock",
+				".cargo/**",
+				"clippy.toml",
+				"mise.toml",
+				"mise.lock"
+			],
+			"outputs": []
+		},
+		"//#lint:clippy-webassembly-crates": {
+			"env": [
+				"RUSTFLAGS",
+				"RUSTUP_TOOLCHAIN"
+			],
+			"inputs": [
+				"crates/**",
+				"!crates/*/tools/*/bin/**",
+				"!crates/*/tools/*/obj/**",
+				"plugins/*/Cargo.toml",
+				"examples/plugins/*/Cargo.toml",
+				"Cargo.toml",
+				"Cargo.lock",
+				".cargo/**",
+				"clippy.toml",
+				"mise.toml",
+				"mise.lock"
+			],
+			"outputs": []
+		},
+		"//#check:layers": {
+			"env": [
+				"RUSTFLAGS",
+				"RUSTUP_TOOLCHAIN"
+			],
+			"inputs": [
+				"crates/**",
+				"!crates/*/tools/*/bin/**",
+				"!crates/*/tools/*/obj/**",
+				"plugins/**",
+				"examples/plugins/**",
+				"Cargo.toml",
+				"Cargo.lock",
+				".cargo/**",
+				"clippy.toml",
+				"mise.toml",
+				"mise.lock",
+				"scripts/check-crate-layers.mjs"
+			],
+			"outputs": []
+		},
+		"//#check:readable-string-literals": {
+			"inputs": [
+				"crates/**/*.rs",
+				"plugins/**/*.rs",
+				"examples/**/*.rs",
+				"scripts/check-readable-string-literals.mjs"
+			],
+			"outputs": []
+		},
+		"//#check:binary-under-test-use": {
+			"inputs": [
+				"crates/actionlint-command-line/tests/**/*.rs",
+				"scripts/check-binary-under-test-use.mjs"
+			],
+			"outputs": []
+		},
+		"//#check:fields-repeated-as-empty": {
+			"inputs": [
+				"crates/**/*.rs",
+				"plugins/**/*.rs",
+				"examples/plugins/**/*.rs",
+				"scripts/check-fields-repeated-as-empty.mjs"
+			],
+			"outputs": []
+		},
+		"//#check:banned-words": {
+			"outputs": []
+		},
+		"//#test:wasm": {
+			"dependsOn": [
+				"//#build:wasm",
+				"//#build:actionlint-command-line-binary"
+			],
+			"inputs": [
+				"tests/wasm.test.mjs",
+				"tests/fixtures/**"
+			],
+			"outputs": []
+		},
+		"//#test:playground": {
+			"dependsOn": [
+				"//#build:wasm"
+			],
+			"inputs": [
+				"tests/playground-*.test.mjs",
+				"!tests/playground-browser.test.mjs",
+				"examples/**",
+				"!examples/plugins/**"
+			],
+			"outputs": []
+		},
+		"//#test:browser": {
+			"dependsOn": [
+				"//#build:site"
+			],
+			"inputs": [
+				"tests/playground-browser.test.mjs",
+				"tests/fixtures/browser-rename/**",
+				"examples/**",
+				"!examples/plugins/**"
+			],
+			"outputs": []
+		},
+		"//#test:harness": {
+			"dependsOn": [
+				"//#build:actionlint-command-line-binary"
+			],
+			"inputs": [
+				"scripts/compare.mjs",
+				"scripts/compare.test.mjs",
+				"scripts/record-go-findings.mjs",
+				"scripts/record-go-findings.test.mjs",
+				"tests/fixtures/**",
+				"mise.toml"
+			],
+			"outputs": []
+		},
+		"//#test:layers": {
+			"inputs": [
+				"scripts/check-*.mjs"
+			],
+			"outputs": []
+		},
+		"//#test:renovate": {
+			"inputs": [
+				"scripts/renovate-upstream-pins.test.mjs",
+				"mise.toml",
+				"renovate.json"
+			],
+			"outputs": []
+		},
+		"actionlint-rs#test:unit": {
+			"outputs": []
+		},
+		"//#test": {
+			"dependsOn": [
+				"//#test:rust"
+			]
+		},
+		"//#test:js": {
+			"dependsOn": [
+				"//#test:wasm",
+				"//#test:playground",
+				"//#test:browser",
+				"//#test:harness",
+				"//#test:layers",
+				"//#test:renovate",
+				"actionlint-rs#test:unit"
+			]
+		},
+		"//#lint": {
+			"dependsOn": [
+				"//#lint:format",
+				"//#lint:clippy",
+				"//#lint:clippy-webassembly-bindings",
+				"//#lint:clippy-webassembly-crates",
+				"//#check:layers",
+				"//#check:readable-string-literals",
+				"//#check:binary-under-test-use",
+				"//#check:fields-repeated-as-empty",
+				"//#check:banned-words"
+			]
+		},
+		"//#check": {
+			"dependsOn": [
+				"//#test:js",
+				"//#test",
+				"//#lint"
+			]
 		}
 	}
 }
