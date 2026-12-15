@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use actionlint::configuration::{ConfigurationFormat, parse_enforced_lifecycle_policy_layer};
+use actionlint::source_text::{SourceId, SourceText};
 use actionlint::{
     CalendarDate, CheckEnvironment, CheckError, CheckedProject, CommandLineSettings,
     CompiledComponentStorage, ConfigurationChoice, InMemoryFileSystem, JsonReport, NetworkAccess,
@@ -58,7 +60,7 @@ impl ComparisonPlugins {
 #[derive(Clone, Default)]
 pub struct RustCheckInputs {
     pub runner_host_inputs: RunnerHostInputs,
-    pub enforced_lifecycle_policies: Vec<GoTestProjectFile>,
+    pub enforced_lifecycle_policies: Vec<EnforcedPolicyFixture>,
     pub plugins: Option<ComparisonPlugins>,
 }
 
@@ -67,7 +69,69 @@ pub struct RustCheckInputs {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordedGoCheckFlags {
     pub runner_host_inputs: RunnerHostInputs,
-    pub enforced_lifecycle_policies: Vec<GoTestProjectFile>,
+    pub enforced_lifecycle_policies: Vec<EnforcedPolicyFixture>,
+}
+
+/// An enforced policy fixture: the path below `tests/fixtures` that `--enforce-policy` names, and
+/// every fixture file of its local `extends` chain, the named file first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnforcedPolicyFixture {
+    pub path: String,
+    pub chain: Vec<GoTestProjectFile>,
+}
+
+fn lexically_normalized(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            std::path::Component::ParentDir => {
+                normalized.pop();
+            }
+            std::path::Component::CurDir => {}
+            std::path::Component::Normal(_)
+            | std::path::Component::RootDir
+            | std::path::Component::Prefix(_) => normalized.push(component),
+        }
+    }
+    normalized
+}
+
+fn fixture_policy_chain(
+    repository_root: &Path,
+    input: &ComparisonInputIdentifier,
+    fixture: &str,
+    chain: &mut Vec<GoTestProjectFile>,
+) -> Result<(), FixtureGoArgumentError> {
+    if chain.iter().any(|file| file.path == fixture) {
+        return Ok(());
+    }
+    let text = fixture_argument_value(
+        repository_root,
+        input,
+        &format!("{FIXTURE_FILE_ARGUMENT_PREFIX}{fixture}"),
+    )?;
+    chain.push(GoTestProjectFile {
+        path: fixture.to_owned(),
+        text: text.clone(),
+    });
+    let Some(format) = ConfigurationFormat::of_file_name(fixture) else {
+        return Ok(());
+    };
+    let Ok(source) = SourceText::new(SourceId::new(0), fixture, text) else {
+        return Ok(());
+    };
+    let directory = Path::new(fixture).parent().unwrap_or_else(|| Path::new(""));
+    for base in parse_enforced_lifecycle_policy_layer(&source, format)
+        .layer
+        .extends
+    {
+        if base.value.contains(':') {
+            continue;
+        }
+        let base = lexically_normalized(&directory.join(&base.value));
+        fixture_policy_chain(repository_root, input, &base.to_string_lossy(), chain)?;
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -152,9 +216,11 @@ pub fn recorded_go_check_flags(
                     value: value.clone(),
                 });
             };
-            enforced_lifecycle_policies.push(GoTestProjectFile {
+            let mut chain = Vec::new();
+            fixture_policy_chain(repository_root, input, fixture, &mut chain)?;
+            enforced_lifecycle_policies.push(EnforcedPolicyFixture {
                 path: fixture.to_owned(),
-                text: fixture_argument_value(repository_root, input, value)?,
+                chain,
             });
             continue;
         }
@@ -416,12 +482,13 @@ pub fn observe_rust_findings(
         .iter()
         .map(|policy| Path::new(ENFORCED_POLICY_DIRECTORY).join(&policy.path))
         .collect();
-    for (policy, path) in check_inputs
+    for file in check_inputs
         .enforced_lifecycle_policies
         .iter()
-        .zip(&enforced_lifecycle_policy_files)
+        .flat_map(|policy| &policy.chain)
     {
-        file_system = file_system.with_file(&path.to_string_lossy(), policy.text.clone());
+        let path = Path::new(ENFORCED_POLICY_DIRECTORY).join(&file.path);
+        file_system = file_system.with_file(&path.to_string_lossy(), file.text.clone());
     }
     let environment = CheckEnvironment {
         file_system: &file_system,
