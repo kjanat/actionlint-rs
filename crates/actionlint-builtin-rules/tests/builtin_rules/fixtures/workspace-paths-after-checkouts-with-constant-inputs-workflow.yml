@@ -1,0 +1,25 @@
+on: push
+jobs:
+  constant-default-inputs:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ null }}
+          path: ${{ format('') }}
+          clean: ${{ true }}
+      - uses: ./after-constant-default-inputs
+  constant-branch:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ format('{0}', 'main') }}
+      - uses: ./after-constant-branch
+  runtime-ref:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.head_ref }}
+      - uses: ./after-runtime-ref
