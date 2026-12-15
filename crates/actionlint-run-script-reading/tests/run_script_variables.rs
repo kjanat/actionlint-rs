@@ -311,3 +311,62 @@ fn a_shell_that_runs_command_text_of_this_script_reads_names_from_it() {
         ]
     );
 }
+
+#[test]
+fn a_shell_behind_a_path_a_wrapper_operand_or_source_of_the_standard_input_runs_command_text() {
+    use ComputedNameUse::CommandReadingVariablesByName;
+    similar_asserts::assert_eq!(
+        actual: computed_name_uses_and_texts(indoc! {r#"
+            /bin/bash -c 'echo "$NAME"'
+            timeout 1 echo bash
+            nohup echo bash
+            stdbuf -oL echo bash
+            timeout -s KILL 5 sh -c 'echo "$NAME"'
+            bash -s arg <<'EOF'
+            echo "$NAME"
+            EOF
+            bash script.sh -c foo
+            source /dev/stdin <<'EOF'
+            echo "$NAME"
+            EOF
+            . ./settings.sh
+        "#}),
+        expected: [
+            (CommandReadingVariablesByName("/bin/bash".to_owned()), "/bin/bash"),
+            (CommandReadingVariablesByName("timeout".to_owned()), "timeout"),
+            (CommandReadingVariablesByName("bash".to_owned()), "bash"),
+            (CommandReadingVariablesByName("source".to_owned()), "source"),
+        ]
+    );
+}
+
+#[test]
+fn quoting_comments_and_here_document_delimiters_follow_bash() {
+    use ShellVariablePlaceKind::{NameInAnotherForm, Read};
+    similar_asserts::assert_eq!(
+        actual: places_and_texts(concat!(
+            "trap 'echo \"$TRAPPED\"' EXIT\n",
+            "echo x\\ #$ESCAPED\n",
+            "echo \"$(printf '%s' '$LITERAL')\"\n",
+            "echo \"${A#'$QUOTED'}\" \"${B#$UNQUOTED}\"\n",
+            "cat <<''\n",
+            "$EMPTY_DELIMITER\n",
+            "\n",
+            "echo \"$AFTER_EMPTY\"\n",
+            "echo ${C:-\"}\"}; echo '$BRACE'\n",
+            "echo ./HEAD_REF.txt\n",
+        )),
+        expected: [
+            (NameInAnotherForm, "echo".to_owned(), r#"'echo "$TRAPPED"'"#),
+            (Read, "TRAPPED".to_owned(), "TRAPPED"),
+            (NameInAnotherForm, "EXIT".to_owned(), "EXIT"),
+            (Read, "ESCAPED".to_owned(), "ESCAPED"),
+            (NameInAnotherForm, "s".to_owned(), "'%s'"),
+            (Read, "A".to_owned(), "A"),
+            (Read, "B".to_owned(), "B"),
+            (Read, "UNQUOTED".to_owned(), "UNQUOTED"),
+            (Read, "AFTER_EMPTY".to_owned(), "AFTER_EMPTY"),
+            (Read, "C".to_owned(), "C"),
+        ]
+    );
+}
