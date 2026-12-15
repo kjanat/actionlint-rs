@@ -46,7 +46,7 @@ _.path = ["{{config_root}}/node_modules/.bin"]
 }
 "upstream/schemastore"              = {
   url    = "https://github.com/SchemaStore/schemastore.git",
-  ref    = "aa4b978fadbed456afc19e70a2b9e94ab4f6558b",
+  ref    = "85c163f78181ed3b6c18c33d2840025073260b1f",
   filter = "blob:none"
 }
 "upstream/yaml-test-suite"          = {
