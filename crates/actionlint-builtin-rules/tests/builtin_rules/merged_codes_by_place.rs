@@ -430,7 +430,7 @@ fn queue_max_with_cancel_in_progress_is_rejected_at_workflow_load_as_text_and_fr
 }
 
 #[test]
-fn a_workspace_path_is_a_warning_that_github_accepts_in_a_workflow_and_in_an_action() {
+fn a_workspace_path_is_information_in_a_workflow_and_a_warning_in_an_action() {
     similar_asserts::assert_eq!(
         actual: verdicts(
             "workspace-relative-uses",
@@ -457,7 +457,7 @@ fn a_workspace_path_is_a_warning_that_github_accepts_in_a_workflow_and_in_an_act
             accepted(
                 "workspace-path-without-a-known-checkout",
                 "./inner",
-                Severity::Warning
+                Severity::Information
             ),
             accepted(
                 "workspace-path-without-a-known-checkout",

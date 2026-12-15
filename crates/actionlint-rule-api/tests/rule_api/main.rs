@@ -602,6 +602,107 @@ fn a_finding_takes_the_verdict_of_its_code_unless_its_github_reading_overrides_i
     );
 }
 
+struct ReportsWithItsOwnSeverity;
+
+impl Rule for ReportsWithItsOwnSeverity {
+    type Subject = DocumentFile;
+
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "reports-with-its-own-severity",
+        "test rule",
+        &[&REJECTED_AT_LOAD_OR_IGNORED, &FADED_WARNING],
+    );
+
+    fn check<'project>(
+        &self,
+        subject: &&'project ProjectDocument,
+        _context: &RuleContext<'project, DocumentFile>,
+        report: &mut Reporter,
+    ) {
+        let span = subject.source().full_span();
+        report.report_with_severity(
+            &REJECTED_AT_LOAD_OR_IGNORED,
+            span,
+            Severity::Warning,
+            "warning without a fix",
+            None,
+        );
+        report.report_with_severity(
+            &FADED_WARNING,
+            span,
+            Severity::Information,
+            "information with a fix",
+            Some(ProposedFix {
+                title: "Replace".to_owned(),
+                applicability: FixApplicability::Safe,
+                edits: vec![ProposedEdit {
+                    span,
+                    replacement: "[]\n".to_owned(),
+                }],
+            }),
+        );
+    }
+}
+
+#[test]
+fn a_finding_with_its_own_severity_keeps_the_verdict_and_the_fix_of_its_code() {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            "workflow.yml",
+            "{}\n",
+            DocumentKind::Workflow,
+            DocumentRole::DeclaredByCaller(DocumentKind::Workflow),
+        )
+        .unwrap();
+    let project = builder.build();
+    let rules = RuleSet::new().with_rule(ReportsWithItsOwnSeverity).unwrap();
+    let run = rules.run(&CallGraphAndTypedExpressions::new(&project));
+    let verdicts: Vec<(
+        &str,
+        Severity,
+        Option<GithubRejection>,
+        Option<ReportedText>,
+    )> = run
+        .diagnostics
+        .iter()
+        .map(|diagnostic| {
+            (
+                diagnostic.message(),
+                diagnostic.severity(),
+                diagnostic.github_rejection(),
+                diagnostic.reported_text(),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: verdicts,
+        expected: [
+            (
+                "warning without a fix",
+                Severity::Warning,
+                Some(GithubRejection::WhenGithubLoadsTheFile),
+                None,
+            ),
+            (
+                "information with a fix",
+                Severity::Information,
+                None,
+                Some(ReportedText::WithoutEffect),
+            ),
+        ]
+    );
+    let fix_titles: Vec<Vec<&str>> = run
+        .diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.fixes().iter().map(|fix| fix.title()).collect())
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: fix_titles,
+        expected: [Vec::new(), vec!["Replace"]]
+    );
+}
+
 struct ReportsWithFixes;
 
 impl Rule for ReportsWithFixes {

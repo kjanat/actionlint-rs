@@ -152,6 +152,28 @@ impl Reporter {
         self.apply_reading_to_new_diagnostic(reported_before, reading);
     }
 
+    /// Reports a finding with its own severity in place of the default severity of its code. The
+    /// configured level of the rule or the code still takes precedence.
+    pub fn report_with_severity(
+        &mut self,
+        code: &'static RuleCode,
+        span: Span,
+        severity: Severity,
+        wording: impl Into<DiagnosticWording>,
+        fix: Option<ProposedFix>,
+    ) {
+        let reported_before = self.diagnostics.len();
+        match fix {
+            Some(fix) => self.report_with_fix(code, span, wording, fix),
+            None => self.report(code, span, wording),
+        }
+        if self.diagnostics.len() > reported_before
+            && let Some(diagnostic) = self.diagnostics.pop()
+        {
+            self.diagnostics.push(diagnostic.with_severity(severity));
+        }
+    }
+
     fn apply_reading_to_new_diagnostic(&mut self, reported_before: usize, reading: GithubReading) {
         if self.diagnostics.len() <= reported_before {
             return;
