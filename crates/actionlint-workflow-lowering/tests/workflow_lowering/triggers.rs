@@ -473,6 +473,33 @@ fn schedule_entries_are_lowered() {
 }
 
 #[test]
+fn an_empty_event_name_is_one_empty_string_problem_and_names_no_trigger() {
+    let fixture = Fixture::new(indoc! {r#"
+        on:
+        jobs: {}
+    "#});
+    let lowered = fixture.workflow();
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [("", LoweringProblemKind::EmptyString)]
+    );
+    similar_asserts::assert_eq!(actual: lowered.value.unwrap().triggers, expected: None);
+    let fixture = Fixture::new(indoc! {r#"
+        on: ['', push]
+        jobs: {}
+    "#});
+    let lowered = fixture.workflow();
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [("''", LoweringProblemKind::EmptyString)]
+    );
+    similar_asserts::assert_eq!(
+        actual: events(lowered.value.unwrap().triggers.as_ref().unwrap()),
+        expected: known(&[TriggerEvent::Push])
+    );
+}
+
+#[test]
 fn an_absent_configuration_is_unconfigured_and_a_failed_one_is_unreadable() {
     let fixture = Fixture::new(indoc! {r#"
         on:
