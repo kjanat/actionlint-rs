@@ -248,6 +248,15 @@ fn every_configuration_problem_has_a_message() {
             None,
         ),
         (
+            ConfigurationProblemKind::CodeSettingOfADisabledRule {
+                path: path("lint.rules.correctness.opt-in/opted-in"),
+                rule: "opt-in".to_owned(),
+                code: "opted-in".to_owned(),
+            },
+            "setting \"lint.rules.correctness.opt-in/opted-in\" turns on code \"opted-in\" of the disabled rule \"opt-in\"",
+            Some("set \"opt-in\" to \"on\" as well"),
+        ),
+        (
             ConfigurationProblemKind::InvalidRunnerLabelPattern {
                 path: path("repository.runners"),
                 pattern: "a\\".to_owned(),

@@ -177,6 +177,7 @@ pub fn resolve_lint_settings(
     let mut enablement = defaults.clone();
     let mut origins = BTreeMap::new();
     let mut code_origins = BTreeMap::new();
+    let mut enabling_code_settings = BTreeMap::new();
     if let Some(preset) = &configuration.rule_preset {
         let state = match preset.value {
             RulePreset::Recommended => None,
@@ -205,6 +206,14 @@ pub fn resolve_lint_settings(
             };
             let state = state_of_level(setting.level.value, RuleState::Enabled);
             code_origins.insert((rule.clone(), code.clone()), setting.level.span);
+            if state.is_enabled() {
+                enabling_code_settings.insert(
+                    (rule.clone(), code.clone()),
+                    (setting.path.clone(), setting.level.span),
+                );
+            } else {
+                enabling_code_settings.remove(&(rule.clone(), code.clone()));
+            }
             enablement = enablement.with_code_state(rule, code, state);
             continue;
         }
@@ -256,6 +265,7 @@ pub fn resolve_lint_settings(
                 known.resolve_code(name, rule_name, code_name, &path, &mut problems)
             {
                 code_origins.insert((rule.clone(), code.clone()), name.span);
+                enabling_code_settings.remove(&(rule.clone(), code.clone()));
                 enablement = enablement.with_code_state(rule, code, RuleState::Disabled);
             }
             continue;
@@ -263,6 +273,18 @@ pub fn resolve_lint_settings(
         if let Some(rule) = known.resolve(name, &path, &mut problems) {
             origins.insert(rule.clone(), name.span);
             enablement = enablement.with_state(rule, RuleState::Disabled);
+        }
+    }
+    for ((rule, code), (path, span)) in enabling_code_settings {
+        if !enablement.state_of(&rule).is_enabled() {
+            problems.push(ConfigurationProblem {
+                span,
+                kind: ConfigurationProblemKind::CodeSettingOfADisabledRule {
+                    path,
+                    rule: rule.to_string(),
+                    code: code.as_str().to_owned(),
+                },
+            });
         }
     }
     let mut configured_ignores = Vec::new();
