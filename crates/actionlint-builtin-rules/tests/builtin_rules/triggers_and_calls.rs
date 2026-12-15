@@ -157,8 +157,9 @@ fn events_leaves_an_unreadable_workflow_run_configuration_to_the_syntax_check() 
     );
 }
 
+/// GitHub run 49587863363 rejected `workflow_dispatch` with 26 inputs at load.
 #[test]
-fn events_limits_workflow_dispatch_to_twenty_five_inputs() {
+fn events_limits_workflow_dispatch_to_twenty_five_inputs_at_the_inputs_key() {
     let inputs = |count: usize| {
         (0..count)
             .map(|index| {
@@ -195,9 +196,9 @@ fn events_limits_workflow_dispatch_to_twenty_five_inputs() {
             .collect::<Vec<_>>(),
         expected: [(
             "too-many-workflow-dispatch-inputs",
-            twenty_six_inputs.trim(),
-            "workflow_dispatch declares 26 inputs, and GitHub Actions accepts at most 25",
-            None
+            "inputs",
+            "workflow_dispatch has 26 inputs, more than the 25 GitHub accepts",
+            Some("remove inputs until at most 25 remain")
         )]
     );
     similar_asserts::assert_eq!(

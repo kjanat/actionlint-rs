@@ -68,7 +68,7 @@ pub use crate::triggers::{
     WorkflowCallConfiguration, WorkflowCallInput, WorkflowCallInputType, WorkflowCallOutput,
     WorkflowCallSecret, WorkflowDispatchConfiguration, WorkflowDispatchInput,
     WorkflowDispatchInputDefinition, WorkflowDispatchInputProperties, WorkflowDispatchInputType,
-    WorkflowDispatchInputs,
+    WorkflowDispatchInputs, WorkflowDispatchInputsEntry,
 };
 pub use crate::uses_reference::{
     ActionHost, HostScheme, RepositoryReference, RepositoryReferenceDefect, UnknownUsesReason,

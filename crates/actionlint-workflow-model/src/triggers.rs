@@ -345,7 +345,13 @@ pub struct WorkflowCallOutput {
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorkflowDispatchConfiguration {
     pub span: Span,
-    pub inputs: Option<WorkflowDispatchInputs>,
+    pub inputs: Option<WorkflowDispatchInputsEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct WorkflowDispatchInputsEntry {
+    pub key_span: Span,
+    pub inputs: WorkflowDispatchInputs,
 }
 
 #[derive(Debug, Clone, PartialEq)]

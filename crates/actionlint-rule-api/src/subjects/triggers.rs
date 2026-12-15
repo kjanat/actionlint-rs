@@ -147,7 +147,9 @@ impl Subject for WorkflowDispatchInput {
                 else {
                     continue;
                 };
-                let Some(WorkflowDispatchInputs::Declared(inputs)) = &configuration.inputs else {
+                let Some(WorkflowDispatchInputs::Declared(inputs)) =
+                    configuration.inputs.as_ref().map(|entry| &entry.inputs)
+                else {
                     continue;
                 };
                 for input in &inputs.declarations {
