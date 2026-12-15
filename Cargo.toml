@@ -35,6 +35,7 @@ actionlint-project-model               = { path = "crates/actionlint-project-mod
 actionlint-reference-resolution        = { path = "crates/actionlint-reference-resolution" }
 actionlint-report-rendering            = { path = "crates/actionlint-report-rendering" }
 actionlint-rule-api                    = { path = "crates/actionlint-rule-api" }
+actionlint-run-script-template-values  = { path = "crates/actionlint-run-script-template-values" }
 actionlint-script-analysis             = { path = "crates/actionlint-script-analysis", default-features = false }
 actionlint-source-text                 = { path = "crates/actionlint-source-text" }
 actionlint-suppression-policy          = { path = "crates/actionlint-suppression-policy" }

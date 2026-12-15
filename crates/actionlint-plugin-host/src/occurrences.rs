@@ -7,12 +7,12 @@ use actionlint_project_model::{
 use actionlint_rule_api::{
     CallGraphAndTypedExpressions, RunScript, ScopeOwner, StepSettings, Subject,
 };
+use actionlint_run_script_template_values::template_string_alternatives;
 use actionlint_script_analysis::{
     CustomShells, ScriptLanguage, ShellArgumentPlatform, ShellCommandOrigin, ShellDialect,
     ShellInputOtherThanTheScriptFile, ShellInvocation, ShellLanguage, ShellOptionGroup,
     ShellOptionSetting, ShellOptionState, UndeterminedShellArguments, UnsupportedShellInvocation,
     analyze_shell_invocation, sh_family_dialect, shell_interpreter_name, shell_language,
-    template_string_alternatives,
 };
 use actionlint_source_text::{SourceText, Span};
 use actionlint_workflow_model::{

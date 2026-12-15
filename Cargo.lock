@@ -257,6 +257,7 @@ dependencies = [
  "actionlint-plugin-interface",
  "actionlint-project-model",
  "actionlint-rule-api",
+ "actionlint-run-script-template-values",
  "actionlint-script-analysis",
  "actionlint-source-text",
  "actionlint-workflow-model",
@@ -383,13 +384,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "actionlint-run-script-template-values"
+version = "0.0.0"
+dependencies = [
+ "actionlint-expression-syntax",
+ "actionlint-expression-types",
+ "actionlint-github-runner-compatibility",
+ "similar-asserts",
+]
+
+[[package]]
 name = "actionlint-script-analysis"
 version = "0.0.0"
 dependencies = [
  "actionlint-diagnostic",
- "actionlint-expression-syntax",
- "actionlint-expression-types",
- "actionlint-github-runner-compatibility",
  "similar-asserts",
 ]
 

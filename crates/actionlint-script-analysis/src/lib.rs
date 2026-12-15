@@ -3,7 +3,6 @@ mod shell_dialect;
 mod shell_invocation;
 mod shell_startup;
 mod shell_variable_name;
-mod template_values;
 
 pub use crate::script_languages::{
     BUILTIN_SHELL_LANGUAGES, CustomShell, CustomShells, InvalidScriptLanguage,
@@ -21,4 +20,3 @@ pub use crate::shell_startup::{
     ShellOptionGroup, ShellOptionSetting, ShellOptionState, ShellStartup,
 };
 pub use crate::shell_variable_name::{InvalidShellVariableName, ShellVariableName};
-pub use crate::template_values::template_string_alternatives;
