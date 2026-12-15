@@ -2389,7 +2389,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/expression-type/operand-type-array-index-not-number.yml",
-			"note": "go_differences.json reference-gap group: the runner converts an index to a number to read an element (actions/runner Index.cs:247-267 at 34c96b71); Rust types the result as the element type."
+			"note": "the runner converts an index to a number to read an element (actions/runner Index.cs:247-267 at 34c96b71); Rust types the result as the element type."
 		},
 		{
 			"rule": "expression-type",
@@ -2421,7 +2421,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/expression-type/operand-type-object-key-not-string.yml",
-			"note": "go_differences.json reference-gap groups: the runner reads a boolean, number or null key as its string form (actions/runner Index.cs:238-283 at 34c96b71)."
+			"note": "the runner reads a boolean, number or null key as its string form (actions/runner Index.cs:238-283 at 34c96b71)."
 		},
 		{
 			"rule": "expression-type",
@@ -4284,7 +4284,7 @@
 				"syntax-check/unused-anchor"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/alias-unused-anchor.yml",
-			"note": "Rust informs (go_differences.json group 17)"
+			"note": "Rust informs"
 		},
 		{
 			"rule": "syntax-check",
@@ -4308,7 +4308,7 @@
 				"syntax-check/invalid-template"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/alias-recursive.yml",
-			"note": "cannot isolate: the unprojected alias node also fails the parse of its section (here \"env\" section is alias node, parse.go:419); go_differences.json group 34, GitHub rejected the same shape in run 48073720706"
+			"note": "cannot isolate: the unprojected alias node also fails the parse of its section (here \"env\" section is alias node, parse.go:419); GitHub rejected the same shape in run 48073720706"
 		},
 		{
 			"rule": "syntax-check",
@@ -4330,7 +4330,7 @@
 				"concurrency-group/queue-maximum-with-cancel-in-progress"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/conflicting-keys-queue-max-cancel-in-progress.yml",
-			"note": "go_differences.json group 5 (run 48078557610): Rust reports in concurrency-group at the cancel-in-progress value"
+			"note": "run 48078557610: Rust reports in concurrency-group at the cancel-in-progress value"
 		},
 		{
 			"rule": "syntax-check",
@@ -4342,7 +4342,7 @@
 				"syntax-check/ambiguous-step-kind"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/conflicting-keys-wait-and-wait-all.yml",
-			"note": "go_differences.json group 40: Rust reports the combined step at its first key, Go at the wait-all key"
+			"note": "Rust reports the combined step at its first key, Go at the wait-all key"
 		},
 		{
 			"rule": "syntax-check",
@@ -4400,7 +4400,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/syntax-check/empty-value-empty-sequence-section.yml",
-			"note": "go_differences.json group 12: GitHub loaded needs: [] (probes/github/2026-12-08-load-time-values/probe-empty-needs-sequence.yml, run 48074542911), branches, types and options too"
+			"note": "GitHub loaded needs: [] (probes/github/2026-12-08-load-time-values/probe-empty-needs-sequence.yml, run 48074542911), branches, types and options too"
 		},
 		{
 			"rule": "syntax-check",
@@ -4734,7 +4734,7 @@
 				"parallel-steps/wait-all-set-to-false"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/invalid-value-wait-all-false.yml",
-			"note": "go_differences.json group 40 (run 48074536101)"
+			"note": "run 48074536101"
 		},
 		{
 			"rule": "syntax-check",
@@ -4744,7 +4744,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/syntax-check/invalid-value-timeout-minutes.yml",
-			"note": "go_differences.json group 30: GitHub loaded timeout-minutes 0 in run 48074543199 and -3.5 in run 48074543371"
+			"note": "GitHub loaded timeout-minutes 0 in run 48074543199 and -3.5 in run 48074543371"
 		},
 		{
 			"rule": "syntax-check",
@@ -4922,7 +4922,7 @@
 				"syntax-check/missing-required-key"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/missing-key-schedule-without-cron.yml",
-			"note": "GitHub rejected an entry without cron (go_differences.json group 43, run 48073722991)"
+			"note": "GitHub rejected an entry without cron (run 48073722991)"
 		},
 		{
 			"rule": "syntax-check",
@@ -4946,7 +4946,7 @@
 				"container-image/container-without-image"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/missing-key-container-image.yml",
-			"note": "go_differences.json group 3; the services form of the template maps to container-image/container-without-image"
+			"note": "the services form of the template maps to container-image/container-without-image"
 		},
 		{
 			"rule": "syntax-check",
@@ -4982,7 +4982,7 @@
 				"syntax-check/missing-required-key"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/missing-key-runs-on.yml",
-			"note": "go_differences.json group 32: Rust reports at the first key of the job mapping, Go at the job ID"
+			"note": "Rust reports at the first key of the job mapping, Go at the job ID"
 		},
 		{
 			"rule": "syntax-check",
@@ -4994,7 +4994,7 @@
 				"syntax-check/missing-required-key"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/missing-key-snapshot-image-name.yml",
-			"note": "go_differences.json group 32: Rust reports at the first key of the mapping, Go at the snapshot key"
+			"note": "Rust reports at the first key of the mapping, Go at the snapshot key"
 		},
 		{
 			"rule": "syntax-check",
@@ -5006,7 +5006,7 @@
 				"syntax-check/missing-required-key"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/missing-key-workflow-call-input-type.yml",
-			"note": "go_differences.json group 37: Rust reports at the mapping that lacks the key, Go at the input name"
+			"note": "Rust reports at the mapping that lacks the key, Go at the input name"
 		},
 		{
 			"rule": "syntax-check",
@@ -5018,7 +5018,7 @@
 				"syntax-check/missing-required-key"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/missing-key-workflow-call-output-value.yml",
-			"note": "go_differences.json group 37"
+			"note": ""
 		},
 		{
 			"rule": "syntax-check",
@@ -5030,7 +5030,7 @@
 				"credentials/incomplete-registry-credentials"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/missing-key-credentials.yml",
-			"note": "go_differences.json group 19: GitHub loaded a job container with only a username in run 48074542895; Rust warns in credentials at the credentials mapping"
+			"note": "GitHub loaded a job container with only a username in run 48074542895; Rust warns in credentials at the credentials mapping"
 		},
 		{
 			"rule": "syntax-check",
@@ -5042,7 +5042,7 @@
 				"syntax-check/missing-required-key"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/missing-key-concurrency-group.yml",
-			"note": "go_differences.json group 32: Rust reports at the first key of the mapping, Go at the concurrency key"
+			"note": "Rust reports at the first key of the mapping, Go at the concurrency key"
 		},
 		{
 			"rule": "syntax-check",
@@ -5054,7 +5054,7 @@
 				"syntax-check/missing-required-key"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/missing-key-environment-name.yml",
-			"note": "go_differences.json group 32"
+			"note": ""
 		},
 		{
 			"rule": "syntax-check",
@@ -5138,7 +5138,7 @@
 				"syntax-check/invalid-template"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/type-mismatch-on-alias-node.yml",
-			"note": "reachable only for an unprojected recursive alias; Go also reports syntax-check 2:5 recursive alias \"root\"; Rust reports the alias once (go_differences.json group 34)"
+			"note": "reachable only for an unprojected recursive alias; Go also reports syntax-check 2:5 recursive alias \"root\"; Rust reports the alias once"
 		},
 		{
 			"rule": "syntax-check",
@@ -5280,7 +5280,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/syntax-check/type-mismatch-schedule-without-mapping.yml",
-			"note": "go_differences.json group 43: GitHub loaded on: [push, schedule] in run 48073734843; Rust accepts the sequence and string forms alike"
+			"note": "GitHub loaded on: [push, schedule] in run 48073734843; Rust accepts the sequence and string forms alike"
 		},
 		{
 			"rule": "syntax-check",
@@ -5292,7 +5292,7 @@
 				"syntax-check/invalid-template"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/type-mismatch-alias-in-matrix-row.yml",
-			"note": "cannot isolate: only a recursive alias stays an alias node after projection, so Go also reports syntax-check 8:16 recursive alias \"a\" (alias_projection.go:136); Rust reports the alias once (go_differences.json group 34)"
+			"note": "cannot isolate: only a recursive alias stays an alias node after projection, so Go also reports syntax-check 8:16 recursive alias \"a\" (alias_projection.go:136); Rust reports the alias once"
 		},
 		{
 			"rule": "syntax-check",
@@ -5464,7 +5464,7 @@
 				"syntax-check/missing-flow-entry-separator"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/yaml.yml",
-			"note": "the suffix is a go-yaml library message (LoadError.Message via codec.LoadDiagnostics); Go stops at the first YAML error and Rust recovers and adds unterminated-flow-collection, wrong-value-shape, sequence-entry-not-allowed and empty-job (go_differences.json group 0); the admission error at parse.go:2070 shares this wrapper"
+			"note": "the suffix is a go-yaml library message (LoadError.Message via codec.LoadDiagnostics); Go stops at the first YAML error and Rust recovers and adds unterminated-flow-collection, wrong-value-shape, sequence-entry-not-allowed and empty-job; the admission error at parse.go:2070 shares this wrapper"
 		},
 		{
 			"rule": "syntax-check",
@@ -5476,7 +5476,7 @@
 				"syntax-check/missing-flow-entry-separator"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/yaml.yml",
-			"note": "source lies in the go-yaml module, outside the Go checkout; emitted through the wrapper at parse.go:2015 (go_differences.json group 0 for the Rust extras)"
+			"note": "source lies in the go-yaml module, outside the Go checkout; emitted through the wrapper at parse.go:2015"
 		},
 		{
 			"rule": "syntax-check",
@@ -5500,7 +5500,7 @@
 				"syntax-check/undefined-alias"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/yaml-unknown-anchor.yml",
-			"note": "source lies in the go-yaml module; Go reports only the first undefined alias of a file and Rust reports each (go_differences.json group 45, run 48073730015)"
+			"note": "source lies in the go-yaml module; Go reports only the first undefined alias of a file and Rust reports each (run 48073730015)"
 		},
 		{
 			"rule": "syntax-check",

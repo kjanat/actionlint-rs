@@ -10,6 +10,10 @@ publish     = { workspace = true }
 [package.metadata.actionlint]
 layer = 5
 
+[[test]]
+harness = false
+name    = "comparison_against_go_findings"
+
 [dependencies]
 actionlint                    = { workspace = true }
 actionlint-host-interfaces    = { workspace = true }
@@ -30,6 +34,7 @@ yaml-rust2                    = { workspace = true }
 actionlint-expression-syntax           = { workspace = true }
 actionlint-expression-types            = { workspace = true }
 actionlint-github-runner-compatibility = { workspace = true }
+libtest-mimic                          = { workspace = true }
 similar-asserts.workspace              = true
 
 [lints]
