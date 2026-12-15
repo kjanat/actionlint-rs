@@ -7,8 +7,8 @@ use actionlint_builtin_rules::{
 use actionlint_glob_matching::{FilterPattern, FilterPatternKind, parse_filter_pattern};
 use actionlint_rule_api::Rule;
 use actionlint_shell_command_analysis::{
-    CustomShell, CustomShells, ScriptLanguage, ShellOptionSetting, StartupOptionProblem,
-    normalized_shell_command, startup_option,
+    CustomShell, CustomShells, ScriptLanguage, ShellOptionProblem, ShellOptionSetting,
+    normalized_shell_command, shell_option_setting,
 };
 use actionlint_source_text::{SourceText, Span};
 use actionlint_suppression_policy::{REMOTE_FINDING_VISIBILITY_NAMES, RemoteFindingVisibility};
@@ -216,13 +216,13 @@ pub struct ShellDeclaration {
     pub path: SettingPath,
     pub command: Spanned<String>,
     pub language: Spanned<ScriptLanguage>,
-    pub startup_options: Vec<ShellOptionSetting>,
+    pub shell_options: Vec<ShellOptionSetting>,
 }
 
 impl ShellDeclaration {
     pub fn custom_shell(&self) -> CustomShell {
         CustomShell::new(&self.command.value, self.language.value.clone())
-            .with_startup_options(self.startup_options.clone())
+            .with_shell_options(self.shell_options.clone())
     }
 }
 
@@ -893,9 +893,9 @@ impl Decoder {
         let names = self.text_list(&entry.value, path);
         let mut options = Vec::new();
         for (index, name) in names.into_iter().enumerate() {
-            match startup_option(language, &name.value) {
+            match shell_option_setting(language, &name.value) {
                 Ok(option) => options.push(option),
-                Err(StartupOptionProblem::LanguageWithoutStartupOptions) => {
+                Err(ShellOptionProblem::LanguageWithoutShellOptions) => {
                     self.report(
                         entry.key_span,
                         ConfigurationProblemKind::ShellOptionsOfLanguageWithoutOptions {
@@ -905,7 +905,7 @@ impl Decoder {
                     );
                     return Vec::new();
                 }
-                Err(StartupOptionProblem::UnknownOption { closest }) => self.report(
+                Err(ShellOptionProblem::UnknownOption { closest }) => self.report(
                     name.span,
                     ConfigurationProblemKind::UnknownShellOption {
                         path: path.index(index),
@@ -988,7 +988,7 @@ impl Decoder {
                 );
                 continue;
             }
-            let startup_options = match options {
+            let shell_options = match options {
                 Some((entry, entry_path)) => {
                     self.shell_options(entry, &entry_path, &language.value)
                 }
@@ -998,7 +998,7 @@ impl Decoder {
                 path: item_path,
                 command,
                 language,
-                startup_options,
+                shell_options,
             });
         }
         shells

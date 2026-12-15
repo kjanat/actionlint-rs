@@ -18,7 +18,7 @@ pub struct ShellOptionSetting {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct ShellStartup {
+pub struct ShellOptionsAtStart {
     settings: Vec<ShellOptionSetting>,
 }
 
@@ -67,7 +67,7 @@ const SET_OPTIONS_WITH_SHORT_FLAGS: &[(&str, char)] = &[
 const SETTINGS_WITH_SEQUENCE_EFFECTS: &[&str] = &["posix", "emacs", "vi", "privileged"];
 const EDITING_MODES: &[&str] = &["emacs", "vi"];
 
-impl ShellStartup {
+impl ShellOptionsAtStart {
     /// The reduction to initial settings follows `initialSettings` in the Go implementation.
     ///
     /// - [`bash.go`, line 85][initial-settings]
@@ -174,7 +174,7 @@ mod tests {
 
     #[test]
     fn set_options_render_on_one_line() {
-        let startup = ShellStartup::from_invocation_settings(&[
+        let options_at_start = ShellOptionsAtStart::from_invocation_settings(&[
             ShellOptionSetting {
                 group: ShellOptionGroup::Set,
                 name: "errexit",
@@ -187,13 +187,13 @@ mod tests {
             },
         ]);
         similar_asserts::assert_eq!(
-            actual: startup.command_line().as_deref(),
+            actual: options_at_start.command_line().as_deref(),
             expected: Some("set -e -o pipefail")
         );
     }
 
     #[test]
-    fn an_empty_startup_has_no_command_line() {
-        similar_asserts::assert_eq!(actual: ShellStartup::default().command_line(), expected: None);
+    fn no_shell_options_at_start_give_no_command_line() {
+        similar_asserts::assert_eq!(actual: ShellOptionsAtStart::default().command_line(), expected: None);
     }
 }

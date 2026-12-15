@@ -285,7 +285,7 @@ fn configuration_problem_statement(kind: &ConfigurationProblemKind) -> String {
         ),
         ConfigurationProblemKind::ShellOptionsOfLanguageWithoutOptions { path, language } => {
             format!(
-                "setting \"{path}\" lists startup options for language \"{language}\", and only bash and sh have them"
+                "setting \"{path}\" lists shell options for language \"{language}\", and only bash and sh have them"
             )
         }
         ConfigurationProblemKind::UnknownShellOption {

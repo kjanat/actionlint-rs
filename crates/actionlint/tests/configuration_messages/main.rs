@@ -433,7 +433,7 @@ fn every_configuration_problem_has_a_message() {
                 path: SettingPath::root().key("shells").index(0).key("options"),
                 language: "rust".to_owned(),
             },
-            "setting \"shells[0].options\" lists startup options for language \"rust\", and only bash and sh have them",
+            "setting \"shells[0].options\" lists shell options for language \"rust\", and only bash and sh have them",
             Some("remove the options"),
         ),
         (

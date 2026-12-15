@@ -6,7 +6,7 @@ use crate::shell_dialect::ShellDialect;
 use crate::shell_invocation::{
     BASH_SET_OPTION_NAMES, BASH_SHOPT_OPTION_NAMES, POSIX_SET_OPTION_NAMES,
 };
-use crate::shell_startup::{ShellOptionGroup, ShellOptionSetting, ShellOptionState};
+use crate::shell_options_at_start::{ShellOptionGroup, ShellOptionSetting, ShellOptionState};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ScriptLanguage(String);
@@ -100,7 +100,7 @@ pub fn normalized_shell_command(command_line: &str) -> String {
 pub struct CustomShell {
     command: String,
     language: ScriptLanguage,
-    startup_options: Vec<ShellOptionSetting>,
+    shell_options: Vec<ShellOptionSetting>,
 }
 
 impl CustomShell {
@@ -108,13 +108,13 @@ impl CustomShell {
         Self {
             command: normalized_shell_command(command),
             language,
-            startup_options: Vec::new(),
+            shell_options: Vec::new(),
         }
     }
 
-    pub fn with_startup_options(self, startup_options: Vec<ShellOptionSetting>) -> Self {
+    pub fn with_shell_options(self, shell_options: Vec<ShellOptionSetting>) -> Self {
         Self {
-            startup_options,
+            shell_options,
             ..self
         }
     }
@@ -127,8 +127,8 @@ impl CustomShell {
         &self.language
     }
 
-    pub fn startup_options(&self) -> &[ShellOptionSetting] {
-        &self.startup_options
+    pub fn shell_options(&self) -> &[ShellOptionSetting] {
+        &self.shell_options
     }
 }
 
@@ -179,24 +179,24 @@ pub fn shell_language<'shells>(
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StartupOptionProblem {
-    LanguageWithoutStartupOptions,
+pub enum ShellOptionProblem {
+    LanguageWithoutShellOptions,
     UnknownOption {
         closest: Option<CloseSpelling<'static>>,
     },
 }
 
-pub const LANGUAGES_WITH_STARTUP_OPTIONS: [&str; 2] = [BASH, SH];
+pub const LANGUAGES_WITH_SHELL_OPTIONS: [&str; 2] = [BASH, SH];
 
-pub fn startup_option(
+pub fn shell_option_setting(
     language: &ScriptLanguage,
     name: &str,
-) -> Result<ShellOptionSetting, StartupOptionProblem> {
+) -> Result<ShellOptionSetting, ShellOptionProblem> {
     let (set_options, shopt_options): (&[&'static str], &[&'static str]) =
         match language.sh_family_dialect() {
             Some(ShellDialect::Bash) => (BASH_SET_OPTION_NAMES, BASH_SHOPT_OPTION_NAMES),
             Some(ShellDialect::Sh) => (POSIX_SET_OPTION_NAMES, &[]),
-            None => return Err(StartupOptionProblem::LanguageWithoutStartupOptions),
+            None => return Err(ShellOptionProblem::LanguageWithoutShellOptions),
         };
     let enabled = |group, name| ShellOptionSetting {
         group,
@@ -209,7 +209,7 @@ pub fn startup_option(
     if let Some(found) = shopt_options.iter().find(|option| **option == name) {
         return Ok(enabled(ShellOptionGroup::Shopt, found));
     }
-    Err(StartupOptionProblem::UnknownOption {
+    Err(ShellOptionProblem::UnknownOption {
         closest: single_close_spelling(name, set_options.iter().chain(shopt_options).copied()),
     })
 }
@@ -323,7 +323,7 @@ mod tests {
     }
 
     #[test]
-    fn bash_and_sh_have_startup_options_and_other_languages_have_none() {
+    fn bash_and_sh_have_shell_options_and_other_languages_have_none() {
         let set = |name| ShellOptionSetting {
             group: ShellOptionGroup::Set,
             name,
@@ -331,12 +331,12 @@ mod tests {
         };
         similar_asserts::assert_eq!(
             actual: [
-                startup_option(&language("bash"), "errexit"),
-                startup_option(&language("bash"), "extglob"),
-                startup_option(&language("sh"), "nounset"),
-                startup_option(&language("sh"), "pipefail"),
-                startup_option(&language("bash"), "errexti"),
-                startup_option(&language("rust"), "errexit"),
+                shell_option_setting(&language("bash"), "errexit"),
+                shell_option_setting(&language("bash"), "extglob"),
+                shell_option_setting(&language("sh"), "nounset"),
+                shell_option_setting(&language("sh"), "pipefail"),
+                shell_option_setting(&language("bash"), "errexti"),
+                shell_option_setting(&language("rust"), "errexit"),
             ],
             expected: [
                 Ok(set("errexit")),
@@ -346,14 +346,14 @@ mod tests {
                     state: ShellOptionState::Enabled,
                 }),
                 Ok(set("nounset")),
-                Err(StartupOptionProblem::UnknownOption { closest: None }),
-                Err(StartupOptionProblem::UnknownOption {
+                Err(ShellOptionProblem::UnknownOption { closest: None }),
+                Err(ShellOptionProblem::UnknownOption {
                     closest: Some(CloseSpelling {
                         candidate: "errexit",
                         difference: SpellingDifference::FewEdits,
                     }),
                 }),
-                Err(StartupOptionProblem::LanguageWithoutStartupOptions),
+                Err(ShellOptionProblem::LanguageWithoutShellOptions),
             ]
         );
         similar_asserts::assert_eq!(
