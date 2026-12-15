@@ -11,7 +11,7 @@ mod ruby;
 mod rust_language;
 mod windows_command_prompt;
 
-use actionlint_shell_command_analysis::{
+use actionlint_run_script_reading::{
     EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReaderLanguage,
     ScriptReading, UnlistedEnvironmentReadForm, WrittenText, read_script,
 };

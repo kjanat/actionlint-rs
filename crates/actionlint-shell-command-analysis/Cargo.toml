@@ -11,13 +11,9 @@ publish     = { workspace = true }
 layer = 2
 
 [dependencies]
-actionlint-diagnostic                  = { workspace = true }
-actionlint-expression-syntax           = { workspace = true }
-actionlint-github-runner-compatibility = { workspace = true }
+actionlint-diagnostic = { workspace = true }
 
 [dev-dependencies]
-indoc                     = { workspace = true }
-serde_json                = { workspace = true }
 similar-asserts.workspace = true
 
 [lints]

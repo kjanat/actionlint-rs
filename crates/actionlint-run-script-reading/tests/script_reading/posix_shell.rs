@@ -1,7 +1,8 @@
-use actionlint_shell_command_analysis::{
-    EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReaderLanguage, ShellDialect,
+use actionlint_run_script_reading::{
+    EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReaderLanguage,
     UnlistedEnvironmentReadForm,
 };
+use actionlint_shell_command_analysis::ShellDialect;
 use indoc::{formatdoc, indoc};
 
 use crate::{ReadingTexts, appended, printed, read, reads};

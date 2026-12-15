@@ -1,7 +1,8 @@
-use actionlint_shell_command_analysis::{
-    ScriptReaderLanguage, ShellDialect, WorkflowCommandLineProblem, WorkflowCommandReader,
-    WrittenText, literal_standard_output_lines, read_script,
+use actionlint_run_script_reading::{
+    ScriptReaderLanguage, WorkflowCommandLineProblem, WorkflowCommandReader, WrittenText,
+    literal_standard_output_lines, read_script,
 };
+use actionlint_shell_command_analysis::ShellDialect;
 use serde_json::Value;
 
 /// The runner's `ActionCommand.TryParseV2` read each line of this capture, and the capture

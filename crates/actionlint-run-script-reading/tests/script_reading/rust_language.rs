@@ -1,4 +1,4 @@
-use actionlint_shell_command_analysis::{
+use actionlint_run_script_reading::{
     EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReaderLanguage,
     UnlistedEnvironmentReadForm,
 };

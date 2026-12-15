@@ -64,6 +64,7 @@ dependencies = [
  "actionlint-glob-matching",
  "actionlint-project-model",
  "actionlint-rule-api",
+ "actionlint-run-script-reading",
  "actionlint-shell-command-analysis",
  "actionlint-source-text",
  "actionlint-suppression-policy",
@@ -390,8 +391,10 @@ name = "actionlint-run-script-reading"
 version = "0.0.0"
 dependencies = [
  "actionlint-expression-syntax",
+ "actionlint-github-runner-compatibility",
  "actionlint-shell-command-analysis",
  "indoc",
+ "serde_json",
  "shuck-ast",
  "shuck-indexer",
  "shuck-parser",
@@ -414,10 +417,6 @@ name = "actionlint-shell-command-analysis"
 version = "0.0.0"
 dependencies = [
  "actionlint-diagnostic",
- "actionlint-expression-syntax",
- "actionlint-github-runner-compatibility",
- "indoc",
- "serde_json",
  "similar-asserts",
 ]
 

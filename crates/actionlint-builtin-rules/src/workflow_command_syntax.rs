@@ -2,10 +2,10 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
 };
-use actionlint_shell_command_analysis::{
-    CustomShells, WorkflowCommandLineProblem, WorkflowCommandReader, literal_standard_output_lines,
-    read_script,
+use actionlint_run_script_reading::{
+    WorkflowCommandLineProblem, WorkflowCommandReader, literal_standard_output_lines, read_script,
 };
+use actionlint_shell_command_analysis::CustomShells;
 
 use crate::run_script_source_span::source_span_of_run_script_bytes;
 use crate::script_shell::{ScriptReaderChoice, script_reader_choice};
