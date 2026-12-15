@@ -532,7 +532,7 @@ fn an_empty_schedule_and_an_empty_workflows_filter_are_rejected() {
     similar_asserts::assert_eq!(
         actual: texts(&findings),
         expected: [
-            ("workflow.yml", "schedule-without-entries", "schedule: []"),
+            ("workflow.yml", "schedule-without-entries", "[]"),
             ("workflow.yml", "empty-workflows-filter", "workflows: []"),
         ]
     );

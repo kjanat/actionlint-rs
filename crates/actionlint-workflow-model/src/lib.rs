@@ -62,7 +62,7 @@ pub use crate::text_source_map::{
 };
 pub use crate::triggers::{
     ACTIVITY_TYPE_NAMES, ActivityType, ActivityTypeEntry, ActivityTypes, ParsedFilterPattern,
-    RepositoryDispatchConfiguration, ScheduleEntry, TRIGGER_EVENT_NAMES, Trigger,
+    RepositoryDispatchConfiguration, ScheduleEntries, ScheduleEntry, TRIGGER_EVENT_NAMES, Trigger,
     TriggerConfiguration, TriggerEvent, TriggerEventName, TriggerFilter, TriggerFilterKind,
     TriggerFilterPattern, TriggerForm, Triggers, WebhookTriggerConfiguration,
     WorkflowCallConfiguration, WorkflowCallInput, WorkflowCallInputType, WorkflowCallOutput,

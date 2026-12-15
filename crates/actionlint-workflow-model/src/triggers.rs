@@ -228,7 +228,7 @@ pub enum TriggerConfiguration {
     Unconfigured,
     Unreadable,
     Webhook(WebhookTriggerConfiguration),
-    Schedule(Vec<ScheduleEntry>),
+    Schedule(ScheduleEntries),
     WorkflowCall(WorkflowCallConfiguration),
     WorkflowDispatch(WorkflowDispatchConfiguration),
     RepositoryDispatch(RepositoryDispatchConfiguration),
@@ -286,6 +286,12 @@ pub enum ParsedFilterPattern {
         problems: Vec<Spanned<FilterPatternProblemKind>>,
     },
     NotParsed,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScheduleEntries {
+    pub span: Span,
+    pub entries: Vec<ScheduleEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

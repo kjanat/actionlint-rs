@@ -29,10 +29,10 @@ impl Subject for ScheduleTrigger {
                 .iter()
                 .flat_map(|triggers| &triggers.triggers);
             for trigger in triggers {
-                let TriggerConfiguration::Schedule(entries) = &trigger.configuration else {
+                let TriggerConfiguration::Schedule(schedule) = &trigger.configuration else {
                     continue;
                 };
-                occurrences.extend(entries.iter().map(|entry| {
+                occurrences.extend(schedule.entries.iter().map(|entry| {
                     Occurrence::new(
                         entry,
                         Scope {
