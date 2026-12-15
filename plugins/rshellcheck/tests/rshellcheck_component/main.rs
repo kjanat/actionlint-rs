@@ -1352,7 +1352,7 @@ fn one_note_for_a_skipped_script_lists_every_rule_of_the_plugin_that_skips_it() 
     similar_asserts::assert_eq!(
         actual: explanations_and_rules_of_unevaluated_places(&fixture.build()),
         expected: vec![(
-            "cannot check the run scripts under shell \"bash -c {0}\", where the shell reads no script file from {0}"
+            "cannot check the run scripts under shell \"bash -c {0}\", where the step passes the script path as the command string"
                 .to_owned(),
             vec!["rshellcheck".to_owned(), "rshellcheck:errexit-status".to_owned()],
         )]

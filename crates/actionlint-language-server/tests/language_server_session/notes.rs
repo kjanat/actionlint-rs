@@ -69,8 +69,7 @@ fn notes_capability() -> Value {
     json!({ "experimental": { "actionlint/analysisNotes": true } })
 }
 
-const RSHELLCHECK_RULES_ON_BY_DEFAULT: [&str; 2] =
-    ["rshellcheck", "rshellcheck:invalid-output-file"];
+const RSHELLCHECK_RULES_ON_BY_DEFAULT: [&str; 1] = ["rshellcheck"];
 
 fn run_rshellcheck_plugin_in(editor: &mut Editor) {
     editor.plugins = PluginSupport::RunComponents(PluginRuntime::new(
@@ -303,7 +302,7 @@ fn a_step_the_rshellcheck_rules_leave_unevaluated_gives_a_client_without_the_not
                     "code": "analysis-incomplete",
                     "source": "actionlint",
                     "message": format!(
-                        "rules rshellcheck and rshellcheck:invalid-output-file {}",
+                        "rule rshellcheck {}",
                         note["reason"].as_str().unwrap()
                     )
                 }]
@@ -323,11 +322,7 @@ fn the_scripts_of_disabled_rshellcheck_rules_give_neither_a_note_diagnostic_nor_
             indoc! {r#"
                 lint:
                   rules:
-                    disable:
-                      - rshellcheck
-                      - rshellcheck:errexit-status
-                      - rshellcheck:invalid-output-file
-                      - rshellcheck:workflow-command-syntax
+                    disable: [rshellcheck]
             "#},
         ),
     ]);
