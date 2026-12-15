@@ -1,0 +1,408 @@
+use crate::calendar_date::CalendarDate;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LifecycleSubject {
+    Runners,
+    ActionRuntimes,
+    LanguageRuntimes,
+}
+
+pub const LIFECYCLE_SUBJECT_NAMES: &[&str] = &["runners", "action-runtimes", "language-runtimes"];
+
+impl LifecycleSubject {
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "runners" => Some(Self::Runners),
+            "action-runtimes" => Some(Self::ActionRuntimes),
+            "language-runtimes" => Some(Self::LanguageRuntimes),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LifecycleEventKind {
+    SupportEnds,
+    SupportStarts,
+    RuntimeReplaced,
+}
+
+pub const LIFECYCLE_EVENT_KIND_NAMES: &[&str] =
+    &["support-ends", "support-starts", "runtime-replaced"];
+
+impl LifecycleEventKind {
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "support-ends" => Some(Self::SupportEnds),
+            "support-starts" => Some(Self::SupportStarts),
+            "runtime-replaced" => Some(Self::RuntimeReplaced),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::SupportEnds => "support-ends",
+            Self::SupportStarts => "support-starts",
+            Self::RuntimeReplaced => "runtime-replaced",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ServiceKind {
+    GitHubCom,
+    GitHubDataResidency,
+    GitHubEnterpriseServer,
+}
+
+pub const SERVICE_KIND_NAMES: &[&str] = &["github.com", "github-data-residency", "ghes"];
+
+impl ServiceKind {
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "github.com" => Some(Self::GitHubCom),
+            "github-data-residency" => Some(Self::GitHubDataResidency),
+            "ghes" => Some(Self::GitHubEnterpriseServer),
+            _ => None,
+        }
+    }
+}
+
+/// The services follow `ParseService` of the Go implementation: only GitHub Enterprise Server
+/// carries a version.
+///
+/// - [`service.go`, lines 26 to 44][parse-service]
+///
+/// [parse-service]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/services/service.go#L26-L44
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+pub enum WorkflowService {
+    #[default]
+    Unknown,
+    GitHubCom,
+    GitHubDataResidency,
+    GitHubEnterpriseServer {
+        version: Option<ServerVersion>,
+    },
+}
+
+impl WorkflowService {
+    pub fn kind(&self) -> Option<ServiceKind> {
+        match self {
+            Self::Unknown => None,
+            Self::GitHubCom => Some(ServiceKind::GitHubCom),
+            Self::GitHubDataResidency => Some(ServiceKind::GitHubDataResidency),
+            Self::GitHubEnterpriseServer { .. } => Some(ServiceKind::GitHubEnterpriseServer),
+        }
+    }
+
+    pub fn version(&self) -> Option<&ServerVersion> {
+        match self {
+            Self::GitHubEnterpriseServer { version } => version.as_ref(),
+            Self::Unknown | Self::GitHubCom | Self::GitHubDataResidency => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ServerVersion(Vec<u64>);
+
+impl ServerVersion {
+    pub fn parse(text: &str) -> Option<Self> {
+        let parts: Vec<&str> = text.split('.').collect();
+        if !(2..=3).contains(&parts.len()) {
+            return None;
+        }
+        parts
+            .iter()
+            .map(|part| {
+                (!part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+                    .then(|| part.parse::<u64>().ok())
+                    .flatten()
+            })
+            .collect::<Option<Vec<u64>>>()
+            .map(Self)
+    }
+
+    pub fn compare(&self, other: &Self) -> std::cmp::Ordering {
+        let length = self.0.len().max(other.0.len());
+        (0..length)
+            .map(|index| {
+                let left = self.0.get(index).copied().unwrap_or(0);
+                let right = other.0.get(index).copied().unwrap_or(0);
+                left.cmp(&right)
+            })
+            .find(|ordering| ordering.is_ne())
+            .unwrap_or(std::cmp::Ordering::Equal)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NotificationStart {
+    DaysBeforeTheEffectiveDate(u32),
+    OnTheEffectiveDate,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NotificationSeverity {
+    Information,
+    Warning,
+    Error,
+}
+
+pub const NOTIFICATION_SEVERITY_NAMES: &[&str] = &["info", "warning", "error"];
+
+impl NotificationSeverity {
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "info" => Some(Self::Information),
+            "warning" => Some(Self::Warning),
+            "error" => Some(Self::Error),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LifecycleNotification {
+    pub start: NotificationStart,
+    pub severity: NotificationSeverity,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct LifecyclePolicy {
+    pub id: String,
+    pub description: String,
+    pub subjects: Vec<LifecycleSubject>,
+    pub events: Vec<LifecycleEventKind>,
+    pub services: Vec<ServiceKind>,
+    pub notifications: Vec<LifecycleNotification>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LifecycleEvent {
+    pub subject: LifecycleSubject,
+    pub kind: LifecycleEventKind,
+    pub service: Option<ServiceKind>,
+    pub effective: Option<CalendarDate>,
+    pub announced: Option<CalendarDate>,
+    pub as_of: CalendarDate,
+    pub timing: LifecycleEventTiming,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LifecycleEventTiming {
+    InEffect,
+    Upcoming,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Assessment {
+    matched: bool,
+    active: bool,
+}
+
+fn assess(event: &LifecycleEvent, policies: &[LifecyclePolicy]) -> Assessment {
+    let mut assessment = Assessment {
+        matched: false,
+        active: false,
+    };
+    for policy in policies {
+        let service_matches = policy.services.is_empty()
+            || event
+                .service
+                .is_some_and(|service| policy.services.contains(&service));
+        if !policy.subjects.contains(&event.subject)
+            || !policy.events.contains(&event.kind)
+            || !service_matches
+        {
+            continue;
+        }
+        assessment.matched = true;
+        let Some(effective) = event.effective else {
+            continue;
+        };
+        for notification in &policy.notifications {
+            let start = match notification.start {
+                NotificationStart::DaysBeforeTheEffectiveDate(days) => effective.days_before(days),
+                NotificationStart::OnTheEffectiveDate => effective,
+            };
+            let start = match event.announced {
+                Some(announced) if start < announced => announced,
+                Some(_) | None => start,
+            };
+            if event.as_of >= start {
+                assessment.active = true;
+            }
+        }
+    }
+    assessment
+}
+
+/// An event in effect is reported unless a matching policy holds back its notification. An
+/// upcoming event is reported once a notification of a matching policy has started. This follows
+/// `assessLifecycle` of the Go implementation.
+///
+/// - [`lifecycle.go`, lines 14 to 75][assess-lifecycle]
+///
+/// [assess-lifecycle]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/policy/lifecycle.go#L14-L75
+pub fn lifecycle_event_is_reported(event: &LifecycleEvent, policies: &[LifecyclePolicy]) -> bool {
+    let assessment = assess(event, policies);
+    if assessment.active {
+        return true;
+    }
+    match event.timing {
+        LifecycleEventTiming::Upcoming => false,
+        LifecycleEventTiming::InEffect => {
+            event.kind == LifecycleEventKind::SupportStarts
+                || !assessment.matched
+                || event.effective.is_none()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        LifecycleEvent, LifecycleEventKind, LifecycleEventTiming, LifecycleNotification,
+        LifecyclePolicy, LifecycleSubject, NotificationSeverity, NotificationStart, ServerVersion,
+        ServiceKind, lifecycle_event_is_reported,
+    };
+    use crate::calendar_date::CalendarDate;
+
+    fn date(text: &str) -> CalendarDate {
+        CalendarDate::parse(text).unwrap()
+    }
+
+    fn event(
+        kind: LifecycleEventKind,
+        effective: &str,
+        timing: LifecycleEventTiming,
+    ) -> LifecycleEvent {
+        LifecycleEvent {
+            subject: LifecycleSubject::Runners,
+            kind,
+            service: Some(ServiceKind::GitHubCom),
+            effective: Some(date(effective)),
+            announced: None,
+            as_of: date("2026-09-01"),
+            timing,
+        }
+    }
+
+    fn notify_before(days: u32, services: Vec<ServiceKind>) -> LifecyclePolicy {
+        LifecyclePolicy {
+            id: "notify-early".to_owned(),
+            description: "Notify before runner support changes.".to_owned(),
+            subjects: vec![LifecycleSubject::Runners],
+            events: vec![LifecycleEventKind::SupportEnds],
+            services,
+            notifications: vec![LifecycleNotification {
+                start: NotificationStart::DaysBeforeTheEffectiveDate(days),
+                severity: NotificationSeverity::Warning,
+            }],
+        }
+    }
+
+    /// The cases follow `assessLifecycle` of the Go implementation and the
+    /// `self-hosted-arm32-support-will-end` fixture, assessed on 2026-09-01.
+    #[test]
+    fn an_upcoming_event_waits_for_a_notification_and_an_event_in_effect_shows_unless_held_back() {
+        let upcoming = event(
+            LifecycleEventKind::SupportEnds,
+            "2026-09-23",
+            LifecycleEventTiming::Upcoming,
+        );
+        let announced_late = LifecycleEvent {
+            announced: Some(date("2026-09-10")),
+            ..upcoming.clone()
+        };
+        let ended = event(
+            LifecycleEventKind::SupportEnds,
+            "2026-08-23",
+            LifecycleEventTiming::InEffect,
+        );
+        let cases = [
+            ("upcoming without a policy", upcoming.clone(), vec![], false),
+            (
+                "upcoming inside 90 days",
+                upcoming.clone(),
+                vec![notify_before(90, vec![])],
+                true,
+            ),
+            (
+                "upcoming outside 10 days",
+                upcoming.clone(),
+                vec![notify_before(10, vec![])],
+                false,
+            ),
+            (
+                "upcoming before its announcement",
+                announced_late,
+                vec![notify_before(90, vec![])],
+                false,
+            ),
+            (
+                "upcoming on another service",
+                upcoming,
+                vec![notify_before(90, vec![ServiceKind::GitHubEnterpriseServer])],
+                false,
+            ),
+            ("in effect without a policy", ended.clone(), vec![], true),
+            (
+                "in effect under a matching policy that has started",
+                ended.clone(),
+                vec![notify_before(0, vec![])],
+                true,
+            ),
+            (
+                "in effect under a matching policy that has not started",
+                LifecycleEvent {
+                    announced: Some(date("2026-12-01")),
+                    ..ended.clone()
+                },
+                vec![notify_before(0, vec![])],
+                false,
+            ),
+            (
+                "in effect without an effective date",
+                LifecycleEvent {
+                    effective: None,
+                    ..ended
+                },
+                vec![notify_before(0, vec![])],
+                true,
+            ),
+        ];
+        let reported: Vec<(&str, bool)> = cases
+            .iter()
+            .map(|(name, event, policies, _)| (*name, lifecycle_event_is_reported(event, policies)))
+            .collect();
+        let expected: Vec<(&str, bool)> = cases
+            .iter()
+            .map(|(name, _, _, expected)| (*name, *expected))
+            .collect();
+        similar_asserts::assert_eq!(actual: reported, expected: expected);
+    }
+
+    #[test]
+    fn a_server_version_compares_by_its_numbers() {
+        let version = |text| ServerVersion::parse(text);
+        similar_asserts::assert_eq!(
+            actual: (
+                version("3.14").zip(version("3.9")).map(|(left, right)| left.compare(&right)),
+                version("3.14.0").zip(version("3.14")).map(|(left, right)| left.compare(&right)),
+                version("3"),
+                version("3.x"),
+                version("3.1.2.4"),
+            ),
+            expected: (
+                Some(std::cmp::Ordering::Greater),
+                Some(std::cmp::Ordering::Equal),
+                None,
+                None,
+                None,
+            )
+        );
+    }
+}
