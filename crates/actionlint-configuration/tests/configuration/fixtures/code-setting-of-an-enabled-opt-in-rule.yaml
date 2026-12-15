@@ -1,0 +1,5 @@
+lint:
+  rules:
+    correctness:
+      opt-in: on
+      opt-in/opted-in: warn
