@@ -58,7 +58,10 @@ fn expression_syntax_reports_on_job_steps_and_composite_steps() {
             ("action.yml", "invalid-syntax", "'b'"),
         ]
     );
-    similar_asserts::assert_eq!(actual: found[0].message, expected: "a value is missing here, found \"==\"");
+    similar_asserts::assert_eq!(
+        actual: found[0].message,
+        expected: "at expression position 6, a value is missing here, found \"==\""
+    );
 }
 
 #[test]

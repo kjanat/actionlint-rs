@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_syntax::{
     RUNNER_EXPRESSION_LENGTH_LIMIT, SyntaxError, SyntaxErrorKind, TokenKind, UnexpectedInput,
-    runner_expression_length,
+    runner_expression_length, runner_position_in_expression,
 };
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -44,10 +44,17 @@ impl Rule for ExpressionSyntax {
         report: &mut Reporter,
     ) {
         for error in &subject.expression.syntax_errors {
+            let position = runner_position_in_expression(
+                &subject.expression.text,
+                error.span.start().to_usize(),
+            );
             report.report(
                 &INVALID_EXPRESSION_SYNTAX,
                 source_span(subject.expression, error.span),
-                syntax_error_message(error),
+                format!(
+                    "at expression position {position}, {}",
+                    syntax_error_message(error)
+                ),
             );
         }
         check_length(subject, report);
