@@ -1,0 +1,15 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  first:
+    needs: second
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo reached
+  second:
+    needs: first
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo reached

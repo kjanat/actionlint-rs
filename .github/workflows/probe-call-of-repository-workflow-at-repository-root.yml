@@ -1,0 +1,7 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: kjanat/actionlint-rs/probe-go-differences-callee-at-repository-root.yml@25a7ee20e1d4de8619d98ece1de74a1bdafd427f

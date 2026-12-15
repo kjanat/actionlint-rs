@@ -1,0 +1,9 @@
+name: probe-input-null
+description: Null input
+inputs:
+  token:
+runs:
+  using: composite
+  steps:
+    - run: echo reached
+      shell: bash

@@ -1,0 +1,12 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    environment:
+      url: https://example.com
+    steps:
+      - run: echo reached

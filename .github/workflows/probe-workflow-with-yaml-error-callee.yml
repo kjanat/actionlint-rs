@@ -1,0 +1,9 @@
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo [unclosed
+        name: {

@@ -1,9 +1,12 @@
 on:
-  workflow_call:
+  push:
+    branches: ['probe/**']
 permissions: {}
 jobs:
   probe:
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    container:
+      IMAGE: alpine:3
     steps:
       - run: echo reached

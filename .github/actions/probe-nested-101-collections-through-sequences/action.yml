@@ -1,0 +1,8 @@
+name: probe-nested-101-collections-through-sequences
+description: Unknown key holding nested flow sequences
+runs:
+  using: composite
+  steps:
+    - run: echo reached
+      shell: bash
+nested: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[x]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
