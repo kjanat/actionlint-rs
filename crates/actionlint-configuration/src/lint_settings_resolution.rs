@@ -101,7 +101,9 @@ fn suppression_permission(
         RuleLevel::On | RuleLevel::Information | RuleLevel::Warning | RuleLevel::Error => {
             let options = match &setting.options {
                 Some(RuleOptions::ForbiddenSuppression(options)) => Some(options),
-                Some(RuleOptions::JobTimeout(_)) | None => None,
+                Some(RuleOptions::JobTimeout(_) | RuleOptions::MissingPermissions(_)) | None => {
+                    None
+                }
             };
             let rules = match options.and_then(|options| options.rules.as_ref()) {
                 Some(names) => {

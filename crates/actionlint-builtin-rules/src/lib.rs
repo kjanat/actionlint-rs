@@ -228,7 +228,10 @@ pub use crate::missing_file::{
 pub use crate::missing_local_action::{
     LOCAL_ACTION_BEFORE_CHECKOUT, LOCAL_ACTION_NOT_FOUND, MissingLocalAction,
 };
-pub use crate::missing_permissions::{JOB_WITHOUT_PERMISSIONS, MissingPermissions};
+pub use crate::missing_permissions::{
+    JOB_WITHOUT_PERMISSIONS, MissingPermissions, PermissionRequirement,
+    WORKFLOW_WITHOUT_PERMISSIONS,
+};
 pub use crate::misspelled_action_metadata_key::{
     KEY_ONE_EDIT_FROM_DOCUMENTED_KEY, MisspelledActionMetadataKey,
 };
@@ -346,6 +349,7 @@ pub struct BuiltinRuleInputs {
     pub repository_variables: RepositoryNames,
     pub repository_secrets: RepositoryNames,
     pub job_timeout_limits: JobTimeoutLimits,
+    pub permission_requirement: PermissionRequirement,
     pub custom_shells: CustomShells,
 }
 
@@ -434,7 +438,9 @@ pub fn builtin_rule_set_with_inputs(
             repository_secrets: inputs.repository_secrets,
         })?
         .with_rule(ScriptInterpolation)?
-        .with_rule(MissingPermissions)?
+        .with_rule(MissingPermissions {
+            requirement: inputs.permission_requirement,
+        })?
         .with_rule(DuplicateWorkflowName)?
         .with_rule(WorkflowRunNames)?
         .with_rule(SymbolicLinkWorkflow)?

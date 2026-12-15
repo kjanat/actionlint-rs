@@ -143,6 +143,9 @@ pub enum ConfigurationProblemKind {
     EmptyText {
         path: SettingPath,
     },
+    EmptyList {
+        path: SettingPath,
+    },
     InvalidFilePattern {
         path: SettingPath,
         pattern: String,
@@ -255,6 +258,7 @@ impl ConfigurationProblemKind {
             | Self::UnknownChoice { .. }
             | Self::MissingRequiredKey { .. }
             | Self::EmptyText { .. }
+            | Self::EmptyList { .. }
             | Self::InvalidFilePattern { .. }
             | Self::IgnoreWithoutLocationSelector { .. }
             | Self::InvalidDuration { .. }
@@ -286,6 +290,7 @@ impl ConfigurationProblemKind {
             | Self::UnknownChoice { .. }
             | Self::MissingRequiredKey { .. }
             | Self::EmptyText { .. }
+            | Self::EmptyList { .. }
             | Self::InvalidFilePattern { .. }
             | Self::IgnoreWithoutLocationSelector { .. }
             | Self::InvalidDuration { .. }

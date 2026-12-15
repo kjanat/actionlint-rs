@@ -159,7 +159,20 @@ impl EffectiveSettings {
                 .rev()
                 .find_map(|setting| match &setting.options {
                     Some(RuleOptions::JobTimeout(limits)) => Some(*limits),
-                    Some(RuleOptions::ForbiddenSuppression(_)) | None => None,
+                    Some(
+                        RuleOptions::ForbiddenSuppression(_) | RuleOptions::MissingPermissions(_),
+                    )
+                    | None => None,
+                })
+                .unwrap_or_default(),
+            permission_requirement: configuration
+                .rule_settings
+                .iter()
+                .rev()
+                .find_map(|setting| match &setting.options {
+                    Some(RuleOptions::MissingPermissions(requirement)) => Some(*requirement),
+                    Some(RuleOptions::ForbiddenSuppression(_) | RuleOptions::JobTimeout(_))
+                    | None => None,
                 })
                 .unwrap_or_default(),
             custom_shells: configuration.custom_shells(),

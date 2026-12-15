@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use actionlint::builtin_rules::{
-    BuiltinRuleInputs, JobTimeoutLimits, RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes,
-    parse_runner_label_pattern,
+    BuiltinRuleInputs, JobTimeoutLimits, PermissionRequirement, RepositoryNames,
+    RepositoryRunnerLabels, TimeoutMinutes, parse_runner_label_pattern,
 };
 use actionlint::configuration::ResolvedLintSettings;
 use actionlint::diagnostic::{IncompletenessNote, RuleId, Severity};
@@ -646,7 +646,7 @@ fn named_files_are_checked_with_the_configuration_of_the_current_directory_even_
 }
 
 #[test]
-fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_job_timeout_limits_and_the_shells()
+fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_rule_options_and_the_shells()
  {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
@@ -666,6 +666,10 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_jo
                       job-timeout:
                         level: on
                         options: { min-minutes: 5, max-minutes: 60 }
+                    security:
+                      missing-permissions:
+                        level: error
+                        options: { require-at: workflow }
             "#},
         );
     let settings = effective_settings(
@@ -691,6 +695,7 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_jo
                 TimeoutMinutes::new(60.0)
             )
             .unwrap(),
+            permission_requirement: PermissionRequirement::Workflow,
             custom_shells: CustomShells::new(vec![CustomShell::new(
                 "actions-shell rust-script {0}",
                 ScriptLanguage::new("rust").unwrap()

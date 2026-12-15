@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use actionlint_builtin_rules::{
-    JobTimeout, JobTimeoutLimits, RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes,
-    parse_runner_label_pattern,
+    JobTimeout, JobTimeoutLimits, MissingPermissions, PermissionRequirement, RepositoryNames,
+    RepositoryRunnerLabels, TimeoutMinutes, parse_runner_label_pattern,
 };
 use actionlint_glob_matching::{FilterPattern, FilterPatternKind, parse_filter_pattern};
 use actionlint_rule_api::Rule;
@@ -136,6 +136,25 @@ pub struct RuleSettingDeclaration {
 pub enum RuleOptions {
     ForbiddenSuppression(ForbiddenSuppressionOptions),
     JobTimeout(JobTimeoutLimits),
+    MissingPermissions(PermissionRequirement),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum PermissionLocation {
+    Workflow,
+    EveryJob,
+}
+
+const PERMISSION_LOCATION_NAMES: &[&str] = &["workflow", "every-job"];
+
+impl PermissionLocation {
+    fn parse(text: &str) -> Option<Self> {
+        match text {
+            "workflow" => Some(Self::Workflow),
+            "every-job" => Some(Self::EveryJob),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1242,6 +1261,11 @@ impl Decoder {
                         .decode_job_timeout_limits(&field.value, &field_path)
                         .map(RuleOptions::JobTimeout);
                 }
+                "options" if entry.key == <MissingPermissions as Rule>::METADATA.id => {
+                    options = self
+                        .decode_missing_permissions_options(&field.value, &field_path)
+                        .map(RuleOptions::MissingPermissions);
+                }
                 "options" => self.unsupported_because(
                     field,
                     &field_path,
@@ -1306,6 +1330,84 @@ impl Decoder {
                 None
             }
         }
+    }
+
+    /// `require-at` takes one location or a non-empty list of them, as in the Go implementation.
+    ///
+    /// - [`missing_permissions.go`, lines 27 to 58][require-at]
+    ///
+    /// [require-at]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/missing_permissions.go#L27-L58
+    fn decode_missing_permissions_options(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Option<PermissionRequirement> {
+        let entries = self.mapping(node, path)?;
+        let mut requirement = PermissionRequirement::WorkflowOrEveryJob;
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "require-at" => {
+                    if let Some(required) = self.permission_locations(&entry.value, &entry_path) {
+                        requirement = required;
+                    }
+                }
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+        Some(requirement)
+    }
+
+    fn permission_locations(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Option<PermissionRequirement> {
+        let locations: Vec<PermissionLocation> = match &node.value {
+            ConfigurationNodeValue::Text(_) => {
+                vec![
+                    self.choice(
+                        node,
+                        path,
+                        PERMISSION_LOCATION_NAMES,
+                        PermissionLocation::parse,
+                    )?
+                    .value,
+                ]
+            }
+            ConfigurationNodeValue::Null
+            | ConfigurationNodeValue::Boolean(_)
+            | ConfigurationNodeValue::Number(_)
+            | ConfigurationNodeValue::Sequence(_)
+            | ConfigurationNodeValue::Mapping(_)
+            | ConfigurationNodeValue::DateTime(_) => {
+                let items = self.list(node, path)?;
+                if items.is_empty() {
+                    self.report(
+                        node.span,
+                        ConfigurationProblemKind::EmptyList { path: path.clone() },
+                    );
+                    return None;
+                }
+                items
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, item)| {
+                        self.choice(
+                            item,
+                            &path.index(index),
+                            PERMISSION_LOCATION_NAMES,
+                            PermissionLocation::parse,
+                        )
+                    })
+                    .map(|location| location.value)
+                    .collect()
+            }
+        };
+        PermissionRequirement::requiring(
+            locations.contains(&PermissionLocation::Workflow),
+            locations.contains(&PermissionLocation::EveryJob),
+        )
     }
 
     fn timeout_minutes(
