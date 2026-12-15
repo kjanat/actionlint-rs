@@ -1,7 +1,8 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_runner_compatibility::{
-    LifecyclePolicy, LifecycleProof, NodeReleasePhase, WorkflowService, equals_ordinal_ignore_case,
-    lifecycle_event_is_reported, node_lifecycle,
+    LifecycleFindingDecision, LifecyclePolicy, LifecyclePolicySets, LifecycleProof,
+    LifecycleRuleLevel, NodeReleasePhase, WorkflowService, assess_lifecycle_finding,
+    equals_ordinal_ignore_case, node_lifecycle,
 };
 use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
@@ -12,6 +13,7 @@ use actionlint_workflow_model::{ActionHost, Templated, TemplatedMappingEntry, Us
 pub struct RuntimeLifecycle {
     pub repository_service: WorkflowService,
     pub lifecycle_policies: Vec<LifecyclePolicy>,
+    pub enforced_lifecycle_policies: Vec<LifecyclePolicy>,
 }
 
 pub const RUNTIME_SUPPORT_ENDS: RuleCode = RuleCode::new("support-ends", Severity::Warning);
@@ -91,10 +93,15 @@ impl Rule for RuntimeLifecycle {
         else {
             return;
         };
-        if !lifecycle_event_is_reported(
+        let decision = assess_lifecycle_finding(
             &LifecycleProof::of(lifecycle.event.clone()),
-            &self.lifecycle_policies,
-        ) {
+            LifecyclePolicySets {
+                project: &self.lifecycle_policies,
+                enforced: &self.enforced_lifecycle_policies,
+            },
+            LifecycleRuleLevel::Default,
+        );
+        if decision == LifecycleFindingDecision::Hidden {
             return;
         }
         let major = lifecycle.release.major;

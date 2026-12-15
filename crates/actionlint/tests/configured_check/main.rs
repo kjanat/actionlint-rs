@@ -10,7 +10,8 @@ use actionlint::builtin_rules::{
     RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes, parse_runner_label_pattern,
 };
 use actionlint::configuration::{
-    ResolvedLintSettings, RunnerSnapshotProblem, parse_runner_snapshot,
+    ConfigurationProblemKind, ResolvedLintSettings, RunnerSnapshotProblem, SettingPath,
+    parse_runner_snapshot,
 };
 use actionlint::diagnostic::{IncompletenessNote, RuleId, Severity};
 use actionlint::project_model::RunnerProvider;
@@ -19,14 +20,14 @@ use actionlint::source_text::{ByteOffset, SourceId, Span};
 use actionlint::{
     AnalysisCancellationRequester, AnalysisCancelled, CONFIGURATION_VARIABLE, CheckEnvironment,
     CheckError, CheckedProject, CommandLineSettings, CompiledComponentStorage, ConfigurationChoice,
-    ConfigurationLoadError, ConfiguredPlugin, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
-    NamedReferenceFreshness, NetworkAccess, PluginLimits, PluginRuntime, PluginSupport,
-    RemoteFileCachePolicy, RemoteFindingVisibility, RemoteRepositoryFiles, RuleState,
-    RunnerHostInputs, RunnerProviderChoice, RunnerTarget, SettingOrigin, SettingValue,
-    UncheckedScriptReason, builtin_rule_enablement, builtin_rule_set, check_configuration_file,
-    check_paths_with_configuration, check_paths_with_configuration_until_cancelled,
-    configuration_choice_with_variable, effective_settings, load_configuration,
-    resolved_lint_settings,
+    ConfigurationLoadError, ConfiguredPlugin, EnforcedLifecyclePolicyProblem, InMemoryFileSystem,
+    InMemoryRemoteRepositoryFiles, NamedReferenceFreshness, NetworkAccess, PluginLimits,
+    PluginRuntime, PluginSupport, RemoteFileCachePolicy, RemoteFindingVisibility,
+    RemoteRepositoryFiles, RuleState, RunnerHostInputs, RunnerProviderChoice, RunnerTarget,
+    SettingOrigin, SettingValue, UncheckedScriptReason, builtin_rule_enablement, builtin_rule_set,
+    check_configuration_file, check_paths_with_configuration,
+    check_paths_with_configuration_until_cancelled, configuration_choice_with_variable,
+    effective_settings, load_configuration, resolved_lint_settings,
 };
 use actionlint_github_runner_compatibility::{
     CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleSubject,
@@ -465,7 +466,7 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
             cache_directory: Some(PathBuf::from("flag-cache")),
             plugin_components: vec![PathBuf::from("flag.wasm")],
             remote_findings: Some(RemoteFindingVisibility::OnlyFindingsThatFailTheRun),
-            runner_host_inputs: RunnerHostInputs::default(),
+            ..CommandLineSettings::default()
         },
         Some(PathBuf::from("platform-cache")),
     )
@@ -730,6 +731,7 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_ru
                     severity: NotificationSeverity::Warning,
                 }],
             }],
+            enforced_lifecycle_policies: Vec::new(),
             custom_shells: CustomShells::new(vec![CustomShell::new(
                 "actions-shell rust-script {0}",
                 ScriptLanguage::new("rust").unwrap()
@@ -2465,6 +2467,175 @@ fn a_runner_target_without_a_provider_fails_a_check_of_a_job_with_runs_on_only()
                 target: "custom".to_owned(),
             }),
             Ok(()),
+        ],
+    );
+}
+fn enforced_policy_layer(policies: &[(&str, &str)]) -> String {
+    let entries: String = policies
+        .iter()
+        .map(|(id, description)| {
+            format!(
+                "      - {{ id: {id}, description: {description}, match: {{ subjects: [runners], events: [support-ends] }}, notifications: [{{ starts: {{ before: 90d }}, severity: warning }}] }}\n"
+            )
+        })
+        .collect();
+    formatdoc! {r#"
+        lint:
+          lifecycle:
+            policies:
+        {entries}"#}
+}
+
+fn enforced_policies_of(
+    file_system: &InMemoryFileSystem,
+    files: &[&str],
+) -> Result<Vec<(String, String)>, ConfigurationLoadError> {
+    effective_settings(
+        file_system,
+        Path::new("repo"),
+        &CommandLineSettings {
+            configuration: ConfigurationChoice::NoConfiguration,
+            enforced_lifecycle_policy_files: files.iter().map(PathBuf::from).collect(),
+            ..CommandLineSettings::default()
+        },
+        None,
+    )
+    .map(|settings| {
+        settings
+            .builtin_rule_inputs()
+            .enforced_lifecycle_policies
+            .into_iter()
+            .map(|policy| (policy.id, policy.description))
+            .collect()
+    })
+}
+
+/// The chain follows `TestEnforcedLifecycleChains` of the Go implementation.
+///
+/// - [`enforced_lifecycle_test.go`, lines 19 to 64][go-chains]
+///
+/// [go-chains]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/enforced_lifecycle_test.go#L19-L64
+#[test]
+fn enforced_policy_files_and_their_extends_chains_feed_the_rule_inputs_without_a_configuration() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "policies/base.yml",
+            enforced_policy_layer(&[("shared", "base"), ("base-only", "inherited")]),
+        )
+        .with_file(
+            "policies/child.yml",
+            format!(
+                "extends: [base.yml]\n{}",
+                enforced_policy_layer(&[("shared", "replacement"), ("child-only", "child")])
+            ),
+        )
+        .with_file(
+            "second.yml",
+            enforced_policy_layer(&[("shared", "independent")]),
+        );
+    let owned = |pairs: &[(&str, &str)]| {
+        pairs
+            .iter()
+            .map(|(id, description)| ((*id).to_owned(), (*description).to_owned()))
+            .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: enforced_policies_of(&file_system, &["policies/child.yml", "second.yml"]).unwrap(),
+        expected: owned(&[
+            ("shared", "replacement"),
+            ("base-only", "inherited"),
+            ("child-only", "child"),
+            ("shared", "independent"),
+        ]),
+    );
+}
+
+/// The cases follow `TestEnforcedLifecycleRejectsInvalidLayers` of the Go implementation.
+///
+/// - [`enforced_lifecycle_test.go`, lines 70 to 95][go-invalid]
+///
+/// [go-invalid]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/enforced_lifecycle_test.go#L70-L95
+#[test]
+fn an_enforced_policy_file_that_cannot_be_read_or_declares_no_policy_stops_the_check() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file("empty-base.yml", "{}")
+        .with_file("empty-chain.yml", "extends: [empty-base.yml]")
+        .with_file("unknown-root.yml", "tools: {}")
+        .with_file("loop-a.yml", "extends: [loop-b.yml]")
+        .with_file("loop-b.yml", "extends: [loop-a.yml]")
+        .with_file("missing-base.yml", "extends: [missing.yml]")
+        .with_file("policy.ini", "");
+    let problem = |file: &str| match enforced_policies_of(&file_system, &[file]) {
+        Err(ConfigurationLoadError::EnforcedLifecyclePolicy(error)) => {
+            Some((error.path.display().to_string(), error.problem))
+        }
+        Ok(_)
+        | Err(
+            ConfigurationLoadError::Unreadable(_)
+            | ConfigurationLoadError::NotAFile(_)
+            | ConfigurationLoadError::UnknownFormat(_)
+            | ConfigurationLoadError::TooLarge(_),
+        ) => None,
+    };
+    let unreadable = |file: &str| match problem(file) {
+        Some((path, EnforcedLifecyclePolicyProblem::Unreadable(_))) => Some(path),
+        Some(_) | None => None,
+    };
+    similar_asserts::assert_eq!(
+        actual: (
+            problem("empty-chain.yml"),
+            problem("unknown-root.yml"),
+            problem("loop-a.yml"),
+            problem("https://example.com/policy.yml"),
+            problem("policy.ini"),
+            unreadable("missing-base.yml"),
+            unreadable("missing.yml"),
+        ),
+        expected: (
+            Some((
+                "empty-chain.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::NoPolicies
+            )),
+            Some((
+                "unknown-root.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::InvalidSetting {
+                    line: 1,
+                    column: 1,
+                    kind: Box::new(ConfigurationProblemKind::UnknownKey {
+                        path: SettingPath::root().key("tools"),
+                    }),
+                }
+            )),
+            Some((
+                "loop-a.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::CyclicExtends
+            )),
+            Some((
+                "https://example.com/policy.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::RemoteAddress
+            )),
+            Some((
+                "policy.ini".to_owned(),
+                EnforcedLifecyclePolicyProblem::UnknownFormat
+            )),
+            Some("missing.yml".to_owned()),
+            Some("missing.yml".to_owned()),
+        ),
+    );
+    similar_asserts::assert_eq!(
+        actual: [
+            enforced_policies_of(&file_system, &["empty-chain.yml"])
+                .unwrap_err()
+                .to_string(),
+            enforced_policies_of(&file_system, &["unknown-root.yml"])
+                .unwrap_err()
+                .to_string(),
+        ],
+        expected: [
+            "empty-chain.yml: the enforced lifecycle policy file declares no policies",
+            "unknown-root.yml:1:1: setting \"tools\" is not a configuration setting",
         ],
     );
 }

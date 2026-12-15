@@ -1,8 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_runner_compatibility::{
-    LifecycleEventKind, LifecycleEventTiming, LifecyclePolicy, RunnerCandidate, RunnerHostingKind,
+    LifecycleEventKind, LifecycleEventTiming, LifecycleFindingDecision, LifecyclePolicy,
+    LifecyclePolicySets, LifecycleRuleLevel, RunnerCandidate, RunnerHostingKind,
     RunnerOperatingSystemKind, RunnerSupportProblem, SupportState, WorkflowService,
-    builtin_runner_support_catalog, lifecycle_event_is_reported, runner_support_problems,
+    assess_lifecycle_finding, builtin_runner_support_catalog, runner_support_problems,
 };
 use actionlint_project_model::RunnerProvider;
 use actionlint_rule_api::{
@@ -18,6 +19,7 @@ use actionlint_workflow_model::{
 pub struct RunnerSupport {
     pub repository_service: WorkflowService,
     pub lifecycle_policies: Vec<LifecyclePolicy>,
+    pub enforced_lifecycle_policies: Vec<LifecyclePolicy>,
 }
 
 pub const RUNNER_DEPRECATED: RuleCode = RuleCode::new("deprecated", Severity::Warning);
@@ -72,7 +74,15 @@ impl Rule for RunnerSupport {
             for problem in
                 runner_support_problems(&catalog, &candidates, &self.repository_service, as_of)
             {
-                if !lifecycle_event_is_reported(&problem.proof, &self.lifecycle_policies) {
+                let decision = assess_lifecycle_finding(
+                    &problem.proof,
+                    LifecyclePolicySets {
+                        project: &self.lifecycle_policies,
+                        enforced: &self.enforced_lifecycle_policies,
+                    },
+                    LifecycleRuleLevel::Default,
+                );
+                if decision == LifecycleFindingDecision::Hidden {
                     continue;
                 }
                 let code = code_of(&problem);

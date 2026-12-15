@@ -22,7 +22,14 @@ fujo::flags! {
         cache_directory: Flag<PathBuf>,
         plugin: Flag<Vec<PathBuf>, Required>,
         remote_findings: Flag<String>,
+        enforce_policy: Flag<Vec<PathBuf>, Required>,
     }
+}
+
+pub fn enforce_policy_flag() -> Flag<Vec<PathBuf>, Required> {
+    flag::array("enforce-policy", value::path())
+        .value_hint("path")
+        .describe("Lifecycle policy file to enforce on every input, with its extends chain. Repeat the flag for each file")
 }
 
 pub fn project_input_flags() -> ProjectInputFlags {
@@ -55,6 +62,7 @@ pub fn project_input_flags() -> ProjectInputFlags {
         cache_directory,
         plugin,
         remote_findings,
+        enforce_policy: enforce_policy_flag(),
     }
 }
 
@@ -87,6 +95,7 @@ pub fn command_line_settings(values: &ProjectInputValues<'_>) -> CommandLineSett
         remote_findings: values
             .remote_findings
             .and_then(|name| RemoteFindingVisibility::parse(name)),
+        enforced_lifecycle_policy_files: values.enforce_policy.clone(),
         ..CommandLineSettings::default()
     }
 }
@@ -141,6 +150,7 @@ mod tests {
         cache_directory: Option<PathBuf>,
         plugin: Vec<PathBuf>,
         remote_findings: Option<String>,
+        enforce_policy: Vec<PathBuf>,
     }
 
     impl Flags {
@@ -153,6 +163,7 @@ mod tests {
                 cache_directory: None,
                 plugin: Vec::new(),
                 remote_findings: None,
+                enforce_policy: Vec::new(),
             }
         }
 
@@ -165,6 +176,7 @@ mod tests {
                 cache_directory: self.cache_directory.as_ref(),
                 plugin: &self.plugin,
                 remote_findings: self.remote_findings.as_ref(),
+                enforce_policy: &self.enforce_policy,
             })
         }
     }
@@ -191,6 +203,7 @@ mod tests {
                 cache_directory: Some(PathBuf::from("cache")),
                 plugin: vec![PathBuf::from("first.wasm"), PathBuf::from("second.wasm")],
                 remote_findings: Some("all".to_owned()),
+                enforce_policy: vec![PathBuf::from("required.yml"), PathBuf::from("org.yml")],
                 ..Flags::none()
             }
             .settings(),
@@ -203,6 +216,10 @@ mod tests {
                     PathBuf::from("second.wasm")
                 ],
                 remote_findings: Some(RemoteFindingVisibility::EveryFinding),
+                enforced_lifecycle_policy_files: vec![
+                    PathBuf::from("required.yml"),
+                    PathBuf::from("org.yml")
+                ],
                 ..CommandLineSettings::default()
             },
         );

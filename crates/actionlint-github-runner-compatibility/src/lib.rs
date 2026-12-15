@@ -17,11 +17,12 @@ mod value_comparison;
 
 pub use calendar_date::CalendarDate;
 pub use lifecycle::{
-    LIFECYCLE_EVENT_KIND_NAMES, LIFECYCLE_SUBJECT_NAMES, LifecycleAssessment, LifecycleEvent,
-    LifecycleEventKind, LifecycleEventTiming, LifecycleNotification, LifecyclePolicy,
-    LifecycleProof, LifecycleSubject, NOTIFICATION_SEVERITY_NAMES, NotificationSeverity,
+    LIFECYCLE_EVENT_KIND_NAMES, LIFECYCLE_SUBJECT_NAMES, LifecycleAssessment, LifecycleEnforcement,
+    LifecycleEvent, LifecycleEventKind, LifecycleEventTiming, LifecycleFindingDecision,
+    LifecycleNotification, LifecyclePolicy, LifecyclePolicySets, LifecycleProof,
+    LifecycleRuleLevel, LifecycleSubject, NOTIFICATION_SEVERITY_NAMES, NotificationSeverity,
     NotificationStart, ProofCombination, SERVICE_KIND_NAMES, ServerVersion, ServiceKind,
-    WorkflowService, WorkflowServiceProblem, assess_lifecycle_proof, lifecycle_event_is_reported,
+    WorkflowService, WorkflowServiceProblem, assess_lifecycle_finding, assess_lifecycle_proof,
 };
 pub use loose_json_failure::{
     LooseJsonReadFailure, LooseJsonReading, LooseJsonSyntaxError, LooseJsonSyntaxErrorReason,

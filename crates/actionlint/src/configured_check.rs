@@ -13,7 +13,9 @@ use actionlint_configuration::{
     parse_runner_snapshot, resolve_lint_settings,
 };
 use actionlint_diagnostic::{Completeness, Diagnostic, DiagnosticCode, Location, RuleId, Severity};
-use actionlint_github_runner_compatibility::{CalendarDate, RunnerInventory, WorkflowService};
+use actionlint_github_runner_compatibility::{
+    CalendarDate, LifecyclePolicy, RunnerInventory, WorkflowService,
+};
 use actionlint_host_interfaces::{
     EntryKindAfterFollowingLinks, FileSystem, FileSystemError, GitRepository, RemoteRepositoryFiles,
 };
@@ -43,6 +45,9 @@ use crate::check::{
     ProjectHosts, analyze_discovered_project,
 };
 use crate::configuration_messages::configuration_problem_wording;
+use crate::enforced_lifecycle_policies::{
+    EnforcedLifecyclePolicyError, read_enforced_lifecycle_policies,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConfigurationChoice {
@@ -59,6 +64,7 @@ pub struct CommandLineSettings {
     pub plugin_components: Vec<PathBuf>,
     pub remote_findings: Option<RemoteFindingVisibility>,
     pub runner_host_inputs: RunnerHostInputs,
+    pub enforced_lifecycle_policy_files: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -148,6 +154,7 @@ impl Default for CommandLineSettings {
             plugin_components: Vec::new(),
             remote_findings: None,
             runner_host_inputs: RunnerHostInputs::default(),
+            enforced_lifecycle_policy_files: Vec::new(),
         }
     }
 }
@@ -206,6 +213,7 @@ pub struct EffectiveSettings {
     pub named_reference_freshness: SettingValue<Duration>,
     pub plugin_components: Vec<SettingValue<ConfiguredPlugin>>,
     pub remote_findings: SettingValue<RemoteFindingVisibility>,
+    pub enforced_lifecycle_policies: Vec<LifecyclePolicy>,
 }
 
 impl EffectiveSettings {
@@ -228,7 +236,10 @@ impl EffectiveSettings {
 
     pub fn builtin_rule_inputs(&self) -> BuiltinRuleInputs {
         let Some(loaded) = &self.configuration else {
-            return BuiltinRuleInputs::default();
+            return BuiltinRuleInputs {
+                enforced_lifecycle_policies: self.enforced_lifecycle_policies.clone(),
+                ..BuiltinRuleInputs::default()
+            };
         };
         let configuration = &loaded.parsed.configuration;
         BuiltinRuleInputs {
@@ -265,6 +276,7 @@ impl EffectiveSettings {
                 .unwrap_or_default(),
             repository_service: configuration.repository.service.clone(),
             lifecycle_policies: configuration.lifecycle_policies.clone(),
+            enforced_lifecycle_policies: self.enforced_lifecycle_policies.clone(),
             mac_os_jobs_per_matrix_limit: configuration
                 .rule_settings
                 .iter()
@@ -312,6 +324,7 @@ pub enum ConfigurationLoadError {
     NotAFile(PathBuf),
     UnknownFormat(PathBuf),
     TooLarge(PathBuf),
+    EnforcedLifecyclePolicy(EnforcedLifecyclePolicyError),
 }
 
 impl fmt::Display for ConfigurationLoadError {
@@ -335,6 +348,7 @@ impl fmt::Display for ConfigurationLoadError {
                 "{}: the configuration file is larger than 4 GiB",
                 path.display()
             ),
+            Self::EnforcedLifecyclePolicy(error) => error.fmt(formatter),
         }
     }
 }
@@ -464,6 +478,11 @@ pub fn effective_settings(
     platform_cache_directory: Option<PathBuf>,
 ) -> Result<EffectiveSettings, ConfigurationLoadError> {
     let configuration = load_configuration(file_system, project_root, &command_line.configuration)?;
+    let enforced_lifecycle_policies = read_enforced_lifecycle_policies(
+        file_system,
+        &command_line.enforced_lifecycle_policy_files,
+    )
+    .map_err(ConfigurationLoadError::EnforcedLifecyclePolicy)?;
     let file = configuration
         .as_ref()
         .map(|loaded| &loaded.parsed.configuration);
@@ -574,6 +593,7 @@ pub fn effective_settings(
         named_reference_freshness,
         plugin_components,
         remote_findings,
+        enforced_lifecycle_policies,
     })
 }
 

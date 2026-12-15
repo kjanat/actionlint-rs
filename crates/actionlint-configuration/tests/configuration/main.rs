@@ -1,3 +1,4 @@
+mod enforced_lifecycle_policies;
 mod go_rule_names;
 mod lifecycle_and_service;
 mod runner_snapshot;

@@ -125,6 +125,40 @@ fn a_supported_node_version_is_reported_once_a_lifecycle_policy_notifies_before_
 }
 
 #[test]
+fn an_enforced_lifecycle_policy_reports_a_supported_node_version_before_its_end() {
+    let policy = |days: u32| LifecyclePolicy {
+        id: "enforced-notice".to_owned(),
+        description: "Require a notice before support ends.".to_owned(),
+        subjects: vec![LifecycleSubject::LanguageRuntimes],
+        events: vec![LifecycleEventKind::SupportEnds],
+        services: Vec::new(),
+        notifications: vec![LifecycleNotification {
+            start: NotificationStart::DaysBeforeTheEffectiveDate(days),
+            severity: NotificationSeverity::Error,
+        }],
+    };
+    let enforcing_before = |days: u32| BuiltinRuleInputs {
+        enforced_lifecycle_policies: vec![policy(days)],
+        ..BuiltinRuleInputs::default()
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            findings_on(SUPPORT_ENDS, Some("2026-12-08"), enforcing_before(600)),
+            findings_on(SUPPORT_ENDS, Some("2026-12-08"), enforcing_before(30)),
+        ],
+        expected: [
+            vec![finding(
+                "support-ends",
+                "24",
+                "support for Node.js 24 ends on 2028-04-30",
+                "plan a move to a newer Node.js release",
+            )],
+            Vec::new(),
+        ]
+    );
+}
+
+#[test]
 fn only_a_literal_node_version_of_actions_setup_node_on_an_assessment_date_is_checked() {
     let workflow = indoc! {r#"
         on: push
