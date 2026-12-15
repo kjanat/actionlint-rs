@@ -29,6 +29,9 @@ jobs:
   build:
     runs-on: ubuntu-26.04
     concurrency: { group: pages-build, cancel-in-progress: true }
+    env:
+      TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
+      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
     steps:
       - uses: actions/checkout@v7
       - uses: kjanat/mise-action@v6
