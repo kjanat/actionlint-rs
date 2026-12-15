@@ -16,7 +16,7 @@ use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, ProjectBuilder, ReferenceUnavailability,
     UnavailableReference,
 };
-use actionlint_rule_api::{DeclaredCodeFamily, RuleDeclaration};
+use actionlint_rule_api::{DeclaredCode, DeclaredCodeFamily, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_suppression_policy::{
     ConfiguredIgnore, ForbiddenRules, ForbiddenSuppressionReporting, GO_RULE_CORRESPONDENCES,
@@ -1475,6 +1475,23 @@ fn a_configured_ignore_naming_a_go_rule_id_selects_the_corresponding_rules() {
     );
 }
 
+fn errexit_status_declaration_of_the_rshellcheck_plugin() -> RuleDeclaration {
+    RuleDeclaration::new(
+        RuleId::in_namespace(
+            &RuleNamespace::new("rshellcheck").unwrap(),
+            &RuleId::new("errexit-status").unwrap(),
+        ),
+        "Report a read of $? right after a command in a bash or sh run script under errexit",
+        "RunScript",
+        vec![DeclaredCode::new(
+            DiagnosticCode::new("status-read-after-errexit-command").unwrap(),
+            Severity::Warning,
+        )],
+        Vec::new(),
+    )
+    .unwrap()
+}
+
 #[test]
 fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
     let declarations: Vec<RuleDeclaration> = builtin_rule_set()
@@ -1482,6 +1499,7 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
         .declarations()
         .into_iter()
         .chain(suppression_policy_rule_declarations().unwrap())
+        .chain([errexit_status_declaration_of_the_rshellcheck_plugin()])
         .collect();
     let (actual, expected): (Vec<_>, Vec<_>) = GO_RULE_CORRESPONDENCES
         .iter()
@@ -1504,13 +1522,7 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
                 .map(|declaration| declaration.id().to_string());
             let declared_checks = same_named_rule
                 .into_iter()
-                .chain(
-                    correspondence
-                        .checks
-                        .iter()
-                        .filter(|check| !check.rule().contains(':'))
-                        .map(|check| check.text()),
-                )
+                .chain(correspondence.checks.iter().map(|check| check.text()))
                 .collect::<Vec<_>>();
             (
                 (
@@ -1521,7 +1533,7 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
                 (
                     correspondence.go_rule,
                     Some(*correspondence),
-                    (!declared_checks.is_empty()).then_some(declared_checks),
+                    Some(declared_checks),
                 ),
             )
         })

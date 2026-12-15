@@ -9,7 +9,8 @@ use super::recorded_go_findings::{
     read_recorded_go_findings,
 };
 use super::rust_findings::{
-    RustFinding, RustFindingsError, go_test_project, observe_rust_findings,
+    ComparisonPlugins, FixtureGoArgumentError, RustCheckInputs, RustFinding, RustFindingsError,
+    go_test_project, observe_rust_findings, recorded_runner_host_inputs,
 };
 
 pub const RECORDED_GO_FINDINGS_FILE: &str = "go_findings.json";
@@ -33,15 +34,18 @@ pub struct ObservedInput {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GoComparisonError {
     RecordedFindings(RecordedGoFindingsError),
+    FixtureGoArguments(FixtureGoArgumentError),
     RustFindings(RustFindingsError),
 }
 
 pub fn observe_go_comparison(
     repository_root: &Path,
     recorded_findings_path: &Path,
+    plugins: &ComparisonPlugins,
 ) -> Result<BTreeMap<ComparisonInputIdentifier, ObservedInput>, GoComparisonError> {
     let recorded = read_recorded_go_findings(recorded_findings_path)
         .map_err(GoComparisonError::RecordedFindings)?;
+    let assessment_date = recorded.assessment_date;
     recorded
         .inputs
         .into_iter()
@@ -50,7 +54,17 @@ pub fn observe_go_comparison(
                 .map_err(GoComparisonError::RecordedFindings)?;
             let project = go_test_project(repository_root, &input)
                 .map_err(GoComparisonError::RecordedFindings)?;
-            let rust_findings = observe_rust_findings(&input.id, &texts, &project)
+            let check_inputs = RustCheckInputs {
+                runner_host_inputs: recorded_runner_host_inputs(
+                    repository_root,
+                    &input.id,
+                    &assessment_date,
+                    &input.fixture_go_arguments,
+                )
+                .map_err(GoComparisonError::FixtureGoArguments)?,
+                plugins: Some(plugins.clone()),
+            };
+            let rust_findings = observe_rust_findings(&input.id, &texts, &project, &check_inputs)
                 .map_err(GoComparisonError::RustFindings)?;
             let go_positions: Vec<FindingPosition> = input
                 .findings

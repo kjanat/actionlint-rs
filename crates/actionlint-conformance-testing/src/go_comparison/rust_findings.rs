@@ -1,9 +1,11 @@
 use std::path::{Path, PathBuf};
 
 use actionlint::{
-    CheckEnvironment, CheckError, CheckedProject, CommandLineSettings, ConfigurationChoice,
-    InMemoryFileSystem, JsonReport, NetworkAccess, ProjectAnalysis, RemoteFileCachePolicy,
-    RepositoryFileScope, check_paths_with_configuration, json_report,
+    CalendarDate, CheckEnvironment, CheckError, CheckedProject, CommandLineSettings,
+    CompiledComponentStorage, ConfigurationChoice, InMemoryFileSystem, JsonReport, NetworkAccess,
+    PluginLimits, PluginRuntime, PluginSupport, ProjectAnalysis, RemoteFileCachePolicy,
+    RepositoryFileScope, RunnerHostInputs, RunnerProviderChoice, check_paths_with_configuration,
+    json_report,
 };
 use actionlint_host_interfaces::{
     CommittedFileLocation, GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
@@ -26,6 +28,122 @@ const SINGLE_FILE_FIXTURE_DIRECTORIES: [&str; 3] =
 const GITHUB_DIRECTORY_NAME: &str = ".github";
 pub const RUST_CONFIGURATION_WITHOUT_SETTINGS: &str = "{}\n";
 const CACHE_DIRECTORY: &str = "cache";
+const FIXTURE_FILE_ARGUMENT_PREFIX: &str = "fixture:";
+const FIXTURE_FILES_DIRECTORY: &str = "tests/fixtures";
+
+/// The Go recording runs with `--no-tools`, which turns its ShellCheck rule off.
+pub const SHELLCHECK_RULE_OF_RSHELLCHECK: &str = "rshellcheck";
+
+pub const RSHELLCHECK_COMPONENT_FILE_NAME: &str = "actionlint_plugin_rshellcheck.wasm";
+
+#[derive(Clone)]
+pub struct ComparisonPlugins {
+    pub runtime: PluginRuntime,
+    pub components: Vec<PathBuf>,
+}
+
+impl ComparisonPlugins {
+    pub fn rshellcheck(component_directory: &Path) -> Self {
+        Self {
+            runtime: PluginRuntime::new(
+                PluginLimits::default(),
+                CompiledComponentStorage::ProcessMemory,
+            ),
+            components: vec![component_directory.join(RSHELLCHECK_COMPONENT_FILE_NAME)],
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct RustCheckInputs {
+    pub runner_host_inputs: RunnerHostInputs,
+    pub plugins: Option<ComparisonPlugins>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FixtureGoArgumentError {
+    UnknownArgument {
+        input: ComparisonInputIdentifier,
+        argument: String,
+    },
+    MissingValue {
+        input: ComparisonInputIdentifier,
+        flag: String,
+    },
+    InvalidDate {
+        input: ComparisonInputIdentifier,
+        text: String,
+    },
+    UnreadableFixtureFile {
+        input: ComparisonInputIdentifier,
+        path: PathBuf,
+        error_kind: std::io::ErrorKind,
+    },
+}
+
+fn fixture_argument_value(
+    repository_root: &Path,
+    input: &ComparisonInputIdentifier,
+    value: &str,
+) -> Result<String, FixtureGoArgumentError> {
+    let Some(fixture) = value.strip_prefix(FIXTURE_FILE_ARGUMENT_PREFIX) else {
+        return Ok(value.to_owned());
+    };
+    let path = repository_root.join(FIXTURE_FILES_DIRECTORY).join(fixture);
+    std::fs::read_to_string(&path).map_err(|error| FixtureGoArgumentError::UnreadableFixtureFile {
+        input: input.clone(),
+        path,
+        error_kind: error.kind(),
+    })
+}
+
+/// The runner inputs of one recorded input: the assessment date of the recording, and the runner
+/// flags that the input passes to Go. A `fixture:` value names a file below `tests/fixtures`.
+pub fn recorded_runner_host_inputs(
+    repository_root: &Path,
+    input: &ComparisonInputIdentifier,
+    assessment_date: &str,
+    fixture_go_arguments: &[String],
+) -> Result<RunnerHostInputs, FixtureGoArgumentError> {
+    let date = |text: &str| {
+        CalendarDate::parse(text).ok_or_else(|| FixtureGoArgumentError::InvalidDate {
+            input: input.clone(),
+            text: text.to_owned(),
+        })
+    };
+    let mut inputs = RunnerHostInputs {
+        assessment_date: Some(date(assessment_date)?),
+        ..RunnerHostInputs::default()
+    };
+    let mut arguments = fixture_go_arguments.iter();
+    while let Some(flag) = arguments.next() {
+        let value = arguments
+            .next()
+            .ok_or_else(|| FixtureGoArgumentError::MissingValue {
+                input: input.clone(),
+                flag: flag.clone(),
+            })?;
+        let value = fixture_argument_value(repository_root, input, value)?;
+        match flag.as_str() {
+            "--as-of" | "--runner-as-of" => inputs.assessment_date = Some(date(&value)?),
+            "--runner-provider" if value == "snapshot" => {
+                inputs.provider = RunnerProviderChoice::RunnerInventorySnapshot;
+            }
+            "--runner-provider" if value == "github" => {
+                inputs.provider = RunnerProviderChoice::GitHubRunnerLabels;
+            }
+            "--runner-scope" => inputs.scope = Some(value),
+            "--runner-snapshot" => inputs.snapshot_text = Some(value),
+            _ => {
+                return Err(FixtureGoArgumentError::UnknownArgument {
+                    input: input.clone(),
+                    argument: format!("{flag} {value}"),
+                });
+            }
+        }
+    }
+    Ok(inputs)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RustFindingsError {
@@ -216,6 +334,7 @@ pub fn observe_rust_findings(
     input: &ComparisonInputIdentifier,
     texts: &InputTexts,
     project: &GoTestProject,
+    check_inputs: &RustCheckInputs,
 ) -> Result<Vec<RustFinding>, RustFindingsError> {
     let input_file_name = input.input_file_name();
     let mut file_system = InMemoryFileSystem::new()
@@ -243,16 +362,23 @@ pub fn observe_rust_findings(
         git: &WorkingTreeOutsideGit,
         platform_cache_directory: Some(PathBuf::from(CACHE_DIRECTORY)),
         remote_files: &offline_with_empty_cache,
-        plugins: actionlint::PluginSupport::ReportConfiguredPluginsAsUnavailable,
+        plugins: match &check_inputs.plugins {
+            Some(plugins) => PluginSupport::RunComponents(plugins.runtime.clone()),
+            None => PluginSupport::ReportConfiguredPluginsAsUnavailable,
+        },
         repository_file_scope,
     };
     let command_line = CommandLineSettings {
         configuration: ConfigurationChoice::UseFile(PathBuf::from(RUST_CONFIGURATION_FILE_NAME)),
         network_access: Some(NetworkAccess::Offline),
         cache_directory: Some(PathBuf::from(CACHE_DIRECTORY)),
-        plugin_components: Vec::new(),
+        plugin_components: check_inputs
+            .plugins
+            .as_ref()
+            .map(|plugins| plugins.components.clone())
+            .unwrap_or_default(),
         remote_findings: None,
-        ..CommandLineSettings::default()
+        runner_host_inputs: check_inputs.runner_host_inputs.clone(),
     };
     let checked = check_paths_with_configuration(
         &environment,
@@ -274,6 +400,7 @@ pub fn observe_rust_findings(
                 .sum(),
         ),
     )?;
+    findings.retain(|finding| finding.position.rule != SHELLCHECK_RULE_OF_RSHELLCHECK);
     // The Go findings come from the input alone on standard input, per go_arguments in
     // go_findings.json.
     if let GoTestProject::RepositoryDirectory { directory, .. } = project {

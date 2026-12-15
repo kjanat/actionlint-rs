@@ -193,6 +193,7 @@
 		},
 		"//#test:compatibility": {
 			"dependsOn": [
+				"//#build:plugins",
 				"//#record:go-findings"
 			],
 			"env": [

@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::LazyLock;
 
 use actionlint_conformance_testing::go_comparison::{
-    ComparisonInputIdentifier, FindingDifferences, GoComparisonReport,
+    ComparisonInputIdentifier, ComparisonPlugins, FindingDifferences, GoComparisonReport,
     RECORDED_GO_DIFFERENCES_FILE, RECORDED_GO_FINDINGS_FILE, RecordedGoDifferences,
     compare_with_recorded_go_differences, conformance_crate_directory, observe_go_comparison,
     read_recorded_go_differences, repository_root,
@@ -20,10 +21,13 @@ static GO_COMPARISON_RUN: LazyLock<Result<GoComparisonRun, String>> = LazyLock::
     let observed = observe_go_comparison(
         &repository_root(),
         &conformance_crate_directory().join(RECORDED_GO_FINDINGS_FILE),
+        &ComparisonPlugins::rshellcheck(
+            &Path::new(env!("CARGO_TARGET_TMPDIR")).join("../wasm32-wasip2/release"),
+        ),
     )
     .map_err(|error| {
         format!(
-            "{error:?}. {PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION}, and run `mise run record:go-findings` after a pin or fixture change"
+            "{error:?}. {PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION}, run `mise run plugins`, and run `mise run record:go-findings` after a pin or fixture change"
         )
     })?;
     let differences: BTreeMap<ComparisonInputIdentifier, FindingDifferences> = observed
