@@ -242,13 +242,16 @@ fn report_matrix_above_limit(
     );
 }
 
-/// The axes follow `responsibleAxes` in the Go implementation.
+/// The axes follow `responsibleAxes` in the Go implementation, in the name order of its matrix
+/// resolution.
 ///
 /// - [`excessive-macos-runner-usage.go`, lines 202 to 224][responsible-axes]
+/// - [`resolution.go`, line 358][axis-order]
 ///
 /// [responsible-axes]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/checking/rules/conventions/excessive-macos-runner-usage.go#L202-L224
+/// [axis-order]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/workflows/matrix/resolution.go#L358
 fn responsible_axes(candidate: &MacOsJob<'_>) -> String {
-    let axis_names: Vec<String> = match &candidate.job.strategy {
+    let mut axis_names: Vec<String> = match &candidate.job.strategy {
         Some(Templated::Literal(strategy)) => match &strategy.value.matrix {
             Some(Templated::Literal(matrix)) => matrix
                 .value
@@ -266,6 +269,7 @@ fn responsible_axes(candidate: &MacOsJob<'_>) -> String {
         },
         Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) | None => Vec::new(),
     };
+    axis_names.sort();
     let axes: Vec<String> = axis_names
         .iter()
         .filter_map(|axis| {
