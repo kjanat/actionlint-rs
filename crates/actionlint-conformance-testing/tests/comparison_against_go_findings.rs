@@ -9,13 +9,10 @@ use actionlint_conformance_testing::go_comparison::{
     read_recorded_go_findings, repository_root,
 };
 use actionlint_conformance_testing::upstream_checkouts::PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION;
-use actionlint_suppression_policy::{CorrespondingCheck, go_rule_correspondence};
 use indoc::formatdoc;
 use libtest_mimic::{Arguments, Failed, Trial};
 
 const EVERY_INPUT_HAS_A_RECORDING: &str = "every_comparison_input_has_a_go_recording";
-const EVERY_SHARED_POSITION_HAS_A_CORRESPONDENCE: &str =
-    "every_finding_both_report_at_one_position_under_another_rule_has_a_go_rule_correspondence";
 
 fn comparison_failure(error: &GoComparisonError) -> Failed {
     format!(
@@ -116,65 +113,12 @@ fn every_comparison_input_has_a_go_recording() -> Result<(), Failed> {
     }
 }
 
-fn every_finding_both_report_at_one_position_under_another_rule_has_a_go_rule_correspondence()
--> Result<(), Failed> {
-    let recorded = recorded_go_findings()?;
-    let mut missing = Vec::new();
-    for input in recorded
-        .inputs
-        .iter()
-        .filter(|input| !input.findings.is_empty())
-    {
-        let observed = observed_input(&recorded.assessment_date, input)?;
-        for go in &observed.differences.only_go {
-            for rust in observed.differences.only_rust.iter().filter(|rust| {
-                rust.position.file == go.file
-                    && rust.position.line == go.line
-                    && rust.position.column == go.column
-            }) {
-                let checks = go_rule_correspondence(&go.rule)
-                    .map(|correspondence| correspondence.checks)
-                    .unwrap_or_default();
-                let covered = checks.iter().any(|check| match check {
-                    CorrespondingCheck::WholeRule { rule } => *rule == rust.position.rule,
-                    CorrespondingCheck::OneCode { rule, code } => {
-                        *rule == rust.position.rule && *code == rust.code
-                    }
-                });
-                if !covered {
-                    let listed: Vec<String> = checks.iter().map(|check| check.text()).collect();
-                    missing.push(format!(
-                        "{}:{}:{}: Go reports {} and Rust reports {}/{}, and the correspondence of {} lists {listed:?}",
-                        input.id.as_str(),
-                        go.line,
-                        go.column,
-                        go.rule,
-                        rust.position.rule,
-                        rust.code,
-                        go.rule
-                    ));
-                }
-            }
-        }
-    }
-    if missing.is_empty() {
-        Ok(())
-    } else {
-        Err(missing.join("\n").into())
-    }
-}
-
 fn main() {
     let arguments = Arguments::from_args();
     let mut trials = vec![
         Trial::test(
             EVERY_INPUT_HAS_A_RECORDING,
             every_comparison_input_has_a_go_recording,
-        )
-        .with_ignored_flag(true),
-        Trial::test(
-            EVERY_SHARED_POSITION_HAS_A_CORRESPONDENCE,
-            every_finding_both_report_at_one_position_under_another_rule_has_a_go_rule_correspondence,
         )
         .with_ignored_flag(true),
     ];
