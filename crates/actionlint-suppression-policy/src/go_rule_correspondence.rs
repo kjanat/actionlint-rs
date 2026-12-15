@@ -1,6 +1,7 @@
 use actionlint_rule_api::RuleDeclaration;
 
 use crate::directives::{RuleCheck, SuppressionSelector};
+use crate::go_code_correspondence::declared_checks;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CorrespondingCheck {
@@ -370,27 +371,7 @@ pub fn go_rule_selector(go_rule: &str, rules: &[RuleDeclaration]) -> Option<Supp
         .map(|declaration| RuleCheck::WholeRule {
             rule: declaration.id().clone(),
         });
-    let mapped: Vec<RuleCheck> =
-        correspondence
-            .checks
-            .iter()
-            .filter_map(|check| {
-                let declaration = rules
-                    .iter()
-                    .find(|declaration| declaration.id().as_str() == check.rule())?;
-                match check {
-                    CorrespondingCheck::WholeRule { .. } => Some(RuleCheck::WholeRule {
-                        rule: declaration.id().clone(),
-                    }),
-                    CorrespondingCheck::OneCode { code, .. } => declaration
-                        .code_declaration(code)
-                        .map(|declared| RuleCheck::OneCode {
-                            rule: declaration.id().clone(),
-                            code: declared.code().clone(),
-                        }),
-                }
-            })
-            .collect();
+    let mapped = declared_checks(correspondence.checks, rules);
     let checks: Vec<RuleCheck> = same_named_rule.into_iter().chain(mapped).collect();
     (!checks.is_empty()).then(|| SuppressionSelector::GoRule {
         go_rule: correspondence.go_rule.to_owned(),
