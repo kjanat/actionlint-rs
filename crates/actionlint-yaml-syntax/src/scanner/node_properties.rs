@@ -49,10 +49,14 @@ impl Scanner<'_> {
             // - [`Scanner.cs`, lines 1158 to 1173][anchor-name]
             //
             // [anchor-name]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1158-L1173
+            //
+            // YamlDotNet reports `&a.` from the `&` through the character: case
+            // `yamldotnet-probe/anchor-with-full-stop` of `yamldotnet_verdicts.json` reads
+            // "(Line: 1, Col: 1) - (Line: 1, Col: 3)".
             let length = character.len_utf8();
             self.report(
                 YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { character },
-                span_between(self.position, self.position + length),
+                span_between(start, self.position + length),
             );
             unsupported_character_reported = true;
             while !is_blank_or_line_break_or_end(self.current())
