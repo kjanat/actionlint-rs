@@ -70,6 +70,7 @@ dependencies = [
  "actionlint-suppression-policy",
  "actionlint-template-tree",
  "actionlint-typed-project-expressions",
+ "actionlint-workflow-command-parsing",
  "actionlint-workflow-lowering",
  "actionlint-workflow-model",
  "actionlint-yaml-syntax",
@@ -391,8 +392,8 @@ name = "actionlint-run-script-reading"
 version = "0.0.0"
 dependencies = [
  "actionlint-expression-syntax",
- "actionlint-github-runner-compatibility",
  "actionlint-shell-command-analysis",
+ "actionlint-workflow-command-parsing",
  "indoc",
  "serde_json",
  "shuck-ast",
@@ -484,6 +485,16 @@ dependencies = [
  "similar-asserts",
  "tsify",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "actionlint-workflow-command-parsing"
+version = "0.0.0"
+dependencies = [
+ "actionlint-github-runner-compatibility",
+ "indoc",
+ "serde_json",
+ "similar-asserts",
 ]
 
 [[package]]

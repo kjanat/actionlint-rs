@@ -2,11 +2,11 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
 };
-use actionlint_run_script_reading::{
-    RunnerFile, RunnerFileLineEnds, RunnerFileRecordProblem, literal_runner_file_contents,
-    read_script, runner_file_record_problem,
-};
+use actionlint_run_script_reading::{RunnerFile, literal_runner_file_contents, read_script};
 use actionlint_shell_command_analysis::CustomShells;
+use actionlint_workflow_command_parsing::{
+    RunnerFileLineEnds, RunnerFileRecordProblem, runner_file_record_problem,
+};
 use actionlint_workflow_model::RunnerPlatform;
 
 use crate::run_script_source_span::source_span_of_run_script_bytes;

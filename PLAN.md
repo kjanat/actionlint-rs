@@ -357,6 +357,10 @@ names the script computes.
 server use that reading. A language without a reader gets no finding and no
 note.
 
+`actionlint-workflow-command-parsing` parses the workflow command lines that the
+runner reads from the output of a step and the records of the environment files
+such as `GITHUB_OUTPUT`.
+
 A rule that parses a script, such as ShellCheck, Ruff or Shuck, is a plugin on
 the `run-script` subject. The host owns the rule, the diagnostic and the
 suppression.
@@ -447,6 +451,7 @@ rules in `mise run lint`, and CI runs it.
 | 1     | `actionlint-workflow-model`              | the typed model, job graph, matrix domains, runners, conditions        |
 | 1     | `actionlint-workflow-lowering`           | YAML tree to model, file dialects                                      |
 | 1     | `actionlint-analysis-cancellation`       | cooperative cancellation of a running analysis                         |
+| 1     | `actionlint-workflow-command-parsing`    | workflow command lines and environment file records                    |
 | 2     | `actionlint-project-model`               | the immutable `Project`, the call graph, the settings of each step     |
 | 2     | `actionlint-typed-project-expressions`   | every expression of the project with its type                          |
 | 2     | `actionlint-rule-api`                    | `Rule`, `Subject`, `RuleContext`, `Reporter`                           |

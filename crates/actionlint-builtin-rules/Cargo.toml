@@ -24,6 +24,7 @@ actionlint-source-text                 = { workspace = true }
 actionlint-suppression-policy          = { workspace = true }
 actionlint-template-tree               = { workspace = true }
 actionlint-typed-project-expressions   = { workspace = true }
+actionlint-workflow-command-parsing    = { workspace = true }
 actionlint-workflow-lowering           = { workspace = true }
 actionlint-workflow-model              = { workspace = true }
 actionlint-yaml-syntax                 = { workspace = true }
