@@ -140,7 +140,20 @@ fn outcomes_with(expression: &Expression, and_operands: AndOperands) -> Vec<Outc
 fn without_object_filters(expression: &Expression) -> &Expression {
     match &expression.kind {
         ExpressionKind::ObjectFilter { receiver } => without_object_filters(receiver),
-        _ => expression,
+        ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::ContextAccess(_)
+        | ExpressionKind::PropertyDereference { .. }
+        | ExpressionKind::IndexAccess { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::LogicalChain { .. }
+        | ExpressionKind::Grouping { .. }
+        | ExpressionKind::MissingAfterSyntaxError => expression,
     }
 }
 
