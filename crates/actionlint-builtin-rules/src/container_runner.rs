@@ -1,23 +1,19 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{GithubRejection, Severity};
 use actionlint_rule_api::{
-    ContainerOrService, ContainerOrServiceView, ContainerRole, GithubRunEffect, Reporter, Rule,
-    RuleCode, RuleContext, RuleMetadata,
+    ContainerOrService, ContainerOrServiceView, ContainerRole, Reporter, Rule, RuleCode,
+    RuleContext, RuleMetadata,
 };
 use actionlint_workflow_model::RunnerOperatingSystem;
 
 pub struct ContainerRunner;
 
-pub const CONTAINER_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode::new(
-    "container-on-runner-without-linux",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const CONTAINER_ON_RUNNER_WITHOUT_LINUX: RuleCode =
+    RuleCode::new("container-on-runner-without-linux", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
-pub const CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode::new(
-    "container-on-runner-without-docker-daemon",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode =
+    RuleCode::new("container-on-runner-without-docker-daemon", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 impl Rule for ContainerRunner {
     type Subject = ContainerOrService;

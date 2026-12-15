@@ -14,7 +14,6 @@ use crate::language_server_session::{
     ClientMessageOutcome, LanguageServerSession, LanguageServerSessionError, ServerExit,
 };
 use crate::remote_document_files_in_directory::RemoteDocumentFilesBelowTheProjectCache;
-use crate::rule_explanation::RuleListingError;
 use crate::snapshot_analysis::{AnalysisSnapshot, CompletedAnalysis, analyze_snapshot};
 
 const MOST_ANALYSES_RUNNING_AT_ONCE: usize = 4;
@@ -24,7 +23,6 @@ pub enum LanguageServerError {
     Protocol(ProtocolError),
     InvalidInitializeParameters(serde_json::Error),
     MessageSerialization(serde_json::Error),
-    RuleListing(RuleListingError),
     ConnectionClosedBeforeExit,
     AnalysisWorkerStopped,
 }
@@ -39,7 +37,6 @@ impl fmt::Display for LanguageServerError {
             Self::MessageSerialization(error) => {
                 write!(formatter, "a message could not be serialized: {error}")
             }
-            Self::RuleListing(error) => write!(formatter, "the rules are invalid: {error}"),
             Self::ConnectionClosedBeforeExit => {
                 formatter.write_str("the client closed the connection before the exit notification")
             }
@@ -61,7 +58,6 @@ impl From<LanguageServerSessionError> for LanguageServerError {
             LanguageServerSessionError::MessageSerialization(error) => {
                 Self::MessageSerialization(error)
             }
-            LanguageServerSessionError::RuleListing(error) => Self::RuleListing(error),
         }
     }
 }
@@ -252,7 +248,7 @@ pub fn serve(
     let (initialize_id, initialize_parameters) = connection
         .initialize_start()
         .map_err(LanguageServerError::Protocol)?;
-    let mut session = LanguageServerSession::new(configuration_file_of(settings))?;
+    let mut session = LanguageServerSession::new(configuration_file_of(settings));
     let result = session.initialize(initialize_parameters)?;
     connection
         .initialize_finish(initialize_id, result)
@@ -291,7 +287,7 @@ mod tests {
         let (server_connection, _client_connection) = Connection::memory();
         let started: Rc<RefCell<Vec<AnalysisSnapshot>>> = Rc::default();
         let recorded = Rc::clone(&started);
-        let mut session = LanguageServerSession::new(None).unwrap();
+        let mut session = LanguageServerSession::new(None);
         session
             .initialize(serde_json::json!({ "capabilities": {} }))
             .unwrap();

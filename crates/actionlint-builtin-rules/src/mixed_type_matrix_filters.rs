@@ -1,8 +1,7 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_rule_api::{
-    GithubRunEffect, MatrixStrategy, MatrixStrategyView, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    MatrixStrategy, MatrixStrategyView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_workflow_model::{
     MappingKey, Matrix as MatrixDeclaration, MatrixCombination, RawValue, RawValueKind,
@@ -16,11 +15,8 @@ use actionlint_workflow_model::{
 /// [mixed-type-matrix-filters-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L791
 pub struct MixedTypeMatrixFilters;
 
-pub const MATRIX_FILTER_COMPARES_DIFFERENT_TYPES: RuleCode = RuleCode::new(
-    "matrix-filter-compares-different-types",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const MATRIX_FILTER_COMPARES_DIFFERENT_TYPES: RuleCode =
+    RuleCode::new("matrix-filter-compares-different-types", Severity::Warning);
 
 impl Rule for MixedTypeMatrixFilters {
     type Subject = MatrixStrategy;

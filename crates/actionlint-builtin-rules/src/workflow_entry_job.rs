@@ -1,16 +1,11 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile,
-};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
+use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile};
 use actionlint_workflow_model::{JobGraphEntry, Workflow, job_graph_of};
 
 pub struct WorkflowEntryJob;
 
-pub const NO_JOB_WITHOUT_NEEDS: RuleCode = RuleCode::new(
-    "no-job-without-needs",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const NO_JOB_WITHOUT_NEEDS: RuleCode = RuleCode::new("no-job-without-needs", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for WorkflowEntryJob {
     type Subject = WorkflowFile;

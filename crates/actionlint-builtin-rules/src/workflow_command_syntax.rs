@@ -1,6 +1,6 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
 };
 use actionlint_run_script_reading::literal_standard_output_lines;
 use actionlint_shell_command_analysis::CustomShells;
@@ -14,16 +14,12 @@ pub struct WorkflowCommandSyntax {
     pub custom_shells: CustomShells,
 }
 
-pub const UNKNOWN_WORKFLOW_COMMAND: RuleCode = RuleCode::new(
-    "unknown-workflow-command",
-    Severity::Warning,
-    GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
-);
+pub const UNKNOWN_WORKFLOW_COMMAND: RuleCode =
+    RuleCode::new("unknown-workflow-command", Severity::Warning);
 
 pub const WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR: RuleCode = RuleCode::new(
     "workflow-command-without-closing-separator",
     Severity::Warning,
-    GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
 );
 
 const HELP: &str = "write ::name::message or ::name key=value::message, and wrap an intended example in ::stop-commands::";

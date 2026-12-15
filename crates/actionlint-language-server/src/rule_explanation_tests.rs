@@ -1,5 +1,5 @@
 use actionlint::diagnostic::RuleId;
-use actionlint::rule_api::{DeclaredCodeFamily, GithubRunEffect, RuleDeclaration};
+use actionlint::rule_api::{DeclaredCodeFamily, RuleDeclaration};
 
 use crate::rule_explanation::listing;
 use crate::{
@@ -8,8 +8,8 @@ use crate::{
 };
 use indoc::indoc;
 
-const THE_RUN_FAILS_AT_LOAD_OR_STARTUP: &str = "the run fails at load or startup";
-const THE_RUN_IS_UNAFFECTED: &str = "the run is unaffected";
+const REJECTED_WHEN_GITHUB_LOADS_THE_FILE: &str = "GitHub rejects the text when it loads the file";
+const GITHUB_ACCEPTS_THE_TEXT: &str = "GitHub accepts the text";
 
 fn builtin_rule(listing: &RulesListing, rule: &str) -> RuleListing {
     let found: Vec<&RuleListing> = listing
@@ -23,14 +23,14 @@ fn builtin_rule(listing: &RulesListing, rule: &str) -> RuleListing {
     (*found).clone()
 }
 
-fn code_severity_and_effect(rule: &RuleListing) -> Vec<(&str, &str, &str)> {
+fn code_severity_and_github_rejection(rule: &RuleListing) -> Vec<(&str, &str, &str)> {
     rule.codes
         .iter()
         .map(|code| {
             (
                 code.code.as_str(),
                 code.default_severity,
-                code.effect_on_github_run,
+                code.github_rejection,
             )
         })
         .collect()
@@ -61,57 +61,57 @@ fn rule_listed_by_hand(
 }
 
 #[test]
-fn the_listing_states_each_code_of_a_rule_with_its_default_severity_and_effect_on_the_run() {
+fn the_listing_states_each_code_of_a_rule_with_its_default_severity_and_github_rejection() {
     let listing = builtin_rule_listings().unwrap();
     similar_asserts::assert_eq!(
-        actual: code_severity_and_effect(&builtin_rule(&listing, "cron-schedule")),
+        actual: code_severity_and_github_rejection(&builtin_rule(&listing, "cron-schedule")),
         expected: [
             (
                 "invalid-cron-expression",
                 "error",
-                THE_RUN_FAILS_AT_LOAD_OR_STARTUP
+                REJECTED_WHEN_GITHUB_LOADS_THE_FILE
             ),
             (
                 "schedule-more-frequent-than-five-minutes",
                 "warning",
-                THE_RUN_IS_UNAFFECTED
+                GITHUB_ACCEPTS_THE_TEXT
             ),
-            ("unknown-time-zone", "error", THE_RUN_FAILS_AT_LOAD_OR_STARTUP),
+            ("unknown-time-zone", "error", REJECTED_WHEN_GITHUB_LOADS_THE_FILE),
         ]
     );
     similar_asserts::assert_eq!(
-        actual: code_severity_and_effect(&builtin_rule(&listing, "glob")),
+        actual: code_severity_and_github_rejection(&builtin_rule(&listing, "glob")),
         expected: [
             (
                 "invalid-filter-pattern",
                 "error",
-                THE_RUN_FAILS_AT_LOAD_OR_STARTUP
+                REJECTED_WHEN_GITHUB_LOADS_THE_FILE
             ),
             (
                 "filter-pattern-that-matches-nothing",
                 "warning",
-                THE_RUN_IS_UNAFFECTED
+                GITHUB_ACCEPTS_THE_TEXT
             ),
-            ("no-including-filter-pattern", "error", THE_RUN_IS_UNAFFECTED),
+            ("no-including-filter-pattern", "error", GITHUB_ACCEPTS_THE_TEXT),
         ]
     );
     similar_asserts::assert_eq!(
-        actual: code_severity_and_effect(&builtin_rule(&listing, "reusable-workflow-path")),
+        actual: code_severity_and_github_rejection(&builtin_rule(&listing, "reusable-workflow-path")),
         expected: [
             (
                 "reusable-workflow-not-a-yaml-file",
                 "error",
-                THE_RUN_FAILS_AT_LOAD_OR_STARTUP
+                REJECTED_WHEN_GITHUB_LOADS_THE_FILE
             ),
             (
                 "reusable-workflow-outside-workflows-directory",
                 "error",
-                THE_RUN_FAILS_AT_LOAD_OR_STARTUP
+                REJECTED_WHEN_GITHUB_LOADS_THE_FILE
             ),
             (
                 "job-uses-names-no-workflow",
                 "error",
-                THE_RUN_FAILS_AT_LOAD_OR_STARTUP
+                REJECTED_WHEN_GITHUB_LOADS_THE_FILE
             ),
         ]
     );
@@ -133,7 +133,7 @@ fn the_listing_of_a_rule_disabled_by_default_states_its_subject_and_its_code() {
             vec![RuleCodeListing {
                 code: "join-of-string-literal".to_owned(),
                 default_severity: "information",
-                effect_on_github_run: THE_RUN_IS_UNAFFECTED,
+                github_rejection: GITHUB_ACCEPTS_THE_TEXT,
             }],
         )
     );
@@ -149,7 +149,6 @@ fn the_listing_of_a_script_rule_with_a_code_family_states_the_family_its_languag
         Vec::new(),
         vec![DeclaredCodeFamily {
             prefix: "SC".to_owned(),
-            effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
         }],
     )
     .unwrap()
@@ -162,7 +161,6 @@ fn the_listing_of_a_script_rule_with_a_code_family_states_the_family_its_languag
             vec![RuleCodeFamilyListing {
                 prefix: "SC".to_owned(),
                 pattern: "SC<letters><digits>".to_owned(),
-                effect_on_github_run: THE_RUN_IS_UNAFFECTED,
             }],
             vec!["bash".to_owned(), "sh".to_owned()],
         )
@@ -222,7 +220,6 @@ fn the_explanation_states_a_code_family_by_its_pattern_with_the_severity_of_each
     wrapped_tool.code_families = vec![RuleCodeFamilyListing {
         prefix: "PYI".to_owned(),
         pattern: "PYI<letters><digits>".to_owned(),
-        effect_on_github_run: THE_RUN_IS_UNAFFECTED,
     }];
     let listing = RulesListing {
         rules: vec![wrapped_tool],
@@ -246,7 +243,6 @@ fn the_explanation_states_a_code_family_by_its_pattern_with_the_severity_of_each
                       Describe wrapped-tool
                       subject: Job, which occurs in each job
                       codes: PYI<letters><digits> (the severity of each finding)
-                        effect on the run: the run is unaffected
                 "#}
                 .to_owned()
             ),
@@ -255,7 +251,7 @@ fn the_explanation_states_a_code_family_by_its_pattern_with_the_severity_of_each
 }
 
 #[test]
-fn the_explanation_states_the_effect_on_the_run_of_each_code() {
+fn the_explanation_states_the_github_rejection_of_each_code() {
     let listing = RulesListing {
         rules: vec![rule_listed_by_hand(
             "made-up-rule",
@@ -264,12 +260,12 @@ fn the_explanation_states_the_effect_on_the_run_of_each_code() {
                 RuleCodeListing {
                     code: "failing-code".to_owned(),
                     default_severity: "error",
-                    effect_on_github_run: THE_RUN_FAILS_AT_LOAD_OR_STARTUP,
+                    github_rejection: REJECTED_WHEN_GITHUB_LOADS_THE_FILE,
                 },
                 RuleCodeListing {
                     code: "harmless-code".to_owned(),
                     default_severity: "warning",
-                    effect_on_github_run: THE_RUN_IS_UNAFFECTED,
+                    github_rejection: GITHUB_ACCEPTS_THE_TEXT,
                 },
             ],
         )],
@@ -282,9 +278,9 @@ fn the_explanation_states_the_effect_on_the_run_of_each_code() {
                   Describe made-up-rule
                   subject: Job, which occurs in each job
                   code: failing-code (error)
-                    effect on the run: the run fails at load or startup
+                    GitHub rejection: GitHub rejects the text when it loads the file
                   code: harmless-code (warning)
-                    effect on the run: the run is unaffected
+                    GitHub rejection: GitHub accepts the text
             "#}
             .to_owned()
         )
@@ -301,7 +297,7 @@ fn the_rules_listing_separates_rules_by_a_blank_line_and_states_which_are_enable
                 vec![RuleCodeListing {
                     code: "first-code".to_owned(),
                     default_severity: "error",
-                    effect_on_github_run: THE_RUN_FAILS_AT_LOAD_OR_STARTUP,
+                    github_rejection: REJECTED_WHEN_GITHUB_LOADS_THE_FILE,
                 }],
             ),
             rule_listed_by_hand(
@@ -310,7 +306,7 @@ fn the_rules_listing_separates_rules_by_a_blank_line_and_states_which_are_enable
                 vec![RuleCodeListing {
                     code: "second-code".to_owned(),
                     default_severity: "information",
-                    effect_on_github_run: THE_RUN_IS_UNAFFECTED,
+                    github_rejection: GITHUB_ACCEPTS_THE_TEXT,
                 }],
             ),
         ],

@@ -1,9 +1,9 @@
 use std::error::Error;
 use std::fmt::{self, Write};
 
-use actionlint::diagnostic::Severity;
+use actionlint::diagnostic::{GithubRejection, Severity};
 use actionlint::rule_api::{
-    GithubRunEffect, InvalidRuleDeclaration, RuleDeclaration, RuleDefaultState, subject_description,
+    InvalidRuleDeclaration, RuleDeclaration, RuleDefaultState, subject_description,
 };
 use actionlint::{builtin_rule_set, go_rule_correspondence, go_rule_ids_selecting};
 use serde::Serialize;
@@ -12,14 +12,13 @@ use serde::Serialize;
 pub struct RuleCodeListing {
     pub code: String,
     pub default_severity: &'static str,
-    pub effect_on_github_run: &'static str,
+    pub github_rejection: &'static str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RuleCodeFamilyListing {
     pub prefix: String,
     pub pattern: String,
-    pub effect_on_github_run: &'static str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -62,20 +61,15 @@ pub fn severity_name(severity: Severity) -> &'static str {
     }
 }
 
-pub(crate) fn effect_on_github_run_name(effect: GithubRunEffect) -> &'static str {
-    match effect {
-        GithubRunEffect::RunFailsAtLoadOrStartup => "the run fails at load or startup",
-        GithubRunEffect::StepOrJobFailsWhenReached => "the step or job fails when reached",
-        GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction => {
-            "the step that uses the action fails when the runner loads it"
+pub(crate) fn github_rejection_name(rejection: Option<GithubRejection>) -> &'static str {
+    match rejection {
+        None => "GitHub accepts the text",
+        Some(GithubRejection::WhenGithubLoadsTheFile) => {
+            "GitHub rejects the text when it loads the file"
         }
-        GithubRunEffect::JobFailsWhileTheRunnerSetsItUp => {
-            "the job fails while the runner sets it up"
+        Some(GithubRejection::WhereGithubEvaluatesThePlace) => {
+            "GitHub rejects the value where it evaluates the place"
         }
-        GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing => {
-            "the run succeeds while the step or job does nothing"
-        }
-        GithubRunEffect::NoEffectOnTheRun => "the run is unaffected",
     }
 }
 
@@ -98,7 +92,7 @@ pub(crate) fn listing(declaration: &RuleDeclaration) -> RuleListing {
             .map(|declared| RuleCodeListing {
                 code: declared.code.to_string(),
                 default_severity: severity_name(declared.default_severity),
-                effect_on_github_run: effect_on_github_run_name(declared.effect_on_github_run),
+                github_rejection: github_rejection_name(declared.github_rejection),
             })
             .collect(),
         code_families: declaration
@@ -107,7 +101,6 @@ pub(crate) fn listing(declaration: &RuleDeclaration) -> RuleListing {
             .map(|family| RuleCodeFamilyListing {
                 prefix: family.prefix.clone(),
                 pattern: family.pattern(),
-                effect_on_github_run: effect_on_github_run_name(family.effect_on_github_run),
             })
             .collect(),
         script_languages: declaration.script_languages().to_vec(),
@@ -141,7 +134,7 @@ fn enablement_word(enabled: bool) -> &'static str {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuleCodeDetail {
     Severity,
-    SeverityAndEffect,
+    SeverityAndGithubRejection,
 }
 
 pub fn render_rule_listing(rule: &RuleListing, detail: RuleCodeDetail, text: &mut String) {
@@ -166,29 +159,17 @@ pub fn render_rule_listing(rule: &RuleListing, detail: RuleCodeDetail, text: &mu
     }
     for code in &rule.codes {
         let _ = write!(text, "  code: {} ({})", code.code, code.default_severity);
-        if detail == RuleCodeDetail::SeverityAndEffect {
-            let _ = write!(
-                text,
-                "\n    effect on the run: {}",
-                code.effect_on_github_run
-            );
+        if detail == RuleCodeDetail::SeverityAndGithubRejection {
+            let _ = write!(text, "\n    GitHub rejection: {}", code.github_rejection);
         }
         text.push('\n');
     }
     for family in &rule.code_families {
-        let _ = write!(
+        let _ = writeln!(
             text,
             "  codes: {} (the severity of each finding)",
             family.pattern
         );
-        if detail == RuleCodeDetail::SeverityAndEffect {
-            let _ = write!(
-                text,
-                "\n    effect on the run: {}",
-                family.effect_on_github_run
-            );
-        }
-        text.push('\n');
     }
 }
 
@@ -209,7 +190,7 @@ pub fn rule_explanation(listing: &RulesListing, rule: &str) -> Option<String> {
     let mut text = String::new();
     match found {
         Some(found) => {
-            render_rule_listing(found, RuleCodeDetail::SeverityAndEffect, &mut text);
+            render_rule_listing(found, RuleCodeDetail::SeverityAndGithubRejection, &mut text);
         }
         None => {
             let _ = writeln!(text, "{rule} (a rule id of the Go implementation)");
@@ -243,24 +224,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_effect_on_the_run_has_a_description() {
+    fn every_github_rejection_has_a_description() {
         similar_asserts::assert_eq!(
             actual: [
-                GithubRunEffect::RunFailsAtLoadOrStartup,
-                GithubRunEffect::StepOrJobFailsWhenReached,
-                GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
-                GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
-                GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
-                GithubRunEffect::NoEffectOnTheRun,
+                None,
+                Some(GithubRejection::WhenGithubLoadsTheFile),
+                Some(GithubRejection::WhereGithubEvaluatesThePlace),
             ]
-            .map(effect_on_github_run_name),
+            .map(github_rejection_name),
             expected: [
-                "the run fails at load or startup",
-                "the step or job fails when reached",
-                "the step that uses the action fails when the runner loads it",
-                "the job fails while the runner sets it up",
-                "the run succeeds while the step or job does nothing",
-                "the run is unaffected",
+                "GitHub accepts the text",
+                "GitHub rejects the text when it loads the file",
+                "GitHub rejects the value where it evaluates the place",
             ]
         );
     }

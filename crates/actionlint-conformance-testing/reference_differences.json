@@ -1157,7 +1157,7 @@
 					"rust_verdict": {
 						"rejected": [
 							"builtin-rule/empty-job/job-without-steps",
-							"builtin-rule/expression-type/result-type-in-run-startup-field"
+							"builtin-rule/expression-type/result-type"
 						]
 					}
 				},
@@ -1223,7 +1223,7 @@
 			"findings": [
 				{
 					"category": "reference-gap",
-					"rationale": "The language service reader accepts an expression without evaluating it. The fixture gives cancel-timeout-minutes the matrix string \"ubuntu\". GitHub evaluates the number fields of a job when it starts the run and fails the run for a string, and the expression-type rule reports result-type-in-run-startup-field.",
+					"rationale": "The language service reader accepts an expression without evaluating it. The fixture gives cancel-timeout-minutes the matrix string \"ubuntu\". GitHub evaluates the number fields of a job when it starts the run and fails the run for a string, and the expression-type rule reports result-type.",
 					"sources": [
 						"fixture:languageservices/workflow-parser/testdata/reader/job-concurrency.yml",
 						"source:crates/actionlint-conformance-testing/probes/github/2026-12-10-result-types-of-job-and-matrix-fields/probe-job-timeout-minutes-string.yml"
@@ -1235,7 +1235,7 @@
 					"reference_expectation": "accepted",
 					"rust_verdict": {
 						"rejected": [
-							"builtin-rule/expression-type/result-type-in-run-startup-field"
+							"builtin-rule/expression-type/result-type"
 						]
 					}
 				}

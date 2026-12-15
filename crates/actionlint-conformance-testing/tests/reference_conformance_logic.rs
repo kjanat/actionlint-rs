@@ -525,7 +525,7 @@ fn action_manifests_ignore_unknown_root_keys_and_reject_unknown_runtimes() {
     similar_asserts::assert_eq!(
         actual: observe_rust_verdict(&unknown_runtime),
         expected: Ok(RustVerdict::Rejected(vec![problem(
-            "builtin-rule/syntax-check/disallowed-value-in-action-manifest"
+            "builtin-rule/syntax-check/disallowed-value"
         )]))
     );
 }
@@ -889,7 +889,7 @@ fn a_workflow_or_action_manifest_without_a_yaml_document_is_rejected_and_a_yaml_
     };
     let rejected = |code: &str| Ok(RustVerdict::Rejected(vec![problem(code)]));
     let workflow = "builtin-rule/syntax-check/no-yaml-document";
-    let manifest = "builtin-rule/syntax-check/no-yaml-document-in-action-manifest";
+    let manifest = "builtin-rule/syntax-check/no-yaml-document";
     let comment = "# only a comment\n";
     similar_asserts::assert_eq!(
         actual: [

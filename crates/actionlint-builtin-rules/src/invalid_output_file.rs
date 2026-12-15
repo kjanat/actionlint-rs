@@ -1,6 +1,6 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
 };
 use actionlint_run_script_reading::{RunnerFile, literal_runner_file_contents};
 use actionlint_shell_command_analysis::CustomShells;
@@ -17,23 +17,21 @@ pub struct InvalidOutputFile {
     pub custom_shells: CustomShells,
 }
 
-pub const LINE_WITHOUT_A_RECORD_FORM: RuleCode = RuleCode::new(
-    "line-without-a-record-form",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const LINE_WITHOUT_A_RECORD_FORM: RuleCode =
+    RuleCode::new("line-without-a-record-form", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER: RuleCode = RuleCode::new(
     "delimited-record-without-name-or-delimiter",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+)
+.rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER: RuleCode = RuleCode::new(
     "delimited-record-without-closing-delimiter",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+)
+.rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 const HELP: &str =
     "write NAME=value, or NAME<<DELIMITER, the value lines and DELIMITER on a line of its own";

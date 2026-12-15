@@ -8,7 +8,7 @@ mod shell_script_parsing;
 mod startup_line;
 mod template_variants;
 
-use actionlint_plugin_sdk::types::{GithubRunEffect, RunScript};
+use actionlint_plugin_sdk::types::RunScript;
 use actionlint_plugin_sdk::{
     CheckInput, Plugin, PluginRules, Reporter, Rule, RuleCodeFamily, RuleMetadata,
 };
@@ -19,10 +19,7 @@ use crate::run_script_check::check_run_script;
 
 const PLUGIN_NAME: &str = "rshellcheck";
 
-const SHELLCHECK_CODES: RuleCodeFamily = RuleCodeFamily {
-    prefix: "SC",
-    effect_on_github_run: Some(GithubRunEffect::NoEffectOnTheRun),
-};
+const SHELLCHECK_CODES: RuleCodeFamily = RuleCodeFamily { prefix: "SC" };
 
 struct ShellCheckRunScripts;
 

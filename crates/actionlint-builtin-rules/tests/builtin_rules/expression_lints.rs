@@ -289,7 +289,7 @@ fn expression_type_reports_results_that_the_value_definition_rejects() {
     );
     let found: Vec<_> = findings(&fixture.build(), "expression-type")
         .into_iter()
-        .filter(|finding| finding.code.starts_with("result-type-in-"))
+        .filter(|finding| finding.code == "result-type")
         .collect();
     similar_asserts::assert_eq!(
         actual: found
@@ -303,31 +303,31 @@ fn expression_type_reports_results_that_the_value_definition_rejects() {
             .collect::<Vec<_>>(),
         expected: [
             (
-                "result-type-in-run-startup-field",
+                "result-type",
                 "${{ matrix.runner }}",
                 "this ${{ }} yields an object with the property \"foo\" for runs-on, and GitHub fails the run at startup",
                 Some("give runs-on an object with the keys \"group\" and \"labels\"")
             ),
             (
-                "result-type-in-run-startup-field",
+                "result-type",
                 "${{ matrix.quoted }}",
                 "this ${{ }} yields a value of type string for timeout-minutes, and GitHub fails the run at startup",
                 Some("timeout-minutes needs a number")
             ),
             (
-                "result-type-in-run-startup-field",
+                "result-type",
                 "${{ matrix.text_env }}",
                 "this ${{ }} yields a value of type string for cancel-timeout-minutes, and GitHub fails the run at startup",
                 Some("cancel-timeout-minutes needs a number")
             ),
             (
-                "result-type-in-job-field",
+                "result-type",
                 "${{ matrix.text_env }}",
                 "this ${{ }} yields a value of type string for env, and the runner fails the job",
                 Some("env needs a mapping")
             ),
             (
-                "result-type-in-step-setting-the-runner-ignores",
+                "result-type",
                 "${{ matrix.object_env }}",
                 "this ${{ }} yields a value of type {FOO: string} for timeout-minutes, and the runner runs the step without a timeout",
                 Some("timeout-minutes needs a number")
@@ -371,7 +371,7 @@ fn step_field_result_types(
     );
     findings(&fixture.build(), "expression-type")
         .into_iter()
-        .filter(|finding| finding.code.starts_with("result-type-in-"))
+        .filter(|finding| finding.code == "result-type")
         .map(|finding| {
             (
                 finding.document,
@@ -403,7 +403,7 @@ fn expression_type_checks_step_fields_with_non_string_definitions_like_go_action
     };
     let rejected = |field: &str, needed: &str, found: &str| {
         reported(
-            "result-type-in-step-field",
+            "result-type",
             field,
             needed,
             found,
@@ -412,7 +412,7 @@ fn expression_type_checks_step_fields_with_non_string_definitions_like_go_action
     };
     let ignored = |field: &str, needed: &str, found: &str| {
         reported(
-            "result-type-in-step-setting-the-runner-ignores",
+            "result-type",
             field,
             needed,
             found,
@@ -501,13 +501,13 @@ fn expression_type_checks_job_continue_on_error_as_boolean() {
     );
     let found = findings(&fixture.build(), "expression-type")
         .into_iter()
-        .filter(|finding| finding.code.starts_with("result-type-in-"))
+        .filter(|finding| finding.code == "result-type")
         .map(|finding| (finding.code, finding.text, finding.message, finding.help))
         .collect::<Vec<_>>();
     similar_asserts::assert_eq!(
         actual: found,
         expected: [(
-            "result-type-in-run-startup-field".to_owned(),
+            "result-type".to_owned(),
             "${{ github.ref }}".to_owned(),
             "this ${{ }} yields a value of type string for continue-on-error, and GitHub fails the run at startup".to_owned(),
             Some("continue-on-error needs a boolean".to_owned())

@@ -3,18 +3,13 @@ use actionlint_project_model::{
     DeclaredWorkflowName, DocumentRole, WorkflowNameCoverage, WorkflowNameDeclaration,
     WorkflowNameInventory,
 };
-use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile,
-};
+use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile};
 use actionlint_workflow_model::{Spanned, Workflow};
 
 pub struct DuplicateWorkflowName;
 
-pub const WORKFLOW_NAME_USED_TWICE: RuleCode = RuleCode::new(
-    "workflow-name-used-twice",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const WORKFLOW_NAME_USED_TWICE: RuleCode =
+    RuleCode::new("workflow-name-used-twice", Severity::Warning);
 
 impl Rule for DuplicateWorkflowName {
     type Subject = WorkflowFile;

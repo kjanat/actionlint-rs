@@ -1,6 +1,6 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowDispatchInput,
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowDispatchInput,
 };
 use actionlint_workflow_model::{
     ScalarValue, WorkflowDispatchInput as WorkflowDispatchInputDeclaration,
@@ -10,35 +10,20 @@ use actionlint_workflow_model::{
 pub struct WorkflowDispatchInputCheck;
 
 /// GitHub loads and runs a workflow with a choice input of `options: []`.
-pub const CHOICE_WITHOUT_OPTIONS: RuleCode = RuleCode::new(
-    "choice-without-options",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const CHOICE_WITHOUT_OPTIONS: RuleCode =
+    RuleCode::new("choice-without-options", Severity::Warning);
 
-pub const DUPLICATE_CHOICE_OPTION: RuleCode = RuleCode::new(
-    "duplicate-choice-option",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const DUPLICATE_CHOICE_OPTION: RuleCode =
+    RuleCode::new("duplicate-choice-option", Severity::Warning);
 
-pub const DEFAULT_NOT_AMONG_OPTIONS: RuleCode = RuleCode::new(
-    "default-not-among-options",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const DEFAULT_NOT_AMONG_OPTIONS: RuleCode =
+    RuleCode::new("default-not-among-options", Severity::Error);
 
-pub const OPTIONS_WITHOUT_CHOICE_TYPE: RuleCode = RuleCode::new(
-    "options-without-choice-type",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const OPTIONS_WITHOUT_CHOICE_TYPE: RuleCode =
+    RuleCode::new("options-without-choice-type", Severity::Warning);
 
-pub const DISPATCH_DEFAULT_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode::new(
-    "default-does-not-match-input-type",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const DISPATCH_DEFAULT_DOES_NOT_MATCH_INPUT_TYPE: RuleCode =
+    RuleCode::new("default-does-not-match-input-type", Severity::Warning);
 
 impl Rule for WorkflowDispatchInputCheck {
     type Subject = WorkflowDispatchInput;

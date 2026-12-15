@@ -6,8 +6,7 @@ use actionlint_project_model::{
     UnavailableReference, UsesSiteId,
 };
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RuleSet, RunStep,
-    RunStepView,
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RuleSet, RunStep, RunStepView,
 };
 use actionlint_suppression_policy::{SuppressionPolicy, apply_policy};
 use indoc::indoc;
@@ -52,11 +51,7 @@ fn unused_suppressions(project: &Project, rules: &RuleSet) -> Vec<UnusedSuppress
     .collect()
 }
 
-const NEVER_REPORTED: RuleCode = RuleCode::new(
-    "never-reported",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+const NEVER_REPORTED: RuleCode = RuleCode::new("never-reported", Severity::Error);
 
 fn skip_a_script_that_calls_write_output(subject: &RunStepView<'_>, report: &mut Reporter) {
     let calls_write_output = subject

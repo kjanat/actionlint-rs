@@ -3,8 +3,7 @@ use actionlint_expression_syntax::{Expression as ExpressionNode, ExpressionKind}
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_project_model::{ProjectDocument, StepPosition, StepSite, steps_in_sequence};
 use actionlint_rule_api::{
-    Expression, ExpressionSettings, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    Expression, ExpressionSettings, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
 use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
@@ -17,11 +16,8 @@ use crate::expression_rule_support::{evaluated_subexpressions, source_span};
 
 pub struct StepLocalEnvReference;
 
-pub const ENV_DECLARED_ONLY_BY_AN_EARLIER_STEP: RuleCode = RuleCode::new(
-    "env-declared-only-by-an-earlier-step",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const ENV_DECLARED_ONLY_BY_AN_EARLIER_STEP: RuleCode =
+    RuleCode::new("env-declared-only-by-an-earlier-step", Severity::Warning);
 
 /// Text that may export a variable to later steps: the markers of `mentionsExport` and a read of
 /// `github.env`.

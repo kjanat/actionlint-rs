@@ -1,8 +1,8 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::CacheModeGrant;
 use actionlint_rule_api::{
-    GithubRunEffect, JobCacheMode, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    StepCacheMode, UsesStep, UsesStepView,
+    JobCacheMode, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, StepCacheMode, UsesStep,
+    UsesStepView,
 };
 use actionlint_workflow_model::CacheMode;
 
@@ -20,11 +20,8 @@ pub struct CacheOperation;
 /// writable scopes". `actions/cache/restore` under `cache-mode: write-only` logs "cache read
 /// denied: token has no readable scopes", and a called job that saves under the caller's
 /// `cache-mode: read` logs "cache write denied: token has no writable scopes".
-pub const CACHE_OPERATION_BLOCKED_BY_CACHE_MODE: RuleCode = RuleCode::new(
-    "cache-operation-blocked-by-cache-mode",
-    Severity::Warning,
-    GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
-);
+pub const CACHE_OPERATION_BLOCKED_BY_CACHE_MODE: RuleCode =
+    RuleCode::new("cache-operation-blocked-by-cache-mode", Severity::Warning);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct CacheAccess {

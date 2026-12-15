@@ -1,4 +1,4 @@
-use actionlint_plugin_sdk::types::{GithubRunEffect, RunScript, Severity};
+use actionlint_plugin_sdk::types::{RunScript, Severity};
 use actionlint_plugin_sdk::{
     CheckInput, DiagnosticWording, Reporter, Rule, RuleCode, RuleMetadata,
 };
@@ -14,8 +14,7 @@ pub(crate) struct ErrexitStatus;
 ///
 /// [runner-shell-arguments]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandlerHelpers.cs#L18-L19
 const STATUS_READ_AFTER_ERREXIT_COMMAND: RuleCode =
-    RuleCode::new("status-read-after-errexit-command", Severity::Warning)
-        .with_effect_on_github_run(GithubRunEffect::NoEffectOnTheRun);
+    RuleCode::new("status-read-after-errexit-command", Severity::Warning);
 
 impl Rule for ErrexitStatus {
     type Subject = actionlint_plugin_sdk::RunScript;

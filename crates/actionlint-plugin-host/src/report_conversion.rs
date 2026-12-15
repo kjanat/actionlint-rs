@@ -142,7 +142,7 @@ pub fn diagnostics_from_reports(
 #[cfg(test)]
 mod tests {
     use actionlint_diagnostic::{DiagnosticCode, InvalidFix, RuleId, RuleNamespace, Severity};
-    use actionlint_rule_api::{DeclaredCode, DeclaredCodeFamily, GithubRunEffect};
+    use actionlint_rule_api::{DeclaredCode, DeclaredCodeFamily};
     use actionlint_source_text::SourceId;
 
     use super::*;
@@ -162,11 +162,9 @@ mod tests {
             vec![DeclaredCode::new(
                 DiagnosticCode::new("declared").unwrap(),
                 Severity::Warning,
-                GithubRunEffect::NoEffectOnTheRun,
             )],
             vec![DeclaredCodeFamily {
                 prefix: "PYI".to_owned(),
-                effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
             }],
         )
         .unwrap()

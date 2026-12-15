@@ -1,11 +1,10 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_github_runner_compatibility::{
     ComparisonOperator, ConditionComparison, LooseJsonValue, compare_condition_values,
     equals_ordinal_ignore_case, parse_runner_number,
 };
 use actionlint_rule_api::{
-    GithubRunEffect, MatrixStrategy, MatrixStrategyView, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    MatrixStrategy, MatrixStrategyView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_workflow_model::{
     MappingKey, Matrix as MatrixDeclaration, MatrixCombination, RawMappingEntry, RawValue,
@@ -14,47 +13,29 @@ use actionlint_workflow_model::{
 
 pub struct Matrix;
 
-pub const EMPTY_MATRIX_VECTOR: RuleCode = RuleCode::new(
-    "empty-matrix-vector",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const EMPTY_MATRIX_VECTOR: RuleCode = RuleCode::new("empty-matrix-vector", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const MATRIX_WITHOUT_VECTOR: RuleCode = RuleCode::new(
-    "matrix-without-vector",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const MATRIX_WITHOUT_VECTOR: RuleCode = RuleCode::new("matrix-without-vector", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const EMPTY_MATRIX_INCLUDE_ENTRY: RuleCode = RuleCode::new(
-    "empty-matrix-include-entry",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const EMPTY_MATRIX_INCLUDE_ENTRY: RuleCode =
+    RuleCode::new("empty-matrix-include-entry", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const EMPTY_MATRIX_EXCLUDE_ENTRY: RuleCode = RuleCode::new(
-    "empty-matrix-exclude-entry",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const EMPTY_MATRIX_EXCLUDE_ENTRY: RuleCode =
+    RuleCode::new("empty-matrix-exclude-entry", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const UNKNOWN_MATRIX_EXCLUDE_KEY: RuleCode = RuleCode::new(
-    "unknown-matrix-exclude-key",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const UNKNOWN_MATRIX_EXCLUDE_KEY: RuleCode =
+    RuleCode::new("unknown-matrix-exclude-key", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const DUPLICATE_MATRIX_VALUE: RuleCode = RuleCode::new(
-    "duplicate-matrix-value",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const DUPLICATE_MATRIX_VALUE: RuleCode =
+    RuleCode::new("duplicate-matrix-value", Severity::Warning);
 
-pub const EXCLUDE_MATCHES_NO_COMBINATION: RuleCode = RuleCode::new(
-    "exclude-matches-no-combination",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const EXCLUDE_MATCHES_NO_COMBINATION: RuleCode =
+    RuleCode::new("exclude-matches-no-combination", Severity::Warning);
 
 struct Vector<'project> {
     name: &'project Spanned<String>,

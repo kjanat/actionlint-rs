@@ -267,13 +267,19 @@ impl<'p, S: Subject> RuleContext<'p, S> {
 - A subject names the view a rule receives and the types its four context views
   return. A subject outside a call site sets `Callee` to `NotACallSite`.
 - `RuleMetadata` lists the rule id and its codes. Each `RuleCode` carries its
-  default severity and its `GithubRunEffect`: the run fails at load or startup,
-  the step or job fails when reached, the step that uses the action fails when
-  the runner loads it, the job fails while the runner sets it up, the run
-  succeeds while the step or job does nothing, or
-  the run is unaffected. A plugin code without an effect is unaffected.
+  default severity and may declare a GitHub rejection: GitHub rejects the text
+  when it loads the file, or where it evaluates the place. A code without one
+  names text that GitHub accepts. A defect has one code in every file kind and
+  place. A finding of a code that GitHub rejects in one place and ignores in
+  another carries its own reading: rejected, an error, or accepted and
+  ignored, a warning on faded text.
+- The project model computes the evaluation point of a rejected finding from
+  its file kind and span: workflow load, action load at the step that uses the
+  action, job set-up, a step `env` or `if`, or the step run. The suppression
+  policy combines the evaluation point with the call chain into the blocking
+  of the finding. A plugin finding carries no GitHub rejection.
 - A rule that wraps a tool declares a `RuleCodeFamily` next to its codes: a
-  prefix of capital letters, possibly empty, and a `GithubRunEffect`. A code of
+  prefix of capital letters, possibly empty. A code of
   the family is the prefix, then capital letters, then digits, such as
   `rshellcheck/SC2086`. Each finding of a family code carries the tool's
   severity. Configuration, suppression and `rules list` accept and show family

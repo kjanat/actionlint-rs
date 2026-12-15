@@ -1,7 +1,5 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScheduleTrigger,
-};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
+use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScheduleTrigger};
 use actionlint_workflow_model::ScheduleEntry;
 
 use crate::cron_expression::{
@@ -16,25 +14,19 @@ pub struct CronSchedule;
 /// - [`events.ts`, line 164][invalid-cron-expression]
 ///
 /// [invalid-cron-expression]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/events.ts#L164
-pub const INVALID_CRON_EXPRESSION: RuleCode = RuleCode::new(
-    "invalid-cron-expression",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const INVALID_CRON_EXPRESSION: RuleCode =
+    RuleCode::new("invalid-cron-expression", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES: RuleCode = RuleCode::new(
     "schedule-more-frequent-than-five-minutes",
     Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
 );
 
 /// GitHub rejects a workflow file with an unknown schedule time zone, such as
 /// `timezone: Not/A/Timezone`, at load.
-pub const UNKNOWN_TIME_ZONE: RuleCode = RuleCode::new(
-    "unknown-time-zone",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const UNKNOWN_TIME_ZONE: RuleCode = RuleCode::new("unknown-time-zone", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 const SHORTEST_SCHEDULE_INTERVAL_IN_MINUTES: u32 = 5;
 

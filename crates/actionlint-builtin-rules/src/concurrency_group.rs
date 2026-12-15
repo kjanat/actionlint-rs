@@ -1,9 +1,8 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_expression_types::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
-    BlockView, ConcurrencyBlock, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    BlockView, ConcurrencyBlock, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{
@@ -12,27 +11,16 @@ use actionlint_workflow_model::{
 
 pub struct ConcurrencyGroup;
 
-pub const MISSING_CONCURRENCY_GROUP: RuleCode = RuleCode::new(
-    "missing-concurrency-group",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const MISSING_CONCURRENCY_GROUP: RuleCode =
+    RuleCode::new("missing-concurrency-group", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const CONCURRENCY_GROUP_TOO_LONG: RuleCode = RuleCode::new(
-    "concurrency-group-too-long",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const CONCURRENCY_GROUP_TOO_LONG: RuleCode =
+    RuleCode::new("concurrency-group-too-long", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-/// GitHub rejects `queue: max` together with `cancel-in-progress: true` at load.
-pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS: RuleCode = RuleCode::new(
-    "queue-maximum-with-cancel-in-progress",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
-
-/// GitHub loads a workflow whose expression gives `queue: max` together with
-/// `cancel-in-progress: true`, and fails the run at startup before any job.
+/// GitHub rejects `queue: max` together with `cancel-in-progress: true` at load. It loads a
+/// workflow whose expression gives that pair, and fails the run at startup before any job.
 ///
 /// ```yaml
 /// concurrency:
@@ -43,11 +31,9 @@ pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS: RuleCode = RuleCode::new(
 ///
 /// The run failed at startup, and so did a run whose whole `concurrency` value was one expression.
 /// With `cancel-in-progress: ${{ false }}` the workflow ran.
-pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS_IN_EXPRESSION: RuleCode = RuleCode::new(
-    "queue-maximum-with-cancel-in-progress-in-expression",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS: RuleCode =
+    RuleCode::new("queue-maximum-with-cancel-in-progress", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 const MAXIMUM_GROUP_LENGTH: usize = 400;
 
@@ -61,7 +47,6 @@ impl Rule for ConcurrencyGroup {
             &MISSING_CONCURRENCY_GROUP,
             &CONCURRENCY_GROUP_TOO_LONG,
             &QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS,
-            &QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS_IN_EXPRESSION,
         ],
     );
 
@@ -212,7 +197,7 @@ fn check_whole_expression_queue_with_cancel_in_progress(
 
 fn report_queue_maximum_with_cancel_in_progress_in_expression(span: Span, report: &mut Reporter) {
     report.report(
-        &QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS_IN_EXPRESSION,
+        &QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS,
         span,
         DiagnosticWording::stating(
             "concurrency sets queue: max together with cancel-in-progress: true through an expression, and GitHub fails the run at startup",

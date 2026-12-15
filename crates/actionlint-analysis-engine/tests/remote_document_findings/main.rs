@@ -5,17 +5,13 @@ use actionlint_project_model::{
     ProjectBuilder, ProjectDocument, UsesResolution, UsesSiteId,
 };
 use actionlint_rule_api::{
-    DocumentFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RuleSet,
+    DocumentFile, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RuleSet,
 };
 use indoc::{formatdoc, indoc};
 
 const REMOTE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
-const DOCUMENT_SEEN: RuleCode = RuleCode::new(
-    "document-seen",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+const DOCUMENT_SEEN: RuleCode = RuleCode::new("document-seen", Severity::Error);
 
 struct ReportsEachDocumentWithoutReadingItsCallers;
 

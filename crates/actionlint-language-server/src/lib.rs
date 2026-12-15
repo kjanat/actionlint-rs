@@ -19,7 +19,6 @@ mod published_finding_validity;
 mod remote_document_files;
 #[cfg(not(target_arch = "wasm32"))]
 mod remote_document_files_in_directory;
-mod rule_code_catalogue;
 mod rule_explanation;
 #[cfg(test)]
 mod rule_explanation_tests;

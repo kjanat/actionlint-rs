@@ -1,8 +1,8 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{GithubRejection, Severity};
 use actionlint_expression_syntax::{Expression, ExpressionKind};
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowCallInterface,
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowCallInterface,
 };
 use actionlint_workflow_model::{
     EmbeddedExpression, InterpolatedSegment, ScalarValue, Templated, WorkflowCallConfiguration,
@@ -11,23 +11,15 @@ use actionlint_workflow_model::{
 
 pub struct WorkflowCallInterfaceCheck;
 
-pub const DEFAULT_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode::new(
-    "default-does-not-match-input-type",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const DEFAULT_DOES_NOT_MATCH_INPUT_TYPE: RuleCode =
+    RuleCode::new("default-does-not-match-input-type", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const DEFAULT_OF_REQUIRED_INPUT: RuleCode = RuleCode::new(
-    "default-of-required-input",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const DEFAULT_OF_REQUIRED_INPUT: RuleCode =
+    RuleCode::new("default-of-required-input", Severity::Warning);
 
-pub const DEFAULT_READS_UNSET_INPUT: RuleCode = RuleCode::new(
-    "default-reads-unset-input",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const DEFAULT_READS_UNSET_INPUT: RuleCode =
+    RuleCode::new("default-reads-unset-input", Severity::Warning);
 
 impl Rule for WorkflowCallInterfaceCheck {
     type Subject = WorkflowCallInterface;

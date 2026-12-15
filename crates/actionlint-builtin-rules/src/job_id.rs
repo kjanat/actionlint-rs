@@ -1,7 +1,5 @@
-use actionlint_diagnostic::Severity;
-use actionlint_rule_api::{
-    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::{GithubRejection, Severity};
+use actionlint_rule_api::{Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_workflow_model::Job as JobDeclaration;
 
 use crate::identifier_validation::{
@@ -10,17 +8,12 @@ use crate::identifier_validation::{
 
 pub struct JobId;
 
-pub const INVALID_JOB_ID: RuleCode = RuleCode::new(
-    "invalid-job-id",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const INVALID_JOB_ID: RuleCode = RuleCode::new("invalid-job-id", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const RESERVED_JOB_ID_PREFIX: RuleCode = RuleCode::new(
-    "reserved-job-id-prefix",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const RESERVED_JOB_ID_PREFIX: RuleCode =
+    RuleCode::new("reserved-job-id-prefix", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for JobId {
     type Subject = Job;
