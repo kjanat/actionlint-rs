@@ -438,6 +438,18 @@ fn lsp_exits_with_status_one_without_a_shutdown_request_and_two_on_a_protocol_fa
 #[test]
 fn lsp_takes_the_runner_and_enforced_policy_flags_and_stops_on_an_invalid_service() {
     let tree = ScratchTree::git_repository_in_target_directory("cli-lsp-flags");
+    tree.write(
+        "required-policy.yml",
+        indoc! {r#"
+            lint:
+              lifecycle:
+                policies:
+                  - id: runtime-notice
+                    description: Require a notice before support ends.
+                    match: { subjects: [language-runtimes], events: [support-ends] }
+                    notifications: [{ starts: { before: 600d }, severity: error }]
+        "#},
+    );
     let session = [
         initialize_request(None),
         initialized_notification(),

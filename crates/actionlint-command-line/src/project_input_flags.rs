@@ -4,10 +4,11 @@ use std::path::PathBuf;
 
 use actionlint::{
     CONFIGURATION_VARIABLE, CheckEnvironment, CommandLineSettings, ConfigurationChoice,
-    GitCommandLine, NativeFileSystem, NetworkAccess, PluginLimits, PluginRuntime, PluginSupport,
-    REMOTE_FINDING_VISIBILITY_NAMES, RemoteFileCachePolicy, RemoteFindingVisibility,
-    RemoteRepositoryFiles, configuration_choice_with_variable, default_cache_directory,
-    github_remote_files_with_policy,
+    EnforcedLifecyclePolicyError, GitCommandLine, NativeFileSystem, NativeHttpClient,
+    NetworkAccess, PluginLimits, PluginRuntime, PluginSupport, REMOTE_FINDING_VISIBILITY_NAMES,
+    RemoteFileCachePolicy, RemoteFindingVisibility, RemoteRepositoryFiles,
+    configuration_choice_with_variable, default_cache_directory,
+    download_enforced_lifecycle_policies, github_remote_files_with_policy,
 };
 use fujo::{Flag, Required, flag, value};
 
@@ -29,7 +30,7 @@ fujo::flags! {
 pub fn enforce_policy_flag() -> Flag<Vec<PathBuf>, Required> {
     flag::array("enforce-policy", value::path())
         .value_hint("path")
-        .describe("Lifecycle policy file to enforce on every input, with its extends chain. Repeat the flag for each file")
+        .describe("Lifecycle policy file or HTTPS address to enforce on every input, with its extends chain. Repeat the flag for each policy")
 }
 
 pub fn project_input_flags() -> ProjectInputFlags {
@@ -98,6 +99,25 @@ pub fn command_line_settings(values: &ProjectInputValues<'_>) -> CommandLineSett
         enforced_lifecycle_policy_files: values.enforce_policy.clone(),
         ..CommandLineSettings::default()
     }
+}
+
+/// Downloads the HTTPS addresses among the `--enforce-policy` addresses and their `extends`
+/// chains before the check. `--offline` downloads nothing.
+pub fn with_downloaded_enforced_policies(
+    settings: CommandLineSettings,
+) -> Result<CommandLineSettings, EnforcedLifecyclePolicyError> {
+    if settings.network_access == Some(NetworkAccess::Offline) {
+        return Ok(settings);
+    }
+    let downloaded = download_enforced_lifecycle_policies(
+        &NativeFileSystem,
+        &NativeHttpClient::new(),
+        &settings.enforced_lifecycle_policy_files,
+    )?;
+    Ok(CommandLineSettings {
+        downloaded_enforced_lifecycle_policies: downloaded,
+        ..settings
+    })
 }
 
 fn native_remote_files(

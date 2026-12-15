@@ -21,7 +21,10 @@ use serde::Serialize;
 
 use crate::check_command::exit_status_of;
 use crate::operational_failure::{operational_failure, with_help};
-use crate::project_input_flags::{ProjectInputValues, command_line_settings, project_input_flags};
+use crate::project_input_flags::{
+    ProjectInputValues, command_line_settings, project_input_flags,
+    with_downloaded_enforced_policies,
+};
 
 const PROJECT_ROOT: &str = ".";
 
@@ -195,7 +198,8 @@ fn current_settings(project: &ProjectInputValues<'_>) -> Result<EffectiveSetting
     effective_settings(
         &NativeFileSystem,
         &project_root,
-        &command_line_settings(project),
+        &with_downloaded_enforced_policies(command_line_settings(project))
+            .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))?,
         default_cache_directory(),
     )
     .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))

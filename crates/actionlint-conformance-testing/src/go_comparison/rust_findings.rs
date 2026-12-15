@@ -446,6 +446,7 @@ pub fn observe_rust_findings(
         remote_findings: None,
         runner_host_inputs: check_inputs.runner_host_inputs.clone(),
         enforced_lifecycle_policy_files,
+        ..CommandLineSettings::default()
     };
     let checked = check_paths_with_configuration(
         &environment,

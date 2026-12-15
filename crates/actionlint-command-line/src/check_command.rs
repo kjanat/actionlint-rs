@@ -9,6 +9,7 @@ use fujo::{Arg, CliError, Command, Flag, Optional, Required, arg, flag, value};
 use crate::operational_failure::{OPERATIONAL_FAILURE_EXIT_STATUS, operational_failure, with_help};
 use crate::project_input_flags::{
     NativeCheckHost, ProjectInputFlags, command_line_settings, project_input_flags,
+    with_downloaded_enforced_policies,
 };
 use crate::report_targets::{
     ExistingReportFiles, ReportDestination, ReportTarget, ensure_report_files_may_be_written,
@@ -54,10 +55,11 @@ pub fn run_check(
     runner_host_inputs
         .assessment_date
         .get_or_insert_with(today_in_utc);
-    let settings = CommandLineSettings {
+    let settings = with_downloaded_enforced_policies(CommandLineSettings {
         runner_host_inputs,
         ..command_line_settings(project_inputs)
-    };
+    })
+    .map_err(|error| operational_failure("CHECK_FAILED", &error))?;
     check_paths_with_configuration(&host.environment(), paths, &settings)
         .map_err(|error| with_help(operational_failure("CHECK_FAILED", &error), error.help()))
 }

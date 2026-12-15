@@ -46,8 +46,10 @@ pub use crate::configured_check::{
     configuration_choice_with_variable, effective_settings, load_configuration,
     project_root_of_the_working_directory, resolved_lint_settings,
 };
+#[cfg(not(target_arch = "wasm32"))]
+pub use crate::enforced_lifecycle_policies::download_enforced_lifecycle_policies;
 pub use crate::enforced_lifecycle_policies::{
-    EnforcedLifecyclePolicyError, EnforcedLifecyclePolicyProblem,
+    DownloadedPolicyDocuments, EnforcedLifecyclePolicyError, EnforcedLifecyclePolicyProblem,
 };
 pub use actionlint_analysis_cancellation::{
     AnalysisCancellation, AnalysisCancellationRequester, AnalysisCancelled,
@@ -59,7 +61,7 @@ pub use actionlint_host_interfaces::{
     RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
 };
 #[cfg(not(target_arch = "wasm32"))]
-pub use actionlint_host_interfaces::{GitCommandLine, NativeFileSystem};
+pub use actionlint_host_interfaces::{GitCommandLine, NativeFileSystem, NativeHttpClient};
 #[cfg(not(target_arch = "wasm32"))]
 pub use actionlint_plugin_host::{
     PluginCallFailure, PluginFailureCause, PluginLoadError, PluginProtocolViolation,

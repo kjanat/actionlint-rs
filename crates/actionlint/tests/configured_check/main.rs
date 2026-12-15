@@ -27,15 +27,17 @@ use actionlint::{
     SettingOrigin, SettingValue, UncheckedScriptReason, builtin_rule_enablement, builtin_rule_set,
     check_configuration_file, check_paths_with_configuration,
     check_paths_with_configuration_until_cancelled, configuration_choice_with_variable,
-    effective_settings, load_configuration, resolved_lint_settings,
+    download_enforced_lifecycle_policies, effective_settings, load_configuration,
+    resolved_lint_settings,
 };
 use actionlint_github_runner_compatibility::{
     CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleSubject,
     NotificationSeverity, NotificationStart, ServerVersion, WorkflowService,
 };
 use actionlint_host_interfaces::{
-    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, RemoteFileLocation,
-    RemoteRepository, RemoteRepositoryHost, RemoteRevision,
+    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, HttpClient, HttpFailure,
+    HttpGetRequest, HttpResponse, HttpResponseBody, RemoteFileLocation, RemoteRepository,
+    RemoteRepositoryHost, RemoteRevision,
 };
 use actionlint_suppression_policy::SuppressionPermission;
 
@@ -2569,7 +2571,7 @@ fn an_enforced_policy_file_that_cannot_be_read_or_declares_no_policy_stops_the_c
         .with_file("policy.ini", "");
     let problem = |file: &str| match enforced_policies_of(&file_system, &[file]) {
         Err(ConfigurationLoadError::EnforcedLifecyclePolicy(error)) => {
-            Some((error.path.display().to_string(), error.problem))
+            Some((error.address, error.problem))
         }
         Ok(_)
         | Err(
@@ -2589,6 +2591,7 @@ fn an_enforced_policy_file_that_cannot_be_read_or_declares_no_policy_stops_the_c
             problem("unknown-root.yml"),
             problem("loop-a.yml"),
             problem("https://example.com/policy.yml"),
+            problem("http://example.com/policy.yml"),
             problem("policy.ini"),
             unreadable("missing-base.yml"),
             unreadable("missing.yml"),
@@ -2614,7 +2617,11 @@ fn an_enforced_policy_file_that_cannot_be_read_or_declares_no_policy_stops_the_c
             )),
             Some((
                 "https://example.com/policy.yml".to_owned(),
-                EnforcedLifecyclePolicyProblem::RemoteAddress
+                EnforcedLifecyclePolicyProblem::NotDownloaded
+            )),
+            Some((
+                "http://example.com/policy.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::InvalidAddress
             )),
             Some((
                 "policy.ini".to_owned(),
@@ -2637,5 +2644,214 @@ fn an_enforced_policy_file_that_cannot_be_read_or_declares_no_policy_stops_the_c
             "empty-chain.yml: the enforced lifecycle policy file declares no policies",
             "unknown-root.yml:1:1: setting \"tools\" is not a configuration setting",
         ],
+    );
+}
+
+struct RecordedPolicyServer {
+    answers: BTreeMap<String, Result<HttpResponse, HttpFailure>>,
+    requests: RefCell<Vec<HttpGetRequest>>,
+}
+
+impl RecordedPolicyServer {
+    fn answering(answers: Vec<(&str, Result<HttpResponse, HttpFailure>)>) -> Self {
+        Self {
+            answers: answers
+                .into_iter()
+                .map(|(url, answer)| (url.to_owned(), answer))
+                .collect(),
+            requests: RefCell::new(Vec::new()),
+        }
+    }
+}
+
+impl HttpClient for RecordedPolicyServer {
+    fn get(&self, request: &HttpGetRequest) -> Result<HttpResponse, HttpFailure> {
+        self.requests.borrow_mut().push(request.clone());
+        self.answers
+            .get(&request.url)
+            .cloned()
+            .unwrap_or(Ok(HttpResponse {
+                status: 404,
+                media_type: None,
+                body: HttpResponseBody::Received(Vec::new()),
+            }))
+    }
+}
+
+fn served(text: &str) -> Result<HttpResponse, HttpFailure> {
+    Ok(HttpResponse {
+        status: 200,
+        media_type: Some("text/yaml".to_owned()),
+        body: HttpResponseBody::Received(text.as_bytes().to_vec()),
+    })
+}
+
+/// The chain follows `TestEnforcedLifecycleRemoteSourcesUseReader` of the Go implementation: a
+/// relative base of a remote policy resolves against its URL.
+///
+/// - [`enforced_lifecycle_test.go`, lines 97 to 118][go-remote]
+///
+/// [go-remote]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/enforced_lifecycle_test.go#L97-L118
+#[test]
+fn an_https_policy_and_its_extends_chain_are_downloaded_before_the_check_and_read_from_there() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "local.yml",
+            "extends: ['https://example.com/policy/child.yml']\n",
+        );
+    let server = RecordedPolicyServer::answering(vec![
+        (
+            "https://example.com/policy/child.yml",
+            served(indoc! {r#"
+                $schema: https://example.com/schema.json
+                extends: [base.yml]
+            "#}),
+        ),
+        (
+            "https://example.com/policy/base.yml",
+            served(&enforced_policy_layer(&[("remote", "remote")])),
+        ),
+    ]);
+    let addresses = [
+        PathBuf::from("local.yml"),
+        PathBuf::from("https://example.com/policy/child.yml"),
+    ];
+    let downloaded =
+        download_enforced_lifecycle_policies(&file_system, &server, &addresses).unwrap();
+    let policies = effective_settings(
+        &file_system,
+        Path::new("repo"),
+        &CommandLineSettings {
+            configuration: ConfigurationChoice::NoConfiguration,
+            enforced_lifecycle_policy_files: addresses.to_vec(),
+            downloaded_enforced_lifecycle_policies: downloaded,
+            ..CommandLineSettings::default()
+        },
+        None,
+    )
+    .unwrap()
+    .builtin_rule_inputs()
+    .enforced_lifecycle_policies;
+    similar_asserts::assert_eq!(
+        actual: (
+            policies
+                .iter()
+                .map(|policy| (policy.id.as_str(), policy.origin.as_str()))
+                .collect::<Vec<_>>(),
+            server
+                .requests
+                .borrow()
+                .iter()
+                .map(|request| (request.url.as_str(), request.body_limit_in_bytes))
+                .collect::<Vec<_>>(),
+        ),
+        expected: (
+            vec![
+                ("remote", "https://example.com/policy/base.yml"),
+                ("remote", "https://example.com/policy/base.yml"),
+            ],
+            vec![
+                ("https://example.com/policy/child.yml", 4 << 20),
+                ("https://example.com/policy/base.yml", 4 << 20),
+            ],
+        ),
+    );
+}
+
+/// A download that does not answer 200 with a body of at most 4 MiB fails, as `readHTTPS` of the
+/// Go implementation fails.
+///
+/// - [`reader.go`, lines 125 to 156][read-https]
+///
+/// [read-https]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/reader.go#L125-L156
+#[test]
+fn an_https_policy_that_does_not_download_stops_the_check_and_a_remote_base_stays_remote() {
+    let file_system = InMemoryFileSystem::new();
+    let server = RecordedPolicyServer::answering(vec![
+        (
+            "https://example.com/large.yml",
+            Ok(HttpResponse {
+                status: 200,
+                media_type: None,
+                body: HttpResponseBody::ExceedsLimit,
+            }),
+        ),
+        (
+            "https://example.com/broken.yml",
+            Err(HttpFailure {
+                detail: "connection reset".to_owned(),
+            }),
+        ),
+        (
+            "https://example.com/binary.yml",
+            Ok(HttpResponse {
+                status: 200,
+                media_type: None,
+                body: HttpResponseBody::Received(vec![0xff]),
+            }),
+        ),
+        (
+            "https://example.com/policy/escape.yml",
+            served("extends: [../../local.yml]\n"),
+        ),
+        (
+            "https://example.com/policy/fragment.yml",
+            served("extends: ['base.yml#part']\n"),
+        ),
+    ]);
+    let problem = |address: &str| {
+        download_enforced_lifecycle_policies(&file_system, &server, &[PathBuf::from(address)])
+            .map_err(|error| (error.address, error.problem))
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            problem("https://example.com/missing.yml"),
+            problem("https://example.com/large.yml"),
+            problem("https://example.com/broken.yml"),
+            problem("https://example.com/binary.yml"),
+            problem("https://example.com/policy/escape.yml"),
+            problem("https://example.com/policy/fragment.yml"),
+            problem("https://user@example.com/policy.yml"),
+        ],
+        expected: [
+            Err((
+                "https://example.com/missing.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::DownloadStatus(404),
+            )),
+            Err((
+                "https://example.com/large.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::DownloadTooLarge,
+            )),
+            Err((
+                "https://example.com/broken.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::DownloadFailed("connection reset".to_owned()),
+            )),
+            Err((
+                "https://example.com/binary.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::NotText,
+            )),
+            Err((
+                "https://example.com/local.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::DownloadStatus(404),
+            )),
+            Err((
+                "base.yml#part".to_owned(),
+                EnforcedLifecyclePolicyProblem::InvalidAddress,
+            )),
+            Err((
+                "https://user@example.com/policy.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::InvalidAddress,
+            )),
+        ],
+    );
+    similar_asserts::assert_eq!(
+        actual: problem("https://example.com/missing.yml").map_err(|(address, problem)| {
+            actionlint::EnforcedLifecyclePolicyError { address, problem }.to_string()
+        }),
+        expected: Err(
+            "https://example.com/missing.yml: the enforced lifecycle policy download returned HTTP 404"
+                .to_owned()
+        ),
     );
 }
