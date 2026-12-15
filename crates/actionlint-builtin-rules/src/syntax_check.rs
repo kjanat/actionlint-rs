@@ -23,7 +23,8 @@ use crate::source_text_edits::{
 };
 use crate::yaml_syntax_codes;
 use crate::yaml_syntax_problem_wording::{
-    yaml_syntax_problem_is_reported, yaml_syntax_problem_wording,
+    names_an_anchor_in_a_dialect_that_rejects_every_anchor, yaml_syntax_problem_is_reported,
+    yaml_syntax_problem_wording,
 };
 
 pub struct SyntaxCheck;
@@ -251,7 +252,12 @@ impl Rule for SyntaxCheck {
     ) {
         let problems = subject.problems();
         for problem in &problems.yaml_syntax_problems {
-            if yaml_syntax_problem_is_reported(problem.github_verdict(), subject.kind()) {
+            if yaml_syntax_problem_is_reported(problem.github_verdict(), subject.kind())
+                && !names_an_anchor_in_a_dialect_that_rejects_every_anchor(
+                    &problem.kind,
+                    subject.kind(),
+                )
+            {
                 let (code, message) = yaml_syntax_problem_wording(&problem.kind);
                 report.report(code, problem.span, message);
             }
