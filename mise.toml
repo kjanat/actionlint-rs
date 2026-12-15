@@ -27,7 +27,9 @@ wasm-bindgen = "github:wasm-bindgen/wasm-bindgen"
 actionlint = { command = "npx", args = ["-y", "--allow-remote=all", "https://pkg.pr.new/@kjanat/actionlint@master"] }
 
 [env]
-_.path = ["{{config_root}}/node_modules/.bin"]
+_.path                                 = ["{{config_root}}/node_modules/.bin"]
+HOST_OPERATING_SYSTEM_AND_ARCHITECTURE = "{{ os() }}-{{ arch() }}"
+RUSTDOCFLAGS                           = "-D warnings"
 
 [bootstrap.repos]  # tombi: format.rules.table-keys-order = "ascending"
 "upstream/actionlint"               = {
