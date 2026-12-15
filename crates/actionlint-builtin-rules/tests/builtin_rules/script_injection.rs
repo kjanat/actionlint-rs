@@ -117,6 +117,43 @@ fn script_injection_reports_secrets_in_script_text() {
 }
 
 #[test]
+fn a_secret_in_a_composite_action_is_reported_only_as_an_unavailable_context() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ${{ secrets.TOKEN }}
+        "#},
+    );
+    fixture.manifest(
+        "action.yml",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: echo ${{ secrets.TOKEN }}
+                  shell: bash
+        "#},
+    );
+    let project = fixture.build();
+    similar_asserts::assert_eq!(
+        actual: texts(&findings(&project, "context-availability")),
+        expected: [("action.yml", "unavailable-context", "secrets")]
+    );
+    similar_asserts::assert_eq!(
+        actual: texts(&findings(&project, "script-injection")),
+        expected: [("workflow.yml", "secret-interpolation", "secrets.TOKEN")]
+    );
+}
+
+#[test]
 fn script_injection_reports_job_steps_and_composite_steps_only_in_scripts() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(

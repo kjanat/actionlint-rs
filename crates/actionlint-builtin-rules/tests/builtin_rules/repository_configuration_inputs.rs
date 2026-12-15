@@ -415,6 +415,45 @@ fn listed_builtin_declared_and_environment_names_are_not_reported() {
     );
 }
 
+/// Ported from the `config_secrets` project of the Go fixture tests, which reports no
+/// `secret-interpolation` for an unlisted secret.
+///
+/// - [`config_secrets.out`, lines 9 to 13][go-fixture]
+///
+/// [go-fixture]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/integration/workflow/testdata/projects/config_secrets.out#L9-L13
+#[test]
+fn an_unlisted_secret_in_a_script_is_reported_only_as_an_unknown_secret() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo '${{ secrets.LISTED }}'
+                  - run: echo '${{ secrets.UNLISTED }}'
+        "#},
+    );
+    let findings = findings_with_inputs(
+        &fixture.build(),
+        variables_and_secrets_declared_as(&[], &["LISTED"]),
+    );
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .filter(|finding| matches!(finding.rule.as_str(), "expression-reference" | "script-injection"))
+            .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+            .collect::<Vec<_>>(),
+        expected: [
+            ("secret-interpolation", "secrets.LISTED"),
+            ("unknown-secret", "secrets.UNLISTED"),
+        ]
+    );
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum NoteOfTheAnalysis {
     Reason {

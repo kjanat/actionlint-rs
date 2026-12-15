@@ -234,6 +234,60 @@ impl ExpressionReference {
     }
 }
 
+pub(crate) fn reported_reference_spans(
+    subject: &ExpressionOccurrence<'_>,
+    repository_secrets: &RepositoryNames,
+) -> Vec<Span> {
+    let ExpressionMeaning::Analyzed(analysis) = &subject.meaning else {
+        return Vec::new();
+    };
+    let problems = analysis
+        .problems
+        .iter()
+        .filter(|problem| is_reported_as_a_reference(&problem.kind))
+        .map(|problem| source_span(subject.expression, problem.span));
+    let unlisted = match unlisted_repository_names(
+        subject,
+        analysis,
+        &RepositoryNames::Undeclared,
+        repository_secrets,
+    ) {
+        RepositoryNameCheck::Checked(unlisted) => unlisted,
+        RepositoryNameCheck::UnlistedNamesInADeploymentEnvironmentJob => Vec::new(),
+    };
+    problems
+        .chain(unlisted.into_iter().map(|name| name.source_span))
+        .collect()
+}
+
+fn is_reported_as_a_reference(kind: &ExpressionProblemKind) -> bool {
+    match kind {
+        ExpressionProblemKind::UnknownContext { .. }
+        | ExpressionProblemKind::UnknownProperty { .. }
+        | ExpressionProblemKind::UndocumentedProperty { .. }
+        | ExpressionProblemKind::UnknownFunction { .. }
+        | ExpressionProblemKind::InvalidConfigurationVariableName { .. }
+        | ExpressionProblemKind::ContextNotAvailable { .. }
+        | ExpressionProblemKind::SpecialFunctionNotAvailable { .. } => true,
+        ExpressionProblemKind::FunctionNameWithoutCall { .. }
+        | ExpressionProblemKind::WrongArgumentCount { .. }
+        | ExpressionProblemKind::EvenArgumentCountForCase { .. }
+        | ExpressionProblemKind::FormatPlaceholderWithoutArgument { .. }
+        | ExpressionProblemKind::InvalidFormatString { .. }
+        | ExpressionProblemKind::FormatArgumentNotReferenced { .. }
+        | ExpressionProblemKind::UnsupportedFormatSpecifier { .. }
+        | ExpressionProblemKind::InvalidJsonArgument { .. }
+        | ExpressionProblemKind::JsonMemberCollision { .. }
+        | ExpressionProblemKind::LenientJsonArgument
+        | ExpressionProblemKind::ArgumentTypeMismatch { .. }
+        | ExpressionProblemKind::PropertyAccessOnNonObject { .. }
+        | ExpressionProblemKind::PropertyFilterOnNonObjectElements { .. }
+        | ExpressionProblemKind::IndexAccessOnNonCollection { .. }
+        | ExpressionProblemKind::CompositeIndex { .. }
+        | ExpressionProblemKind::ObjectFilterOnPrimitive { .. } => false,
+    }
+}
+
 fn report_unchecked_event_properties(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) {
     let Some(workflow) = owning_workflow(subject.owner) else {
         return;

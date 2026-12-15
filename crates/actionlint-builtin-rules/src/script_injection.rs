@@ -4,9 +4,14 @@ use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, Rul
 use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
 use actionlint_workflow_model::{StepExecution, Templated, TemplatedMappingEntry};
 
+use crate::expression_reference::reported_reference_spans;
 use crate::expression_rule_support::{quoted_list, source_span};
+use crate::repository_name_references::RepositoryNames;
 
-pub struct ScriptInjection;
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ScriptInjection {
+    pub repository_secrets: RepositoryNames,
+}
 
 pub const UNTRUSTED_INTERPOLATION: RuleCode =
     RuleCode::new("untrusted-interpolation", Severity::Error);
@@ -42,6 +47,7 @@ impl Rule for ScriptInjection {
         if script_placement(subject) != ScriptPlacement::ScriptText {
             return;
         }
+        let reported_references = reported_reference_spans(subject, &self.repository_secrets);
         for value in tainted_values_in_rendered_text(&subject.expression.expression) {
             let span = source_span(subject.expression, value.span);
             match &value.source {
@@ -61,6 +67,10 @@ impl Rule for ScriptInjection {
                         DiagnosticWording::stating(statement).with_help(PASS_THROUGH_ENVIRONMENT),
                     );
                 }
+                TaintSource::Secret { .. }
+                    if reported_references
+                        .iter()
+                        .any(|reported| reported.overlaps(span)) => {}
                 TaintSource::Secret { name } => report.report(
                     &SECRET_INTERPOLATION,
                     span,

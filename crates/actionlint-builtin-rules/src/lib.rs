@@ -375,7 +375,7 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(ExpressionSyntax)?
         .with_rule(ExpressionReference {
             repository_variables: inputs.repository_variables,
-            repository_secrets: inputs.repository_secrets,
+            repository_secrets: inputs.repository_secrets.clone(),
         })?
         .with_rule(ContextAvailability)?
         .with_rule(ExpressionCall)?
@@ -430,7 +430,9 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(MissingLocalAction)?
         .with_rule(WorkspaceRelativeUses)?
         .with_rule(MissingFile)?
-        .with_rule(ScriptInjection)?
+        .with_rule(ScriptInjection {
+            repository_secrets: inputs.repository_secrets,
+        })?
         .with_rule(ScriptInterpolation)?
         .with_rule(MissingPermissions)?
         .with_rule(DuplicateWorkflowName)?
