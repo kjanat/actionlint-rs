@@ -108,10 +108,14 @@ impl Lowerer {
                 .literal_entries
                 .into_iter()
                 .map(|entry| {
-                    let event = self.trigger_event(entry.key.value, entry.key.span);
+                    let event = self.trigger_event(entry.key.value.clone(), entry.key.span);
                     Trigger {
                         span: entry.key.span.cover(entry.value.span),
-                        configuration: self.trigger_configuration(&event, entry.value),
+                        configuration: self.trigger_configuration(
+                            &event,
+                            &entry.key.value,
+                            entry.value,
+                        ),
                         event: Spanned {
                             value: event,
                             span: entry.key.span,
@@ -161,13 +165,16 @@ impl Lowerer {
         })
     }
 
+    /// GitHub reads only the key `schedule` as a schedule. Under the key `SCHEDULE` a null value
+    /// loads, and a sequence of cron entries fails the file at load.
     fn trigger_configuration(
         &mut self,
         event: &TriggerEventName,
+        key: &str,
         node: &TemplateNode<'_>,
     ) -> TriggerConfiguration {
         let configuration = match event {
-            TriggerEventName::Known(TriggerEvent::Schedule) => self
+            TriggerEventName::Known(TriggerEvent::Schedule) if key == "schedule" => self
                 .sequence(node, Self::schedule_entry)
                 .map(TriggerConfiguration::Schedule),
             TriggerEventName::Known(_) | TriggerEventName::Unrecognized(_) if is_null(node) => {
