@@ -24,12 +24,14 @@
 						{
 							"line": 4,
 							"column": 3,
-							"rule": "empty-job"
+							"rule": "empty-job",
+							"code": "job-without-steps"
 						},
 						{
 							"line": 10,
 							"column": 44,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "template-limit-exceeded"
 						}
 					]
 				},
@@ -38,32 +40,38 @@
 						{
 							"line": 4,
 							"column": 3,
-							"rule": "empty-job"
+							"rule": "empty-job",
+							"code": "job-without-steps"
 						},
 						{
 							"line": 5,
 							"column": 14,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "unterminated-flow-collection"
 						},
 						{
 							"line": 6,
 							"column": 10,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "wrong-value-shape"
 						},
 						{
 							"line": 7,
 							"column": 7,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "sequence-entry-not-allowed"
 						},
 						{
 							"line": 7,
 							"column": 12,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-flow-entry-separator"
 						},
 						{
 							"line": 7,
 							"column": 12,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "wrong-value-shape"
 						}
 					]
 				},
@@ -72,37 +80,44 @@
 						{
 							"line": 4,
 							"column": 3,
-							"rule": "empty-job"
+							"rule": "empty-job",
+							"code": "job-without-steps"
 						},
 						{
 							"line": 4,
 							"column": 3,
-							"rule": "missing-permissions"
+							"rule": "missing-permissions",
+							"code": "job-without-permissions"
 						},
 						{
 							"line": 5,
 							"column": 14,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "unterminated-flow-collection"
 						},
 						{
 							"line": 6,
 							"column": 10,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "wrong-value-shape"
 						},
 						{
 							"line": 7,
 							"column": 7,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "sequence-entry-not-allowed"
 						},
 						{
 							"line": 7,
 							"column": 12,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-flow-entry-separator"
 						},
 						{
 							"line": 7,
 							"column": 12,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "wrong-value-shape"
 						}
 					]
 				},
@@ -111,7 +126,8 @@
 						{
 							"line": 4,
 							"column": 3,
-							"rule": "missing-permissions"
+							"rule": "missing-permissions",
+							"code": "job-without-permissions"
 						}
 					]
 				},
@@ -120,7 +136,8 @@
 						{
 							"line": 4,
 							"column": 3,
-							"rule": "missing-permissions"
+							"rule": "missing-permissions",
+							"code": "job-without-permissions"
 						}
 					]
 				},
@@ -129,7 +146,8 @@
 						{
 							"line": 4,
 							"column": 3,
-							"rule": "missing-permissions"
+							"rule": "missing-permissions",
+							"code": "job-without-permissions"
 						}
 					]
 				},
@@ -138,7 +156,8 @@
 						{
 							"line": 4,
 							"column": 3,
-							"rule": "missing-permissions"
+							"rule": "missing-permissions",
+							"code": "job-without-permissions"
 						}
 					]
 				},
@@ -147,12 +166,14 @@
 						{
 							"line": 1,
 							"column": 1,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						},
 						{
 							"line": 2,
 							"column": 1,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "unknown-key"
 						}
 					]
 				},
@@ -161,7 +182,8 @@
 						{
 							"line": 3,
 							"column": 3,
-							"rule": "missing-permissions"
+							"rule": "missing-permissions",
+							"code": "job-without-permissions"
 						}
 					]
 				},
@@ -170,7 +192,8 @@
 						{
 							"line": 4,
 							"column": 3,
-							"rule": "missing-permissions"
+							"rule": "missing-permissions",
+							"code": "job-without-permissions"
 						}
 					]
 				}
@@ -201,7 +224,8 @@
 						{
 							"line": 5,
 							"column": 12,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "wrong-value-shape"
 						}
 					]
 				}
@@ -237,87 +261,104 @@
 						{
 							"line": 28,
 							"column": 3,
-							"rule": "empty-defaults"
+							"rule": "empty-defaults",
+							"code": "defaults-without-setting"
 						},
 						{
 							"line": 29,
 							"column": 3,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "duplicate-key"
 						},
 						{
 							"line": 33,
 							"column": 3,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						},
 						{
 							"line": 34,
 							"column": 3,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "duplicate-key"
 						},
 						{
 							"line": 41,
 							"column": 7,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						},
 						{
 							"line": 42,
 							"column": 7,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "duplicate-key"
 						},
 						{
 							"line": 44,
 							"column": 7,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						},
 						{
 							"line": 45,
 							"column": 7,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "duplicate-key"
 						},
 						{
 							"line": 47,
 							"column": 7,
-							"rule": "empty-defaults"
+							"rule": "empty-defaults",
+							"code": "defaults-without-setting"
 						},
 						{
 							"line": 48,
 							"column": 7,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "duplicate-key"
 						},
 						{
 							"line": 54,
 							"column": 7,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "duplicate-key"
 						},
 						{
 							"line": 56,
 							"column": 9,
-							"rule": "credentials"
+							"rule": "credentials",
+							"code": "incomplete-registry-credentials"
 						},
 						{
 							"line": 57,
 							"column": 9,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "duplicate-key"
 						},
 						{
 							"line": 62,
 							"column": 9,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "duplicate-key"
 						},
 						{
 							"line": 64,
 							"column": 11,
-							"rule": "credentials"
+							"rule": "credentials",
+							"code": "incomplete-registry-credentials"
 						},
 						{
 							"line": 65,
 							"column": 11,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "duplicate-key"
 						},
 						{
 							"line": 69,
 							"column": 9,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "duplicate-key"
 						}
 					]
 				}
@@ -341,12 +382,14 @@
 						{
 							"line": 53,
 							"column": 7,
-							"rule": "container-image"
+							"rule": "container-image",
+							"code": "container-without-image"
 						},
 						{
 							"line": 61,
 							"column": 9,
-							"rule": "container-image"
+							"rule": "container-image",
+							"code": "container-without-image"
 						}
 					]
 				},
@@ -372,12 +415,14 @@
 						{
 							"line": 22,
 							"column": 7,
-							"rule": "container-image"
+							"rule": "container-image",
+							"code": "container-without-image"
 						},
 						{
 							"line": 88,
 							"column": 9,
-							"rule": "container-image"
+							"rule": "container-image",
+							"code": "container-without-image"
 						}
 					]
 				}
@@ -400,7 +445,8 @@
 						{
 							"line": 68,
 							"column": 9,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-one-of-keys"
 						}
 					]
 				},
@@ -409,12 +455,14 @@
 						{
 							"line": 25,
 							"column": 9,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-one-of-keys"
 						},
 						{
 							"line": 26,
 							"column": 9,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "unknown-key"
 						}
 					]
 				},
@@ -423,7 +471,8 @@
 						{
 							"line": 34,
 							"column": 13,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-one-of-keys"
 						}
 					]
 				}
@@ -453,7 +502,8 @@
 						{
 							"line": 12,
 							"column": 27,
-							"rule": "concurrency-group"
+							"rule": "concurrency-group",
+							"code": "queue-maximum-with-cancel-in-progress"
 						}
 					]
 				}
@@ -483,7 +533,8 @@
 						{
 							"line": 221,
 							"column": 13,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "expression-not-allowed"
 						}
 					]
 				},
@@ -504,12 +555,14 @@
 						{
 							"line": 6,
 							"column": 12,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "expression-not-allowed"
 						},
 						{
 							"line": 18,
 							"column": 16,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "expression-not-allowed"
 						}
 					]
 				}
@@ -532,7 +585,8 @@
 						{
 							"line": 179,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -541,12 +595,14 @@
 						{
 							"line": 18,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 21,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -555,7 +611,8 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -564,32 +621,38 @@
 						{
 							"line": 4,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 6,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 10,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 14,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 21,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 30,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -598,7 +661,8 @@
 						{
 							"line": 4,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -607,7 +671,8 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -616,27 +681,32 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 7,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 9,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 11,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 15,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -645,12 +715,14 @@
 						{
 							"line": 7,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 12,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -659,7 +731,8 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -668,7 +741,8 @@
 						{
 							"line": 8,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -677,7 +751,8 @@
 						{
 							"line": 19,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -686,7 +761,8 @@
 						{
 							"line": 38,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -695,17 +771,20 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 9,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 14,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -714,7 +793,8 @@
 						{
 							"line": 45,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -723,7 +803,8 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -732,22 +813,26 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 12,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 17,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 23,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -756,7 +841,8 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -765,7 +851,8 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -774,37 +861,44 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 13,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 21,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 23,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 25,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 27,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 29,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -813,12 +907,14 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 19,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -827,7 +923,8 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -836,7 +933,8 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -845,12 +943,14 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 13,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -859,12 +959,14 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 13,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				},
@@ -873,12 +975,14 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						},
 						{
 							"line": 15,
 							"column": 11,
-							"rule": "reusable-workflow-path"
+							"rule": "reusable-workflow-path",
+							"code": "reusable-workflow-outside-workflows-directory"
 						}
 					]
 				}
@@ -901,12 +1005,14 @@
 						{
 							"line": 228,
 							"column": 15,
-							"rule": "context-availability"
+							"rule": "context-availability",
+							"code": "unavailable-context"
 						},
 						{
 							"line": 228,
 							"column": 35,
-							"rule": "context-availability"
+							"rule": "context-availability",
+							"code": "unavailable-context"
 						}
 					]
 				}
@@ -978,12 +1084,14 @@
 						{
 							"line": 1,
 							"column": 4,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "empty-string"
 						},
 						{
 							"line": 1,
 							"column": 4,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "unknown-event"
 						}
 					]
 				}
@@ -1012,7 +1120,8 @@
 						{
 							"line": 2,
 							"column": 3,
-							"rule": "events"
+							"rule": "events",
+							"code": "schedule-without-entries"
 						}
 					]
 				}
@@ -1152,7 +1261,8 @@
 						{
 							"line": 6,
 							"column": 18,
-							"rule": "workflow-dispatch-input"
+							"rule": "workflow-dispatch-input",
+							"code": "options-without-choice-type"
 						}
 					]
 				}
@@ -1176,7 +1286,8 @@
 						{
 							"line": 16,
 							"column": 5,
-							"rule": "events"
+							"rule": "events",
+							"code": "filter-not-of-event"
 						}
 					]
 				},
@@ -1185,32 +1296,38 @@
 						{
 							"line": 5,
 							"column": 5,
-							"rule": "events"
+							"rule": "events",
+							"code": "filter-with-its-ignore-filter"
 						},
 						{
 							"line": 7,
 							"column": 5,
-							"rule": "events"
+							"rule": "events",
+							"code": "filter-with-its-ignore-filter"
 						},
 						{
 							"line": 11,
 							"column": 5,
-							"rule": "events"
+							"rule": "events",
+							"code": "filter-with-its-ignore-filter"
 						},
 						{
 							"line": 13,
 							"column": 5,
-							"rule": "events"
+							"rule": "events",
+							"code": "filter-with-its-ignore-filter"
 						},
 						{
 							"line": 15,
 							"column": 5,
-							"rule": "events"
+							"rule": "events",
+							"code": "filter-with-its-ignore-filter"
 						},
 						{
 							"line": 18,
 							"column": 5,
-							"rule": "events"
+							"rule": "events",
+							"code": "filter-with-its-ignore-filter"
 						}
 					]
 				}
@@ -1233,7 +1350,8 @@
 						{
 							"line": 28,
 							"column": 15,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "wrong-value-shape"
 						}
 					]
 				},
@@ -1242,7 +1360,8 @@
 						{
 							"line": 10,
 							"column": 14,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "unused-anchor"
 						}
 					]
 				},
@@ -1251,27 +1370,32 @@
 						{
 							"line": 6,
 							"column": 9,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "unused-anchor"
 						},
 						{
 							"line": 8,
 							"column": 14,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "duplicate-anchor"
 						},
 						{
 							"line": 12,
 							"column": 12,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "unused-anchor"
 						},
 						{
 							"line": 24,
 							"column": 14,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "wrong-value-shape"
 						},
 						{
 							"line": 27,
 							"column": 9,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "unused-anchor"
 						}
 					]
 				},
@@ -1280,7 +1404,8 @@
 						{
 							"line": 18,
 							"column": 14,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "wrong-value-shape"
 						}
 					]
 				},
@@ -1289,7 +1414,8 @@
 						{
 							"line": 48,
 							"column": 14,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "duplicate-anchor"
 						}
 					]
 				}
@@ -1333,22 +1459,26 @@
 						{
 							"line": 3,
 							"column": 5,
-							"rule": "events"
+							"rule": "events",
+							"code": "filter-with-its-ignore-filter"
 						},
 						{
 							"line": 8,
 							"column": 5,
-							"rule": "events"
+							"rule": "events",
+							"code": "filter-with-its-ignore-filter"
 						},
 						{
 							"line": 13,
 							"column": 5,
-							"rule": "events"
+							"rule": "events",
+							"code": "filter-with-its-ignore-filter"
 						},
 						{
 							"line": 20,
 							"column": 5,
-							"rule": "events"
+							"rule": "events",
+							"code": "filter-with-its-ignore-filter"
 						}
 					]
 				}
@@ -1389,17 +1519,20 @@
 						{
 							"line": 38,
 							"column": 9,
-							"rule": "credentials"
+							"rule": "credentials",
+							"code": "incomplete-registry-credentials"
 						},
 						{
 							"line": 46,
 							"column": 9,
-							"rule": "credentials"
+							"rule": "credentials",
+							"code": "incomplete-registry-credentials"
 						},
 						{
 							"line": 98,
 							"column": 11,
-							"rule": "credentials"
+							"rule": "credentials",
+							"code": "incomplete-registry-credentials"
 						}
 					]
 				}
@@ -1477,12 +1610,8 @@
 						{
 							"line": 12,
 							"column": 20,
-							"rule": "expression-reference"
-						},
-						{
-							"line": 14,
-							"column": 18,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -1491,7 +1620,8 @@
 						{
 							"line": 12,
 							"column": 14,
-							"rule": "if-cond"
+							"rule": "if-cond",
+							"code": "constant-true-condition"
 						}
 					]
 				},
@@ -1507,7 +1637,8 @@
 						{
 							"line": 7,
 							"column": 30,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -1523,7 +1654,8 @@
 						{
 							"line": 26,
 							"column": 37,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -1532,7 +1664,8 @@
 						{
 							"line": 8,
 							"column": 33,
-							"rule": "expression-type"
+							"rule": "expression-type",
+							"code": "operand-type"
 						}
 					],
 					"only_go": [
@@ -1555,7 +1688,8 @@
 						{
 							"line": 51,
 							"column": 30,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -1576,12 +1710,14 @@
 						{
 							"line": 6,
 							"column": 38,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						},
 						{
 							"line": 9,
 							"column": 38,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -1602,12 +1738,14 @@
 						{
 							"line": 23,
 							"column": 31,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						},
 						{
 							"line": 24,
 							"column": 44,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -1628,12 +1766,14 @@
 						{
 							"line": 6,
 							"column": 80,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						},
 						{
 							"line": 9,
 							"column": 47,
-							"rule": "expression-call"
+							"rule": "expression-call",
+							"code": "unused-format-argument"
 						}
 					]
 				},
@@ -1649,7 +1789,8 @@
 						{
 							"line": 9,
 							"column": 31,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -1675,17 +1816,20 @@
 						{
 							"line": 19,
 							"column": 31,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						},
 						{
 							"line": 21,
 							"column": 39,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						},
 						{
 							"line": 34,
 							"column": 31,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -1716,22 +1860,26 @@
 						{
 							"line": 16,
 							"column": 30,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						},
 						{
 							"line": 26,
 							"column": 46,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						},
 						{
 							"line": 28,
 							"column": 30,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						},
 						{
 							"line": 33,
 							"column": 30,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -1752,12 +1900,14 @@
 						{
 							"line": 10,
 							"column": 30,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						},
 						{
 							"line": 22,
 							"column": 30,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -1773,7 +1923,8 @@
 						{
 							"line": 8,
 							"column": 29,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -1794,12 +1945,14 @@
 						{
 							"line": 21,
 							"column": 27,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						},
 						{
 							"line": 22,
 							"column": 35,
-							"rule": "expression-type"
+							"rule": "expression-type",
+							"code": "operand-type"
 						}
 					]
 				},
@@ -1815,7 +1968,8 @@
 						{
 							"line": 8,
 							"column": 29,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -1831,7 +1985,8 @@
 						{
 							"line": 7,
 							"column": 51,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -1852,12 +2007,14 @@
 						{
 							"line": 9,
 							"column": 38,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						},
 						{
 							"line": 11,
 							"column": 42,
-							"rule": "expression-type"
+							"rule": "expression-type",
+							"code": "operand-type"
 						}
 					]
 				},
@@ -1878,12 +2035,14 @@
 						{
 							"line": 33,
 							"column": 31,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						},
 						{
 							"line": 39,
 							"column": 44,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -1899,7 +2058,8 @@
 						{
 							"line": 20,
 							"column": 30,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -1915,7 +2075,8 @@
 						{
 							"line": 12,
 							"column": 35,
-							"rule": "expression-type"
+							"rule": "expression-type",
+							"code": "operand-type"
 						}
 					]
 				}
@@ -1967,28 +2128,6 @@
 							"line": 14,
 							"column": 24,
 							"rule": "expression-reference"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "same-finding-different-rule-or-position",
-					"rationale": "For the empty paths entry both report the same pattern. This implementation reports the empty entry in glob; Go reports it under syntax-check.",
-					"sources": [
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/glob_more.out:8"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/glob_more.yaml": {
-					"only_rust": [
-						{
-							"line": 14,
-							"column": 8,
-							"rule": "glob"
 						}
 					]
 				}
@@ -2154,7 +2293,8 @@
 						{
 							"line": 46,
 							"column": 19,
-							"rule": "credentials"
+							"rule": "credentials",
+							"code": "hardcoded-container-password"
 						}
 					]
 				}
@@ -2214,12 +2354,14 @@
 						{
 							"line": 9,
 							"column": 13,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "empty-string"
 						},
 						{
 							"line": 24,
 							"column": 30,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				}
@@ -2250,7 +2392,8 @@
 						{
 							"line": 8,
 							"column": 7,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						}
 					]
 				},
@@ -2271,12 +2414,14 @@
 						{
 							"line": 13,
 							"column": 3,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						},
 						{
 							"line": 19,
 							"column": 7,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						}
 					]
 				},
@@ -2292,7 +2437,8 @@
 						{
 							"line": 4,
 							"column": 5,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						}
 					]
 				}
@@ -2608,12 +2754,14 @@
 						{
 							"line": 5,
 							"column": 12,
-							"rule": "job-needs"
+							"rule": "job-needs",
+							"code": "needs-dependency-cycle"
 						},
 						{
 							"line": 10,
 							"column": 12,
-							"rule": "job-needs"
+							"rule": "job-needs",
+							"code": "needs-dependency-cycle"
 						}
 					]
 				},
@@ -2622,7 +2770,8 @@
 						{
 							"line": 5,
 							"column": 12,
-							"rule": "job-needs"
+							"rule": "job-needs",
+							"code": "needs-unknown-job"
 						}
 					]
 				},
@@ -2631,12 +2780,14 @@
 						{
 							"line": 5,
 							"column": 13,
-							"rule": "job-needs"
+							"rule": "job-needs",
+							"code": "needs-dependency-cycle"
 						},
 						{
 							"line": 10,
 							"column": 13,
-							"rule": "job-needs"
+							"rule": "job-needs",
+							"code": "needs-dependency-cycle"
 						}
 					]
 				},
@@ -2645,22 +2796,26 @@
 						{
 							"line": 5,
 							"column": 13,
-							"rule": "job-needs"
+							"rule": "job-needs",
+							"code": "needs-dependency-cycle"
 						},
 						{
 							"line": 10,
 							"column": 13,
-							"rule": "job-needs"
+							"rule": "job-needs",
+							"code": "needs-dependency-cycle"
 						},
 						{
 							"line": 15,
 							"column": 13,
-							"rule": "job-needs"
+							"rule": "job-needs",
+							"code": "needs-dependency-cycle"
 						},
 						{
 							"line": 20,
 							"column": 13,
-							"rule": "job-needs"
+							"rule": "job-needs",
+							"code": "needs-dependency-cycle"
 						}
 					]
 				},
@@ -2669,17 +2824,20 @@
 						{
 							"line": 4,
 							"column": 13,
-							"rule": "job-needs"
+							"rule": "job-needs",
+							"code": "needs-dependency-cycle"
 						},
 						{
 							"line": 9,
 							"column": 13,
-							"rule": "job-needs"
+							"rule": "job-needs",
+							"code": "needs-dependency-cycle"
 						},
 						{
 							"line": 14,
 							"column": 13,
-							"rule": "job-needs"
+							"rule": "job-needs",
+							"code": "needs-dependency-cycle"
 						}
 					]
 				},
@@ -2695,17 +2853,20 @@
 						{
 							"line": 3,
 							"column": 3,
-							"rule": "workflow-entry-job"
+							"rule": "workflow-entry-job",
+							"code": "no-job-without-needs"
 						},
 						{
 							"line": 4,
 							"column": 13,
-							"rule": "job-needs"
+							"rule": "job-needs",
+							"code": "needs-job-that-never-starts"
 						},
 						{
 							"line": 9,
 							"column": 13,
-							"rule": "job-needs"
+							"rule": "job-needs",
+							"code": "needs-unknown-job"
 						}
 					]
 				}
@@ -2740,12 +2901,14 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "wrong-value-shape"
 						},
 						{
 							"line": 8,
 							"column": 11,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "wrong-value-shape"
 						}
 					]
 				},
@@ -2771,17 +2934,20 @@
 						{
 							"line": 5,
 							"column": 14,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "wrong-value-shape"
 						},
 						{
 							"line": 7,
 							"column": 9,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						},
 						{
 							"line": 15,
 							"column": 9,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						}
 					]
 				},
@@ -2802,12 +2968,14 @@
 						{
 							"line": 7,
 							"column": 9,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						},
 						{
 							"line": 8,
 							"column": 19,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "wrong-value-shape"
 						}
 					]
 				},
@@ -2823,7 +2991,8 @@
 						{
 							"line": 4,
 							"column": 19,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "wrong-value-shape"
 						}
 					]
 				},
@@ -2839,7 +3008,8 @@
 						{
 							"line": 5,
 							"column": 9,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						}
 					]
 				}
@@ -2891,12 +3061,20 @@
 						{
 							"line": 6,
 							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 7,
 							"rule": "missing-local-action"
 						},
 						{
 							"line": 8,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-not-found"
 						}
 					]
 				},
@@ -2905,7 +3083,8 @@
 						{
 							"line": 6,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -2914,17 +3093,20 @@
 						{
 							"line": 7,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-not-found"
 						},
 						{
 							"line": 8,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-not-found"
 						},
 						{
 							"line": 9,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-not-found"
 						}
 					]
 				},
@@ -2933,7 +3115,8 @@
 						{
 							"line": 8,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -2942,6 +3125,13 @@
 						{
 							"line": 7,
 							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 9,
 							"rule": "missing-local-action"
 						}
 					]
@@ -2960,17 +3150,20 @@
 						{
 							"line": 6,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
 							"line": 10,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
 							"line": 14,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -2979,6 +3172,37 @@
 						{
 							"line": 7,
 							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 10,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 11,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 14,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 17,
 							"rule": "missing-local-action"
 						}
 					]
@@ -2988,12 +3212,14 @@
 						{
 							"line": 7,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
 							"line": 11,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3002,6 +3228,13 @@
 						{
 							"line": 7,
 							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 8,
 							"rule": "missing-local-action"
 						}
 					]
@@ -3011,7 +3244,8 @@
 						{
 							"line": 7,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3020,6 +3254,49 @@
 						{
 							"line": 8,
 							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 13,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 18,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 23,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 28,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 30,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 32,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 34,
 							"rule": "missing-local-action"
 						}
 					]
@@ -3029,7 +3306,8 @@
 						{
 							"line": 9,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3038,7 +3316,8 @@
 						{
 							"line": 9,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3047,7 +3326,8 @@
 						{
 							"line": 7,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3056,7 +3336,8 @@
 						{
 							"line": 7,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3065,7 +3346,8 @@
 						{
 							"line": 7,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3074,7 +3356,8 @@
 						{
 							"line": 7,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3083,6 +3366,19 @@
 						{
 							"line": 7,
 							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 8,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 9,
 							"rule": "missing-local-action"
 						}
 					]
@@ -3092,6 +3388,43 @@
 						{
 							"line": 7,
 							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 8,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 9,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 10,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 11,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 12,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 14,
 							"rule": "missing-local-action"
 						}
 					]
@@ -3101,7 +3434,8 @@
 						{
 							"line": 7,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3110,6 +3444,19 @@
 						{
 							"line": 7,
 							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 8,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 9,
 							"rule": "missing-local-action"
 						}
 					]
@@ -3119,6 +3466,61 @@
 						{
 							"line": 7,
 							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 8,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 9,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 10,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 11,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 12,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 13,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 14,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 16,
 							"rule": "missing-local-action"
 						}
 					]
@@ -3128,6 +3530,37 @@
 						{
 							"line": 7,
 							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 8,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 9,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 10,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 11,
+							"rule": "missing-local-action"
+						},
+						{
+							"code": "local-action-before-checkout",
+							"column": 15,
+							"line": 12,
 							"rule": "missing-local-action"
 						}
 					]
@@ -3137,7 +3570,8 @@
 						{
 							"line": 6,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3146,7 +3580,8 @@
 						{
 							"line": 7,
 							"column": 15,
-							"rule": "missing-local-action"
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				}
@@ -3181,7 +3616,8 @@
 						{
 							"line": 41,
 							"column": 9,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "ambiguous-step-kind"
 						}
 					]
 				}
@@ -3204,7 +3640,8 @@
 						{
 							"line": 4,
 							"column": 13,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "wrong-value-shape"
 						}
 					]
 				}
@@ -3227,7 +3664,8 @@
 						{
 							"line": 12,
 							"column": 23,
-							"rule": "script-injection"
+							"rule": "script-injection",
+							"code": "secret-interpolation"
 						}
 					]
 				},
@@ -3236,7 +3674,8 @@
 						{
 							"line": 14,
 							"column": 23,
-							"rule": "script-injection"
+							"rule": "script-injection",
+							"code": "secret-interpolation"
 						}
 					]
 				},
@@ -3245,7 +3684,8 @@
 						{
 							"line": 14,
 							"column": 24,
-							"rule": "script-injection"
+							"rule": "script-injection",
+							"code": "secret-interpolation"
 						}
 					]
 				}
@@ -3310,7 +3750,8 @@
 						{
 							"line": 10,
 							"column": 17,
-							"rule": "cron-schedule"
+							"rule": "cron-schedule",
+							"code": "unknown-time-zone"
 						}
 					]
 				}
@@ -3333,30 +3774,8 @@
 						{
 							"line": 14,
 							"column": 14,
-							"rule": "syntax-check"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "extra-lint",
-					"rationale": "This implementation warns that defaults.run sets neither shell nor working-directory; here run holds only an unknown key, which both report.",
-					"sources": [
-						"crates/actionlint-builtin-rules/src/empty_defaults.rs",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/unexpected_keys.out:9"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/unexpected_keys.yaml": {
-					"only_rust": [
-						{
-							"line": 26,
-							"column": 3,
-							"rule": "empty-defaults"
+							"rule": "syntax-check",
+							"code": "undefined-alias"
 						}
 					]
 				}
@@ -3425,22 +3844,26 @@
 						{
 							"line": 30,
 							"column": 11,
-							"rule": "workflow-dispatch-input"
+							"rule": "workflow-dispatch-input",
+							"code": "options-without-choice-type"
 						},
 						{
 							"line": 35,
 							"column": 11,
-							"rule": "workflow-dispatch-input"
+							"rule": "workflow-dispatch-input",
+							"code": "options-without-choice-type"
 						},
 						{
 							"line": 40,
 							"column": 11,
-							"rule": "workflow-dispatch-input"
+							"rule": "workflow-dispatch-input",
+							"code": "options-without-choice-type"
 						},
 						{
 							"line": 44,
 							"column": 11,
-							"rule": "workflow-dispatch-input"
+							"rule": "workflow-dispatch-input",
+							"code": "options-without-choice-type"
 						}
 					]
 				},
@@ -3456,7 +3879,8 @@
 						{
 							"line": 5,
 							"column": 7,
-							"rule": "events"
+							"rule": "events",
+							"code": "too-many-workflow-dispatch-inputs"
 						}
 					]
 				}
@@ -3481,7 +3905,8 @@
 						{
 							"line": 15,
 							"column": 51,
-							"rule": "expression-type"
+							"rule": "expression-type",
+							"code": "argument-content-unused"
 						}
 					]
 				},
@@ -3490,7 +3915,8 @@
 						{
 							"line": 28,
 							"column": 32,
-							"rule": "expression-type"
+							"rule": "expression-type",
+							"code": "argument-content-unused"
 						}
 					]
 				}
@@ -3513,17 +3939,20 @@
 						{
 							"line": 16,
 							"column": 21,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "expression-not-allowed"
 						},
 						{
 							"line": 18,
 							"column": 24,
-							"rule": "parallel-steps"
+							"rule": "parallel-steps",
+							"code": "reference-to-step-not-in-background"
 						},
 						{
 							"line": 20,
 							"column": 17,
-							"rule": "parallel-steps"
+							"rule": "parallel-steps",
+							"code": "reference-to-step-not-in-background"
 						}
 					]
 				},
@@ -3532,7 +3961,8 @@
 						{
 							"line": 30,
 							"column": 21,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "expression-not-allowed"
 						}
 					]
 				}
@@ -3556,42 +3986,50 @@
 						{
 							"line": 26,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 30,
 							"column": 20,
-							"rule": "object-rendered-as-text"
+							"rule": "object-rendered-as-text",
+							"code": "object-or-array-in-text"
 						},
 						{
 							"line": 31,
 							"column": 20,
-							"rule": "object-rendered-as-text"
+							"rule": "object-rendered-as-text",
+							"code": "object-or-array-in-text"
 						},
 						{
 							"line": 32,
 							"column": 20,
-							"rule": "object-rendered-as-text"
+							"rule": "object-rendered-as-text",
+							"code": "object-or-array-in-text"
 						},
 						{
 							"line": 33,
 							"column": 20,
-							"rule": "object-rendered-as-text"
+							"rule": "object-rendered-as-text",
+							"code": "object-or-array-in-text"
 						},
 						{
 							"line": 34,
 							"column": 20,
-							"rule": "object-rendered-as-text"
+							"rule": "object-rendered-as-text",
+							"code": "object-or-array-in-text"
 						},
 						{
 							"line": 35,
 							"column": 20,
-							"rule": "object-rendered-as-text"
+							"rule": "object-rendered-as-text",
+							"code": "object-or-array-in-text"
 						},
 						{
 							"line": 37,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						}
 					]
 				},
@@ -3600,7 +4038,8 @@
 						{
 							"line": 7,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						}
 					]
 				},
@@ -3609,12 +4048,14 @@
 						{
 							"line": 35,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 37,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						}
 					]
 				}
@@ -3641,12 +4082,14 @@
 						{
 							"line": 7,
 							"column": 15,
-							"rule": "required-input"
+							"rule": "required-input",
+							"code": "required-input-not-supplied"
 						},
 						{
 							"line": 13,
 							"column": 11,
-							"rule": "unknown-input"
+							"rule": "unknown-input",
+							"code": "input-not-declared-by-action"
 						}
 					]
 				},
@@ -3655,7 +4098,8 @@
 						{
 							"line": 19,
 							"column": 11,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "reusable-workflow-file-not-found"
 						}
 					]
 				},
@@ -3664,12 +4108,14 @@
 						{
 							"line": 7,
 							"column": 11,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "called-workflow-lacks-workflow-call-trigger"
 						},
 						{
 							"line": 9,
 							"column": 11,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "called-workflow-lacks-workflow-call-trigger"
 						}
 					]
 				},
@@ -3678,42 +4124,50 @@
 						{
 							"line": 9,
 							"column": 11,
-							"rule": "deprecated-input"
+							"rule": "deprecated-input",
+							"code": "deprecated-input-supplied"
 						},
 						{
 							"line": 10,
 							"column": 11,
-							"rule": "deprecated-input"
+							"rule": "deprecated-input",
+							"code": "deprecated-input-supplied"
 						},
 						{
 							"line": 11,
 							"column": 11,
-							"rule": "deprecated-input"
+							"rule": "deprecated-input",
+							"code": "deprecated-input-supplied"
 						},
 						{
 							"line": 12,
 							"column": 11,
-							"rule": "deprecated-input"
+							"rule": "deprecated-input",
+							"code": "deprecated-input-supplied"
 						},
 						{
 							"line": 13,
 							"column": 11,
-							"rule": "deprecated-input"
+							"rule": "deprecated-input",
+							"code": "deprecated-input-supplied"
 						},
 						{
 							"line": 14,
 							"column": 11,
-							"rule": "deprecated-input"
+							"rule": "deprecated-input",
+							"code": "deprecated-input-supplied"
 						},
 						{
 							"line": 15,
 							"column": 11,
-							"rule": "deprecated-input"
+							"rule": "deprecated-input",
+							"code": "deprecated-input-supplied"
 						},
 						{
 							"line": 16,
 							"column": 11,
-							"rule": "deprecated-input"
+							"rule": "deprecated-input",
+							"code": "deprecated-input-supplied"
 						}
 					]
 				},
@@ -3722,42 +4176,50 @@
 						{
 							"line": 15,
 							"column": 11,
-							"rule": "unknown-input"
+							"rule": "unknown-input",
+							"code": "input-not-declared-by-action"
 						},
 						{
 							"line": 21,
 							"column": 11,
-							"rule": "unknown-input"
+							"rule": "unknown-input",
+							"code": "input-not-declared-by-action"
 						},
 						{
 							"line": 25,
 							"column": 11,
-							"rule": "unknown-input"
+							"rule": "unknown-input",
+							"code": "input-not-declared-by-action"
 						},
 						{
 							"line": 26,
 							"column": 11,
-							"rule": "unknown-input"
+							"rule": "unknown-input",
+							"code": "input-not-declared-by-action"
 						},
 						{
 							"line": 28,
 							"column": 15,
-							"rule": "required-input"
+							"rule": "required-input",
+							"code": "required-input-not-supplied"
 						},
 						{
 							"line": 28,
 							"column": 15,
-							"rule": "required-input"
+							"rule": "required-input",
+							"code": "required-input-not-supplied"
 						},
 						{
 							"line": 30,
 							"column": 15,
-							"rule": "required-input"
+							"rule": "required-input",
+							"code": "required-input-not-supplied"
 						},
 						{
 							"line": 32,
 							"column": 15,
-							"rule": "required-input"
+							"rule": "required-input",
+							"code": "required-input-not-supplied"
 						}
 					]
 				},
@@ -3766,27 +4228,32 @@
 						{
 							"line": 6,
 							"column": 11,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "required-input-not-supplied"
 						},
 						{
 							"line": 6,
 							"column": 11,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "required-secret-not-supplied"
 						},
 						{
 							"line": 9,
 							"column": 7,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "input-not-declared-by-workflow"
 						},
 						{
 							"line": 13,
 							"column": 7,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "secret-not-declared-by-workflow"
 						},
 						{
 							"line": 22,
 							"column": 11,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "input-value-does-not-match-input-type"
 						}
 					]
 				},
@@ -3802,7 +4269,8 @@
 						{
 							"line": 13,
 							"column": 53,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -3811,12 +4279,14 @@
 						{
 							"line": 9,
 							"column": 15,
-							"rule": "required-input"
+							"rule": "required-input",
+							"code": "required-input-not-supplied"
 						},
 						{
 							"line": 11,
 							"column": 11,
-							"rule": "unknown-input"
+							"rule": "unknown-input",
+							"code": "input-not-declared-by-action"
 						}
 					]
 				},
@@ -3825,12 +4295,14 @@
 						{
 							"line": 9,
 							"column": 15,
-							"rule": "required-input"
+							"rule": "required-input",
+							"code": "required-input-not-supplied"
 						},
 						{
 							"line": 11,
 							"column": 11,
-							"rule": "unknown-input"
+							"rule": "unknown-input",
+							"code": "input-not-declared-by-action"
 						}
 					]
 				},
@@ -3839,12 +4311,14 @@
 						{
 							"line": 9,
 							"column": 15,
-							"rule": "local-action-pre-hook"
+							"rule": "local-action-pre-hook",
+							"code": "pre-hook-of-local-action-skipped"
 						},
 						{
 							"line": 12,
 							"column": 15,
-							"rule": "local-action-pre-hook"
+							"rule": "local-action-pre-hook",
+							"code": "pre-hook-of-local-action-skipped"
 						}
 					]
 				},
@@ -3853,12 +4327,14 @@
 						{
 							"line": 8,
 							"column": 15,
-							"rule": "local-action-pre-hook"
+							"rule": "local-action-pre-hook",
+							"code": "pre-hook-of-local-action-skipped"
 						},
 						{
 							"line": 11,
 							"column": 15,
-							"rule": "local-action-pre-hook"
+							"rule": "local-action-pre-hook",
+							"code": "pre-hook-of-local-action-skipped"
 						}
 					]
 				},
@@ -3867,7 +4343,8 @@
 						{
 							"line": 15,
 							"column": 11,
-							"rule": "unknown-input"
+							"rule": "unknown-input",
+							"code": "input-not-declared-by-action"
 						}
 					]
 				},
@@ -3876,7 +4353,8 @@
 						{
 							"line": 7,
 							"column": 23,
-							"rule": "numeric-values"
+							"rule": "numeric-values",
+							"code": "trailing-zero-float"
 						}
 					]
 				},
@@ -3885,7 +4363,8 @@
 						{
 							"line": 47,
 							"column": 23,
-							"rule": "numeric-values"
+							"rule": "numeric-values",
+							"code": "trailing-zero-float"
 						}
 					]
 				},
@@ -3894,17 +4373,20 @@
 						{
 							"line": 9,
 							"column": 18,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "input-value-does-not-match-input-type"
 						},
 						{
 							"line": 15,
 							"column": 18,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "input-value-does-not-match-input-type"
 						},
 						{
 							"line": 20,
 							"column": 17,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "input-value-does-not-match-input-type"
 						}
 					]
 				},
@@ -3913,12 +4395,14 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "required-input-not-supplied"
 						},
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "required-secret-not-supplied"
 						}
 					]
 				},
@@ -3927,7 +4411,8 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "reusable-workflow-file-not-found"
 						}
 					]
 				},
@@ -3943,27 +4428,32 @@
 						{
 							"line": 7,
 							"column": 7,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "input-not-declared-by-workflow"
 						},
 						{
 							"line": 10,
 							"column": 7,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "secret-not-declared-by-workflow"
 						},
 						{
 							"line": 17,
 							"column": 45,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						},
 						{
 							"line": 21,
 							"column": 7,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "input-not-declared-by-workflow"
 						},
 						{
 							"line": 23,
 							"column": 7,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "secret-not-declared-by-workflow"
 						}
 					]
 				},
@@ -3972,12 +4462,14 @@
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "required-input-not-supplied"
 						},
 						{
 							"line": 5,
 							"column": 11,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "required-secret-not-supplied"
 						}
 					]
 				},
@@ -4008,22 +4500,26 @@
 						{
 							"line": 32,
 							"column": 50,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						},
 						{
 							"line": 33,
 							"column": 50,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						},
 						{
 							"line": 34,
 							"column": 50,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						},
 						{
 							"line": 35,
 							"column": 50,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -4032,22 +4528,26 @@
 						{
 							"line": 9,
 							"column": 7,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "input-not-declared-by-workflow"
 						},
 						{
 							"line": 13,
 							"column": 7,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "secret-not-declared-by-workflow"
 						},
 						{
 							"line": 19,
 							"column": 7,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "input-not-declared-by-workflow"
 						},
 						{
 							"line": 23,
 							"column": 7,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "secret-not-declared-by-workflow"
 						}
 					]
 				}
@@ -4070,7 +4570,8 @@
 						{
 							"line": 19,
 							"column": 11,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "reusable-workflow-call-cycle"
 						}
 					]
 				}
@@ -4093,7 +4594,8 @@
 						{
 							"line": 10,
 							"column": 19,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "input-value-does-not-match-input-type"
 						}
 					]
 				}
@@ -4116,7 +4618,8 @@
 						{
 							"line": 14,
 							"column": 11,
-							"rule": "workflow-call"
+							"rule": "workflow-call",
+							"code": "reusable-workflow-file-not-found"
 						}
 					]
 				}
@@ -4145,7 +4648,8 @@
 						{
 							"line": 4,
 							"column": 10,
-							"rule": "action-branding"
+							"rule": "action-branding",
+							"code": "unknown-branding-color"
 						}
 					]
 				},
@@ -4161,7 +4665,8 @@
 						{
 							"line": 4,
 							"column": 9,
-							"rule": "action-branding"
+							"rule": "action-branding",
+							"code": "unknown-branding-icon"
 						}
 					]
 				}
@@ -4190,29 +4695,8 @@
 						{
 							"line": 6,
 							"column": 25,
-							"rule": "action-input-deprecation"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "intended-difference",
-					"rationale": "Go looks up a local-actions source mapping without case on a windows-latest job and reports a lookup that matches two mappings. That case folding is a setting of the Go configuration, and no runner source or GitHub measurement backs it. This implementation matches mapping paths exactly, so the lookup finds one mapping.",
-					"sources": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/input/references/actions/localactions/resolver.go#L233"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/action-metadata-read/source-mapping-ambiguous-case/.github/workflows/test.yml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 15,
-							"rule": "action-metadata-read"
+							"rule": "action-input-deprecation",
+							"code": "empty-deprecation-message"
 						}
 					]
 				}
@@ -4265,34 +4749,7 @@
 						}
 					]
 				},
-				"bounded/go-codes/workflow-call/empty-reusable-workflow/.github/workflows/caller.yml": {
-					"only_go": [
-						{
-							"line": 5,
-							"column": 11,
-							"rule": "workflow-call"
-						}
-					]
-				},
 				"bounded/go-codes/workflow-call/reusable-workflow-with-invalid-workflow-call-input/.github/workflows/caller.yml": {
-					"only_go": [
-						{
-							"line": 5,
-							"column": 11,
-							"rule": "workflow-call"
-						}
-					]
-				},
-				"bounded/go-codes/workflow-call/reusable-workflow-with-plus-in-anchor-name/.github/workflows/caller.yml": {
-					"only_go": [
-						{
-							"line": 5,
-							"column": 11,
-							"rule": "workflow-call"
-						}
-					]
-				},
-				"bounded/go-codes/workflow-call/reusable-workflow-with-yaml-error/.github/workflows/caller.yml": {
 					"only_go": [
 						{
 							"line": 5,
@@ -4326,7 +4783,8 @@
 						{
 							"line": 4,
 							"column": 10,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "disallowed-value"
 						}
 					]
 				}
@@ -4372,7 +4830,8 @@
 							"file": "actionlint.yaml",
 							"line": 4,
 							"column": 7,
-							"rule": "configuration"
+							"rule": "configuration",
+							"code": "unknown-configured-rule"
 						}
 					]
 				},
@@ -4382,7 +4841,8 @@
 							"file": "actionlint.yaml",
 							"line": 4,
 							"column": 7,
-							"rule": "configuration"
+							"rule": "configuration",
+							"code": "unknown-configured-rule"
 						}
 					]
 				}
@@ -4411,7 +4871,8 @@
 						{
 							"line": 6,
 							"column": 16,
-							"rule": "container-runner"
+							"rule": "container-runner",
+							"code": "container-on-runner-without-docker-daemon"
 						}
 					]
 				},
@@ -4427,29 +4888,8 @@
 						{
 							"line": 6,
 							"column": 16,
-							"rule": "container-runner"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "extra-lint",
-					"rationale": "Both report the needs context in a composite action step. This implementation also reports that needs.build names no property, since a composite action has no needs context to hold one.",
-					"sources": [
-						"crates/actionlint-conformance-testing/go_diagnostic_inventory.json"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/context-availability/expression-context-composite-needs/action.yml": {
-					"only_rust": [
-						{
-							"line": 6,
-							"column": 27,
-							"rule": "expression-reference"
+							"rule": "container-runner",
+							"code": "container-on-runner-without-linux"
 						}
 					]
 				}
@@ -4478,7 +4918,8 @@
 						{
 							"line": 7,
 							"column": 14,
-							"rule": "empty-run"
+							"rule": "empty-run",
+							"code": "empty-run-script"
 						}
 					]
 				}
@@ -4507,7 +4948,8 @@
 						{
 							"line": 1,
 							"column": 5,
-							"rule": "empty-triggers"
+							"rule": "empty-triggers",
+							"code": "workflow-without-triggers"
 						}
 					]
 				}
@@ -4536,7 +4978,8 @@
 						{
 							"line": 9,
 							"column": 35,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "undocumented-event-property"
 						}
 					]
 				},
@@ -4552,7 +4995,8 @@
 						{
 							"line": 9,
 							"column": 35,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "undocumented-event-property"
 						}
 					]
 				}
@@ -4581,7 +5025,8 @@
 						{
 							"line": 6,
 							"column": 18,
-							"rule": "workflow-dispatch-input"
+							"rule": "workflow-dispatch-input",
+							"code": "options-without-choice-type"
 						}
 					]
 				},
@@ -4597,7 +5042,8 @@
 						{
 							"line": 4,
 							"column": 7,
-							"rule": "events"
+							"rule": "events",
+							"code": "too-many-workflow-dispatch-inputs"
 						}
 					]
 				},
@@ -4613,7 +5059,8 @@
 						{
 							"line": 3,
 							"column": 13,
-							"rule": "events"
+							"rule": "events",
+							"code": "activity-type-not-of-event"
 						}
 					]
 				},
@@ -4629,7 +5076,8 @@
 						{
 							"line": 3,
 							"column": 5,
-							"rule": "events"
+							"rule": "events",
+							"code": "filter-not-of-event"
 						}
 					]
 				}
@@ -4690,7 +5138,8 @@
 						{
 							"line": 9,
 							"column": 41,
-							"rule": "expression-call"
+							"rule": "expression-call",
+							"code": "unused-format-argument"
 						}
 					]
 				},
@@ -4706,7 +5155,8 @@
 						{
 							"line": 6,
 							"column": 30,
-							"rule": "expression-call"
+							"rule": "expression-call",
+							"code": "json-member-collision"
 						}
 					]
 				}
@@ -4735,7 +5185,8 @@
 						{
 							"line": 9,
 							"column": 27,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "invalid-variable-name"
 						}
 					]
 				},
@@ -4751,7 +5202,8 @@
 						{
 							"line": 9,
 							"column": 27,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "invalid-variable-name"
 						}
 					]
 				},
@@ -4767,7 +5219,8 @@
 						{
 							"line": 10,
 							"column": 18,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -4783,7 +5236,8 @@
 						{
 							"line": 9,
 							"column": 29,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -4799,7 +5253,8 @@
 						{
 							"line": 6,
 							"column": 25,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -4815,7 +5270,8 @@
 						{
 							"line": 9,
 							"column": 29,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				},
@@ -4831,7 +5287,8 @@
 						{
 							"line": 9,
 							"column": 29,
-							"rule": "expression-reference"
+							"rule": "expression-reference",
+							"code": "unknown-property"
 						}
 					]
 				}
@@ -4860,7 +5317,8 @@
 						{
 							"line": 9,
 							"column": 22,
-							"rule": "expression-syntax"
+							"rule": "expression-syntax",
+							"code": "invalid-syntax"
 						}
 					]
 				},
@@ -4876,7 +5334,8 @@
 						{
 							"line": 9,
 							"column": 22,
-							"rule": "expression-syntax"
+							"rule": "expression-syntax",
+							"code": "invalid-syntax"
 						}
 					]
 				},
@@ -4892,7 +5351,8 @@
 						{
 							"line": 9,
 							"column": 18,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "invalid-template"
 						}
 					]
 				},
@@ -4908,7 +5368,8 @@
 						{
 							"line": 9,
 							"column": 22,
-							"rule": "expression-syntax"
+							"rule": "expression-syntax",
+							"code": "invalid-syntax"
 						}
 					]
 				},
@@ -4924,7 +5385,8 @@
 						{
 							"line": 9,
 							"column": 22,
-							"rule": "expression-syntax"
+							"rule": "expression-syntax",
+							"code": "invalid-syntax"
 						}
 					]
 				},
@@ -4940,7 +5402,8 @@
 						{
 							"line": 9,
 							"column": 22,
-							"rule": "expression-syntax"
+							"rule": "expression-syntax",
+							"code": "invalid-syntax"
 						}
 					]
 				},
@@ -4956,7 +5419,8 @@
 						{
 							"line": 9,
 							"column": 22,
-							"rule": "expression-syntax"
+							"rule": "expression-syntax",
+							"code": "invalid-syntax"
 						}
 					]
 				},
@@ -4972,7 +5436,8 @@
 						{
 							"line": 8,
 							"column": 24,
-							"rule": "expression-syntax"
+							"rule": "expression-syntax",
+							"code": "invalid-syntax"
 						}
 					]
 				},
@@ -4988,7 +5453,8 @@
 						{
 							"line": 9,
 							"column": 18,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "invalid-template"
 						}
 					]
 				}
@@ -5049,7 +5515,8 @@
 						{
 							"line": 9,
 							"column": 44,
-							"rule": "expression-type"
+							"rule": "expression-type",
+							"code": "operand-type"
 						}
 					]
 				},
@@ -5065,7 +5532,8 @@
 						{
 							"line": 9,
 							"column": 33,
-							"rule": "expression-type"
+							"rule": "expression-type",
+							"code": "operand-type"
 						}
 					]
 				},
@@ -5081,7 +5549,8 @@
 						{
 							"line": 9,
 							"column": 47,
-							"rule": "expression-type"
+							"rule": "expression-type",
+							"code": "operand-type"
 						}
 					]
 				}
@@ -5121,28 +5590,6 @@
 		{
 			"findings": [
 				{
-					"category": "extra-lint",
-					"rationale": "Both report the empty concurrency group. This implementation also reports the empty string in syntax-check.",
-					"sources": [
-						"crates/actionlint-conformance-testing/go_diagnostic_inventory.json"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/expression/schema-empty-string.yml": {
-					"only_rust": [
-						{
-							"line": 7,
-							"column": 14,
-							"rule": "syntax-check"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
 					"category": "same-finding-different-rule-or-position",
 					"rationale": "Both report the defect of each listed fixture of the Go rule expression. The two implementations report it at different positions of the same construct or under different rules. The row of go_diagnostic_inventory.json that a fixture is named after names in rust the rule and code of this implementation.",
 					"sources": [
@@ -5163,7 +5610,8 @@
 						{
 							"line": 1,
 							"column": 7,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "expression-not-allowed"
 						}
 					]
 				}
@@ -5193,7 +5641,8 @@
 							"file": "actionlint.yaml",
 							"line": 9,
 							"column": 5,
-							"rule": "forbidden-suppression"
+							"rule": "forbidden-suppression",
+							"code": "forbidden-suppression"
 						}
 					]
 				}
@@ -5224,12 +5673,14 @@
 						{
 							"line": 7,
 							"column": 23,
-							"rule": "script-injection"
+							"rule": "script-injection",
+							"code": "secret-interpolation"
 						},
 						{
 							"line": 7,
 							"column": 40,
-							"rule": "inline-suppression"
+							"rule": "inline-suppression",
+							"code": "invalid-suppression-directive"
 						}
 					]
 				},
@@ -5245,29 +5696,8 @@
 						{
 							"line": 7,
 							"column": 24,
-							"rule": "inline-suppression"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "extra-lint",
-					"rationale": "Both report the empty workflows pattern. This implementation also reports the empty string in syntax-check.",
-					"sources": [
-						"crates/actionlint-conformance-testing/go_diagnostic_inventory.json"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/glob/empty-pattern-from-expression.yml": {
-					"only_rust": [
-						{
-							"line": 3,
-							"column": 17,
-							"rule": "syntax-check"
+							"rule": "inline-suppression",
+							"code": "invalid-suppression-directive"
 						}
 					]
 				}
@@ -5296,7 +5726,8 @@
 						{
 							"line": 3,
 							"column": 5,
-							"rule": "glob"
+							"rule": "glob",
+							"code": "no-including-filter-pattern"
 						}
 					]
 				}
@@ -5325,7 +5756,8 @@
 						{
 							"line": 7,
 							"column": 24,
-							"rule": "inline-suppression"
+							"rule": "inline-suppression",
+							"code": "invalid-suppression-directive"
 						}
 					]
 				}
@@ -5354,7 +5786,8 @@
 						{
 							"line": 6,
 							"column": 13,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "invalid-uses-reference"
 						}
 					]
 				}
@@ -5446,13 +5879,6 @@
 							"column": 9,
 							"rule": "matrix"
 						}
-					],
-					"only_rust": [
-						{
-							"line": 10,
-							"column": 13,
-							"rule": "matrix"
-						}
 					]
 				},
 				"bounded/go-codes/matrix/exclude-without-axes.yml": {
@@ -5467,7 +5893,8 @@
 						{
 							"line": 11,
 							"column": 13,
-							"rule": "matrix"
+							"rule": "matrix",
+							"code": "unknown-matrix-exclude-key"
 						}
 					]
 				}
@@ -5484,15 +5911,6 @@
 				}
 			],
 			"differences": {
-				"bounded/go-codes/matrix/empty-exclude-entry.yml": {
-					"only_go": [
-						{
-							"line": 10,
-							"column": 13,
-							"rule": "syntax-check"
-						}
-					]
-				},
 				"bounded/go-codes/syntax-check/alias-alias-name-with-plus.yml": {
 					"only_go": [
 						{
@@ -5510,12 +5928,14 @@
 						{
 							"line": 7,
 							"column": 16,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "unsupported-anchor-name-character"
 						},
 						{
 							"line": 8,
 							"column": 16,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "unsupported-anchor-name-character"
 						}
 					]
 				},
@@ -5531,7 +5951,8 @@
 						{
 							"line": 7,
 							"column": 16,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "unsupported-anchor-name-character"
 						}
 					]
 				},
@@ -5547,7 +5968,8 @@
 						{
 							"line": 6,
 							"column": 23,
-							"rule": "concurrency-group"
+							"rule": "concurrency-group",
+							"code": "queue-maximum-with-cancel-in-progress"
 						}
 					]
 				},
@@ -5563,7 +5985,8 @@
 						{
 							"line": 10,
 							"column": 9,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "ambiguous-step-kind"
 						}
 					]
 				},
@@ -5579,12 +6002,14 @@
 						{
 							"line": 4,
 							"column": 9,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "wrong-value-shape"
 						},
 						{
 							"line": 5,
 							"column": 3,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "duplicate-key"
 						}
 					]
 				},
@@ -5600,7 +6025,8 @@
 						{
 							"line": 6,
 							"column": 3,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "duplicate-key"
 						}
 					]
 				},
@@ -5616,7 +6042,8 @@
 						{
 							"line": 6,
 							"column": 12,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "wrong-value-shape"
 						}
 					]
 				},
@@ -5632,7 +6059,8 @@
 						{
 							"line": 7,
 							"column": 14,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "wrong-value-shape"
 						}
 					]
 				},
@@ -5648,7 +6076,8 @@
 						{
 							"line": 6,
 							"column": 13,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "wrong-value-shape"
 						}
 					]
 				},
@@ -5664,7 +6093,8 @@
 						{
 							"line": 4,
 							"column": 3,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						}
 					]
 				},
@@ -5680,7 +6110,8 @@
 						{
 							"line": 4,
 							"column": 3,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						}
 					]
 				},
@@ -5696,7 +6127,8 @@
 						{
 							"line": 4,
 							"column": 3,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						}
 					]
 				},
@@ -5712,7 +6144,8 @@
 						{
 							"line": 7,
 							"column": 7,
-							"rule": "container-image"
+							"rule": "container-image",
+							"code": "container-without-image"
 						}
 					]
 				},
@@ -5728,7 +6161,8 @@
 						{
 							"line": 9,
 							"column": 9,
-							"rule": "credentials"
+							"rule": "credentials",
+							"code": "incomplete-registry-credentials"
 						}
 					]
 				},
@@ -5744,7 +6178,8 @@
 						{
 							"line": 7,
 							"column": 7,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						}
 					]
 				},
@@ -5760,7 +6195,8 @@
 						{
 							"line": 5,
 							"column": 5,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						}
 					]
 				},
@@ -5776,7 +6212,8 @@
 						{
 							"line": 7,
 							"column": 7,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						}
 					]
 				},
@@ -5792,7 +6229,8 @@
 						{
 							"line": 5,
 							"column": 9,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						}
 					]
 				},
@@ -5808,7 +6246,8 @@
 						{
 							"line": 5,
 							"column": 9,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "missing-required-key"
 						}
 					]
 				},
@@ -5824,7 +6263,8 @@
 						{
 							"line": 6,
 							"column": 3,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "duplicate-key"
 						}
 					]
 				},
@@ -5840,7 +6280,8 @@
 						{
 							"line": 8,
 							"column": 7,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "unknown-key"
 						}
 					]
 				}
@@ -5885,28 +6326,6 @@
 							"line": 1,
 							"column": 1,
 							"rule": "missing-permissions"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "extra-lint",
-					"rationale": "Both report the misspelled key autor. This implementation also reports it in syntax-check as an unknown key that GitHub ignores.",
-					"sources": [
-						"crates/actionlint-conformance-testing/go_diagnostic_inventory.json"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/misspelled-action-metadata-key/misspelled-action-metadata-key/action.yml": {
-					"only_rust": [
-						{
-							"line": 3,
-							"column": 1,
-							"rule": "syntax-check"
 						}
 					]
 				}
@@ -6081,7 +6500,8 @@
 						{
 							"line": 8,
 							"column": 26,
-							"rule": "shell-name"
+							"rule": "shell-name",
+							"code": "invalid-shell-option-value"
 						}
 					]
 				},
@@ -6097,7 +6517,8 @@
 						{
 							"line": 8,
 							"column": 34,
-							"rule": "shell-name"
+							"rule": "shell-name",
+							"code": "missing-shell-option-value"
 						}
 					]
 				},
@@ -6113,7 +6534,8 @@
 						{
 							"line": 8,
 							"column": 24,
-							"rule": "shell-name"
+							"rule": "shell-name",
+							"code": "long-shell-option-after-short-option"
 						}
 					]
 				},
@@ -6129,7 +6551,8 @@
 						{
 							"line": 8,
 							"column": 22,
-							"rule": "shell-name"
+							"rule": "shell-name",
+							"code": "unknown-shell-option"
 						}
 					]
 				}
@@ -6342,28 +6765,6 @@
 		{
 			"findings": [
 				{
-					"category": "extra-lint",
-					"rationale": "Both report the anchor in the action manifest. This implementation also reports that the anchor is unused.",
-					"sources": [
-						"crates/actionlint-conformance-testing/go_diagnostic_inventory.json"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/syntax-check/yaml-anchor/action.yml": {
-					"only_rust": [
-						{
-							"line": 1,
-							"column": 7,
-							"rule": "syntax-check"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
 					"category": "reference-gap",
 					"rationale": "Go rejects a max-parallel of 1.5 or 0. The runner casts max-parallel to Int32, which truncates 1.5 to 1, and keeps it only above 0, so the workflow runs. This implementation warns under numeric-values at the same value.",
 					"sources": [
@@ -6385,7 +6786,8 @@
 						{
 							"line": 7,
 							"column": 21,
-							"rule": "numeric-values"
+							"rule": "numeric-values",
+							"code": "truncated"
 						}
 					]
 				},
@@ -6401,7 +6803,8 @@
 						{
 							"line": 7,
 							"column": 21,
-							"rule": "numeric-values"
+							"rule": "numeric-values",
+							"code": "non-positive"
 						}
 					]
 				}
@@ -6431,23 +6834,8 @@
 						{
 							"line": 6,
 							"column": 23,
-							"rule": "concurrency-group"
-						}
-					]
-				},
-				"bounded/go-codes/expression/schema-queue-max-with-cancel-in-progress.yml": {
-					"only_go": [
-						{
-							"line": 3,
-							"column": 14,
-							"rule": "expression"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 3,
-							"column": 14,
-							"rule": "concurrency-group"
+							"rule": "concurrency-group",
+							"code": "queue-maximum-with-cancel-in-progress"
 						}
 					]
 				}
@@ -6476,29 +6864,8 @@
 						{
 							"line": 6,
 							"column": 13,
-							"rule": "uses-reference"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "extra-lint",
-					"rationale": "Both report the misspelled input key descripton under misspelled-action-metadata-key. This implementation also reports the unknown key under syntax-check as unknown-key, a warning that GitHub ignores the key.",
-					"sources": [
-						"crates/actionlint-conformance-testing/go_diagnostic_inventory.json"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/misspelled-action-metadata-key/misspelled-action-metadata-key-input/action.yml": {
-					"only_rust": [
-						{
-							"line": 5,
-							"column": 5,
-							"rule": "syntax-check"
+							"rule": "uses-reference",
+							"code": "step-uses-names-a-workflow-file"
 						}
 					]
 				}
@@ -6521,7 +6888,8 @@
 						{
 							"line": 6,
 							"column": 5,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "inserted-collection-not-expected"
 						}
 					]
 				}
@@ -6543,7 +6911,8 @@
 						{
 							"line": 33,
 							"column": 18,
-							"rule": "expression-type"
+							"rule": "expression-type",
+							"code": "result-type"
 						}
 					]
 				}
@@ -6565,7 +6934,8 @@
 						{
 							"line": 8,
 							"column": 11,
-							"rule": "if-cond"
+							"rule": "if-cond",
+							"code": "constant-false-condition"
 						}
 					]
 				}
@@ -6605,12 +6975,14 @@
 						{
 							"line": 10,
 							"column": 11,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "inserted-collection-not-expected"
 						},
 						{
 							"line": 105,
 							"column": 201,
-							"rule": "syntax-check"
+							"rule": "syntax-check",
+							"code": "template-limit-exceeded"
 						}
 					]
 				}
@@ -6663,7 +7035,8 @@
 							"file": "actionlint.yaml",
 							"line": 4,
 							"column": 7,
-							"rule": "configuration"
+							"rule": "configuration",
+							"code": "unknown-configured-rule"
 						}
 					]
 				}
@@ -6685,7 +7058,8 @@
 						{
 							"line": 10,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						}
 					]
 				},
@@ -6694,7 +7068,8 @@
 						{
 							"line": 39,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						}
 					]
 				},
@@ -6703,22 +7078,26 @@
 						{
 							"line": 18,
 							"column": 23,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 19,
 							"column": 23,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 20,
 							"column": 23,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						},
 						{
 							"line": 21,
 							"column": 23,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						}
 					]
 				},
@@ -6727,7 +7106,8 @@
 						{
 							"line": 84,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						}
 					]
 				},
@@ -6736,47 +7116,56 @@
 						{
 							"line": 33,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 34,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 35,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 36,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 37,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 38,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 39,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 40,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 41,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						}
 					]
 				},
@@ -6785,12 +7174,14 @@
 						{
 							"line": 17,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						},
 						{
 							"line": 18,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						}
 					]
 				},
@@ -6799,7 +7190,8 @@
 						{
 							"line": 31,
 							"column": 66,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						}
 					]
 				},
@@ -6808,7 +7200,8 @@
 						{
 							"line": 6,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						}
 					]
 				},
@@ -6817,37 +7210,44 @@
 						{
 							"line": 17,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						},
 						{
 							"line": 19,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						},
 						{
 							"line": 21,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						},
 						{
 							"line": 23,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						},
 						{
 							"line": 25,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						},
 						{
 							"line": 27,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						},
 						{
 							"line": 29,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						}
 					]
 				},
@@ -6856,7 +7256,8 @@
 						{
 							"line": 19,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						}
 					]
 				},
@@ -6865,72 +7266,86 @@
 						{
 							"line": 51,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 52,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 53,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 54,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 55,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 56,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 57,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 58,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 59,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 60,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 61,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 62,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 63,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						},
 						{
 							"line": 64,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						}
 					]
 				},
@@ -6939,7 +7354,8 @@
 						{
 							"line": 10,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						}
 					]
 				},
@@ -6948,7 +7364,8 @@
 						{
 							"line": 33,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "unknown-script-value"
 						}
 					]
 				},
@@ -6957,47 +7374,56 @@
 						{
 							"line": 14,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						},
 						{
 							"line": 16,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						},
 						{
 							"line": 18,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						},
 						{
 							"line": 20,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						},
 						{
 							"line": 22,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						},
 						{
 							"line": 24,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						},
 						{
 							"line": 26,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						},
 						{
 							"line": 28,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						},
 						{
 							"line": 30,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						}
 					]
 				},
@@ -7006,12 +7432,14 @@
 						{
 							"line": 34,
 							"column": 20,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						},
 						{
 							"line": 35,
 							"column": 20,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						}
 					]
 				},
@@ -7020,7 +7448,8 @@
 						{
 							"line": 74,
 							"column": 24,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						}
 					]
 				},
@@ -7029,7 +7458,8 @@
 						{
 							"line": 12,
 							"column": 53,
-							"rule": "script-interpolation"
+							"rule": "script-interpolation",
+							"code": "scalar-pasted-into-script-text"
 						}
 					]
 				}
@@ -7069,252 +7499,23 @@
 				}
 			],
 			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/no_local_action_found.yaml": {
-					"only_rust": [
-						{
-							"line": 7,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/examples/local_action_inputs.yaml": {
-					"only_rust": [
-						{
-							"line": 9,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						}
-					]
-				},
 				"internal/development/tests/integration/workflow/testdata/examples/local_action_outputs.yaml": {
 					"only_rust": [
 						{
 							"line": 10,
 							"column": 15,
-							"rule": "workspace-relative-uses"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/broken_local_action/workflows/test.yaml": {
-					"only_rust": [
-						{
-							"line": 10,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 11,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 14,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 15,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 17,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/workflows/test.yaml": {
-					"only_rust": [
-						{
-							"line": 8,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/docker_specific_inputs/workflows/test.yaml": {
-					"only_rust": [
-						{
-							"line": 13,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 18,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 23,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 28,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 30,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 32,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 34,
-							"column": 15,
-							"rule": "workspace-relative-uses"
+							"rule": "workspace-relative-uses",
+							"code": "workspace-path-without-a-known-checkout"
 						}
 					]
 				},
 				"internal/development/tests/integration/workflow/testdata/projects/local_action_invalid/workflows/test.yaml": {
 					"only_rust": [
 						{
-							"line": 8,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 9,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
 							"line": 11,
 							"column": 15,
-							"rule": "workspace-relative-uses"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/local_action_invalid_runners/workflows/test.yaml": {
-					"only_rust": [
-						{
-							"line": 8,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 9,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 10,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 11,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 12,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 14,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/local_composite_action/workflows/test.yaml": {
-					"only_rust": [
-						{
-							"line": 8,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 9,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/local_docker_action/workflows/test.yaml": {
-					"only_rust": [
-						{
-							"line": 8,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 9,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 10,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 11,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 12,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 13,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 14,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 15,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 16,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/workflows/test.yaml": {
-					"only_rust": [
-						{
-							"line": 8,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 9,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 10,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 11,
-							"column": 15,
-							"rule": "workspace-relative-uses"
-						},
-						{
-							"line": 12,
-							"column": 15,
-							"rule": "workspace-relative-uses"
+							"rule": "workspace-relative-uses",
+							"code": "workspace-path-without-a-known-checkout"
 						}
 					]
 				},
@@ -7323,7 +7524,8 @@
 						{
 							"line": 22,
 							"column": 15,
-							"rule": "workspace-relative-uses"
+							"rule": "workspace-relative-uses",
+							"code": "workspace-path-without-a-known-checkout"
 						}
 					]
 				}

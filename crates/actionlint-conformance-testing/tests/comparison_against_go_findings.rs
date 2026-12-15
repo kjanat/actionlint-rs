@@ -9,7 +9,7 @@ use actionlint_conformance_testing::go_comparison::{
 };
 use actionlint_conformance_testing::reference_conformance::AssessmentCategory;
 use actionlint_conformance_testing::upstream_checkouts::PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION;
-use actionlint_suppression_policy::go_rule_correspondence;
+use actionlint_suppression_policy::{CorrespondingCheck, go_rule_correspondence};
 
 struct GoComparisonRun {
     recorded: RecordedGoDifferences,
@@ -118,18 +118,22 @@ fn every_recorded_finding_under_another_rule_id_has_a_go_rule_correspondence() {
         for (input, differences) in &group.differences {
             for go in &differences.only_go {
                 for rust in differences.only_rust.iter().filter(|rust| {
-                    rust.file == go.file && rust.line == go.line && rust.rule != go.rule
+                    rust.position.file == go.file
+                        && rust.position.line == go.line
+                        && rust.position.rule != go.rule
                 }) {
                     let covered = go_rule_correspondence(&go.rule).is_some_and(|correspondence| {
-                        correspondence
-                            .checks
-                            .iter()
-                            .any(|check| check.rule() == rust.rule)
+                        correspondence.checks.iter().any(|check| match check {
+                            CorrespondingCheck::WholeRule { rule } => *rule == rust.position.rule,
+                            CorrespondingCheck::OneCode { rule, code } => {
+                                *rule == rust.position.rule && *code == rust.code
+                            }
+                        })
                     });
                     if !covered {
                         missing.push(format!(
-                            "{input:?}:{}: Go {} is reported as {}",
-                            go.line, go.rule, rust.rule
+                            "{input:?}:{}: Go {} is reported as {}/{}",
+                            go.line, go.rule, rust.position.rule, rust.code
                         ));
                     }
                 }

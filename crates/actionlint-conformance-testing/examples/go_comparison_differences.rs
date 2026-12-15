@@ -6,12 +6,13 @@ use actionlint_conformance_testing::go_comparison::{
 };
 use serde_json::{Value, json};
 
-fn described(position: &FindingPosition, message: Option<&str>) -> Value {
+fn described(position: &FindingPosition, code: Option<&str>, message: Option<&str>) -> Value {
     json!({
         "file": position.file,
         "line": position.line,
         "column": position.column,
         "rule": position.rule,
+        "code": code,
         "message": message,
     })
 }
@@ -32,25 +33,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .only_go
             .iter()
             .map(|position| {
-                let message = observation
+                let finding = observation
                     .go_findings
                     .iter()
-                    .find(|finding| finding.position() == *position)
-                    .map(|finding| finding.message.as_str());
-                described(position, message)
+                    .find(|finding| finding.position() == *position);
+                described(
+                    position,
+                    finding.and_then(|finding| finding.code.as_deref()),
+                    finding.map(|finding| finding.message.as_str()),
+                )
             })
             .collect();
         let only_rust: Vec<Value> = observation
             .differences
             .only_rust
             .iter()
-            .map(|position| {
+            .map(|coded| {
                 let message = observation
                     .rust_findings
                     .iter()
-                    .find(|finding| finding.position == *position)
+                    .find(|finding| finding.position == coded.position && finding.code == coded.code)
                     .map(|finding| finding.message.as_str());
-                described(position, message)
+                described(&coded.position, Some(&coded.code), message)
             })
             .collect();
         differing.insert(
