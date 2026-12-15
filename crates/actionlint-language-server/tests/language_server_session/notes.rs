@@ -69,12 +69,8 @@ fn notes_capability() -> Value {
     json!({ "experimental": { "actionlint/analysisNotes": true } })
 }
 
-const RSHELLCHECK_RULES: [&str; 4] = [
-    "rshellcheck",
-    "rshellcheck:errexit-status",
-    "rshellcheck:invalid-output-file",
-    "rshellcheck:workflow-command-syntax",
-];
+const RSHELLCHECK_RULES_ON_BY_DEFAULT: [&str; 2] =
+    ["rshellcheck", "rshellcheck:invalid-output-file"];
 
 fn run_rshellcheck_plugin_in(editor: &mut Editor) {
     editor.plugins = PluginSupport::RunComponents(PluginRuntime::new(
@@ -271,7 +267,7 @@ fn a_step_the_rshellcheck_rules_leave_unevaluated_gives_a_client_with_the_notes_
         expected: json!([
             {
                 "kind": "unevaluated",
-                "rules": RSHELLCHECK_RULES,
+                "rules": RSHELLCHECK_RULES_ON_BY_DEFAULT,
                 "uri": uri_of(WORKFLOW)
             }
         ])
@@ -307,7 +303,7 @@ fn a_step_the_rshellcheck_rules_leave_unevaluated_gives_a_client_without_the_not
                     "code": "analysis-incomplete",
                     "source": "actionlint",
                     "message": format!(
-                        "rules rshellcheck, rshellcheck:errexit-status, rshellcheck:invalid-output-file and rshellcheck:workflow-command-syntax {}",
+                        "rules rshellcheck and rshellcheck:invalid-output-file {}",
                         note["reason"].as_str().unwrap()
                     )
                 }]
