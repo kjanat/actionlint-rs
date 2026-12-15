@@ -30,6 +30,7 @@ actionlint = { command = "npx", args = ["-y", "--allow-remote=all", "https://pkg
 _.path                                 = ["{{config_root}}/node_modules/.bin"]
 HOST_OPERATING_SYSTEM_AND_ARCHITECTURE = "{{ os() }}-{{ arch() }}"
 RUSTDOCFLAGS                           = "-D warnings"
+WASM_BINDGEN_VERSION                   = { value = "{{ tools['wasm-bindgen'].version }}", tools = true }
 
 [bootstrap.repos]  # tombi: format.rules.table-keys-order = "ascending"
 "upstream/actionlint"               = {
@@ -72,11 +73,11 @@ plugins                 = { run = "turbo run build:plugins" }
 test                    = { run = "turbo run test" }
 "test:compatibility"    = { run = "turbo run test:compatibility" }
 "test:js"               = { run = "turbo run test:js" }
-wasm                    = { run = "turbo run build:wasm" }
+wasm                    = { run = "turbo run format:wasm-package" }
 
 [tasks."test:vscode"]
 run = [
-  "turbo run build:wasm build:actionlint-command-line-binary",
+  "turbo run format:wasm-package build:actionlint-command-line-binary",
   "pnpm --filter ./editors/vscode run typecheck",
   "pnpm --filter ./editors/vscode run test:unit",
   "pnpm --filter ./editors/vscode run test:web-host",

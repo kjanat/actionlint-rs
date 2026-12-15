@@ -20,4 +20,4 @@ jobs:
         with: { bootstrap: true, bootstrap_args: "--yes --only tools,repos" }
       - uses: Swatinem/rust-cache@v2
       - run: mise deps
-      - run: turbo run check
+      - run: turbo run check --continue

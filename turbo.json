@@ -9,7 +9,8 @@
 	"tasks": {
 		"//#build:wasm": {
 			"env": [
-				"RUSTFLAGS"
+				"RUSTFLAGS",
+				"WASM_BINDGEN_VERSION"
 			],
 			"inputs": [
 				"crates/**",
@@ -20,6 +21,17 @@
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**"
+			],
+			"outputs": [
+				"pkg/**"
+			]
+		},
+		"//#format:wasm-package": {
+			"dependsOn": [
+				"//#build:wasm"
+			],
+			"inputs": [
+				"kprint.toml"
 			],
 			"outputs": [
 				"pkg/**"
@@ -46,7 +58,7 @@
 		},
 		"//#build:site": {
 			"dependsOn": [
-				"//#build:wasm",
+				"//#format:wasm-package",
 				"//#build:rust-api-documentation"
 			],
 			"inputs": [
@@ -234,7 +246,7 @@
 		},
 		"//#test:wasm": {
 			"dependsOn": [
-				"//#build:wasm",
+				"//#format:wasm-package",
 				"//#build:actionlint-command-line-binary"
 			],
 			"inputs": [
@@ -245,7 +257,7 @@
 		},
 		"//#test:playground": {
 			"dependsOn": [
-				"//#build:wasm"
+				"//#format:wasm-package"
 			],
 			"inputs": [
 				"tests/playground-*.test.mjs",
