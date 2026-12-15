@@ -15,7 +15,8 @@ use actionlint_expression_syntax::{Expression, ExpressionKind};
 use actionlint_expression_types::{ContextName, ExpressionSite};
 use actionlint_project_discovery::classify_named_file;
 use actionlint_script_analysis::{
-    UndeterminedShellArguments, UnsupportedShellInvocation, is_shell_variable_name,
+    ShellInputOtherThanTheScriptFile, UndeterminedShellArguments, UnsupportedShellInvocation,
+    is_shell_variable_name,
 };
 use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
 use actionlint_workflow_model::{
@@ -1077,15 +1078,39 @@ fn string_literal_read(index: &Expression) -> Option<(String, Span)> {
     Some((name.clone(), inner))
 }
 
+fn shell_input_other_than_the_script_file_reason(
+    input: ShellInputOtherThanTheScriptFile,
+) -> &'static str {
+    match input {
+        ShellInputOtherThanTheScriptFile::ScriptPathAsTheCommandString => {
+            ", where the step passes the script path as the command string"
+        }
+        ShellInputOtherThanTheScriptFile::CommandStringOtherThanTheScriptPath => {
+            ", where the shell runs the command string after -c in place of the script"
+        }
+        ShellInputOtherThanTheScriptFile::StandardInput => {
+            ", where the shell reads its commands from standard input"
+        }
+        ShellInputOtherThanTheScriptFile::ScriptFileOtherThanTheScriptPath => {
+            ", where the shell runs the file named before {0} in place of the script"
+        }
+        ShellInputOtherThanTheScriptFile::NoOperand => ", whose arguments hold no {0}",
+        ShellInputOtherThanTheScriptFile::HelpOrVersionOutput => {
+            ", where --help or --version makes the shell exit before the script"
+        }
+    }
+}
+
 fn unchecked_shell_description(shell: &UncheckedScriptShell) -> String {
     match shell {
         UncheckedScriptShell::UnsupportedInvocation { command, reason } => match reason {
             UnsupportedShellInvocation::UnrecognizedInterpreter => {
                 format!("runs in \"{command}\", and the server parses only bash and sh")
             }
-            UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile => {
-                format!("runs under shell \"{command}\", which reads no script file from {{0}}")
-            }
+            UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile(input) => format!(
+                "runs under shell \"{command}\"{}",
+                shell_input_other_than_the_script_file_reason(*input)
+            ),
             UnsupportedShellInvocation::UndeterminedArguments(
                 UndeterminedShellArguments::TemplateExpression,
             ) => format!("runs under shell \"{command}\", whose arguments hold an expression"),

@@ -24,7 +24,26 @@ pub enum ShellArgumentPlatform {
 pub enum UnsupportedShellInvocation {
     UnrecognizedInterpreter,
     UndeterminedArguments(UndeterminedShellArguments),
-    RunBlockIsNotReadAsScriptFile,
+    RunBlockIsNotReadAsScriptFile(ShellInputOtherThanTheScriptFile),
+}
+
+/// Bash and POSIX sh read their commands from the first operand as a script file, from the
+/// operand after `-c` as a command string, or from standard input after `-s` or without operands.
+/// `--help` and `--version` print and exit.
+///
+/// - [Invoking Bash][bash-invocation]
+/// - [`sh` in POSIX][posix-sh]
+///
+/// [bash-invocation]: https://www.gnu.org/software/bash/manual/html_node/Invoking-Bash.html
+/// [posix-sh]: https://pubs.opengroup.org/onlinepubs/9799919799/utilities/sh.html
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ShellInputOtherThanTheScriptFile {
+    ScriptPathAsTheCommandString,
+    CommandStringOtherThanTheScriptPath,
+    StandardInput,
+    ScriptFileOtherThanTheScriptPath,
+    NoOperand,
+    HelpOrVersionOutput,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -406,9 +425,9 @@ pub fn analyze_shell_invocation(
             dialect: definition.dialect,
             startup: ShellStartup::from_invocation_settings(&settings),
         },
-        ArgumentOutcome::OtherInput => {
-            ShellInvocation::Unsupported(UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile)
-        }
+        ArgumentOutcome::OtherInput(input) => ShellInvocation::Unsupported(
+            UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile(input),
+        ),
         ArgumentOutcome::Invalid {
             byte_range_in_command,
             problem,
@@ -534,7 +553,7 @@ enum InputSource {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ArgumentOutcome {
     ScriptFile(Vec<ShellOptionSetting>),
-    OtherInput,
+    OtherInput(ShellInputOtherThanTheScriptFile),
     Invalid {
         byte_range_in_command: Range<usize>,
         problem: InvalidShellArgument,
@@ -577,7 +596,9 @@ fn read_arguments(
         index += 1;
         let argument = word.text.as_str();
         if ends_long_options && (!argument.starts_with("--") || argument == "--") {
-            return ArgumentOutcome::OtherInput;
+            return ArgumentOutcome::OtherInput(
+                ShellInputOtherThanTheScriptFile::HelpOrVersionOutput,
+            );
         }
         if argument.contains(TEMPLATE_EXPRESSION_OPENER) {
             return ArgumentOutcome::Undetermined(UndeterminedShellArguments::TemplateExpression);
@@ -702,7 +723,16 @@ fn read_arguments(
             }
         }
     }
-    ArgumentOutcome::OtherInput
+    ArgumentOutcome::OtherInput(if ends_long_options {
+        ShellInputOtherThanTheScriptFile::HelpOrVersionOutput
+    } else {
+        match input {
+            InputSource::StandardInput => ShellInputOtherThanTheScriptFile::StandardInput,
+            InputSource::ScriptFile | InputSource::CommandText => {
+                ShellInputOtherThanTheScriptFile::NoOperand
+            }
+        }
+    })
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -801,10 +831,20 @@ fn positional_outcome(
     input: InputSource,
     settings: Vec<ShellOptionSetting>,
 ) -> ArgumentOutcome {
-    if is_script_path && input == InputSource::ScriptFile {
-        ArgumentOutcome::ScriptFile(settings)
-    } else {
-        ArgumentOutcome::OtherInput
+    match (input, is_script_path) {
+        (InputSource::ScriptFile, true) => ArgumentOutcome::ScriptFile(settings),
+        (InputSource::ScriptFile, false) => ArgumentOutcome::OtherInput(
+            ShellInputOtherThanTheScriptFile::ScriptFileOtherThanTheScriptPath,
+        ),
+        (InputSource::CommandText, true) => ArgumentOutcome::OtherInput(
+            ShellInputOtherThanTheScriptFile::ScriptPathAsTheCommandString,
+        ),
+        (InputSource::CommandText, false) => ArgumentOutcome::OtherInput(
+            ShellInputOtherThanTheScriptFile::CommandStringOtherThanTheScriptPath,
+        ),
+        (InputSource::StandardInput, _) => {
+            ArgumentOutcome::OtherInput(ShellInputOtherThanTheScriptFile::StandardInput)
+        }
     }
 }
 
@@ -1125,21 +1165,54 @@ mod tests {
         for (command, word, problem) in cases {
             similar_asserts::assert_eq!(actual: invalid(command), expected: (word, problem), "{command}");
         }
-        for command in [
-            "bash --help -z {0}",
-            "bash --version {0}",
-            "bash --help --norc {0}",
-            "bash -e",
-            "bash ",
-            "bash -c {0}",
-            "bash -s {0}",
-            "bash script.sh {0}",
-            "bash -- script.sh",
-            "bash -e 'x' {0}",
+        for (command, input) in [
+            (
+                "bash --help -z {0}",
+                ShellInputOtherThanTheScriptFile::HelpOrVersionOutput,
+            ),
+            (
+                "bash --version {0}",
+                ShellInputOtherThanTheScriptFile::HelpOrVersionOutput,
+            ),
+            (
+                "bash --help --norc {0}",
+                ShellInputOtherThanTheScriptFile::HelpOrVersionOutput,
+            ),
+            (
+                "bash --help",
+                ShellInputOtherThanTheScriptFile::HelpOrVersionOutput,
+            ),
+            ("bash -e", ShellInputOtherThanTheScriptFile::NoOperand),
+            ("bash ", ShellInputOtherThanTheScriptFile::NoOperand),
+            (
+                "bash -c {0}",
+                ShellInputOtherThanTheScriptFile::ScriptPathAsTheCommandString,
+            ),
+            (
+                "bash -c 'echo' {0}",
+                ShellInputOtherThanTheScriptFile::CommandStringOtherThanTheScriptPath,
+            ),
+            (
+                "bash -s {0}",
+                ShellInputOtherThanTheScriptFile::StandardInput,
+            ),
+            ("bash -s", ShellInputOtherThanTheScriptFile::StandardInput),
+            (
+                "bash script.sh {0}",
+                ShellInputOtherThanTheScriptFile::ScriptFileOtherThanTheScriptPath,
+            ),
+            (
+                "bash -- script.sh",
+                ShellInputOtherThanTheScriptFile::ScriptFileOtherThanTheScriptPath,
+            ),
+            (
+                "bash -e 'x' {0}",
+                ShellInputOtherThanTheScriptFile::ScriptFileOtherThanTheScriptPath,
+            ),
         ] {
             similar_asserts::assert_eq!(
                 actual: unsupported(command, ShellArgumentPlatform::Unix),
-                expected: UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile,
+                expected: UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile(input),
                 "{command}"
             );
         }

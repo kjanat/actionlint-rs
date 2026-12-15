@@ -2,8 +2,9 @@ use actionlint_plugin_sdk::Reporter;
 use std::ops::Range;
 
 use actionlint_plugin_sdk::types::{
-    RunScript, RunnerPlatform, Severity, ShFamilyShell, ShellCommand, ShellDialect, ShellOption,
-    ShellScriptInput, Span, UndeterminedShellArguments,
+    RunScript, RunnerPlatform, Severity, ShFamilyShell, ShellDialect,
+    ShellInputOtherThanTheScriptFile, ShellOption, ShellScriptInput, Span,
+    UndeterminedShellArguments,
 };
 use rshellcheck_core::Shell;
 
@@ -22,24 +23,33 @@ pub(crate) fn script_file_shell<'script>(
     script: &'script RunScript,
     report: &mut Reporter,
 ) -> Option<(ShellDialect, &'script [ShellOption])> {
-    match &script.shell.sh_family {
+    let reason = match &script.shell.sh_family {
         Some(ShFamilyShell {
             dialect,
             input: ShellScriptInput::ScriptFile(shell_options),
-        }) => Some((*dialect, shell_options)),
+        }) => return Some((*dialect, shell_options)),
         Some(ShFamilyShell {
             input: ShellScriptInput::InvalidArguments,
             ..
-        }) => None,
+        }) => return None,
         Some(ShFamilyShell {
-            input: ShellScriptInput::OtherInput | ShellScriptInput::UndeterminedArguments(_),
+            input: ShellScriptInput::OtherInput(input),
             ..
-        })
-        | None => {
-            report.skip(script.step, unchecked_command_explanation(&script.shell));
-            None
-        }
-    }
+        }) => other_input_reason(*input),
+        Some(ShFamilyShell {
+            input: ShellScriptInput::UndeterminedArguments(arguments),
+            ..
+        }) => undetermined_arguments_reason(*arguments),
+        None => ", a shell other than bash and sh",
+    };
+    report.skip(
+        script.step,
+        format!(
+            "cannot check the run scripts under shell \"{}\"{reason}",
+            script.shell.command_line
+        ),
+    );
+    None
 }
 
 pub(crate) fn script_span(script: &RunScript, byte_range: Range<usize>) -> Span {
@@ -107,35 +117,39 @@ fn report_rshellcheck_run_result(
     }
 }
 
-fn unchecked_command_explanation(command: &ShellCommand) -> String {
-    let shell = &command.command_line;
-    match &command.sh_family {
-        None => format!(
-            "cannot check the run scripts under shell \"{shell}\", a shell other than bash and sh"
-        ),
-        Some(ShFamilyShell {
-            input: ShellScriptInput::UndeterminedArguments(reason),
-            ..
-        }) => match reason {
-            UndeterminedShellArguments::Expression => format!(
-                "cannot check the run scripts under shell \"{shell}\", whose arguments hold an expression"
-            ),
-            UndeterminedShellArguments::SingleQuoteOutsideUnixArgumentRules => format!(
-                "cannot check the run scripts under shell \"{shell}\" outside Linux and macOS runners, where the program decides the meaning of single quotes"
-            ),
-            UndeterminedShellArguments::OptionOutsideTheInterpreterTable => format!(
-                "cannot check the run scripts under shell \"{shell}\", whose options lie outside the known options of that shell"
-            ),
-        },
-        Some(ShFamilyShell {
-            input:
-                ShellScriptInput::OtherInput
-                | ShellScriptInput::InvalidArguments
-                | ShellScriptInput::ScriptFile(_),
-            ..
-        }) => format!(
-            "cannot check the run scripts under shell \"{shell}\", where the shell reads no script file from {{0}}"
-        ),
+fn other_input_reason(input: ShellInputOtherThanTheScriptFile) -> &'static str {
+    match input {
+        ShellInputOtherThanTheScriptFile::ScriptPathAsTheCommandString => {
+            ", where the step passes the script path as the command string"
+        }
+        ShellInputOtherThanTheScriptFile::CommandStringOtherThanTheScriptPath => {
+            ", where the shell runs the command string after -c in place of the script"
+        }
+        ShellInputOtherThanTheScriptFile::StandardInput => {
+            ", where the shell reads its commands from standard input"
+        }
+        ShellInputOtherThanTheScriptFile::ScriptFileOtherThanTheScriptPath => {
+            ", where the shell runs the file named before {0} in place of the script"
+        }
+        ShellInputOtherThanTheScriptFile::NoOperand => ", whose arguments hold no {0}",
+        ShellInputOtherThanTheScriptFile::HelpOrVersionOutput => {
+            ", where --help or --version makes the shell exit before the script"
+        }
+        ShellInputOtherThanTheScriptFile::UnrecognizedInterpreter => {
+            ", a shell other than bash and sh"
+        }
+    }
+}
+
+fn undetermined_arguments_reason(arguments: UndeterminedShellArguments) -> &'static str {
+    match arguments {
+        UndeterminedShellArguments::Expression => ", whose arguments hold an expression",
+        UndeterminedShellArguments::SingleQuoteOutsideUnixArgumentRules => {
+            " outside Linux and macOS runners, where the program decides the meaning of single quotes"
+        }
+        UndeterminedShellArguments::OptionOutsideTheInterpreterTable => {
+            ", whose options lie outside the known options of that shell"
+        }
     }
 }
 
@@ -215,6 +229,8 @@ fn is_invisible_or_unusual(character: char) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use actionlint_plugin_sdk::types::ShellCommand;
+
     use super::*;
 
     #[test]

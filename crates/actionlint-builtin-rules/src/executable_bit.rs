@@ -180,7 +180,7 @@ fn preconditions_hold(
             | UncheckedScriptShell::UnsupportedInvocation {
                 reason:
                     UnsupportedShellInvocation::UnrecognizedInterpreter
-                    | UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile,
+                    | UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile(_),
                 ..
             },
         ) => return Err(Skip::RuleDoesNotApply),
