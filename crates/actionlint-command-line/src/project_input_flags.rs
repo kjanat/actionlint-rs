@@ -5,10 +5,10 @@ use std::path::PathBuf;
 use actionlint::{
     CONFIGURATION_VARIABLE, CheckEnvironment, CommandLineSettings, ConfigurationChoice,
     EnforcedLifecyclePolicyError, GitCommandLine, NativeFileSystem, NativeHttpClient,
-    NetworkAccess, PluginLimits, PluginRuntime, PluginSupport, REMOTE_FINDING_VISIBILITY_NAMES,
-    RemoteFileCachePolicy, RemoteFindingVisibility, RemoteRepositoryFiles,
-    configuration_choice_with_variable, default_cache_directory,
-    download_enforced_lifecycle_policies, github_remote_files_with_policy,
+    NetworkAccess, PluginLimits, PluginRuntime, PluginSupport, PolicyNetworkAccess,
+    REMOTE_FINDING_VISIBILITY_NAMES, RemoteFileCachePolicy, RemoteFindingVisibility,
+    RemoteRepositoryFiles, acquire_enforced_lifecycle_policies, configuration_choice_with_variable,
+    default_cache_directory, github_remote_files_with_policy,
 };
 use fujo::{Flag, Required, flag, value};
 
@@ -101,21 +101,32 @@ pub fn command_line_settings(values: &ProjectInputValues<'_>) -> CommandLineSett
     }
 }
 
-/// Downloads the HTTPS addresses among the `--enforce-policy` addresses and their `extends`
-/// chains before the check. `--offline` downloads nothing.
+/// Acquires the HTTPS addresses among the `--enforce-policy` addresses and their `extends`
+/// chains before the check: online by download into the cache directory, and with `--offline`
+/// from that cache. Each download the cache could not keep is a warning on standard error.
 pub fn with_downloaded_enforced_policies(
     settings: CommandLineSettings,
 ) -> Result<CommandLineSettings, EnforcedLifecyclePolicyError> {
-    if settings.network_access == Some(NetworkAccess::Offline) {
-        return Ok(settings);
-    }
-    let downloaded = download_enforced_lifecycle_policies(
+    let http_client = NativeHttpClient::new();
+    let network_access = match settings.network_access {
+        Some(NetworkAccess::Offline) => PolicyNetworkAccess::Offline,
+        Some(NetworkAccess::Online) | None => PolicyNetworkAccess::Online(&http_client),
+    };
+    let cache_directory = settings
+        .cache_directory
+        .clone()
+        .or_else(default_cache_directory);
+    let acquired = acquire_enforced_lifecycle_policies(
         &NativeFileSystem,
-        &NativeHttpClient::new(),
+        network_access,
+        cache_directory.as_deref(),
         &settings.enforced_lifecycle_policy_files,
     )?;
+    for warning in &acquired.cache_warnings {
+        eprintln!("warning: {warning}");
+    }
     Ok(CommandLineSettings {
-        downloaded_enforced_lifecycle_policies: downloaded,
+        downloaded_enforced_lifecycle_policies: acquired.documents,
         ..settings
     })
 }

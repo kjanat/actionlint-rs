@@ -215,6 +215,10 @@ fn an_enforced_policy_flag_reports_a_supported_runtime_and_a_missing_policy_stop
         .args(["check", "--json", "--enforce-policy", "missing-policy.yml"])
         .output()
         .expect("start the actionlint binary");
+    tree.write(
+        "remote-file-cache/configs/00a82f3fcfe4887661d2d26fa2b69b97cd5a89ce6dce48a0d891f7911e0c7a19",
+        ENFORCED_NOTICE_POLICY,
+    );
     let remote_while_offline = offline_json_check(
         tree.root(),
         &tree.cache_directory(),
@@ -224,6 +228,7 @@ fn an_enforced_policy_flag_reports_a_supported_runtime_and_a_missing_policy_stop
         actual: (
             runtime_lifecycle(&[]),
             runtime_lifecycle(&["--enforce-policy", "required-policy.yml"]),
+            runtime_lifecycle(&["--enforce-policy", "https://example.com/cached-policy.yml"]),
             failure(&missing_while_offline).1,
             failure(&missing_before_the_download).1,
             failure(&remote_while_offline),
@@ -235,13 +240,18 @@ fn an_enforced_policy_flag_reports_a_supported_runtime_and_a_missing_policy_stop
                 "runtime-lifecycle/support-ends",
                 "warning"
             )],
+            vec![finding(
+                ".github/workflows/ci.yml",
+                "runtime-lifecycle/support-ends",
+                "warning"
+            )],
             Some("CHECK_FAILED".to_owned()),
             Some("CHECK_FAILED".to_owned()),
             (
                 Some(2),
                 Some("CHECK_FAILED".to_owned()),
                 Some(
-                    "https://example.com/policy.yml: the enforced lifecycle policy was not downloaded before the check"
+                    "https://example.com/policy.yml is not cached: network access is disabled by --offline"
                         .to_owned()
                 ),
             ),
