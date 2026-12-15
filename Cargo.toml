@@ -42,6 +42,7 @@ actionlint-source-text                 = { path = "crates/actionlint-source-text
 actionlint-suppression-policy          = { path = "crates/actionlint-suppression-policy" }
 actionlint-template-tree               = { path = "crates/actionlint-template-tree" }
 actionlint-typed-project-expressions   = { path = "crates/actionlint-typed-project-expressions" }
+actionlint-workflow-command-parsing    = { path = "crates/actionlint-workflow-command-parsing" }
 actionlint-workflow-lowering           = { path = "crates/actionlint-workflow-lowering" }
 actionlint-workflow-model              = { path = "crates/actionlint-workflow-model" }
 actionlint-yaml-syntax                 = { path = "crates/actionlint-yaml-syntax" }
