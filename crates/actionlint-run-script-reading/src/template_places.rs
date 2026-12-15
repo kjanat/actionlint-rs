@@ -1,0 +1,151 @@
+use std::ops::Range;
+
+use actionlint_shell_command_analysis::ShellDialect;
+use shuck_ast::{SimpleCommand, Word, WordPart, WordPartNode, static_word_text};
+
+use crate::run_script_variables::{
+    TEMPLATE_BYTE_STAND_IN, byte_range, parse_shell_script, template_ranges,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CommandPrintingItsArguments {
+    Echo,
+    Printf,
+}
+
+impl CommandPrintingItsArguments {
+    fn named(name: &str) -> Option<Self> {
+        match name {
+            "echo" => Some(Self::Echo),
+            "printf" => Some(Self::Printf),
+            _ => None,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Echo => "echo",
+            Self::Printf => "printf",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TemplatePlaceInShellScript {
+    DataArgumentOf(CommandPrintingItsArguments),
+    OutsideEveryKnownDataArgument,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TemplateInShellScript {
+    pub template_byte_range: Range<usize>,
+    pub place: TemplatePlaceInShellScript,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DataArgumentWord {
+    pub(crate) byte_range: Range<usize>,
+    pub(crate) command: CommandPrintingItsArguments,
+}
+
+pub fn read_template_places_in_shell_script(
+    script: &str,
+    dialect: ShellDialect,
+) -> Vec<TemplateInShellScript> {
+    let (templates, data_arguments): (_, Vec<DataArgumentWord>) =
+        match parse_shell_script(script, dialect) {
+            Ok(parsed) => {
+                let data_arguments = parsed
+                    .data_arguments
+                    .into_iter()
+                    .filter(|argument| !parsed.function_names.contains(argument.command.name()))
+                    .collect();
+                (parsed.template_ranges, data_arguments)
+            }
+            Err(_) => (template_ranges(script), Vec::new()),
+        };
+    templates
+        .into_iter()
+        .map(|template_byte_range| {
+            let place = data_arguments
+                .iter()
+                .find(|argument| {
+                    argument.byte_range.start <= template_byte_range.start
+                        && template_byte_range.end <= argument.byte_range.end
+                })
+                .map_or(
+                    TemplatePlaceInShellScript::OutsideEveryKnownDataArgument,
+                    |argument| TemplatePlaceInShellScript::DataArgumentOf(argument.command),
+                );
+            TemplateInShellScript {
+                template_byte_range,
+                place,
+            }
+        })
+        .collect()
+}
+
+pub(crate) fn data_argument_words(command: &SimpleCommand, source: &str) -> Vec<DataArgumentWord> {
+    let Some(command_printing_its_arguments) = static_word_text(&command.name, source)
+        .and_then(|name| CommandPrintingItsArguments::named(&name))
+    else {
+        return Vec::new();
+    };
+    command
+        .args
+        .iter()
+        .filter(|argument| {
+            holds_only_plain_text_and_quotes(&argument.parts)
+                && !may_form_a_redirection(argument, source)
+        })
+        .map(|argument| DataArgumentWord {
+            byte_range: byte_range(argument.span),
+            command: command_printing_its_arguments,
+        })
+        .collect()
+}
+
+fn holds_only_plain_text_and_quotes(parts: &[WordPartNode]) -> bool {
+    parts.iter().all(|part| {
+        if let WordPart::DoubleQuoted {
+            parts,
+            dollar: false,
+        } = &part.kind
+        {
+            return holds_only_plain_text_and_quotes(parts);
+        }
+        matches!(
+            part.kind,
+            WordPart::Literal(_) | WordPart::SingleQuoted { dollar: false, .. }
+        )
+    })
+}
+
+/// An unquoted word of digits right before `<` or `>` is the file descriptor of the redirection,
+/// and bash reads `{name}` there as a variable that receives the descriptor.
+///
+/// - [Bash Reference Manual, Redirections][redirections]
+///
+/// [redirections]: https://www.gnu.org/software/bash/manual/html_node/Redirections.html
+fn may_form_a_redirection(argument: &Word, source: &str) -> bool {
+    let range = byte_range(argument.span);
+    let before_a_redirection_operator = source
+        .as_bytes()
+        .get(range.end)
+        .is_some_and(|next| matches!(next, b'<' | b'>'));
+    let [
+        WordPartNode {
+            kind: WordPart::Literal(_),
+            ..
+        },
+    ] = argument.parts.as_slice()
+    else {
+        return false;
+    };
+    let text = &source[range];
+    let descriptor_number = text
+        .bytes()
+        .all(|byte| byte.is_ascii_digit() || byte == TEMPLATE_BYTE_STAND_IN);
+    let descriptor_variable = text.starts_with('{') && text.ends_with('}');
+    before_a_redirection_operator && (descriptor_number || descriptor_variable)
+}
