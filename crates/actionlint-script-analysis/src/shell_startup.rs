@@ -168,14 +168,6 @@ impl ShellStartup {
     }
 }
 
-pub fn is_shell_variable_name(name: &str) -> bool {
-    let mut characters = name.chars();
-    characters
-        .next()
-        .is_some_and(|first| first == '_' || first.is_ascii_alphabetic())
-        && characters.all(|character| character == '_' || character.is_ascii_alphanumeric())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -203,24 +195,5 @@ mod tests {
     #[test]
     fn an_empty_startup_has_no_command_line() {
         similar_asserts::assert_eq!(actual: ShellStartup::default().command_line(), expected: None);
-    }
-
-    #[test]
-    fn shell_variable_names_start_with_a_letter_or_underscore_and_hold_word_characters() {
-        let names: Vec<(&str, bool)> = ["ok", "_under_score9", "1bad", "bad=value", "", "ünicode"]
-            .into_iter()
-            .map(|name| (name, is_shell_variable_name(name)))
-            .collect();
-        similar_asserts::assert_eq!(
-            actual: names,
-            expected: [
-                ("ok", true),
-                ("_under_score9", true),
-                ("1bad", false),
-                ("bad=value", false),
-                ("", false),
-                ("ünicode", false),
-            ]
-        );
     }
 }

@@ -15,8 +15,8 @@ use actionlint_expression_syntax::{Expression, ExpressionKind};
 use actionlint_expression_types::{ContextName, ExpressionSite};
 use actionlint_project_discovery::classify_named_file;
 use actionlint_script_analysis::{
-    ShellInputOtherThanTheScriptFile, UndeterminedShellArguments, UnsupportedShellInvocation,
-    is_shell_variable_name,
+    ShellInputOtherThanTheScriptFile, ShellVariableName, UndeterminedShellArguments,
+    UnsupportedShellInvocation,
 };
 use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
 use actionlint_workflow_model::{
@@ -1025,11 +1025,12 @@ impl<'project> EnvironmentIndex<'project> {
         if let Some(wording) = invalid_environment_variable_name_wording(new_name) {
             return Err(RefusalReason::InvalidNewName(wording));
         }
-        if !is_shell_variable_name(new_name) {
+        let Ok(new_name) = ShellVariableName::parse(new_name) else {
             return Err(RefusalReason::NewNameIsNoShellVariableName {
                 new_name: new_name.to_owned(),
             });
-        }
+        };
+        let new_name = new_name.as_str();
         if let Some(prefix) = reserved_prefix(new_name) {
             return Err(RefusalReason::NameReadByTheRunner {
                 role: NameRole::NewName,
