@@ -1,0 +1,6 @@
+name: probe-composite-step-uses-empty
+description: Empty uses
+runs:
+  using: composite
+  steps:
+    - uses: ''

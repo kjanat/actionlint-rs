@@ -2306,7 +2306,24 @@ const GO_DIFFERENCES: ProbeDirectory = ProbeDirectory::new(
         ProbeFile::new(
             "probe-action-runtime-python3.yml",
             GithubVerdict::StepFailed,
-        ),
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "syntax-check/disallowed-value-in-action-manifest",
+        )]),
+        ProbeFile::new(
+            "probe-action-composite-step-uses-empty.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "syntax-check/invalid-uses-reference-in-action-manifest",
+        )]),
+        ProbeFile::new("probe-action-input-null.yml", GithubVerdict::StepFailed)
+            .with_required_findings(&[(
+                Severity::Error,
+                "syntax-check/wrong-value-shape-in-action-manifest",
+            )]),
         ProbeFile::new(
             "probe-expression-syntax-error-position.yml",
             GithubVerdict::RejectedAtLoad,
@@ -2327,6 +2344,14 @@ const GO_DIFFERENCES: ProbeDirectory = ProbeDirectory::new(
     (
         "probe-runtime-python3/action.yml",
         ".github/actions/probe-runtime-python3/action.yml",
+    ),
+    (
+        "probe-composite-step-uses-empty/action.yml",
+        ".github/actions/probe-composite-step-uses-empty/action.yml",
+    ),
+    (
+        "probe-input-null/action.yml",
+        ".github/actions/probe-input-null/action.yml",
     ),
 ]);
 

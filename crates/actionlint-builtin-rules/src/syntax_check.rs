@@ -79,6 +79,12 @@ pub const MISSING_REQUIRED_KEY: RuleCode = rejected_by_github("missing-required-
 pub const MISSING_ONE_OF_KEYS: RuleCode = rejected_by_github("missing-one-of-keys");
 pub const AMBIGUOUS_STEP_KIND: RuleCode = rejected_by_github("ambiguous-step-kind");
 pub const WRONG_VALUE_SHAPE: RuleCode = rejected_by_github("wrong-value-shape");
+/// GitHub run 49587897226 failed the step that uses an action with a null input definition.
+pub const WRONG_VALUE_SHAPE_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
+    "wrong-value-shape-in-action-manifest",
+    Severity::Error,
+    GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
+);
 pub const EMPTY_STRING: RuleCode = rejected_by_github("empty-string");
 pub const EXPRESSION_NOT_ALLOWED: RuleCode = rejected_by_github("expression-not-allowed");
 pub const DUPLICATE_KEY: RuleCode = rejected_by_github("duplicate-key");
@@ -90,6 +96,13 @@ pub const DISALLOWED_VALUE_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
     GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
 );
 pub const INVALID_USES_REFERENCE: RuleCode = rejected_by_github("invalid-uses-reference");
+/// GitHub run 49587897296 failed the step that uses an action whose composite step has an empty
+/// `uses`.
+pub const INVALID_USES_REFERENCE_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
+    "invalid-uses-reference-in-action-manifest",
+    Severity::Error,
+    GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
+);
 pub const INVALID_CONTAINER_IMAGE: RuleCode = RuleCode::new(
     "invalid-container-image",
     Severity::Error,
@@ -236,6 +249,7 @@ impl Rule for SyntaxCheck {
             &MISSING_ONE_OF_KEYS,
             &AMBIGUOUS_STEP_KIND,
             &WRONG_VALUE_SHAPE,
+            &WRONG_VALUE_SHAPE_IN_ACTION_MANIFEST,
             &EMPTY_STRING,
             &EXPRESSION_NOT_ALLOWED,
             &DUPLICATE_KEY,
@@ -243,6 +257,7 @@ impl Rule for SyntaxCheck {
             &DISALLOWED_VALUE,
             &DISALLOWED_VALUE_IN_ACTION_MANIFEST,
             &INVALID_USES_REFERENCE,
+            &INVALID_USES_REFERENCE_IN_ACTION_MANIFEST,
             &INVALID_CONTAINER_IMAGE,
             &CONTAINER_IMAGE_WITHOUT_DOCKER_PREFIX,
             &NO_YAML_DOCUMENT,
@@ -657,7 +672,10 @@ fn lowering_problem_statement(
             ),
         ),
         LoweringProblemKind::WrongValueShape { expected, found } => (
-            &WRONG_VALUE_SHAPE,
+            match document {
+                DocumentKind::Workflow => &WRONG_VALUE_SHAPE,
+                DocumentKind::ActionManifest => &WRONG_VALUE_SHAPE_IN_ACTION_MANIFEST,
+            },
             format!(
                 "value is {}, and {} is expected here",
                 found_shape_name(*found),
@@ -708,7 +726,10 @@ fn lowering_problem_statement(
             ),
         ),
         LoweringProblemKind::InvalidUsesReference { reason } => (
-            &INVALID_USES_REFERENCE,
+            match document {
+                DocumentKind::Workflow => &INVALID_USES_REFERENCE,
+                DocumentKind::ActionManifest => &INVALID_USES_REFERENCE_IN_ACTION_MANIFEST,
+            },
             uses_reason_message(*reason).to_owned(),
         ),
         LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry => (

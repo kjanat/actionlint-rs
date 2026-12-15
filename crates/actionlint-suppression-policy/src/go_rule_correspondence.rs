@@ -221,6 +221,10 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
                 code: "invalid-uses-reference",
             },
             CorrespondingCheck::OneCode {
+                rule: "syntax-check",
+                code: "invalid-uses-reference-in-action-manifest",
+            },
+            CorrespondingCheck::OneCode {
                 rule: "uses-reference",
                 code: "character-not-allowed-in-docker-image",
             },
