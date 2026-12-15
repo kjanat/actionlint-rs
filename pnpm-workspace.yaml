@@ -2,3 +2,6 @@ packages:
   - editors/vscode
 allowBuilds:
   "@playwright/browser-chromium": true
+permissions:
+  tsdown:
+    skills: false

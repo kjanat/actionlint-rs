@@ -61,8 +61,20 @@ export function recordedInput(input, diagnostics, runDirectory) {
 	};
 }
 
-/** The package that pkg.pr.new builds from the master branch of kjanat/actionlint. */
-export const GO_PACKAGE_ADDRESS = 'https://pkg.pr.new/@kjanat/actionlint@master';
+/** The package that pkg.pr.new builds from one commit of kjanat/actionlint. */
+export function goPackageAddress(commit) {
+	return `https://pkg.pr.new/@kjanat/actionlint@${commit}`;
+}
+
+export function goActionlintCommit(environment) {
+	const commit = environment.GO_ACTIONLINT_MASTER_COMMIT ?? '';
+	if (!/^[a-f0-9]{40}$/.test(commit)) {
+		throw new Error(
+			'GO_ACTIONLINT_MASTER_COMMIT holds no commit: set it from git ls-remote https://github.com/kjanat/actionlint refs/heads/master',
+		);
+	}
+	return commit;
+}
 
 export function commitOfVersionOutput(versionOutput) {
 	const match = /github\.com\/kjanat\/actionlint\/tree\/([a-f0-9]{40})/.exec(versionOutput);
@@ -70,17 +82,20 @@ export function commitOfVersionOutput(versionOutput) {
 	return match[1];
 }
 
-function installedGoPackageCommit() {
+function installedGoPackageCommit(commit) {
+	const address = goPackageAddress(commit);
 	mkdirSync(goPackageDirectory, { recursive: true });
 	writeFileSync(join(goPackageDirectory, 'package.json'), '{ "private": true }\n');
-	const install = runProcess('npm', ['install', '--no-save', '--allow-remote=all', GO_PACKAGE_ADDRESS], {
+	const install = runProcess('npm', ['install', '--no-save', '--allow-remote=all', address], {
 		cwd: goPackageDirectory,
 		timeout: 600_000,
 	});
 	if (install.exitCode !== 0 || install.processError) {
-		throw new Error(`npm install of ${GO_PACKAGE_ADDRESS} failed:\n${install.stderr}\n${install.processError ?? ''}`);
+		throw new Error(`npm install of ${address} failed:\n${install.stderr}\n${install.processError ?? ''}`);
 	}
-	return commitOfVersionOutput(runProcess(goBinary, ['--version'], { cwd: goPackageDirectory }).stdout);
+	const installed = commitOfVersionOutput(runProcess(goBinary, ['--version'], { cwd: goPackageDirectory }).stdout);
+	if (installed !== commit) throw new Error(`${address} installed actionlint of commit ${installed}`);
+	return installed;
 }
 
 export function main() {
@@ -89,7 +104,7 @@ export function main() {
 	const pinned = pinnedCommit(readFileSync(join(root, 'mise.toml'), 'utf8'));
 	if (checkout !== pinned) throw new Error(`upstream/actionlint is at ${checkout}, and mise.toml pins ${pinned}`);
 	if (status !== '') throw new Error(`upstream/actionlint has local changes:\n${status}`);
-	const commit = installedGoPackageCommit();
+	const commit = installedGoPackageCommit(goActionlintCommit(process.env));
 	const runDirectory = mkdtempSync(join(tmpdir(), 'actionlint-go-findings-'));
 	try {
 		const emptyDirectory = join(runDirectory, 'empty');

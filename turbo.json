@@ -137,6 +137,82 @@
 			],
 			"outputs": []
 		},
+		"//#record:go-findings": {
+			"env": [
+				"GO_ACTIONLINT_MASTER_COMMIT"
+			],
+			"inputs": [
+				"mise.toml",
+				"scripts/compare.mjs",
+				"scripts/record-go-findings.mjs",
+				"tests/fixtures/**"
+			],
+			"outputs": [
+				"crates/actionlint-conformance-testing/go_findings.json"
+			]
+		},
+		"//#record:event-payloads": {
+			"env": [
+				"RUSTFLAGS"
+			],
+			"inputs": [
+				"crates/**",
+				"!crates/*/tools/*/bin/**",
+				"!crates/*/tools/*/obj/**",
+				"plugins/*/Cargo.toml",
+				"examples/plugins/*/Cargo.toml",
+				"Cargo.toml",
+				"Cargo.lock",
+				".cargo/**",
+				"!crates/actionlint-typed-project-expressions/src/event_payload_table.rs",
+				"mise.toml"
+			],
+			"outputs": [
+				"crates/actionlint-typed-project-expressions/src/event_payload_table.rs"
+			]
+		},
+		"//#record:loose-mappings": {
+			"env": [
+				"RUSTFLAGS"
+			],
+			"inputs": [
+				"crates/**",
+				"!crates/*/tools/*/bin/**",
+				"!crates/*/tools/*/obj/**",
+				"plugins/*/Cargo.toml",
+				"examples/plugins/*/Cargo.toml",
+				"Cargo.toml",
+				"Cargo.lock",
+				".cargo/**",
+				"!crates/actionlint-workflow-lowering/src/loose_mapping_definitions.rs",
+				"mise.toml"
+			],
+			"outputs": [
+				"crates/actionlint-workflow-lowering/src/loose_mapping_definitions.rs"
+			]
+		},
+		"//#test:compatibility": {
+			"dependsOn": [
+				"//#record:go-findings"
+			],
+			"env": [
+				"CARGO_PROFILE_DEV_DEBUG",
+				"RUSTFLAGS"
+			],
+			"inputs": [
+				"crates/**",
+				"!crates/*/tools/*/bin/**",
+				"!crates/*/tools/*/obj/**",
+				"plugins/*/Cargo.toml",
+				"examples/plugins/*/Cargo.toml",
+				"Cargo.toml",
+				"Cargo.lock",
+				".cargo/**",
+				"tests/fixtures/**",
+				"mise.toml"
+			],
+			"outputs": []
+		},
 		"//#lint:format": {
 			"env": [
 				"KPRINT_VERSION"

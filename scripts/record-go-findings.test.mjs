@@ -5,7 +5,14 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { pinnedCommit, recordedFinding, recordedInput, repositoryPath } from './record-go-findings.mjs';
+import {
+	goActionlintCommit,
+	goPackageAddress,
+	pinnedCommit,
+	recordedFinding,
+	recordedInput,
+	repositoryPath,
+} from './record-go-findings.mjs';
 
 const diagnostic = { filepath: 'inputs/bounded/a.yml', line: 2, column: 3, kind: 'events', message: 'text' };
 
@@ -20,6 +27,14 @@ test('the pinned commit comes from the upstream/actionlint entry of mise.toml', 
 		commit,
 	);
 	assert.throws(() => pinnedCommit('[tools]\n'), /pins no commit/);
+});
+
+test('the Go package comes from the commit in GO_ACTIONLINT_MASTER_COMMIT', () => {
+	const commit = 'bbe1a8de482b8d8cb405d743b256fa4c06b74558';
+	assert.equal(goActionlintCommit({ GO_ACTIONLINT_MASTER_COMMIT: commit }), commit);
+	assert.equal(goPackageAddress(commit), `https://pkg.pr.new/@kjanat/actionlint@${commit}`);
+	assert.throws(() => goActionlintCommit({}), /GO_ACTIONLINT_MASTER_COMMIT holds no commit/);
+	assert.throws(() => goActionlintCommit({ GO_ACTIONLINT_MASTER_COMMIT: 'master' }), /holds no commit/);
 });
 
 test('a finding in the input omits its file, and a finding elsewhere keeps it', () => {
