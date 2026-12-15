@@ -22,7 +22,7 @@ use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner
 use actionlint_workflow_model::{
     AliasUseSite, Container, EnvironmentVariables, Job, JobKind, RunScriptStep, RunnerPlatform,
     Step, StepExecution, StepRunningJob, StepSequenceOwner, Templated, TemplatedMappingEntry,
-    Workflow, runner_knowledge_of_job,
+    UndeterminedRunnerPlatform, Workflow, runner_knowledge_of_job,
 };
 
 use indoc::formatdoc;
@@ -619,7 +619,9 @@ impl<'project> EnvironmentIndex<'project> {
         let shell = site.effective_shell();
         let platform = match site.owner {
             StepSequenceOwner::Job { job, .. } => runner_knowledge_of_job(job).platform,
-            StepSequenceOwner::CompositeAction { .. } => RunnerPlatform::Undetermined,
+            StepSequenceOwner::CompositeAction { .. } => RunnerPlatform::Undetermined(
+                UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
+            ),
         };
         match posix_shell_invocation(shell, platform) {
             ScriptShell::ReadsRunBlockAsScriptFile { .. } => {}
@@ -1101,6 +1103,30 @@ fn shell_input_other_than_the_script_file_reason(
     }
 }
 
+fn undetermined_platform_reason(reason: UndeterminedRunnerPlatform) -> &'static str {
+    match reason {
+        UndeterminedRunnerPlatform::JobCallsAReusableWorkflow => {
+            "and its job calls a reusable workflow"
+        }
+        UndeterminedRunnerPlatform::JobWithoutRunsOn => "and its job has no runs-on",
+        UndeterminedRunnerPlatform::RunsOnFromAnExpression => {
+            "whose platform depends on a runs-on expression"
+        }
+        UndeterminedRunnerPlatform::RunsOnLabelsWithoutAKnownPlatform => {
+            "whose runs-on labels name no known platform"
+        }
+        UndeterminedRunnerPlatform::RunsOnLabelsOfDifferentPlatforms => {
+            "whose runs-on labels name Windows and Linux or macOS"
+        }
+        UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller => {
+            "which the caller of the composite action chooses"
+        }
+        UndeterminedRunnerPlatform::WorkflowDefaultsForEveryJob => {
+            "which differs between the jobs under workflow defaults"
+        }
+    }
+}
+
 fn unchecked_shell_description(shell: &UncheckedScriptShell) -> String {
     match shell {
         UncheckedScriptShell::UnsupportedInvocation { command, reason } => match reason {
@@ -1131,9 +1157,10 @@ fn unchecked_shell_description(shell: &UncheckedScriptShell) -> String {
         UncheckedScriptShell::RunnerDefaultOnWindows => {
             "runs in the default shell of a Windows runner, PowerShell".to_owned()
         }
-        UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform => {
-            "runs in the default shell of a runner of unknown platform".to_owned()
-        }
+        UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform(reason) => format!(
+            "runs in the default shell of its runner, {}",
+            undetermined_platform_reason(*reason)
+        ),
         UncheckedScriptShell::Undetermined(UndeterminedShell::RunDefaultsWrittenAsExpression) => {
             "runs under run defaults written as an expression".to_owned()
         }

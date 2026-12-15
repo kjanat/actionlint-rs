@@ -364,7 +364,7 @@ impl ScriptWithoutShell {
             platform: match settings.runner.platform {
                 RunnerPlatform::MacOsOrLinux => types::RunnerPlatform::LinuxOrMacos,
                 RunnerPlatform::Windows => types::RunnerPlatform::Windows,
-                RunnerPlatform::Undetermined => types::RunnerPlatform::Undetermined,
+                RunnerPlatform::Undetermined(_) => types::RunnerPlatform::Undetermined,
             },
             environment: environment_names(&settings.environment, composite),
         }
@@ -445,7 +445,7 @@ fn shell_outcomes(
 ) -> Vec<ShellOutcome> {
     let argument_platform = match settings.runner.platform {
         RunnerPlatform::MacOsOrLinux => ShellArgumentPlatform::Unix,
-        RunnerPlatform::Windows | RunnerPlatform::Undetermined => {
+        RunnerPlatform::Windows | RunnerPlatform::Undetermined(_) => {
             ShellArgumentPlatform::WindowsOrUndetermined
         }
     };
@@ -504,9 +504,9 @@ fn shell_outcomes(
             shells,
         )],
         EffectiveShell::RunnerDefault {
-            platform: RunnerPlatform::Undetermined,
+            platform: RunnerPlatform::Undetermined(reason),
         } => vec![ShellOutcome::Unchecked(
-            UncheckedScriptReason::RunnerPlatformUnknown,
+            UncheckedScriptReason::RunnerPlatformUnknown { reason },
         )],
         EffectiveShell::JobContainerDefault => vec![command_outcome(
             CONTAINER_DEFAULT_COMMAND,
@@ -1301,7 +1301,7 @@ mod tests {
                     platform: types::RunnerPlatform::Windows,
                 }],
                 vec![unchecked(
-                    r#""run": not checked (runner platform unknown)"#,
+                    r#""run": not checked (runs-on names no platform)"#,
                     "run: echo 8"
                 )],
             ]

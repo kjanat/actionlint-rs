@@ -4,7 +4,7 @@ use actionlint_script_analysis::{
     ShellArgumentPlatform, ShellCommandOrigin, ShellDialect, ShellInvocation, ShellStartup,
     UnsupportedShellInvocation, analyze_shell_invocation,
 };
-use actionlint_workflow_model::{RunnerPlatform, Templated};
+use actionlint_workflow_model::{RunnerPlatform, Templated, UndeterminedRunnerPlatform};
 
 const BASH_COMMAND: &str = "bash";
 const CONTAINER_DEFAULT_COMMAND: &str = "sh";
@@ -27,7 +27,7 @@ pub enum UncheckedScriptShell {
     },
     SelectedByExpression,
     RunnerDefaultOnWindows,
-    RunnerDefaultOnUndeterminedPlatform,
+    RunnerDefaultOnUndeterminedPlatform(UndeterminedRunnerPlatform),
     Undetermined(UndeterminedShell),
 }
 
@@ -75,10 +75,10 @@ pub fn posix_shell_invocation(
             platform: RunnerPlatform::Windows,
         } => return ScriptShell::Unchecked(UncheckedScriptShell::RunnerDefaultOnWindows),
         EffectiveShell::RunnerDefault {
-            platform: RunnerPlatform::Undetermined,
+            platform: RunnerPlatform::Undetermined(reason),
         } => {
             return ScriptShell::Unchecked(
-                UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform,
+                UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform(reason),
             );
         }
         EffectiveShell::Undetermined(reason) => {
@@ -102,7 +102,7 @@ pub fn posix_shell_invocation(
 pub(crate) fn shell_argument_platform(platform: RunnerPlatform) -> ShellArgumentPlatform {
     match platform {
         RunnerPlatform::MacOsOrLinux => ShellArgumentPlatform::Unix,
-        RunnerPlatform::Windows | RunnerPlatform::Undetermined => {
+        RunnerPlatform::Windows | RunnerPlatform::Undetermined(_) => {
             ShellArgumentPlatform::WindowsOrUndetermined
         }
     }

@@ -151,7 +151,7 @@ impl Rule for ShellName {
         let platform_clause = match platform {
             RunnerPlatform::MacOsOrLinux => " on macOS or Linux",
             RunnerPlatform::Windows => " on Windows",
-            RunnerPlatform::Undetermined => "",
+            RunnerPlatform::Undetermined(_) => "",
         };
         let fix = close_spelling_rename(context, selection.span, text, available.iter().copied());
         report_with_fix_when_available(
@@ -203,7 +203,7 @@ fn shells_on(platform: RunnerPlatform) -> &'static [&'static str] {
     match platform {
         RunnerPlatform::MacOsOrLinux => SHELLS_ON_MAC_OS_OR_LINUX,
         RunnerPlatform::Windows => SHELLS_ON_WINDOWS,
-        RunnerPlatform::Undetermined => SHELLS_ON_ANY_PLATFORM,
+        RunnerPlatform::Undetermined(_) => SHELLS_ON_ANY_PLATFORM,
     }
 }
 

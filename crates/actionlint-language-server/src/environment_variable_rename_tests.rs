@@ -1022,7 +1022,57 @@ fn shells_of_windows_and_unknown_runners_refuse_the_rename() {
             "#}
             .to_owned(),
             "      HEAD_",
-            "the run script on line 9 runs in the default shell of a runner of unknown platform",
+            "the run script on line 9 runs in the default shell of its runner, whose platform depends on a runs-on expression",
+            BY_HAND,
+        ),
+        RefusalCase::new(
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  test:
+                    runs-on: my-runner
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: echo hi
+            "#}
+            .to_owned(),
+            "      HEAD_",
+            "the run script on line 9 runs in the default shell of its runner, whose runs-on labels name no known platform",
+            BY_HAND,
+        ),
+        RefusalCase::new(
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  test:
+                    runs-on: [ubuntu-latest, windows-latest]
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: echo hi
+            "#}
+            .to_owned(),
+            "      HEAD_",
+            "the run script on line 9 runs in the default shell of its runner, whose runs-on labels name Windows and Linux or macOS",
+            BY_HAND,
+        ),
+        RefusalCase::new(
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  test:
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: echo hi
+            "#}
+            .to_owned(),
+            "      HEAD_",
+            "the run script on line 8 runs in the default shell of its runner, and its job has no runs-on",
             BY_HAND,
         ),
     ];

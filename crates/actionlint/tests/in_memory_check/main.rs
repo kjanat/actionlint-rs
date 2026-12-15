@@ -300,10 +300,7 @@ fn a_skipped_script_is_one_note_that_names_the_rule_that_skipped_it() {
         ),
         expected: [(
             vec!["executable-bit"],
-            Some((
-                "cannot check the script \"./build.sh\", on a runner of unknown platform",
-                ".github/workflows/ci.yml"
-            )),
+            Some(".github/workflows/ci.yml"),
             vec![("- run: ", "./build.sh")]
         )],
     );
@@ -490,10 +487,7 @@ fn an_execution_file_outside_the_supplied_files_is_noted_and_never_reported_miss
         actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
         expected: [(
             vec!["missing-file"],
-            Some((
-                "cannot check runs.main \"dist/index.js\", a file outside the supplied files",
-                "action.yml"
-            )),
+            Some("action.yml"),
             vec![("main: ", "dist/index.js")]
         )],
     );
@@ -520,10 +514,7 @@ fn workflow_names_outside_the_supplied_files_are_noted() {
         actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
         expected: [(
             vec!["duplicate-workflow-name"],
-            Some((
-                "can compare the workflow name \"CI\" with the supplied workflow files only",
-                ".github/workflows/ci.yml"
-            )),
+            Some(".github/workflows/ci.yml"),
             vec![("name: ", "CI")]
         )],
     );

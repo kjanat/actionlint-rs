@@ -43,8 +43,8 @@ pub use crate::positions::{
     AliasUseSite, ComputedKeyEntry, MappingPosition, UnknownKey, UnrecognizedContent,
 };
 pub use crate::runner_knowledge::{
-    RunnerHosting, RunnerKnowledge, RunnerOperatingSystem, RunnerPlatform, runner_knowledge_of_job,
-    runner_operating_system_of_job,
+    RunnerHosting, RunnerKnowledge, RunnerOperatingSystem, RunnerPlatform,
+    UndeterminedRunnerPlatform, runner_knowledge_of_job, runner_operating_system_of_job,
 };
 pub use crate::source_values::{
     ComputedKey, Condition, DeclarationSection, EmbeddedExpression, ExpressionDelimiters,
