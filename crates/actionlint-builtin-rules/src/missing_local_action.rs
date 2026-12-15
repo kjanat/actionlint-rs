@@ -6,9 +6,7 @@ use actionlint_rule_api::{
     ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
     UsesStep, UsesStepView,
 };
-use actionlint_workflow_model::{
-    RunnerOperatingSystem, Spanned, UsesReference, UsesSpecification,
-};
+use actionlint_workflow_model::{RunnerOperatingSystem, Spanned, UsesReference, UsesSpecification};
 
 pub struct MissingLocalAction;
 

@@ -36,7 +36,8 @@ pub(crate) fn names_an_anchor_in_a_dialect_that_rejects_every_anchor(
     file_dialect(document).anchors_and_aliases.value != Support::Supported
         && matches!(
             kind,
-            YamlSyntaxProblemKind::UnusedAnchor { .. } | YamlSyntaxProblemKind::DuplicateAnchor { .. }
+            YamlSyntaxProblemKind::UnusedAnchor { .. }
+                | YamlSyntaxProblemKind::DuplicateAnchor { .. }
         )
 }
 

@@ -618,9 +618,12 @@ fn resemblance_to_an_absent_documented_key(
         | MappingPosition::CompositeUsesActionStep
         | MappingPosition::UndeterminedCompositeStep => false,
     };
-    let absent_documented_key_within_one_edit = documented_keys.iter().copied().find(|documented| {
-        checked && !documented_keys_in_the_mapping.contains(documented) && within_one_edit(key, documented)
-    });
+    let absent_documented_key_within_one_edit =
+        documented_keys.iter().copied().find(|documented| {
+            checked
+                && !documented_keys_in_the_mapping.contains(documented)
+                && within_one_edit(key, documented)
+        });
     match absent_documented_key_within_one_edit {
         Some(documented_key) => {
             ResemblanceToAnAbsentDocumentedKey::OneEditFromAnAbsentDocumentedKey { documented_key }
