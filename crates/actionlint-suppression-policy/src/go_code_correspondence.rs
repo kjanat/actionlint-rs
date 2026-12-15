@@ -26,6 +26,62 @@ const fn go_code(
     }
 }
 
+/// Go reports `metadata-parse` for an action manifest that its YAML parser, its decoder or its
+/// alias admission rejects. These are the codes for a YAML document that does not load, a value
+/// of the wrong type, a repeated key and an anchor or alias in an action manifest.
+///
+/// - [`metadata.go`, lines 207 to 227][parse-action-metadata]
+/// - [`definition.go`, lines 26 to 42][inspect-definition]
+///
+/// [parse-action-metadata]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/actionmeta/metadata.go#L207-L227
+/// [inspect-definition]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/actionmeta/definition.go#L26-L42
+const METADATA_PARSE_CHECKS: &[CorrespondingCheck] = &[
+    one_code("syntax-check", "unterminated-quoted-scalar"),
+    one_code("syntax-check", "quote-closes-scalar-inside-its-text"),
+    one_code("syntax-check", "invalid-escape"),
+    one_code("syntax-check", "tab-in-indentation"),
+    one_code("syntax-check", "unexpected-character"),
+    one_code("syntax-check", "mapping-value-not-allowed"),
+    one_code("syntax-check", "mapping-key-not-allowed"),
+    one_code("syntax-check", "sequence-entry-not-allowed"),
+    one_code("syntax-check", "unterminated-flow-collection"),
+    one_code("syntax-check", "unmatched-flow-collection-end"),
+    one_code("syntax-check", "mismatched-flow-collection-end"),
+    one_code("syntax-check", "invalid-block-scalar-header"),
+    one_code("syntax-check", "invalid-directive"),
+    one_code("syntax-check", "empty-anchor-name"),
+    one_code("syntax-check", "empty-alias-name"),
+    one_code("syntax-check", "invalid-tag"),
+    one_code("syntax-check", "unterminated-verbatim-tag"),
+    one_code("syntax-check", "bad-indentation"),
+    one_code("syntax-check", "missing-mapping-value-indicator"),
+    one_code("syntax-check", "missing-sequence-entry-indicator"),
+    one_code("syntax-check", "missing-flow-entry-separator"),
+    one_code("syntax-check", "unexpected-token"),
+    one_code("syntax-check", "content-after-document-root"),
+    one_code("syntax-check", "undefined-alias"),
+    one_code("syntax-check", "alias-with-properties"),
+    one_code("syntax-check", "duplicate-node-property"),
+    one_code("syntax-check", "duplicate-yaml-directive"),
+    one_code("syntax-check", "unsupported-yaml-version"),
+    one_code("syntax-check", "directive-without-document-start"),
+    one_code("syntax-check", "undefined-tag-handle"),
+    one_code("syntax-check", "duplicate-tag-directive"),
+    one_code("syntax-check", "nesting-depth-limit-exceeded"),
+    one_code("syntax-check", "node-count-limit-exceeded"),
+    one_code("syntax-check", "unknown-directive"),
+    one_code("syntax-check", "non-specific-tag"),
+    one_code("syntax-check", "colon-inside-flow-plain-scalar"),
+    one_code("syntax-check", "unsupported-anchor-name-character"),
+    one_code("syntax-check", "value-indicator-without-key"),
+    one_code("syntax-check", "document-end-marker-before-any-document"),
+    one_code("syntax-check", "missing-document-start-marker"),
+    one_code("syntax-check", "invalid-scalar-tag"),
+    one_code("syntax-check", "wrong-value-shape"),
+    one_code("syntax-check", "duplicate-key"),
+    one_code("syntax-check", "file-dialect-violation"),
+];
+
 /// Each entry lists the codes of this implementation that report what the Go rule reported under
 /// its diagnostic code, from the `rust` column of the rows of
 /// `crates/actionlint-conformance-testing/go_diagnostic_inventory.json`.
@@ -372,11 +428,7 @@ pub const GO_CODE_CORRESPONDENCES: &[GoCodeCorrespondence] = &[
         "metadata-empty",
         &[one_code("syntax-check", "no-yaml-document")],
     ),
-    go_code(
-        "syntax-check",
-        "metadata-parse",
-        &[one_code("syntax-check", "unterminated-flow-collection")],
-    ),
+    go_code("syntax-check", "metadata-parse", METADATA_PARSE_CHECKS),
     go_code(
         "syntax-check",
         "missing-field",
