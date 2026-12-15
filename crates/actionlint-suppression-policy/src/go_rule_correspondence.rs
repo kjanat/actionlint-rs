@@ -46,6 +46,13 @@ pub struct GoRuleCorrespondence {
 /// [glob-snapshot]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/glob.go#L82-L99
 pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
     GoRuleCorrespondence {
+        go_rule: "action-metadata-read",
+        checks: &[CorrespondingCheck::OneCode {
+            rule: "missing-local-action",
+            code: "local-actions-mapping-ambiguous-on-windows",
+        }],
+    },
+    GoRuleCorrespondence {
         go_rule: "action-runtime",
         checks: &[CorrespondingCheck::OneCode {
             rule: "syntax-check",

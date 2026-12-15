@@ -127,6 +127,17 @@ impl Project {
             .map(String::as_str)
     }
 
+    pub fn local_action_directories_matching_without_case(
+        &self,
+        action_directory: &str,
+    ) -> Vec<&str> {
+        self.local_action_sources
+            .keys()
+            .filter(|mapped| mapped.eq_ignore_ascii_case(action_directory))
+            .map(String::as_str)
+            .collect()
+    }
+
     pub fn workflow_name_inventory(&self) -> &WorkflowNameInventory {
         &self.workflow_name_inventory
     }

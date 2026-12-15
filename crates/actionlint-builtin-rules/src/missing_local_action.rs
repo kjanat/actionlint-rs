@@ -6,7 +6,9 @@ use actionlint_rule_api::{
     ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
     UsesStep, UsesStepView,
 };
-use actionlint_workflow_model::{RunnerOperatingSystem, UsesReference, UsesSpecification};
+use actionlint_workflow_model::{
+    RunnerOperatingSystem, Spanned, UsesReference, UsesSpecification,
+};
 
 pub struct MissingLocalAction;
 
@@ -34,6 +36,22 @@ pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS: RuleCode =
     RuleCode::new("local-action-directory-case-differs", Severity::Error)
         .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
+/// A Windows runner finds a local action directory without case, so `./generated` runs whichever
+/// of `generated` and `Generated` the workspace holds.
+///
+/// ```yaml
+/// runs-on: windows-latest
+/// steps:
+///   - uses: actions/checkout@v4
+///   - uses: ./Probe-Case-Action
+/// ```
+///
+/// With the directory `probe-case-action`, the step ran.
+pub const LOCAL_ACTIONS_MAPPING_AMBIGUOUS_ON_WINDOWS: RuleCode = RuleCode::new(
+    "local-actions-mapping-ambiguous-on-windows",
+    Severity::Warning,
+);
+
 /// The macOS runner is unmeasured, so a macOS job and a job of unknown platform get this code.
 pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS_ON_AN_UNDETERMINED_PLATFORM: RuleCode =
     RuleCode::new(
@@ -53,6 +71,7 @@ impl Rule for MissingLocalAction {
             &LOCAL_ACTION_BEFORE_CHECKOUT,
             &LOCAL_ACTION_DIRECTORY_CASE_DIFFERS,
             &LOCAL_ACTION_DIRECTORY_CASE_DIFFERS_ON_AN_UNDETERMINED_PLATFORM,
+            &LOCAL_ACTIONS_MAPPING_AMBIGUOUS_ON_WINDOWS,
         ],
     );
 
@@ -68,6 +87,11 @@ impl Rule for MissingLocalAction {
         report: &mut Reporter,
     ) {
         let uses = &subject.uses.text;
+        if let UsesReference::Workspace { path } = &subject.uses.reference
+            && context.inherited().operating_system == RunnerOperatingSystem::Windows
+        {
+            report_mapping_ambiguous_on_windows(context, uses, path, report);
+        }
         let nothing_found = matches!(
             context.callee(),
             Resolution::Unavailable(UnavailableReference {
@@ -233,16 +257,48 @@ fn respelled_directory_fix(
     })
 }
 
+fn report_mapping_ambiguous_on_windows(
+    context: &RuleContext<'_, UsesStep>,
+    uses: &Spanned<String>,
+    path: &str,
+    report: &mut Reporter,
+) {
+    let matching = context
+        .project()
+        .local_action_directories_matching_without_case(&action_directory_of(path));
+    if matching.len() < 2 {
+        return;
+    }
+    let keys = matching
+        .iter()
+        .map(|directory| format!("\"./{directory}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    report.report(
+        &LOCAL_ACTIONS_MAPPING_AMBIGUOUS_ON_WINDOWS,
+        uses.span,
+        DiagnosticWording::stating(format!(
+            "local-actions maps {keys} apart, and a Windows runner reads \"{}\" as each of them",
+            uses.value
+        ))
+        .with_help("keep one spelling of the directory in local-actions"),
+    );
+}
+
+fn action_directory_of(path: &str) -> String {
+    path.split('/')
+        .filter(|segment| !segment.is_empty() && *segment != ".")
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 fn mapped_source<'project>(
     context: &RuleContext<'project, UsesStep>,
     path: &str,
 ) -> Option<&'project str> {
-    let directory = path
-        .split('/')
-        .filter(|segment| !segment.is_empty() && *segment != ".")
-        .collect::<Vec<_>>()
-        .join("/");
-    context.project().local_action_source(&directory)
+    context
+        .project()
+        .local_action_source(&action_directory_of(path))
 }
 
 fn directory_description(path: &str) -> String {

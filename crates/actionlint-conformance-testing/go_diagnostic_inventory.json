@@ -174,10 +174,12 @@
 			"code": "metadata-read",
 			"message": "source mapping for local action %q is ambiguous under case-insensitive lookup",
 			"source": "internal/input/references/actions/localactions/resolver.go",
-			"classification": "deliberately-different",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"missing-local-action/local-actions-mapping-ambiguous-on-windows"
+			],
 			"fixture": "tests/fixtures/go-codes/action-metadata-read/source-mapping-ambiguous-case/.github/workflows/test.yml",
-			"note": "Go looks up a local-actions source mapping without case on a windows-latest job, a setting of the Go configuration that no runner source or GitHub measurement backs. Rust matches mapping paths exactly."
+			"note": "A windows-latest runner finds a local action directory without case, as the probe 2026-12-09-local-action-path-case shows."
 		},
 		{
 			"rule": "action-metadata-read",
