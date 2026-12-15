@@ -191,6 +191,10 @@ pub enum ConfigurationProblemKind {
         path: SettingPath,
         text: String,
     },
+    InvalidPositiveWholeNumber {
+        path: SettingPath,
+        text: String,
+    },
     TimeoutMinimumAboveMaximum {
         path: SettingPath,
         minimum: TimeoutMinutes,
@@ -266,6 +270,7 @@ impl ConfigurationProblemKind {
             | Self::InvalidLocalActionDirectory { .. }
             | Self::DuplicateLocalActionDirectory { .. }
             | Self::InvalidTimeoutMinutes { .. }
+            | Self::InvalidPositiveWholeNumber { .. }
             | Self::TimeoutMinimumAboveMaximum { .. }
             | Self::InvalidScriptLanguage { .. }
             | Self::ShellOptionsOfLanguageWithoutOptions { .. }
@@ -298,6 +303,7 @@ impl ConfigurationProblemKind {
             | Self::InvalidLocalActionDirectory { .. }
             | Self::DuplicateLocalActionDirectory { .. }
             | Self::InvalidTimeoutMinutes { .. }
+            | Self::InvalidPositiveWholeNumber { .. }
             | Self::TimeoutMinimumAboveMaximum { .. }
             | Self::InvalidScriptLanguage { .. }
             | Self::ShellOptionsOfLanguageWithoutOptions { .. }

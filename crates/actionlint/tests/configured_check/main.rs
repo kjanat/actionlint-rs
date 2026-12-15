@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use actionlint::builtin_rules::{
-    BuiltinRuleInputs, JobTimeoutLimits, PermissionRequirement, RepositoryNames,
-    RepositoryRunnerLabels, TimeoutMinutes, parse_runner_label_pattern,
+    BuiltinRuleInputs, JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement,
+    RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes, parse_runner_label_pattern,
 };
 use actionlint::configuration::ResolvedLintSettings;
 use actionlint::diagnostic::{IncompletenessNote, RuleId, Severity};
@@ -666,6 +666,9 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_ru
                       job-timeout:
                         level: on
                         options: { min-minutes: 5, max-minutes: 60 }
+                      excessive-macos-runner-usage:
+                        level: on
+                        options: { max-macos-jobs-per-matrix: 8 }
                     security:
                       missing-permissions:
                         level: error
@@ -696,6 +699,7 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_ru
             )
             .unwrap(),
             permission_requirement: PermissionRequirement::Workflow,
+            mac_os_jobs_per_matrix_limit: MacOsJobsPerMatrixLimit::new(8).unwrap(),
             custom_shells: CustomShells::new(vec![CustomShell::new(
                 "actions-shell rust-script {0}",
                 ScriptLanguage::new("rust").unwrap()

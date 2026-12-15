@@ -1,8 +1,9 @@
 use std::time::Duration;
 
 use actionlint_builtin_rules::{
-    JobTimeout, JobTimeoutLimits, MissingPermissions, PermissionRequirement, RepositoryNames,
-    RepositoryRunnerLabels, TimeoutMinutes, parse_runner_label_pattern,
+    ExcessiveMacOsRunnerUsage, JobTimeout, JobTimeoutLimits, MacOsJobsPerMatrixLimit,
+    MissingPermissions, PermissionRequirement, RepositoryNames, RepositoryRunnerLabels,
+    TimeoutMinutes, parse_runner_label_pattern,
 };
 use actionlint_glob_matching::{FilterPattern, FilterPatternKind, parse_filter_pattern};
 use actionlint_rule_api::Rule;
@@ -137,6 +138,7 @@ pub enum RuleOptions {
     ForbiddenSuppression(ForbiddenSuppressionOptions),
     JobTimeout(JobTimeoutLimits),
     MissingPermissions(PermissionRequirement),
+    ExcessiveMacOsRunnerUsage(MacOsJobsPerMatrixLimit),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -1261,6 +1263,11 @@ impl Decoder {
                         .decode_job_timeout_limits(&field.value, &field_path)
                         .map(RuleOptions::JobTimeout);
                 }
+                "options" if entry.key == <ExcessiveMacOsRunnerUsage as Rule>::METADATA.id => {
+                    options = self
+                        .decode_excessive_macos_runner_usage_options(&field.value, &field_path)
+                        .map(RuleOptions::ExcessiveMacOsRunnerUsage);
+                }
                 "options" if entry.key == <MissingPermissions as Rule>::METADATA.id => {
                     options = self
                         .decode_missing_permissions_options(&field.value, &field_path)
@@ -1330,6 +1337,47 @@ impl Decoder {
                 None
             }
         }
+    }
+
+    /// The limit is a whole number of at least 1, as in the Go implementation.
+    ///
+    /// - [`excessive_macos_runner_usage.go`, lines 15 to 41][macos-limit]
+    ///
+    /// [macos-limit]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/excessive_macos_runner_usage.go#L15-L41
+    fn decode_excessive_macos_runner_usage_options(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Option<MacOsJobsPerMatrixLimit> {
+        let entries = self.mapping(node, path)?;
+        let mut limit = MacOsJobsPerMatrixLimit::DEFAULT;
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "max-macos-jobs-per-matrix" => {
+                    let ConfigurationNodeValue::Number(text) = &entry.value.value else {
+                        self.unexpected(&entry.value, &entry_path, ExpectedValue::Number);
+                        continue;
+                    };
+                    match text
+                        .parse::<usize>()
+                        .ok()
+                        .and_then(MacOsJobsPerMatrixLimit::new)
+                    {
+                        Some(configured) => limit = configured,
+                        None => self.report(
+                            entry.value.span,
+                            ConfigurationProblemKind::InvalidPositiveWholeNumber {
+                                path: entry_path,
+                                text: text.clone(),
+                            },
+                        ),
+                    }
+                }
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+        Some(limit)
     }
 
     /// `require-at` takes one location or a non-empty list of them, as in the Go implementation.

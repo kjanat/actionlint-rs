@@ -160,7 +160,9 @@ impl EffectiveSettings {
                 .find_map(|setting| match &setting.options {
                     Some(RuleOptions::JobTimeout(limits)) => Some(*limits),
                     Some(
-                        RuleOptions::ForbiddenSuppression(_) | RuleOptions::MissingPermissions(_),
+                        RuleOptions::ForbiddenSuppression(_)
+                        | RuleOptions::MissingPermissions(_)
+                        | RuleOptions::ExcessiveMacOsRunnerUsage(_),
                     )
                     | None => None,
                 })
@@ -171,7 +173,25 @@ impl EffectiveSettings {
                 .rev()
                 .find_map(|setting| match &setting.options {
                     Some(RuleOptions::MissingPermissions(requirement)) => Some(*requirement),
-                    Some(RuleOptions::ForbiddenSuppression(_) | RuleOptions::JobTimeout(_))
+                    Some(
+                        RuleOptions::ForbiddenSuppression(_)
+                        | RuleOptions::JobTimeout(_)
+                        | RuleOptions::ExcessiveMacOsRunnerUsage(_),
+                    )
+                    | None => None,
+                })
+                .unwrap_or_default(),
+            mac_os_jobs_per_matrix_limit: configuration
+                .rule_settings
+                .iter()
+                .rev()
+                .find_map(|setting| match &setting.options {
+                    Some(RuleOptions::ExcessiveMacOsRunnerUsage(limit)) => Some(*limit),
+                    Some(
+                        RuleOptions::ForbiddenSuppression(_)
+                        | RuleOptions::JobTimeout(_)
+                        | RuleOptions::MissingPermissions(_),
+                    )
                     | None => None,
                 })
                 .unwrap_or_default(),

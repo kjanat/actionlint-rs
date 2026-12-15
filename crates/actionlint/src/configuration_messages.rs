@@ -150,6 +150,7 @@ fn configuration_problem_help(kind: &ConfigurationProblemKind) -> Option<String>
         | ConfigurationProblemKind::InvalidRunnerLabelPattern { .. }
         | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
         | ConfigurationProblemKind::InvalidTimeoutMinutes { .. }
+        | ConfigurationProblemKind::InvalidPositiveWholeNumber { .. }
         | ConfigurationProblemKind::UnknownShellOption { .. } => None,
     }
 }
@@ -259,6 +260,9 @@ fn configuration_problem_statement(kind: &ConfigurationProblemKind) -> String {
         ),
         ConfigurationProblemKind::DuplicateLocalActionDirectory { path, directory } => {
             format!("setting \"{path}\" maps the action directory \"./{directory}\" a second time")
+        }
+        ConfigurationProblemKind::InvalidPositiveWholeNumber { path, text } => {
+            format!("setting \"{path}\" is \"{text}\", and it must be a whole number of at least 1")
         }
         ConfigurationProblemKind::InvalidTimeoutMinutes { path, text } => format!(
             "setting \"{path}\" is \"{text}\", and it must be a finite number of minutes above zero"

@@ -28,6 +28,7 @@ mod empty_run;
 mod empty_triggers;
 mod environment_variable_names;
 mod events;
+mod excessive_macos_runner_usage;
 mod executable_bit;
 mod expression_call;
 mod expression_reference;
@@ -177,6 +178,10 @@ pub use crate::events::{
     ACTIVITY_TYPE_NOT_OF_EVENT, EMPTY_WORKFLOWS_FILTER, Events, FILTER_NOT_OF_EVENT,
     FILTER_WITH_ITS_IGNORE_FILTER, SCHEDULE_WITHOUT_ENTRIES, TOO_MANY_WORKFLOW_DISPATCH_INPUTS,
     WORKFLOW_RUN_WITHOUT_WORKFLOWS,
+};
+pub use crate::excessive_macos_runner_usage::{
+    ExcessiveMacOsRunnerUsage, MATRIX_ABOVE_MACOS_JOB_LIMIT, MacOsJobsPerMatrixLimit,
+    SUPERSEDED_PULL_REQUEST_RUNS,
 };
 pub use crate::executable_bit::{ExecutableBit, SCRIPT_WITHOUT_EXECUTABLE_BIT};
 pub use crate::expression_call::{
@@ -350,6 +355,7 @@ pub struct BuiltinRuleInputs {
     pub repository_secrets: RepositoryNames,
     pub job_timeout_limits: JobTimeoutLimits,
     pub permission_requirement: PermissionRequirement,
+    pub mac_os_jobs_per_matrix_limit: MacOsJobsPerMatrixLimit,
     pub custom_shells: CustomShells,
 }
 
@@ -459,7 +465,10 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(StringConditions)?
         .with_rule(CaseInsensitiveConditions)?
         .with_rule(MixedTypeComparisons)?
-        .with_rule(MixedTypeMatrixFilters)
+        .with_rule(MixedTypeMatrixFilters)?
+        .with_rule(ExcessiveMacOsRunnerUsage {
+            limit: inputs.mac_os_jobs_per_matrix_limit,
+        })
 }
 
 pub fn builtin_rule_enablement() -> Result<RuleEnablement, InvalidRuleDeclaration> {
