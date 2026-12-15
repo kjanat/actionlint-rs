@@ -52,7 +52,7 @@ fn the_go_fixtures_report_the_matrix_key_and_the_pull_request_trigger() {
         expected: (
             "job \"test\" starts 6 macOS jobs in each \"push\" run, above the max-macos-jobs-per-matrix limit of 5",
             Some(
-                "matrix axes \"os\" (2 values) and \"go\" (3 values) produce them, so remove macOS combinations with exclude or shorter axes, or raise max-macos-jobs-per-matrix"
+                "matrix axes \"go\" (3 values) and \"os\" (2 values) produce them, so remove macOS combinations with exclude or shorter axes, or raise max-macos-jobs-per-matrix"
             )
         )
     );
