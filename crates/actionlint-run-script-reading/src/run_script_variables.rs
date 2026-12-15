@@ -101,15 +101,75 @@ const COMMANDS_ASSIGNING_NAMED_VARIABLES: [(&str, &str); 5] = [
     ("printf", "v"),
 ];
 
-/// A shell runs the command string after `-c`, and a shell without a script file operand reads
-/// its commands from the standard input, such as a here-document of this script.
+/// A shell runs the command string after `-c`, and a shell with `-s` or without a script file
+/// operand reads its commands from the standard input, such as a here-document of this script.
 ///
 /// - [Bash Reference Manual, Invoking Bash][invoking]
 ///
 /// [invoking]: https://www.gnu.org/software/bash/manual/html_node/Invoking-Bash.html
 const SHELLS_RUNNING_COMMAND_TEXT: [&str; 6] = ["bash", "sh", "zsh", "dash", "ksh", "mksh"];
 
-const COMMANDS_RUNNING_THEIR_ARGUMENTS: [&str; 5] = ["nohup", "timeout", "nice", "xargs", "stdbuf"];
+/// `source` and `.` run the commands of the file they name, and `/dev/stdin` gives them the
+/// standard input, such as a here-document of this script.
+///
+/// - [Bash Reference Manual, Bourne Shell Builtins][builtins]
+///
+/// [builtins]: https://www.gnu.org/software/bash/manual/html_node/Bourne-Shell-Builtins.html
+const FILES_OF_THE_STANDARD_INPUT: [&str; 3] = ["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"];
+
+struct CommandRunningItsOperand {
+    name: &'static str,
+    options_with_an_argument: &'static [&'static str],
+    operands_before_the_command: usize,
+}
+
+/// - `nohup`, `timeout`, `nice`, `stdbuf`: [GNU Coreutils][coreutils]
+/// - `xargs`: [GNU Findutils, Invoking xargs][xargs]
+///
+/// [coreutils]: https://www.gnu.org/software/coreutils/manual/html_node/Modified-command-invocation.html
+/// [xargs]: https://www.gnu.org/software/findutils/manual/html_node/find_html/Invoking-xargs.html
+const COMMANDS_RUNNING_THEIR_OPERAND: [CommandRunningItsOperand; 5] = [
+    CommandRunningItsOperand {
+        name: "nohup",
+        options_with_an_argument: &[],
+        operands_before_the_command: 0,
+    },
+    CommandRunningItsOperand {
+        name: "timeout",
+        options_with_an_argument: &["-s", "--signal", "-k", "--kill-after"],
+        operands_before_the_command: 1,
+    },
+    CommandRunningItsOperand {
+        name: "nice",
+        options_with_an_argument: &["-n", "--adjustment"],
+        operands_before_the_command: 0,
+    },
+    CommandRunningItsOperand {
+        name: "xargs",
+        options_with_an_argument: &[
+            "-a",
+            "--arg-file",
+            "-d",
+            "--delimiter",
+            "-E",
+            "-I",
+            "-L",
+            "--max-lines",
+            "-n",
+            "--max-args",
+            "-P",
+            "--max-procs",
+            "-s",
+            "--max-chars",
+        ],
+        operands_before_the_command: 0,
+    },
+    CommandRunningItsOperand {
+        name: "stdbuf",
+        options_with_an_argument: &["-i", "-o", "-e", "--input", "--output", "--error"],
+        operands_before_the_command: 0,
+    },
+];
 
 const TEMPLATE_BYTE_STAND_IN: u8 = b'.';
 
@@ -270,6 +330,16 @@ fn names_in_text_outside_expansions(text: &str) -> Vec<&str> {
     names
 }
 
+fn command_basename(name: &str) -> &str {
+    name.rsplit('/').next().unwrap_or(name)
+}
+
+fn holds_a_process_substitution(word: &Word) -> bool {
+    word.parts
+        .iter()
+        .any(|part| matches!(part.kind, WordPart::ProcessSubstitution { .. }))
+}
+
 fn name_before_subscript(text: &str) -> &str {
     text.split_once('[').map_or(text, |(name, _)| name)
 }
@@ -305,7 +375,7 @@ impl<'a> TraversalObserver<'a> for CommandReader<'_> {
         for argument in arguments {
             self.read_word_as_a_name(argument);
         }
-        if COMMANDS_READING_VARIABLES_BY_NAME.contains(&name)
+        if COMMANDS_READING_VARIABLES_BY_NAME.contains(&command_basename(name))
             || self.runs_a_shell_on_command_text(name, arguments)
         {
             self.computed(
@@ -354,25 +424,29 @@ impl CommandReader<'_> {
     }
 
     fn runs_a_shell_on_command_text(&self, name: &str, arguments: &[&Word]) -> bool {
-        let is_a_shell = |word: &&Word| {
-            static_word_text(word, self.source)
-                .is_some_and(|text| SHELLS_RUNNING_COMMAND_TEXT.contains(&text.as_ref()))
-        };
-        let shell_arguments = if SHELLS_RUNNING_COMMAND_TEXT.contains(&name) {
-            Some(arguments)
-        } else if COMMANDS_RUNNING_THEIR_ARGUMENTS.contains(&name) {
-            arguments
-                .iter()
-                .position(is_a_shell)
-                .and_then(|position| arguments.get(position + 1..))
-        } else {
-            None
-        };
-        let Some(shell_arguments) = shell_arguments else {
+        let name = command_basename(name);
+        if name == "source" || name == "." {
+            return arguments.first().is_some_and(|file| {
+                static_word_text(file, self.source)
+                    .is_some_and(|text| FILES_OF_THE_STANDARD_INPUT.contains(&text.as_ref()))
+                    || holds_a_process_substitution(file)
+            });
+        }
+        if let Some(wrapper) = COMMANDS_RUNNING_THEIR_OPERAND
+            .iter()
+            .find(|wrapper| wrapper.name == name)
+        {
+            return self.command_operand(wrapper, arguments).is_some_and(
+                |(command, command_arguments)| {
+                    self.runs_a_shell_on_command_text(&command, command_arguments)
+                },
+            );
+        }
+        if !SHELLS_RUNNING_COMMAND_TEXT.contains(&name) {
             return false;
-        };
+        }
         let mut skips_the_next_word = false;
-        for word in shell_arguments {
+        for word in arguments {
             if std::mem::take(&mut skips_the_next_word) {
                 continue;
             }
@@ -383,22 +457,62 @@ impl CommandReader<'_> {
                 skips_the_next_word = true;
                 continue;
             }
-            let is_an_option = text.starts_with('-') || text.starts_with('+');
-            if !is_an_option {
+            if !(text.starts_with('-') || text.starts_with('+')) {
                 return false;
             }
-            if !text.starts_with("--") && text.starts_with('-') && text.contains('c') {
+            let short_options = text
+                .strip_prefix('-')
+                .filter(|flags| !flags.starts_with('-'));
+            if short_options.is_some_and(|flags| flags.contains('c') || flags.contains('s')) {
                 return true;
             }
         }
         true
     }
 
+    fn command_operand<'word>(
+        &self,
+        wrapper: &CommandRunningItsOperand,
+        arguments: &'word [&'word Word],
+    ) -> Option<(String, &'word [&'word Word])> {
+        let mut operands_to_skip = wrapper.operands_before_the_command;
+        let mut options_end = false;
+        let mut index = 0;
+        while let Some(word) = arguments.get(index) {
+            index += 1;
+            let text = static_word_text(word, self.source)?;
+            if !options_end && text == "--" {
+                options_end = true;
+                continue;
+            }
+            if !options_end && text.len() > 1 && text.starts_with('-') {
+                if wrapper.options_with_an_argument.contains(&text.as_ref()) {
+                    index += 1;
+                }
+                continue;
+            }
+            options_end = true;
+            if operands_to_skip > 0 {
+                operands_to_skip -= 1;
+                continue;
+            }
+            return Some((
+                text.into_owned(),
+                arguments.get(index..).unwrap_or_default(),
+            ));
+        }
+        None
+    }
+
     fn read_word_as_a_name(&mut self, word: &Word) {
         let Some(text) = static_word_text(word, self.source) else {
             return;
         };
-        if text.starts_with('-') {
+        let names_a_path = text.contains('/')
+            && !text.contains(|character: char| {
+                character.is_whitespace() || matches!(character, '$' | '(' | '"' | '\'')
+            });
+        if text.starts_with('-') || names_a_path {
             return;
         }
         for name in names_in_text_outside_expansions(&text) {
