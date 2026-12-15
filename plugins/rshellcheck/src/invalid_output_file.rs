@@ -53,12 +53,12 @@ impl Rule for InvalidOutputFile {
         let Some((dialect, _)) = script_file_shell(script, report) else {
             return Ok(());
         };
+        if !script.templates.is_empty() {
+            return Ok(());
+        }
         let files = match literal_runner_file_writes(&script.text, dialect) {
             Ok(RunnerFileWrites::Literal(files)) => files,
-            Ok(
-                RunnerFileWrites::HoldsATemplate
-                | RunnerFileWrites::HoldsAStatementOutsideTheLiteralForms,
-            ) => return Ok(()),
+            Ok(RunnerFileWrites::HoldsAStatementOutsideTheLiteralForms) => return Ok(()),
             Err(_) => {
                 report.skip(script.step, UNPARSED_SCRIPT_EXPLANATION);
                 return Ok(());

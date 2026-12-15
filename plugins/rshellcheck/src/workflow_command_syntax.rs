@@ -43,9 +43,11 @@ impl Rule for WorkflowCommandSyntax {
         let Some((dialect, _)) = script_file_shell(script, report) else {
             return Ok(());
         };
+        if !script.templates.is_empty() {
+            return Ok(());
+        }
         let lines = match literal_standard_output(&script.text, dialect) {
-            Ok(LiteralStandardOutput::Lines { lines, .. }) => lines,
-            Ok(LiteralStandardOutput::HoldsATemplate) => return Ok(()),
+            Ok(LiteralStandardOutput { lines, .. }) => lines,
             Err(_) => {
                 report.skip(script.step, UNPARSED_SCRIPT_EXPLANATION);
                 return Ok(());

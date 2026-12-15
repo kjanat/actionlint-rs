@@ -36,7 +36,6 @@ pub(crate) struct RunnerFileContents {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RunnerFileWrites {
     Literal(Vec<RunnerFileContents>),
-    HoldsATemplate,
     HoldsAStatementOutsideTheLiteralForms,
 }
 
@@ -45,12 +44,11 @@ pub(crate) fn literal_runner_file_writes(
     dialect: ShellDialect,
 ) -> Result<RunnerFileWrites, ShellScriptFailsToParse> {
     Ok(match literal_statements(text, dialect)? {
-        LiteralStatements::HoldsATemplate => RunnerFileWrites::HoldsATemplate,
-        LiteralStatements::Evaluated {
+        LiteralStatements {
             end: LiteralStatementsEnd::StatementOutsideTheLiteralForms,
             ..
         } => RunnerFileWrites::HoldsAStatementOutsideTheLiteralForms,
-        LiteralStatements::Evaluated {
+        LiteralStatements {
             statements,
             end: LiteralStatementsEnd::EndOfTheScript | LiteralStatementsEnd::Exit,
         } => {
@@ -308,10 +306,6 @@ mod tests {
                 "{script:?}"
             );
         }
-        similar_asserts::assert_eq!(
-            actual: writes_of("echo '${{ inputs.a }}' >> \"$GITHUB_OUTPUT\"\n"),
-            expected: RunnerFileWrites::HoldsATemplate
-        );
         similar_asserts::assert_eq!(actual: writes_of("echo a\n"), expected: RunnerFileWrites::Literal(Vec::new()));
         assert!(literal_runner_file_writes("echo \"a\n", ShellDialect::Sh).is_err());
     }

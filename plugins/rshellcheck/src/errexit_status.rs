@@ -3,10 +3,7 @@ use actionlint_plugin_sdk::{
     CheckInput, DiagnosticWording, Reporter, Rule, RuleCode, RuleMetadata,
 };
 
-use crate::exit_status_parameter_reads_under_errexit::{
-    ExitStatusParameterReadsAfterErrexitCommands,
-    exit_status_parameter_reads_after_errexit_commands,
-};
+use crate::exit_status_parameter_reads_under_errexit::exit_status_parameter_reads_after_errexit_commands;
 use crate::run_script_check::{UNPARSED_SCRIPT_EXPLANATION, script_file_shell, script_span};
 
 pub(crate) struct ErrexitStatus;
@@ -39,13 +36,15 @@ impl Rule for ErrexitStatus {
         let Some((dialect, shell_command_options)) = script_file_shell(script, report) else {
             return Ok(());
         };
+        if !script.templates.is_empty() {
+            return Ok(());
+        }
         let reads = match exit_status_parameter_reads_after_errexit_commands(
             &script.text,
             dialect,
             shell_command_options,
         ) {
-            Ok(ExitStatusParameterReadsAfterErrexitCommands::Found(reads)) => reads,
-            Ok(ExitStatusParameterReadsAfterErrexitCommands::HoldsATemplate) => return Ok(()),
+            Ok(reads) => reads,
             Err(_) => {
                 report.skip(script.step, UNPARSED_SCRIPT_EXPLANATION);
                 return Ok(());
