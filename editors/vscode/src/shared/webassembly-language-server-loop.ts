@@ -7,7 +7,7 @@ const INTERNAL_ERROR = -32603;
 export interface WebAssemblyLanguageServer {
 	handleMessage(jsonText: string): string[];
 	hasScheduledAnalysis(): boolean;
-	runScheduledAnalysis(): string[];
+	runScheduledAnalysis(assessmentDate: Date): string[];
 }
 
 export interface LanguageServerLoopHost {
@@ -121,7 +121,7 @@ export function createLanguageServerLoop(host: LanguageServerLoopHost): Language
 	function runScheduledAnalysis(): void {
 		cancelQueuedAnalysis = undefined;
 		try {
-			post(server.runScheduledAnalysis());
+			post(server.runScheduledAnalysis(new Date()));
 		} catch (error) {
 			if (!host.isTrap(error)) throw error;
 			replaceTheTrappedServer(error, undefined);

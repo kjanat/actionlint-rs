@@ -14,6 +14,7 @@ pub use crate::check::{
 };
 pub use crate::in_memory_check::{
     InMemoryCheckError, InMemoryFile, InMemoryFilePathProblem, check_in_memory_files,
+    check_in_memory_files_assessed_on,
 };
 pub use actionlint_builtin_rules as builtin_rules;
 pub use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
