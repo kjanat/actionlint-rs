@@ -1,5 +1,5 @@
 {
-	"upstream_actionlint_commit": "d5db89afa94a35fde7cc9d911d84b845259d2fb5",
+	"upstream_actionlint_commit": "bbe1a8de482b8d8cb405d743b256fa4c06b74558",
 	"go_arguments": [
 		"check",
 		"--offline",
@@ -10827,7 +10827,26 @@
 			"source_sha256": "e70a4924fd8e84e6762bc27843c41a10dfaa089ebfc56bd64e60ffdf0f1a620c",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"line": 6,
+					"column": 15,
+					"rule": "missing-local-action",
+					"message": "local action \"./missing-action\" has no action.yml, action.yaml, Dockerfile or dockerfile; check the path and ensure the action is available when linting"
+				},
+				{
+					"line": 7,
+					"column": 15,
+					"rule": "missing-local-action",
+					"message": "local action \"./missing-action\" has no action.yml, action.yaml, Dockerfile or dockerfile; check the path and ensure the action is available when linting"
+				},
+				{
+					"line": 8,
+					"column": 15,
+					"rule": "missing-local-action",
+					"message": "local action \"./missing-action\" has no action.yml, action.yaml, Dockerfile or dockerfile; check the path and ensure the action is available when linting"
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/err/object_at_runner_label.yaml",
@@ -10883,6 +10902,12 @@
 			"configuration": null,
 			"configuration_sha256": null,
 			"findings": [
+				{
+					"line": 6,
+					"column": 15,
+					"rule": "missing-local-action",
+					"message": "local action \"./foo/bar\" has no action.yml, action.yaml, Dockerfile or dockerfile; check the path and ensure the action is available when linting"
+				},
 				{
 					"line": 9,
 					"column": 19,
@@ -11343,6 +11368,24 @@
 			"configuration": null,
 			"configuration_sha256": null,
 			"findings": [
+				{
+					"line": 7,
+					"column": 15,
+					"rule": "missing-local-action",
+					"message": "local action \"./\" has no action.yml, action.yaml, Dockerfile or dockerfile; check the path and ensure the action is available when linting"
+				},
+				{
+					"line": 8,
+					"column": 15,
+					"rule": "missing-local-action",
+					"message": "local action \"./\" has no action.yml, action.yaml, Dockerfile or dockerfile; check the path and ensure the action is available when linting"
+				},
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "missing-local-action",
+					"message": "local action \"./\" has no action.yml, action.yaml, Dockerfile or dockerfile; check the path and ensure the action is available when linting"
+				},
 				{
 					"line": 11,
 					"column": 11,
@@ -12268,7 +12311,51 @@
 			"source_sha256": "cbb2849ea6abc5bc43bcdfaafcb845e69c89d1cb967c474979db53407fcabea7",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/examples/.github/actions/my-invalid-action/action.yml",
+					"line": 17,
+					"column": 3,
+					"rule": "missing-file",
+					"code": "missing-file",
+					"message": "file \"this-file-does-not-exist.js\" does not exist in \"inputs/internal/development/tests/integration/workflow/testdata/examples/.github/actions/my-invalid-action\". it is specified at \"main\" key in \"runs\" section in \"My action\" action"
+				},
+				{
+					"line": 8,
+					"column": 15,
+					"rule": "action-branding",
+					"code": "invalid-branding-color",
+					"message": "incorrect color \"gray-white\" at branding.color in metadata of \"My action\" action at \"inputs/internal/development/tests/integration/workflow/testdata/examples/.github/actions/my-invalid-action/action.yml\". see the official document to know the exhaustive list of supported colors: https://docs.github.com/en/actions/creating-actions/metadata-syntax-for-github-actions#brandingcolor"
+				},
+				{
+					"line": 8,
+					"column": 15,
+					"rule": "action-branding",
+					"code": "invalid-branding-icon",
+					"message": "incorrect icon name \"dog\" at branding.icon in metadata of \"My action\" action at \"inputs/internal/development/tests/integration/workflow/testdata/examples/.github/actions/my-invalid-action/action.yml\". see the official document to know the exhaustive list of supported icons: https://docs.github.com/en/actions/creating-actions/metadata-syntax-for-github-actions#brandingicon"
+				},
+				{
+					"line": 8,
+					"column": 15,
+					"rule": "action-runtime",
+					"code": "runtime-unsupported",
+					"message": "invalid runner name \"node14\" at runs.using in \"My action\" action defined at \"inputs/internal/development/tests/integration/workflow/testdata/examples/.github/actions/my-invalid-action\". valid runners are \"composite\", \"docker\", \"node12\", \"node16\", \"node20\", \"node24\". see https://docs.github.com/en/actions/creating-actions/metadata-syntax-for-github-actions#runs"
+				},
+				{
+					"line": 8,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"env\" is not allowed in \"runs\" section because \"My action\" is a JavaScript action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/examples/.github/actions/my-invalid-action\""
+				},
+				{
+					"line": 8,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "missing-field",
+					"message": "description is required in metadata of \"My action\" action at \"inputs/internal/development/tests/integration/workflow/testdata/examples/.github/actions/my-invalid-action/action.yml\""
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/examples/broken_yaml.yaml",
@@ -12932,7 +13019,22 @@
 			"source_sha256": "b04f60b18be9040dda94a20c0fa6b01d184da5cd4e1558888a388550ecb6694f",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"line": 7,
+					"column": 15,
+					"rule": "required-input",
+					"code": "required-input",
+					"message": "missing input \"message\" which is required by action \"My action\" defined at \"./.github/actions/my-action\". all required inputs are \"message\""
+				},
+				{
+					"line": 13,
+					"column": 11,
+					"rule": "unknown-input",
+					"code": "unknown-input",
+					"message": "input \"additions\" is not defined in action \"My action\" defined at \"./.github/actions/my-action\". available inputs are \"addition\", \"message\", \"name\""
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/examples/local_action_outputs.yaml",
@@ -13541,6 +13643,12 @@
 					"rule": "syntax-check",
 					"code": "unknown-key",
 					"message": "\"with\" is only available for a reusable workflow call with \"uses\" but \"uses\" is not found in job \"job3\""
+				},
+				{
+					"line": 19,
+					"column": 11,
+					"rule": "workflow-call",
+					"message": "could not read reusable workflow file for \"./.github/workflows/not-existing.yml\": open inputs/internal/development/tests/integration/workflow/testdata/examples/.github/workflows/not-existing.yml: no such file or directory"
 				}
 			]
 		},
@@ -14225,14 +14333,7 @@
 			"source_sha256": "6465a0c34e08eb23733ca8dd5dc8b6ce57909f55a0e790f7b5c8bc96d287d9ee",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": [
-				{
-					"line": 6,
-					"column": 47,
-					"rule": "unused-suppression",
-					"message": "inline suppression of \"missing-local-action\" did not match any findings"
-				}
-			]
+			"findings": []
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/ok/operator_outside_expr.yaml",
@@ -14496,7 +14597,80 @@
 			"source_sha256": "3c178d166221789157d1cba80aa061ccff75477ba8370524fe3f5d8b7ea459c5",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/action_metadata_expressions/composite/action.yml",
+					"line": 9,
+					"column": 18,
+					"rule": "expression-call",
+					"code": "expression-call",
+					"message": "default value of input \"invalid\" in metadata of \"Composite expressions\" action calls function \"always\" which is not available here"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/action_metadata_expressions/composite/action.yml",
+					"line": 13,
+					"column": 17,
+					"rule": "expression-call",
+					"code": "expression-call",
+					"message": "\"runs.steps[0]\" in metadata of \"Composite expressions\" action calls function \"success\" which is not available here at \"name\" key"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/action_metadata_expressions/composite/action.yml",
+					"line": 16,
+					"column": 18,
+					"rule": "context-availability",
+					"code": "expression-context",
+					"message": "\"runs.steps[0]\" in metadata of \"Composite expressions\" action uses context \"secrets\" at \"shell\" key which is not available in a composite action. pass secrets to the action as inputs instead"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/action_metadata_expressions/composite/action.yml",
+					"line": 17,
+					"column": 30,
+					"rule": "context-availability",
+					"code": "expression-context",
+					"message": "\"runs.steps[0]\" in metadata of \"Composite expressions\" action uses context \"vars\" at \"continue-on-error\" key which is not available in a composite action. the runner does not provide the vars context to actions; pass the values as inputs instead"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/action_metadata_expressions/composite/action.yml",
+					"line": 22,
+					"column": 25,
+					"rule": "context-availability",
+					"code": "expression-context",
+					"message": "\"runs.steps[1]\" in metadata of \"Composite expressions\" action uses context \"secrets\" at \"env\" key which is not available in a composite action. pass secrets to the action as inputs instead"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/action_metadata_expressions/composite/action.yml",
+					"line": 24,
+					"column": 26,
+					"rule": "context-availability",
+					"code": "expression-context",
+					"message": "\"runs.steps[2]\" in metadata of \"Composite expressions\" action uses context \"secrets\" at \"with\" key which is not available in a composite action. pass secrets to the action as inputs instead"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/action_metadata_expressions/composite/action.yml",
+					"line": 28,
+					"column": 13,
+					"rule": "syntax-check",
+					"code": "invalid-field-type",
+					"message": "expected a mapping at \"runs.steps[4].with\" in action metadata"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/action_metadata_expressions/docker/action.yml",
+					"line": 9,
+					"column": 18,
+					"rule": "context-availability",
+					"code": "expression-context",
+					"message": "default value of input \"invalid\" in metadata of \"Docker defaults\" action uses context \"env\" which is not available in input defaults. available contexts are \"github\", \"job\", \"matrix\", \"runner\", \"strategy\""
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/action_metadata_expressions/javascript/action.yml",
+					"line": 9,
+					"column": 18,
+					"rule": "context-availability",
+					"code": "expression-context",
+					"message": "default value of input \"invalid\" in metadata of \"JavaScript defaults\" action uses context \"inputs\" which is not available in input defaults. available contexts are \"github\", \"job\", \"matrix\", \"runner\", \"strategy\""
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/broken_local_action/workflows/test.yaml",
@@ -14504,7 +14678,43 @@
 			"source_sha256": "865f7efd8c65b67c74361a8c7c7f5fd8dfd07ad064b55d202d20a27e2a34397a",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"line": 7,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "metadata-parse",
+					"message": "could not parse action metadata in \"inputs/internal/development/tests/integration/workflow/testdata/projects/broken_local_action/action/broken_input\": line 7: cannot construct !!map into bool"
+				},
+				{
+					"line": 10,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "metadata-parse",
+					"message": "could not parse action metadata in \"inputs/internal/development/tests/integration/workflow/testdata/projects/broken_local_action/action/broken_output\": line 4: yaml: outputs must be mapping node but scalar node was found at line:4, col:10"
+				},
+				{
+					"line": 11,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "metadata-parse",
+					"message": "could not parse action metadata in \"inputs/internal/development/tests/integration/workflow/testdata/projects/broken_local_action/action/duplicate_input\": line 5: input \"FOO\" is duplicated"
+				},
+				{
+					"line": 14,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "metadata-parse",
+					"message": "could not parse action metadata in \"inputs/internal/development/tests/integration/workflow/testdata/projects/broken_local_action/action/duplicate_output\": line 5: output \"FOO\" is duplicated"
+				},
+				{
+					"line": 15,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "metadata-parse",
+					"message": "could not parse action metadata in \"inputs/internal/development/tests/integration/workflow/testdata/projects/broken_local_action/action/multiple_unmarshal_errors\": yaml: construct errors: line 4: yaml: inputs must be mapping node but scalar node was found at line:4, col:9; line 5: yaml: outputs must be mapping node but scalar node was found at line:5, col:10"
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/broken_reusable_workflow/reusable/broken_input.yaml",
@@ -14591,7 +14801,38 @@
 			"source_sha256": "b87ff7a87fd0b646efde22e32cf5c75ef7c8773b470c97fd02d94d39eacd17d7",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"line": 5,
+					"column": 11,
+					"rule": "workflow-call",
+					"message": "error while parsing reusable workflow \"./reusable/broken.yaml\": line:3, column:14: \"outputs\" section is scalar node but mapping node is expected"
+				},
+				{
+					"line": 7,
+					"column": 11,
+					"rule": "workflow-call",
+					"message": "error while parsing reusable workflow \"./reusable/no_hook.yaml\": \"workflow_call\" event trigger is not found in \"on:\" at line:1, column:1"
+				},
+				{
+					"line": 9,
+					"column": 11,
+					"rule": "workflow-call",
+					"message": "error while parsing reusable workflow \"./reusable/no_on.yaml\": \"on:\" is not found"
+				},
+				{
+					"line": 11,
+					"column": 11,
+					"rule": "workflow-call",
+					"message": "error while parsing reusable workflow \"./reusable/broken_input.yaml\": line:4, column:7: \"type\" is missing at \"empty_input\" input of workflow_call event"
+				},
+				{
+					"line": 15,
+					"column": 11,
+					"rule": "workflow-call",
+					"message": "error while parsing reusable workflow \"./reusable/broken_secrets.yaml\": line:3, column:14: \"secrets\" section is scalar node but mapping node is expected"
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/caller_callee_permissions/workflows/reusable.yaml",
@@ -14645,7 +14886,112 @@
 			"source_sha256": "012a132dd4855d79e4f793ec203cb1a12a332dda72dc06fd1cf1dd11d4b31cad",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_context/invalid/action.yaml",
+					"line": 7,
+					"column": 18,
+					"rule": "context-availability",
+					"code": "expression-context",
+					"message": "default value of input \"token\" in metadata of \"Context availability\" action uses context \"secrets\" which is not available in input defaults. available contexts are \"github\", \"job\", \"matrix\", \"runner\", \"strategy\""
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_context/invalid/action.yaml",
+					"line": 10,
+					"column": 19,
+					"rule": "context-availability",
+					"code": "expression-context",
+					"message": "default value of input \"region\" in metadata of \"Context availability\" action uses context \"vars\" which is not available in input defaults. available contexts are \"github\", \"job\", \"matrix\", \"runner\", \"strategy\""
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_context/invalid/action.yaml",
+					"line": 10,
+					"column": 45,
+					"rule": "context-availability",
+					"code": "expression-context",
+					"message": "default value of input \"region\" in metadata of \"Context availability\" action uses context \"inputs\" which is not available in input defaults. available contexts are \"github\", \"job\", \"matrix\", \"runner\", \"strategy\". remove the default and resolve the fallback in the composite step that reads the input, for example with \"${{ inputs.region || <fallback> }}\" in its env or with value. this step-level fallback also applies when the caller passes an empty input"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_context/invalid/action.yaml",
+					"line": 10,
+					"column": 64,
+					"rule": "context-availability",
+					"code": "expression-context",
+					"message": "default value of input \"region\" in metadata of \"Context availability\" action uses context \"env\" which is not available in input defaults. available contexts are \"github\", \"job\", \"matrix\", \"runner\", \"strategy\". remove the default and resolve the fallback in the composite step that reads the input, for example with \"${{ inputs.region || <fallback> }}\" in its env or with value. this step-level fallback also applies when the caller passes an empty input"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_context/invalid/action.yaml",
+					"line": 10,
+					"column": 81,
+					"rule": "context-availability",
+					"code": "expression-context",
+					"message": "default value of input \"region\" in metadata of \"Context availability\" action uses context \"steps\" which is not available in input defaults. available contexts are \"github\", \"job\", \"matrix\", \"runner\", \"strategy\". remove the default and resolve the fallback in the composite step that reads the input, for example with \"${{ inputs.region || <fallback> }}\" in its env or with value. this step-level fallback also applies when the caller passes an empty input"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_context/invalid/action.yaml",
+					"line": 16,
+					"column": 22,
+					"rule": "context-availability",
+					"code": "expression-context",
+					"message": "\"runs.steps[0]\" in metadata of \"Context availability\" action uses context \"secrets\" at \"run\" key which is not available in a composite action. pass secrets to the action as inputs instead"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_context/invalid/action.yaml",
+					"line": 16,
+					"column": 43,
+					"rule": "context-availability",
+					"code": "expression-context",
+					"message": "\"runs.steps[0]\" in metadata of \"Context availability\" action uses context \"vars\" at \"run\" key which is not available in a composite action. the runner does not provide the vars context to actions; pass the values as inputs instead"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_context/invalid/action.yaml",
+					"line": 19,
+					"column": 11,
+					"rule": "context-availability",
+					"code": "expression-context",
+					"message": "\"runs.steps[1]\" in metadata of \"Context availability\" action uses context \"needs\" at \"if\" key which is not available in a composite action. the needs context is only available in workflow jobs"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_context/invalid/action.yaml",
+					"line": 25,
+					"column": 20,
+					"rule": "context-availability",
+					"code": "expression-context",
+					"message": "\"runs.steps[2]\" in metadata of \"Context availability\" action uses context \"secrets\" at \"with.token\" key which is not available in a composite action. pass secrets to the action as inputs instead"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_context/invalid/action.yaml",
+					"line": 30,
+					"column": 21,
+					"rule": "context-availability",
+					"code": "expression-context",
+					"message": "\"runs.steps[3]\" in metadata of \"Context availability\" action uses context \"vars\" at \"env.REGION\" key which is not available in a composite action. the runner does not provide the vars context to actions; pass the values as inputs instead"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_context/invalid/action.yaml",
+					"line": 34,
+					"column": 40,
+					"rule": "script-interpolation",
+					"code": "unknown-script-value",
+					"message": "interpolated value may contain characters that change script syntax; pass it through an environment variable and read that variable as data instead. surrounding quotes do not prevent template substitution"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_context/invalid/action.yaml",
+					"line": 34,
+					"column": 60,
+					"rule": "script-interpolation",
+					"code": "unknown-script-value",
+					"message": "interpolated value may contain characters that change script syntax; pass it through an environment variable and read that variable as data instead. surrounding quotes do not prevent template substitution"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_context/ok/action.yaml",
+					"line": 20,
+					"column": 47,
+					"rule": "script-interpolation",
+					"code": "unknown-script-value",
+					"message": "interpolated value may contain characters that change script syntax; pass it through an environment variable and read that variable as data instead. surrounding quotes do not prevent template substitution"
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/workflows/test.yaml",
@@ -14653,7 +14999,136 @@
 			"source_sha256": "d7d7ef078640b346fe61e92208051b451f9327e3eb207ff2c7e3370537074a42",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/invalid_steps/action.yaml",
+					"line": 8,
+					"column": 7,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"runs.steps[0]\" in metadata of \"Composite steps\" action has unexpected key \"parallel\". expected one of \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"run\", \"shell\", \"uses\", \"with\", \"working-directory\""
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/invalid_steps/action.yaml",
+					"line": 8,
+					"column": 7,
+					"rule": "syntax-check",
+					"code": "missing-step-kind",
+					"message": "\"runs.steps[0]\" in metadata of \"Composite steps\" action requires either \"run\" or \"uses\" key"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/invalid_steps/action.yaml",
+					"line": 11,
+					"column": 7,
+					"rule": "shell-name",
+					"code": "missing-shell",
+					"message": "\"runs.steps[1]\" in metadata of \"Composite steps\" action requires \"shell\" key since it has \"run\" key"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/invalid_steps/action.yaml",
+					"line": 12,
+					"column": 7,
+					"rule": "syntax-check",
+					"code": "missing-step-kind",
+					"message": "\"runs.steps[2]\" in metadata of \"Composite steps\" action requires either \"run\" or \"uses\" key"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/invalid_steps/action.yaml",
+					"line": 13,
+					"column": 7,
+					"rule": "syntax-check",
+					"code": "invalid-field-type",
+					"message": "\"runs.steps[3]\" in metadata of \"Composite steps\" action must have a string value at \"uses\" key"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/invalid_steps/action.yaml",
+					"line": 14,
+					"column": 7,
+					"rule": "syntax-check",
+					"code": "invalid-step",
+					"message": "\"runs.steps[4]\" in metadata of \"Composite steps\" action must be a mapping with \"run\" or \"uses\" key"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/invalid_steps/action.yaml",
+					"line": 15,
+					"column": 7,
+					"rule": "workflow-call",
+					"code": "reusable-workflow",
+					"message": "\"runs.steps[5]\" in metadata of \"Composite steps\" action cannot call reusable workflow \"octo/repo/.github/workflows/reuse.yml@v1\" at \"uses\" key"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/invalid_steps/action.yaml",
+					"line": 16,
+					"column": 7,
+					"rule": "syntax-check",
+					"code": "conflicting-step-kind",
+					"message": "\"runs.steps[6]\" in metadata of \"Composite steps\" action cannot have both \"run\" and \"uses\" keys"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/invalid_steps/action.yaml",
+					"line": 19,
+					"column": 7,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"runs.steps[7]\" in metadata of \"Composite steps\" action has unexpected key \"working-directory\". expected one of \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"uses\", \"with\""
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/invalid_steps/action.yaml",
+					"line": 21,
+					"column": 7,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"runs.steps[8]\" in metadata of \"Composite steps\" action has unexpected key \"with\". expected one of \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"run\", \"shell\", \"working-directory\""
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/invalid_steps/action.yaml",
+					"line": 25,
+					"column": 7,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"runs.steps[9]\" in metadata of \"Composite steps\" action has unexpected key \"timeout-minutes\". expected one of \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"run\", \"shell\", \"working-directory\""
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/invalid_steps/action.yaml",
+					"line": 28,
+					"column": 7,
+					"rule": "syntax-check",
+					"code": "invalid-step",
+					"message": "\"runs.steps[10]\" in metadata of \"Composite steps\" action must be a mapping with \"run\" or \"uses\" key"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/invalid_steps/action.yaml",
+					"line": 33,
+					"column": 7,
+					"rule": "syntax-check",
+					"code": "invalid-field-type",
+					"message": "\"runs.steps[13]\" in metadata of \"Composite steps\" action must have a string value at \"run\" key"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/invalid_steps/action.yaml",
+					"line": 35,
+					"column": 7,
+					"rule": "invalid-action-reference",
+					"code": "invalid-reference",
+					"message": "\"runs.steps[14]\" in metadata of \"Composite steps\" action has empty \"uses\" value"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/ok/action.yaml",
+					"line": 26,
+					"column": 7,
+					"rule": "syntax-check",
+					"code": "yaml-anchor",
+					"message": "YAML anchors are not supported in action metadata; remove anchor \"greet\""
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/ok/action.yaml",
+					"line": 29,
+					"column": 7,
+					"rule": "syntax-check",
+					"code": "yaml-alias",
+					"message": "YAML aliases are not supported in action metadata; replace alias \"greet\""
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/config_secrets/workflows/mixed_trigger.yaml",
@@ -14846,7 +15321,71 @@
 			"source_sha256": "9fa64013e90fe8588cf53653b86bf25d83a5d5d63d790f8e38323858f78d4416",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"line": 7,
+					"column": 15,
+					"rule": "action-input-deprecation",
+					"code": "empty-deprecation-message",
+					"message": "input \"input6\" is deprecated but \"deprecationMessage\" is empty in metadata of \"My action\" action at \"inputs/internal/development/tests/integration/workflow/testdata/projects/deprecated_inputs/action/action.yaml\""
+				},
+				{
+					"line": 9,
+					"column": 11,
+					"rule": "deprecated-input",
+					"code": "deprecated-input",
+					"message": "avoid using deprecated input \"input1\" in action \"My action\" defined at \"./action\": minimal message"
+				},
+				{
+					"line": 10,
+					"column": 11,
+					"rule": "deprecated-input",
+					"code": "deprecated-input",
+					"message": "avoid using deprecated input \"input2\" in action \"My action\" defined at \"./action\": message ending with period"
+				},
+				{
+					"line": 11,
+					"column": 11,
+					"rule": "deprecated-input",
+					"code": "deprecated-input",
+					"message": "avoid using deprecated input \"input3\" in action \"My action\" defined at \"./action\": message with spaces"
+				},
+				{
+					"line": 12,
+					"column": 11,
+					"rule": "deprecated-input",
+					"code": "deprecated-input",
+					"message": "avoid using deprecated input \"input4\" in action \"My action\" defined at \"./action\": this is first line. this is second line. this is third line"
+				},
+				{
+					"line": 13,
+					"column": 11,
+					"rule": "deprecated-input",
+					"code": "deprecated-input",
+					"message": "avoid using deprecated input \"input5\" in action \"My action\" defined at \"./action\": this is first line. this is second line. this is third line"
+				},
+				{
+					"line": 14,
+					"column": 11,
+					"rule": "deprecated-input",
+					"code": "deprecated-input",
+					"message": "avoid using deprecated input \"input6\" in action \"My action\" defined at \"./action\""
+				},
+				{
+					"line": 15,
+					"column": 11,
+					"rule": "deprecated-input",
+					"code": "deprecated-input",
+					"message": "avoid using deprecated input \"input7\" in action \"My action\" defined at \"./action\": some message"
+				},
+				{
+					"line": 16,
+					"column": 11,
+					"rule": "deprecated-input",
+					"code": "deprecated-input",
+					"message": "avoid using deprecated input \"input8\" in action \"My action\" defined at \"./action\": some message"
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/docker_specific_inputs/workflows/test.yaml",
@@ -14854,7 +15393,64 @@
 			"source_sha256": "4d3a8c535e73c3c8c35b6313081a1e4c367ce1b0cb6f81290476ebd2e2da9694",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"line": 15,
+					"column": 11,
+					"rule": "unknown-input",
+					"code": "unknown-input",
+					"message": "input \"entrypoint\" is not defined in action \"My action\" defined at \"./action_args\". available inputs are \"args\""
+				},
+				{
+					"line": 21,
+					"column": 11,
+					"rule": "unknown-input",
+					"code": "unknown-input",
+					"message": "input \"args\" is not defined in action \"My action\" defined at \"./action_entrypoint\". available inputs are \"entrypoint\""
+				},
+				{
+					"line": 25,
+					"column": 11,
+					"rule": "unknown-input",
+					"code": "unknown-input",
+					"message": "input \"entrypoint\" is not defined in action \"My action\" defined at \"./action_none\". available inputs are "
+				},
+				{
+					"line": 26,
+					"column": 11,
+					"rule": "unknown-input",
+					"code": "unknown-input",
+					"message": "input \"args\" is not defined in action \"My action\" defined at \"./action_none\". available inputs are "
+				},
+				{
+					"line": 28,
+					"column": 15,
+					"rule": "required-input",
+					"code": "required-input",
+					"message": "missing input \"args\" which is required by action \"My action\" defined at \"./action_all\". all required inputs are \"args\", \"entrypoint\""
+				},
+				{
+					"line": 28,
+					"column": 15,
+					"rule": "required-input",
+					"code": "required-input",
+					"message": "missing input \"entrypoint\" which is required by action \"My action\" defined at \"./action_all\". all required inputs are \"args\", \"entrypoint\""
+				},
+				{
+					"line": 30,
+					"column": 15,
+					"rule": "required-input",
+					"code": "required-input",
+					"message": "missing input \"args\" which is required by action \"My action\" defined at \"./action_args\". all required inputs are \"args\""
+				},
+				{
+					"line": 32,
+					"column": 15,
+					"rule": "required-input",
+					"code": "required-input",
+					"message": "missing input \"entrypoint\" which is required by action \"My action\" defined at \"./action_entrypoint\". all required inputs are \"entrypoint\""
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/example_inputs_secrets_in_workflow_call/.github/workflows/reusable.yaml",
@@ -14878,7 +15474,44 @@
 			"source_sha256": "09ba6f16d96f7e38a1b99d4b00201dc8ccc10ac9164af13b0d04bcb516ca536b",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"line": 6,
+					"column": 11,
+					"rule": "workflow-call",
+					"message": "input \"name\" is required by \"./.github/workflows/reusable.yaml\" reusable workflow"
+				},
+				{
+					"line": 6,
+					"column": 11,
+					"rule": "workflow-call",
+					"message": "secret \"password\" is required by \"./.github/workflows/reusable.yaml\" reusable workflow"
+				},
+				{
+					"line": 9,
+					"column": 7,
+					"rule": "workflow-call",
+					"message": "input \"user\" is not defined in \"./.github/workflows/reusable.yaml\" reusable workflow. defined inputs are \"id\", \"message\", \"name\""
+				},
+				{
+					"line": 13,
+					"column": 7,
+					"rule": "workflow-call",
+					"message": "secret \"credentials\" is not defined in \"./.github/workflows/reusable.yaml\" reusable workflow. defined secret is \"password\""
+				},
+				{
+					"line": 22,
+					"column": 11,
+					"rule": "expression",
+					"message": "input \"id\" is typed as number by reusable workflow \"./.github/workflows/reusable.yaml\". bool value cannot be assigned"
+				},
+				{
+					"line": 24,
+					"column": 16,
+					"rule": "expression",
+					"message": "input \"message\" is typed as string by reusable workflow \"./.github/workflows/reusable.yaml\". null value cannot be assigned"
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/example_workflow_call_outputs_downstream_jobs/.github/workflows/get-build-info.yaml",
@@ -14913,9 +15546,9 @@
 				{
 					"line": 13,
 					"column": 24,
-					"rule": "script-interpolation",
-					"code": "unknown-script-value",
-					"message": "interpolated value may contain characters that change script syntax; pass it through an environment variable and read that variable as data instead. surrounding quotes do not prevent template substitution"
+					"rule": "expression-reference",
+					"code": "unknown-property",
+					"message": "property \"tag\" is not defined in needs.get_build_info.outputs"
 				}
 			]
 		},
@@ -14941,7 +15574,22 @@
 			"source_sha256": "7c09dd6ab276f5bf1714ff8f96cc3a7cd2ad2a5abbdc5126eb55e958ff92fa16",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "required-input",
+					"code": "required-input",
+					"message": "missing input \"hello\" which is required by action \"My action\" defined at \"./action\". all required inputs are \"hello\""
+				},
+				{
+					"line": 11,
+					"column": 11,
+					"rule": "unknown-input",
+					"code": "unknown-input",
+					"message": "input \"goodbye\" is not defined in action \"My action\" defined at \"./action\". available inputs are \"hello\""
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/issue173/workflows/workflow2.yaml",
@@ -14949,7 +15597,22 @@
 			"source_sha256": "79ee8df0b9eddf5578daadb14ede40b5bf308fb9979f93c3cb06036a667d37c9",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "required-input",
+					"code": "required-input",
+					"message": "missing input \"hello\" which is required by action \"My action\" defined at \"./action\". all required inputs are \"hello\""
+				},
+				{
+					"line": 11,
+					"column": 11,
+					"rule": "unknown-input",
+					"code": "unknown-input",
+					"message": "input \"goodbye\" is not defined in action \"My action\" defined at \"./action\". available inputs are \"hello\""
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/issue550_args_input/workflows/test.yaml",
@@ -14997,7 +15660,64 @@
 			"source_sha256": "21249834c34b4ba4b48f024d645a09844fe1de05c1a13e39ab85494fe711e716",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"line": 7,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "missing-field",
+					"message": "name is required in action metadata \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_action_invalid/no_name/action.yaml\""
+				},
+				{
+					"line": 8,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "missing-field",
+					"message": "description is required in metadata of \"My action\" action at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_action_invalid/no_desc/action.yaml\""
+				},
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "action-branding",
+					"code": "invalid-branding-color",
+					"message": "incorrect color \"no-color\" at branding.color in metadata of \"Incorrect branding\" action at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_action_invalid/branding/action.yaml\". see the official document to know the exhaustive list of supported colors: https://docs.github.com/en/actions/creating-actions/metadata-syntax-for-github-actions#brandingcolor"
+				},
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "action-branding",
+					"code": "invalid-branding-icon",
+					"message": "incorrect icon name \"does-not-exist\" at branding.icon in metadata of \"Incorrect branding\" action at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_action_invalid/branding/action.yaml\". see the official document to know the exhaustive list of supported icons: https://docs.github.com/en/actions/creating-actions/metadata-syntax-for-github-actions#brandingicon"
+				},
+				{
+					"line": 11,
+					"column": 15,
+					"rule": "action-input-deprecation",
+					"code": "empty-deprecation-message",
+					"message": "input \"empty1\" is deprecated but \"deprecationMessage\" is empty in metadata of \"My action\" action at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_action_invalid/empty_deprecation_message/action.yaml\""
+				},
+				{
+					"line": 11,
+					"column": 15,
+					"rule": "action-input-deprecation",
+					"code": "empty-deprecation-message",
+					"message": "input \"empty2\" is deprecated but \"deprecationMessage\" is empty in metadata of \"My action\" action at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_action_invalid/empty_deprecation_message/action.yaml\""
+				},
+				{
+					"line": 11,
+					"column": 15,
+					"rule": "action-input-deprecation",
+					"code": "empty-deprecation-message",
+					"message": "input \"empty3\" is deprecated but \"deprecationMessage\" is empty in metadata of \"My action\" action at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_action_invalid/empty_deprecation_message/action.yaml\""
+				},
+				{
+					"line": 11,
+					"column": 15,
+					"rule": "action-input-deprecation",
+					"code": "empty-deprecation-message",
+					"message": "input \"empty4\" is deprecated but \"deprecationMessage\" is empty in metadata of \"My action\" action at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_action_invalid/empty_deprecation_message/action.yaml\""
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/local_action_invalid_runners/workflows/test.yaml",
@@ -15005,7 +15725,50 @@
 			"source_sha256": "ec9b6ace800d070734268d111e08f6fbbbfb40c65b581cfec4b65114b5e28616",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"line": 7,
+					"column": 15,
+					"rule": "action-runtime",
+					"code": "runtime-deprecated",
+					"message": "runtime \"node16\" is deprecated; current GitHub Actions runners use \"node24\" instead. update runs.using in local action \"Old Node.js\" to a current runtime"
+				},
+				{
+					"line": 8,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "missing-field",
+					"message": "\"runs.using\" is missing in local action \"Missing runner name\" defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_action_invalid_runners/missing_runs\""
+				},
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "missing-field",
+					"message": "\"runs.using\" is missing in local action \"No using\" defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_action_invalid_runners/missing_using\""
+				},
+				{
+					"line": 10,
+					"column": 15,
+					"rule": "action-runtime",
+					"code": "runtime-unsupported",
+					"message": "invalid runner name \"what-is-this-runner\" at runs.using in \"Unknown runner name\" action defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_action_invalid_runners/unknown_runner\". valid runners are \"composite\", \"docker\", \"node12\", \"node16\", \"node20\", \"node24\". see https://docs.github.com/en/actions/creating-actions/metadata-syntax-for-github-actions#runs"
+				},
+				{
+					"line": 11,
+					"column": 15,
+					"rule": "action-runtime",
+					"code": "runtime-unsupported",
+					"message": "invalid runner name \"nodenext\" at runs.using in \"Invalid node version\" action defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_action_invalid_runners/invalid_node_version\". valid runners are \"composite\", \"docker\", \"node12\", \"node16\", \"node20\", \"node24\". see https://docs.github.com/en/actions/creating-actions/metadata-syntax-for-github-actions#runs"
+				},
+				{
+					"line": 12,
+					"column": 15,
+					"rule": "action-runtime",
+					"code": "runtime-deprecated",
+					"message": "runtime \"node12\" is deprecated; current GitHub Actions runners use \"node24\" instead. update runs.using in local action \"Node.js v12 runner\" to a current runtime"
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/local_action_yaml_1.1_boolean/workflows/test.yaml",
@@ -15021,7 +15784,92 @@
 			"source_sha256": "6c1c125b6d4eeb5fb4f4588446153b6047246835806675de289f653ef8d6cc16",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"line": 8,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "missing-field",
+					"message": "\"steps\" is required in \"runs\" section because \"Composite action\" is a Composite action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_composite_action/missing_steps\""
+				},
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"args\" is not allowed in \"runs\" section because \"Composite action\" is a Composite action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_composite_action/all_invalid_keys\""
+				},
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"entrypoint\" is not allowed in \"runs\" section because \"Composite action\" is a Composite action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_composite_action/all_invalid_keys\""
+				},
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"env\" is not allowed in \"runs\" section because \"Composite action\" is a Composite action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_composite_action/all_invalid_keys\""
+				},
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"image\" is not allowed in \"runs\" section because \"Composite action\" is a Composite action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_composite_action/all_invalid_keys\""
+				},
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"main\" is not allowed in \"runs\" section because \"Composite action\" is a Composite action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_composite_action/all_invalid_keys\""
+				},
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"post\" is not allowed in \"runs\" section because \"Composite action\" is a Composite action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_composite_action/all_invalid_keys\""
+				},
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"post-entrypoint\" is not allowed in \"runs\" section because \"Composite action\" is a Composite action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_composite_action/all_invalid_keys\""
+				},
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"post-if\" is not allowed in \"runs\" section because \"Composite action\" is a Composite action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_composite_action/all_invalid_keys\""
+				},
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"pre\" is not allowed in \"runs\" section because \"Composite action\" is a Composite action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_composite_action/all_invalid_keys\""
+				},
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"pre-entrypoint\" is not allowed in \"runs\" section because \"Composite action\" is a Composite action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_composite_action/all_invalid_keys\""
+				},
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"pre-if\" is not allowed in \"runs\" section because \"Composite action\" is a Composite action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_composite_action/all_invalid_keys\""
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/local_docker_action/workflows/test.yaml",
@@ -15029,7 +15877,70 @@
 			"source_sha256": "8da17f16047f13fcead8381e0b05d39f8b71b950372948851541bb87e9c1b169",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/local_docker_action/missing_files/action.yaml",
+					"line": 7,
+					"column": 3,
+					"rule": "missing-file",
+					"code": "missing-file",
+					"message": "file \"Dockerfile\" does not exist in \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_docker_action/missing_files\". it is specified at \"image\" key in \"runs\" section in \"Docker action\" action"
+				},
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "local-action-pre-hook",
+					"message": "the runner skips the pre-hook of local action \"./ok_all_keys\""
+				},
+				{
+					"line": 10,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "missing-field",
+					"message": "\"image\" is required in \"runs\" section because \"Docker action\" is a Docker action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_docker_action/missing_image\""
+				},
+				{
+					"line": 11,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"main\" is not allowed in \"runs\" section because \"Docker action\" is a Docker action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_docker_action/all_invalid_keys\""
+				},
+				{
+					"line": 11,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"post\" is not allowed in \"runs\" section because \"Docker action\" is a Docker action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_docker_action/all_invalid_keys\""
+				},
+				{
+					"line": 11,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"pre\" is not allowed in \"runs\" section because \"Docker action\" is a Docker action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_docker_action/all_invalid_keys\""
+				},
+				{
+					"line": 11,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"steps\" is not allowed in \"runs\" section because \"Docker action\" is a Docker action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_docker_action/all_invalid_keys\""
+				},
+				{
+					"line": 12,
+					"column": 15,
+					"rule": "local-action-pre-hook",
+					"message": "the runner skips the pre-hook of local action \"./missing_files\""
+				},
+				{
+					"line": 14,
+					"column": 15,
+					"rule": "invalid-dockerfile",
+					"code": "invalid-dockerfile",
+					"message": "the local file \"Dockerfile2\" referenced from \"image\" key must be named \"Dockerfile\" in \"Docker action\" action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_docker_action/invalid_dockerfile\""
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/workflows/test.yaml",
@@ -15037,7 +15948,114 @@
 			"source_sha256": "8fd0253de5689730663266ee1e2fe088a64747ca2a9007a3ff255bb98de35850",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/missing_files/action.yaml",
+					"line": 7,
+					"column": 3,
+					"rule": "missing-file",
+					"code": "missing-file",
+					"message": "file \"index.js\" does not exist in \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/missing_files\". it is specified at \"main\" key in \"runs\" section in \"JavaScript action\" action"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/missing_files/action.yaml",
+					"line": 8,
+					"column": 3,
+					"rule": "missing-file",
+					"code": "missing-file",
+					"message": "file \"pre.js\" does not exist in \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/missing_files\". it is specified at \"pre\" key in \"runs\" section in \"JavaScript action\" action"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/missing_files/action.yaml",
+					"line": 9,
+					"column": 3,
+					"rule": "missing-file",
+					"code": "missing-file",
+					"message": "file \"pre.js\" does not exist in \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/missing_files\". it is specified at \"post\" key in \"runs\" section in \"JavaScript action\" action"
+				},
+				{
+					"line": 8,
+					"column": 15,
+					"rule": "local-action-pre-hook",
+					"message": "the runner skips the pre-hook of local action \"./ok_all_optional\""
+				},
+				{
+					"line": 9,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "missing-field",
+					"message": "\"main\" is required in \"runs\" section because \"JavaScript action\" is a JavaScript action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/missing_main\""
+				},
+				{
+					"line": 10,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"args\" is not allowed in \"runs\" section because \"Composite action\" is a JavaScript action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/all_invalid_keys\""
+				},
+				{
+					"line": 10,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"entrypoint\" is not allowed in \"runs\" section because \"Composite action\" is a JavaScript action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/all_invalid_keys\""
+				},
+				{
+					"line": 10,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"env\" is not allowed in \"runs\" section because \"Composite action\" is a JavaScript action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/all_invalid_keys\""
+				},
+				{
+					"line": 10,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"image\" is not allowed in \"runs\" section because \"Composite action\" is a JavaScript action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/all_invalid_keys\""
+				},
+				{
+					"line": 10,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"post-entrypoint\" is not allowed in \"runs\" section because \"Composite action\" is a JavaScript action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/all_invalid_keys\""
+				},
+				{
+					"line": 10,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"pre-entrypoint\" is not allowed in \"runs\" section because \"Composite action\" is a JavaScript action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/all_invalid_keys\""
+				},
+				{
+					"line": 10,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "unexpected-field",
+					"message": "\"steps\" is not allowed in \"runs\" section because \"Composite action\" is a JavaScript action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/all_invalid_keys\""
+				},
+				{
+					"line": 11,
+					"column": 15,
+					"rule": "local-action-pre-hook",
+					"message": "the runner skips the pre-hook of local action \"./missing_files\""
+				},
+				{
+					"line": 12,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "missing-field",
+					"message": "\"post\" is required when \"post-if\" is specified in \"runs\" section in \"JavaScript action\" action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/invalid_if_sections\""
+				},
+				{
+					"line": 12,
+					"column": 15,
+					"rule": "syntax-check",
+					"code": "missing-field",
+					"message": "\"pre\" is required when \"pre-if\" is specified in \"runs\" section in \"JavaScript action\" action. the action is defined at \"inputs/internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/invalid_if_sections\""
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/paths_config/workflows/bar.yaml",
@@ -15111,7 +16129,32 @@
 			"source_sha256": "fd2ba109d2681793fbe2092de6a191e3c3d88ebd193e2d1761e4e52bfbc98f27",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/quoted_folded_metadata/composite/action.yml",
+					"line": 6,
+					"column": 22,
+					"rule": "expression-reference",
+					"code": "expression-reference",
+					"message": "\"runs.steps[0]\" in metadata of \"Scalar locations\" action uses undefined variable \"github_repository\"; did you mean \"github.repository\"? at \"run\" key"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/quoted_folded_metadata/composite/action.yml",
+					"line": 8,
+					"column": 32,
+					"rule": "expression-reference",
+					"code": "expression-reference",
+					"message": "\"runs.steps[1]\" in metadata of \"Scalar locations\" action uses undefined variable \"github_repository\"; did you mean \"github.repository\"? at \"run\" key"
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/quoted_folded_metadata/composite/action.yml",
+					"line": 12,
+					"column": 13,
+					"rule": "expression-reference",
+					"code": "expression-reference",
+					"message": "\"runs.steps[2]\" in metadata of \"Scalar locations\" action uses undefined variable \"github_repository\"; did you mean \"github.repository\"? at \"run\" key"
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/recursive_workflow_call/workflows/recursive.yaml",
@@ -15197,6 +16240,13 @@
 					"rule": "script-interpolation",
 					"code": "unknown-script-value",
 					"message": "interpolated value may contain characters that change script syntax; pass it through an environment variable and read that variable as data instead. surrounding quotes do not prevent template substitution"
+				},
+				{
+					"line": 15,
+					"column": 11,
+					"rule": "unknown-input",
+					"code": "unknown-input",
+					"message": "input \"undefined_input\" is not defined in action \"Root action\" defined at \"$/\". available inputs are \"message\""
 				}
 			]
 		},
@@ -15206,7 +16256,21 @@
 			"source_sha256": "cf55e6adf7ce363d8f92b1695f3b6ab865cbbdff17a7f4559a62634fde98c151",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"line": 7,
+					"column": 23,
+					"rule": "numeric-values",
+					"code": "trailing-zero-float",
+					"message": "YAML reads the unquoted 3.10 as the number 3.1. Quote it to keep \"3.10\""
+				},
+				{
+					"line": 14,
+					"column": 11,
+					"rule": "workflow-call",
+					"message": "could not read reusable workflow file for \"./workflows/missing.yaml\": open inputs/internal/development/tests/integration/workflow/testdata/projects/trailing_zero_floats/workflows/missing.yaml: no such file or directory"
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/trailing_zero_floats/workflows/invoke.yaml",
@@ -15214,7 +16278,24 @@
 			"source_sha256": "380630a5a4dfb3d5cee72eba411a8273bef7bdd5c233d2bdc9abd28515dbf5ed",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/trailing_zero_floats/composite/action.yaml",
+					"line": 8,
+					"column": 22,
+					"rule": "numeric-values",
+					"code": "trailing-zero-float",
+					"message": "YAML reads the unquoted 24.0 as the number 24. Quote it to keep \"24.0\""
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/trailing_zero_floats/composite/action.yaml",
+					"line": 10,
+					"column": 25,
+					"rule": "numeric-values",
+					"code": "trailing-zero-float",
+					"message": "YAML reads the unquoted 3.10 as the number 3.1. Quote it to keep \"3.10\""
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/trailing_zero_floats/workflows/probes.yaml",
@@ -15332,6 +16413,13 @@
 					"rule": "syntax-check",
 					"code": "type-mismatch",
 					"message": "expected scalar node for string value but found sequence node with \"!!seq\" tag"
+				},
+				{
+					"line": 47,
+					"column": 23,
+					"rule": "numeric-values",
+					"code": "trailing-zero-float",
+					"message": "YAML reads the unquoted 3.10 as the number 3.1. Quote it to keep \"3.10\""
 				}
 			]
 		},
@@ -15405,7 +16493,44 @@
 			"source_sha256": "5f639e343f6630ad46ab46266e805f17a783520138044a2f3396e0d958f8df71",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"line": 8,
+					"column": 18,
+					"rule": "expression",
+					"message": "input \"str_input\" is typed as string by reusable workflow \"./workflows/reusable.yaml\". null value cannot be assigned"
+				},
+				{
+					"line": 9,
+					"column": 18,
+					"rule": "expression",
+					"message": "input \"num_input\" is typed as number by reusable workflow \"./workflows/reusable.yaml\". bool value cannot be assigned"
+				},
+				{
+					"line": 14,
+					"column": 18,
+					"rule": "expression",
+					"message": "input \"str_input\" is typed as string by reusable workflow \"./workflows/reusable.yaml\". bool value cannot be assigned"
+				},
+				{
+					"line": 15,
+					"column": 18,
+					"rule": "expression",
+					"message": "input \"num_input\" is typed as number by reusable workflow \"./workflows/reusable.yaml\". string value cannot be assigned"
+				},
+				{
+					"line": 20,
+					"column": 17,
+					"rule": "expression",
+					"message": "input \"num_input\" is typed as number by reusable workflow \"./workflows/reusable.yaml\". string value cannot be assigned"
+				},
+				{
+					"line": 23,
+					"column": 11,
+					"rule": "workflow-call",
+					"message": "error while parsing reusable workflow \"./workflows/broken.yaml\": line:4, column:7: \"type\" is missing at \"broken_input\" input of workflow_call event"
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/workflow_call_missing_required/workflows/reusable.yaml",
@@ -15421,7 +16546,20 @@
 			"source_sha256": "8a699b6757ab76478e62b8f6251621ee9536149862ed8952bfa459e2df630eac",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"line": 5,
+					"column": 11,
+					"rule": "workflow-call",
+					"message": "input \"required1\" is required by \"./workflows/reusable.yaml\" reusable workflow"
+				},
+				{
+					"line": 5,
+					"column": 11,
+					"rule": "workflow-call",
+					"message": "secret \"required1\" is required by \"./workflows/reusable.yaml\" reusable workflow"
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/workflow_call_not_found/workflows/test.yaml",
@@ -15430,6 +16568,12 @@
 			"configuration": null,
 			"configuration_sha256": null,
 			"findings": [
+				{
+					"line": 5,
+					"column": 11,
+					"rule": "workflow-call",
+					"message": "could not read reusable workflow file for \"./workflows/this-workflow-does-not-exist.yaml\": open inputs/internal/development/tests/integration/workflow/testdata/projects/workflow_call_not_found/workflows/this-workflow-does-not-exist.yaml: no such file or directory"
+				},
 				{
 					"line": 10,
 					"column": 39,
@@ -15511,6 +16655,18 @@
 			"configuration_sha256": null,
 			"findings": [
 				{
+					"line": 7,
+					"column": 7,
+					"rule": "workflow-call",
+					"message": "input \"aaa\" is not defined in \"./workflows/reusable.yaml\" reusable workflow. defined input is \"foo\""
+				},
+				{
+					"line": 10,
+					"column": 7,
+					"rule": "workflow-call",
+					"message": "secret \"bbb\" is not defined in \"./workflows/reusable.yaml\" reusable workflow. defined secret is \"piyo\""
+				},
+				{
 					"line": 16,
 					"column": 24,
 					"rule": "script-interpolation",
@@ -15520,9 +16676,21 @@
 				{
 					"line": 17,
 					"column": 24,
-					"rule": "script-interpolation",
-					"code": "unknown-script-value",
-					"message": "interpolated value may contain characters that change script syntax; pass it through an environment variable and read that variable as data instead. surrounding quotes do not prevent template substitution"
+					"rule": "expression-reference",
+					"code": "unknown-property",
+					"message": "property \"ccc\" is not defined in needs.caller.outputs"
+				},
+				{
+					"line": 21,
+					"column": 7,
+					"rule": "workflow-call",
+					"message": "input \"input1\" is not defined in \"./workflows/empty_reusable.yaml\" reusable workflow. no input is defined"
+				},
+				{
+					"line": 23,
+					"column": 7,
+					"rule": "workflow-call",
+					"message": "secret \"secret1\" is not defined in \"./workflows/empty_reusable.yaml\" reusable workflow. no secret is defined"
 				}
 			]
 		},
@@ -15564,7 +16732,20 @@
 			"source_sha256": "9227f4de9b6f8446ce54a73311912dc1d94f1f88114394e241177fa29348b283",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"line": 5,
+					"column": 11,
+					"rule": "workflow-call",
+					"message": "input \"MY_INPUT_2\" is required by \"./reusable/upper.yaml\" reusable workflow"
+				},
+				{
+					"line": 5,
+					"column": 11,
+					"rule": "workflow-call",
+					"message": "secret \"MY_SECRET_2\" is required by \"./reusable/upper.yaml\" reusable workflow"
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/workflow_call_upper_case/workflows/ok_lower.yaml",
@@ -15648,30 +16829,30 @@
 				{
 					"line": 32,
 					"column": 30,
-					"rule": "script-interpolation",
-					"code": "unknown-script-value",
-					"message": "interpolated value may contain characters that change script syntax; pass it through an environment variable and read that variable as data instead. surrounding quotes do not prevent template substitution"
+					"rule": "expression-reference",
+					"code": "unknown-property",
+					"message": "property \"my_output_3\" is not defined in needs.upper.outputs"
 				},
 				{
 					"line": 33,
 					"column": 30,
-					"rule": "script-interpolation",
-					"code": "unknown-script-value",
-					"message": "interpolated value may contain characters that change script syntax; pass it through an environment variable and read that variable as data instead. surrounding quotes do not prevent template substitution"
+					"rule": "expression-reference",
+					"code": "unknown-property",
+					"message": "property \"MY_OUTPUT_3\" is not defined in needs.upper.outputs"
 				},
 				{
 					"line": 34,
 					"column": 30,
-					"rule": "script-interpolation",
-					"code": "unknown-script-value",
-					"message": "interpolated value may contain characters that change script syntax; pass it through an environment variable and read that variable as data instead. surrounding quotes do not prevent template substitution"
+					"rule": "expression-reference",
+					"code": "unknown-property",
+					"message": "property \"my_output_3\" is not defined in needs.lower.outputs"
 				},
 				{
 					"line": 35,
 					"column": 30,
-					"rule": "script-interpolation",
-					"code": "unknown-script-value",
-					"message": "interpolated value may contain characters that change script syntax; pass it through an environment variable and read that variable as data instead. surrounding quotes do not prevent template substitution"
+					"rule": "expression-reference",
+					"code": "unknown-property",
+					"message": "property \"MY_OUTPUT_3\" is not defined in needs.lower.outputs"
 				}
 			]
 		},
@@ -15681,7 +16862,32 @@
 			"source_sha256": "b681fd747fcdcf6533ecb1d1f01eea750cfeda4a5cad4261e08ac99f461dd822",
 			"configuration": null,
 			"configuration_sha256": null,
-			"findings": []
+			"findings": [
+				{
+					"line": 9,
+					"column": 7,
+					"rule": "workflow-call",
+					"message": "input \"MY_INPUT_3\" is not defined in \"./reusable/upper.yaml\" reusable workflow. defined inputs are \"MY_INPUT_1\", \"MY_INPUT_2\""
+				},
+				{
+					"line": 13,
+					"column": 7,
+					"rule": "workflow-call",
+					"message": "secret \"MY_SECRET_3\" is not defined in \"./reusable/upper.yaml\" reusable workflow. defined secrets are \"MY_SECRET_1\", \"MY_SECRET_2\""
+				},
+				{
+					"line": 19,
+					"column": 7,
+					"rule": "workflow-call",
+					"message": "input \"MY_INPUT_3\" is not defined in \"./reusable/lower.yaml\" reusable workflow. defined inputs are \"my_input_1\", \"my_input_2\""
+				},
+				{
+					"line": 23,
+					"column": 7,
+					"rule": "workflow-call",
+					"message": "secret \"MY_SECRET_3\" is not defined in \"./reusable/lower.yaml\" reusable workflow. defined secrets are \"my_secret_1\", \"my_secret_2\""
+				}
+			]
 		},
 		{
 			"id": "internal/development/tests/integration/workflow/testdata/projects/yaml_anchor_in_action/workflows/test.yaml",
@@ -15690,6 +16896,54 @@
 			"configuration": null,
 			"configuration_sha256": null,
 			"findings": [
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/yaml_anchor_in_action/action/action.yaml",
+					"line": 3,
+					"column": 14,
+					"rule": "syntax-check",
+					"code": "yaml-anchor",
+					"message": "YAML anchors are not supported in action metadata; remove anchor \"description\""
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/yaml_anchor_in_action/action/action.yaml",
+					"line": 6,
+					"column": 8,
+					"rule": "syntax-check",
+					"code": "yaml-anchor",
+					"message": "YAML anchors are not supported in action metadata; remove anchor \"input\""
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/yaml_anchor_in_action/action/action.yaml",
+					"line": 7,
+					"column": 18,
+					"rule": "syntax-check",
+					"code": "yaml-alias",
+					"message": "YAML aliases are not supported in action metadata; replace alias \"description\""
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/yaml_anchor_in_action/action/action.yaml",
+					"line": 8,
+					"column": 8,
+					"rule": "syntax-check",
+					"code": "yaml-alias",
+					"message": "YAML aliases are not supported in action metadata; replace alias \"input\""
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/yaml_anchor_in_action/action/action.yaml",
+					"line": 12,
+					"column": 18,
+					"rule": "syntax-check",
+					"code": "yaml-alias",
+					"message": "YAML aliases are not supported in action metadata; replace alias \"description\""
+				},
+				{
+					"file": "inputs/internal/development/tests/integration/workflow/testdata/projects/yaml_anchor_in_action/action/action.yaml",
+					"line": 20,
+					"column": 7,
+					"rule": "syntax-check",
+					"code": "yaml-alias",
+					"message": "YAML aliases are not supported in action metadata; replace alias \"description\""
+				},
 				{
 					"line": 9,
 					"column": 23,
