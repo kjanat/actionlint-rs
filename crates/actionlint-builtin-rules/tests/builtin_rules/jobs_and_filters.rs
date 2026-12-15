@@ -712,8 +712,10 @@ fn an_empty_runs_on_list_is_reported_as_a_job_without_a_runner() {
     );
 }
 
+/// GitHub run 49587791770 reported `queue: max` with `cancel-in-progress: true` at the `queue`
+/// value.
 #[test]
-fn queue_max_with_cancel_in_progress_is_rejected() {
+fn queue_max_with_cancel_in_progress_is_rejected_at_the_queue_value() {
     let concurrency = |queue: &str, cancel: &str| {
         formatdoc!(
             r#"
@@ -736,7 +738,7 @@ fn queue_max_with_cancel_in_progress_is_rejected() {
         expected: [(
             "workflow.yml",
             "queue-maximum-with-cancel-in-progress",
-            "true"
+            "max"
         )]
     );
     similar_asserts::assert_eq!(
