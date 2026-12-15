@@ -4,7 +4,6 @@ mod javascript;
 mod perl;
 mod php;
 mod posix_shell;
-mod posix_shell_variables;
 mod powershell;
 mod python;
 mod ruby;
@@ -77,17 +76,9 @@ pub enum UnlistedEnvironmentReadForm {
     EnvironmentListingCommand,
     UnsetOfAComputedName,
     AssignmentToAComputedName(String),
-    /// `read` without a name operand assigns `REPLY`, and `mapfile` without one assigns
-    /// `MAPFILE`.
-    ///
-    /// - [Bash Reference Manual, Bash Builtin Commands][builtins]
-    ///
-    /// [builtins]: https://www.gnu.org/software/bash/manual/html_node/Bash-Builtins.html
-    ImplicitAssignment {
-        command: String,
-        variable: &'static str,
-    },
     NestingDeeperThanTheReaderFollows,
+    ScriptFailsToParse,
+    UnclosedOpeningBracesPastTheReadingLimit,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

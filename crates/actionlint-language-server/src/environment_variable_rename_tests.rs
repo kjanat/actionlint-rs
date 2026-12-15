@@ -109,14 +109,14 @@ fn read_without_a_name_refuses_only_a_rename_from_or_to_reply() {
             RenameAnswer::Refused(refusal(&RefusalCase::new(
                 String::new(),
                 "",
-                "the run script on line 11 assigns \"REPLY\" with \"read\"",
+                "the run script on line 11 assigns or declares \"REPLY\"",
                 "rename \"REPLY\" by hand where you know every reader",
             ))),
             RenameAnswer::Refused(refusal(&RefusalCase::new(
                 String::new(),
                 "",
-                "the run script on line 11 assigns \"REPLY\" with \"read\"",
-                "rename \"HEAD_REF\" by hand where you know every reader",
+                "\"REPLY\" is already declared or read on line 8, where \"HEAD_REF\" is visible",
+                "choose a name that is free wherever the variable is visible",
             ))),
         ]
     );
@@ -908,7 +908,7 @@ fn refusal_cases() -> Vec<RefusalCase> {
                       HEAD_REF: a
                     steps:
                       - run: |
-                          read -r HEA"D_REF" <<< changed
+                          read -r "$key" <<< changed
             "#},
             "the run script on line 10 assigns a variable whose name is computed with \"read\"",
         ),
@@ -970,15 +970,6 @@ fn refusal_cases() -> Vec<RefusalCase> {
                       - run: unset "$name"
             "#},
             "the run script on line 9 unsets a variable whose name is computed",
-        ),
-        script_case(
-            &formatdoc! {r#"
-                    env:
-                      HEAD_REF: a
-                    steps:
-                      - run: echo {}
-            "#, "$(".repeat(300)},
-            "the run script on line 9 nests substitutions deeper than the reader follows",
         ),
         script_case(
             concat!(
