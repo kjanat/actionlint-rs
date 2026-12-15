@@ -32,6 +32,8 @@ pub struct WorkspaceRelativeUses;
 /// - [`ActionManager.cs`, lines 855 to 866][composite-self-repository]
 ///
 /// [composite-self-repository]: https://github.com/actions/runner/blob/4f3a1023d8715cf4e18d94a16429ba99901182ac/src/Runner.Worker/ActionManager.cs#L855-L866
+///
+/// A finding on a workflow step is information, and a finding on a composite step a warning.
 pub const WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT: RuleCode =
     RuleCode::new("workspace-path-without-a-known-checkout", Severity::Warning);
 
@@ -117,10 +119,10 @@ impl Rule for WorkspaceRelativeUses {
         if preceding.workspace != WorkspaceCheckout::NothingCheckedOut
             && !an_earlier_step_checks_out_the_repository
         {
-            report_with_fix_when_available(
-                report,
+            report.report_with_severity(
                 &WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT,
                 uses.text.span,
+                Severity::Information,
                 DiagnosticWording::stating(format!(
                     "\"{written}\" reads the runner workspace, and no earlier step is known to check out this repository there"
                 ))
