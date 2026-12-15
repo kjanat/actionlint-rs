@@ -30,6 +30,11 @@ tree it skips ignored files.
 | 1         | error diagnostics                                                             |
 | 2         | the check failed to run, or a rule or plugin failed and the report is partial |
 
+A note names a place the analysis left out and the reason, such as a run script
+that no rule reads or the error of a plugin. The command line prints notes on
+standard error, the JSON report lists them in `reasons_for_incompleteness`, and
+the language server shows them as messages. A note keeps the exit code.
+
 ## Language server
 
 `actionlint lsp` publishes diagnostics, offers fixes as code actions, explains

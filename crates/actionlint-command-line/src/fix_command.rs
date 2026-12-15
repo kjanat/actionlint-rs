@@ -7,6 +7,9 @@ use actionlint::fix_application::{
     unified_diff,
 };
 use actionlint::project_model::{DocumentOrigin, Project};
+use actionlint::report_rendering::{
+    TerminalColors, render_incompleteness_note_lines, render_rule_defect_lines,
+};
 use actionlint::source_text::{ColumnUnit, SourceId};
 use actionlint::{
     CheckedProject, ProjectAnalysis, check_verdict, render_check_summary, render_pretty_report,
@@ -183,6 +186,14 @@ pub fn fix_command() -> Command {
             ));
             context.out.raw_stderr(&written);
             context.out.raw_stderr(&status);
+            context.out.raw_stderr(&render_rule_defect_lines(
+                &analyses,
+                TerminalColors::Disabled,
+            ));
+            context.out.raw_stderr(&render_incompleteness_note_lines(
+                &analyses,
+                TerminalColors::Disabled,
+            ));
             context.out.raw_stderr(&render_check_summary(
                 &analyses,
                 rechecked
