@@ -133,15 +133,6 @@
 			],
 			"outputs": []
 		},
-		"//#record:go-findings": {
-			"cache": false
-		},
-		"//#test:compatibility": {
-			"dependsOn": [
-				"//#record:go-findings"
-			],
-			"cache": false
-		},
 		"//#lint:format": {
 			"outputs": []
 		},
@@ -307,22 +298,6 @@
 				"mise.toml"
 			],
 			"outputs": []
-		},
-		"//#format": {
-			"cache": false
-		},
-		"//#playground": {
-			"dependsOn": [
-				"//#format:wasm-package"
-			],
-			"cache": false,
-			"persistent": true
-		},
-		"//#record:event-payloads": {
-			"cache": false
-		},
-		"//#record:loose-mappings": {
-			"cache": false
 		},
 		"actionlint-rs#typecheck": {
 			"dependsOn": [

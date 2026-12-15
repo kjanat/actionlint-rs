@@ -64,14 +64,20 @@ pnpm.auto = true
 
 [tasks]  # tombi: format.rules.table-keys-order = "ascending"
 check                   = { run = "turbo run check" }
-format                  = { alias = ["fmt", "f"], run = "turbo run format" }
+format                  = { alias = ["fmt", "f"], run = "kprint fmt" }
 lint                    = { run = "turbo run lint" }
 plugins                 = { run = "turbo run build:plugins" }
-"record:event-payloads" = { run = "turbo run record:event-payloads" }
-"record:go-findings"    = { run = "turbo run record:go-findings" }
-"record:loose-mappings" = { run = "turbo run record:loose-mappings" }
+"record:event-payloads" = { run = "cargo run -p actionlint-conformance-testing --example record_event_payload_table" }
+"record:go-findings"    = { run = "node scripts/record-go-findings.mjs" }
+"record:loose-mappings" = { run = "cargo run -p actionlint-conformance-testing --example record_loose_mapping_definitions" }
 test                    = { run = "turbo run test" }
-"test:compatibility"    = { run = "turbo run test:compatibility" }
 "test:js"               = { run = "turbo run test:js" }
 "test:vscode"           = { run = "xvfb-run -a turbo run test:vscode" }
 wasm                    = { run = "turbo run format:wasm-package" }
+
+[tasks."test:compatibility"]
+depends = ["record:go-findings"]
+run     = [
+  "cargo test -p actionlint-conformance-testing --test comparison_against_go_findings --test reference_conformance --test yaml_parser_against_yamldotnet --test event_payload_table --test go_diagnostic_inventory --test loose_mapping_definitions --test expression_site_availability --test language_services_expression_cases -- --ignored",
+  "cargo test -p actionlint-workflow-lowering --test workflow_lowering -- --ignored",
+]

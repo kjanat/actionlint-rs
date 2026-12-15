@@ -176,7 +176,7 @@ scripts, so the built package is distributed under GPL-3.0-or-later. A build of
 rules and `LanguageServer` out and stays under the MIT license. The package runs
 no plugin, so it reports no ShellCheck finding.
 
-`pnpm run playground` starts the Vite development server for the playground at
+`pnpm exec vite` starts the Vite development server for the playground at
 <http://localhost:5173/>. Run `pnpm run build:wasm` before it to
 create `pkg/`. The playground is an editor with a file explorer, tabs, a
 problems panel, quick fixes, hovers and rename (F2). It runs `LanguageServer` in
