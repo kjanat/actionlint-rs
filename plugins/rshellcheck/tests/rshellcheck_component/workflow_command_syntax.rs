@@ -268,3 +268,25 @@ fn scripts_under_powershell_from_defaults_or_the_runner_stay_unread_and_a_compos
     ];
     similar_asserts::assert_eq!(actual: actual, expected: expected);
 }
+
+#[test]
+fn a_shell_that_reads_the_script_without_running_it_prints_no_command() {
+    let findings = rule_workflow_findings(
+        RULE,
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo '::unknown-command::message'
+                    shell: bash -n {0}
+                  - run: echo '::unknown-command::message'
+                    shell: bash -e {0}
+        "#},
+    );
+    similar_asserts::assert_eq!(
+        actual: texts(&findings).len(),
+        expected: 1
+    );
+}

@@ -7,6 +7,7 @@ use rshellcheck_core::interface::PositionMap;
 use actionlint_plugin_sdk::types::{ShellDialect, ShellOption, ShellOptionGroup};
 
 use crate::rshellcheck_run::byte_offset_of;
+use crate::run_script_check::shell_command_options_stop_the_script_commands;
 use crate::shell_script_parsing::{ShellScriptFailsToParse, parsed_shell_script, shell_of};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,14 +58,14 @@ pub(crate) fn exit_status_parameter_reads_after_errexit_commands(
     dialect: ShellDialect,
     shell_command_options: &[ShellOption],
 ) -> Result<Vec<Range<usize>>, ShellScriptFailsToParse> {
+    if shell_command_options_stop_the_script_commands(shell_command_options) {
+        return Ok(Vec::new());
+    }
     let enabled_at_start = |name: &str| {
         shell_command_options.iter().any(|option| {
             option.group == ShellOptionGroup::Set && option.name == name && option.enabled
         })
     };
-    if enabled_at_start("noexec") || enabled_at_start("onecmd") {
-        return Ok(Vec::new());
-    }
     let (root, positions) = parsed_shell_script(text, shell_of(dialect))?;
     let mut function_names = BTreeSet::new();
     root.visit_preorder(&mut |token: &Token| {
