@@ -10,7 +10,7 @@
 		"compare": "node scripts/compare.mjs",
 		"fmt": "mise run format",
 		"playground": "vite",
-		"site": "turbo run site",
+		"site": "turbo run build:site",
 		"test:browser": "node --test tests/playground-browser.test.mjs",
 		"test:harness": "node --test scripts/compare.test.mjs scripts/record-go-findings.test.mjs",
 		"test:layers": "node --test scripts/check-crate-layers.test.mjs scripts/check-readable-string-literals.test.mjs scripts/check-binary-under-test-use.test.mjs scripts/check-fields-repeated-as-empty.test.mjs scripts/check-banned-words.test.mjs",

@@ -41,9 +41,6 @@
 			"dependsOn": ["//#build:wasm", "//#build:rust-api-documentation"],
 			"inputs": ["examples/**", "!examples/plugins/**", "vite.config.mjs", "scripts/build-site.mjs"],
 			"outputs": ["_site/**"]
-		},
-		"site": {
-			"dependsOn": ["//#build:site"]
 		}
 	}
 }
