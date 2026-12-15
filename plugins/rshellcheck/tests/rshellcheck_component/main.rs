@@ -260,18 +260,18 @@ fn note(explanation: &str, document: &str, location_texts: &[&str]) -> SkippedNo
     }
 }
 
-fn skipped_notes_naming_rule(project: &Project, rule: &str) -> Vec<SkippedNote> {
+fn unevaluated_places_naming_rule(project: &Project, rule: &str) -> Vec<SkippedNote> {
     let run = run_with_options(NO_OPTIONS, project);
     similar_asserts::assert_eq!(actual: run.failures, expected: []);
-    let completeness = run.skipped_notes.into_iter().fold(
+    let completeness = run.unevaluated_places.into_iter().fold(
         Completeness::complete(),
-        Completeness::with_skipped_rule_note,
+        Completeness::with_unevaluated_place,
     );
     completeness
         .notes()
         .into_iter()
         .filter_map(|note| match note {
-            IncompletenessNote::RulesSkipped {
+            IncompletenessNote::Unevaluated {
                 rules,
                 reason,
                 locations,
@@ -290,23 +290,23 @@ fn skipped_notes_naming_rule(project: &Project, rule: &str) -> Vec<SkippedNote> 
                     })
                     .collect(),
             }),
-            IncompletenessNote::Reason { .. } | IncompletenessNote::RulesSkipped { .. } => None,
+            IncompletenessNote::Reason { .. } | IncompletenessNote::Unevaluated { .. } => None,
         })
         .collect()
 }
 
-fn explanations_and_rules_of_skipped_notes(project: &Project) -> Vec<(String, Vec<String>)> {
+fn explanations_and_rules_of_unevaluated_places(project: &Project) -> Vec<(String, Vec<String>)> {
     let run = run_with_options(NO_OPTIONS, project);
     similar_asserts::assert_eq!(actual: run.failures, expected: []);
-    let completeness = run.skipped_notes.into_iter().fold(
+    let completeness = run.unevaluated_places.into_iter().fold(
         Completeness::complete(),
-        Completeness::with_skipped_rule_note,
+        Completeness::with_unevaluated_place,
     );
     completeness
         .notes()
         .into_iter()
         .filter_map(|note| match note {
-            IncompletenessNote::RulesSkipped { rules, reason, .. } => Some((
+            IncompletenessNote::Unevaluated { rules, reason, .. } => Some((
                 reason.explanation.to_owned(),
                 rules.iter().map(|rule| rule.as_str().to_owned()).collect(),
             )),
@@ -641,7 +641,7 @@ fn a_job_default_shell_chooses_the_dialect_of_its_scripts() {
 }
 
 #[test]
-fn skipped_scripts_are_noted_once_per_file_and_shell() {
+fn unevaluated_scripts_are_noted_once_per_file_and_shell() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
@@ -704,7 +704,7 @@ fn skipped_scripts_are_noted_once_per_file_and_shell() {
         "#},
     );
     similar_asserts::assert_eq!(
-        actual: skipped_notes_naming_rule(&fixture.build(), RULE),
+        actual: unevaluated_places_naming_rule(&fixture.build(), RULE),
         expected: vec![
             note(
                 "cannot check the run scripts under shell \"bash -c {0}\", where the step passes the script path as the command string",

@@ -60,7 +60,7 @@ impl Rule for InvalidOutputFile {
             Ok(RunnerFileWrites::Literal(files)) => files,
             Ok(RunnerFileWrites::HoldsAStatementOutsideTheLiteralForms) => return Ok(()),
             Err(_) => {
-                report.skip(script.step, UNPARSED_SCRIPT_EXPLANATION);
+                report.unevaluated(script.step, UNPARSED_SCRIPT_EXPLANATION);
                 return Ok(());
             }
         };

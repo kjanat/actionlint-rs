@@ -163,11 +163,11 @@ fn lint_result(
                                 .collect(),
                         }
                     }
-                    CompletenessNote::RulesSkipped {
+                    CompletenessNote::Unevaluated {
                         rules,
                         reason,
                         locations,
-                    } => IncompletenessNote::RuleSkipped {
+                    } => IncompletenessNote::Unevaluated {
                         rules: rules.iter().map(ToString::to_string).collect(),
                         reason: reason.to_string(),
                         locations: locations
@@ -290,7 +290,7 @@ mod tests {
             .iter()
             .filter_map(|note| match note {
                 IncompletenessNote::AnalysisIncomplete { locations, .. } => Some(locations),
-                IncompletenessNote::RuleSkipped { .. }
+                IncompletenessNote::Unevaluated { .. }
                 | IncompletenessNote::PluginNotAvailableHere { .. } => None,
             })
             .flatten()
@@ -359,7 +359,7 @@ mod tests {
               - run: echo build
     "#};
 
-    fn skipped_rules_with_the_text_under_their_locations<'result>(
+    fn unevaluated_rules_with_the_text_under_their_locations<'result>(
         result: &'result LintResult,
         text_of_the_file: &'result str,
     ) -> Vec<(Vec<&'result str>, Vec<&'result str>)> {
@@ -367,7 +367,7 @@ mod tests {
             .incompleteness
             .iter()
             .filter_map(|note| match note {
-                IncompletenessNote::RuleSkipped {
+                IncompletenessNote::Unevaluated {
                     rules, locations, ..
                 } => Some((
                     rules.iter().map(String::as_str).collect(),
@@ -400,7 +400,7 @@ mod tests {
         )
         .unwrap();
         similar_asserts::assert_eq!(
-            actual: skipped_rules_with_the_text_under_their_locations(
+            actual: unevaluated_rules_with_the_text_under_their_locations(
                 &result,
                 WORKFLOW_THAT_RUNS_A_REPOSITORY_SCRIPT
             ),
@@ -420,7 +420,7 @@ mod tests {
         )
         .unwrap();
         similar_asserts::assert_eq!(
-            actual: skipped_rules_with_the_text_under_their_locations(
+            actual: unevaluated_rules_with_the_text_under_their_locations(
                 &result,
                 WORKFLOW_WITHOUT_A_REPOSITORY_SCRIPT
             )
@@ -550,7 +550,7 @@ mod remote_data_retrieved_by_the_caller {
             .iter()
             .filter_map(|note| match note {
                 IncompletenessNote::AnalysisIncomplete { reason, .. } => Some(reason.as_str()),
-                IncompletenessNote::RuleSkipped { .. }
+                IncompletenessNote::Unevaluated { .. }
                 | IncompletenessNote::PluginNotAvailableHere { .. } => None,
             })
             .collect()

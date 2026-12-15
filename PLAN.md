@@ -281,7 +281,7 @@ impl<'p, S: Subject> RuleContext<'p, S> {
 - `Reporter` takes a declared `RuleCode`, or a declared `RuleCodeFamily` with
   the code text and the severity. A report with an undeclared code becomes a
   `RuleDefect` in the analysis report.
-- A rule that cannot analyse part of its subject reports a skipped analysis: a
+- A rule that cannot analyse part of its subject reports an unevaluated place: a
   span and the rule's explanation. The check prints each explanation once per
   project file as an incompleteness note, and the suppression policy treats a
   suppression of that rule in the enclosing step or job as used.

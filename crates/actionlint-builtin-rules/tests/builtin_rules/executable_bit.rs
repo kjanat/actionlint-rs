@@ -4,9 +4,9 @@ use actionlint_project_model::{
 use indoc::{formatdoc, indoc};
 
 use crate::common::{
-    Finding, OwnedFindingTexts, OwnedFindingTextsAndSkippedRuleNotes, ProjectFixture,
-    SkippedRuleNoteParts, findings, owned_texts, skipped_rule_note_parts,
-    skipped_rule_notes_naming_rule, texts,
+    Finding, OwnedFindingTexts, OwnedFindingTextsAndUnevaluatedPlaces, ProjectFixture,
+    UnevaluatedPlaceParts, findings, owned_texts, texts, unevaluated_place_parts,
+    unevaluated_places_naming_rule,
 };
 
 const RULE: &str = "executable-bit";
@@ -95,10 +95,10 @@ fn job_findings(runs_on: &str, steps: &str) -> Vec<Finding> {
     findings(&job_project(runs_on, steps), RULE)
 }
 
-fn texts_and_notes(project: &Project) -> OwnedFindingTextsAndSkippedRuleNotes {
+fn texts_and_notes(project: &Project) -> OwnedFindingTextsAndUnevaluatedPlaces {
     (
         owned_texts(&findings(project, RULE)),
-        skipped_rule_notes_naming_rule(project, RULE),
+        unevaluated_places_naming_rule(project, RULE),
     )
 }
 
@@ -110,8 +110,8 @@ fn script_without_executable_bit(document: &str, text: &str) -> OwnedFindingText
     )]
 }
 
-fn note(explanation: &str, location_texts: &[&str]) -> Vec<SkippedRuleNoteParts> {
-    vec![skipped_rule_note_parts(
+fn note(explanation: &str, location_texts: &[&str]) -> Vec<UnevaluatedPlaceParts> {
+    vec![unevaluated_place_parts(
         explanation,
         "workflow.yml",
         location_texts,
@@ -379,7 +379,7 @@ fn the_script_must_be_the_first_command_and_plain() {
         "bad.sh",
         "",
     ];
-    let actual: Vec<(&str, OwnedFindingTextsAndSkippedRuleNotes)> = runs
+    let actual: Vec<(&str, OwnedFindingTextsAndUnevaluatedPlaces)> = runs
         .iter()
         .map(|run| {
             let steps = formatdoc!(
@@ -533,8 +533,8 @@ fn standalone_and_nested_composite_actions() {
     let standalone = standalone.build();
     similar_asserts::assert_eq!(actual: findings(&standalone, RULE), expected: []);
     similar_asserts::assert_eq!(
-        actual: skipped_rule_notes_naming_rule(&standalone, RULE),
-        expected: vec![skipped_rule_note_parts(
+        actual: unevaluated_places_naming_rule(&standalone, RULE),
+        expected: vec![unevaluated_place_parts(
             "cannot check the script \"./bad.sh\", in a composite action without a known caller",
             "action.yml",
             &["./bad.sh"],
@@ -693,7 +693,7 @@ fn undetermined_shells_directories_and_earlier_actions_stop_the_rule() {
         );
         texts_and_notes(&fixture.build())
     };
-    let actual: Vec<(&str, OwnedFindingTextsAndSkippedRuleNotes)> = vec![
+    let actual: Vec<(&str, OwnedFindingTextsAndUnevaluatedPlaces)> = vec![
         (
             "an earlier local action",
             job_case(indoc! {r#"
@@ -763,7 +763,7 @@ fn undetermined_shells_directories_and_earlier_actions_stop_the_rule() {
                 "a composite shell written as an expression",
                 (
                     Vec::new(),
-                    vec![skipped_rule_note_parts(
+                    vec![unevaluated_place_parts(
                         "cannot check the script \"./bad.sh\", whose shell holds an expression",
                         "local/action.yml",
                         &["./bad.sh"],
@@ -882,69 +882,69 @@ fn scripts_the_rule_cannot_judge_are_noted_by_reason() {
         "#},
     );
     similar_asserts::assert_eq!(
-        actual: skipped_rule_notes_naming_rule(&fixture.build(), RULE),
+        actual: unevaluated_places_naming_rule(&fixture.build(), RULE),
         expected: vec![
-            skipped_rule_note_parts(
+            unevaluated_place_parts(
                 "cannot check the script \"./bad.sh\", whose command line holds words the rule does not parse",
                 "workflow.yml",
                 &["./bad.sh $HOME"],
             ),
-            skipped_rule_note_parts(
+            unevaluated_place_parts(
                 "cannot check the script \"./bad.sh\", whose shell holds an expression",
                 "workflow.yml",
                 &["./bad.sh"],
             ),
-            skipped_rule_note_parts(
+            unevaluated_place_parts(
                 "cannot check the script \"./bad.sh\", under shell \"sh -o pipefail {0}\", whose arguments are undetermined",
                 "workflow.yml",
                 &["./bad.sh"],
             ),
-            skipped_rule_note_parts(
+            unevaluated_place_parts(
                 "cannot check the script \"./bad.sh\", from a working directory written as an expression",
                 "workflow.yml",
                 &["./bad.sh"],
             ),
-            skipped_rule_note_parts(
+            unevaluated_place_parts(
                 "cannot check the script \"./untracked.sh\", whose Git file mode was not recorded",
                 "workflow.yml",
                 &["./untracked.sh"],
             ),
-            skipped_rule_note_parts(
+            unevaluated_place_parts(
                 "cannot check the script \"./bad.sh\", whose environment may run shell startup code",
                 "workflow.yml",
                 &["./bad.sh"],
             ),
-            skipped_rule_note_parts(
+            unevaluated_place_parts(
                 "cannot check the script \"./bad.sh\", in a job whose runs-on comes from an expression",
                 "workflow.yml",
                 &["./bad.sh"],
             ),
-            skipped_rule_note_parts(
+            unevaluated_place_parts(
                 "cannot check the script \"./bad.sh\", in a job whose runs-on labels name no known platform",
                 "workflow.yml",
                 &["./bad.sh"],
             ),
-            skipped_rule_note_parts(
+            unevaluated_place_parts(
                 "cannot check the script \"./bad.sh\", in a job whose runs-on labels name Windows and Linux or macOS",
                 "workflow.yml",
                 &["./bad.sh"],
             ),
-            skipped_rule_note_parts(
+            unevaluated_place_parts(
                 "cannot check the script \"./bad.sh\", in a job without runs-on",
                 "workflow.yml",
                 &["./bad.sh"],
             ),
-            skipped_rule_note_parts(
+            unevaluated_place_parts(
                 "cannot check the script \"./bad.sh\", whose checkout state before the step is undetermined",
                 "workflow.yml",
                 &["./bad.sh"],
             ),
-            skipped_rule_note_parts(
+            unevaluated_place_parts(
                 "cannot check the script \"./bad.sh\", under run defaults written as an expression",
                 "workflow.yml",
                 &["./bad.sh"],
             ),
-            skipped_rule_note_parts(
+            unevaluated_place_parts(
                 "cannot check the script \"./bad.sh\", in a job whose container image is an expression or missing",
                 "workflow.yml",
                 &["./bad.sh"],
@@ -971,7 +971,7 @@ fn an_untracked_script_is_noted_only_where_git_file_modes_are_missing() {
                       - run: ./untracked.sh
             "#},
         );
-        skipped_rule_notes_naming_rule(&fixture.build(), RULE)
+        unevaluated_places_naming_rule(&fixture.build(), RULE)
     };
     similar_asserts::assert_eq!(
         actual: vec![

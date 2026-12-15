@@ -16,7 +16,7 @@ test('each kind of analysis note the server sends is read with its fields', () =
 	const params = {
 		notes: [
 			{ kind: 'analysis-incomplete', reason: 'actions/checkout@v4 was not retrieved', locations: [LOCATION] },
-			{ kind: 'rule-skipped', rules: ['invalid-output-file'], reason: 'cannot check the script', locations: [] },
+			{ kind: 'unevaluated', rules: ['invalid-output-file'], reason: 'cannot check the script', locations: [] },
 			{ kind: 'plugin-not-available-here', plugin: 'step-name-required' },
 		],
 	};
@@ -30,7 +30,7 @@ test('a notes payload of an unknown shape is unreadable as a whole', () => {
 		{ notes: 'none' },
 		{ notes: [{ kind: 'surprise' }] },
 		{ notes: [{ kind: 'analysis-incomplete', reason: 'r', locations: [{ uri: 'file:///a' }] }] },
-		{ notes: [{ kind: 'rule-skipped', rules: [3], reason: 'r', locations: [] }] },
+		{ notes: [{ kind: 'unevaluated', rules: [3], reason: 'r', locations: [] }] },
 	];
 	assert.deepStrictEqual(payloads.map(payload => parsedAnalysisNotes(payload).kind), [
 		'unreadable',
@@ -44,9 +44,9 @@ test('a notes payload of an unknown shape is unreadable as a whole', () => {
 test('a note is worded like the server words it', () => {
 	const notes: AnalysisNote[] = [
 		{ kind: 'analysis-incomplete', reason: 'actions/checkout@v4 was not retrieved', locations: [] },
-		{ kind: 'rule-skipped', rules: ['invalid-output-file'], reason: 'cannot check the script', locations: [] },
-		{ kind: 'rule-skipped', rules: ['a', 'b', 'c'], reason: 'need a plugin', locations: [] },
-		{ kind: 'rule-skipped', rules: [], reason: 'nothing ran', locations: [] },
+		{ kind: 'unevaluated', rules: ['invalid-output-file'], reason: 'cannot check the script', locations: [] },
+		{ kind: 'unevaluated', rules: ['a', 'b', 'c'], reason: 'need a plugin', locations: [] },
+		{ kind: 'unevaluated', rules: [], reason: 'nothing ran', locations: [] },
 		{ kind: 'plugin-not-available-here', plugin: 'step-name-required' },
 	];
 	assert.deepStrictEqual(notes.map(wordedNote), [

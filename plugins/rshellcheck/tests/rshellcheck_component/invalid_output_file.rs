@@ -1,7 +1,8 @@
 use indoc::indoc;
 
 use crate::{
-    ProjectFixture, note, rule_findings, rule_workflow_findings, skipped_notes_naming_rule, texts,
+    ProjectFixture, note, rule_findings, rule_workflow_findings, texts,
+    unevaluated_places_naming_rule,
 };
 
 const RULE: &str = "rshellcheck:invalid-output-file";
@@ -151,7 +152,7 @@ fn a_composite_action_step_is_checked_like_a_job_step() {
 }
 
 #[test]
-fn scripts_the_rule_cannot_read_are_noted_as_skipped() {
+fn scripts_the_rule_cannot_read_are_noted_as_unevaluated() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
@@ -167,7 +168,7 @@ fn scripts_the_rule_cannot_read_are_noted_as_skipped() {
         "#},
     );
     similar_asserts::assert_eq!(
-        actual: skipped_notes_naming_rule(&fixture.build(), RULE),
+        actual: unevaluated_places_naming_rule(&fixture.build(), RULE),
         expected: vec![
             note(
                 "cannot check the run scripts under shell \"bash -c {0}\", where the step passes the script path as the command string",

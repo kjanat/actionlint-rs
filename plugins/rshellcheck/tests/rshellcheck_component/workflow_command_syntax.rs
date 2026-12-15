@@ -1,8 +1,8 @@
 use indoc::indoc;
 
 use crate::{
-    OwnedFindingTexts, ProjectFixture, explanations_and_rules_of_skipped_notes, note, owned_texts,
-    rule_findings, rule_workflow_findings, skipped_notes_naming_rule, texts,
+    OwnedFindingTexts, ProjectFixture, explanations_and_rules_of_unevaluated_places, note,
+    owned_texts, rule_findings, rule_workflow_findings, texts, unevaluated_places_naming_rule,
 };
 
 const RULE: &str = "rshellcheck:workflow-command-syntax";
@@ -99,7 +99,7 @@ fn only_printed_lines_before_unknown_output_are_read() {
 }
 
 #[test]
-fn scripts_the_rule_cannot_read_are_noted_as_skipped() {
+fn scripts_the_rule_cannot_read_are_noted_as_unevaluated() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
@@ -115,7 +115,7 @@ fn scripts_the_rule_cannot_read_are_noted_as_skipped() {
         "#},
     );
     similar_asserts::assert_eq!(
-        actual: skipped_notes_naming_rule(&fixture.build(), RULE),
+        actual: unevaluated_places_naming_rule(&fixture.build(), RULE),
         expected: vec![
             note(
                 "cannot check the run scripts under shell \"sh -o pipefail {0}\", whose options lie outside the known options of that shell",
@@ -152,7 +152,7 @@ fn one_note_for_a_skipped_script_lists_every_rule_of_the_plugin_that_skips_it() 
     let rules =
         |names: &[&str]| -> Vec<String> { names.iter().map(|name| (*name).to_owned()).collect() };
     similar_asserts::assert_eq!(
-        actual: explanations_and_rules_of_skipped_notes(&fixture.build()),
+        actual: explanations_and_rules_of_unevaluated_places(&fixture.build()),
         expected: vec![
             (
                 "cannot check the run scripts under shell \"bash -c {0}\", where the step passes the script path as the command string"
@@ -185,7 +185,7 @@ fn scripts_under_powershell_from_defaults_or_the_runner_stay_unread_and_a_compos
         let project = fixture.build();
         (
             owned_texts(&rule_findings(RULE, &project)),
-            skipped_notes_naming_rule(&project, RULE),
+            unevaluated_places_naming_rule(&project, RULE),
         )
     };
     let composite_case = {
@@ -205,7 +205,7 @@ fn scripts_under_powershell_from_defaults_or_the_runner_stay_unread_and_a_compos
         let project = fixture.build();
         (
             owned_texts(&rule_findings(RULE, &project)),
-            skipped_notes_naming_rule(&project, RULE),
+            unevaluated_places_naming_rule(&project, RULE),
         )
     };
     let actual: Vec<(&str, (OwnedFindingTexts, Vec<crate::SkippedNote>))> = vec![

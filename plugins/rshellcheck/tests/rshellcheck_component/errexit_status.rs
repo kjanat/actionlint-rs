@@ -2,7 +2,7 @@ use indoc::{formatdoc, indoc};
 
 use crate::{
     OwnedFindingTexts, ProjectFixture, SkippedNote, note, owned_texts, rule_findings,
-    rule_workflow_findings, skipped_notes_naming_rule,
+    rule_workflow_findings, unevaluated_places_naming_rule,
 };
 
 const RULE: &str = "rshellcheck:errexit-status";
@@ -111,7 +111,7 @@ fn the_shell_from_job_defaults_workflow_defaults_the_runner_or_a_composite_step_
         let project = fixture.build();
         (
             owned_texts(&rule_findings(RULE, &project)),
-            skipped_notes_naming_rule(&project, RULE),
+            unevaluated_places_naming_rule(&project, RULE),
         )
     };
     let composite_case = {
@@ -133,7 +133,7 @@ fn the_shell_from_job_defaults_workflow_defaults_the_runner_or_a_composite_step_
         let project = fixture.build();
         (
             owned_texts(&rule_findings(RULE, &project)),
-            skipped_notes_naming_rule(&project, RULE),
+            unevaluated_places_naming_rule(&project, RULE),
         )
     };
     let actual: Vec<(&str, (OwnedFindingTexts, Vec<SkippedNote>))> = vec![
@@ -217,7 +217,7 @@ fn the_shell_from_job_defaults_workflow_defaults_the_runner_or_a_composite_step_
 }
 
 #[test]
-fn scripts_the_rule_cannot_read_are_noted_as_skipped() {
+fn scripts_the_rule_cannot_read_are_noted_as_unevaluated() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
@@ -233,7 +233,7 @@ fn scripts_the_rule_cannot_read_are_noted_as_skipped() {
         "#},
     );
     similar_asserts::assert_eq!(
-        actual: skipped_notes_naming_rule(&fixture.build(), RULE),
+        actual: unevaluated_places_naming_rule(&fixture.build(), RULE),
         expected: vec![
             note(
                 "cannot check the run scripts under shell \"sh -o pipefail {0}\", whose options lie outside the known options of that shell",

@@ -1,6 +1,6 @@
 use actionlint_analysis_engine::AnalysisReport;
 use actionlint_diagnostic::{
-    Blocking, Completeness, DiagnosticWording, InvalidFix, RuleId, Severity, SkippedRuleNote,
+    Blocking, Completeness, DiagnosticWording, InvalidFix, RuleId, Severity, UnevaluatedPlace,
 };
 use actionlint_project_model::ProjectBuilder;
 use actionlint_report_rendering::{
@@ -409,7 +409,7 @@ fn the_pretty_report_names_a_rule_that_panicked_with_its_message_when_it_has_one
 }
 
 #[test]
-fn rules_skipped_for_one_reason_get_one_note_in_the_pretty_report() {
+fn unevaluated_rules_for_one_reason_get_one_note_in_the_pretty_report() {
     let workflow = ProjectWithOneSourceFile::named(
         "ci.yml",
         indoc! {r#"
@@ -418,7 +418,7 @@ fn rules_skipped_for_one_reason_get_one_note_in_the_pretty_report() {
               - run: b
         "#},
     );
-    let skipped = |rule: &str, text_under_the_span: &str| SkippedRuleNote {
+    let skipped = |rule: &str, text_under_the_span: &str| UnevaluatedPlace {
         rule: RuleId::new(rule).unwrap(),
         explanation: "cannot check the run scripts under shell \"pwsh\"".to_owned(),
         document: "ci.yml".to_owned(),
@@ -426,9 +426,9 @@ fn rules_skipped_for_one_reason_get_one_note_in_the_pretty_report() {
     };
     let analysis = AnalysisReport::new(
         Completeness::complete()
-            .with_skipped_rule_note(skipped("shellcheck", "run: a"))
-            .with_skipped_rule_note(skipped("invalid-output-file", "run: a"))
-            .with_skipped_rule_note(skipped("shellcheck", "run: b")),
+            .with_unevaluated_place(skipped("shellcheck", "run: a"))
+            .with_unevaluated_place(skipped("invalid-output-file", "run: a"))
+            .with_unevaluated_place(skipped("shellcheck", "run: b")),
     );
     let sentence_of_the_note = analysis.completeness.notes()[0].to_string();
     similar_asserts::assert_eq!(

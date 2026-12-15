@@ -42,7 +42,7 @@ pub(crate) fn script_file_shell<'script>(
         }) => undetermined_arguments_reason(*arguments),
         None => ", a shell other than bash and sh",
     };
-    report.skip(
+    report.unevaluated(
         script.step,
         format!(
             "cannot check the run scripts under shell \"{}\"{reason}",
@@ -91,7 +91,7 @@ fn report_rshellcheck_run_result(
     report: &mut Reporter,
 ) {
     if let Some(internal_error) = run_result.dataflow_stop {
-        report.skip(
+        report.unevaluated(
             script.step,
             format!(
                 "cannot report dataflow findings for a run script, where ShellCheck stopped its dataflow analysis with \"{internal_error}\""
@@ -269,7 +269,7 @@ mod tests {
     #[test]
     fn a_stopped_dataflow_analysis_is_skipped_and_an_unplaced_finding_lands_on_the_script() {
         use actionlint_plugin_sdk::types::{
-            CheckResult, EnvironmentNames, Report, SkippedAnalysis, Span,
+            CheckResult, EnvironmentNames, Report, Span, UnevaluatedSpan,
         };
 
         use crate::rshellcheck_run::Finding;
@@ -322,7 +322,7 @@ mod tests {
                     help: None,
                     fixes: Vec::new(),
                 }],
-                skipped: vec![SkippedAnalysis {
+                unevaluated: vec![UnevaluatedSpan {
                     span: Span { start: 0, end: 12 },
                     explanation: "cannot report dataflow findings for a run script, where ShellCheck stopped its dataflow analysis with \"Missing root\"".to_owned(),
                 }],

@@ -36,7 +36,7 @@ pub fn rules_and_located_texts_of_each_incompleteness_note(
         .map(|note| {
             let (rules, skipped, locations): (&[RuleId], _, &[Location]) = match note {
                 IncompletenessNote::Reason { locations, .. } => (&[], None, locations),
-                IncompletenessNote::RulesSkipped {
+                IncompletenessNote::Unevaluated {
                     rules,
                     reason,
                     locations,

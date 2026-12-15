@@ -41,7 +41,7 @@ enum NoteParts {
         reason: String,
         places: Vec<String>,
     },
-    RulesSkipped {
+    Unevaluated {
         rules: Vec<String>,
         explanation: String,
         document: String,
@@ -71,11 +71,11 @@ fn note_parts(project: &Project, notes: &[IncompletenessNote<'_>]) -> Vec<NotePa
                 reason: (*reason).to_owned(),
                 places: places(project, locations),
             },
-            IncompletenessNote::RulesSkipped {
+            IncompletenessNote::Unevaluated {
                 rules,
                 reason,
                 locations,
-            } => NoteParts::RulesSkipped {
+            } => NoteParts::Unevaluated {
                 rules: rules.iter().map(|rule| rule.as_str().to_owned()).collect(),
                 explanation: reason.explanation.to_owned(),
                 document: reason.document.to_owned(),
@@ -391,14 +391,14 @@ impl Rule for SkipsEveryDocument {
         if let Some(start) = text.find("echo") {
             let start = u32::try_from(start).unwrap();
             let span = Span::new(ByteOffset::new(start), ByteOffset::new(start + 4)).unwrap();
-            report.report_skipped_analysis(span, "cannot check the script");
+            report.report_unevaluated_place(span, "cannot check the script");
         }
     }
 }
 
 #[test]
-fn a_skipped_analysis_in_a_project_file_becomes_a_note_naming_the_file_and_remote_files_leave_none()
-{
+fn an_unevaluated_place_in_a_project_file_becomes_a_note_naming_the_file_and_remote_files_leave_none()
+ {
     let mut builder = ProjectBuilder::new();
     let script = indoc! {r#"
         on: push
@@ -429,7 +429,7 @@ fn a_skipped_analysis_in_a_project_file_becomes_a_note_naming_the_file_and_remot
     let project = builder.build();
     let rules = RuleSet::new().with_rule(SkipsEveryDocument).unwrap();
     let report = analyze(&project, &rules);
-    let skipped = |document: &str| NoteParts::RulesSkipped {
+    let skipped = |document: &str| NoteParts::Unevaluated {
         rules: vec!["skips-every-document".to_owned()],
         explanation: "cannot check the script".to_owned(),
         document: document.to_owned(),

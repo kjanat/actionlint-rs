@@ -109,7 +109,7 @@ fn a_client_with_the_notes_capability_receives_the_notes_and_no_note_diagnostic(
             notes[1]
         ]),
         expected: json!([
-            { "kind": "rule-skipped", "rules": ["executable-bit"], "uri": uri_of(WORKFLOW) },
+            { "kind": "unevaluated", "rules": ["executable-bit"], "uri": uri_of(WORKFLOW) },
             { "kind": "plugin-not-available-here", "plugin": "./example.wasm" }
         ])
     );
@@ -256,7 +256,8 @@ fn a_pwsh_step_under_the_rshellcheck_plugin_gets_a_note_at_its_shell_that_no_plu
 }
 
 #[test]
-fn a_step_the_rshellcheck_rules_skip_gives_a_client_with_the_notes_capability_their_skipped_note() {
+fn a_step_the_rshellcheck_rules_leave_unevaluated_gives_a_client_with_the_notes_capability_their_note()
+ {
     let (_, sent) = sent_after_opening_under_the_rshellcheck_plugin(
         notes_capability(),
         WORKFLOW_WITH_A_BASH_STEP_THAT_PASSES_THE_SCRIPT_PATH_AS_THE_COMMAND_STRING,
@@ -269,7 +270,7 @@ fn a_step_the_rshellcheck_rules_skip_gives_a_client_with_the_notes_capability_th
         ]),
         expected: json!([
             {
-                "kind": "rule-skipped",
+                "kind": "unevaluated",
                 "rules": RSHELLCHECK_RULES,
                 "uri": uri_of(WORKFLOW)
             }
@@ -285,7 +286,7 @@ fn a_step_the_rshellcheck_rules_skip_gives_a_client_with_the_notes_capability_th
 }
 
 #[test]
-fn a_step_the_rshellcheck_rules_skip_gives_a_client_without_the_notes_capability_an_information_diagnostic()
+fn a_step_the_rshellcheck_rules_leave_unevaluated_gives_a_client_without_the_notes_capability_an_information_diagnostic()
  {
     let workflow = WORKFLOW_WITH_A_BASH_STEP_THAT_PASSES_THE_SCRIPT_PATH_AS_THE_COMMAND_STRING;
     let (_, with_the_capability) =

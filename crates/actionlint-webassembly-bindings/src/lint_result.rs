@@ -100,7 +100,7 @@ pub enum IncompletenessNote {
         reason: String,
         locations: Vec<SourceLocation>,
     },
-    RuleSkipped {
+    Unevaluated {
         rules: Vec<String>,
         reason: String,
         locations: Vec<SourceLocation>,

@@ -402,9 +402,9 @@ fn a_plugin_that_fails_after_a_report_keeps_the_report_and_is_a_plugin_failure()
 }
 
 #[test]
-fn a_skipped_analysis_of_a_plugin_becomes_a_skipped_rule_note() {
+fn an_unevaluated_span_of_a_plugin_becomes_an_unevaluated_place() {
     let project = workflow_project(include_str!(
-        "fixtures/a-skipped-analysis-of-a-plugin-becomes-a-skipped-rule-note.yml"
+        "fixtures/an-unevaluated-span-of-a-plugin-becomes-an-unevaluated-place.yml"
     ));
     let host = host_with(PluginLimits::default());
     let plugin = load(&host, MISBEHAVING_COMPONENT).unwrap();
@@ -413,7 +413,7 @@ fn a_skipped_analysis_of_a_plugin_becomes_a_skipped_rule_note() {
     similar_asserts::assert_eq!(actual: run.diagnostics, expected: []);
     let source = project.documents()[0].source();
     let notes: Vec<(&str, &str, &str, Option<&str>)> = run
-        .skipped_notes
+        .unevaluated_places
         .iter()
         .map(|note| {
             (

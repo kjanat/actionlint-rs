@@ -2,8 +2,8 @@ use actionlint_project_model::{WorkflowNameCoverage, WorkflowNameInventory};
 use indoc::{formatdoc, indoc};
 
 use crate::common::{
-    OwnedFindingTextsAndSkippedRuleNotes, ProjectFixture, findings, owned_texts,
-    skipped_rule_note_parts, skipped_rule_notes_naming_rule, texts,
+    OwnedFindingTextsAndUnevaluatedPlaces, ProjectFixture, findings, owned_texts, texts,
+    unevaluated_place_parts, unevaluated_places_naming_rule,
 };
 
 const BODY: &str = indoc! {r#"
@@ -105,7 +105,7 @@ fn duplicate_workflow_name_compares_checked_workflows_with_every_workflow_file()
         ))
     );
     let unparsed_list = |document: &str| {
-        skipped_rule_note_parts(
+        unevaluated_place_parts(
             "cannot compare the workflow name \"Publish packages\" with the name of \
              \".github/workflows/list.yml\", which the check could not parse",
             document,
@@ -113,7 +113,7 @@ fn duplicate_workflow_name_compares_checked_workflows_with_every_workflow_file()
         )
     };
     similar_asserts::assert_eq!(
-        actual: skipped_rule_notes_naming_rule(&project, "duplicate-workflow-name"),
+        actual: unevaluated_places_naming_rule(&project, "duplicate-workflow-name"),
         expected: vec![
             unparsed_list(".github/workflows/checked.yml"),
             unparsed_list(".github/workflows/release-go.yml"),
@@ -140,17 +140,17 @@ fn duplicate_workflow_name_notes_an_inventory_it_cannot_complete() {
         let project = fixture.build();
         (
             owned_texts(&findings(&project, "duplicate-workflow-name")),
-            skipped_rule_notes_naming_rule(&project, "duplicate-workflow-name"),
+            unevaluated_places_naming_rule(&project, "duplicate-workflow-name"),
         )
     };
     let note = |explanation: &str| {
-        vec![skipped_rule_note_parts(
+        vec![unevaluated_place_parts(
             explanation,
             ".github/workflows/ci.yml",
             &["CI"],
         )]
     };
-    let actual: Vec<(&str, OwnedFindingTextsAndSkippedRuleNotes)> = vec![
+    let actual: Vec<(&str, OwnedFindingTextsAndUnevaluatedPlaces)> = vec![
         (
             "not read",
             findings_and_notes(Some(WorkflowNameInventory::NotRead)),
@@ -235,7 +235,7 @@ fn workflow_run_names_reports_a_pattern_that_matches_no_workflow_name() {
         )
     );
     similar_asserts::assert_eq!(
-        actual: skipped_rule_notes_naming_rule(&project, "workflow-run-names"),
+        actual: unevaluated_places_naming_rule(&project, "workflow-run-names"),
         expected: []
     );
 }
@@ -288,11 +288,11 @@ fn workflow_run_names_notes_names_it_cannot_determine() {
         let project = fixture.build();
         (
             owned_texts(&findings(&project, "workflow-run-names")),
-            skipped_rule_notes_naming_rule(&project, "workflow-run-names"),
+            unevaluated_places_naming_rule(&project, "workflow-run-names"),
         )
     };
     let note = |explanation: &str| {
-        vec![skipped_rule_note_parts(
+        vec![unevaluated_place_parts(
             explanation,
             ".github/workflows/consumer.yml",
             &["Deploy"],

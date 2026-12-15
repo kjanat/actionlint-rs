@@ -79,8 +79,8 @@ mod tests {
     use actionlint_plugin_sdk::types::{
         CheckResult, Document, DocumentKind, EnvironmentNames, Occurrence, Report, RunnerPlatform,
         Severity, ShFamilyShell, ShellCommand, ShellDialect, ShellInputOtherThanTheScriptFile,
-        ShellOption, ShellOptionGroup, ShellOrigin, ShellScriptInput, SkippedAnalysis,
-        SourceSegment, SourceSegmentKind, Span, TextRange, UndeterminedShellArguments,
+        ShellOption, ShellOptionGroup, ShellOrigin, ShellScriptInput, SourceSegment,
+        SourceSegmentKind, Span, TextRange, UndeterminedShellArguments, UnevaluatedSpan,
     };
 
     use super::*;
@@ -174,7 +174,7 @@ mod tests {
                     help: None,
                     fixes: Vec::new(),
                 }],
-                skipped: Vec::new(),
+                unevaluated: Vec::new(),
                 failure: None,
             }
         );
@@ -216,7 +216,7 @@ mod tests {
     }
 
     #[test]
-    fn a_script_that_rshellcheck_cannot_check_is_skipped_with_the_reason() {
+    fn a_script_that_rshellcheck_cannot_check_is_unevaluated_with_the_reason() {
         let command = |command_line: &str, sh_family| ShellCommand {
             command_line: command_line.to_owned(),
             origin: ShellOrigin::Step,
@@ -297,16 +297,16 @@ mod tests {
             ),
             command("bash -q {0}", sh_family(ShellScriptInput::InvalidArguments)),
         ];
-        let skipped: Vec<(Vec<SkippedAnalysis>, Vec<Report>)> = shells
+        let unevaluated_spans_and_reports: Vec<(Vec<UnevaluatedSpan>, Vec<Report>)> = shells
             .into_iter()
             .map(|shell| {
                 let result = check("{}", script("echo $1", shell, RunnerPlatform::LinuxOrMacos));
-                (result.skipped, result.reports)
+                (result.unevaluated, result.reports)
             })
             .collect();
-        let skip = |explanation: &str| {
+        let unevaluated = |explanation: &str| {
             (
-                vec![SkippedAnalysis {
+                vec![UnevaluatedSpan {
                     span: STEP,
                     explanation: explanation.to_owned(),
                 }],
@@ -314,19 +314,19 @@ mod tests {
             )
         };
         similar_asserts::assert_eq!(
-            actual: skipped,
+            actual: unevaluated_spans_and_reports,
             expected: [
-                skip(r#"cannot check the run scripts under shell "pwsh", a shell other than bash and sh"#),
-                skip(r#"cannot check the run scripts under shell "bash -c {0}", where the step passes the script path as the command string"#),
-                skip(r#"cannot check the run scripts under shell "bash -c 'echo' {0}", where the shell runs the command string after -c in place of the script"#),
-                skip(r#"cannot check the run scripts under shell "bash -s {0}", where the shell reads its commands from standard input"#),
-                skip(r#"cannot check the run scripts under shell "bash x.sh {0}", where the shell runs the file named before {0} in place of the script"#),
-                skip(r#"cannot check the run scripts under shell "bash -e", whose arguments hold no {0}"#),
-                skip(r#"cannot check the run scripts under shell "bash --help {0}", where --help or --version makes the shell exit before the script"#),
-                skip(r#"cannot check the run scripts under shell "busybox-bash {0}", a shell other than bash and sh"#),
-                skip(r#"cannot check the run scripts under shell "bash ${{ inputs.flags }} {0}", whose arguments hold an expression"#),
-                skip(r#"cannot check the run scripts under shell "bash -o 'x' {0}" outside Linux and macOS runners, where the program decides the meaning of single quotes"#),
-                skip(r#"cannot check the run scripts under shell "bash --rcfile x {0}", whose options lie outside the known options of that shell"#),
+                unevaluated(r#"cannot check the run scripts under shell "pwsh", a shell other than bash and sh"#),
+                unevaluated(r#"cannot check the run scripts under shell "bash -c {0}", where the step passes the script path as the command string"#),
+                unevaluated(r#"cannot check the run scripts under shell "bash -c 'echo' {0}", where the shell runs the command string after -c in place of the script"#),
+                unevaluated(r#"cannot check the run scripts under shell "bash -s {0}", where the shell reads its commands from standard input"#),
+                unevaluated(r#"cannot check the run scripts under shell "bash x.sh {0}", where the shell runs the file named before {0} in place of the script"#),
+                unevaluated(r#"cannot check the run scripts under shell "bash -e", whose arguments hold no {0}"#),
+                unevaluated(r#"cannot check the run scripts under shell "bash --help {0}", where --help or --version makes the shell exit before the script"#),
+                unevaluated(r#"cannot check the run scripts under shell "busybox-bash {0}", a shell other than bash and sh"#),
+                unevaluated(r#"cannot check the run scripts under shell "bash ${{ inputs.flags }} {0}", whose arguments hold an expression"#),
+                unevaluated(r#"cannot check the run scripts under shell "bash -o 'x' {0}" outside Linux and macOS runners, where the program decides the meaning of single quotes"#),
+                unevaluated(r#"cannot check the run scripts under shell "bash --rcfile x {0}", whose options lie outside the known options of that shell"#),
                 (Vec::new(), Vec::new()),
             ]
         );
