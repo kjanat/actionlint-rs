@@ -27,6 +27,7 @@ dependencies = [
  "actionlint-suppression-policy",
  "actionlint-workflow-model",
  "indoc",
+ "sha2 0.11.3",
  "similar-asserts",
  "url",
 ]

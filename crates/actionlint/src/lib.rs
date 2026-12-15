@@ -47,7 +47,9 @@ pub use crate::configured_check::{
     project_root_of_the_working_directory, resolved_lint_settings,
 };
 #[cfg(not(target_arch = "wasm32"))]
-pub use crate::enforced_lifecycle_policies::download_enforced_lifecycle_policies;
+pub use crate::enforced_lifecycle_policies::{
+    AcquiredPolicyDocuments, PolicyNetworkAccess, acquire_enforced_lifecycle_policies,
+};
 pub use crate::enforced_lifecycle_policies::{
     DownloadedPolicyDocuments, EnforcedLifecyclePolicyError, EnforcedLifecyclePolicyProblem,
 };
