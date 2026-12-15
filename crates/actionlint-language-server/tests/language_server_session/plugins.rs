@@ -108,9 +108,7 @@ fn a_shellcheck_finding_offers_the_shellcheck_fix_as_a_quick_fix_that_needs_revi
     let mut editor = Editor::in_workspace();
     editor.plugins = PluginSupport::RunComponents(runtime);
     editor.settings = CommandLineSettings {
-        plugin_components: vec![example_plugin_component(
-            "actionlint_plugin_rshellcheck.wasm",
-        )],
+        plugin_components: vec![plugin_component("actionlint_plugin_rshellcheck.wasm")],
         ..CommandLineSettings::default()
     };
     editor.open(WORKFLOW, 1, WORKFLOW_THAT_ECHOES_AN_UNQUOTED_VARIABLE);
