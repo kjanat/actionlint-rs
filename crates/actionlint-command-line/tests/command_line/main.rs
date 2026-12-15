@@ -4,3 +4,4 @@ mod command_line_test_support;
 mod commands;
 mod project_roots;
 mod remote_findings;
+mod runner_inputs;

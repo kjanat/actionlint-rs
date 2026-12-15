@@ -9,8 +9,11 @@ use actionlint::builtin_rules::{
     BuiltinRuleInputs, JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement,
     RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes, parse_runner_label_pattern,
 };
-use actionlint::configuration::ResolvedLintSettings;
+use actionlint::configuration::{
+    ResolvedLintSettings, RunnerSnapshotProblem, parse_runner_snapshot,
+};
 use actionlint::diagnostic::{IncompletenessNote, RuleId, Severity};
+use actionlint::project_model::RunnerProvider;
 use actionlint::shell_command_analysis::{CustomShell, CustomShells, ScriptLanguage};
 use actionlint::source_text::{ByteOffset, SourceId, Span};
 use actionlint::{
@@ -19,10 +22,15 @@ use actionlint::{
     ConfigurationLoadError, ConfiguredPlugin, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
     NamedReferenceFreshness, NetworkAccess, PluginLimits, PluginRuntime, PluginSupport,
     RemoteFileCachePolicy, RemoteFindingVisibility, RemoteRepositoryFiles, RuleState,
-    SettingOrigin, SettingValue, UncheckedScriptReason, builtin_rule_enablement, builtin_rule_set,
-    check_configuration_file, check_paths_with_configuration,
-    check_paths_with_configuration_until_cancelled, configuration_choice_with_variable,
-    effective_settings, load_configuration, resolved_lint_settings,
+    RunnerHostInputs, RunnerProviderChoice, SettingOrigin, SettingValue, UncheckedScriptReason,
+    builtin_rule_enablement, builtin_rule_set, check_configuration_file,
+    check_paths_with_configuration, check_paths_with_configuration_until_cancelled,
+    configuration_choice_with_variable, effective_settings, load_configuration,
+    resolved_lint_settings,
+};
+use actionlint_github_runner_compatibility::{
+    CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleSubject,
+    NotificationSeverity, NotificationStart, ServerVersion, WorkflowService,
 };
 use actionlint_host_interfaces::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, RemoteFileLocation,
@@ -457,6 +465,7 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
             cache_directory: Some(PathBuf::from("flag-cache")),
             plugin_components: vec![PathBuf::from("flag.wasm")],
             remote_findings: Some(RemoteFindingVisibility::OnlyFindingsThatFailTheRun),
+            runner_host_inputs: RunnerHostInputs::default(),
         },
         Some(PathBuf::from("platform-cache")),
     )
@@ -657,10 +666,17 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_ru
                   runners: ['gpu-*']
                   variables: { DEPLOY_REGION: null, STAGE: production }
                   secrets: [DEPLOY_KEY]
+                  service: { kind: ghes, version: '3.14' }
                 shells:
                   - command: actions-shell rust-script {0}
                     language: rust
                 lint:
+                  lifecycle:
+                    policies:
+                      - id: notify-early
+                        description: Notify before support ends.
+                        match: { subjects: [language-runtimes], events: [support-ends] }
+                        notifications: [{ starts: { before: 30d }, severity: warning }]
                   rules:
                     conventions:
                       job-timeout:
@@ -700,6 +716,20 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_ru
             .unwrap(),
             permission_requirement: PermissionRequirement::Workflow,
             mac_os_jobs_per_matrix_limit: MacOsJobsPerMatrixLimit::new(8).unwrap(),
+            repository_service: WorkflowService::GitHubEnterpriseServer {
+                version: ServerVersion::parse("3.14"),
+            },
+            lifecycle_policies: vec![LifecyclePolicy {
+                id: "notify-early".to_owned(),
+                description: "Notify before support ends.".to_owned(),
+                subjects: vec![LifecycleSubject::LanguageRuntimes],
+                events: vec![LifecycleEventKind::SupportEnds],
+                services: Vec::new(),
+                notifications: vec![LifecycleNotification {
+                    start: NotificationStart::DaysBeforeTheEffectiveDate(30),
+                    severity: NotificationSeverity::Warning,
+                }],
+            }],
             custom_shells: CustomShells::new(vec![CustomShell::new(
                 "actions-shell rust-script {0}",
                 ScriptLanguage::new("rust").unwrap()
@@ -2252,4 +2282,100 @@ fn the_configuration_file_alone_is_checked_for_its_problems() {
 
 fn findings_of_one_project(checked: &CheckedProject) -> Vec<Finding> {
     findings(std::slice::from_ref(checked))
+}
+
+const SELF_HOSTED_TPU_WORKFLOW: &str = indoc! {r#"
+    on: push
+    jobs:
+      build:
+        runs-on: [self-hosted, linux, tpu]
+        steps:
+          - run: echo hi
+"#};
+
+fn runner_snapshot_of_scope(scope: &str) -> String {
+    format!(
+        r#"{{"content": {{"runners": [{{"name": "builder", "labels": ["self-hosted", "linux", "gpu"]}}]}}, "scope": "{scope}", "freshness": "fresh", "complete": true}}"#
+    )
+}
+
+#[test]
+fn the_runner_host_inputs_give_the_project_its_assessment_date_and_runner_inventory() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(CI, SELF_HOSTED_TPU_WORKFLOW);
+    let with_inputs = |runner_host_inputs: RunnerHostInputs| {
+        check(
+            &file_system,
+            &CommandLineSettings {
+                runner_host_inputs,
+                ..CommandLineSettings::default()
+            },
+        )
+    };
+    let assessment_date = CalendarDate::parse("2026-12-08");
+    let from_snapshot = with_inputs(RunnerHostInputs {
+        assessment_date,
+        provider: RunnerProviderChoice::RunnerInventorySnapshot,
+        scope: Some("octo-org/example".to_owned()),
+        snapshot_text: Some(runner_snapshot_of_scope("octo-org/example")),
+    })
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: (
+            from_snapshot[0].project.assessment_date(),
+            findings(&from_snapshot)
+                .into_iter()
+                .filter(|(_, rule, _, _)| rule == "runner-label")
+                .collect::<Vec<_>>(),
+        ),
+        expected: (
+            assessment_date,
+            vec![finding(CI, "runner-label", "no-runner-matches-inventory", Severity::Error)],
+        ),
+    );
+    let without_scope = with_inputs(RunnerHostInputs {
+        provider: RunnerProviderChoice::RunnerInventorySnapshot,
+        snapshot_text: Some(runner_snapshot_of_scope("repo")),
+        ..RunnerHostInputs::default()
+    })
+    .unwrap();
+    let from_github_labels = with_inputs(RunnerHostInputs::default()).unwrap();
+    similar_asserts::assert_eq!(
+        actual: [
+            without_scope[0].project.runner_provider().clone(),
+            from_github_labels[0].project.runner_provider().clone(),
+        ],
+        expected: [
+            RunnerProvider::RunnerInventory(
+                parse_runner_snapshot(&runner_snapshot_of_scope("repo"), "repo").unwrap()
+            ),
+            RunnerProvider::GitHubRunnerLabels,
+        ],
+    );
+}
+
+#[test]
+fn a_runner_snapshot_of_another_scope_fails_the_check() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(CI, SELF_HOSTED_TPU_WORKFLOW);
+    similar_asserts::assert_eq!(
+        actual: check(
+            &file_system,
+            &CommandLineSettings {
+                runner_host_inputs: RunnerHostInputs {
+                    provider: RunnerProviderChoice::RunnerInventorySnapshot,
+                    snapshot_text: Some(runner_snapshot_of_scope("octo-org/example")),
+                    ..RunnerHostInputs::default()
+                },
+                ..CommandLineSettings::default()
+            },
+        )
+        .map(|_| ()),
+        expected: Err(CheckError::RunnerSnapshot(RunnerSnapshotProblem::ScopeMismatch {
+            snapshot_scope: "octo-org/example".to_owned(),
+            requested_scope: "repo".to_owned(),
+        })),
+    );
 }

@@ -1,10 +1,11 @@
 use actionlint::configuration::{
     ConfigurationFormat, ConfigurationProblemKind, ExpectedValue, LocalActionDirectoryDefect,
-    SettingPath, UnsupportedSettingReason, parse_configuration_file,
+    RunnerSnapshotPart, RunnerSnapshotProblem, RunnerSupportPolicyDefect, SettingPath,
+    UnsupportedSettingReason, parse_configuration_file,
 };
-use actionlint::configuration_problem_wording;
 use actionlint::shell_command_analysis::InvalidScriptLanguage;
 use actionlint::source_text::{SourceId, SourceText};
+use actionlint::{CheckError, configuration_problem_wording};
 use actionlint_builtin_rules::{RunnerLabelPatternProblem, TimeoutMinutes};
 use indoc::indoc;
 
@@ -216,6 +217,57 @@ fn every_configuration_problem_has_a_message() {
             },
             "setting \"lint.rules.security.missing-permissions.options.require-at\" is an empty list",
             None,
+        ),
+        (
+            ConfigurationProblemKind::InvalidServerVersion {
+                path: path("repository.service.version"),
+                text: "3".to_owned(),
+            },
+            "setting \"repository.service.version\" is \"3\", and it must be a GitHub Enterprise Server version such as \"3.14\"",
+            None,
+        ),
+        (
+            ConfigurationProblemKind::InvalidDayCount {
+                path: SettingPath::root()
+                    .key("lint")
+                    .key("lifecycle")
+                    .key("policies")
+                    .index(0)
+                    .key("notifications")
+                    .index(0)
+                    .key("starts")
+                    .key("before"),
+                text: "90".to_owned(),
+            },
+            "setting \"lint.lifecycle.policies[0].notifications[0].starts.before\" is \"90\", and it must be a number of days such as \"90d\"",
+            None,
+        ),
+        (
+            ConfigurationProblemKind::DuplicateLifecyclePolicy {
+                path: SettingPath::root()
+                    .key("lint")
+                    .key("lifecycle")
+                    .key("policies")
+                    .index(1),
+                id: "early".to_owned(),
+            },
+            "setting \"lint.lifecycle.policies[1]\" declares lifecycle policy \"early\" a second time",
+            Some("give each policy its own id"),
+        ),
+        (
+            ConfigurationProblemKind::NotExactlyOneKey {
+                path: SettingPath::root()
+                    .key("lint")
+                    .key("lifecycle")
+                    .key("policies")
+                    .index(0)
+                    .key("notifications")
+                    .index(0)
+                    .key("starts"),
+                keys: &["before", "on"],
+            },
+            "setting \"lint.lifecycle.policies[0].notifications[0].starts\" must hold exactly one of \"before\", \"on\"",
+            Some("keep one of \"before\", \"on\""),
         ),
         (
             problem_kind("files: { excludes: [\"[\"] }\n", ConfigurationFormat::Yaml),
@@ -527,6 +579,173 @@ fn every_configuration_problem_has_a_message() {
             actual: (wording.statement(), wording.help()),
             expected: (statement, help),
             "{kind:?}"
+        );
+    }
+}
+
+#[test]
+fn every_runner_snapshot_problem_has_a_message() {
+    let policy = |defect: RunnerSupportPolicyDefect| RunnerSnapshotProblem::InvalidSupportPolicy {
+        policy: "gpu-support".to_owned(),
+        defect,
+    };
+    let fix_the_file = Some("fix the file passed with --runner-snapshot");
+    let cases = [
+        (
+            RunnerSnapshotProblem::Undecodable {
+                part: RunnerSnapshotPart::Snapshot,
+                detail: "unknown field `extra`".to_owned(),
+            },
+            "the runner snapshot cannot be read: unknown field `extra`",
+            fix_the_file,
+        ),
+        (
+            RunnerSnapshotProblem::Undecodable {
+                part: RunnerSnapshotPart::Inventory,
+                detail: "expected an object, found 5".to_owned(),
+            },
+            "the runner inventory in the snapshot cannot be read: expected an object, found 5",
+            fix_the_file,
+        ),
+        (
+            RunnerSnapshotProblem::InvalidFreshness {
+                freshness: "old".to_owned(),
+            },
+            "the runner snapshot has the unknown freshness \"old\"",
+            Some("use fresh, stale or missing"),
+        ),
+        (
+            RunnerSnapshotProblem::ScopeMismatch {
+                snapshot_scope: "octo-org/example".to_owned(),
+                requested_scope: "repo".to_owned(),
+            },
+            "the runner snapshot describes the scope \"octo-org/example\" and the check requests \"repo\"",
+            Some(
+                "pass the scope of the snapshot with --runner-scope, or record the snapshot for this scope",
+            ),
+        ),
+        (
+            RunnerSnapshotProblem::MissingRunners,
+            "the runner inventory in the snapshot has no runners list",
+            fix_the_file,
+        ),
+        (
+            RunnerSnapshotProblem::EmptyOrDuplicateRunnerName {
+                name: "builder".to_owned(),
+            },
+            "the runner inventory holds the empty or repeated runner name \"builder\"",
+            fix_the_file,
+        ),
+        (
+            RunnerSnapshotProblem::InvalidRunnerHosting {
+                runner: "builder".to_owned(),
+                hosting: "cloud".to_owned(),
+            },
+            "runner \"builder\" has the unknown hosting \"cloud\"",
+            fix_the_file,
+        ),
+        (
+            RunnerSnapshotProblem::InvalidRunnerOperatingSystem {
+                runner: "builder".to_owned(),
+                operating_system: "freebsd".to_owned(),
+            },
+            "runner \"builder\" has the unknown operating system \"freebsd\"",
+            fix_the_file,
+        ),
+        (
+            RunnerSnapshotProblem::InvalidRunnerCaseSensitivity {
+                runner: "builder".to_owned(),
+                case_sensitivity: "mixed".to_owned(),
+            },
+            "runner \"builder\" has the unknown case sensitivity \"mixed\"",
+            fix_the_file,
+        ),
+        (
+            RunnerSnapshotProblem::EmptyRunnerLabel {
+                runner: "builder".to_owned(),
+            },
+            "runner \"builder\" has an empty label",
+            fix_the_file,
+        ),
+        (
+            RunnerSnapshotProblem::InvalidSupportCatalogIdentity,
+            "the runner support catalog has no dataset_id or describes another scope",
+            fix_the_file,
+        ),
+        (
+            RunnerSnapshotProblem::InvalidSupportCatalogFreshness {
+                freshness: "old".to_owned(),
+            },
+            "the runner support catalog has the unknown freshness \"old\"",
+            Some("use fresh, stale or missing"),
+        ),
+        (
+            policy(RunnerSupportPolicyDefect::InvalidIdentifierOrDescription),
+            "runner support policy \"gpu-support\" is invalid: its id, capability or description is empty, too long, repeated or not lowercase words",
+            fix_the_file,
+        ),
+        (
+            policy(RunnerSupportPolicyDefect::InvalidUrl),
+            "runner support policy \"gpu-support\" is invalid: its url is not an https URL with a host",
+            fix_the_file,
+        ),
+        (
+            policy(RunnerSupportPolicyDefect::InvalidServiceKind),
+            "runner support policy \"gpu-support\" is invalid: its service kind is not github.com, github-data-residency or ghes",
+            fix_the_file,
+        ),
+        (
+            policy(RunnerSupportPolicyDefect::VersionBoundsWithoutEnterpriseServer),
+            "runner support policy \"gpu-support\" is invalid: it bounds the service version of a service other than ghes",
+            fix_the_file,
+        ),
+        (
+            policy(RunnerSupportPolicyDefect::InvalidServiceVersion),
+            "runner support policy \"gpu-support\" is invalid: a service version is not two or three numbers joined by dots",
+            fix_the_file,
+        ),
+        (
+            policy(RunnerSupportPolicyDefect::EmptyVersionRange),
+            "runner support policy \"gpu-support\" is invalid: its min_version is not below its before_version",
+            fix_the_file,
+        ),
+        (
+            policy(RunnerSupportPolicyDefect::TooManyEntries),
+            "runner support policy \"gpu-support\" is invalid: it lists more hosting kinds, systems, architectures or changes than allowed",
+            fix_the_file,
+        ),
+        (
+            policy(RunnerSupportPolicyDefect::InvalidHosting),
+            "runner support policy \"gpu-support\" is invalid: a hosting kind is not hosted or self-hosted",
+            fix_the_file,
+        ),
+        (
+            policy(RunnerSupportPolicyDefect::InvalidOperatingSystem),
+            "runner support policy \"gpu-support\" is invalid: an operating system is not linux, macos or windows",
+            fix_the_file,
+        ),
+        (
+            policy(RunnerSupportPolicyDefect::InvalidArchitecture),
+            "runner support policy \"gpu-support\" is invalid: an architecture is not a lowercase name",
+            fix_the_file,
+        ),
+        (
+            policy(RunnerSupportPolicyDefect::InvalidInitialState),
+            "runner support policy \"gpu-support\" is invalid: its initial state is not supported, deprecated, unsupported or empty",
+            fix_the_file,
+        ),
+        (
+            policy(RunnerSupportPolicyDefect::InvalidChange),
+            "runner support policy \"gpu-support\" is invalid: a change has no valid date or state, or does not come after the change before it",
+            fix_the_file,
+        ),
+    ];
+    for (problem, statement, help) in cases {
+        let error = CheckError::RunnerSnapshot(problem);
+        similar_asserts::assert_eq!(
+            actual: (error.to_string(), error.help()),
+            expected: (statement.to_owned(), help),
+            "{error:?}"
         );
     }
 }

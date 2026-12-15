@@ -3,6 +3,7 @@ use std::error::Error;
 use std::fmt;
 
 use actionlint_diagnostic::{Completeness, Location};
+use actionlint_github_runner_compatibility::{CalendarDate, RunnerInventory};
 use actionlint_source_text::{ByteOffset, SourceId, SourceText, SourceTextTooLarge, Span};
 use actionlint_template_tree::read_template_tree;
 use actionlint_workflow_lowering::{
@@ -39,6 +40,23 @@ pub struct Project {
     document_repository_paths: BTreeMap<DocumentId, String>,
     local_action_sources: BTreeMap<String, String>,
     workflow_name_inventory: WorkflowNameInventory,
+    assessment_date: Option<CalendarDate>,
+    runner_provider: RunnerProvider,
+}
+
+/// The source that tells which runners a `runs-on` selects, as the runner providers of the Go
+/// implementation do: the GitHub labels, or an inventory of the runners of one scope.
+///
+/// - [`provider.go`, line 15][github-provider]
+/// - [`snapshot.go`, line 15][snapshot-provider]
+///
+/// [github-provider]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/runners/provider.go#L15
+/// [snapshot-provider]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/runners/snapshot.go#L15
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum RunnerProvider {
+    #[default]
+    GitHubRunnerLabels,
+    RunnerInventory(RunnerInventory),
 }
 
 impl Project {
@@ -140,6 +158,14 @@ impl Project {
 
     pub fn workflow_name_inventory(&self) -> &WorkflowNameInventory {
         &self.workflow_name_inventory
+    }
+
+    pub fn assessment_date(&self) -> Option<CalendarDate> {
+        self.assessment_date
+    }
+
+    pub fn runner_provider(&self) -> &RunnerProvider {
+        &self.runner_provider
     }
 
     /// The parsed `action.yml` of an action.
@@ -344,6 +370,14 @@ impl ProjectBuilder {
         } else {
             Err(ProjectBuilderError::UnknownUsesSite(site))
         }
+    }
+
+    pub fn record_assessment_date(&mut self, date: CalendarDate) {
+        self.project.assessment_date = Some(date);
+    }
+
+    pub fn record_runner_provider(&mut self, provider: RunnerProvider) {
+        self.project.runner_provider = provider;
     }
 
     pub fn record_repository_file_scope(&mut self, scope: RepositoryFileScope) {

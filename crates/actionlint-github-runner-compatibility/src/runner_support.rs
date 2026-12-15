@@ -287,15 +287,15 @@ pub struct RunnerSupportProblem<'catalog> {
     pub event: LifecycleEvent,
 }
 
-/// The problems follow `supportProblems` and `supportEvidence` of the Go implementation: a policy
-/// in effect that covers every candidate is a current problem, and a future change that a policy
-/// sets for every candidate is an upcoming problem.
+/// The problems follow `supportProblems` of the Go implementation and the candidate matching it
+/// calls: a policy in effect that covers every candidate is a current problem, and a future
+/// change that a policy sets for every candidate is an upcoming problem.
 ///
 /// - [`support.go`, lines 77 to 145][support-problems]
-/// - [`support.go`, lines 188 to 230][support-evidence]
+/// - [`support.go`, lines 188 to 230][candidate-matching]
 ///
 /// [support-problems]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/runners/support.go#L77-L145
-/// [support-evidence]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/runners/support.go#L188-L230
+/// [candidate-matching]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/runners/support.go#L188-L230
 pub fn runner_support_problems<'catalog>(
     catalog: &'catalog RunnerSupportCatalog,
     candidates: &[RunnerCandidate],

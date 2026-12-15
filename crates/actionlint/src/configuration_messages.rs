@@ -2,7 +2,8 @@ use actionlint_builtin_rules::{
     RunnerLabelPatternProblem, filter_pattern_problem_message, yaml_syntax_problem_wording,
 };
 use actionlint_configuration::{
-    ConfigurationProblemKind, ExpectedValue, LocalActionDirectoryDefect, UnsupportedSettingReason,
+    ConfigurationProblemKind, ExpectedValue, LocalActionDirectoryDefect, RunnerSnapshotPart,
+    RunnerSnapshotProblem, RunnerSupportPolicyDefect, UnsupportedSettingReason,
 };
 use actionlint_diagnostic::DiagnosticWording;
 use actionlint_shell_command_analysis::InvalidScriptLanguage;
@@ -151,7 +152,19 @@ fn configuration_problem_help(kind: &ConfigurationProblemKind) -> Option<String>
         | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
         | ConfigurationProblemKind::InvalidTimeoutMinutes { .. }
         | ConfigurationProblemKind::InvalidPositiveWholeNumber { .. }
+        | ConfigurationProblemKind::InvalidServerVersion { .. }
+        | ConfigurationProblemKind::InvalidDayCount { .. }
         | ConfigurationProblemKind::UnknownShellOption { .. } => None,
+        ConfigurationProblemKind::DuplicateLifecyclePolicy { .. } => {
+            Some("give each policy its own id".to_owned())
+        }
+        ConfigurationProblemKind::NotExactlyOneKey { keys, .. } => Some(format!(
+            "keep one of {}",
+            keys.iter()
+                .map(|key| format!("\"{key}\""))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
     }
 }
 
@@ -264,6 +277,22 @@ fn configuration_problem_statement(kind: &ConfigurationProblemKind) -> String {
         ConfigurationProblemKind::InvalidPositiveWholeNumber { path, text } => {
             format!("setting \"{path}\" is \"{text}\", and it must be a whole number of at least 1")
         }
+        ConfigurationProblemKind::InvalidServerVersion { path, text } => format!(
+            "setting \"{path}\" is \"{text}\", and it must be a GitHub Enterprise Server version such as \"3.14\""
+        ),
+        ConfigurationProblemKind::InvalidDayCount { path, text } => format!(
+            "setting \"{path}\" is \"{text}\", and it must be a number of days such as \"90d\""
+        ),
+        ConfigurationProblemKind::DuplicateLifecyclePolicy { path, id } => {
+            format!("setting \"{path}\" declares lifecycle policy \"{id}\" a second time")
+        }
+        ConfigurationProblemKind::NotExactlyOneKey { path, keys } => format!(
+            "setting \"{path}\" must hold exactly one of {}",
+            keys.iter()
+                .map(|key| format!("\"{key}\""))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
         ConfigurationProblemKind::InvalidTimeoutMinutes { path, text } => format!(
             "setting \"{path}\" is \"{text}\", and it must be a finite number of minutes above zero"
         ),
@@ -324,6 +353,114 @@ fn configuration_problem_statement(kind: &ConfigurationProblemKind) -> String {
                     named.join(" and ")
                 ),
             }
+        }
+    }
+}
+
+fn runner_support_policy_defect(defect: RunnerSupportPolicyDefect) -> &'static str {
+    match defect {
+        RunnerSupportPolicyDefect::InvalidIdentifierOrDescription => {
+            "its id, capability or description is empty, too long, repeated or not lowercase words"
+        }
+        RunnerSupportPolicyDefect::InvalidUrl => "its url is not an https URL with a host",
+        RunnerSupportPolicyDefect::InvalidServiceKind => {
+            "its service kind is not github.com, github-data-residency or ghes"
+        }
+        RunnerSupportPolicyDefect::VersionBoundsWithoutEnterpriseServer => {
+            "it bounds the service version of a service other than ghes"
+        }
+        RunnerSupportPolicyDefect::InvalidServiceVersion => {
+            "a service version is not two or three numbers joined by dots"
+        }
+        RunnerSupportPolicyDefect::EmptyVersionRange => {
+            "its min_version is not below its before_version"
+        }
+        RunnerSupportPolicyDefect::TooManyEntries => {
+            "it lists more hosting kinds, systems, architectures or changes than allowed"
+        }
+        RunnerSupportPolicyDefect::InvalidHosting => "a hosting kind is not hosted or self-hosted",
+        RunnerSupportPolicyDefect::InvalidOperatingSystem => {
+            "an operating system is not linux, macos or windows"
+        }
+        RunnerSupportPolicyDefect::InvalidArchitecture => "an architecture is not a lowercase name",
+        RunnerSupportPolicyDefect::InvalidInitialState => {
+            "its initial state is not supported, deprecated, unsupported or empty"
+        }
+        RunnerSupportPolicyDefect::InvalidChange => {
+            "a change has no valid date or state, or does not come after the change before it"
+        }
+    }
+}
+
+pub(crate) fn runner_snapshot_problem_statement(problem: &RunnerSnapshotProblem) -> String {
+    match problem {
+        RunnerSnapshotProblem::Undecodable { part, detail } => match part {
+            RunnerSnapshotPart::Snapshot => format!("the runner snapshot cannot be read: {detail}"),
+            RunnerSnapshotPart::Inventory => {
+                format!("the runner inventory in the snapshot cannot be read: {detail}")
+            }
+        },
+        RunnerSnapshotProblem::InvalidFreshness { freshness } => {
+            format!("the runner snapshot has the unknown freshness \"{freshness}\"")
+        }
+        RunnerSnapshotProblem::ScopeMismatch {
+            snapshot_scope,
+            requested_scope,
+        } => format!(
+            "the runner snapshot describes the scope \"{snapshot_scope}\" and the check requests \"{requested_scope}\""
+        ),
+        RunnerSnapshotProblem::MissingRunners => {
+            "the runner inventory in the snapshot has no runners list".to_owned()
+        }
+        RunnerSnapshotProblem::EmptyOrDuplicateRunnerName { name } => {
+            format!("the runner inventory holds the empty or repeated runner name \"{name}\"")
+        }
+        RunnerSnapshotProblem::InvalidRunnerHosting { runner, hosting } => {
+            format!("runner \"{runner}\" has the unknown hosting \"{hosting}\"")
+        }
+        RunnerSnapshotProblem::InvalidRunnerOperatingSystem {
+            runner,
+            operating_system,
+        } => format!("runner \"{runner}\" has the unknown operating system \"{operating_system}\""),
+        RunnerSnapshotProblem::InvalidRunnerCaseSensitivity {
+            runner,
+            case_sensitivity,
+        } => format!("runner \"{runner}\" has the unknown case sensitivity \"{case_sensitivity}\""),
+        RunnerSnapshotProblem::EmptyRunnerLabel { runner } => {
+            format!("runner \"{runner}\" has an empty label")
+        }
+        RunnerSnapshotProblem::InvalidSupportCatalogIdentity => {
+            "the runner support catalog has no dataset_id or describes another scope".to_owned()
+        }
+        RunnerSnapshotProblem::InvalidSupportCatalogFreshness { freshness } => {
+            format!("the runner support catalog has the unknown freshness \"{freshness}\"")
+        }
+        RunnerSnapshotProblem::InvalidSupportPolicy { policy, defect } => format!(
+            "runner support policy \"{policy}\" is invalid: {}",
+            runner_support_policy_defect(*defect)
+        ),
+    }
+}
+
+pub(crate) fn runner_snapshot_problem_help(problem: &RunnerSnapshotProblem) -> &'static str {
+    match problem {
+        RunnerSnapshotProblem::ScopeMismatch { .. } => {
+            "pass the scope of the snapshot with --runner-scope, or record the snapshot for this scope"
+        }
+        RunnerSnapshotProblem::InvalidFreshness { .. }
+        | RunnerSnapshotProblem::InvalidSupportCatalogFreshness { .. } => {
+            "use fresh, stale or missing"
+        }
+        RunnerSnapshotProblem::Undecodable { .. }
+        | RunnerSnapshotProblem::MissingRunners
+        | RunnerSnapshotProblem::EmptyOrDuplicateRunnerName { .. }
+        | RunnerSnapshotProblem::InvalidRunnerHosting { .. }
+        | RunnerSnapshotProblem::InvalidRunnerOperatingSystem { .. }
+        | RunnerSnapshotProblem::InvalidRunnerCaseSensitivity { .. }
+        | RunnerSnapshotProblem::EmptyRunnerLabel { .. }
+        | RunnerSnapshotProblem::InvalidSupportCatalogIdentity
+        | RunnerSnapshotProblem::InvalidSupportPolicy { .. } => {
+            "fix the file passed with --runner-snapshot"
         }
     }
 }

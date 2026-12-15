@@ -8,6 +8,7 @@ mod plugin_command;
 mod project_input_flags;
 mod report_targets;
 mod rules_command;
+mod runner_input_flags;
 
 use std::process::ExitCode;
 

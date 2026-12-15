@@ -20,15 +20,9 @@ pub struct ScheduledJobRunner<'job> {
 pub enum RunnerLabelsOfCombination {
     Known {
         labels: Vec<String>,
-        runner_group: RunnerGroupPresence,
+        runner_group: Option<String>,
     },
     Undetermined,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum RunnerGroupPresence {
-    WithoutRunnerGroup,
-    WithRunnerGroup,
 }
 
 impl ScheduledJobRunner<'_> {
@@ -55,7 +49,7 @@ impl ScheduledJobRunner<'_> {
         match &self.labels {
             RunnerLabelsOfCombination::Known {
                 labels,
-                runner_group: RunnerGroupPresence::WithoutRunnerGroup,
+                runner_group: None,
             } if matches!(labels.as_slice(), [label] if is_github_hosted_runner_label(label)) => {
                 RunnerHosting::GitHubHosted
             }
@@ -100,11 +94,24 @@ fn runs_on_labels(
 ) -> Option<RunnerLabelsOfCombination> {
     let (labels, runner_group) = match runs_on {
         Templated::Literal(runs_on) => match &runs_on.value {
-            RunsOn::Labels(labels) => (
-                labels_of_entries(labels, combination)?,
-                RunnerGroupPresence::WithoutRunnerGroup,
-            ),
-            RunsOn::Group { labels, .. } => {
+            RunsOn::Labels(labels) => (labels_of_entries(labels, combination)?, None),
+            RunsOn::Group { group, labels } => {
+                let group = match group {
+                    None => None,
+                    Some(Templated::Literal(group)) => Some(group.value.clone()),
+                    Some(Templated::SingleExpression(expression)) => {
+                        match &matrix_value(expression, combination)?.kind {
+                            RawValueKind::Scalar(ScalarValue::String(group)) => Some(group.clone()),
+                            RawValueKind::Scalar(_)
+                            | RawValueKind::SingleExpression(_)
+                            | RawValueKind::Interpolated(_)
+                            | RawValueKind::Sequence(_)
+                            | RawValueKind::Mapping(_)
+                            | RawValueKind::Unavailable => return None,
+                        }
+                    }
+                    Some(Templated::Interpolated(_)) => return None,
+                };
                 let labels = match labels {
                     None => Vec::new(),
                     Some(Templated::Literal(labels)) => {
@@ -115,13 +122,12 @@ fn runs_on_labels(
                     }
                     Some(Templated::Interpolated(_)) => return None,
                 };
-                (labels, RunnerGroupPresence::WithRunnerGroup)
+                (labels, group)
             }
         },
-        Templated::SingleExpression(expression) => (
-            texts_of(matrix_value(expression, combination)?)?,
-            RunnerGroupPresence::WithoutRunnerGroup,
-        ),
+        Templated::SingleExpression(expression) => {
+            (texts_of(matrix_value(expression, combination)?)?, None)
+        }
         Templated::Interpolated(_) => return None,
     };
     Some(RunnerLabelsOfCombination::Known {

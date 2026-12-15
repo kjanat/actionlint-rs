@@ -3,6 +3,7 @@ mod configuration_file_location;
 mod configuration_problems;
 mod configuration_tree;
 mod lint_settings_resolution;
+mod runner_snapshot;
 
 pub use crate::configuration_file::{
     ConfigurationFile, FORBIDDEN_SUPPRESSION_REPORT_NAMES, FileSelection,
@@ -26,4 +27,7 @@ pub use crate::configuration_tree::{
 };
 pub use crate::lint_settings_resolution::{
     ResolvedLintSettings, SUPPRESSION_POLICY_RULES, resolve_lint_settings,
+};
+pub use crate::runner_snapshot::{
+    RunnerSnapshotPart, RunnerSnapshotProblem, RunnerSupportPolicyDefect, parse_runner_snapshot,
 };

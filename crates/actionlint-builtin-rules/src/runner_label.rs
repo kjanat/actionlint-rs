@@ -1,14 +1,15 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_expression_types::{ConstantValue, evaluate_constant};
-use actionlint_github_runner_compatibility::LooseJsonValue;
+use actionlint_github_runner_compatibility::{LooseJsonValue, RunnerInventory};
+use actionlint_project_model::RunnerProvider;
 use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
 };
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{
     EmbeddedExpression, Job, MatrixDomains, MatrixKeyDomain, MatrixKeyValues, RawValueKind,
-    RunsOn as RunsOnDeclaration, ScalarValue, Spanned, Templated, matrix_domains_of,
-    matrix_key_name,
+    RunnerLabelsOfCombination, RunsOn as RunsOnDeclaration, ScalarValue, Spanned, Templated,
+    matrix_domains_of, matrix_key_name, scheduled_runners_of_job,
 };
 
 use crate::runner_label_patterns::RunnerLabelPattern;
@@ -32,6 +33,9 @@ pub const UNKNOWN_RUNNER_LABEL: RuleCode = RuleCode::new("unknown-runner-label",
 
 pub const EMPTY_RUNNER_LABEL_LIST: RuleCode =
     RuleCode::new("empty-runner-label-list", Severity::Warning);
+
+pub const NO_RUNNER_MATCHES_INVENTORY: RuleCode =
+    RuleCode::new("no-runner-matches-inventory", Severity::Error);
 
 pub const INVALID_RUNNER_GROUP_NAME: RuleCode =
     RuleCode::new("invalid-runner-group-name", Severity::Error)
@@ -146,15 +150,19 @@ impl Rule for RunnerLabel {
             &UNKNOWN_RUNNER_LABEL,
             &INVALID_RUNNER_GROUP_NAME,
             &EMPTY_RUNNER_LABEL_LIST,
+            &NO_RUNNER_MATCHES_INVENTORY,
         ],
     );
 
     fn check<'project>(
         &self,
         subject: &RunsOnView<'project>,
-        _context: &RuleContext<'project, RunsOn>,
+        context: &RuleContext<'project, RunsOn>,
         report: &mut Reporter,
     ) {
+        if let RunnerProvider::RunnerInventory(inventory) = context.project().runner_provider() {
+            check_runner_inventory(subject, inventory, report);
+        }
         let runs_on = match subject.runs_on {
             Templated::Literal(runs_on) => runs_on,
             Templated::SingleExpression(expression) => {
@@ -194,6 +202,59 @@ impl Rule for RunnerLabel {
         if let RepositoryRunnerLabels::Declared(patterns) = &self.repository_runner_labels {
             check_unknown_labels(labels, patterns, report);
         }
+    }
+}
+
+/// A complete and fresh inventory answers every `runs-on` with literal labels, as the snapshot
+/// provider of the Go implementation does.
+///
+/// - [`snapshot.go`, lines 145 to 165][resolve]
+///
+/// [resolve]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/runners/snapshot.go#L145-L165
+fn check_runner_inventory(
+    subject: &RunsOnView<'_>,
+    inventory: &RunnerInventory,
+    report: &mut Reporter,
+) {
+    if !inventory.answers_runner_selections() {
+        return;
+    }
+    let Some(runners) = scheduled_runners_of_job(subject.job) else {
+        return;
+    };
+    let mut unmatched: Vec<(&[String], Option<&str>)> = Vec::new();
+    for runner in &runners {
+        let RunnerLabelsOfCombination::Known {
+            labels,
+            runner_group,
+        } = &runner.labels
+        else {
+            continue;
+        };
+        let selection = (labels.as_slice(), runner_group.as_deref());
+        if inventory
+            .runners_carrying(selection.0, selection.1)
+            .is_empty()
+            && !unmatched.contains(&selection)
+        {
+            unmatched.push(selection);
+        }
+    }
+    for (labels, runner_group) in unmatched {
+        let quoted: Vec<String> = labels.iter().map(|label| format!("\"{label}\"")).collect();
+        let in_group = runner_group
+            .map(|group| format!(" in runner group \"{group}\""))
+            .unwrap_or_default();
+        report.report(
+            &NO_RUNNER_MATCHES_INVENTORY,
+            subject.runs_on.span(),
+            DiagnosticWording::stating(format!(
+                "no runner{in_group} in the inventory of \"{}\" carries the labels {}",
+                inventory.scope,
+                quoted.join(", ")
+            ))
+            .with_help("fix runs-on, or add a runner that carries these labels to the inventory"),
+        );
     }
 }
 

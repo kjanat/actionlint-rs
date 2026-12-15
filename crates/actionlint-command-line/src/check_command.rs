@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use actionlint::{
-    CheckVerdict, CheckedProject, ProjectAnalysis, TerminalColors, check_paths_with_configuration,
-    check_verdict, render_check_summary,
+    CheckVerdict, CheckedProject, CommandLineSettings, ProjectAnalysis, TerminalColors,
+    check_paths_with_configuration, check_verdict, render_check_summary,
 };
 use fujo::{Arg, CliError, Command, Flag, Optional, Required, arg, flag, value};
 
@@ -13,6 +13,10 @@ use crate::project_input_flags::{
 use crate::report_targets::{
     ExistingReportFiles, ReportDestination, ReportTarget, ensure_report_files_may_be_written,
     report_targets, write_reports,
+};
+use crate::runner_input_flags::{
+    RunnerInputFlags, RunnerInputValues, read_runner_snapshot, runner_host_inputs,
+    runner_input_flags, today_in_utc,
 };
 use actionlint::report_rendering::ReportFormat;
 
@@ -42,15 +46,20 @@ pub fn paths_argument() -> fujo::Input<Vec<PathBuf>, Optional, fujo::schema::Arg
 pub fn run_check(
     paths: Option<&Vec<PathBuf>>,
     project_inputs: &crate::project_input_flags::ProjectInputValues<'_>,
+    runner_inputs: &RunnerInputValues<'_>,
 ) -> Result<Vec<CheckedProject>, CliError> {
     let paths = paths.map_or(&[][..], Vec::as_slice);
     let host = NativeCheckHost::new();
-    check_paths_with_configuration(
-        &host.environment(),
-        paths,
-        &command_line_settings(project_inputs),
-    )
-    .map_err(|error| with_help(operational_failure("CHECK_FAILED", &error), error.help()))
+    let settings = CommandLineSettings {
+        runner_host_inputs: runner_host_inputs(
+            runner_inputs,
+            today_in_utc(),
+            &read_runner_snapshot,
+        )?,
+        ..command_line_settings(project_inputs)
+    };
+    check_paths_with_configuration(&host.environment(), paths, &settings)
+        .map_err(|error| with_help(operational_failure("CHECK_FAILED", &error), error.help()))
 }
 
 fujo::inputs! {
@@ -59,6 +68,7 @@ fujo::inputs! {
         output: Flag<Vec<String>, Required>,
         force: Flag<bool, Required>,
         project: ProjectInputFlags,
+        runners: RunnerInputFlags,
     }
 }
 
@@ -77,6 +87,7 @@ pub fn check_command() -> Command {
             output,
             force,
             project: project_input_flags(),
+            runners: runner_input_flags(),
         })
         .action(|context, values: CheckValues<'_>, ()| {
             let targets = match (context.out.options().json, values.output.is_empty()) {
@@ -100,7 +111,7 @@ pub fn check_command() -> Command {
                 ExistingReportFiles::Refuse
             };
             ensure_report_files_may_be_written(&targets, existing)?;
-            let checked = run_check(values.paths, &values.project)?;
+            let checked = run_check(values.paths, &values.project, &values.runners)?;
             let analyses: Vec<ProjectAnalysis<'_>> =
                 checked.iter().map(CheckedProject::view).collect();
             let hidden_remote_findings = checked

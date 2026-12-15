@@ -46,11 +46,12 @@ pub use crate::positions::{
 };
 pub use crate::runner_knowledge::{
     RunnerHosting, RunnerKnowledge, RunnerOperatingSystem, RunnerPlatform,
-    UndeterminedRunnerPlatform, runner_knowledge_of_job, runner_operating_system_of_job,
+    UndeterminedRunnerPlatform, github_hosted_runner_architecture, runner_knowledge_of_job,
+    runner_operating_system_of_job,
 };
 pub use crate::scheduled_job_runners::{
-    MatrixCombinationValues, RunnerGroupPresence, RunnerLabelsOfCombination, ScheduledJobRunner,
-    matrix_key_name, scheduled_runners_of_job,
+    MatrixCombinationValues, RunnerLabelsOfCombination, ScheduledJobRunner, matrix_key_name,
+    scheduled_runners_of_job,
 };
 pub use crate::source_values::{
     ComputedKey, Condition, DeclarationSection, EmbeddedExpression, ExpressionDelimiters,

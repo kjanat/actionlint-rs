@@ -1,4 +1,6 @@
 mod go_rule_names;
+mod lifecycle_and_service;
+mod runner_snapshot;
 
 use indoc::indoc;
 use std::time::Duration;
@@ -564,6 +566,10 @@ fn unknown_keys_warn_at_the_top_level_and_fail_below_it() {
             | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }
             | ConfigurationProblemKind::InvalidTimeoutMinutes { .. }
             | ConfigurationProblemKind::InvalidPositiveWholeNumber { .. }
+            | ConfigurationProblemKind::InvalidServerVersion { .. }
+            | ConfigurationProblemKind::InvalidDayCount { .. }
+            | ConfigurationProblemKind::DuplicateLifecyclePolicy { .. }
+            | ConfigurationProblemKind::NotExactlyOneKey { .. }
             | ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. }
             | ConfigurationProblemKind::InvalidScriptLanguage { .. }
             | ConfigurationProblemKind::ShellOptionsOfLanguageWithoutOptions { .. }
@@ -629,7 +635,7 @@ fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
             lint:
               enabled: false
               experimental: true
-              lifecycle: { policies: {} }
+              lifecycle: { policies: [] }
               dependencies: { fail-on-all: true }
               message-ignores: { a: [b] }
               rules:
@@ -684,6 +690,10 @@ fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
             | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }
             | ConfigurationProblemKind::InvalidTimeoutMinutes { .. }
             | ConfigurationProblemKind::InvalidPositiveWholeNumber { .. }
+            | ConfigurationProblemKind::InvalidServerVersion { .. }
+            | ConfigurationProblemKind::InvalidDayCount { .. }
+            | ConfigurationProblemKind::DuplicateLifecyclePolicy { .. }
+            | ConfigurationProblemKind::NotExactlyOneKey { .. }
             | ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. }
 
             | ConfigurationProblemKind::InvalidScriptLanguage { .. }
@@ -712,7 +722,6 @@ fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
             ("assume-default-permissions".to_owned(), not_implemented),
             ("lint.enabled".to_owned(), not_implemented),
             ("lint.experimental".to_owned(), not_implemented),
-            ("lint.lifecycle".to_owned(), not_implemented),
             ("lint.dependencies".to_owned(), not_implemented),
             ("lint.message-ignores".to_owned(), not_implemented),
             ("lint.rules.security".to_owned(), groups),
@@ -817,6 +826,10 @@ fn invalid_values_name_the_setting_and_the_expected_value() {
                 | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }
                 | ConfigurationProblemKind::InvalidTimeoutMinutes { .. }
                 | ConfigurationProblemKind::InvalidPositiveWholeNumber { .. }
+                | ConfigurationProblemKind::InvalidServerVersion { .. }
+                | ConfigurationProblemKind::InvalidDayCount { .. }
+                | ConfigurationProblemKind::DuplicateLifecyclePolicy { .. }
+                | ConfigurationProblemKind::NotExactlyOneKey { .. }
                 | ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. }
 
                 | ConfigurationProblemKind::InvalidScriptLanguage { .. }

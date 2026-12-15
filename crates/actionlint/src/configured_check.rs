@@ -10,9 +10,10 @@ use actionlint_configuration::{
     CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat, ConfigurationProblem,
     ConfigurationProblemSeverity, FileSelection, LocalActionSource, NO_PLUGIN_OPTIONS,
     ParsedConfigurationFile, ResolvedLintSettings, RuleOptions, parse_configuration_file,
-    resolve_lint_settings,
+    parse_runner_snapshot, resolve_lint_settings,
 };
 use actionlint_diagnostic::{Completeness, Diagnostic, DiagnosticCode, Location, RuleId, Severity};
+use actionlint_github_runner_compatibility::{CalendarDate, RunnerInventory};
 use actionlint_host_interfaces::{
     EntryKindAfterFollowingLinks, FileSystem, FileSystemError, GitRepository, RemoteRepositoryFiles,
 };
@@ -22,7 +23,7 @@ use actionlint_project_discovery::{
     RequestedPathsInProjectRoot, discover_requested_paths, display_path_from_working_directory,
     lexically_normalized_path, locate_project_root,
 };
-use actionlint_project_model::{ProjectBuilder, RepositoryFileScope};
+use actionlint_project_model::{ProjectBuilder, RepositoryFileScope, RunnerProvider};
 use actionlint_reference_resolution::{
     DEFAULT_NAMED_REFERENCE_FRESHNESS, NamedReferenceFreshness, NetworkAccess,
     RemoteFileCachePolicy,
@@ -56,6 +57,58 @@ pub struct CommandLineSettings {
     pub cache_directory: Option<PathBuf>,
     pub plugin_components: Vec<PathBuf>,
     pub remote_findings: Option<RemoteFindingVisibility>,
+    pub runner_host_inputs: RunnerHostInputs,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RunnerProviderChoice {
+    #[default]
+    GitHubRunnerLabels,
+    RunnerInventorySnapshot,
+}
+
+/// The runner inputs that the Go implementation takes from `--as-of`, `--runner-as-of`,
+/// `--runner-provider`, `--runner-scope` and `--runner-snapshot`. A project without a
+/// `scope` reads the snapshot against its root path.
+///
+/// - [`runners.go`, lines 31 to 96][runner-flags]
+/// - [`prepare.go`, lines 41 to 48][scope]
+///
+/// [runner-flags]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/cli/runners.go#L31-L96
+/// [scope]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/runneracquisition/prepare.go#L41-L48
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RunnerHostInputs {
+    pub assessment_date: Option<CalendarDate>,
+    pub provider: RunnerProviderChoice,
+    pub scope: Option<String>,
+    pub snapshot_text: Option<String>,
+}
+
+impl RunnerHostInputs {
+    fn record_on(&self, builder: &mut ProjectBuilder, root: &Path) -> Result<(), CheckError> {
+        if let Some(date) = self.assessment_date {
+            builder.record_assessment_date(date);
+        }
+        let scope = self
+            .scope
+            .clone()
+            .unwrap_or_else(|| root.display().to_string());
+        let inventory = self
+            .snapshot_text
+            .as_deref()
+            .map(|text| parse_runner_snapshot(text, &scope))
+            .transpose()
+            .map_err(CheckError::RunnerSnapshot)?;
+        match self.provider {
+            RunnerProviderChoice::GitHubRunnerLabels => {}
+            RunnerProviderChoice::RunnerInventorySnapshot => {
+                builder.record_runner_provider(RunnerProvider::RunnerInventory(
+                    inventory.unwrap_or_else(|| RunnerInventory::missing(scope)),
+                ));
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Default for CommandLineSettings {
@@ -66,6 +119,7 @@ impl Default for CommandLineSettings {
             cache_directory: None,
             plugin_components: Vec::new(),
             remote_findings: None,
+            runner_host_inputs: RunnerHostInputs::default(),
         }
     }
 }
@@ -181,6 +235,8 @@ impl EffectiveSettings {
                     | None => None,
                 })
                 .unwrap_or_default(),
+            repository_service: configuration.repository.service.clone(),
+            lifecycle_policies: configuration.lifecycle_policies.clone(),
             mac_os_jobs_per_matrix_limit: configuration
                 .rule_settings
                 .iter()
@@ -759,6 +815,9 @@ pub fn check_paths_with_configuration_until_cancelled(
             cancellation,
         )
         .map_err(CheckError::of_discovery)?;
+        command_line
+            .runner_host_inputs
+            .record_on(project.builder_mut(), &input.root)?;
         for source in settings.local_action_sources() {
             project.builder_mut().record_local_action_source(
                 source.action_directory.value.clone(),

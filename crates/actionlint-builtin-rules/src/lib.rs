@@ -67,6 +67,7 @@ mod run_script_reading_or_unevaluated_place;
 mod run_script_source_span;
 mod runner_label;
 mod runner_label_patterns;
+mod runner_support;
 mod script_injection;
 mod script_interpolation;
 mod script_shell;
@@ -106,6 +107,7 @@ mod yaml_syntax_problem_wording;
 mod yaml_syntax_problem_wording_tests;
 
 use actionlint_diagnostic::DiagnosticWording;
+use actionlint_github_runner_compatibility::{LifecyclePolicy, WorkflowService};
 use actionlint_glob_matching::FilterPatternProblemKind;
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleSet};
 use actionlint_shell_command_analysis::CustomShells;
@@ -265,10 +267,14 @@ pub use crate::reusable_workflow_path::{
 };
 pub use crate::runner_label::{
     CONFLICTING_RUNNER_LABELS, EMPTY_RUNNER_LABEL_LIST, INVALID_RUNNER_GROUP_NAME,
-    RepositoryRunnerLabels, RunnerLabel, UNKNOWN_RUNNER_LABEL,
+    NO_RUNNER_MATCHES_INVENTORY, RepositoryRunnerLabels, RunnerLabel, UNKNOWN_RUNNER_LABEL,
 };
 pub use crate::runner_label_patterns::{
     RunnerLabelPattern, RunnerLabelPatternProblem, parse_runner_label_pattern,
+};
+pub use crate::runner_support::{
+    RUNNER_DEPRECATED, RUNNER_SUPPORT_ENDS, RUNNER_SUPPORT_STARTS, RUNNER_UNSUPPORTED,
+    RunnerSupport,
 };
 pub use crate::script_injection::{SECRET_INTERPOLATION, ScriptInjection, UNTRUSTED_INTERPOLATION};
 pub use crate::script_interpolation::{
@@ -356,6 +362,8 @@ pub struct BuiltinRuleInputs {
     pub job_timeout_limits: JobTimeoutLimits,
     pub permission_requirement: PermissionRequirement,
     pub mac_os_jobs_per_matrix_limit: MacOsJobsPerMatrixLimit,
+    pub repository_service: WorkflowService,
+    pub lifecycle_policies: Vec<LifecyclePolicy>,
     pub custom_shells: CustomShells,
 }
 
@@ -408,6 +416,10 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(ContainerRunner)?
         .with_rule(RunnerLabel {
             repository_runner_labels: inputs.repository_runner_labels,
+        })?
+        .with_rule(RunnerSupport {
+            repository_service: inputs.repository_service.clone(),
+            lifecycle_policies: inputs.lifecycle_policies.clone(),
         })?
         .with_rule(ConcurrencyGroup)?
         .with_rule(Events)?
