@@ -343,8 +343,9 @@ fn empty_triggers_reports_an_on_section_without_events() {
     );
 }
 
+/// GitHub run 49587897319 ran a workflow with `defaults: {}`.
 #[test]
-fn empty_defaults_reports_workflow_and_job_defaults() {
+fn empty_defaults_reports_a_run_mapping_without_setting_and_skips_defaults_without_run() {
     let findings = workflow_findings(
         indoc! {r#"
             on: push
@@ -363,15 +364,40 @@ fn empty_defaults_reports_workflow_and_job_defaults() {
                     shell: bash
                 steps:
                   - run: echo
+              null-defaults:
+                runs-on: ubuntu-latest
+                defaults:
+                steps:
+                  - run: echo
         "#},
         "empty-defaults",
     );
     similar_asserts::assert_eq!(
         actual: texts(&findings),
-        expected: [
-            ("workflow.yml", "defaults-without-setting", "run: {}"),
-            ("workflow.yml", "defaults-without-setting", "{}"),
-        ]
+        expected: [("workflow.yml", "defaults-without-setting", "run: {}")]
+    );
+}
+
+/// GitHub run 49587860052 rejected `defaults:` with a null value at the null value.
+#[test]
+fn null_defaults_get_one_finding_at_the_null_value() {
+    similar_asserts::assert_eq!(
+        actual: crate::common::rule_code_and_text_of_every_workflow_finding(indoc! {r#"
+            on: push
+            permissions: {}
+            defaults:
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                timeout-minutes: 5
+                steps:
+                  - run: echo
+        "#}),
+        expected: [(
+            "syntax-check".to_owned(),
+            "wrong-value-shape".to_owned(),
+            String::new()
+        )]
     );
 }
 
