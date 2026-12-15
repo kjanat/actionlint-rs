@@ -46,7 +46,7 @@ use actionlint_reference_resolution::{
 use actionlint_reference_resolution::{ResolutionError, resolve_references_in_discovered_project};
 use actionlint_report_rendering::ProjectAnalysis;
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleDeclaration, RuleSet};
-use actionlint_script_analysis::CustomShells;
+use actionlint_shell_command_analysis::CustomShells;
 use actionlint_suppression_policy::{
     RemoteFindingVisibility, SuppressionPolicy, UnusedConfiguredIgnoreReporting, apply_policy,
 };

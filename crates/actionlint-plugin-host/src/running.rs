@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{Diagnostic, Location, SkippedRuleNote};
 use actionlint_project_model::{DocumentOrigin, Project, UsesLocation};
 use actionlint_rule_api::merged_by_origin;
-use actionlint_script_analysis::CustomShells;
+use actionlint_shell_command_analysis::CustomShells;
 use actionlint_workflow_model::AliasUseSite;
 
 use crate::bindings::actionlint::plugin::types::Occurrence;

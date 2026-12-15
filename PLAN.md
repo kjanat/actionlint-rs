@@ -342,10 +342,10 @@ and forbidden suppressions.
 
 ## Scripts
 
-`actionlint-script-analysis` selects the shell of a step and splits a shell
-command such as `bash -e {0}` into its interpreter and options. It holds no
-shell grammar. `actionlint-run-script-template-values` lists the constant values
-of a `${{ }}` template in a script.
+`actionlint-shell-command-analysis` reads the `shell:` command of a step: its
+language, and for a command such as `bash -e {0}` its interpreter and options.
+It holds no shell grammar. `actionlint-run-script-template-values` lists the
+constant values of a `${{ }}` template in a script.
 
 A rule that parses a script, such as ShellCheck, Ruff or Shuck, is a plugin on
 the `run-script` subject. The host owns the rule, the diagnostic and the
@@ -435,7 +435,7 @@ rules in `mise run lint`, and CI runs it.
 | 2     | `actionlint-rule-api`                    | `Rule`, `Subject`, `RuleContext`, `Reporter`                          |
 | 2     | `actionlint-builtin-rules`               | the rules                                                             |
 | 2     | `actionlint-suppression-policy`          | inline directives, configured ignores, thresholds                     |
-| 2     | `actionlint-script-analysis`             | shell selection, shell invocations                                    |
+| 2     | `actionlint-shell-command-analysis`      | the language, interpreter, arguments and options of a shell command   |
 | 2     | `actionlint-run-script-template-values`  | constant values of a template in a run script                         |
 | 2     | `actionlint-analysis-engine`             | `analyze(&Project, &Settings, &ScriptProviders) -> AnalysisReport`    |
 | 3     | `actionlint-host-interfaces`             | `FileSystem`, `GitRepository`, `HttpClient`, `ProcessRunner`, `Clock` |

@@ -5,7 +5,7 @@ use std::time::Duration;
 use actionlint_diagnostic::{InvalidFix, InvalidIdentifier, RuleId, RuleNamespace};
 use actionlint_plugin_interface::{PLUGIN_INTERFACE_PACKAGE, PLUGIN_INTERFACE_VERSION};
 use actionlint_rule_api::InvalidRuleDeclaration;
-use actionlint_script_analysis::InvalidScriptLanguage;
+use actionlint_shell_command_analysis::InvalidScriptLanguage;
 
 use crate::plugin_interface_versions::supported_plugin_interface_versions;
 

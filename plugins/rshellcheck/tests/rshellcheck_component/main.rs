@@ -11,7 +11,7 @@ use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
     ProjectBuilder, StepReference, UsesCaller, UsesResolution,
 };
-use actionlint_script_analysis::CustomShells;
+use actionlint_shell_command_analysis::CustomShells;
 use indoc::{formatdoc, indoc};
 
 mod errexit_status;

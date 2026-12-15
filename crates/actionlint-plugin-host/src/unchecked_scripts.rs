@@ -1,7 +1,7 @@
 use std::fmt;
 
 use actionlint_diagnostic::Location;
-use actionlint_script_analysis::ScriptLanguage;
+use actionlint_shell_command_analysis::ScriptLanguage;
 use actionlint_workflow_model::UndeterminedRunnerPlatform;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

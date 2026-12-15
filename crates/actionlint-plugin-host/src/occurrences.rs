@@ -8,7 +8,7 @@ use actionlint_rule_api::{
     CallGraphAndTypedExpressions, RunScript, ScopeOwner, StepSettings, Subject,
 };
 use actionlint_run_script_template_values::template_string_alternatives;
-use actionlint_script_analysis::{
+use actionlint_shell_command_analysis::{
     CustomShells, ScriptLanguage, ShellArgumentPlatform, ShellCommandOrigin, ShellDialect,
     ShellInputOtherThanTheScriptFile, ShellInvocation, ShellLanguage, ShellOptionGroup,
     ShellOptionSetting, ShellOptionState, UndeterminedShellArguments, UnsupportedShellInvocation,
@@ -907,7 +907,7 @@ fn environment_names(
 #[cfg(test)]
 mod tests {
     use actionlint_project_model::{DocumentRole, ProjectBuilder};
-    use actionlint_script_analysis::CustomShell;
+    use actionlint_shell_command_analysis::CustomShell;
 
     use super::*;
 

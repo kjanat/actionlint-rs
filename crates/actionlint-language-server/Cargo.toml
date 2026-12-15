@@ -16,7 +16,7 @@ actionlint-expression-syntax         = { workspace = true }
 actionlint-expression-types          = { workspace = true }
 actionlint-host-interfaces           = { workspace = true }
 actionlint-project-discovery         = { workspace = true }
-actionlint-script-analysis           = { workspace = true }
+actionlint-shell-command-analysis    = { workspace = true }
 actionlint-typed-project-expressions = { workspace = true }
 actionlint-workflow-model            = { workspace = true }
 actionlint-yaml-syntax               = { workspace = true }

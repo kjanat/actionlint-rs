@@ -21,7 +21,7 @@ dependencies = [
  "actionlint-reference-resolution",
  "actionlint-report-rendering",
  "actionlint-rule-api",
- "actionlint-script-analysis",
+ "actionlint-shell-command-analysis",
  "actionlint-source-text",
  "actionlint-suppression-policy",
  "indoc",
@@ -64,7 +64,7 @@ dependencies = [
  "actionlint-glob-matching",
  "actionlint-project-model",
  "actionlint-rule-api",
- "actionlint-script-analysis",
+ "actionlint-shell-command-analysis",
  "actionlint-source-text",
  "actionlint-suppression-policy",
  "actionlint-template-tree",
@@ -103,7 +103,7 @@ dependencies = [
  "actionlint-diagnostic",
  "actionlint-glob-matching",
  "actionlint-rule-api",
- "actionlint-script-analysis",
+ "actionlint-shell-command-analysis",
  "actionlint-source-text",
  "actionlint-suppression-policy",
  "actionlint-yaml-syntax",
@@ -236,7 +236,7 @@ dependencies = [
  "actionlint-host-interfaces",
  "actionlint-project-discovery",
  "actionlint-reference-resolution",
- "actionlint-script-analysis",
+ "actionlint-shell-command-analysis",
  "actionlint-typed-project-expressions",
  "actionlint-workflow-model",
  "actionlint-yaml-syntax",
@@ -258,7 +258,7 @@ dependencies = [
  "actionlint-project-model",
  "actionlint-rule-api",
  "actionlint-run-script-template-values",
- "actionlint-script-analysis",
+ "actionlint-shell-command-analysis",
  "actionlint-source-text",
  "actionlint-workflow-model",
  "indoc",
@@ -291,7 +291,7 @@ dependencies = [
  "actionlint-plugin-host",
  "actionlint-plugin-sdk",
  "actionlint-project-model",
- "actionlint-script-analysis",
+ "actionlint-shell-command-analysis",
  "indoc",
  "rshellcheck-core",
  "serde_json",
@@ -394,7 +394,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-script-analysis"
+name = "actionlint-shell-command-analysis"
 version = "0.0.0"
 dependencies = [
  "actionlint-diagnostic",

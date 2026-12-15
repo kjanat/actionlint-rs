@@ -14,7 +14,7 @@ use actionlint::source_text::{ByteOffset, SourceText, Span};
 use actionlint_expression_syntax::{Expression, ExpressionKind};
 use actionlint_expression_types::{ContextName, ExpressionSite};
 use actionlint_project_discovery::classify_named_file;
-use actionlint_script_analysis::{
+use actionlint_shell_command_analysis::{
     ShellInputOtherThanTheScriptFile, ShellVariableName, UndeterminedShellArguments,
     UnsupportedShellInvocation,
 };

@@ -5,7 +5,7 @@ use actionlint_configuration::{
     ConfigurationProblemKind, ExpectedValue, LocalActionDirectoryDefect, UnsupportedSettingReason,
 };
 use actionlint_diagnostic::DiagnosticWording;
-use actionlint_script_analysis::InvalidScriptLanguage;
+use actionlint_shell_command_analysis::InvalidScriptLanguage;
 
 fn runner_label_pattern_problem(problem: RunnerLabelPatternProblem) -> &'static str {
     match problem {

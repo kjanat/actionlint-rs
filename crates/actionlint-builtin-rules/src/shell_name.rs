@@ -9,7 +9,7 @@ use actionlint_rule_api::{
     GithubRunEffect, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
     ShellSelection, ShellSelectionView,
 };
-use actionlint_script_analysis::{
+use actionlint_shell_command_analysis::{
     InvalidShellArgument, InvalidShellArguments, ShellCommandOrigin, ShellDialect, ShellInvocation,
     ShellOptionGroup, analyze_shell_invocation,
 };
