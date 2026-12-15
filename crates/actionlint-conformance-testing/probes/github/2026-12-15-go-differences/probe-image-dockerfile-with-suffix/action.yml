@@ -1,0 +1,5 @@
+name: probe-image-dockerfile-with-suffix
+description: Container action whose image is Dockerfile.dev
+runs:
+  using: docker
+  image: Dockerfile.dev
