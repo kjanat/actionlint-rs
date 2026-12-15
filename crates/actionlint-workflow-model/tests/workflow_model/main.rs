@@ -1,5 +1,6 @@
 mod matrix_domains;
 mod runner_knowledge;
+mod scheduled_job_runners;
 mod source_values;
 mod static_conditions;
 mod step_execution_candidates;

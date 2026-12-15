@@ -283,6 +283,10 @@ fn strategy_and_matrix_keep_axes_inserts_and_combinations() {
     let strategy = literal(jobs[0].strategy.as_ref().unwrap());
     similar_asserts::assert_eq!(actual: literal(strategy.fail_fast.as_ref().unwrap()), expected: &false);
     similar_asserts::assert_eq!(actual: literal(strategy.max_parallel.as_ref().unwrap()), expected: &31.0);
+    similar_asserts::assert_eq!(
+        actual: strategy.matrix_key.map(|key| fixture.slice(key)),
+        expected: Some("matrix")
+    );
     let matrix = literal(strategy.matrix.as_ref().unwrap());
     let TemplatedMappingEntry::Named { name, value } = &matrix.axes[0] else {
         panic!()

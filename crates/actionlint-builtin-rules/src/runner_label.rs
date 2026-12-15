@@ -1,5 +1,4 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_expression_syntax::{Expression, ExpressionKind};
 use actionlint_expression_types::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
@@ -9,6 +8,7 @@ use actionlint_source_text::Span;
 use actionlint_workflow_model::{
     EmbeddedExpression, Job, MatrixDomains, MatrixKeyDomain, MatrixKeyValues, RawValueKind,
     RunsOn as RunsOnDeclaration, ScalarValue, Spanned, Templated, matrix_domains_of,
+    matrix_key_name,
 };
 
 use crate::runner_label_patterns::RunnerLabelPattern;
@@ -331,16 +331,6 @@ fn check_matrix_label_conflicts(job: &Job, labels: &[Templated<String>], report:
             }
         }
     }
-}
-
-fn matrix_key_name(expression: &Expression) -> Option<String> {
-    let ExpressionKind::PropertyDereference { receiver, property } = &expression.kind else {
-        return None;
-    };
-    let ExpressionKind::ContextAccess(context) = &receiver.kind else {
-        return None;
-    };
-    (context.case_insensitive_name() == "matrix").then(|| property.case_insensitive_name())
 }
 
 /// The prefixes follow `convertRunsOn`.
