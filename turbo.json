@@ -307,8 +307,77 @@
 			],
 			"outputs": []
 		},
-		"actionlint-rs#test:unit": {
+		"//#format": {
+			"cache": false
+		},
+		"//#playground": {
+			"dependsOn": [
+				"//#format:wasm-package"
+			],
+			"cache": false,
+			"persistent": true
+		},
+		"//#record:event-payloads": {
+			"cache": false
+		},
+		"//#record:loose-mappings": {
+			"cache": false
+		},
+		"actionlint-rs#typecheck": {
+			"dependsOn": [
+				"//#format:wasm-package"
+			],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/editors/shared/**"
+			],
 			"outputs": []
+		},
+		"actionlint-rs#test:unit": {
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/editors/shared/**"
+			],
+			"outputs": []
+		},
+		"actionlint-rs#test:web-host": {
+			"dependsOn": [
+				"//#format:wasm-package",
+				"actionlint-rs#typecheck"
+			],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/editors/shared/**"
+			],
+			"passThroughEnv": [
+				"DISPLAY",
+				"XAUTHORITY"
+			],
+			"outputs": []
+		},
+		"actionlint-rs#test:node-host": {
+			"dependsOn": [
+				"//#format:wasm-package",
+				"//#build:actionlint-command-line-binary",
+				"actionlint-rs#typecheck"
+			],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/editors/shared/**"
+			],
+			"passThroughEnv": [
+				"DISPLAY",
+				"XAUTHORITY"
+			],
+			"outputs": []
+		},
+		"//#test:vscode": {
+			"dependsOn": [
+				"actionlint-rs#typecheck",
+				"actionlint-rs#test:unit",
+				"actionlint-rs#test:web-host",
+				"actionlint-rs#test:node-host"
+			]
 		},
 		"//#test": {
 			"dependsOn": [

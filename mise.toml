@@ -64,22 +64,14 @@ pnpm.auto = true
 
 [tasks]  # tombi: format.rules.table-keys-order = "ascending"
 check                   = { run = "turbo run check" }
-format                  = { alias = ["fmt", "f"], run = "kprint fmt" }
+format                  = { alias = ["fmt", "f"], run = "turbo run format" }
 lint                    = { run = "turbo run lint" }
 plugins                 = { run = "turbo run build:plugins" }
-"record:event-payloads" = { run = "cargo run -p actionlint-conformance-testing --example record_event_payload_table" }
+"record:event-payloads" = { run = "turbo run record:event-payloads" }
 "record:go-findings"    = { run = "turbo run record:go-findings" }
-"record:loose-mappings" = { run = "cargo run -p actionlint-conformance-testing --example record_loose_mapping_definitions" }
+"record:loose-mappings" = { run = "turbo run record:loose-mappings" }
 test                    = { run = "turbo run test" }
 "test:compatibility"    = { run = "turbo run test:compatibility" }
 "test:js"               = { run = "turbo run test:js" }
+"test:vscode"           = { run = "xvfb-run -a turbo run test:vscode" }
 wasm                    = { run = "turbo run format:wasm-package" }
-
-[tasks."test:vscode"]
-run = [
-  "turbo run format:wasm-package build:actionlint-command-line-binary",
-  "pnpm --filter ./editors/vscode run typecheck",
-  "pnpm --filter ./editors/vscode run test:unit",
-  "pnpm --filter ./editors/vscode run test:web-host",
-  "xvfb-run -a pnpm --filter ./editors/vscode run test:node-host",
-]
