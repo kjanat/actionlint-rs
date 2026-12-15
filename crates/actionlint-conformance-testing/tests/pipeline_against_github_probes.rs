@@ -3272,7 +3272,42 @@ const YAML_STRUCTURE_ERRORS_IN_WORKFLOWS: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 75] = [
+/// A step condition written as one string literal holds the text of the condition.
+///
+/// ```yaml
+/// - if: ${{ 'success()' }}  # the step ran
+/// - if: ${{ '' }}           # the step ran
+/// - if: ${{ 'false' }}      # GitHub skipped the step
+/// - uses: ./missing-action  # the step failed
+/// - if: ${{ 'always()' }}   # the step ran after the failed step
+/// ```
+const STRING_LITERAL_CONDITIONS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-16-string-literal-conditions",
+    &[
+        ProbeFile::new(
+            "probe-success-call-in-a-string-literal-condition.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-empty-string-literal-condition.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-false-in-a-string-literal-condition.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-always-call-in-a-string-literal-condition-after-a-failing-step.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "missing-local-action/local-action-before-checkout",
+        )]),
+    ],
+);
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 76] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -3348,6 +3383,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 75] = [
     &SELF_REPOSITORY_ACTION_REFERENCES,
     &EXTRA_KEYS_IN_ACTION_MANIFESTS,
     &GO_DIFFERENCES,
+    &STRING_LITERAL_CONDITIONS,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -3772,4 +3808,9 @@ fn the_pipeline_loads_and_rejects_the_yaml_document_structures_github_did() {
 #[test]
 fn the_pipeline_loads_and_rejects_the_go_differences_github_measured() {
     assert_the_pipeline_agrees_with_github(&GO_DIFFERENCES);
+}
+
+#[test]
+fn the_pipeline_runs_the_string_literal_conditions_github_ran() {
+    assert_the_pipeline_agrees_with_github(&STRING_LITERAL_CONDITIONS);
 }

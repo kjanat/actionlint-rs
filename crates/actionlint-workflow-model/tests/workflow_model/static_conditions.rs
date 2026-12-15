@@ -46,6 +46,8 @@ fn static_conditions_recognise_constants_by_their_truth_and_success_as_an_absent
                     if: ${{ 'false' }}
                   - run: q
                     if: ${{ 'success()' }}
+                  - run: r
+                    if: ${{ 'always()' }}
         "#});
     let JobKind::StepRunning(job) = &workflow.jobs.as_ref().unwrap().jobs[0].kind else {
         panic!("{:?}", workflow.jobs)
@@ -91,6 +93,7 @@ fn static_conditions_recognise_constants_by_their_truth_and_success_as_an_absent
             StaticCondition::Absent,
             StaticCondition::ConstantFalse,
             StaticCondition::ConstantTrue,
+            StaticCondition::DependsOnRuntime,
         ]
     );
 }
