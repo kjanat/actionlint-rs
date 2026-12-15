@@ -166,10 +166,7 @@ impl Lowerer {
         })
     }
 
-    pub(crate) fn concurrency(
-        &mut self,
-        node: &TemplateNode<'_>,
-    ) -> Option<Concurrency> {
+    pub(crate) fn concurrency(&mut self, node: &TemplateNode<'_>) -> Option<Concurrency> {
         let Some(mapping) = node.as_mapping() else {
             return self
                 .templated(node, Expressions::Allowed, |lowerer, node| {

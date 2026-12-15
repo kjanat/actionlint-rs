@@ -52,7 +52,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let message = observation
                     .rust_findings
                     .iter()
-                    .find(|finding| finding.position == coded.position && finding.code == coded.code)
+                    .find(|finding| {
+                        finding.position == coded.position && finding.code == coded.code
+                    })
                     .map(|finding| finding.message.as_str());
                 described(&coded.position, Some(&coded.code), message)
             })
