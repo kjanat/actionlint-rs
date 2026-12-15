@@ -2,6 +2,8 @@ use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
     BlockView, DefaultsBlock, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_source_text::Span;
+use actionlint_workflow_lowering::LoweringProblemKind;
 use actionlint_workflow_model::{Defaults, Templated};
 
 pub struct EmptyDefaults;
@@ -21,19 +23,21 @@ impl Rule for EmptyDefaults {
     fn check<'project>(
         &self,
         subject: &BlockView<'project, Defaults>,
-        _context: &RuleContext<'project, DefaultsBlock>,
+        context: &RuleContext<'project, DefaultsBlock>,
         report: &mut Reporter,
     ) {
         let Some(run) = &subject.block.run else {
             return;
         };
-        let sets_something = match run {
+        let sets_nothing = match run {
             Templated::Literal(run) => {
-                run.value.shell.is_some() || run.value.working_directory.is_some()
+                run.value.shell.is_none()
+                    && run.value.working_directory.is_none()
+                    && !holds_an_unknown_key(context, run.span)
             }
-            Templated::SingleExpression(_) | Templated::Interpolated(_) => true,
+            Templated::SingleExpression(_) | Templated::Interpolated(_) => false,
         };
-        if !sets_something {
+        if sets_nothing {
             report.report(
                 &DEFAULTS_WITHOUT_SETTING,
                 subject.block.span,
@@ -41,4 +45,17 @@ impl Rule for EmptyDefaults {
             );
         }
     }
+}
+
+fn holds_an_unknown_key(context: &RuleContext<'_, DefaultsBlock>, run: Span) -> bool {
+    context
+        .scope()
+        .document
+        .problems()
+        .lowering_problems
+        .iter()
+        .any(|problem| {
+            matches!(problem.kind, LoweringProblemKind::UnknownKey { .. })
+                && run.contains_span(problem.span)
+        })
 }
