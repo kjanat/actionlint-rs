@@ -111,7 +111,9 @@ use actionlint_shell_command_analysis::CustomShells;
 use actionlint_suppression_policy::RuleEnablement;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
-pub use crate::action_branding::{ActionBrandingCheck, UNKNOWN_BRANDING_ICON};
+pub use crate::action_branding::{
+    ActionBrandingCheck, UNKNOWN_BRANDING_COLOR, UNKNOWN_BRANDING_ICON,
+};
 pub use crate::action_identifiers::{
     ActionInputId, ActionOutputId, INVALID_ACTION_INPUT_ID, INVALID_ACTION_OUTPUT_ID,
 };

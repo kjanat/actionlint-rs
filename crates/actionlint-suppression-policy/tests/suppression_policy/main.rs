@@ -1431,7 +1431,6 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
     similar_asserts::assert_eq!(
         actual: go_rule_ids_selecting("syntax-check"),
         expected: [
-            "action-branding",
             "action-runtime",
             "context-availability",
             "empty-triggers",

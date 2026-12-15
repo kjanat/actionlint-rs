@@ -826,7 +826,6 @@ fn value_domain_name(domain: ValueDomain) -> &'static str {
         ValueDomain::ConcurrencyQueue => "concurrency queue",
         ValueDomain::CacheMode => "cache-mode value",
         ValueDomain::ActionRuntime => "runs.using value",
-        ValueDomain::BrandingColor => "branding color",
         ValueDomain::CalledWorkflowSecrets => "secrets value",
     }
 }
