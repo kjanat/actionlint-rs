@@ -117,11 +117,7 @@ fn rule_defect_lines_and_incompleteness_note_lines_render_apart_from_the_pretty_
     );
     similar_asserts::assert_eq!(
         actual: rendered(ReportFormat::Pretty, &projects, 0),
-        expected: indoc! {"
-            rule defect: rule sample-rule reported code missing, which it does not declare
-            note: the analysis is incomplete: the cache holds no answer
-            note: the analysis is incomplete: the plugin stopped
-        "},
+        expected: "",
     );
     similar_asserts::assert_eq!(
         actual: render_rule_defect_lines(&projects[1..], TerminalColors::Disabled),

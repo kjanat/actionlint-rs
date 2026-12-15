@@ -4,7 +4,8 @@ use actionlint_diagnostic::{
 };
 use actionlint_project_model::ProjectBuilder;
 use actionlint_report_rendering::{
-    ProjectAnalysis, ReportFormat, TerminalColors, render_pretty_report,
+    ProjectAnalysis, ReportFormat, TerminalColors, render_incompleteness_note_lines,
+    render_pretty_report, render_rule_defect_lines,
 };
 use actionlint_rule_api::{PanicPayload, RuleDefect};
 use indoc::indoc;
@@ -332,7 +333,7 @@ fn the_pretty_report_marks_each_finding_reported_without_blocking() {
 }
 
 #[test]
-fn rule_defects_and_notes_of_every_project_follow_the_findings_of_all_projects() {
+fn the_pretty_report_holds_the_findings_and_the_tool_lines_hold_rule_defects_and_notes() {
     let first = ProjectWithOneSourceFile::named("first.yml", "on: push\n");
     let second = ProjectWithOneSourceFile::named("second.yml", "on: pull_request\n");
     let first_analysis = AnalysisReport::new(Completeness::incomplete("the plugin timed out"))
@@ -354,21 +355,19 @@ fn rule_defects_and_notes_of_every_project_follow_the_findings_of_all_projects()
             defect: InvalidFix::NoEdits,
         }]);
     let words_of_the_fix_defect = InvalidFix::NoEdits.to_string();
+    let projects = [
+        ProjectAnalysis {
+            project: &first.project,
+            analysis: &first_analysis,
+        },
+        ProjectAnalysis {
+            project: &second.project,
+            analysis: &second_analysis,
+        },
+    ];
     similar_asserts::assert_eq!(
-        actual: rendered_projects(
-            ReportFormat::Pretty,
-            &[
-                ProjectAnalysis {
-                    project: &first.project,
-                    analysis: &first_analysis,
-                },
-                ProjectAnalysis {
-                    project: &second.project,
-                    analysis: &second_analysis,
-                },
-            ],
-        ),
-        expected: indoc::formatdoc! {r#"
+        actual: rendered_projects(ReportFormat::Pretty, &projects),
+        expected: indoc! {r#"
             first.yml:1:1: error: in the first project [sample-rule/sample-error]
               |
             1 | on: push
@@ -379,10 +378,20 @@ fn rule_defects_and_notes_of_every_project_follow_the_findings_of_all_projects()
             1 | on: pull_request
               | ^^
 
-            rule defect: rule sample-rule reported code missing-code, which it does not declare
-            note: the analysis is incomplete: the plugin timed out
-            rule defect: rule other-rule proposed an invalid fix: {words_of_the_fix_defect}
         "#},
+    );
+    similar_asserts::assert_eq!(
+        actual: (
+            render_rule_defect_lines(&projects, TerminalColors::Disabled),
+            render_incompleteness_note_lines(&projects, TerminalColors::Disabled),
+        ),
+        expected: (
+            indoc::formatdoc! {r#"
+                rule defect: rule sample-rule reported code missing-code, which it does not declare
+                rule defect: rule other-rule proposed an invalid fix: {words_of_the_fix_defect}
+            "#},
+            "note: the analysis is incomplete: the plugin timed out\n".to_owned(),
+        ),
     );
 }
 
@@ -400,7 +409,13 @@ fn the_pretty_report_names_a_rule_that_panicked_with_its_message_when_it_has_one
         },
     ]);
     similar_asserts::assert_eq!(
-        actual: rendered_report(ReportFormat::Pretty, &project, &analysis),
+        actual: render_rule_defect_lines(
+            &[ProjectAnalysis {
+                project: &project,
+                analysis: &analysis,
+            }],
+            TerminalColors::Disabled,
+        ),
         expected: indoc! {r#"
             rule defect: rule loud-rule panicked: index out of bounds
             rule defect: rule quiet-rule panicked
@@ -409,7 +424,7 @@ fn the_pretty_report_names_a_rule_that_panicked_with_its_message_when_it_has_one
 }
 
 #[test]
-fn unevaluated_rules_for_one_reason_get_one_note_in_the_pretty_report() {
+fn unevaluated_rules_for_one_reason_get_one_note_line_with_every_place() {
     let workflow = ProjectWithOneSourceFile::named(
         "ci.yml",
         indoc! {r#"
@@ -432,8 +447,22 @@ fn unevaluated_rules_for_one_reason_get_one_note_in_the_pretty_report() {
     );
     let sentence_of_the_note = analysis.completeness.notes()[0].to_string();
     similar_asserts::assert_eq!(
-        actual: rendered_report(ReportFormat::Pretty, &workflow.project, &analysis),
-        expected: format!("note: the analysis is incomplete: {sentence_of_the_note}\n"),
+        actual: (
+            rendered_report(ReportFormat::Pretty, &workflow.project, &analysis),
+            render_incompleteness_note_lines(
+                &[ProjectAnalysis {
+                    project: &workflow.project,
+                    analysis: &analysis,
+                }],
+                TerminalColors::Disabled,
+            ),
+        ),
+        expected: (
+            String::new(),
+            format!(
+                "note: the analysis is incomplete: {sentence_of_the_note} (at ci.yml:2:5, ci.yml:3:5)\n"
+            ),
+        ),
     );
 }
 
@@ -485,15 +514,18 @@ fn colors_mark_the_place_the_severity_the_rule_the_gutter_and_the_carets() {
             rule: RuleId::new("sample-rule").unwrap(),
             code: "missing-code".to_owned(),
         }]);
+    let projects = [ProjectAnalysis {
+        project: &workflow.project,
+        analysis: &analysis,
+    }];
     similar_asserts::assert_eq!(
-        actual: render_pretty_report(
-            &[ProjectAnalysis {
-                project: &workflow.project,
-                analysis: &analysis,
-            }],
-            TerminalColors::Enabled,
-        ),
-        expected: concat!(
+        actual: [
+            render_pretty_report(&projects, TerminalColors::Enabled),
+            render_rule_defect_lines(&projects, TerminalColors::Enabled),
+            render_incompleteness_note_lines(&projects, TerminalColors::Enabled),
+        ],
+        expected: [
+            concat!(
             "\x1b[1mci.yml:1:5\x1b[0m: \x1b[1;31merror\x1b[0m: the trigger is wrong \x1b[2m[sample-rule/sample-error]\x1b[0m\n",
             "\x1b[1;34m  |\x1b[0m\n",
             "\x1b[1;34m1 |\x1b[0m on: push\n",
@@ -509,8 +541,11 @@ fn colors_mark_the_place_the_severity_the_rule_the_gutter_and_the_carets() {
             "\x1b[1;34m2 |\x1b[0m name: ci\n",
             "\x1b[1;34m  |\x1b[0m       \x1b[1;36m^^\x1b[0m\n",
             "\n",
-            "\x1b[1;31mrule defect\x1b[0m: rule sample-rule reported code missing-code, which it does not declare\n",
-            "\x1b[1;36mnote\x1b[0m: the analysis is incomplete: the plugin timed out\n",
-        ),
+            )
+            .to_owned(),
+            "\x1b[1;31mrule defect\x1b[0m: rule sample-rule reported code missing-code, which it does not declare\n"
+                .to_owned(),
+            "\x1b[1;36mnote\x1b[0m: the analysis is incomplete: the plugin timed out\n".to_owned(),
+        ],
     );
 }

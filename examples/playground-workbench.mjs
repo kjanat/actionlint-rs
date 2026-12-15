@@ -1,4 +1,4 @@
-import { noteMarkersByUri, noteText, problemsOf, summaryOf } from './playground-editor-data.mjs';
+import { noteText, problemsOf, summaryOf } from './playground-editor-data.mjs';
 import {
 	createLanguageClient,
 	initializeParams,
@@ -29,7 +29,6 @@ const WORKSPACE_STORAGE_KEY = 'actionlint-rs-playground-workspace';
 const WORKSPACE_ROOT_URI = 'file:///workspace';
 const WORKSPACE_ADDRESS = `${WORKSPACE_ROOT_URI}/`;
 const MARKER_OWNER = 'actionlint';
-const NOTE_MARKER_OWNER = 'actionlint-analysis-notes';
 const CONSOLE_METHOD_OF_MESSAGE_TYPE = new Map([[1, 'error'], [2, 'warn'], [3, 'info'], [4, 'log']]);
 
 const sampleWorkspace = () =>
@@ -450,10 +449,6 @@ async function start() {
 		notes = analysisNotes;
 		shownMessage = null;
 		answersAwaitingTheRecheck = 0;
-		const markers = noteMarkersByUri(notes);
-		for (const [path, model] of models) {
-			monaco.editor.setModelMarkers(model, NOTE_MARKER_OWNER, markers.get(uriOf(path)) ?? []);
-		}
 		const items = notes.map(note => created('li', { textContent: noteText(note) }));
 		notesView.replaceChildren(...(items.length === 0 ? [emptyView('The analysis is complete.')] : items));
 		notesTab.textContent = `Notes (${items.length})`;

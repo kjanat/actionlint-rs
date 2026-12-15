@@ -225,11 +225,9 @@ pub fn rendered_reports(
 
 fn states_rule_defects_and_incompleteness_notes(format: ReportFormat) -> bool {
     match format {
+        ReportFormat::Json | ReportFormat::JsonLines | ReportFormat::Sarif => true,
         ReportFormat::Pretty
-        | ReportFormat::Json
-        | ReportFormat::JsonLines
-        | ReportFormat::Sarif => true,
-        ReportFormat::Text
+        | ReportFormat::Text
         | ReportFormat::OneLine
         | ReportFormat::Gcc
         | ReportFormat::GitHubAnnotations => false,
@@ -507,7 +505,7 @@ mod tests {
         let note = "note: the analysis is incomplete: the cache holds no answer\n";
         let both = format!("{defect}{note}");
         for (targets, expected) in [
-            (vec![stdout(ReportFormat::Pretty)], ""),
+            (vec![stdout(ReportFormat::Pretty)], both.as_str()),
             (vec![stdout(ReportFormat::Json)], ""),
             (vec![stdout(ReportFormat::JsonLines)], ""),
             (vec![stdout(ReportFormat::Sarif)], ""),
@@ -525,6 +523,10 @@ mod tests {
             ),
             (
                 vec![stdout(ReportFormat::OneLine), stdout(ReportFormat::Pretty)],
+                both.as_str(),
+            ),
+            (
+                vec![stdout(ReportFormat::Pretty), stdout(ReportFormat::Json)],
                 "",
             ),
         ] {

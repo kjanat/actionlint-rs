@@ -17,16 +17,16 @@ use lsp_types::request::{
 };
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOptions, CodeActionOrCommand, CodeActionParams,
-    CodeActionProviderCapability, DiagnosticSeverity, DiagnosticTag, DidChangeTextDocumentParams,
+    CodeActionProviderCapability, DiagnosticTag, DidChangeTextDocumentParams,
     DidChangeWatchedFilesParams, DidChangeWatchedFilesRegistrationOptions,
     DidCloseTextDocumentParams, DidOpenTextDocumentParams, DidSaveTextDocumentParams,
     DocumentChanges, FileSystemWatcher, GlobPattern, Hover, HoverContents, HoverParams,
     HoverProviderCapability, InitializeParams, InitializeResult, LogMessageParams, MarkupContent,
-    MarkupKind, MessageType, NumberOrString, OneOf, OptionalVersionedTextDocumentIdentifier,
-    Position, PositionEncodingKind, PrepareRenameResponse, PublishDiagnosticsParams, Range,
-    Registration, RegistrationParams, RelativePattern, RenameOptions, RenameParams,
-    ServerCapabilities, ServerInfo, ShowMessageParams, TextDocumentContentChangeEvent,
-    TextDocumentEdit, TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind,
+    MarkupKind, MessageType, OneOf, OptionalVersionedTextDocumentIdentifier, Position,
+    PositionEncodingKind, PrepareRenameResponse, PublishDiagnosticsParams, Range, Registration,
+    RegistrationParams, RelativePattern, RenameOptions, RenameParams, ServerCapabilities,
+    ServerInfo, ShowMessageParams, TextDocumentContentChangeEvent, TextDocumentEdit,
+    TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind,
     TextDocumentSyncOptions, TextDocumentSyncSaveOptions, TextEdit, Uri, WorkDoneProgressOptions,
     WorkspaceEdit,
 };
@@ -51,9 +51,9 @@ use crate::json_rpc_message::{
 };
 use crate::position_conversion::{byte_offset_at, byte_span_of, lsp_range};
 use crate::published_diagnostics::{
-    DIAGNOSTIC_SOURCE, FileEdits, FixPreference, NEEDS_REVIEW_FIX_KIND, PlacedText,
-    PublishedAnalysis, PublishedDiagnostic, PublishedFile, PublishedFix, PublishedValidity,
-    TrackedTextEdit, UnplacedDiagnostic, UnplacedLocationReason,
+    FileEdits, FixPreference, NEEDS_REVIEW_FIX_KIND, PlacedText, PublishedAnalysis,
+    PublishedDiagnostic, PublishedFile, PublishedFix, PublishedValidity, TrackedTextEdit,
+    UnplacedDiagnostic, UnplacedLocationReason,
 };
 use crate::snapshot_analysis::{
     AnalysisGeneration, AnalysisSnapshot, CompletedAnalysis, OpenDocument,
@@ -65,7 +65,6 @@ pub const WATCHED_FILES_REGISTRATION_ID: &str = "actionlint-watched-files";
 pub const ANALYSIS_NOTES_METHOD: &str = "actionlint/analysisNotes";
 pub const FIX_ALL_KIND: &str = "source.fixAll.actionlint";
 pub const FIX_ALL_TITLE: &str = "Fix all safe problems in this file";
-pub const ANALYSIS_INCOMPLETE_CODE: &str = "analysis-incomplete";
 
 /// The configuration file candidates follow the Go configuration documentation.
 ///
@@ -395,17 +394,6 @@ fn edits_conflict(left: Range, right: Range) -> bool {
     overlap || an_insertion_touches
 }
 
-fn note_diagnostic(range: Range, message: String) -> lsp_types::Diagnostic {
-    lsp_types::Diagnostic {
-        range,
-        severity: Some(DiagnosticSeverity::INFORMATION),
-        code: Some(NumberOrString::String(ANALYSIS_INCOMPLETE_CODE.to_owned())),
-        source: Some(DIAGNOSTIC_SOURCE.to_owned()),
-        message,
-        ..lsp_types::Diagnostic::default()
-    }
-}
-
 fn text_edits_of(file: &FileEdits) -> Vec<TextEdit> {
     file.edits
         .iter()
@@ -658,38 +646,12 @@ impl LanguageServerSession {
                 .collect::<Result<Vec<_>, _>>()?;
             publications.push((file.uri.clone(), diagnostics));
         }
-        let mut notes_without_an_open_place = BTreeSet::new();
-        if self.analysis_notes_delivery == AnalysisNotesDelivery::ClientIgnoresAnalysisNotes {
-            for note in &analysis.notes {
-                let uncovered: Vec<&lsp_types::Location> = note
-                    .locations()
-                    .iter()
-                    .filter(|place| {
-                        !publications.iter().any(|(uri, diagnostics)| {
-                            *uri == place.uri
-                                && diagnostics.iter().any(|placed| placed.range == place.range)
-                        })
-                    })
-                    .collect();
-                if uncovered.is_empty() && !note.locations().is_empty() {
-                    continue;
-                }
-                let open_places: Vec<&lsp_types::Location> = uncovered
-                    .into_iter()
-                    .filter(|place| self.version_of_open_document(&place.uri).is_some())
-                    .collect();
-                if open_places.is_empty() {
-                    notes_without_an_open_place.insert(note.worded());
-                }
-                for place in open_places {
-                    let diagnostic = note_diagnostic(place.range, note.worded());
-                    match publications.iter_mut().find(|(uri, _)| *uri == place.uri) {
-                        Some((_, diagnostics)) => diagnostics.push(diagnostic),
-                        None => publications.push((place.uri.clone(), vec![diagnostic])),
-                    }
-                }
+        let shown_notes: BTreeSet<String> = match self.analysis_notes_delivery {
+            AnalysisNotesDelivery::ClientIgnoresAnalysisNotes => {
+                analysis.notes.iter().map(AnalysisNote::worded).collect()
             }
-        }
+            AnalysisNotesDelivery::ClientReadsAnalysisNotes => BTreeSet::new(),
+        };
         let withdrawn: Vec<Uri> = self
             .last_publication_of_each_file
             .iter()
@@ -731,10 +693,7 @@ impl LanguageServerSession {
             publication_of_each_file.push((uri, publication));
         }
         self.last_publication_of_each_file = publication_of_each_file;
-        let newly_shown: Vec<String> = notes_without_an_open_place
-            .difference(&self.shown_notes)
-            .cloned()
-            .collect();
+        let newly_shown: Vec<String> = shown_notes.difference(&self.shown_notes).cloned().collect();
         for message in newly_shown {
             self.notify(
                 ShowMessage::METHOD,
@@ -744,7 +703,7 @@ impl LanguageServerSession {
                 },
             )?;
         }
-        self.shown_notes = notes_without_an_open_place;
+        self.shown_notes = shown_notes;
         if self.analysis_notes_delivery == AnalysisNotesDelivery::ClientReadsAnalysisNotes
             && (the_client_shows_a_failed_check
                 || self.last_sent_analysis_notes.as_ref() != Some(&analysis.notes))
