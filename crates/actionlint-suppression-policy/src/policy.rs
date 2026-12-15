@@ -366,7 +366,7 @@ pub fn apply_policy(
                 identifiers.inline_suppression.clone(),
                 identifiers.invalid_suppression_directive.clone(),
                 INVALID_SUPPRESSION_DIRECTIVE.default_severity,
-                location_in(document, invalid.comment),
+                location_in(document, invalid.defect_span()),
                 defect_wording(&invalid.defect),
             ));
         }
@@ -1059,7 +1059,7 @@ fn defect_wording(defect: &DirectiveDefect) -> DiagnosticWording {
             DiagnosticWording::stating("suppression \"ignore[\" has no closing \"]\"")
                 .with_help("write ignore[RULE ...]")
         }
-        DirectiveDefect::TextAfterBracket { text } => {
+        DirectiveDefect::TextAfterBracket { text, .. } => {
             DiagnosticWording::stating(format!("suppression has \"{text}\" after \"]\""))
                 .with_help("put a reason after \" -- \"")
         }
