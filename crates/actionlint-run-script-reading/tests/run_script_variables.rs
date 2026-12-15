@@ -405,6 +405,24 @@ fn a_here_document_without_its_closing_line_is_a_syntax_error() {
 }
 
 #[test]
+fn a_line_continuation_inside_an_unquoted_here_document_delimiter_joins_the_delimiter() {
+    use ShellVariablePlaceKind::Read;
+    similar_asserts::assert_eq!(
+        actual: places_and_texts(concat!(
+            "cat <<EO\\\n",
+            "F | cat\n",
+            "$BODY\n",
+            "EOF\n",
+            "echo \"$AFTER\"\n",
+        )),
+        expected: [
+            (Read, "BODY".to_owned(), "BODY"),
+            (Read, "AFTER".to_owned(), "AFTER"),
+        ]
+    );
+}
+
+#[test]
 fn a_script_past_the_limit_of_unclosed_opening_braces_fails_before_the_parse() {
     let at_the_limit = format!(
         "echo {} \"$NAME\"\n",
