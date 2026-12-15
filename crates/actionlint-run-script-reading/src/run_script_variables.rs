@@ -202,12 +202,19 @@ pub fn read_run_script_variables(
     if let Some(byte_range) = opening_brace_past_the_limit(&source) {
         return Err(RunScriptReadingFailure::UnclosedOpeningBracesPastTheLimit { byte_range });
     }
-    read_masked_script(source, dialect)
+    read_masked_script(source, dialect, DelimiterContinuations::JoinOnce)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DelimiterContinuations {
+    JoinOnce,
+    AlreadyJoined,
 }
 
 fn read_masked_script(
     source: String,
     dialect: ShellDialect,
+    delimiter_continuations: DelimiterContinuations,
 ) -> Result<RunScriptVariables, RunScriptReadingFailure> {
     let parser_dialect = match dialect {
         ShellDialect::Bash => shuck_parser::parser::ShellDialect::Bash,
@@ -234,9 +241,15 @@ fn read_masked_script(
         &mut commands,
         SemanticBuildOptions::default(),
     );
-    if let Some(byte_range) = commands.here_documents_without_their_closing_line.first() {
+    let unclosed = commands.here_documents_without_their_closing_line;
+    if delimiter_continuations == DelimiterContinuations::JoinOnce
+        && let Some(joined) = source_with_delimiter_continuations_joined(&source, &unclosed)
+    {
+        return read_masked_script(joined, dialect, DelimiterContinuations::AlreadyJoined);
+    }
+    if let Some(here_document) = unclosed.first() {
         return Err(RunScriptReadingFailure::ShellSyntaxError {
-            byte_range: byte_range.clone(),
+            byte_range: here_document.body_range.clone(),
         });
     }
     let mut found = commands.found;
@@ -394,6 +407,39 @@ fn opening_brace_past_the_limit(source: &str) -> Option<Range<usize>> {
     None
 }
 
+/// Bash removes a backslash before a line break inside an unquoted here-document delimiter, so
+/// `<<EO\`, a line break and `F` end at `EOF`. shuck-parser 0.2.13 keeps the line break in the
+/// delimiter. The joined source moves the rest of the delimiter over the continuation and pads the
+/// line with blanks, so every byte after the delimiter keeps its offset.
+///
+/// - [Bash Reference Manual, Here Documents][here-documents]
+///
+/// [here-documents]: https://www.gnu.org/software/bash/manual/html_node/Redirections.html#Here-Documents
+fn source_with_delimiter_continuations_joined(
+    source: &str,
+    unclosed: &[HereDocumentWithoutItsClosingLine],
+) -> Option<String> {
+    let mut joined = source.to_owned();
+    let mut changed = false;
+    for here_document in unclosed {
+        let Some(delimiter) = source.get(here_document.delimiter_range.clone()) else {
+            continue;
+        };
+        let without_continuations = delimiter.replace(LINE_CONTINUATION, "");
+        let quoted = without_continuations.contains(['\'', '"', '\\', '$', '`']);
+        if quoted || without_continuations.len() == delimiter.len() {
+            continue;
+        }
+        let padding = " ".repeat(delimiter.len() - without_continuations.len());
+        joined.replace_range(
+            here_document.delimiter_range.clone(),
+            &format!("{without_continuations}{padding}"),
+        );
+        changed = true;
+    }
+    changed.then_some(joined)
+}
+
 fn command_basename(name: &str) -> &str {
     name.rsplit('/').next().unwrap_or(name)
 }
@@ -415,7 +461,12 @@ fn is_a_variable_name(text: &str) -> bool {
 struct CommandReader<'source> {
     source: &'source str,
     found: RunScriptVariables,
-    here_documents_without_their_closing_line: Vec<Range<usize>>,
+    here_documents_without_their_closing_line: Vec<HereDocumentWithoutItsClosingLine>,
+}
+
+struct HereDocumentWithoutItsClosingLine {
+    body_range: Range<usize>,
+    delimiter_range: Range<usize>,
 }
 
 impl<'a> TraversalObserver<'a> for CommandReader<'_> {
@@ -430,8 +481,12 @@ impl<'a> TraversalObserver<'a> for CommandReader<'_> {
             if let RedirectTarget::Heredoc(here_document) = &redirect.target
                 && !here_document_closes(self.source, here_document)
             {
-                self.here_documents_without_their_closing_line
-                    .push(byte_range(here_document.body.span));
+                self.here_documents_without_their_closing_line.push(
+                    HereDocumentWithoutItsClosingLine {
+                        body_range: byte_range(here_document.body.span),
+                        delimiter_range: byte_range(here_document.delimiter.span),
+                    },
+                );
             }
         }
     }
