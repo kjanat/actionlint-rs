@@ -179,6 +179,9 @@ pub enum CheckError {
     PluginLoad(PluginLoadError),
     Configuration(ConfigurationLoadError),
     RunnerSnapshot(RunnerSnapshotProblem),
+    NoRunnerProviderForTarget {
+        target: String,
+    },
     NoCacheDirectory,
     Cancelled(AnalysisCancelled),
 }
@@ -208,6 +211,7 @@ impl CheckError {
         match self {
             Self::NoCacheDirectory => Some("pass --cache-directory or set network.cache-directory"),
             Self::RunnerSnapshot(problem) => Some(runner_snapshot_problem_help(problem)),
+            Self::NoRunnerProviderForTarget { .. } => Some("pass --runner-target github"),
             Self::InvalidBuiltinRules(_)
             | Self::InvalidPolicyIdentifier(_)
             | Self::Discovery(_)
@@ -241,6 +245,10 @@ impl fmt::Display for CheckError {
             Self::RunnerSnapshot(problem) => {
                 formatter.write_str(&runner_snapshot_problem_statement(problem))
             }
+            Self::NoRunnerProviderForTarget { target } => write!(
+                formatter,
+                "no runner provider serves the runner target \"{target}\" of the runs-on in this project"
+            ),
             Self::NoCacheDirectory => formatter.write_str("the platform has no cache directory"),
             Self::Cancelled(cancelled) => cancelled.fmt(formatter),
         }

@@ -6,9 +6,9 @@ use std::thread;
 use std::time::Duration;
 
 use actionlint::{
-    CheckEnvironment, CommandLineSettings, ConfigurationChoice, InMemoryFileSystem,
+    CalendarDate, CheckEnvironment, CommandLineSettings, ConfigurationChoice, InMemoryFileSystem,
     InMemoryRemoteRepositoryFiles, PluginSupport, RemoteFileCachePolicy, RemoteRepositoryFiles,
-    RepositoryFileScope,
+    RepositoryFileScope, RunnerHostInputs, WorkflowService,
 };
 use actionlint_host_interfaces::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
@@ -335,6 +335,72 @@ impl LanguageServerHost for TestHost {
             repository_file_scope: RepositoryFileScope::WholeRepository,
         }
     }
+
+    fn today(&self) -> CalendarDate {
+        CalendarDate::parse("2026-12-08").unwrap()
+    }
+}
+
+const WORKFLOW_WITH_A_RETIRED_RUNNER_AND_NODE_RELEASE: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      build:
+        runs-on: [self-hosted, linux, arm]
+        steps:
+          - uses: actions/setup-node@v4
+            with:
+              node-version: 16
+"#};
+
+#[test]
+fn each_analysis_assesses_runner_support_and_runtimes_on_the_host_date_unless_the_settings_name_one()
+ {
+    let codes_on = |settings: &CommandLineSettings| {
+        let mut published = Vec::new();
+        let mut notes = Vec::new();
+        run_server(
+            TestHost::with_files(InMemoryFileSystem::new()),
+            settings,
+            |client| {
+                client.initialize(workspace_parameters());
+                client.open(
+                    WORKFLOW_URI,
+                    1,
+                    WORKFLOW_WITH_A_RETIRED_RUNNER_AND_NODE_RELEASE,
+                );
+                published.push(client.received_publication());
+                notes.push(client.receive()["method"].clone());
+                client.shut_down();
+            },
+        )
+        .unwrap();
+        (published, notes)
+    };
+    let on_github_com = |assessment_date: Option<CalendarDate>| CommandLineSettings {
+        runner_host_inputs: RunnerHostInputs {
+            assessment_date,
+            service: Some(WorkflowService::GitHubCom),
+            ..RunnerHostInputs::default()
+        },
+        ..CommandLineSettings::default()
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            codes_on(&on_github_com(None)),
+            codes_on(&on_github_com(CalendarDate::parse("2025-01-01"))),
+        ],
+        expected: [
+            (
+                vec![publication(1, &["unsupported", "support-ends"])],
+                vec![json!("window/showMessage")],
+            ),
+            (
+                vec![publication(1, &["support-ends"])],
+                vec![json!("window/showMessage")],
+            ),
+        ]
+    );
 }
 
 fn run_server(

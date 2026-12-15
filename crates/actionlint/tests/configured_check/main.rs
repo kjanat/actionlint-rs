@@ -22,8 +22,8 @@ use actionlint::{
     ConfigurationLoadError, ConfiguredPlugin, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
     NamedReferenceFreshness, NetworkAccess, PluginLimits, PluginRuntime, PluginSupport,
     RemoteFileCachePolicy, RemoteFindingVisibility, RemoteRepositoryFiles, RuleState,
-    RunnerHostInputs, RunnerProviderChoice, SettingOrigin, SettingValue, UncheckedScriptReason,
-    builtin_rule_enablement, builtin_rule_set, check_configuration_file,
+    RunnerHostInputs, RunnerProviderChoice, RunnerTarget, SettingOrigin, SettingValue,
+    UncheckedScriptReason, builtin_rule_enablement, builtin_rule_set, check_configuration_file,
     check_paths_with_configuration, check_paths_with_configuration_until_cancelled,
     configuration_choice_with_variable, effective_settings, load_configuration,
     resolved_lint_settings,
@@ -2319,6 +2319,7 @@ fn the_runner_host_inputs_give_the_project_its_assessment_date_and_runner_invent
         provider: RunnerProviderChoice::RunnerInventorySnapshot,
         scope: Some("octo-org/example".to_owned()),
         snapshot_text: Some(runner_snapshot_of_scope("octo-org/example")),
+        ..RunnerHostInputs::default()
     })
     .unwrap();
     similar_asserts::assert_eq!(
@@ -2377,5 +2378,93 @@ fn a_runner_snapshot_of_another_scope_fails_the_check() {
             snapshot_scope: "octo-org/example".to_owned(),
             requested_scope: "repo".to_owned(),
         })),
+    );
+}
+
+#[test]
+fn the_service_of_the_command_line_replaces_the_service_of_the_configuration_file() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            CI,
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  build:
+                    runs-on: [self-hosted, linux, arm]
+                    steps:
+                      - run: echo ok
+            "#},
+        )
+        .with_file(
+            CONFIGURATION_FILE,
+            indoc! {r#"
+                repository:
+                  service: ghes
+            "#},
+        );
+    let runner_support = |service: Option<WorkflowService>| {
+        findings(
+            &check(
+                &file_system,
+                &CommandLineSettings {
+                    runner_host_inputs: RunnerHostInputs {
+                        assessment_date: CalendarDate::parse("2026-12-08"),
+                        service,
+                        ..RunnerHostInputs::default()
+                    },
+                    ..CommandLineSettings::default()
+                },
+            )
+            .unwrap(),
+        )
+        .into_iter()
+        .filter(|(_, rule, _, _)| rule == "runner-support")
+        .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: [runner_support(None), runner_support(Some(WorkflowService::GitHubCom))],
+        expected: [
+            Vec::new(),
+            vec![finding(CI, "runner-support", "unsupported", Severity::Warning)],
+        ],
+    );
+}
+
+#[test]
+fn a_runner_target_without_a_provider_fails_a_check_of_a_job_with_runs_on_only() {
+    let custom_target = CommandLineSettings {
+        runner_host_inputs: RunnerHostInputs {
+            target: RunnerTarget::Other("custom".to_owned()),
+            ..RunnerHostInputs::default()
+        },
+        ..CommandLineSettings::default()
+    };
+    let with_runs_on = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(CI, SELF_HOSTED_TPU_WORKFLOW);
+    let with_a_call_only = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            CI,
+            indoc! {r#"
+                on: push
+                jobs:
+                  call:
+                    uses: ./.github/workflows/called.yml
+            "#},
+        );
+    similar_asserts::assert_eq!(
+        actual: [
+            check(&with_runs_on, &custom_target).map(|_| ()),
+            check(&with_a_call_only, &custom_target).map(|_| ()),
+        ],
+        expected: [
+            Err(CheckError::NoRunnerProviderForTarget {
+                target: "custom".to_owned(),
+            }),
+            Ok(()),
+        ],
     );
 }

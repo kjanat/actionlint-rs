@@ -749,3 +749,18 @@ fn every_runner_snapshot_problem_has_a_message() {
         );
     }
 }
+
+#[test]
+fn a_runner_target_without_a_provider_has_a_message() {
+    let error = CheckError::NoRunnerProviderForTarget {
+        target: "custom".to_owned(),
+    };
+    similar_asserts::assert_eq!(
+        actual: (error.to_string(), error.help()),
+        expected: (
+            "no runner provider serves the runner target \"custom\" of the runs-on in this project"
+                .to_owned(),
+            Some("pass --runner-target github"),
+        ),
+    );
+}

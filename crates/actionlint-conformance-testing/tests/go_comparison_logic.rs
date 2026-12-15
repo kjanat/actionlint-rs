@@ -5,7 +5,10 @@ use actionlint::report_rendering::{
     JsonBlocking, JsonByteSpan, JsonColumnUnit, JsonDiagnostic, JsonLocation, JsonPosition,
     JsonReport, JsonRuleDefect, JsonSeverity,
 };
-use actionlint::{CalendarDate, RunnerHostInputs, RunnerProviderChoice};
+use actionlint::{
+    CalendarDate, RunnerHostInputs, RunnerProviderChoice, RunnerTarget, WorkflowService,
+    WorkflowServiceProblem,
+};
 use actionlint_conformance_testing::go_comparison::{
     CodedFindingPosition, ComparisonInputIdentifier, FindingDifferences, FindingPosition,
     GoAssessmentGroup, GoTestProject, InputTexts, RUST_CONFIGURATION_WITHOUT_SETTINGS,
@@ -879,6 +882,15 @@ fn the_runner_inputs_of_an_input_come_from_the_recording_date_and_its_go_argumen
                 "fixture:runners/snapshot.json",
             ]),
             runner_inputs(&["--runner-as-of", "2026-11-20", "--runner-provider", "github"]),
+            runner_inputs(&[
+                "--runner-target",
+                "custom",
+                "--runner-service",
+                "ghes",
+                "--runner-service-version",
+                "3.14",
+            ]),
+            runner_inputs(&["--runner-target", "github", "--runner-service", "unknown"]),
         ],
         expected: [
             Ok(RunnerHostInputs {
@@ -890,16 +902,29 @@ fn the_runner_inputs_of_an_input_come_from_the_recording_date_and_its_go_argumen
                 provider: RunnerProviderChoice::RunnerInventorySnapshot,
                 scope: Some("octo-org/example".to_owned()),
                 snapshot_text: Some("{}".to_owned()),
+                ..RunnerHostInputs::default()
             }),
             Ok(RunnerHostInputs {
                 assessment_date: CalendarDate::parse("2026-11-20"),
+                ..RunnerHostInputs::default()
+            }),
+            Ok(RunnerHostInputs {
+                assessment_date: CalendarDate::parse("2026-12-08"),
+                target: RunnerTarget::Other("custom".to_owned()),
+                service: WorkflowService::parse("ghes", "3.14").ok(),
+                ..RunnerHostInputs::default()
+            }),
+            Ok(RunnerHostInputs {
+                assessment_date: CalendarDate::parse("2026-12-08"),
+                service: Some(WorkflowService::Unknown),
                 ..RunnerHostInputs::default()
             }),
         ]
     );
     similar_asserts::assert_eq!(
         actual: [
-            runner_inputs(&["--runner-target", "github"]),
+            runner_inputs(&["--runner-queue", "github"]),
+            runner_inputs(&["--runner-service-version", "3.14"]),
             runner_inputs(&["--runner-scope"]),
             runner_inputs(&["--as-of", "2026-02-30"]),
             runner_inputs(&["--runner-snapshot", "fixture:runners/missing.json"]),
@@ -907,7 +932,13 @@ fn the_runner_inputs_of_an_input_come_from_the_recording_date_and_its_go_argumen
         expected: [
             Err(FixtureGoArgumentError::UnknownArgument {
                 input: workflow.clone(),
-                argument: "--runner-target github".to_owned(),
+                argument: "--runner-queue github".to_owned(),
+            }),
+            Err(FixtureGoArgumentError::InvalidService {
+                input: workflow.clone(),
+                problem: WorkflowServiceProblem::VersionWithoutEnterpriseServer {
+                    kind: String::new(),
+                },
             }),
             Err(FixtureGoArgumentError::MissingValue {
                 input: workflow.clone(),
@@ -961,6 +992,7 @@ fn the_rust_check_of_an_input_takes_its_runner_inputs_and_runs_errexit_status_wi
                 r#"{"content": {"runners": [{"name": "builder", "labels": ["self-hosted", "linux", "gpu"]}]}, "scope": "octo-org/example", "freshness": "fresh", "complete": true}"#
                     .to_owned(),
             ),
+            ..RunnerHostInputs::default()
         },
         plugins: Some(ComparisonPlugins::rshellcheck(
             &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("../wasm32-wasip2/release"),

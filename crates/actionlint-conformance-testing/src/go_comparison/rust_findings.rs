@@ -4,8 +4,8 @@ use actionlint::{
     CalendarDate, CheckEnvironment, CheckError, CheckedProject, CommandLineSettings,
     CompiledComponentStorage, ConfigurationChoice, InMemoryFileSystem, JsonReport, NetworkAccess,
     PluginLimits, PluginRuntime, PluginSupport, ProjectAnalysis, RemoteFileCachePolicy,
-    RepositoryFileScope, RunnerHostInputs, RunnerProviderChoice, check_paths_with_configuration,
-    json_report,
+    RepositoryFileScope, RunnerHostInputs, RunnerProviderChoice, RunnerTarget, WorkflowService,
+    WorkflowServiceProblem, check_paths_with_configuration, json_report,
 };
 use actionlint_host_interfaces::{
     CommittedFileLocation, GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
@@ -79,6 +79,10 @@ pub enum FixtureGoArgumentError {
         path: PathBuf,
         error_kind: std::io::ErrorKind,
     },
+    InvalidService {
+        input: ComparisonInputIdentifier,
+        problem: WorkflowServiceProblem,
+    },
 }
 
 fn fixture_argument_value(
@@ -115,6 +119,8 @@ pub fn recorded_runner_host_inputs(
         assessment_date: Some(date(assessment_date)?),
         ..RunnerHostInputs::default()
     };
+    let mut service_kind: Option<String> = None;
+    let mut service_version: Option<String> = None;
     let mut arguments = fixture_go_arguments.iter();
     while let Some(flag) = arguments.next() {
         let value = arguments
@@ -134,6 +140,10 @@ pub fn recorded_runner_host_inputs(
             }
             "--runner-scope" => inputs.scope = Some(value),
             "--runner-snapshot" => inputs.snapshot_text = Some(value),
+            "--runner-target" if value == "github" => inputs.target = RunnerTarget::GitHub,
+            "--runner-target" => inputs.target = RunnerTarget::Other(value),
+            "--runner-service" => service_kind = Some(value),
+            "--runner-service-version" => service_version = Some(value),
             _ => {
                 return Err(FixtureGoArgumentError::UnknownArgument {
                     input: input.clone(),
@@ -141,6 +151,18 @@ pub fn recorded_runner_host_inputs(
                 });
             }
         }
+    }
+    if service_kind.is_some() || service_version.is_some() {
+        inputs.service = Some(
+            WorkflowService::parse(
+                service_kind.as_deref().unwrap_or_default(),
+                service_version.as_deref().unwrap_or_default(),
+            )
+            .map_err(|problem| FixtureGoArgumentError::InvalidService {
+                input: input.clone(),
+                problem,
+            })?,
+        );
     }
     Ok(inputs)
 }
