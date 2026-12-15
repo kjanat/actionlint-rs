@@ -115,11 +115,8 @@ fn literal_output_is_a_prefix_of_the_recorded_output_and_finds_its_problems() {
         let name = text_field(&record, "name");
         let recorded = recorded_lines(text_field(&record, "stdout"));
         let recorded_findings = record["findings"].as_u64().unwrap();
-        let LiteralStandardOutput::Lines { lines, rest } =
-            literal_standard_output(text_field(&record, "script"), ShellDialect::Bash).unwrap()
-        else {
-            panic!("{name}: the script holds no template");
-        };
+        let LiteralStandardOutput { lines, rest } =
+            literal_standard_output(text_field(&record, "script"), ShellDialect::Bash).unwrap();
         let modeled: Vec<String> = lines.into_iter().map(|line| line.text).collect();
         let recorded_part: Vec<String> = match rest {
             StandardOutputRest::Nothing => recorded.clone(),

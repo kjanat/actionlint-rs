@@ -1,4 +1,4 @@
-use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
+use actionlint_plugin_sdk::runner_string_comparison::equals_ordinal_ignore_case;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum WorkflowCommandLineProblem {

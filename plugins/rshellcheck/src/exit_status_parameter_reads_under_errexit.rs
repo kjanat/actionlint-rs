@@ -1,7 +1,6 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use actionlint_expression_syntax::scan_template_expressions;
 use rshellcheck_core::ast::{InnerToken, Token};
 use rshellcheck_core::interface::PositionMap;
 
@@ -9,12 +8,6 @@ use actionlint_plugin_sdk::types::{ShellDialect, ShellOption, ShellOptionGroup};
 
 use crate::rshellcheck_run::byte_offset_of;
 use crate::shell_script_parsing::{ShellScriptFailsToParse, parsed_shell_script, shell_of};
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum ExitStatusParameterReadsAfterErrexitCommands {
-    HoldsATemplate,
-    Found(Vec<Range<usize>>),
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Errexit {
@@ -63,22 +56,14 @@ pub(crate) fn exit_status_parameter_reads_after_errexit_commands(
     text: &str,
     dialect: ShellDialect,
     shell_command_options: &[ShellOption],
-) -> Result<ExitStatusParameterReadsAfterErrexitCommands, ShellScriptFailsToParse> {
-    if !scan_template_expressions(text)
-        .terminated_expressions
-        .is_empty()
-    {
-        return Ok(ExitStatusParameterReadsAfterErrexitCommands::HoldsATemplate);
-    }
+) -> Result<Vec<Range<usize>>, ShellScriptFailsToParse> {
     let enabled_at_start = |name: &str| {
         shell_command_options.iter().any(|option| {
             option.group == ShellOptionGroup::Set && option.name == name && option.enabled
         })
     };
     if enabled_at_start("noexec") || enabled_at_start("onecmd") {
-        return Ok(ExitStatusParameterReadsAfterErrexitCommands::Found(
-            Vec::new(),
-        ));
+        return Ok(Vec::new());
     }
     let (root, positions) = parsed_shell_script(text, shell_of(dialect))?;
     let mut function_names = BTreeSet::new();
@@ -99,9 +84,7 @@ pub(crate) fn exit_status_parameter_reads_after_errexit_commands(
         Errexit::Off
     };
     analysis.statements(&script_commands(&root), errexit, false);
-    Ok(ExitStatusParameterReadsAfterErrexitCommands::Found(
-        analysis.reads,
-    ))
+    Ok(analysis.reads)
 }
 
 fn script_commands(root: &Token) -> Vec<&Token> {
@@ -431,8 +414,6 @@ impl ExitStatusParameterReadAnalysis<'_> {
 
 #[cfg(test)]
 mod tests {
-    use indoc::indoc;
-
     use super::*;
 
     fn set_option(name: &str) -> ShellOption {
@@ -452,13 +433,11 @@ mod tests {
     }
 
     fn reads_in_dialect(text: &str, dialect: ShellDialect) -> Vec<&str> {
-        let ExitStatusParameterReadsAfterErrexitCommands::Found(ranges) =
-            exit_status_parameter_reads_after_errexit_commands(text, dialect, &bash_with_errexit())
-                .unwrap()
-        else {
-            panic!("the script holds no template");
-        };
-        ranges.into_iter().map(|range| &text[range]).collect()
+        exit_status_parameter_reads_after_errexit_commands(text, dialect, &bash_with_errexit())
+            .unwrap()
+            .into_iter()
+            .map(|range| &text[range])
+            .collect()
     }
 
     /// The Bash capture of the Go implementation ran these scripts with `-e -o pipefail`. A
@@ -541,7 +520,7 @@ mod tests {
     }
 
     #[test]
-    fn shell_command_options_templates_and_parse_failures_decide_whether_the_script_is_analyzed() {
+    fn shell_command_options_and_parse_failures_decide_whether_the_script_is_analyzed() {
         let without_errexit: Vec<ShellOption> = Vec::new();
         similar_asserts::assert_eq!(
             actual: exit_status_parameter_reads_after_errexit_commands(
@@ -550,25 +529,13 @@ mod tests {
                 &without_errexit
             )
             .unwrap(),
-            expected: ExitStatusParameterReadsAfterErrexitCommands::Found(Vec::new())
+            expected: Vec::<Range<usize>>::new()
         );
         let noexec = vec![set_option("errexit"), set_option("noexec")];
         similar_asserts::assert_eq!(
             actual: exit_status_parameter_reads_after_errexit_commands("false; status=$?", ShellDialect::Bash, &noexec)
                 .unwrap(),
-            expected: ExitStatusParameterReadsAfterErrexitCommands::Found(Vec::new())
-        );
-        similar_asserts::assert_eq!(
-            actual: exit_status_parameter_reads_after_errexit_commands(
-                indoc! {r#"
-                    false
-                    echo '${{ inputs.a }}' $?
-                "#},
-                ShellDialect::Bash,
-                &bash_with_errexit()
-            )
-            .unwrap(),
-            expected: ExitStatusParameterReadsAfterErrexitCommands::HoldsATemplate
+            expected: Vec::<Range<usize>>::new()
         );
         assert!(
             exit_status_parameter_reads_after_errexit_commands(
@@ -598,20 +565,15 @@ mod tests {
     #[test]
     fn only_the_exit_status_parameter_read_right_after_a_command_that_may_fail_is_found() {
         let text = "make; : \"$?\"; true; echo \"$?\"";
-        let ExitStatusParameterReadsAfterErrexitCommands::Found(ranges) =
-            exit_status_parameter_reads_after_errexit_commands(
-                text,
-                ShellDialect::Bash,
-                &bash_with_errexit(),
-            )
-            .unwrap()
-        else {
-            panic!("the script holds no template");
-        };
-        let reads: Vec<(&str, &str)> = ranges
-            .into_iter()
-            .map(|range| (&text[..range.start], &text[range]))
-            .collect();
+        let reads: Vec<(&str, &str)> = exit_status_parameter_reads_after_errexit_commands(
+            text,
+            ShellDialect::Bash,
+            &bash_with_errexit(),
+        )
+        .unwrap()
+        .into_iter()
+        .map(|range| (&text[..range.start], &text[range]))
+        .collect();
         similar_asserts::assert_eq!(actual: reads, expected: [("make; : \"", "$?")]);
     }
 }
