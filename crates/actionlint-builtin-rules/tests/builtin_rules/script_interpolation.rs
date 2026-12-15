@@ -56,7 +56,7 @@ fn job_with_steps(steps: &str) -> String {
     )
 }
 
-fn findings_for(template: &str, expressions: &[&str]) -> Vec<String> {
+fn codes_and_texts_for(template: &str, expressions: &[&str]) -> Vec<(String, String)> {
     let steps: String = expressions
         .iter()
         .map(|expression| {
@@ -66,9 +66,13 @@ fn findings_for(template: &str, expressions: &[&str]) -> Vec<String> {
             )
         })
         .collect();
-    workflow_findings(&job_with_steps(&steps), RULE)
+    codes_and_texts(&job_with_steps(&steps))
+}
+
+fn findings_for(template: &str, expressions: &[&str]) -> Vec<String> {
+    codes_and_texts_for(template, expressions)
         .into_iter()
-        .map(|finding| finding.text)
+        .map(|(_, text)| text)
         .collect()
 }
 
@@ -106,18 +110,12 @@ fn script_interpolation_reports_the_go_contextual_matrix_example() {
 }
 
 #[test]
-fn values_of_matrix_rows_that_not_every_combination_holds_are_reported_in_echo_arguments() {
+fn echo_arguments_take_matrix_values_that_not_every_combination_holds() {
     similar_asserts::assert_eq!(
         actual: codes_and_texts(include_str!(
             "testdata/script_interpolation/err-invalid_json_in_fromjson.yaml"
         )),
-        expected: owned(&[
-            (SYNTAX, "matrix.string"),
-            (SYNTAX, "matrix.array[0]"),
-            (SCALAR, "matrix.object.bool"),
-            (SCALAR, "contains(matrix.array, matrix.string)"),
-            (SYNTAX, "matrix.invalid-1"),
-        ])
+        expected: owned(&[(SYNTAX, "matrix.invalid-1")])
     );
 }
 
@@ -127,7 +125,7 @@ fn values_of_matrix_rows_that_not_every_combination_holds_are_reported_in_echo_a
 ///
 /// [value-safety]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/script-interpolation_test.go#L49
 #[test]
-fn echo_arguments_take_only_the_values_that_a_command_word_takes() {
+fn echo_arguments_take_numbers_booleans_comparisons_and_status_values() {
     let reported = [
         "env.ARGUMENT",
         "inputs.text",
@@ -143,6 +141,8 @@ fn echo_arguments_take_only_the_values_that_a_command_word_takes() {
         "case(inputs.enabled, 'linux', env.ARGUMENT)",
         "inputs.enabled && 'a=b' || 'b c'",
         "format('{0}', inputs.text, 1)",
+    ];
+    let accepted = [
         "inputs.count",
         "inputs.enabled",
         "github.sha",
@@ -159,8 +159,6 @@ fn echo_arguments_take_only_the_values_that_a_command_word_takes() {
         "(inputs.text == 'x')",
         "!inputs.enabled",
         "github.repository_owner",
-    ];
-    let accepted = [
         "matrix.target",
         "github",
         "fromJSON('[1,2]')",
@@ -198,6 +196,72 @@ fn echo_arguments_take_only_the_values_that_a_command_word_takes() {
     ];
     let all: Vec<&str> = reported.iter().chain(&accepted).copied().collect();
     similar_asserts::assert_eq!(actual: findings_for("echo x${{ EXPRESSION }}", &all), expected: reported);
+}
+
+const VALUES_THAT_FORM_NO_COMMAND_WORD_IN_A_DATA_ARGUMENT: [&str; 18] = [
+    "inputs.count",
+    "inputs.enabled",
+    "inputs.text == 'x'",
+    "!inputs.enabled",
+    "contains(inputs.text, 'x')",
+    "startsWith(inputs.text, 'x')",
+    "endsWith(inputs.text, 'x')",
+    "hashFiles('**/go.sum')",
+    "github.sha",
+    "github.run_number",
+    "steps[inputs.id].outcome",
+    "needs[inputs.job].result",
+    "inputs.enabled && inputs.count || 'b'",
+    "inputs.enabled && (inputs.text == 'x') || 'b'",
+    "inputs.enabled && contains(inputs.text, 'x') || 'b'",
+    "inputs.enabled && hashFiles('**/go.sum') || 'b'",
+    "case(inputs.enabled, 1, steps[inputs.id].outcome)",
+    "inputs.enabled && 'a=b' || 'b'",
+];
+
+#[test]
+fn echo_and_printf_data_arguments_take_each_kind_of_proven_value() {
+    for template in [
+        "echo ${{ EXPRESSION }}",
+        "echo \"${{ EXPRESSION }}\"",
+        "printf '%s\\n' '${{ EXPRESSION }}'",
+        "echo '${{ EXPRESSION }}'>out",
+        "echo ${{ EXPRESSION }} >out",
+    ] {
+        similar_asserts::assert_eq!(
+            actual: findings_for(template, &VALUES_THAT_FORM_NO_COMMAND_WORD_IN_A_DATA_ARGUMENT),
+            expected: Vec::<String>::new(),
+            "{template}"
+        );
+    }
+}
+
+#[test]
+fn a_proven_value_is_reported_where_it_can_form_a_command_word_or_a_redirection() {
+    for template in [
+        "${{ EXPRESSION }}",
+        "echo hello; ${{ EXPRESSION }}",
+        "echo ${{ EXPRESSION }}>out",
+        "echo 2${{ EXPRESSION }}<in",
+        "VALUE=${{ EXPRESSION }} echo hello",
+        "eval ${{ EXPRESSION }}",
+        "ls ${{ EXPRESSION }}",
+        "echo $((${{ EXPRESSION }}))",
+    ] {
+        similar_asserts::assert_eq!(
+            actual: findings_for(template, &VALUES_THAT_FORM_NO_COMMAND_WORD_IN_A_DATA_ARGUMENT),
+            expected: VALUES_THAT_FORM_NO_COMMAND_WORD_IN_A_DATA_ARGUMENT,
+            "{template}"
+        );
+    }
+}
+
+#[test]
+fn a_number_or_boolean_before_a_redirection_keeps_the_scalar_code() {
+    similar_asserts::assert_eq!(
+        actual: codes_and_texts_for("echo ${{ EXPRESSION }}>out", &["inputs.count", "inputs.enabled"]),
+        expected: owned(&[(SCALAR, "inputs.count"), (SCALAR, "inputs.enabled")])
+    );
 }
 
 #[test]
@@ -261,7 +325,7 @@ fn arguments_of_a_named_command_take_only_values_that_are_words() {
 }
 
 #[test]
-fn the_step_environment_proves_values_that_are_words() {
+fn the_step_environment_proves_words_and_echo_argument_texts() {
     let text = indoc! {r#"
         on:
           workflow_dispatch:
@@ -283,6 +347,7 @@ fn the_step_environment_proves_values_that_are_words() {
                   x${{ env.WORD }}
                   x${{ env.ARGUMENT }}
                   echo x${{ env.ARGUMENT }}
+                  ls x${{ env.ARGUMENT }}
                   echo x${{ env.SPACES }}
                   ls ${{ env.FLAGS }}
                   ls ${{ env.SPACES }}
@@ -395,8 +460,8 @@ fn literal_matrix_values_prove_paths_through_objects_and_arrays() {
               matrix:
                 os: [linux, macos]
                 config:
-                  - {name: a, list: [x, y], flag: true}
-                  - {name: b, list: [x, z], flag: false}
+                  - {name: a, list: [x, y], flag: true, labels: {a: x, b: 1}}
+                  - {name: b, list: [x, z], flag: false, labels: {a: y}}
                 include:
                   - os: linux
                     extra: e
@@ -410,8 +475,11 @@ fn literal_matrix_values_prove_paths_through_objects_and_arrays() {
                   x${{ matrix.config.list[1] }}
                   echo x${{ matrix.config.list[github.run_number] }}
                   echo x${{ matrix.config[github.ref_name] }}
+                  echo x${{ matrix.config.labels[github.ref_name] }}
+                  ls x${{ matrix.config.labels[github.ref_name] }}
                   echo x${{ matrix.config.flag }}
                   echo x${{ matrix.extra }}
+                  ls x${{ matrix.extra }}
                   x${{ matrix.config.list[github.run_number] }}
                   x${{ matrix.config.flag }}
                   x${{ matrix.extra }}
@@ -419,9 +487,8 @@ fn literal_matrix_values_prove_paths_through_objects_and_arrays() {
     similar_asserts::assert_eq!(
         actual: codes_and_texts(text),
         expected: owned(&[
-            (SYNTAX, "matrix.config.list[github.run_number]"),
             (SYNTAX, "matrix.config[github.ref_name]"),
-            (SCALAR, "matrix.config.flag"),
+            (SYNTAX, "matrix.config.labels[github.ref_name]"),
             (SYNTAX, "matrix.extra"),
             (SYNTAX, "matrix.config.list[github.run_number]"),
             (SCALAR, "matrix.config.flag"),
@@ -502,7 +569,7 @@ fn composite_action_run_steps_and_github_script_inputs_are_checked() {
             - shell: bash
               run: |
                 echo x${{ inputs.value }}
-                echo ${{ github.sha }}
+                ls ${{ github.sha }}
             - shell: pwsh
               run: echo ${{ github.sha }}
             - uses: actions/github-script@v7
@@ -562,7 +629,7 @@ fn composite_steps_run_through_the_rule_from_a_calling_workflow() {
               using: composite
               steps:
                 - shell: sh
-                  run: printf '%s' x${{ github.ref_name }} ${{ github.sha }}
+                  run: ls x${{ github.ref_name }} ${{ github.sha }}
         "#},
         caller,
     );
