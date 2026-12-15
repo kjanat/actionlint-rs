@@ -1,9 +1,11 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Location, Severity};
 use actionlint_expression_types::ValueType;
 use actionlint_github_runner_compatibility::{
     compare_ordinal_ignore_case, equals_ordinal_ignore_case,
 };
-use actionlint_project_model::{CacheModeGrant, CallableInterface, PermissionGrant, UsesLocation};
+use actionlint_project_model::{
+    CacheModeGrant, CallableInterface, PermissionGrant, ProjectDocument, UsesLocation,
+};
 use actionlint_rule_api::{
     JobCacheMode, Reporter, ReusableWorkflowCall, ReusableWorkflowCallView, ReusableWorkflowCallee,
     Rule, RuleCode, RuleContext, RuleMetadata,
@@ -14,6 +16,7 @@ use actionlint_workflow_model::{
     CacheMode, CalledWorkflowSecrets, Permissions, ScalarValue, Spanned, Templated,
     TemplatedMapping, TemplatedMappingEntry, Workflow, WorkflowCallInputType,
 };
+use actionlint_yaml_syntax::GithubYamlVerdict;
 
 use crate::cache_operation::{cache_access, cache_mode_spelling};
 use crate::permission_levels::{access_of, all_permission_scopes};
@@ -79,6 +82,26 @@ pub const CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER: RuleCode = RuleCode::new(
     Severity::Error,
 )
 .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+
+/// GitHub rejects a workflow that calls a workflow file with a YAML syntax error, and names the
+/// line of the `uses`.
+///
+/// ```yaml
+/// steps:
+///   - run: echo [unclosed
+///     name: {
+/// ```
+///
+/// GitHub said "error parsing called workflow" and "You have an error in your yaml syntax".
+pub const CALLED_WORKFLOW_HAS_YAML_SYNTAX_ERROR: RuleCode =
+    RuleCode::new("called-workflow-has-yaml-syntax-error", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+
+/// GitHub rejects a workflow that calls an empty workflow file, and names the line of the `uses`
+/// with "error parsing called workflow" and "No event triggers defined in `on`".
+pub const CALLED_FILE_HOLDS_NO_WORKFLOW: RuleCode =
+    RuleCode::new("called-file-holds-no-workflow", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const REUSABLE_WORKFLOW_CALL_CYCLE: RuleCode =
     RuleCode::new("reusable-workflow-call-cycle", Severity::Error)
@@ -154,6 +177,8 @@ impl Rule for WorkflowCall {
             &CALLED_WORKFLOW_REQUESTS_MORE_CACHE_ACCESS,
             &REUSABLE_WORKFLOW_FILE_NOT_FOUND,
             &CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER,
+            &CALLED_WORKFLOW_HAS_YAML_SYNTAX_ERROR,
+            &CALLED_FILE_HOLDS_NO_WORKFLOW,
             &REUSABLE_WORKFLOW_CALL_CYCLE,
             &REUSABLE_WORKFLOW_NESTED_TOO_DEEPLY,
         ],
@@ -180,15 +205,33 @@ impl Rule for WorkflowCall {
                 ),
             );
         }
-        let (called, trigger, calls_back_into_caller) = match context.callee() {
+        let callee = context.callee();
+        if let ReusableWorkflowCallee::Callable { document, .. }
+        | ReusableWorkflowCallee::LacksWorkflowCallTrigger { document }
+        | ReusableWorkflowCallee::FileHoldsNoWorkflow { document } = callee
+            && report_yaml_syntax_error_of_called_workflow(report, uses, document)
+        {
+            return;
+        }
+        let (called, trigger, calls_back_into_caller) = match callee {
             ReusableWorkflowCallee::Callable {
-                document,
+                workflow,
                 trigger,
                 calls_back_into_caller,
-            } => match document.workflow() {
-                Some(called) => (called, trigger, calls_back_into_caller),
-                None => return,
-            },
+                ..
+            } => (workflow, trigger, calls_back_into_caller),
+            ReusableWorkflowCallee::FileHoldsNoWorkflow { .. } => {
+                report.report(
+                    &CALLED_FILE_HOLDS_NO_WORKFLOW,
+                    uses.span,
+                    DiagnosticWording::stating(format!(
+                        "file \"{}\" holds no workflow, and GitHub rejects the workflow that calls it",
+                        uses.value
+                    ))
+                    .with_help("give the called file the on.workflow_call trigger and jobs"),
+                );
+                return;
+            }
             ReusableWorkflowCallee::LocalWorkflowFileMissing => {
                 // GitHub rejects a workflow that calls a missing workflow file at load.
                 report.report(
@@ -302,6 +345,35 @@ impl Rule for WorkflowCall {
             &passed,
         );
     }
+}
+
+fn report_yaml_syntax_error_of_called_workflow(
+    report: &mut Reporter,
+    uses: &Spanned<String>,
+    document: &ProjectDocument,
+) -> bool {
+    let Some(error) = document
+        .problems()
+        .yaml_syntax_problems
+        .iter()
+        .find(|problem| problem.github_verdict() == GithubYamlVerdict::RejectsTheFile)
+    else {
+        return false;
+    };
+    report.report_with_related_locations(
+        &CALLED_WORKFLOW_HAS_YAML_SYNTAX_ERROR,
+        uses.span,
+        &[Location {
+            source: document.id().source(),
+            span: error.span,
+        }],
+        DiagnosticWording::stating(format!(
+            "reusable workflow \"{}\" has a YAML syntax error, and GitHub rejects the workflow that calls it",
+            uses.value
+        ))
+        .with_help("fix the YAML syntax error in the called workflow"),
+    );
+    true
 }
 
 /// GitHub fails a call that passes a word or an empty value to a number or boolean input.
