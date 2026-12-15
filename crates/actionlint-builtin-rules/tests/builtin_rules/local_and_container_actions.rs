@@ -278,6 +278,12 @@ fn local_action_pre_hook_reports_own_and_nested_pre_hooks() {
     }
 }
 
+/// The Go fixture `err/no_local_action_found.yaml` expects a finding at each of the three steps of
+/// the first job.
+///
+/// - [`no_local_action_found.out`, lines 1 to 3][go-fixture]
+///
+/// [go-fixture]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/integration/workflow/testdata/err/no_local_action_found.out#L1-L3
 #[test]
 fn missing_local_action_follows_the_workspace_checkout() {
     let mut fixture = ProjectFixture::new();
@@ -326,13 +332,18 @@ fn missing_local_action_follows_the_workspace_checkout() {
                 "local-action-before-checkout",
                 "./missing-action"
             ),
+            (
+                "workflow.yml",
+                "local-action-before-checkout",
+                "./missing-action"
+            ),
             ("workflow.yml", "local-action-not-found", "$/missing-action"),
             ("workflow.yml", "local-action-not-found", "./other-missing"),
             ("action.yml", "local-action-not-found", "$/missing-action"),
         ]
     );
     similar_asserts::assert_eq!(
-        actual: findings[2].message,
+        actual: findings[3].message,
         expected: "\"./other-missing\" names directory \"other-missing\", which has no action.yml, action.yaml or Dockerfile in this repository, and the step runs on a checkout of this repository"
     );
 }
