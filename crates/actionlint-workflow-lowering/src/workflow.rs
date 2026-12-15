@@ -56,7 +56,7 @@ impl Lowerer {
                 .and_then(|value| self.permissions(value)),
             concurrency: fields
                 .value("concurrency")
-                .and_then(|value| self.concurrency(value, Emptiness::Allowed)),
+                .and_then(|value| self.concurrency(value)),
             cache_mode: fields
                 .value("cache-mode")
                 .and_then(|value| self.cache_mode(value)),
