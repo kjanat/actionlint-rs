@@ -1,4 +1,5 @@
 use actionlint_diagnostic::DiagnosticWording;
+use actionlint_rule_api::GithubRunEffect;
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_template_tree::{TemplateProblem, TemplateProblemKind};
 use actionlint_workflow_lowering::{
@@ -471,6 +472,31 @@ fn value_domain_problems_name_the_domain() {
             )
         );
     }
+}
+
+#[test]
+fn a_disallowed_value_in_an_action_manifest_fails_the_step_that_uses_the_action() {
+    let (code, wording) = lowering_problem(
+        &LoweringProblem {
+            span: span(),
+            kind: LoweringProblemKind::DisallowedValue {
+                domain: ValueDomain::ActionRuntime,
+                found: "python3".to_owned(),
+                allowed: &["composite", "docker"],
+            },
+        },
+        DocumentKind::ActionManifest,
+    );
+    similar_asserts::assert_eq!(
+        actual: (code.name, code.effect_on_github_run, wording),
+        expected: (
+            "disallowed-value-in-action-manifest",
+            GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
+            DiagnosticWording::stating(
+                "runs.using value \"python3\" is not one of \"composite\", \"docker\""
+            )
+        )
+    );
 }
 
 #[test]

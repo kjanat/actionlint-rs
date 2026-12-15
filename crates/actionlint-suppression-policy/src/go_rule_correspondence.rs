@@ -49,7 +49,7 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
         go_rule: "action-runtime",
         checks: &[CorrespondingCheck::OneCode {
             rule: "syntax-check",
-            code: "disallowed-value",
+            code: "disallowed-value-in-action-manifest",
         }],
     },
     GoRuleCorrespondence {

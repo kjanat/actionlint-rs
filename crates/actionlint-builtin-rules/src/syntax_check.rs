@@ -83,6 +83,12 @@ pub const EMPTY_STRING: RuleCode = rejected_by_github("empty-string");
 pub const EXPRESSION_NOT_ALLOWED: RuleCode = rejected_by_github("expression-not-allowed");
 pub const DUPLICATE_KEY: RuleCode = rejected_by_github("duplicate-key");
 pub const DISALLOWED_VALUE: RuleCode = rejected_by_github("disallowed-value");
+/// GitHub run 49587897218 failed the step that uses an action with `using: python3`.
+pub const DISALLOWED_VALUE_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
+    "disallowed-value-in-action-manifest",
+    Severity::Error,
+    GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
+);
 pub const INVALID_USES_REFERENCE: RuleCode = rejected_by_github("invalid-uses-reference");
 pub const INVALID_CONTAINER_IMAGE: RuleCode = RuleCode::new(
     "invalid-container-image",
@@ -235,6 +241,7 @@ impl Rule for SyntaxCheck {
             &DUPLICATE_KEY,
             &INSERTED_KEY_REPEATS_A_KEY,
             &DISALLOWED_VALUE,
+            &DISALLOWED_VALUE_IN_ACTION_MANIFEST,
             &INVALID_USES_REFERENCE,
             &INVALID_CONTAINER_IMAGE,
             &CONTAINER_IMAGE_WITHOUT_DOCKER_PREFIX,
@@ -690,7 +697,10 @@ fn lowering_problem_statement(
             found,
             allowed,
         } => (
-            &DISALLOWED_VALUE,
+            match document {
+                DocumentKind::Workflow => &DISALLOWED_VALUE,
+                DocumentKind::ActionManifest => &DISALLOWED_VALUE_IN_ACTION_MANIFEST,
+            },
             format!(
                 "{} \"{found}\" is not one of {}",
                 value_domain_name(*domain),
