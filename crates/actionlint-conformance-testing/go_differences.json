@@ -4816,41 +4816,6 @@
 		{
 			"findings": [
 				{
-					"category": "intended-difference",
-					"rationale": "The fixture configuration enables a Go rule this implementation does not have, and this implementation reports the setting as naming an unknown rule. The missing rule is an actionlint-gap difference of the same fixture.",
-					"sources": [
-						"crates/actionlint-configuration/src/configuration_file.rs"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/excessive-macos-runner-usage/matrix-above-macos-job-limit.yml": {
-					"only_rust": [
-						{
-							"file": "actionlint.yaml",
-							"line": 4,
-							"column": 7,
-							"rule": "configuration",
-							"code": "unknown-configured-rule"
-						}
-					]
-				},
-				"bounded/go-codes/excessive-macos-runner-usage/superseded-pull-request-runs.yml": {
-					"only_rust": [
-						{
-							"file": "actionlint.yaml",
-							"line": 4,
-							"column": 7,
-							"rule": "configuration",
-							"code": "unknown-configured-rule"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
 					"category": "same-finding-different-rule-or-position",
 					"rationale": "Both report the defect of each listed fixture of the Go rule container-runner. The two implementations report it at different positions of the same construct or under different rules. The row of go_diagnostic_inventory.json that a fixture is named after names in rust the rule and code of this implementation.",
 					"sources": [
@@ -5078,38 +5043,6 @@
 							"column": 5,
 							"rule": "events",
 							"code": "filter-not-of-event"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
-					"sources": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/conventions/excessive-macos-runner-usage.go#L196",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/conventions/excessive-macos-runner-usage.go#L171"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/excessive-macos-runner-usage/matrix-above-macos-job-limit.yml": {
-					"only_go": [
-						{
-							"line": 6,
-							"column": 7,
-							"rule": "excessive-macos-runner-usage"
-						}
-					]
-				},
-				"bounded/go-codes/excessive-macos-runner-usage/superseded-pull-request-runs.yml": {
-					"only_go": [
-						{
-							"line": 1,
-							"column": 5,
-							"rule": "excessive-macos-runner-usage"
 						}
 					]
 				}
@@ -5643,61 +5576,6 @@
 							"column": 5,
 							"rule": "forbidden-suppression",
 							"code": "forbidden-suppression"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
-					"sources": [
-						"https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/suppression/inline.go#L67",
-						"https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/suppression/inline.go#L278",
-						"https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/policy/inline.go#L119"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/forbidden-suppression/diagnostic-code-suppression-disallowed-by-policy.yml": {
-					"only_go": [
-						{
-							"line": 7,
-							"column": 40,
-							"rule": "forbidden-suppression"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 7,
-							"column": 23,
-							"rule": "script-injection",
-							"code": "secret-interpolation"
-						},
-						{
-							"line": 7,
-							"column": 40,
-							"rule": "inline-suppression",
-							"code": "invalid-suppression-directive"
-						}
-					]
-				},
-				"bounded/go-codes/inline-suppression/unknown-suppression-rule.yml": {
-					"only_go": [
-						{
-							"line": 7,
-							"column": 24,
-							"rule": "unused-suppression"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 7,
-							"column": 24,
-							"rule": "inline-suppression",
-							"code": "invalid-suppression-directive"
 						}
 					]
 				}
@@ -6312,32 +6190,10 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report a runs-on that no runner of the inventory carries. This implementation reports it at the runs-on value; Go reports it at the job key.",
 					"sources": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/security/missing-permissions.go#L53"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/missing-permissions/workflow-without-permissions.yml": {
-					"only_go": [
-						{
-							"line": 1,
-							"column": 1,
-							"rule": "missing-permissions"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
-					"sources": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/runners/snapshot.go#L160"
+						"https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/runners/snapshot.go#L160"
 					]
 				}
 			],
@@ -6349,129 +6205,13 @@
 							"column": 3,
 							"rule": "runner-label"
 						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
-					"sources": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/runner-support.go#L75",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/runner-support.go#L73",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/runner-support.go#L69",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/runner-support.go#L81",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/runner-support.go#L67",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/runner-support.go#L78",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/runner-support.go#L83"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/runner-support/deprecated-without-end.yml": {
-					"only_go": [
-						{
-							"line": 5,
-							"column": 15,
-							"rule": "runner-support"
-						}
-					]
-				},
-				"bounded/go-codes/runner-support/hosted-arm32-deprecated.yml": {
-					"only_go": [
+					],
+					"only_rust": [
 						{
 							"line": 5,
 							"column": 14,
-							"rule": "runner-support"
-						}
-					]
-				},
-				"bounded/go-codes/runner-support/self-hosted-arm32-support-will-end.yml": {
-					"only_go": [
-						{
-							"line": 5,
-							"column": 15,
-							"rule": "runner-support"
-						}
-					]
-				},
-				"bounded/go-codes/runner-support/self-hosted-arm32.yml": {
-					"only_go": [
-						{
-							"line": 5,
-							"column": 15,
-							"rule": "runner-support"
-						}
-					]
-				},
-				"bounded/go-codes/runner-support/support-starts-later.yml": {
-					"only_go": [
-						{
-							"line": 5,
-							"column": 15,
-							"rule": "runner-support"
-						}
-					]
-				},
-				"bounded/go-codes/runner-support/unsupported-until-start.yml": {
-					"only_go": [
-						{
-							"line": 5,
-							"column": 15,
-							"rule": "runner-support"
-						}
-					]
-				},
-				"bounded/go-codes/runner-support/unsupported-without-date.yml": {
-					"only_go": [
-						{
-							"line": 5,
-							"column": 15,
-							"rule": "runner-support"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
-					"sources": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/lifecycle/node.go#L65",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/lifecycle/node.go#L63",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/lifecycle/node.go#L61"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/runtime-lifecycle/support-ended.yml": {
-					"only_go": [
-						{
-							"line": 9,
-							"column": 25,
-							"rule": "runtime-lifecycle"
-						}
-					]
-				},
-				"bounded/go-codes/runtime-lifecycle/support-ends.yml": {
-					"only_go": [
-						{
-							"line": 9,
-							"column": 25,
-							"rule": "runtime-lifecycle"
-						}
-					]
-				},
-				"bounded/go-codes/runtime-lifecycle/support-starts.yml": {
-					"only_go": [
-						{
-							"line": 9,
-							"column": 25,
-							"rule": "runtime-lifecycle"
+							"rule": "runner-label",
+							"code": "no-runner-matches-inventory"
 						}
 					]
 				}
@@ -7005,38 +6745,6 @@
 							"line": 4,
 							"column": 18,
 							"rule": "syntax-check"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "intended-difference",
-					"rationale": "Go reports errexit-status without a plugin. This implementation runs it in the rshellcheck plugin as rshellcheck:errexit-status, and the comparison runs actionlint check without plugins. The fixture configuration that sets errexit-status names a rule this implementation does not have, and it reports the setting as naming an unknown rule.",
-					"sources": [
-						"plugins/rshellcheck/src/lib.rs",
-						"crates/actionlint-configuration/src/configuration_file.rs"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/errexit-status/status-read-after-errexit-command.yml": {
-					"only_go": [
-						{
-							"line": 10,
-							"column": 17,
-							"rule": "errexit-status"
-						}
-					],
-					"only_rust": [
-						{
-							"file": "actionlint.yaml",
-							"line": 4,
-							"column": 7,
-							"rule": "configuration",
-							"code": "unknown-configured-rule"
 						}
 					]
 				}

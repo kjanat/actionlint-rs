@@ -1107,20 +1107,24 @@
 			"code": "matrix-above-macos-job-limit",
 			"message": "job %q starts %d macOS jobs in each %s run, above the max-macos-jobs-per-matrix limit of %d. %s. remove macOS combinations with exclude or shorter axes, or raise the limit for intended coverage. strategy.max-parallel only limits how many of them run at once",
 			"source": "internal/checking/rules/conventions/excessive-macos-runner-usage.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"excessive-macos-runner-usage/matrix-above-macos-job-limit"
+			],
 			"fixture": "tests/fixtures/go-codes/excessive-macos-runner-usage/matrix-above-macos-job-limit.yml",
-			"note": "the %s part comes from responsibleAxes (excessive-macos-runner-usage.go:218-222: include entries, one axis, several axes). Rust has no such rule and rejects the config key; it needs matrix row expansion per job with the runner OS of each row and a max-macos-jobs-per-matrix option"
+			"note": ""
 		},
 		{
 			"rule": "excessive-macos-runner-usage",
 			"code": "superseded-pull-request-runs",
 			"message": "each new commit on a pull request starts another %q run while the superseded run can keep %d macOS jobs running (%s), and no concurrency group cancels the superseded run. add workflow-level concurrency with group %q and cancel-in-progress: true",
 			"source": "internal/checking/rules/conventions/excessive-macos-runner-usage.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"excessive-macos-runner-usage/superseded-pull-request-runs"
+			],
 			"fixture": "tests/fixtures/go-codes/excessive-macos-runner-usage/superseded-pull-request-runs.yml",
-			"note": "Rust has no excessive-macos-runner-usage rule and rejects the config key (configuration/unknown-configured-rule actionlint.yaml 5:7). Rust needs a rule that counts GitHub-hosted macOS jobs per run over the matrix rows of each job that always runs, and checks workflow and job concurrency for cancel-in-progress with a per-PR group"
+			"note": ""
 		},
 		{
 			"rule": "executable-bit",
@@ -2491,10 +2495,12 @@
 			"rule": "forbidden-suppression",
 			"message": " is disallowed by policy.forbidden-suppression",
 			"source": "internal/results/suppression/inline.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"forbidden-suppression/forbidden-suppression"
+			],
 			"fixture": "tests/fixtures/go-codes/forbidden-suppression/diagnostic-code-suppression-disallowed-by-policy.yml",
-			"note": "Built as \"inline suppression of \" + diagnostic code + this part (inline.go:278) for a selector that names only a diagnostic code (inline.go:67). Rust has no selector of a diagnostic code. It reports the selector as an unknown rule (inline-suppression/invalid-suppression-directive) and keeps the finding the selector names."
+			"note": "A selector that names only a diagnostic code selects that code of any rule, and the policy forbids it like a selector of that rule."
 		},
 		{
 			"rule": "forbidden-suppression",
@@ -3505,16 +3511,18 @@
 				"missing-permissions/job-without-permissions"
 			],
 			"fixture": "tests/fixtures/go-codes/missing-permissions/job-without-permissions.yml",
-			"note": "The %s is \"on this job\" under require-at: every-job; Rust has no require-at option and only checks the default locations."
+			"note": "The %s is \"on this job\" under require-at: every-job."
 		},
 		{
 			"rule": "missing-permissions",
 			"message": "workflow-level \"permissions\" is required; declare the token permissions your jobs need, or use \"permissions: {}\" to grant none",
 			"source": "internal/checking/rules/security/missing-permissions.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"missing-permissions/workflow-without-permissions"
+			],
 			"fixture": "tests/fixtures/go-codes/missing-permissions/workflow-without-permissions.yml",
-			"note": "Needs the require-at: workflow option. Rust MissingPermissions (missing_permissions.rs) has no options and accepts permissions on every job; it needs require-at with workflow and every-job."
+			"note": "Reported under require-at: workflow."
 		},
 		{
 			"rule": "misspelled-action-metadata-key",
@@ -3786,50 +3794,60 @@
 			"rule": "runner-label",
 			"message": "no runner matches all labels and group in the selected inventory",
 			"source": "internal/model/runners/snapshot.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"runner-label/no-runner-matches-inventory"
+			],
 			"fixture": "tests/fixtures/go-codes/runner-label/no-runner-matches-inventory.yml",
-			"note": "the snapshot holds one self-hosted runner labelled gpu and the job asks for tpu; runner-label.go:41 reports the rejection at the job. Rust has no runner inventory input; it needs a runner snapshot reader and a rule that reports a job whose labels and group match no runner in it"
+			"note": "Go reports at the job key, Rust at the runs-on value."
 		},
 		{
 			"rule": "runner-support",
 			"code": "deprecated",
 			"message": "Support for %s is deprecated.",
 			"source": "internal/checking/rules/correctness/runner-support.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"runner-support/deprecated"
+			],
 			"fixture": "tests/fixtures/go-codes/runner-support/deprecated-without-end.yml",
-			"note": "the snapshot supplies a support catalog with a deprecated policy and no later change. Rust has no runner inventory or support catalog"
+			"note": ""
 		},
 		{
 			"rule": "runner-support",
 			"code": "deprecated",
 			"message": "Support for %s will end by %s.",
 			"source": "internal/checking/rules/correctness/runner-support.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"runner-support/deprecated"
+			],
 			"fixture": "tests/fixtures/go-codes/runner-support/hosted-arm32-deprecated.yml",
-			"note": "the snapshot holds a GitHub-hosted Linux arm32 runner and keeps the builtin catalog; policy github-hosted-arm32 (support.go:42) is deprecated between 2026-11-12 and 2026-12-08. Rust has no runner inventory, runner architecture or support catalog"
+			"note": ""
 		},
 		{
 			"rule": "runner-support",
 			"code": "support-ends",
 			"message": "Support for %s will end by %s.",
 			"source": "internal/checking/rules/correctness/runner-support.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"runner-support/support-ends"
+			],
 			"fixture": "tests/fixtures/go-codes/runner-support/self-hosted-arm32-support-will-end.yml",
-			"note": "builtin catalog policy github-self-hosted-arm32 before its 2026-09-23 end; --as-of and --runner-as-of must match (internal/cli/runners.go:40) and the later flags override the base date. The config sets repository.service github.com and a lint.lifecycle.policies notification for runners/support-ends. Rust needs a runner support catalog, a repository.service setting and runner architecture (crates/actionlint-workflow-model/src/runner_knowledge.rs runner_knowledge_of_job computes hosting and platform, no architecture)"
+			"note": ""
 		},
 		{
 			"rule": "runner-support",
 			"code": "support-starts",
 			"message": "Support for %s is scheduled to start on %s.",
 			"source": "internal/checking/rules/correctness/runner-support.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"runner-support/support-starts"
+			],
 			"fixture": "tests/fixtures/go-codes/runner-support/support-starts-later.yml",
-			"note": "the snapshot supplies a support catalog whose policy changes to supported on 2027-01-01; a future event needs a lint.lifecycle.policies notification for runners/support-starts. Rust has no runner support catalog, runner inventory or lifecycle policies"
+			"note": ""
 		},
 		{
 			"rule": "runner-support",
@@ -3845,30 +3863,36 @@
 			"code": "unsupported",
 			"message": " is not supported.",
 			"source": "internal/checking/rules/correctness/runner-support.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"runner-support/unsupported"
+			],
 			"fixture": "tests/fixtures/go-codes/runner-support/unsupported-without-date.yml",
-			"note": "the snapshot supplies a support catalog with an unsupported policy and no changes. Rust has no runner inventory or support catalog"
+			"note": ""
 		},
 		{
 			"rule": "runner-support",
 			"code": "unsupported",
 			"message": "Support for %s has ended as of %s.",
 			"source": "internal/checking/rules/correctness/runner-support.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"runner-support/unsupported"
+			],
 			"fixture": "tests/fixtures/go-codes/runner-support/self-hosted-arm32.yml",
-			"note": "Go maps the self-hosted label arm to arm32 (provider.go:112) and needs repository.service github.com. Rust needs a runner support catalog, the repository.service setting and an architecture in crates/actionlint-workflow-model/src/runner_knowledge.rs (it computes hosting and platform only)"
+			"note": ""
 		},
 		{
 			"rule": "runner-support",
 			"code": "unsupported",
 			"message": "Support for %s is scheduled to start on %s.",
 			"source": "internal/checking/rules/correctness/runner-support.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"runner-support/unsupported"
+			],
 			"fixture": "tests/fixtures/go-codes/runner-support/unsupported-until-start.yml",
-			"note": "the snapshot supplies a support catalog with an unsupported policy that changes to supported on 2027-01-01. Rust has no runner inventory or support catalog"
+			"note": ""
 		},
 		{
 			"rule": "runtime-lifecycle",
@@ -3884,30 +3908,36 @@
 			"code": "support-ends",
 			"message": "Support for Node.js %s ended on %s.",
 			"source": "internal/model/lifecycle/node.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"runtime-lifecycle/support-ends"
+			],
 			"fixture": "tests/fixtures/go-codes/runtime-lifecycle/support-ended.yml",
-			"note": "Rust needs a rule on actions/setup-node steps that reads node-version against an embedded Node.js release schedule"
+			"note": ""
 		},
 		{
 			"rule": "runtime-lifecycle",
 			"code": "support-ends",
 			"message": "Support for Node.js %s ends on %s.",
 			"source": "internal/model/lifecycle/node.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"runtime-lifecycle/support-ends"
+			],
 			"fixture": "tests/fixtures/go-codes/runtime-lifecycle/support-ends.yml",
-			"note": "a future end date needs a lint.lifecycle.policies notification that starts early enough (the config starts 600 days before). Rust needs the Node.js schedule, the setup-node rule and lifecycle policies; Rust loads the config without complaint and ignores lint.lifecycle"
+			"note": ""
 		},
 		{
 			"rule": "runtime-lifecycle",
 			"code": "support-starts",
 			"message": "Node.js %s is scheduled for release on %s and is not yet available.",
 			"source": "internal/model/lifecycle/node.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"runtime-lifecycle/support-starts"
+			],
 			"fixture": "tests/fixtures/go-codes/runtime-lifecycle/support-starts.yml",
-			"note": "Rust needs a rule on actions/setup-node steps that reads the node-version input against an embedded Node.js release schedule (Go: internal/model/lifecycle/data/node-schedule.json); no Rust crate holds that schedule"
+			"note": ""
 		},
 		{
 			"rule": "script-injection",
@@ -5616,10 +5646,12 @@
 			"rule": "unused-suppression",
 			"message": ". Did you mean %q?",
 			"source": "internal/results/policy/inline.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"inline-suppression/invalid-suppression-directive"
+			],
 			"fixture": "tests/fixtures/go-codes/inline-suppression/unknown-suppression-rule.yml",
-			"note": "Appended to \"inline suppression of %q did not match any findings\" (inline.go:116) when the selector names no rule and a rule name is close to it (inline.go:118-119). A selector that names no rule selects that diagnostic code of any rule (suppression/inline.go:67). Rust has no selector of a diagnostic code. It reports the selector as an unknown rule (inline-suppression/invalid-suppression-directive)."
+			"note": "Rust reports a selector that names neither a rule nor a diagnostic code as an unknown rule."
 		},
 		{
 			"rule": "unused-suppression",
