@@ -11,6 +11,10 @@ const slash = (path) => path.split(sep).join('/');
 export const CORPUS_DIRECTORY = 'internal/development/tests/integration/workflow/testdata';
 export const FIXTURE_FILE_ARGUMENT_PREFIX = 'fixture:';
 export const PROJECT_WORKFLOW_DIRECTORY = '/.github/workflows/';
+const ACTION_MANIFEST_FILE_NAMES = ['action.yml', 'action.yaml'];
+const CORPUS_PROJECTS_DIRECTORY = '/testdata/projects/';
+const CORPUS_SINGLE_FILE_DIRECTORIES = ['/testdata/ok', '/testdata/examples', '/testdata/err'];
+const GITHUB_DIRECTORY_NAME = '.github';
 export const RUST_CONFIGURATION = '{}\n';
 export const GO_ASSESSMENT_DATE = '2026-12-08';
 
@@ -314,7 +318,25 @@ export function inputName(id) {
 
 export function projectFixtureDirectory(fixtureFile) {
 	const index = fixtureFile.indexOf(PROJECT_WORKFLOW_DIRECTORY);
-	return index > 0 ? fixtureFile.slice(0, index) : null;
+	if (index > 0) return fixtureFile.slice(0, index);
+	const slashIndex = fixtureFile.lastIndexOf('/');
+	return slashIndex > 0 && ACTION_MANIFEST_FILE_NAMES.includes(fixtureFile.slice(slashIndex + 1))
+		? fixtureFile.slice(0, slashIndex)
+		: null;
+}
+
+/** `go_test_project_directory` in `rust_findings.rs` selects the same directories. */
+export function corpusProjectDirectory(id) {
+	const projectsIndex = id.indexOf(CORPUS_PROJECTS_DIRECTORY);
+	if (projectsIndex >= 0) {
+		const projectsEnd = projectsIndex + CORPUS_PROJECTS_DIRECTORY.length;
+		const nameEnd = id.indexOf('/', projectsEnd);
+		return nameEnd < 0 ? null : { directory: id.slice(0, nameEnd), subdirectory: null };
+	}
+	const directory = id.slice(0, Math.max(id.lastIndexOf('/'), 0));
+	return CORPUS_SINGLE_FILE_DIRECTORIES.some((suffix) => directory.endsWith(suffix))
+		? { directory, subdirectory: GITHUB_DIRECTORY_NAME }
+		: null;
 }
 
 function filesBelow(directory) {
@@ -327,12 +349,20 @@ function filesBelow(directory) {
 export function writeProjectFixture(runDirectory, input) {
 	if (!input.project) return;
 	const target = join(runDirectory, inputName(input.project.id));
-	for (const path of filesBelow(input.project.path)) {
+	const copied = input.project.subdirectory ? join(input.project.path, input.project.subdirectory) : input.project.path;
+	for (const path of existsSync(copied) ? filesBelow(copied) : []) {
 		const copy = join(target, relative(input.project.path, path));
 		mkdirSync(dirname(copy), { recursive: true });
 		writeFileSync(copy, readFileSync(path));
 	}
+	mkdirSync(target, { recursive: true });
 	writeFileSync(join(target, '.git'), '');
+}
+
+/** Go looks for the project of standard input only when a file exists at its `--stdin-filename` path. */
+export function writeInputFile(runDirectory, name, source) {
+	mkdirSync(dirname(join(runDirectory, name)), { recursive: true });
+	writeFileSync(join(runDirectory, name), source);
 }
 
 export function comparisonInputs(referenceRoot, includeCorpus) {
@@ -351,12 +381,25 @@ export function comparisonInputs(referenceRoot, includeCorpus) {
 	});
 	if (includeCorpus) {
 		inputs.push(
-			...discoverCorpus(referenceRoot).workflowFiles.map((path) => ({
-				id: slash(relative(referenceRoot, path)),
-				focus: ['reference-corpus'],
-				path,
-				configPath: null,
-			})),
+			...discoverCorpus(referenceRoot).workflowFiles.map((path) => {
+				const id = slash(relative(referenceRoot, path));
+				const project = corpusProjectDirectory(id);
+				return {
+					id,
+					focus: ['reference-corpus'],
+					path,
+					configPath: null,
+					...(project
+						? {
+							project: {
+								id: project.directory,
+								path: join(referenceRoot, project.directory),
+								subdirectory: project.subdirectory,
+							},
+						}
+						: {}),
+				};
+			}),
 		);
 	}
 	return inputs;
@@ -423,8 +466,7 @@ export function main(argv = process.argv.slice(2)) {
 		const source = readFileSync(fixture.path, 'utf8');
 		const name = inputName(fixture.id);
 		writeProjectFixture(runDirectory, fixture);
-		mkdirSync(dirname(join(runDirectory, name)), { recursive: true });
-		writeFileSync(join(runDirectory, name), source);
+		writeInputFile(runDirectory, name, source);
 		const rustConfigurationName = `configurations/${index}.yaml`;
 		mkdirSync(join(runDirectory, 'configurations'), { recursive: true });
 		writeFileSync(
@@ -474,7 +516,7 @@ export function main(argv = process.argv.slice(2)) {
 			'The reference runs with --no-tools, and actionlint check loads no plugin, so neither runs ShellCheck.',
 			`Both run offline with an empty cache, so remote actions and reusable workflows stay unresolved. The reference assesses lifecycle and runner support as of ${GO_ASSESSMENT_DATE}.`,
 			'One custom-runner configuration probe passes the same Go configuration to both, and actionlint check reads it with its legacy keys.',
-			'Corpus inputs are isolated files: project discovery, local actions and reusable workflows of the Go project fixtures are not reproduced.',
+			'Both see the project directory of an input: the directory the Go fixture test loads for a corpus input, and the directory of a bounded fixture under .github/workflows or of a bounded action manifest.',
 		],
 		summary: {
 			total: results.length,

@@ -25,6 +25,7 @@ const GIT_ENTRY_NAME: &str = ".git";
 const PROJECT_FIXTURES_DIRECTORY: &str = "/testdata/projects/";
 const BOUNDED_INPUT_PREFIX: &str = "bounded/";
 const PROJECT_WORKFLOW_DIRECTORY: &str = "/.github/workflows/";
+const ACTION_MANIFEST_FILE_NAMES: [&str; 2] = ["action.yml", "action.yaml"];
 const SINGLE_FILE_FIXTURE_DIRECTORIES: [&str; 3] =
     ["/testdata/ok", "/testdata/examples", "/testdata/err"];
 const GITHUB_DIRECTORY_NAME: &str = ".github";
@@ -351,9 +352,10 @@ pub enum GoTestProject {
 }
 
 /// The Go fixture tests load `testdata/{ok,examples,err}` and `testdata/projects/<name>` as
-/// project directories. A bounded fixture under `.github/workflows` of a directory is a project:
-/// the recording writes a `.git` file into that directory, and Go takes the nearest directory
-/// with a `.git` entry above a file as its project root.
+/// project directories. A bounded fixture under `.github/workflows` of a directory and a bounded
+/// action manifest are projects of that directory: the recording writes a `.git` file into that
+/// directory, and Go takes the nearest directory with a `.git` entry above a file as its project
+/// root.
 ///
 /// - project root: [`project.go`, line 44][project-root]
 /// - `testdata/ok`: [`fixtures_test.go`, line 105][ok]
@@ -372,6 +374,12 @@ fn go_test_project_directory(
         && let Some((project, _)) = id.split_once(PROJECT_WORKFLOW_DIRECTORY)
     {
         return Some((project.to_owned(), None));
+    }
+    if let Some(fixture) = id.strip_prefix(BOUNDED_INPUT_PREFIX)
+        && let Some((directory, file)) = fixture.rsplit_once('/')
+        && ACTION_MANIFEST_FILE_NAMES.contains(&file)
+    {
+        return Some((format!("{BOUNDED_INPUT_PREFIX}{directory}"), None));
     }
     if let Some((before, after)) = id.split_once(PROJECT_FIXTURES_DIRECTORY) {
         let (name, _) = after.split_once('/')?;
@@ -536,21 +544,6 @@ pub fn observe_rust_findings(
         ),
     )?;
     findings.retain(|finding| finding.position.rule != SHELLCHECK_RULE_OF_RSHELLCHECK);
-    // The Go findings come from the input alone on standard input, per go_arguments in
-    // go_findings.json.
-    if let GoTestProject::RepositoryDirectory { directory, .. } = project {
-        let other_project_files = format!(
-            "{}/",
-            ComparisonInputIdentifier::new(directory.clone()).input_file_name()
-        );
-        findings.retain(|finding| {
-            !finding
-                .position
-                .file
-                .as_ref()
-                .is_some_and(|file| file.starts_with(&other_project_files))
-        });
-    }
     Ok(findings)
 }
 
