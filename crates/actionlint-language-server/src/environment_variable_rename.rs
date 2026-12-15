@@ -15,7 +15,8 @@ use actionlint_expression_syntax::{Expression, ExpressionKind};
 use actionlint_expression_types::{ContextName, ExpressionSite};
 use actionlint_project_discovery::classify_named_file;
 use actionlint_run_script_reading::{
-    ComputedNameUse, ShellVariableName, ShellVariablePlaceKind, read_run_script_variables,
+    ComputedNameUse, RunScriptReadingFailure, ShellVariableName, ShellVariablePlaceKind,
+    UNCLOSED_OPENING_BRACE_LIMIT, read_run_script_variables,
 };
 use actionlint_shell_command_analysis::{
     ShellInputOtherThanTheScriptFile, UndeterminedShellArguments, UnsupportedShellInvocation,
@@ -99,6 +100,9 @@ pub enum RefusalReason {
         computed_name_use: ComputedNameUse,
     },
     ScriptHasShellSyntaxErrors {
+        line: u32,
+    },
+    ScriptHasMoreUnclosedOpeningBracesThanTheReaderReads {
         line: u32,
     },
     ScriptNamesTheVariableInAnotherForm {
@@ -286,6 +290,7 @@ enum Obstacle {
     ScriptComesFromAnExpression,
     ScriptUsesComputedNames(ComputedNameUse),
     ScriptHasShellSyntaxErrors,
+    ScriptHasMoreUnclosedOpeningBracesThanTheReaderReads,
     ExpressionReadsTheWholeEnvironment,
     ExpressionReadsAComputedKey,
     ExpressionHasSyntaxErrors,
@@ -654,11 +659,19 @@ impl<'project> EnvironmentIndex<'project> {
         };
         let found = match read_run_script_variables(&script.text, dialect) {
             Ok(found) => found,
-            Err(syntax_error) => {
+            Err(failure) => {
+                let obstacle = match failure {
+                    RunScriptReadingFailure::ShellSyntaxError { .. } => {
+                        Obstacle::ScriptHasShellSyntaxErrors
+                    }
+                    RunScriptReadingFailure::UnclosedOpeningBracesPastTheLimit { .. } => {
+                        Obstacle::ScriptHasMoreUnclosedOpeningBracesThanTheReaderReads
+                    }
+                };
                 self.obstacles.push(ScopedObstacle {
                     chain,
-                    span: source_span_of(&syntax_error.byte_range),
-                    obstacle: Obstacle::ScriptHasShellSyntaxErrors,
+                    span: source_span_of(failure.byte_range()),
+                    obstacle,
                 });
                 return;
             }
@@ -1019,6 +1032,9 @@ impl<'project> EnvironmentIndex<'project> {
             Obstacle::ScriptHasShellSyntaxErrors => {
                 RefusalReason::ScriptHasShellSyntaxErrors { line }
             }
+            Obstacle::ScriptHasMoreUnclosedOpeningBracesThanTheReaderReads => {
+                RefusalReason::ScriptHasMoreUnclosedOpeningBracesThanTheReaderReads { line }
+            }
             Obstacle::ExpressionReadsTheWholeEnvironment => {
                 RefusalReason::ExpressionReadsTheWholeEnvironment { line }
             }
@@ -1326,6 +1342,12 @@ fn refusal_wording(refusal: &RenameRefusal) -> DiagnosticWording {
             "the run script on line {line} has shell syntax errors"
         ))
         .with_help(fix_then_rename),
+        RefusalReason::ScriptHasMoreUnclosedOpeningBracesThanTheReaderReads { line } => {
+            DiagnosticWording::stating(format!(
+                "the run script on line {line} leaves more than {UNCLOSED_OPENING_BRACE_LIMIT} opening braces unclosed, too many to read"
+            ))
+            .with_help(by_hand)
+        }
         RefusalReason::ScriptNamesTheVariableInAnotherForm { line } => {
             DiagnosticWording::stating(format!(
                 "the run script on line {line} names \"{variable}\" in a form the server cannot rename"

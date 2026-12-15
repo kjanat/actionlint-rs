@@ -1,5 +1,8 @@
+use std::time::{Duration, Instant};
+
 use actionlint_run_script_reading::{
-    ComputedNameUse, RunScriptSyntaxError, ShellVariablePlaceKind, read_run_script_variables,
+    ComputedNameUse, RunScriptReadingFailure, ShellVariablePlaceKind, UNCLOSED_OPENING_BRACE_LIMIT,
+    read_run_script_variables,
 };
 use actionlint_shell_command_analysis::ShellDialect;
 use indoc::indoc;
@@ -20,6 +23,17 @@ fn computed_name_uses_and_texts(script: &str) -> Vec<(ComputedNameUse, &str)> {
         .into_iter()
         .map(|computed| (computed.computed_name_use, &script[computed.byte_range]))
         .collect()
+}
+
+fn failure_and_text(script: &str, failure: RunScriptReadingFailure) -> (&'static str, &str) {
+    match failure {
+        RunScriptReadingFailure::ShellSyntaxError { byte_range } => {
+            ("ShellSyntaxError", &script[byte_range])
+        }
+        RunScriptReadingFailure::UnclosedOpeningBracesPastTheLimit { byte_range } => {
+            ("UnclosedOpeningBracesPastTheLimit", &script[byte_range])
+        }
+    }
 }
 
 #[test]
@@ -217,8 +231,8 @@ fn a_script_with_a_syntax_error_yields_the_place_of_the_error() {
     similar_asserts::assert_eq!(
         actual: read_run_script_variables(script, ShellDialect::Bash)
             .err()
-            .map(|RunScriptSyntaxError { byte_range }| &script[byte_range]),
-        expected: Some("\n")
+            .map(|failure| failure_and_text(script, failure)),
+        expected: Some(("ShellSyntaxError", "\n"))
     );
 }
 
@@ -382,7 +396,41 @@ fn a_here_document_without_its_closing_line_is_a_syntax_error() {
     similar_asserts::assert_eq!(
         actual: read_run_script_variables(script, ShellDialect::Bash)
             .err()
-            .map(|RunScriptSyntaxError { byte_range }| &script[byte_range]),
-        expected: Some(concat!("$HEX\n", "EOF\n", "echo \"$AFTER_HEX\"\n"))
+            .map(|failure| failure_and_text(script, failure)),
+        expected: Some((
+            "ShellSyntaxError",
+            concat!("$HEX\n", "EOF\n", "echo \"$AFTER_HEX\"\n")
+        ))
     );
+}
+
+#[test]
+fn a_script_past_the_limit_of_unclosed_opening_braces_fails_before_the_parse() {
+    let at_the_limit = format!(
+        "echo {} \"$NAME\"\n",
+        "{".repeat(UNCLOSED_OPENING_BRACE_LIMIT)
+    );
+    similar_asserts::assert_eq!(
+        actual: places_and_texts(&at_the_limit)
+            .into_iter()
+            .map(|(_, name, _)| name)
+            .collect::<Vec<_>>(),
+        expected: ["NAME"]
+    );
+    let braces = "{".repeat(50_000);
+    let script = format!("echo {braces}\n");
+    let started = Instant::now();
+    let failure = read_run_script_variables(&script, ShellDialect::Bash).err();
+    let elapsed = started.elapsed();
+    similar_asserts::assert_eq!(
+        actual: failure.map(|failure| {
+            let start = failure.byte_range().start;
+            (failure_and_text(&script, failure), start)
+        }),
+        expected: Some((
+            ("UnclosedOpeningBracesPastTheLimit", "{"),
+            "echo ".len() + UNCLOSED_OPENING_BRACE_LIMIT
+        ))
+    );
+    assert!(elapsed < Duration::from_secs(1), "{elapsed:?}");
 }

@@ -71,9 +71,28 @@ pub struct RunScriptVariables {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RunScriptSyntaxError {
-    pub byte_range: Range<usize>,
+pub enum RunScriptReadingFailure {
+    ShellSyntaxError {
+        byte_range: Range<usize>,
+    },
+    /// The opening brace that leaves more than [`UNCLOSED_OPENING_BRACE_LIMIT`] braces unclosed.
+    UnclosedOpeningBracesPastTheLimit {
+        byte_range: Range<usize>,
+    },
 }
+
+impl RunScriptReadingFailure {
+    pub fn byte_range(&self) -> &Range<usize> {
+        match self {
+            Self::ShellSyntaxError { byte_range }
+            | Self::UnclosedOpeningBracesPastTheLimit { byte_range } => byte_range,
+        }
+    }
+}
+
+/// shuck-parser 0.2.13 takes time quadratic in the opening braces of one word: 2000 take about
+/// 13 ms in a release build, and 16000 take about 0.8 s.
+pub const UNCLOSED_OPENING_BRACE_LIMIT: usize = 2000;
 
 /// The commands that read variables through names they receive as data.
 ///
@@ -178,8 +197,18 @@ const LINE_CONTINUATION: &str = "\\\n";
 pub fn read_run_script_variables(
     script: &str,
     dialect: ShellDialect,
-) -> Result<RunScriptVariables, RunScriptSyntaxError> {
+) -> Result<RunScriptVariables, RunScriptReadingFailure> {
     let source = script_with_templates_masked(script);
+    if let Some(byte_range) = opening_brace_past_the_limit(&source) {
+        return Err(RunScriptReadingFailure::UnclosedOpeningBracesPastTheLimit { byte_range });
+    }
+    read_masked_script(source, dialect)
+}
+
+fn read_masked_script(
+    source: String,
+    dialect: ShellDialect,
+) -> Result<RunScriptVariables, RunScriptReadingFailure> {
     let parser_dialect = match dialect {
         ShellDialect::Bash => shuck_parser::parser::ShellDialect::Bash,
         ShellDialect::Sh => shuck_parser::parser::ShellDialect::Posix,
@@ -190,7 +219,7 @@ pub fn read_run_script_variables(
             .diagnostics
             .first()
             .map_or(0..source.len(), |diagnostic| byte_range(diagnostic.span));
-        return Err(RunScriptSyntaxError { byte_range });
+        return Err(RunScriptReadingFailure::ShellSyntaxError { byte_range });
     }
     let indexer = Indexer::new(&source, &parsed);
     let mut commands = CommandReader {
@@ -206,7 +235,7 @@ pub fn read_run_script_variables(
         SemanticBuildOptions::default(),
     );
     if let Some(byte_range) = commands.here_documents_without_their_closing_line.first() {
-        return Err(RunScriptSyntaxError {
+        return Err(RunScriptReadingFailure::ShellSyntaxError {
             byte_range: byte_range.clone(),
         });
     }
@@ -350,6 +379,19 @@ fn here_document_closes(source: &str, here_document: &Heredoc) -> bool {
         line
     };
     line == here_document.delimiter.cooked.as_str()
+}
+
+fn opening_brace_past_the_limit(source: &str) -> Option<Range<usize>> {
+    let mut unclosed = 0_usize;
+    for (offset, byte) in source.bytes().enumerate() {
+        match byte {
+            b'{' if unclosed == UNCLOSED_OPENING_BRACE_LIMIT => return Some(offset..offset + 1),
+            b'{' => unclosed += 1,
+            b'}' => unclosed = unclosed.saturating_sub(1),
+            _ => {}
+        }
+    }
+    None
 }
 
 fn command_basename(name: &str) -> &str {
