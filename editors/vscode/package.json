@@ -26,9 +26,10 @@
 	"browser": "./dist/web/extension.cjs",
 	"scripts": {
 		"build": "tsdown",
-		"test:node-host": "tsdown && tsdown --config tsdown.integration-tests.config.ts && node test/integration/run-in-the-node-extension-host.ts",
+		"build:integration-tests": "tsdown --config tsdown.integration-tests.config.ts",
+		"test:node-host": "node test/integration/run-in-the-node-extension-host.ts",
 		"test:unit": "node --test 'test/unit/**/*.test.ts'",
-		"test:web-host": "tsdown && tsdown --config tsdown.integration-tests.config.ts && node test/integration/run-in-the-web-extension-host.ts",
+		"test:web-host": "node test/integration/run-in-the-web-extension-host.ts",
 		"typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
 		"vscode:prepublish": "node -e \"console.error('editors/vscode is unpublished: the vscode:prepublish script refuses to package or publish it'); process.exit(1)\""
 	},

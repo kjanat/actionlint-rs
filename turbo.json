@@ -67,7 +67,8 @@
 			"inputs": [
 				"examples/**",
 				"!examples/plugins/**",
-				"vite.config.mjs"
+				"vite.config.mjs",
+				"editors/shared/**"
 			],
 			"outputs": [
 				"_site/**"
@@ -261,7 +262,8 @@
 				"tests/playground-*.test.mjs",
 				"!tests/playground-browser.test.mjs",
 				"examples/**",
-				"!examples/plugins/**"
+				"!examples/plugins/**",
+				"editors/shared/**"
 			],
 			"outputs": []
 		},
@@ -305,6 +307,27 @@
 			],
 			"outputs": []
 		},
+		"actionlint-rs#build": {
+			"dependsOn": [
+				"//#format:wasm-package"
+			],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/editors/shared/**"
+			],
+			"outputs": [
+				"dist/**"
+			]
+		},
+		"actionlint-rs#build:integration-tests": {
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/editors/shared/**"
+			],
+			"outputs": [
+				"dist-integration-tests/**"
+			]
+		},
 		"actionlint-rs#typecheck": {
 			"dependsOn": [
 				"//#format:wasm-package"
@@ -324,7 +347,8 @@
 		},
 		"actionlint-rs#test:web-host": {
 			"dependsOn": [
-				"//#format:wasm-package",
+				"actionlint-rs#build",
+				"actionlint-rs#build:integration-tests",
 				"actionlint-rs#typecheck"
 			],
 			"inputs": [
@@ -339,7 +363,8 @@
 		},
 		"actionlint-rs#test:node-host": {
 			"dependsOn": [
-				"//#format:wasm-package",
+				"actionlint-rs#build",
+				"actionlint-rs#build:integration-tests",
 				"//#build:actionlint-command-line-binary",
 				"actionlint-rs#typecheck"
 			],
