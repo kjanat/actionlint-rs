@@ -20,8 +20,8 @@ use actionlint_conformance_testing::go_comparison::{
     sha256_hexadecimal,
 };
 use actionlint_conformance_testing::go_comparison::{
-    ComparisonPlugins, FixtureGoArgumentError, GoTestProjectFile, RecordedGoCheckFlags,
-    go_test_project, recorded_go_check_flags,
+    ComparisonPlugins, EnforcedPolicyFixture, FixtureGoArgumentError, GoTestProjectFile,
+    RecordedGoCheckFlags, go_test_project, recorded_go_check_flags,
 };
 use actionlint_conformance_testing::reference_conformance::{
     AssessmentCategory, AssessmentFinding,
@@ -969,12 +969,18 @@ const ENFORCED_RUNTIME_NOTICE: &str = indoc! {r#"
             notifications: [{ starts: { before: 600d }, severity: error }]
 "#};
 
+const EXTENDING_POLICY: &str = "extends: [../shared/runtime-notice.yml]\n";
+
 #[test]
-fn an_enforce_policy_argument_names_a_fixture_file_and_the_rust_check_reads_it() {
+fn an_enforce_policy_argument_names_a_fixture_file_and_the_rust_check_reads_its_chain() {
     let fixture = ProjectFixture::new("recorded-enforced-policies");
     fixture.write(
-        "tests/fixtures/policies/runtime-notice.yml",
+        "tests/fixtures/shared/runtime-notice.yml",
         ENFORCED_RUNTIME_NOTICE.as_bytes(),
+    );
+    fixture.write(
+        "tests/fixtures/policies/extending.yml",
+        EXTENDING_POLICY.as_bytes(),
     );
     let directory = fixture.0.clone();
     let workflow = input("bounded/workflow.yml");
@@ -988,8 +994,9 @@ fn an_enforce_policy_argument_names_a_fixture_file_and_the_rust_check_reads_it()
     };
     similar_asserts::assert_eq!(
         actual: [
-            flags(&["--enforce-policy", "fixture:policies/runtime-notice.yml"]),
-            flags(&["--enforce-policy", "policies/runtime-notice.yml"]),
+            flags(&["--enforce-policy", "fixture:policies/extending.yml"]),
+            flags(&["--enforce-policy", "policies/extending.yml"]),
+            flags(&["--enforce-policy", "fixture:policies/missing.yml"]),
         ],
         expected: [
             Ok(RecordedGoCheckFlags {
@@ -997,14 +1004,28 @@ fn an_enforce_policy_argument_names_a_fixture_file_and_the_rust_check_reads_it()
                     assessment_date: CalendarDate::parse("2026-12-08"),
                     ..RunnerHostInputs::default()
                 },
-                enforced_lifecycle_policies: vec![GoTestProjectFile {
-                    path: "policies/runtime-notice.yml".to_owned(),
-                    text: ENFORCED_RUNTIME_NOTICE.to_owned(),
+                enforced_lifecycle_policies: vec![EnforcedPolicyFixture {
+                    path: "policies/extending.yml".to_owned(),
+                    chain: vec![
+                        GoTestProjectFile {
+                            path: "policies/extending.yml".to_owned(),
+                            text: EXTENDING_POLICY.to_owned(),
+                        },
+                        GoTestProjectFile {
+                            path: "shared/runtime-notice.yml".to_owned(),
+                            text: ENFORCED_RUNTIME_NOTICE.to_owned(),
+                        },
+                    ],
                 }],
             }),
             Err(FixtureGoArgumentError::EnforcedPolicyOutsideFixtures {
                 input: workflow.clone(),
-                value: "policies/runtime-notice.yml".to_owned(),
+                value: "policies/extending.yml".to_owned(),
+            }),
+            Err(FixtureGoArgumentError::UnreadableFixtureFile {
+                input: workflow.clone(),
+                path: directory.join("tests/fixtures/policies/missing.yml"),
+                error_kind: std::io::ErrorKind::NotFound,
             }),
         ]
     );
@@ -1023,7 +1044,7 @@ fn an_enforce_policy_argument_names_a_fixture_file_and_the_rust_check_reads_it()
         .to_owned(),
         configuration: None,
     };
-    let runtime_lifecycle_codes = |enforced_lifecycle_policies: Vec<GoTestProjectFile>| {
+    let runtime_lifecycle_codes = |enforced_lifecycle_policies: Vec<EnforcedPolicyFixture>| {
         observe_rust_findings(
             &workflow,
             &texts,
@@ -1047,7 +1068,7 @@ fn an_enforce_policy_argument_names_a_fixture_file_and_the_rust_check_reads_it()
         actual: [
             runtime_lifecycle_codes(Vec::new()),
             runtime_lifecycle_codes(
-                flags(&["--enforce-policy", "fixture:policies/runtime-notice.yml"])
+                flags(&["--enforce-policy", "fixture:policies/extending.yml"])
                     .unwrap()
                     .enforced_lifecycle_policies
             ),
