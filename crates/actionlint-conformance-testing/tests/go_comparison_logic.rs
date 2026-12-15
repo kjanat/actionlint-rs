@@ -5,17 +5,21 @@ use actionlint::report_rendering::{
     JsonBlocking, JsonByteSpan, JsonColumnUnit, JsonDiagnostic, JsonLocation, JsonPosition,
     JsonReport, JsonRuleDefect, JsonSeverity,
 };
+use actionlint::{CalendarDate, RunnerHostInputs, RunnerProviderChoice};
 use actionlint_conformance_testing::go_comparison::{
     CodedFindingPosition, ComparisonInputIdentifier, FindingDifferences, FindingPosition,
     GoAssessmentGroup, GoTestProject, InputTexts, RUST_CONFIGURATION_WITHOUT_SETTINGS,
     RecordedGoDifferences, RecordedGoDifferencesError, RecordedGoFinding, RecordedGoFindings,
-    RecordedGoFindingsError, RecordedGoInput, RustFinding, RustFindingsError,
+    RecordedGoFindingsError, RecordedGoInput, RustCheckInputs, RustFinding, RustFindingsError,
     compare_with_recorded_go_differences, finding_differences, observe_rust_findings,
     parse_recorded_go_differences, pinned_upstream_actionlint_commit, read_input_texts,
     read_recorded_go_findings, rust_configuration_text, rust_findings_of_report,
     sha256_hexadecimal,
 };
-use actionlint_conformance_testing::go_comparison::{GoTestProjectFile, go_test_project};
+use actionlint_conformance_testing::go_comparison::{
+    ComparisonPlugins, FixtureGoArgumentError, GoTestProjectFile, go_test_project,
+    recorded_runner_host_inputs,
+};
 use actionlint_conformance_testing::reference_conformance::{
     AssessmentCategory, AssessmentFinding,
 };
@@ -480,6 +484,7 @@ fn the_rust_check_runs_offline_on_the_input_with_the_configuration_of_the_fixtur
         &input("bounded/workflow.yml"),
         &texts,
         &GoTestProject::InputAlone,
+        &RustCheckInputs::default(),
     )
     .unwrap();
     similar_asserts::assert_eq!(
@@ -808,6 +813,7 @@ fn findings_in_other_files_of_a_go_test_project_stay_outside_the_comparison() {
         &input("fixtures/project/workflows/test.yaml"),
         &texts,
         &project,
+        &RustCheckInputs::default(),
     )
     .unwrap();
     similar_asserts::assert_eq!(
@@ -832,10 +838,152 @@ fn findings_in_other_files_of_a_go_test_project_stay_outside_the_comparison() {
         &input("fixtures/project/workflows/test.yaml"),
         &texts,
         &GoTestProject::InputAlone,
+        &RustCheckInputs::default(),
     )
     .unwrap();
     similar_asserts::assert_eq!(
         actual: workflow_call_codes(&alone),
         expected: Vec::<String>::new()
+    );
+}
+
+fn arguments(texts: &[&str]) -> Vec<String> {
+    texts.iter().map(|text| (*text).to_owned()).collect()
+}
+
+#[test]
+fn the_runner_inputs_of_an_input_come_from_the_recording_date_and_its_go_arguments() {
+    let fixture = ProjectFixture::new("recorded-runner-inputs");
+    fixture.write("tests/fixtures/runners/snapshot.json", b"{}");
+    let directory = fixture.0.clone();
+    let workflow = input("bounded/workflow.yml");
+    let runner_inputs = |go_arguments: &[&str]| {
+        recorded_runner_host_inputs(
+            &directory,
+            &workflow,
+            "2026-12-08",
+            &arguments(go_arguments),
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            runner_inputs(&[]),
+            runner_inputs(&[
+                "--as-of",
+                "2026-09-01",
+                "--runner-provider",
+                "snapshot",
+                "--runner-scope",
+                "octo-org/example",
+                "--runner-snapshot",
+                "fixture:runners/snapshot.json",
+            ]),
+            runner_inputs(&["--runner-as-of", "2026-11-20", "--runner-provider", "github"]),
+        ],
+        expected: [
+            Ok(RunnerHostInputs {
+                assessment_date: CalendarDate::parse("2026-12-08"),
+                ..RunnerHostInputs::default()
+            }),
+            Ok(RunnerHostInputs {
+                assessment_date: CalendarDate::parse("2026-09-01"),
+                provider: RunnerProviderChoice::RunnerInventorySnapshot,
+                scope: Some("octo-org/example".to_owned()),
+                snapshot_text: Some("{}".to_owned()),
+            }),
+            Ok(RunnerHostInputs {
+                assessment_date: CalendarDate::parse("2026-11-20"),
+                ..RunnerHostInputs::default()
+            }),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: [
+            runner_inputs(&["--runner-target", "github"]),
+            runner_inputs(&["--runner-scope"]),
+            runner_inputs(&["--as-of", "2026-02-30"]),
+            runner_inputs(&["--runner-snapshot", "fixture:runners/missing.json"]),
+        ],
+        expected: [
+            Err(FixtureGoArgumentError::UnknownArgument {
+                input: workflow.clone(),
+                argument: "--runner-target github".to_owned(),
+            }),
+            Err(FixtureGoArgumentError::MissingValue {
+                input: workflow.clone(),
+                flag: "--runner-scope".to_owned(),
+            }),
+            Err(FixtureGoArgumentError::InvalidDate {
+                input: workflow.clone(),
+                text: "2026-02-30".to_owned(),
+            }),
+            Err(FixtureGoArgumentError::UnreadableFixtureFile {
+                input: workflow.clone(),
+                path: directory.join("tests/fixtures/runners/missing.json"),
+                error_kind: std::io::ErrorKind::NotFound,
+            }),
+        ]
+    );
+}
+
+#[test]
+fn the_rust_check_of_an_input_takes_its_runner_inputs_and_runs_errexit_status_without_shellcheck() {
+    let texts = InputTexts {
+        source: indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              test:
+                runs-on: [self-hosted, linux, tpu]
+                steps:
+                  - shell: bash
+                    run: |
+                      make
+                      echo $?
+        "#}
+        .to_owned(),
+        configuration: Some(
+            indoc! {r#"
+                lint:
+                  rules:
+                    suspicious:
+                      errexit-status: warn
+            "#}
+            .to_owned(),
+        ),
+    };
+    let check_inputs = RustCheckInputs {
+        runner_host_inputs: RunnerHostInputs {
+            assessment_date: CalendarDate::parse("2026-12-08"),
+            provider: RunnerProviderChoice::RunnerInventorySnapshot,
+            scope: Some("octo-org/example".to_owned()),
+            snapshot_text: Some(
+                r#"{"content": {"runners": [{"name": "builder", "labels": ["self-hosted", "linux", "gpu"]}]}, "scope": "octo-org/example", "freshness": "fresh", "complete": true}"#
+                    .to_owned(),
+            ),
+        },
+        plugins: Some(ComparisonPlugins::rshellcheck(
+            &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("../wasm32-wasip2/release"),
+        )),
+    };
+    let findings = observe_rust_findings(
+        &input("bounded/workflow.yml"),
+        &texts,
+        &GoTestProject::InputAlone,
+        &check_inputs,
+    )
+    .unwrap();
+    let rules_and_codes: BTreeSet<(String, String)> = findings
+        .iter()
+        .map(|finding| (finding.position.rule.clone(), finding.code.clone()))
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: [
+            ("runner-label", "no-runner-matches-inventory"),
+            ("rshellcheck:errexit-status", "status-read-after-errexit-command"),
+            ("rshellcheck", "SC2086"),
+        ]
+        .map(|(rule, code)| rules_and_codes.contains(&(rule.to_owned(), code.to_owned()))),
+        expected: [true, true, false]
     );
 }

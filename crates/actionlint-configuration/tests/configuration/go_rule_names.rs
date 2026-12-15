@@ -3,8 +3,8 @@ use indoc::indoc;
 use actionlint_configuration::{
     ConfigurationFormat, ConfigurationProblemKind, ResolvedLintSettings, resolve_lint_settings,
 };
-use actionlint_diagnostic::{DiagnosticCode, Severity};
-use actionlint_rule_api::RuleDeclaration;
+use actionlint_diagnostic::{DiagnosticCode, RuleId, RuleNamespace, Severity};
+use actionlint_rule_api::{DeclaredCode, RuleDeclaration};
 use actionlint_source_text::SourceId;
 use actionlint_suppression_policy::{
     ForbiddenRules, ForbiddenSuppressionReporting, RuleCheck, RuleEnablement, RuleState,
@@ -235,6 +235,48 @@ fn a_go_rule_id_with_a_code_it_lacks_is_an_unknown_code_of_that_go_rule() {
             rule: "id".to_owned(),
             code: "no-such-code".to_owned(),
         }]
+    );
+}
+
+#[test]
+fn the_go_errexit_status_rule_sets_the_errexit_status_rule_of_the_rshellcheck_plugin() {
+    let parsed = parse(
+        indoc! {r#"
+            lint:
+              rules:
+                suspicious:
+                  errexit-status: warn
+        "#},
+        ConfigurationFormat::Yaml,
+    );
+    let errexit_status = RuleId::in_namespace(
+        &RuleNamespace::new("rshellcheck").unwrap(),
+        &rule("errexit-status"),
+    );
+    let declaration = RuleDeclaration::new(
+        errexit_status.clone(),
+        "a plugin rule of this test",
+        "RunScript",
+        vec![DeclaredCode::new(
+            code("status-read-after-errexit-command"),
+            Severity::Warning,
+        )],
+        Vec::new(),
+    )
+    .unwrap();
+    let resolved = resolve_lint_settings(
+        &parsed.configuration,
+        SourceId::new(1),
+        &[declaration],
+        &RuleEnablement::every_rule_enabled()
+            .with_state(errexit_status.clone(), RuleState::Disabled),
+    );
+    similar_asserts::assert_eq!(
+        actual: (
+            problem_kinds_of(&resolved),
+            resolved.enablement.state_of(&errexit_status),
+        ),
+        expected: (Vec::new(), RuleState::EnabledWithSeverity(Severity::Warning)),
     );
 }
 
