@@ -13,7 +13,7 @@ const MAKE_THEN_READ: &str = indoc! {r#"
 "#};
 
 #[test]
-fn a_status_read_after_a_command_under_errexit_is_reported_from_the_go_fixture() {
+fn an_exit_status_parameter_read_after_a_command_under_errexit_is_reported_from_the_go_fixture() {
     let findings = rule_workflow_findings(
         RULE,
         include_str!(
@@ -56,7 +56,7 @@ fn reads_under_shell(shell: &str, script: &str) -> OwnedFindingTexts {
     owned_texts(&rule_workflow_findings(RULE, &workflow))
 }
 
-fn status_read(document: &str) -> OwnedFindingTexts {
+fn exit_status_parameter_read(document: &str) -> OwnedFindingTexts {
     vec![(
         document.to_owned(),
         "status-read-after-errexit-command".to_owned(),
@@ -98,7 +98,7 @@ fn a_read_after_a_command_under_errexit_is_reported() {
         .collect();
     let expected: Vec<(&str, OwnedFindingTexts)> = shells
         .iter()
-        .map(|shell| (*shell, status_read("workflow.yml")))
+        .map(|shell| (*shell, exit_status_parameter_read("workflow.yml")))
         .collect();
     similar_asserts::assert_eq!(actual: actual, expected: expected);
 }
@@ -200,17 +200,17 @@ fn the_shell_from_job_defaults_workflow_defaults_the_runner_or_a_composite_step_
     let expected: Vec<(&str, (OwnedFindingTexts, Vec<SkippedNote>))> = vec![
         (
             "job defaults shell sh",
-            (status_read("workflow.yml"), Vec::new()),
+            (exit_status_parameter_read("workflow.yml"), Vec::new()),
         ),
         ("workflow defaults shell bash {0}", (Vec::new(), Vec::new())),
         (
             "linux runner default",
-            (status_read("workflow.yml"), Vec::new()),
+            (exit_status_parameter_read("workflow.yml"), Vec::new()),
         ),
         ("windows runner default", (Vec::new(), Vec::new())),
         (
             "composite step shell bash",
-            (status_read("action.yml"), Vec::new()),
+            (exit_status_parameter_read("action.yml"), Vec::new()),
         ),
     ];
     similar_asserts::assert_eq!(actual: actual, expected: expected);

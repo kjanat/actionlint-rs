@@ -3,8 +3,9 @@ use actionlint_plugin_sdk::{
     CheckInput, DiagnosticWording, Reporter, Rule, RuleCode, RuleMetadata,
 };
 
-use crate::errexit_status_reads::{
-    StatusReadsAfterErrexitCommands, status_reads_after_errexit_commands,
+use crate::exit_status_parameter_reads_under_errexit::{
+    ExitStatusParameterReadsAfterErrexitCommands,
+    exit_status_parameter_reads_after_errexit_commands,
 };
 use crate::run_script_check::{UNPARSED_SCRIPT_EXPLANATION, script_file_shell, script_span};
 
@@ -38,15 +39,18 @@ impl Rule for ErrexitStatus {
         let Some((dialect, startup_options)) = script_file_shell(script, report) else {
             return Ok(());
         };
-        let reads =
-            match status_reads_after_errexit_commands(&script.text, dialect, startup_options) {
-                Ok(StatusReadsAfterErrexitCommands::Found(reads)) => reads,
-                Ok(StatusReadsAfterErrexitCommands::HoldsATemplate) => return Ok(()),
-                Err(_) => {
-                    report.skip(script.step, UNPARSED_SCRIPT_EXPLANATION);
-                    return Ok(());
-                }
-            };
+        let reads = match exit_status_parameter_reads_after_errexit_commands(
+            &script.text,
+            dialect,
+            startup_options,
+        ) {
+            Ok(ExitStatusParameterReadsAfterErrexitCommands::Found(reads)) => reads,
+            Ok(ExitStatusParameterReadsAfterErrexitCommands::HoldsATemplate) => return Ok(()),
+            Err(_) => {
+                report.skip(script.step, UNPARSED_SCRIPT_EXPLANATION);
+                return Ok(());
+            }
+        };
         for read in reads {
             report.report(
                 &STATUS_READ_AFTER_ERREXIT_COMMAND,

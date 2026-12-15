@@ -1,5 +1,5 @@
 mod errexit_status;
-mod errexit_status_reads;
+mod exit_status_parameter_reads_under_errexit;
 mod invalid_output_file;
 mod literal_script_output;
 mod options;
