@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile,
 };
@@ -6,10 +6,11 @@ use actionlint_workflow_model::Workflow;
 
 pub struct EmptyTriggers;
 
+/// GitHub run 49587809541 rejected `on: {}` at load: "No event triggers defined in `on`".
 pub const WORKFLOW_WITHOUT_TRIGGERS: RuleCode = RuleCode::new(
     "workflow-without-triggers",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
 impl Rule for EmptyTriggers {
@@ -34,7 +35,10 @@ impl Rule for EmptyTriggers {
             report.report(
                 &WORKFLOW_WITHOUT_TRIGGERS,
                 triggers.span,
-                "on names no event, so nothing ever starts this workflow",
+                DiagnosticWording::stating(
+                    "on defines no event trigger, and GitHub rejects the workflow file",
+                )
+                .with_help("name an event under on, such as push or workflow_dispatch"),
             );
         }
     }

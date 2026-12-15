@@ -324,6 +324,7 @@ fn empty_job_reports_a_job_without_steps_next_to_a_job_with_a_yaml_syntax_error(
     );
 }
 
+/// GitHub run 49587809541 rejected `on: {}` at load: "No event triggers defined in `on`".
 #[test]
 fn empty_triggers_reports_an_on_section_without_events() {
     let findings = workflow_findings(
@@ -340,6 +341,13 @@ fn empty_triggers_reports_an_on_section_without_events() {
     similar_asserts::assert_eq!(
         actual: texts(&findings),
         expected: [("workflow.yml", "workflow-without-triggers", "{}")]
+    );
+    similar_asserts::assert_eq!(
+        actual: (findings[0].message.as_str(), findings[0].help.as_deref()),
+        expected: (
+            "on defines no event trigger, and GitHub rejects the workflow file",
+            Some("name an event under on, such as push or workflow_dispatch"),
+        )
     );
 }
 
