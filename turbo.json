@@ -30,6 +30,9 @@
 			"dependsOn": [
 				"//#build:wasm"
 			],
+			"env": [
+				"KPRINT_VERSION"
+			],
 			"inputs": [
 				"kprint.toml"
 			],
@@ -134,6 +137,9 @@
 			"outputs": []
 		},
 		"//#lint:format": {
+			"env": [
+				"KPRINT_VERSION"
+			],
 			"outputs": []
 		},
 		"//#lint:clippy": {

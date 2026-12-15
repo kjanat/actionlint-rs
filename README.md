@@ -188,7 +188,7 @@ workflows.
 
 ## GitHub Pages
 
-`pnpm run site` builds `pkg/` and the Rust API documentation, bundles the
+`turbo run build:site` builds `pkg/` and the Rust API documentation, bundles the
 playground with Vite (`vite.config.mjs`) and creates `_site/` with the
 playground at its root, its content-hashed files under `assets/` and the Rust
 API documentation under `api/`. The Pages workflow builds, tests and deploys it

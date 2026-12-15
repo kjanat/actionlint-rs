@@ -29,6 +29,7 @@ actionlint = { command = "npx", args = ["-y", "--allow-remote=all", "https://pkg
 [env]
 _.path                                 = ["{{config_root}}/node_modules/.bin"]
 HOST_OPERATING_SYSTEM_AND_ARCHITECTURE = "{{ os() }}-{{ arch() }}"
+KPRINT_VERSION                         = { value = "{{ tools['kprint'].version }}", tools = true }
 RUSTDOCFLAGS                           = "-D warnings"
 WASM_BINDGEN_VERSION                   = { value = "{{ tools['wasm-bindgen'].version }}", tools = true }
 

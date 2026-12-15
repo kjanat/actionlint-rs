@@ -13,13 +13,11 @@
 		"check:fields-repeated-as-empty": "node scripts/check-fields-repeated-as-empty.mjs",
 		"check:layers": "node scripts/check-crate-layers.mjs",
 		"check:readable-string-literals": "node scripts/check-readable-string-literals.mjs",
-		"compare": "node scripts/compare.mjs",
 		"format:wasm-package": "kprint fmt --no-gitignore pkg",
 		"lint:clippy": "cargo clippy --workspace --all-targets --features actionlint-webassembly-bindings/shellcheck -- -D warnings",
 		"lint:clippy-webassembly-bindings": "cargo clippy -p actionlint-webassembly-bindings --lib --target wasm32-unknown-unknown -- -D warnings",
 		"lint:clippy-webassembly-crates": "cargo clippy -p actionlint -p actionlint-host-interfaces -p actionlint-project-discovery -p actionlint-reference-resolution -p actionlint-configuration -p actionlint-plugin-registry -p actionlint-language-server --lib --target wasm32-unknown-unknown -- -D warnings",
 		"lint:format": "kprint check",
-		"site": "turbo run build:site",
 		"test:browser": "node --test tests/playground-browser.test.mjs",
 		"test:harness": "node --test scripts/compare.test.mjs scripts/record-go-findings.test.mjs",
 		"test:layers": "node --test scripts/check-crate-layers.test.mjs scripts/check-readable-string-literals.test.mjs scripts/check-binary-under-test-use.test.mjs scripts/check-fields-repeated-as-empty.test.mjs scripts/check-banned-words.test.mjs",
@@ -29,7 +27,6 @@
 		"test:wasm": "node --test tests/wasm.test.mjs"
 	},
 	"devDependencies": {
-		"@kprint/kprint": "^0.66.0",
 		"monaco-editor": "^0.58.0",
 		"playwright-core": "^1.65.2",
 		"vite": "^8.4.2"
