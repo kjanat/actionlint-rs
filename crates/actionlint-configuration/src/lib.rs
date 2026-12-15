@@ -4,6 +4,7 @@ mod configuration_problems;
 mod configuration_tree;
 mod lint_settings_resolution;
 mod runner_snapshot;
+mod strict_json;
 
 pub use crate::configuration_file::{
     ConfigurationFile, FORBIDDEN_SUPPRESSION_REPORT_NAMES, FileSelection,
@@ -31,3 +32,4 @@ pub use crate::lint_settings_resolution::{
 pub use crate::runner_snapshot::{
     RunnerSnapshotPart, RunnerSnapshotProblem, RunnerSupportPolicyDefect, parse_runner_snapshot,
 };
+pub use crate::strict_json::{JsonKind, JsonShapeProblem};

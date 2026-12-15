@@ -1,7 +1,7 @@
 use actionlint::configuration::{
-    ConfigurationFormat, ConfigurationProblemKind, ExpectedValue, LocalActionDirectoryDefect,
-    RunnerSnapshotPart, RunnerSnapshotProblem, RunnerSupportPolicyDefect, SettingPath,
-    UnsupportedSettingReason, parse_configuration_file,
+    ConfigurationFormat, ConfigurationProblemKind, ExpectedValue, JsonKind, JsonShapeProblem,
+    LocalActionDirectoryDefect, RunnerSnapshotPart, RunnerSnapshotProblem,
+    RunnerSupportPolicyDefect, SettingPath, UnsupportedSettingReason, parse_configuration_file,
 };
 use actionlint::shell_command_analysis::InvalidScriptLanguage;
 use actionlint::source_text::{SourceId, SourceText};
@@ -594,17 +594,65 @@ fn every_runner_snapshot_problem_has_a_message() {
         (
             RunnerSnapshotProblem::Undecodable {
                 part: RunnerSnapshotPart::Snapshot,
-                detail: "unknown field `extra`".to_owned(),
+                problem: JsonShapeProblem::Syntax("EOF while parsing an object".to_owned()),
             },
-            "the runner snapshot cannot be read: unknown field `extra`",
+            "the runner snapshot is invalid JSON: EOF while parsing an object",
             fix_the_file,
         ),
         (
             RunnerSnapshotProblem::Undecodable {
                 part: RunnerSnapshotPart::Inventory,
-                detail: "expected an object, found 5".to_owned(),
+                problem: JsonShapeProblem::WrongType {
+                    path: String::new(),
+                    found: JsonKind::Number,
+                    expected: JsonKind::Object,
+                },
             },
-            "the runner inventory in the snapshot cannot be read: expected an object, found 5",
+            "the runner inventory in the snapshot is a number, and it must be an object",
+            fix_the_file,
+        ),
+        (
+            RunnerSnapshotProblem::Undecodable {
+                part: RunnerSnapshotPart::Inventory,
+                problem: JsonShapeProblem::WrongType {
+                    path: "runners[0].labels[1]".to_owned(),
+                    found: JsonKind::Null,
+                    expected: JsonKind::Text,
+                },
+            },
+            "member \"runners[0].labels[1]\" of the runner inventory in the snapshot is null, and it must be a string",
+            fix_the_file,
+        ),
+        (
+            RunnerSnapshotProblem::Undecodable {
+                part: RunnerSnapshotPart::Snapshot,
+                problem: JsonShapeProblem::WrongType {
+                    path: "complete".to_owned(),
+                    found: JsonKind::List,
+                    expected: JsonKind::Boolean,
+                },
+            },
+            "member \"complete\" of the runner snapshot is a list, and it must be a boolean",
+            fix_the_file,
+        ),
+        (
+            RunnerSnapshotProblem::Undecodable {
+                part: RunnerSnapshotPart::Snapshot,
+                problem: JsonShapeProblem::UnknownMember {
+                    path: "extra".to_owned(),
+                },
+            },
+            "member \"extra\" of the runner snapshot is not a member Go reads",
+            fix_the_file,
+        ),
+        (
+            RunnerSnapshotProblem::Undecodable {
+                part: RunnerSnapshotPart::Inventory,
+                problem: JsonShapeProblem::RepeatedMember {
+                    path: "support.policies[0].id".to_owned(),
+                },
+            },
+            "member \"support.policies[0].id\" of the runner inventory in the snapshot appears twice",
             fix_the_file,
         ),
         (

@@ -2,8 +2,9 @@ use actionlint_builtin_rules::{
     RunnerLabelPatternProblem, filter_pattern_problem_message, yaml_syntax_problem_wording,
 };
 use actionlint_configuration::{
-    ConfigurationProblemKind, ExpectedValue, LocalActionDirectoryDefect, RunnerSnapshotPart,
-    RunnerSnapshotProblem, RunnerSupportPolicyDefect, UnsupportedSettingReason,
+    ConfigurationProblemKind, ExpectedValue, JsonKind, JsonShapeProblem,
+    LocalActionDirectoryDefect, RunnerSnapshotPart, RunnerSnapshotProblem,
+    RunnerSupportPolicyDefect, UnsupportedSettingReason,
 };
 use actionlint_diagnostic::DiagnosticWording;
 use actionlint_shell_command_analysis::InvalidScriptLanguage;
@@ -392,14 +393,53 @@ fn runner_support_policy_defect(defect: RunnerSupportPolicyDefect) -> &'static s
     }
 }
 
+fn json_kind_description(kind: JsonKind) -> &'static str {
+    match kind {
+        JsonKind::Null => "null",
+        JsonKind::Boolean => "a boolean",
+        JsonKind::Number => "a number",
+        JsonKind::Text => "a string",
+        JsonKind::List => "a list",
+        JsonKind::Object => "an object",
+    }
+}
+
 pub(crate) fn runner_snapshot_problem_statement(problem: &RunnerSnapshotProblem) -> String {
     match problem {
-        RunnerSnapshotProblem::Undecodable { part, detail } => match part {
-            RunnerSnapshotPart::Snapshot => format!("the runner snapshot cannot be read: {detail}"),
-            RunnerSnapshotPart::Inventory => {
-                format!("the runner inventory in the snapshot cannot be read: {detail}")
+        RunnerSnapshotProblem::Undecodable { part, problem } => {
+            let document = match part {
+                RunnerSnapshotPart::Snapshot => "the runner snapshot",
+                RunnerSnapshotPart::Inventory => "the runner inventory in the snapshot",
+            };
+            let place = |path: &str| {
+                if path.is_empty() {
+                    document.to_owned()
+                } else {
+                    format!("member \"{path}\" of {document}")
+                }
+            };
+            match problem {
+                JsonShapeProblem::Syntax(detail) => {
+                    format!("{document} is invalid JSON: {detail}")
+                }
+                JsonShapeProblem::WrongType {
+                    path,
+                    found,
+                    expected,
+                } => format!(
+                    "{} is {}, and it must be {}",
+                    place(path),
+                    json_kind_description(*found),
+                    json_kind_description(*expected)
+                ),
+                JsonShapeProblem::UnknownMember { path } => {
+                    format!("{} is not a member Go reads", place(path))
+                }
+                JsonShapeProblem::RepeatedMember { path } => {
+                    format!("{} appears twice", place(path))
+                }
             }
-        },
+        }
         RunnerSnapshotProblem::InvalidFreshness { freshness } => {
             format!("the runner snapshot has the unknown freshness \"{freshness}\"")
         }

@@ -7,6 +7,8 @@ use actionlint_github_runner_compatibility::{
 };
 use serde::Deserialize;
 
+use crate::strict_json::{JsonNode, JsonShapeProblem, Shape, conformed, parsed};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RunnerSnapshotPart {
     Snapshot,
@@ -33,7 +35,7 @@ pub enum RunnerSupportPolicyDefect {
 pub enum RunnerSnapshotProblem {
     Undecodable {
         part: RunnerSnapshotPart,
-        detail: String,
+        problem: JsonShapeProblem,
     },
     InvalidFreshness {
         freshness: String,
@@ -71,11 +73,74 @@ pub enum RunnerSnapshotProblem {
     },
 }
 
+const TEXT: Shape = Shape::Text;
+
+const SNAPSHOT: Shape = Shape::Object(&[
+    ("scope", Shape::Text),
+    ("obtained_at", Shape::Text),
+    ("freshness", Shape::Text),
+    ("complete", Shape::Boolean),
+]);
+
+const RUNNER: Shape = Shape::Object(&[
+    ("hosting", Shape::Text),
+    ("name", Shape::Text),
+    ("labels", Shape::ListOf(&TEXT)),
+    ("group", Shape::Text),
+    ("os", Shape::Text),
+    ("architecture", Shape::Text),
+    ("default_shell", Shape::Text),
+    ("case_sensitivity", Shape::Text),
+    ("sh_is_dash", Shape::Boolean),
+    ("ephemeral", Shape::Boolean),
+]);
+
+const RUNNERS: Shape = Shape::ListOf(&RUNNER);
+
+const SUPPORT_CHANGE: Shape = Shape::Object(&[("on", Shape::Text), ("state", Shape::Text)]);
+
+const SUPPORT_POLICY: Shape = Shape::Object(&[
+    ("id", Shape::Text),
+    ("description", Shape::Text),
+    ("url", Shape::Text),
+    ("capability", Shape::Text),
+    (
+        "service",
+        Shape::Object(&[
+            ("kind", Shape::Text),
+            ("min_version", Shape::Text),
+            ("before_version", Shape::Text),
+        ]),
+    ),
+    ("hosting", Shape::ListOf(&TEXT)),
+    ("os", Shape::ListOf(&TEXT)),
+    ("architectures", Shape::ListOf(&TEXT)),
+    ("initial", Shape::Text),
+    ("changes", Shape::ListOf(&SUPPORT_CHANGE)),
+]);
+
+const SUPPORT_CATALOG: Shape = Shape::Object(&[
+    (
+        "dataset_status",
+        Shape::Object(&[
+            ("dataset_id", Shape::Text),
+            ("scope", Shape::Text),
+            ("obtained_at", Shape::Text),
+            ("freshness", Shape::Text),
+            ("complete", Shape::Boolean),
+        ]),
+    ),
+    ("policies", Shape::ListOf(&SUPPORT_POLICY)),
+]);
+
+const INVENTORY: Shape = Shape::Object(&[
+    ("runners", Shape::Nullable(&RUNNERS)),
+    ("support", Shape::Nullable(&SUPPORT_CATALOG)),
+]);
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SnapshotDocument {
-    #[serde(default)]
-    content: Option<serde_json::Value>,
     #[serde(default)]
     scope: String,
     #[serde(default, rename = "obtained_at")]
@@ -204,7 +269,12 @@ pub fn parse_runner_snapshot(
     text: &str,
     requested_scope: &str,
 ) -> Result<RunnerInventory, RunnerSnapshotProblem> {
-    let snapshot: SnapshotDocument = decoded_object(text, RunnerSnapshotPart::Snapshot)?;
+    let undecodable = |part: RunnerSnapshotPart| {
+        move |problem: JsonShapeProblem| RunnerSnapshotProblem::Undecodable { part, problem }
+    };
+    let root = parsed(text).map_err(undecodable(RunnerSnapshotPart::Snapshot))?;
+    let (content, rest) = content_of(root).map_err(undecodable(RunnerSnapshotPart::Snapshot))?;
+    let snapshot: SnapshotDocument = document(rest, SNAPSHOT, RunnerSnapshotPart::Snapshot)?;
     let freshness = inventory_freshness(&snapshot.freshness).ok_or_else(|| {
         RunnerSnapshotProblem::InvalidFreshness {
             freshness: snapshot.freshness.clone(),
@@ -216,15 +286,22 @@ pub fn parse_runner_snapshot(
             requested_scope: requested_scope.to_owned(),
         });
     }
-    let content = match snapshot.content {
-        None | Some(serde_json::Value::Null) => String::new(),
-        Some(serde_json::Value::String(content)) => content,
-        Some(other) => other.to_string(),
+    let inventory_node = match content {
+        JsonNode::Null => None,
+        JsonNode::Text(text) if text.is_empty() => None,
+        JsonNode::Text(text) => {
+            Some(parsed(&text).map_err(undecodable(RunnerSnapshotPart::Inventory))?)
+        }
+        other @ (JsonNode::Boolean(_)
+        | JsonNode::Number
+        | JsonNode::List(_)
+        | JsonNode::Object(_)) => Some(other),
     };
-    if content.is_empty() {
+    let Some(inventory_node) = inventory_node else {
         return Ok(RunnerInventory::missing(requested_scope));
-    }
-    let inventory: InventoryDocument = decoded_object(&content, RunnerSnapshotPart::Inventory)?;
+    };
+    let inventory: InventoryDocument =
+        document(inventory_node, INVENTORY, RunnerSnapshotPart::Inventory)?;
     let runners = inventory_runners(inventory.runners)?;
     let support = inventory
         .support
@@ -239,17 +316,33 @@ pub fn parse_runner_snapshot(
     })
 }
 
-fn decoded_object<Document: serde::de::DeserializeOwned>(
-    text: &str,
+/// Go reads `content` as raw JSON and the rest of the snapshot as a struct.
+fn content_of(root: JsonNode) -> Result<(JsonNode, JsonNode), JsonShapeProblem> {
+    let JsonNode::Object(members) = root else {
+        return Ok((JsonNode::Null, root));
+    };
+    let (content, rest): (Vec<_>, Vec<_>) =
+        members.into_iter().partition(|(name, _)| name == "content");
+    let mut content = content.into_iter().map(|(_, value)| value);
+    let first = content.next().unwrap_or(JsonNode::Null);
+    if content.next().is_some() {
+        return Err(JsonShapeProblem::RepeatedMember {
+            path: "content".to_owned(),
+        });
+    }
+    Ok((first, JsonNode::Object(rest)))
+}
+
+fn document<Document: serde::de::DeserializeOwned>(
+    node: JsonNode,
+    shape: Shape,
     part: RunnerSnapshotPart,
 ) -> Result<Document, RunnerSnapshotProblem> {
-    let undecodable = |detail: String| RunnerSnapshotProblem::Undecodable { part, detail };
-    let value: serde_json::Value =
-        serde_json::from_str(text).map_err(|error| undecodable(error.to_string()))?;
-    if !value.is_object() {
-        return Err(undecodable(format!("expected an object, found {value}")));
-    }
-    serde_json::from_value(value).map_err(|error| undecodable(error.to_string()))
+    let undecodable =
+        |problem: JsonShapeProblem| RunnerSnapshotProblem::Undecodable { part, problem };
+    let value = conformed(node, shape, "").map_err(undecodable)?;
+    serde_json::from_value(value)
+        .map_err(|error| undecodable(JsonShapeProblem::Syntax(error.to_string())))
 }
 
 fn inventory_freshness(text: &str) -> Option<InventoryFreshness> {
