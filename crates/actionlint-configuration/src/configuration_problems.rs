@@ -165,6 +165,11 @@ pub enum ConfigurationProblemKind {
         rule: String,
         code: String,
     },
+    CodeSettingOfADisabledRule {
+        path: SettingPath,
+        rule: String,
+        code: String,
+    },
     InvalidRunnerLabelPattern {
         path: SettingPath,
         pattern: String,
@@ -234,9 +239,9 @@ impl ConfigurationProblemKind {
             Self::UnknownKey { path } if path.is_top_level() || path.is_inside_legacy_section() => {
                 ConfigurationProblemSeverity::Warning
             }
-            Self::UnknownRule { .. } | Self::UnknownRuleCode { .. } => {
-                ConfigurationProblemSeverity::Warning
-            }
+            Self::UnknownRule { .. }
+            | Self::UnknownRuleCode { .. }
+            | Self::CodeSettingOfADisabledRule { .. } => ConfigurationProblemSeverity::Warning,
             Self::InvalidYamlSyntax(_)
             | Self::InvalidJsonSyntax { .. }
             | Self::InvalidTomlSyntax { .. }
@@ -294,6 +299,7 @@ impl ConfigurationProblemKind {
             | Self::UnknownShellOption { .. }
             | Self::DuplicateShellCommand { .. } => "invalid-configuration-value",
             Self::UnknownRule { .. } | Self::UnknownRuleCode { .. } => "unknown-configured-rule",
+            Self::CodeSettingOfADisabledRule { .. } => "code-setting-of-a-disabled-rule",
         }
     }
 }
