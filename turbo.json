@@ -19,11 +19,7 @@
 				"examples/plugins/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
-				".cargo/**",
-				"kprint.toml",
-				"rustfmt.toml",
-				"mise.toml",
-				"mise.lock"
+				".cargo/**"
 			],
 			"outputs": [
 				"pkg/**"
@@ -42,9 +38,7 @@
 				"examples/plugins/**",
 				"Cargo.toml",
 				"Cargo.lock",
-				".cargo/**",
-				"mise.toml",
-				"mise.lock"
+				".cargo/**"
 			],
 			"outputs": [
 				"target/doc/**"
@@ -77,9 +71,7 @@
 				"examples/plugins/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
-				".cargo/**",
-				"mise.toml",
-				"mise.lock"
+				".cargo/**"
 			],
 			"outputs": [
 				"target/debug/actionlint",
@@ -98,9 +90,7 @@
 				"examples/plugins/**",
 				"Cargo.toml",
 				"Cargo.lock",
-				".cargo/**",
-				"mise.toml",
-				"mise.lock"
+				".cargo/**"
 			],
 			"outputs": [
 				"target/wasm32-wasip2/release/actionlint_plugin_rshellcheck.wasm",
@@ -126,9 +116,7 @@
 				".github/workflows/**",
 				"Cargo.toml",
 				"Cargo.lock",
-				".cargo/**",
-				"mise.toml",
-				"mise.lock"
+				".cargo/**"
 			],
 			"outputs": []
 		},
@@ -159,9 +147,7 @@
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
-				"clippy.toml",
-				"mise.toml",
-				"mise.lock"
+				"clippy.toml"
 			],
 			"outputs": []
 		},
@@ -178,9 +164,7 @@
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
-				"clippy.toml",
-				"mise.toml",
-				"mise.lock"
+				"clippy.toml"
 			],
 			"outputs": []
 		},
@@ -197,9 +181,7 @@
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
-				"clippy.toml",
-				"mise.toml",
-				"mise.lock"
+				"clippy.toml"
 			],
 			"outputs": []
 		},
@@ -217,8 +199,6 @@
 				"Cargo.lock",
 				".cargo/**",
 				"clippy.toml",
-				"mise.toml",
-				"mise.lock",
 				"scripts/check-crate-layers.mjs"
 			],
 			"outputs": []
@@ -310,8 +290,8 @@
 		"//#test:renovate": {
 			"inputs": [
 				"scripts/renovate-upstream-pins.test.mjs",
-				"mise.toml",
-				"renovate.json"
+				"renovate.json",
+				"mise.toml"
 			],
 			"outputs": []
 		},
