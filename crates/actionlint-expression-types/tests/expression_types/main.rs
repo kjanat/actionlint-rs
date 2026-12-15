@@ -193,6 +193,31 @@ fn a_snapshot_condition_takes_the_contexts_and_functions_of_a_step_condition() {
 }
 
 #[test]
+fn a_context_unavailable_at_the_site_has_no_properties_to_check() {
+    similar_asserts::assert_eq!(
+        actual: analyze_at("matrix.nope", ExpressionSite::WorkflowRunName),
+        expected: (
+            ValueType::Any,
+            vec![ExpressionProblemKind::ContextNotAvailable {
+                context: ContextName::Matrix,
+                spelling: "matrix".to_owned(),
+                available: ExpressionSite::WorkflowRunName.availability().contexts,
+            }]
+        )
+    );
+    similar_asserts::assert_eq!(
+        actual: analyze_at("matrix.nope", ExpressionSite::JobStepRunScript),
+        expected: (
+            ValueType::Any,
+            vec![ExpressionProblemKind::UnknownProperty {
+                property: "nope".to_owned(),
+                receiver: context_types().type_of(ContextName::Matrix),
+            }]
+        )
+    );
+}
+
+#[test]
 fn availability_comes_from_the_site() {
     let (_, problems) = analyze_at(
         "env.X || hashFiles('a') || success()",
