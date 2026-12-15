@@ -469,6 +469,8 @@ fn event_of(
     };
     LifecycleEvent {
         subject: LifecycleSubject::Runners,
+        name: policy.id.clone(),
+        source: policy.url.clone(),
         kind,
         service: service.kind(),
         effective,

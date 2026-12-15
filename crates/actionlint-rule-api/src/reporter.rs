@@ -1,6 +1,6 @@
 use actionlint_diagnostic::{
-    Diagnostic, DiagnosticCode, DiagnosticWording, Fix, FixApplicability, InvalidFix, Location,
-    ReportedText, RuleId, Severity, TextEdit,
+    Diagnostic, DiagnosticCode, DiagnosticWording, Fix, FixApplicability, InvalidFix,
+    LifecycleReport, Location, ReportedText, RuleId, Severity, TextEdit,
 };
 use actionlint_project_model::UsesLocation;
 use actionlint_source_text::{SourceId, Span};
@@ -315,6 +315,22 @@ impl Reporter {
                 })
             });
             self.diagnostics.push(diagnostic);
+        }
+    }
+
+    pub fn report_with_lifecycle(
+        &mut self,
+        code: &'static RuleCode,
+        origin: Span,
+        lifecycle: LifecycleReport,
+        wording: impl Into<DiagnosticWording>,
+    ) {
+        let reported_before = self.diagnostics.len();
+        self.report_through(code, origin, Vec::new(), wording);
+        if self.diagnostics.len() > reported_before
+            && let Some(diagnostic) = self.diagnostics.pop()
+        {
+            self.diagnostics.push(diagnostic.with_lifecycle(lifecycle));
         }
     }
 

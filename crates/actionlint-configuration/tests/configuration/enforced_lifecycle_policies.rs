@@ -18,17 +18,17 @@ fn layer(text: &str, format: ConfigurationFormat) -> ParsedEnforcedLifecyclePoli
 }
 
 fn policy(id: &str, description: &str) -> LifecyclePolicy {
-    LifecyclePolicy {
-        id: id.to_owned(),
-        description: description.to_owned(),
-        subjects: vec![LifecycleSubject::Runners],
-        events: vec![LifecycleEventKind::SupportEnds],
-        services: Vec::new(),
-        notifications: vec![LifecycleNotification {
+    LifecyclePolicy::new(
+        id,
+        description,
+        "policy",
+        vec![LifecycleSubject::Runners],
+        vec![LifecycleEventKind::SupportEnds],
+        vec![LifecycleNotification {
             start: NotificationStart::DaysBeforeTheEffectiveDate(90),
             severity: NotificationSeverity::Warning,
         }],
-    }
+    )
 }
 
 /// The formats follow `TestEnforcedLifecycleFormats` of the Go implementation.

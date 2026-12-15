@@ -107,13 +107,13 @@ fn lifecycle_policies_read_their_match_and_notification_stages() {
     similar_asserts::assert_eq!(actual: parsed.problems, expected: []);
     similar_asserts::assert_eq!(
         actual: parsed.configuration.lifecycle_policies,
-        expected: [LifecyclePolicy {
-            id: "notify-early".to_owned(),
-            description: "Notify before runner support changes.".to_owned(),
-            subjects: vec![LifecycleSubject::Runners, LifecycleSubject::LanguageRuntimes],
-            events: vec![LifecycleEventKind::SupportEnds],
-            services: vec![ServiceKind::GitHubCom],
-            notifications: vec![
+        expected: [LifecyclePolicy::new(
+            "notify-early",
+            "Notify before runner support changes.",
+            "actionlint.config",
+            vec![LifecycleSubject::Runners, LifecycleSubject::LanguageRuntimes],
+            vec![LifecycleEventKind::SupportEnds],
+            vec![
                 LifecycleNotification {
                     start: NotificationStart::DaysBeforeTheEffectiveDate(90),
                     severity: NotificationSeverity::Warning,
@@ -123,7 +123,8 @@ fn lifecycle_policies_read_their_match_and_notification_stages() {
                     severity: NotificationSeverity::Error,
                 },
             ],
-        }]
+        )
+        .on_services(vec![ServiceKind::GitHubCom])]
     );
 }
 

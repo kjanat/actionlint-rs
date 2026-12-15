@@ -1,13 +1,15 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_runner_compatibility::{
     LifecycleFindingDecision, LifecyclePolicy, LifecyclePolicySets, LifecycleProof,
-    LifecycleRuleLevel, NodeReleasePhase, WorkflowService, assess_lifecycle_finding,
-    equals_ordinal_ignore_case, node_lifecycle,
+    LifecycleRuleLevel, NODE_RELEASE_SCHEDULE_URL, NodeReleasePhase, WorkflowService,
+    assess_lifecycle_finding, equals_ordinal_ignore_case, node_lifecycle,
 };
 use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
 };
 use actionlint_workflow_model::{ActionHost, Templated, TemplatedMappingEntry, UsesReference};
+
+use crate::lifecycle_report::lifecycle_report_of;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RuntimeLifecycle {
@@ -19,13 +21,6 @@ pub struct RuntimeLifecycle {
 pub const RUNTIME_SUPPORT_ENDS: RuleCode = RuleCode::new("support-ends", Severity::Warning);
 
 pub const RUNTIME_SUPPORT_STARTS: RuleCode = RuleCode::new("support-starts", Severity::Warning);
-
-/// The Node.js release schedule that the Go implementation embeds.
-///
-/// - [`node-source.txt`][node-source]
-///
-/// [node-source]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/lifecycle/data/node-source.txt
-const NODE_RELEASE_SCHEDULE_URL: &str = "https://raw.githubusercontent.com/nodejs/Release/6065a837c0c151577f449c666fec019069ffba77/schedule.json";
 
 fn is_setup_node(reference: &UsesReference) -> bool {
     match reference {
@@ -101,9 +96,11 @@ impl Rule for RuntimeLifecycle {
             },
             LifecycleRuleLevel::Default,
         );
-        if decision == LifecycleFindingDecision::Hidden {
-            return;
-        }
+        let policies = match decision {
+            LifecycleFindingDecision::Hidden => return,
+            LifecycleFindingDecision::ReportedAtTheSeverityOfItsCode => None,
+            LifecycleFindingDecision::Reported { policies, .. } => Some(policies),
+        };
         let major = lifecycle.release.major;
         let (code, statement, help) = match lifecycle.phase {
             NodeReleasePhase::NotYetReleased => (
@@ -131,11 +128,16 @@ impl Rule for RuntimeLifecycle {
                 "select a supported Node.js release",
             ),
         };
-        report.report(
-            code,
-            version.span,
-            DiagnosticWording::stating(statement)
-                .with_help(format!("{help}, see {NODE_RELEASE_SCHEDULE_URL}")),
-        );
+        let wording = DiagnosticWording::stating(statement)
+            .with_help(format!("{help}, see {NODE_RELEASE_SCHEDULE_URL}"));
+        match policies {
+            Some(policies) => report.report_with_lifecycle(
+                code,
+                version.span,
+                lifecycle_report_of(&lifecycle.event, &policies),
+                wording,
+            ),
+            None => report.report(code, version.span, wording),
+        }
     }
 }

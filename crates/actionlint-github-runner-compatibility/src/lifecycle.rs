@@ -18,6 +18,14 @@ impl LifecycleSubject {
             _ => None,
         }
     }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Runners => "runners",
+            Self::ActionRuntimes => "action-runtimes",
+            Self::LanguageRuntimes => "language-runtimes",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -203,19 +211,52 @@ pub struct LifecycleNotification {
     pub severity: NotificationSeverity,
 }
 
+/// A lifecycle policy. The origin names the file or address that declares the policy.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LifecyclePolicy {
     pub id: String,
     pub description: String,
+    pub origin: String,
     pub subjects: Vec<LifecycleSubject>,
     pub events: Vec<LifecycleEventKind>,
     pub services: Vec<ServiceKind>,
     pub notifications: Vec<LifecycleNotification>,
 }
 
+impl LifecyclePolicy {
+    pub fn new(
+        id: impl Into<String>,
+        description: impl Into<String>,
+        origin: impl Into<String>,
+        subjects: Vec<LifecycleSubject>,
+        events: Vec<LifecycleEventKind>,
+        notifications: Vec<LifecycleNotification>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            description: description.into(),
+            origin: origin.into(),
+            subjects,
+            events,
+            services: Vec::new(),
+            notifications,
+        }
+    }
+
+    #[must_use]
+    pub fn on_services(mut self, services: Vec<ServiceKind>) -> Self {
+        self.services = services;
+        self
+    }
+}
+
+/// A lifecycle event. The name is the runner support policy id or the runtime, such as
+/// `node20`, and the source is the address that announces the event.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LifecycleEvent {
     pub subject: LifecycleSubject,
+    pub name: String,
+    pub source: String,
     pub kind: LifecycleEventKind,
     pub service: Option<ServiceKind>,
     pub effective: Option<CalendarDate>,
@@ -261,16 +302,35 @@ impl LifecycleProof {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A policy notification that has started for an event: the policy, its origin, the date the
+/// notification started and its severity.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct LifecycleDecision {
+    pub policy_id: String,
+    pub origin: String,
+    pub starts_on: CalendarDate,
+    pub severity: NotificationSeverity,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LifecycleAssessment {
     pub matched: bool,
     pub severity: Option<NotificationSeverity>,
+    pub active: Vec<LifecycleDecision>,
+}
+
+fn normalized(mut active: Vec<LifecycleDecision>) -> Vec<LifecycleDecision> {
+    active.sort();
+    active.dedup();
+    active
 }
 
 fn assess_event(event: &LifecycleEvent, policies: &[LifecyclePolicy]) -> LifecycleAssessment {
     let mut assessment = LifecycleAssessment {
         matched: false,
         severity: None,
+        active: Vec::new(),
     };
     for policy in policies {
         let service_matches = policy.services.is_empty()
@@ -296,20 +356,37 @@ fn assess_event(event: &LifecycleEvent, policies: &[LifecyclePolicy]) -> Lifecyc
                 Some(announced) if start < announced => announced,
                 Some(_) | None => start,
             };
-            if event.as_of >= start {
-                assessment.severity = assessment.severity.max(Some(notification.severity));
+            if event.as_of < start {
+                continue;
             }
+            match assessment.severity.cmp(&Some(notification.severity)) {
+                std::cmp::Ordering::Greater => continue,
+                std::cmp::Ordering::Less => {
+                    assessment.severity = Some(notification.severity);
+                    assessment.active.clear();
+                }
+                std::cmp::Ordering::Equal => {}
+            }
+            assessment.active.push(LifecycleDecision {
+                policy_id: policy.id.clone(),
+                origin: policy.origin.clone(),
+                starts_on: start,
+                severity: notification.severity,
+                description: policy.description.clone(),
+            });
         }
     }
+    assessment.active = normalized(assessment.active);
     assessment
 }
 
-/// All of the proofs must be active, and the weakest severity holds. Any of the alternatives may
-/// be active, and the strongest severity holds.
+/// All of the proofs must be active, and the weakest severity holds with the decisions of every
+/// proof. Any of the alternatives may be active, and the strongest severity holds with the
+/// decisions of the alternatives at that severity.
 ///
-/// - [`policy.go`, lines 119 to 201][assess]
+/// - [`policy.go`, lines 119 to 220][assess]
 ///
-/// [assess]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/lifecycle/policy.go#L119-L201
+/// [assess]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/lifecycle/policy.go#L119-L220
 pub fn assess_lifecycle_proof(
     proof: &LifecycleProof,
     policies: &[LifecyclePolicy],
@@ -321,14 +398,18 @@ pub fn assess_lifecycle_proof(
                 .iter()
                 .map(|proof| assess_lifecycle_proof(proof, policies))
                 .collect();
-            let every_one_active = assessed.iter().all(|one| one.severity.is_some());
+            let matched = assessed.iter().all(|one| one.matched);
+            if !assessed.iter().all(|one| one.severity.is_some()) {
+                return LifecycleAssessment {
+                    matched,
+                    severity: None,
+                    active: Vec::new(),
+                };
+            }
             LifecycleAssessment {
-                matched: assessed.iter().all(|one| one.matched),
-                severity: if every_one_active {
-                    assessed.iter().filter_map(|one| one.severity).min()
-                } else {
-                    None
-                },
+                matched,
+                severity: assessed.iter().filter_map(|one| one.severity).min(),
+                active: normalized(assessed.into_iter().flat_map(|one| one.active).collect()),
             }
         }
         ProofCombination::AnyOf(alternatives) => {
@@ -336,9 +417,18 @@ pub fn assess_lifecycle_proof(
                 .iter()
                 .map(|alternative| assess_lifecycle_proof(alternative, policies))
                 .collect();
+            let matched = assessed.iter().any(|one| one.matched);
+            let severity = assessed.iter().filter_map(|one| one.severity).max();
             LifecycleAssessment {
-                matched: assessed.iter().any(|one| one.matched),
-                severity: assessed.iter().filter_map(|one| one.severity).max(),
+                matched,
+                severity,
+                active: normalized(
+                    assessed
+                        .into_iter()
+                        .filter(|one| severity.is_some() && one.severity == severity)
+                        .flat_map(|one| one.active)
+                        .collect(),
+                ),
             }
         }
     }
@@ -362,14 +452,23 @@ pub struct LifecyclePolicySets<'policies> {
     pub enforced: &'policies [LifecyclePolicy],
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LifecycleFindingDecision {
     Hidden,
     ReportedAtTheSeverityOfItsCode,
     Reported {
         severity: NotificationSeverity,
         enforcement: LifecycleEnforcement,
+        policies: Vec<ReportedLifecyclePolicy>,
     },
+}
+
+/// A started notification that a report lists: the project policies come first, then the
+/// enforced policies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReportedLifecyclePolicy {
+    pub decision: LifecycleDecision,
+    pub enforcement: LifecycleEnforcement,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -396,6 +495,7 @@ pub fn assess_lifecycle_finding(
         LifecycleRuleLevel::Off => LifecycleAssessment {
             matched: true,
             severity: None,
+            active: Vec::new(),
         },
         LifecycleRuleLevel::Default | LifecycleRuleLevel::Fixed(_) => {
             assess_lifecycle_proof(proof, policies.project)
@@ -432,17 +532,35 @@ pub fn assess_lifecycle_finding(
         } else {
             LifecycleEnforcement::ProjectPolicy
         },
+        policies: project
+            .active
+            .into_iter()
+            .map(|decision| ReportedLifecyclePolicy {
+                decision,
+                enforcement: LifecycleEnforcement::ProjectPolicy,
+            })
+            .chain(
+                enforced
+                    .active
+                    .into_iter()
+                    .map(|decision| ReportedLifecyclePolicy {
+                        decision,
+                        enforcement: LifecycleEnforcement::EnforcedPolicy,
+                    }),
+            )
+            .collect(),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        LifecycleEnforcement, LifecycleEvent, LifecycleEventKind, LifecycleEventTiming,
-        LifecycleFindingDecision, LifecycleNotification, LifecyclePolicy, LifecyclePolicySets,
-        LifecycleProof, LifecycleRuleLevel, LifecycleSubject, NotificationSeverity,
-        NotificationStart, ProofCombination, ServerVersion, ServiceKind, WorkflowService,
-        WorkflowServiceProblem, assess_lifecycle_finding, assess_lifecycle_proof,
+        LifecycleDecision, LifecycleEnforcement, LifecycleEvent, LifecycleEventKind,
+        LifecycleEventTiming, LifecycleFindingDecision, LifecycleNotification, LifecyclePolicy,
+        LifecyclePolicySets, LifecycleProof, LifecycleRuleLevel, LifecycleSubject,
+        NotificationSeverity, NotificationStart, ProofCombination, ReportedLifecyclePolicy,
+        ServerVersion, ServiceKind, WorkflowService, WorkflowServiceProblem,
+        assess_lifecycle_finding, assess_lifecycle_proof,
     };
     use crate::calendar_date::CalendarDate;
 
@@ -471,6 +589,8 @@ mod tests {
     ) -> LifecycleEvent {
         LifecycleEvent {
             subject: LifecycleSubject::Runners,
+            name: "self-hosted-arm32".to_owned(),
+            source: "https://example.com/notice".to_owned(),
             kind,
             service: Some(ServiceKind::GitHubCom),
             effective: Some(date(effective)),
@@ -484,6 +604,7 @@ mod tests {
         LifecyclePolicy {
             id: "notify-early".to_owned(),
             description: "Notify before runner support changes.".to_owned(),
+            origin: "actionlint.yaml".to_owned(),
             subjects: vec![LifecycleSubject::Runners],
             events: vec![LifecycleEventKind::SupportEnds],
             services,
@@ -544,6 +665,7 @@ mod tests {
             (
                 assessment.matched,
                 assessment.severity,
+                assessment.active.len(),
                 reported_under_project_policies(proof, &policies),
             )
         };
@@ -557,12 +679,12 @@ mod tests {
                 assessed(&all_of(&[&ended, &ended])),
             ],
             expected: [
-                (true, Some(NotificationSeverity::Information), true),
-                (true, Some(NotificationSeverity::Error), true),
-                (true, None, false),
-                (false, None, true),
-                (true, None, false),
-                (true, Some(NotificationSeverity::Error), true),
+                (true, Some(NotificationSeverity::Information), 2, true),
+                (true, Some(NotificationSeverity::Error), 1, true),
+                (true, None, 0, false),
+                (false, None, 0, true),
+                (true, None, 0, false),
+                (true, Some(NotificationSeverity::Error), 1, true),
             ]
         );
     }
@@ -695,12 +817,20 @@ mod tests {
                        project: &[LifecyclePolicy],
                        enforced: &[LifecyclePolicy],
                        level| {
-            assess_lifecycle_finding(proof, LifecyclePolicySets { project, enforced }, level)
+            match assess_lifecycle_finding(proof, LifecyclePolicySets { project, enforced }, level)
+            {
+                LifecycleFindingDecision::Hidden => Outcome::Hidden,
+                LifecycleFindingDecision::ReportedAtTheSeverityOfItsCode => {
+                    Outcome::ReportedAtTheSeverityOfItsCode
+                }
+                LifecycleFindingDecision::Reported {
+                    severity,
+                    enforcement,
+                    ..
+                } => Outcome::Reported(severity, enforcement),
+            }
         };
-        let reported = |severity, enforcement| LifecycleFindingDecision::Reported {
-            severity,
-            enforcement,
-        };
+        let reported = Outcome::Reported;
         let fixed = LifecycleRuleLevel::Fixed;
         let cases = [
             (
@@ -779,7 +909,7 @@ mod tests {
             (
                 "rule off under a project policy",
                 decided(&ended, &warning, &[], LifecycleRuleLevel::Off),
-                LifecycleFindingDecision::Hidden,
+                Outcome::Hidden,
             ),
             (
                 "rule off under an enforced policy",
@@ -792,12 +922,12 @@ mod tests {
             (
                 "no policy",
                 decided(&ended, &[], &[], LifecycleRuleLevel::Default),
-                LifecycleFindingDecision::ReportedAtTheSeverityOfItsCode,
+                Outcome::ReportedAtTheSeverityOfItsCode,
             ),
             (
                 "fixed level without a policy",
                 decided(&ended, &[], &[], fixed(NotificationSeverity::Error)),
-                LifecycleFindingDecision::ReportedAtTheSeverityOfItsCode,
+                Outcome::ReportedAtTheSeverityOfItsCode,
             ),
             (
                 "upcoming under an enforced policy that has started",
@@ -810,18 +940,106 @@ mod tests {
             (
                 "upcoming under an enforced policy that has not started",
                 decided(&upcoming, &[], &enforced_error, LifecycleRuleLevel::Default),
-                LifecycleFindingDecision::Hidden,
+                Outcome::Hidden,
             ),
         ];
-        let actual: Vec<(&str, LifecycleFindingDecision)> = cases
+        let actual: Vec<(&str, Outcome)> = cases
             .iter()
             .map(|(name, decision, _)| (*name, *decision))
             .collect();
-        let expected: Vec<(&str, LifecycleFindingDecision)> = cases
+        let expected: Vec<(&str, Outcome)> = cases
             .iter()
             .map(|(name, _, expected)| (*name, *expected))
             .collect();
         similar_asserts::assert_eq!(actual: actual, expected: expected);
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Outcome {
+        Hidden,
+        ReportedAtTheSeverityOfItsCode,
+        Reported(NotificationSeverity, LifecycleEnforcement),
+    }
+
+    /// The report lists the started notifications of the project policies, then those of the
+    /// enforced policies, as `lifecycleReport` of the Go implementation does.
+    ///
+    /// - [`lifecycle.go`, lines 75 to 91][lifecycle-report]
+    ///
+    /// [lifecycle-report]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/policy/lifecycle.go#L75-L91
+    #[test]
+    fn a_reported_finding_lists_each_started_project_notification_then_each_enforced_one() {
+        let policy = |id: &str, origin: &str, start, severity| LifecyclePolicy {
+            id: id.to_owned(),
+            origin: origin.to_owned(),
+            notifications: vec![LifecycleNotification { start, severity }],
+            ..notify_before(0, Vec::new())
+        };
+        let project = [
+            policy(
+                "warn-early",
+                "actionlint.yaml",
+                NotificationStart::DaysBeforeTheEffectiveDate(90),
+                NotificationSeverity::Warning,
+            ),
+            policy(
+                "not-yet",
+                "actionlint.yaml",
+                NotificationStart::DaysBeforeTheEffectiveDate(5),
+                NotificationSeverity::Error,
+            ),
+        ];
+        let enforced = [policy(
+            "required",
+            "https://example.com/policy.yml",
+            NotificationStart::DaysBeforeTheEffectiveDate(30),
+            NotificationSeverity::Error,
+        )];
+        let decision = |id: &str, origin: &str, starts_on, severity| LifecycleDecision {
+            policy_id: id.to_owned(),
+            origin: origin.to_owned(),
+            starts_on: date(starts_on),
+            severity,
+            description: "Notify before runner support changes.".to_owned(),
+        };
+        similar_asserts::assert_eq!(
+            actual: assess_lifecycle_finding(
+                &LifecycleProof::of(event(
+                    LifecycleEventKind::SupportEnds,
+                    "2026-09-23",
+                    LifecycleEventTiming::Upcoming,
+                )),
+                LifecyclePolicySets {
+                    project: &project,
+                    enforced: &enforced,
+                },
+                LifecycleRuleLevel::Default,
+            ),
+            expected: LifecycleFindingDecision::Reported {
+                severity: NotificationSeverity::Error,
+                enforcement: LifecycleEnforcement::EnforcedPolicy,
+                policies: vec![
+                    ReportedLifecyclePolicy {
+                        decision: decision(
+                            "warn-early",
+                            "actionlint.yaml",
+                            "2026-06-25",
+                            NotificationSeverity::Warning,
+                        ),
+                        enforcement: LifecycleEnforcement::ProjectPolicy,
+                    },
+                    ReportedLifecyclePolicy {
+                        decision: decision(
+                            "required",
+                            "https://example.com/policy.yml",
+                            "2026-08-24",
+                            NotificationSeverity::Error,
+                        ),
+                        enforcement: LifecycleEnforcement::EnforcedPolicy,
+                    },
+                ],
+            }
+        );
     }
 
     #[test]

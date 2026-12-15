@@ -1,4 +1,7 @@
-use actionlint_diagnostic::{Blocking, Diagnostic, IncompletenessNote, Location, RuleId, Severity};
+use actionlint_diagnostic::{
+    Blocking, Diagnostic, IncompletenessNote, LifecyclePolicyEnforcement, LifecycleReport,
+    Location, RuleId, Severity,
+};
 use actionlint_project_model::Project;
 use actionlint_rule_api::{PanicPayload, RuleDefect};
 use actionlint_source_text::{SourceText, Span};
@@ -162,8 +165,46 @@ fn diagnostic_lines(
             .help()
             .map(|help| format!("{} = help: {help}", " ".repeat(gutter_width))),
     );
+    if let Some(lifecycle) = diagnostic.lifecycle() {
+        lines.extend(
+            lifecycle_lines(lifecycle)
+                .into_iter()
+                .map(|line| format!("{} = {line}", " ".repeat(gutter_width))),
+        );
+    }
     lines.push(String::new());
     lines
+}
+
+/// The lines follow the lifecycle lines of a Go pretty report.
+///
+/// - [`pretty.go`, lines 63 to 85][go-lines]
+///
+/// [go-lines]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/output/pretty.go#L63-L85
+fn lifecycle_lines(lifecycle: &LifecycleReport) -> Vec<String> {
+    let mut event = format!("lifecycle: {}", lifecycle.event);
+    if let Some(effective_on) = &lifecycle.effective_on {
+        event.push_str(&format!(" on {effective_on}"));
+    }
+    if !lifecycle.source.is_empty() {
+        event.push_str(&format!(" ({})", lifecycle.source));
+    }
+    std::iter::once(event)
+        .chain(lifecycle.policies.iter().map(|policy| {
+            let status = match policy.enforcement {
+                LifecyclePolicyEnforcement::Optional => "optional",
+                LifecyclePolicyEnforcement::Required => "required",
+            };
+            let mut line = format!(
+                "policy: {} ({status}), starts {}",
+                policy.id, policy.starts_on
+            );
+            if !policy.origin.is_empty() {
+                line.push_str(&format!(", from {}", policy.origin));
+            }
+            line
+        }))
+        .collect()
 }
 
 pub(crate) fn rule_defect_sentence(defect: &RuleDefect) -> String {

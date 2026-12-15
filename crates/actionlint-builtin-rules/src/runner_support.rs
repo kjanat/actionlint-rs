@@ -6,6 +6,8 @@ use actionlint_github_runner_compatibility::{
     assess_lifecycle_finding, builtin_runner_support_catalog, runner_support_problems,
 };
 use actionlint_project_model::RunnerProvider;
+
+use crate::lifecycle_report::lifecycle_report_of;
 use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
 };
@@ -82,9 +84,11 @@ impl Rule for RunnerSupport {
                     },
                     LifecycleRuleLevel::Default,
                 );
-                if decision == LifecycleFindingDecision::Hidden {
-                    continue;
-                }
+                let policies = match decision {
+                    LifecycleFindingDecision::Hidden => continue,
+                    LifecycleFindingDecision::ReportedAtTheSeverityOfItsCode => None,
+                    LifecycleFindingDecision::Reported { policies, .. } => Some(policies),
+                };
                 let code = code_of(&problem);
                 let statement = statement_of(&problem);
                 if reported
@@ -93,12 +97,17 @@ impl Rule for RunnerSupport {
                 {
                     continue;
                 }
-                report.report(
-                    code,
-                    span,
-                    DiagnosticWording::stating(statement.clone())
-                        .with_help(format!("see {}", problem.policy.url)),
-                );
+                let wording = DiagnosticWording::stating(statement.clone())
+                    .with_help(format!("see {}", problem.policy.url));
+                match policies {
+                    Some(policies) => report.report_with_lifecycle(
+                        code,
+                        span,
+                        lifecycle_report_of(&problem.proof.event, &policies),
+                        wording,
+                    ),
+                    None => report.report(code, span, wording),
+                }
                 reported.push((code.name, statement));
             }
         }

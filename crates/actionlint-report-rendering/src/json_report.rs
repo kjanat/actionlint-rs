@@ -1,5 +1,6 @@
 use actionlint_diagnostic::{
-    Blocking, Diagnostic, Fix, FixApplicability, IncompletenessNote, Location, Severity,
+    Blocking, Diagnostic, Fix, FixApplicability, IncompletenessNote, LifecyclePolicyEnforcement,
+    LifecycleReport, Location, Severity,
 };
 use actionlint_project_model::Project;
 use actionlint_rule_api::RuleDefect;
@@ -89,6 +90,37 @@ pub struct JsonDiagnostic {
     pub fixes: Vec<JsonFix>,
     #[serde(skip_serializing_if = "JsonBlocking::blocks_the_check")]
     pub blocking: JsonBlocking,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<Box<JsonLifecycle>>,
+}
+
+/// The keys follow the `lifecycle` object of a Go report.
+///
+/// - [`diagnostic.go`, lines 40 to 58][go-report]
+///
+/// [go-report]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/diagnostic.go#L40-L58
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct JsonLifecycle {
+    pub subject: String,
+    pub name: String,
+    pub event: String,
+    pub source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub announced_on: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effective_on: Option<String>,
+    pub as_of: String,
+    pub policies: Vec<JsonLifecyclePolicy>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct JsonLifecyclePolicy {
+    pub id: String,
+    pub description: String,
+    pub origin: String,
+    pub severity: JsonSeverity,
+    pub starts_on: String,
+    pub enforced: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -213,6 +245,30 @@ fn json_fix(project: &Project, fix: &Fix) -> JsonFix {
     }
 }
 
+fn json_lifecycle(lifecycle: &LifecycleReport) -> JsonLifecycle {
+    JsonLifecycle {
+        subject: lifecycle.subject.clone(),
+        name: lifecycle.name.clone(),
+        event: lifecycle.event.clone(),
+        source: lifecycle.source.clone(),
+        announced_on: lifecycle.announced_on.clone(),
+        effective_on: lifecycle.effective_on.clone(),
+        as_of: lifecycle.as_of.clone(),
+        policies: lifecycle
+            .policies
+            .iter()
+            .map(|policy| JsonLifecyclePolicy {
+                id: policy.id.clone(),
+                description: policy.description.clone(),
+                origin: policy.origin.clone(),
+                severity: json_severity(policy.severity),
+                starts_on: policy.starts_on.clone(),
+                enforced: policy.enforcement == LifecyclePolicyEnforcement::Required,
+            })
+            .collect(),
+    }
+}
+
 pub(crate) fn json_diagnostic(project: &Project, diagnostic: &Diagnostic) -> JsonDiagnostic {
     JsonDiagnostic {
         rule: diagnostic.rule().to_string(),
@@ -235,6 +291,9 @@ pub(crate) fn json_diagnostic(project: &Project, diagnostic: &Diagnostic) -> Jso
             Blocking::BlocksTheCheck => JsonBlocking::BlocksTheCheck,
             Blocking::ReportedWithoutBlocking => JsonBlocking::ReportedWithoutBlocking,
         },
+        lifecycle: diagnostic
+            .lifecycle()
+            .map(|lifecycle| Box::new(json_lifecycle(lifecycle))),
     }
 }
 

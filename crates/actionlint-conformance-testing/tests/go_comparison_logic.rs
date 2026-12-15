@@ -530,6 +530,7 @@ fn diagnostic_at(file: Option<&str>, start: Option<JsonPosition>) -> JsonDiagnos
         reported_through: Vec::new(),
         fixes: Vec::new(),
         blocking: JsonBlocking::BlocksTheCheck,
+        lifecycle: None,
     }
 }
 

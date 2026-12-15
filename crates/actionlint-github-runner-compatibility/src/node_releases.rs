@@ -3,6 +3,13 @@ use crate::lifecycle::{
     LifecycleEvent, LifecycleEventKind, LifecycleEventTiming, LifecycleSubject, ServiceKind,
 };
 
+/// The Node.js release schedule that the Go implementation embeds.
+///
+/// - [`node-source.txt`][node-source]
+///
+/// [node-source]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/lifecycle/data/node-source.txt
+pub const NODE_RELEASE_SCHEDULE_URL: &str = "https://raw.githubusercontent.com/nodejs/Release/6065a837c0c151577f449c666fec019069ffba77/schedule.json";
+
 /// The release dates of each Node.js major, from the Node.js release schedule that the Go
 /// implementation embeds.
 ///
@@ -129,6 +136,8 @@ pub fn node_lifecycle(
         phase,
         event: LifecycleEvent {
             subject: LifecycleSubject::LanguageRuntimes,
+            name: format!("node{major}"),
+            source: NODE_RELEASE_SCHEDULE_URL.to_owned(),
             kind,
             service,
             effective: Some(effective),
