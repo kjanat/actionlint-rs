@@ -349,6 +349,52 @@ fn missing_local_action_follows_the_workspace_checkout() {
 }
 
 #[test]
+fn local_actions_keys_that_differ_only_in_case_are_ambiguous_on_a_windows_runner() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              windows:
+                runs-on: windows-latest
+                steps:
+                  - uses: actions/checkout@v4
+                  - uses: ./generated
+                  - uses: ./other
+              linux:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v4
+                  - uses: ./generated
+        "#},
+    );
+    fixture.local_action_source("generated", "one");
+    fixture.local_action_source("Generated", "two");
+    fixture.local_action_source("other", "three");
+    let findings = findings(&fixture.build(), "missing-local-action");
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.code.as_str(),
+                    finding.text.as_str(),
+                    finding.message.as_str(),
+                    finding.help.as_deref(),
+                )
+            })
+            .collect::<Vec<_>>(),
+        expected: [(
+            "local-actions-mapping-ambiguous-on-windows",
+            "./generated",
+            "local-actions maps \"./Generated\", \"./generated\" apart, and a Windows runner reads \"./generated\" as each of them",
+            Some("keep one spelling of the directory in local-actions"),
+        )]
+    );
+}
+
+#[test]
 fn a_local_action_directory_spelled_in_another_case_follows_the_runner_platform() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
