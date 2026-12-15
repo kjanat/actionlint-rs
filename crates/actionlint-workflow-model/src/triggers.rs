@@ -270,6 +270,7 @@ pub enum TriggerFilterKind {
 pub struct TriggerFilter {
     pub span: Span,
     pub kind: Spanned<TriggerFilterKind>,
+    pub patterns_span: Span,
     pub patterns: Vec<TriggerFilterPattern>,
 }
 

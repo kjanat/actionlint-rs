@@ -102,7 +102,7 @@ impl Rule for Glob {
             let name = filter_name(filter.kind.value);
             report.report(
                 &NO_INCLUDING_FILTER_PATTERN,
-                filter.kind.span,
+                filter.patterns_span,
                 DiagnosticWording::stating(format!(
                     "every {name} pattern starts with \"!\", so {name} selects nothing"
                 ))

@@ -277,6 +277,7 @@ impl Lowerer {
                 value: filter,
                 span: key_span,
             },
+            patterns_span: node.span,
             patterns,
         }
     }
