@@ -830,6 +830,25 @@ fn float_literals_beyond_double_range_are_infinity() {
 }
 
 #[test]
+fn the_runner_position_counts_utf16_code_units_from_1_after_leading_whitespace() {
+    for (text, offset, expected) in [
+        ("1 ==", 2, 3),
+        (" 1 == ", 3, 3),
+        ("1e999", 0, 1),
+        ("  'é' == x", 10, 8),
+        ("'😀' == x", 10, 9),
+        (" 1 == ", 6, 5),
+        ("  x", 0, 1),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: crate::syntax_errors::runner_position_in_expression(text, offset),
+            expected: expected,
+            "{text:?} at {offset}"
+        );
+    }
+}
+
+#[test]
 fn number_literals_take_the_runner_value() {
     for (input, expected) in [
         ("+1", "1.0"),
