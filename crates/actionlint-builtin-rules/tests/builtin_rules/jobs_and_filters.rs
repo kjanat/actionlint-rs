@@ -146,6 +146,51 @@ fn glob_reports_patterns_that_match_nothing_and_keeps_unusual_patterns_that_gith
     );
 }
 
+/// GitHub folds a literal expression in a filter and rejects the empty value.
+///
+/// ```yaml
+/// on:
+///   workflow_run:
+///     workflows: ["${{ '' }}"]
+/// ```
+///
+/// GitHub said "Unexpected value ''" at the value.
+#[test]
+fn an_empty_filter_pattern_is_reported_once_as_an_empty_string() {
+    let workflow = indoc! {r#"
+        on:
+          workflow_run:
+            workflows: ["${{ '' }}"]
+            types: [completed]
+          push:
+            branches: ['']
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+    "#};
+    similar_asserts::assert_eq!(
+        actual: crate::common::rule_code_and_text_of_every_workflow_finding(workflow)
+            .into_iter()
+            .filter(|(_, _, text)| text == "\"${{ '' }}\"" || text == "''")
+            .collect::<Vec<_>>(),
+        expected: [
+            (
+                "syntax-check".to_owned(),
+                "empty-string".to_owned(),
+                "\"${{ '' }}\"".to_owned()
+            ),
+            (
+                "syntax-check".to_owned(),
+                "empty-string".to_owned(),
+                "''".to_owned()
+            ),
+        ]
+    );
+    similar_asserts::assert_eq!(actual: workflow_findings(workflow, "glob"), expected: []);
+}
+
 #[test]
 fn glob_accepts_negations_after_an_including_pattern() {
     similar_asserts::assert_eq!(
