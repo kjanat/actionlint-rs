@@ -499,6 +499,44 @@ fn an_empty_event_name_is_one_empty_string_problem_and_names_no_trigger() {
     );
 }
 
+/// GitHub run 49587897310 ran a workflow with `SCHEDULE:` and a null value. Run 49587893730
+/// rejected `SCHEDULE:` with a sequence of cron entries at load: "A sequence was not expected".
+#[test]
+fn a_schedule_key_in_another_case_takes_the_configuration_of_other_events() {
+    let fixture = Fixture::new(indoc! {r#"
+        on:
+          SCHEDULE:
+        jobs: {}
+    "#});
+    let lowered = fixture.workflow();
+    similar_asserts::assert_eq!(actual: problem_texts(&fixture, &lowered), expected: []);
+    let triggers = lowered.value.unwrap().triggers.unwrap();
+    similar_asserts::assert_eq!(
+        actual: (events(&triggers), triggers.triggers[0].configuration.clone()),
+        expected: (
+            known(&[TriggerEvent::Schedule]),
+            TriggerConfiguration::Unconfigured
+        )
+    );
+    let fixture = Fixture::new(indoc! {r#"
+        on:
+          SCHEDULE:
+            - cron: '0 0 1 1 *'
+        jobs: {}
+    "#});
+    let lowered = fixture.workflow();
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [(
+            "- cron: '0 0 1 1 *'",
+            LoweringProblemKind::WrongValueShape {
+                expected: &[ExpectedShape::Mapping],
+                found: FoundShape::Sequence,
+            }
+        )]
+    );
+}
+
 #[test]
 fn an_absent_configuration_is_unconfigured_and_a_failed_one_is_unreadable() {
     let fixture = Fixture::new(indoc! {r#"
