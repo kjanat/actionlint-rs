@@ -499,6 +499,43 @@ fn a_disallowed_value_in_an_action_manifest_fails_the_step_that_uses_the_action(
     );
 }
 
+/// GitHub run 49587897296 failed the step that uses an action with an empty composite step
+/// `uses`, and run 49587897226 the step that uses an action with a null input definition.
+#[test]
+fn an_empty_uses_and_a_wrong_value_shape_in_an_action_manifest_fail_the_step_that_uses_it() {
+    let code_and_effect = |kind: LoweringProblemKind, document: DocumentKind| {
+        let (code, _) = lowering_problem(&LoweringProblem { span: span(), kind }, document);
+        (code.name, code.effect_on_github_run)
+    };
+    let empty_uses = || LoweringProblemKind::InvalidUsesReference {
+        reason: UnknownUsesReason::Empty,
+    };
+    let null_input = || LoweringProblemKind::WrongValueShape {
+        expected: &[ExpectedShape::Mapping],
+        found: FoundShape::Null,
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            code_and_effect(empty_uses(), DocumentKind::ActionManifest),
+            code_and_effect(null_input(), DocumentKind::ActionManifest),
+            code_and_effect(empty_uses(), DocumentKind::Workflow),
+            code_and_effect(null_input(), DocumentKind::Workflow),
+        ],
+        expected: [
+            (
+                "invalid-uses-reference-in-action-manifest",
+                GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
+            ),
+            (
+                "wrong-value-shape-in-action-manifest",
+                GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
+            ),
+            ("invalid-uses-reference", GithubRunEffect::RunFailsAtLoadOrStartup),
+            ("wrong-value-shape", GithubRunEffect::RunFailsAtLoadOrStartup),
+        ]
+    );
+}
+
 #[test]
 fn uses_reference_problems_have_messages() {
     let reasons = [
