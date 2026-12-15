@@ -707,7 +707,7 @@ fn skipped_scripts_are_noted_once_per_file_and_shell() {
         actual: skipped_notes_naming_rule(&fixture.build(), RULE),
         expected: vec![
             note(
-                "cannot check the run scripts under shell \"bash -c {0}\", where the shell reads no script file from {0}",
+                "cannot check the run scripts under shell \"bash -c {0}\", where the step passes the script path as the command string",
                 "workflow.yml",
                 &[indoc! {r#"
                     run: echo $1

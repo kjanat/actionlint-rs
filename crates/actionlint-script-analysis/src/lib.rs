@@ -12,8 +12,9 @@ pub use crate::script_languages::{
 pub use crate::shell_dialect::ShellDialect;
 pub use crate::shell_invocation::{
     InvalidShellArgument, InvalidShellArguments, ShellArgumentPlatform, ShellCommandOrigin,
-    ShellInvocation, UndeterminedShellArguments, UnsupportedShellInvocation,
-    analyze_shell_invocation, sh_family_dialect, shell_interpreter_name,
+    ShellInputOtherThanTheScriptFile, ShellInvocation, UndeterminedShellArguments,
+    UnsupportedShellInvocation, analyze_shell_invocation, sh_family_dialect,
+    shell_interpreter_name,
 };
 pub use crate::shell_startup::{
     ShellOptionGroup, ShellOptionSetting, ShellOptionState, ShellStartup, is_shell_variable_name,

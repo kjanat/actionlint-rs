@@ -632,7 +632,57 @@ fn refusal_cases() -> Vec<RefusalCase> {
                       - shell: bash -c {0}
                         run: echo hi
             "#},
-            "the run script on line 10 runs under shell \"bash -c {0}\", which reads no script file from {0}",
+            "the run script on line 10 runs under shell \"bash -c {0}\", where the step passes the script path as the command string",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - shell: bash -c 'echo' {0}
+                        run: echo hi
+            "#},
+            "the run script on line 10 runs under shell \"bash -c 'echo' {0}\", where the shell runs the command string after -c in place of the script",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - shell: bash -s {0}
+                        run: echo hi
+            "#},
+            "the run script on line 10 runs under shell \"bash -s {0}\", where the shell reads its commands from standard input",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - shell: bash x.sh {0}
+                        run: echo hi
+            "#},
+            "the run script on line 10 runs under shell \"bash x.sh {0}\", where the shell runs the file named before {0} in place of the script",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - shell: bash -e
+                        run: echo hi
+            "#},
+            "the run script on line 10 runs under shell \"bash -e\", whose arguments hold no {0}",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - shell: bash --help {0}
+                        run: echo hi
+            "#},
+            "the run script on line 10 runs under shell \"bash --help {0}\", where --help or --version makes the shell exit before the script",
         ),
         script_case(
             indoc! {r#"

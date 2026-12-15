@@ -668,7 +668,7 @@ fn a_disabled_rule_leaves_no_skipped_rule_note_and_a_shared_note_keeps_its_enabl
         .fold(Completeness::complete(), |completeness, rule| {
             completeness.with_skipped_rule_note(SkippedRuleNote {
                 rule: rule_id(rule),
-                explanation: "cannot check the run scripts under shell \"bash -c {0}\"".to_owned(),
+                explanation: "cannot check the run scripts under shell \"bash -c {0}\", where the step passes the script path as the command string".to_owned(),
                 document: ".github/workflows/ci.yml".to_owned(),
                 location: declared_at(),
             })

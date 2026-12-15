@@ -9,9 +9,10 @@ use actionlint_rule_api::{
 };
 use actionlint_script_analysis::{
     CustomShells, ScriptLanguage, ShellArgumentPlatform, ShellCommandOrigin, ShellDialect,
-    ShellInvocation, ShellLanguage, ShellOptionGroup, ShellOptionSetting, ShellOptionState,
-    UndeterminedShellArguments, UnsupportedShellInvocation, analyze_shell_invocation,
-    sh_family_dialect, shell_interpreter_name, shell_language, template_string_alternatives,
+    ShellInputOtherThanTheScriptFile, ShellInvocation, ShellLanguage, ShellOptionGroup,
+    ShellOptionSetting, ShellOptionState, UndeterminedShellArguments, UnsupportedShellInvocation,
+    analyze_shell_invocation, sh_family_dialect, shell_interpreter_name, shell_language,
+    template_string_alternatives,
 };
 use actionlint_source_text::{SourceText, Span};
 use actionlint_workflow_model::{
@@ -773,9 +774,32 @@ fn script_input(invocation: ShellInvocation) -> types::ShellScriptInput {
             )
         }
         ShellInvocation::StopsBeforeTheScript(_) => types::ShellScriptInput::InvalidArguments,
-        ShellInvocation::Unsupported(UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile)
-        | ShellInvocation::Unsupported(UnsupportedShellInvocation::UnrecognizedInterpreter) => {
-            types::ShellScriptInput::OtherInput
+        ShellInvocation::Unsupported(
+            UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile(input),
+        ) => types::ShellScriptInput::OtherInput(match input {
+            ShellInputOtherThanTheScriptFile::ScriptPathAsTheCommandString => {
+                types::ShellInputOtherThanTheScriptFile::ScriptPathAsTheCommandString
+            }
+            ShellInputOtherThanTheScriptFile::CommandStringOtherThanTheScriptPath => {
+                types::ShellInputOtherThanTheScriptFile::CommandStringOtherThanTheScriptPath
+            }
+            ShellInputOtherThanTheScriptFile::StandardInput => {
+                types::ShellInputOtherThanTheScriptFile::StandardInput
+            }
+            ShellInputOtherThanTheScriptFile::ScriptFileOtherThanTheScriptPath => {
+                types::ShellInputOtherThanTheScriptFile::ScriptFileOtherThanTheScriptPath
+            }
+            ShellInputOtherThanTheScriptFile::NoOperand => {
+                types::ShellInputOtherThanTheScriptFile::NoOperand
+            }
+            ShellInputOtherThanTheScriptFile::HelpOrVersionOutput => {
+                types::ShellInputOtherThanTheScriptFile::HelpOrVersionOutput
+            }
+        }),
+        ShellInvocation::Unsupported(UnsupportedShellInvocation::UnrecognizedInterpreter) => {
+            types::ShellScriptInput::OtherInput(
+                types::ShellInputOtherThanTheScriptFile::UnrecognizedInterpreter,
+            )
         }
         ShellInvocation::Unsupported(UnsupportedShellInvocation::UndeterminedArguments(reason)) => {
             types::ShellScriptInput::UndeterminedArguments(match reason {
@@ -1231,7 +1255,9 @@ mod tests {
                     "bash",
                     Some(types::ShFamilyShell {
                         dialect: types::ShellDialect::Bash,
-                        input: types::ShellScriptInput::OtherInput,
+                        input: types::ShellScriptInput::OtherInput(
+                            types::ShellInputOtherThanTheScriptFile::ScriptPathAsTheCommandString,
+                        ),
                     })
                 )],
                 vec![checked(
