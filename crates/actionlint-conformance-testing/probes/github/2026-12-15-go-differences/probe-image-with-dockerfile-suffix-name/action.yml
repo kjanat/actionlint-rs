@@ -1,0 +1,5 @@
+name: probe-image-with-dockerfile-suffix-name
+description: Container action whose image is build.Dockerfile
+runs:
+  using: docker
+  image: build.Dockerfile

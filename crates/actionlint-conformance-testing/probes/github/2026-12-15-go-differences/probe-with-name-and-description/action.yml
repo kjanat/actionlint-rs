@@ -1,0 +1,7 @@
+name: probe-with-name-and-description
+description: Composite action with both
+runs:
+  using: composite
+  steps:
+    - run: echo reached
+      shell: bash

@@ -1,0 +1,14 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    strategy:
+      max-parallel: 1.5
+      matrix:
+        axis: [a, b]
+    steps:
+      - run: echo reached

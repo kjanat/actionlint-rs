@@ -1,0 +1,6 @@
+description: Composite action without name
+runs:
+  using: composite
+  steps:
+    - run: echo reached
+      shell: bash

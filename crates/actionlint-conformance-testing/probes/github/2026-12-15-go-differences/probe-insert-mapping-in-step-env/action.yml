@@ -1,0 +1,10 @@
+name: probe-insert-mapping-in-step-env
+description: Mapping under insert in a step env
+runs:
+  using: composite
+  steps:
+    - run: echo reached
+      shell: bash
+      env:
+        ${{ insert }}:
+          A: b

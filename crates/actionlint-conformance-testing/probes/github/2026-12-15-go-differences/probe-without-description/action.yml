@@ -1,0 +1,6 @@
+name: probe-without-description
+runs:
+  using: composite
+  steps:
+    - run: echo reached
+      shell: bash
