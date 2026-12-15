@@ -439,9 +439,10 @@ fn schedule_entries_are_lowered() {
                 - cron: '0 0 * * *'
                   timezone: Europe/Amsterdam
                 - cron: '*/5 * * * *'"#});
-    let TriggerConfiguration::Schedule(entries) = &triggers.triggers[0].configuration else {
+    let TriggerConfiguration::Schedule(schedule) = &triggers.triggers[0].configuration else {
         panic!()
     };
+    let entries = &schedule.entries;
     similar_asserts::assert_eq!(actual: entries[0].cron.as_ref().unwrap().value, expected: "0 0 * * *");
     similar_asserts::assert_eq!(
         actual: entries[0].timezone.as_ref().unwrap().value,

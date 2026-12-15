@@ -1550,7 +1550,7 @@ fn a_go_rule_id_that_names_a_rule_here_also_selects_the_rules_its_checks_moved_t
     similar_asserts::assert_eq!(
         actual: reported(&project, &outcome, &rules),
         expected: [
-            triple("events", "schedule-without-entries", "schedule: []"),
+            triple("events", "schedule-without-entries", "[]"),
             triple(
                 "unused-suppression",
                 "unused-suppression-selector",

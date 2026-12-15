@@ -6,10 +6,10 @@ use actionlint_source_text::Span;
 use actionlint_template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
 use actionlint_workflow_model::{
     ACTIVITY_TYPE_NAMES, ActivityTypeEntry, ActivityTypes, DeclarationSection, MappingPosition,
-    ParsedFilterPattern, RepositoryDispatchConfiguration, ScalarValue, ScheduleEntry, Spanned,
-    TRIGGER_EVENT_NAMES, Trigger, TriggerConfiguration, TriggerEvent, TriggerEventName,
-    TriggerFilter, TriggerFilterKind, TriggerFilterPattern, TriggerForm, Triggers,
-    WebhookTriggerConfiguration, WorkflowCallConfiguration, WorkflowCallInput,
+    ParsedFilterPattern, RepositoryDispatchConfiguration, ScalarValue, ScheduleEntries,
+    ScheduleEntry, Spanned, TRIGGER_EVENT_NAMES, Trigger, TriggerConfiguration, TriggerEvent,
+    TriggerEventName, TriggerFilter, TriggerFilterKind, TriggerFilterPattern, TriggerForm,
+    Triggers, WebhookTriggerConfiguration, WorkflowCallConfiguration, WorkflowCallInput,
     WorkflowCallInputType, WorkflowCallOutput, WorkflowCallSecret, WorkflowDispatchConfiguration,
     WorkflowDispatchInput, WorkflowDispatchInputDefinition, WorkflowDispatchInputProperties,
     WorkflowDispatchInputType, WorkflowDispatchInputs,
@@ -174,9 +174,14 @@ impl Lowerer {
         node: &TemplateNode<'_>,
     ) -> TriggerConfiguration {
         let configuration = match event {
-            TriggerEventName::Known(TriggerEvent::Schedule) if key == "schedule" => self
-                .sequence(node, Self::schedule_entry)
-                .map(TriggerConfiguration::Schedule),
+            TriggerEventName::Known(TriggerEvent::Schedule) if key == "schedule" => {
+                self.sequence(node, Self::schedule_entry).map(|entries| {
+                    TriggerConfiguration::Schedule(ScheduleEntries {
+                        span: node.span,
+                        entries,
+                    })
+                })
+            }
             TriggerEventName::Known(_) | TriggerEventName::Unrecognized(_) if is_null(node) => {
                 return TriggerConfiguration::Unconfigured;
             }

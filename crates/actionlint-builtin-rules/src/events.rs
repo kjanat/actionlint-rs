@@ -143,11 +143,12 @@ impl Rule for Events {
                     );
                 }
             }
-            TriggerConfiguration::Schedule(entries) if entries.is_empty() => report.report(
-                &SCHEDULE_WITHOUT_ENTRIES,
-                subject.span,
-                "schedule lists no cron entry, and GitHub Actions rejects an empty schedule",
-            ),
+            TriggerConfiguration::Schedule(schedule) if schedule.entries.is_empty() => report
+                .report(
+                    &SCHEDULE_WITHOUT_ENTRIES,
+                    schedule.span,
+                    "schedule lists no cron entry, and GitHub Actions rejects an empty schedule",
+                ),
             TriggerConfiguration::Unconfigured
             | TriggerConfiguration::Unreadable
             | TriggerConfiguration::Schedule(_)
