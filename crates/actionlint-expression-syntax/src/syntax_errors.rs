@@ -59,6 +59,7 @@ pub enum SyntaxErrorKind {
     UnexpectedEndOfInput,
     UnexpectedCharacterInExpression { found: char },
     UnrecognizedNumber,
+    NumberOutsideTheDoubleRange,
     UnterminatedStringLiteral,
     UnexpectedInputInClosingBraces { found: UnexpectedInput },
     UnexpectedInputInEqualityOperator { found: UnexpectedInput },
@@ -89,6 +90,7 @@ impl SyntaxErrorKind {
             Self::NulCharacter
             | Self::UnexpectedEndOfInput
             | Self::UnrecognizedNumber
+            | Self::NumberOutsideTheDoubleRange
             | Self::UnexpectedTokenInsteadOfOperand { .. }
             | Self::UnexpectedTokenAfterDot { .. }
             | Self::UnexpectedTokenInsteadOfClosingBracket { .. }
@@ -123,6 +125,7 @@ impl SyntaxErrorKind {
             | Self::UnexpectedEndOfInput
             | Self::UnexpectedCharacterInExpression { .. }
             | Self::UnrecognizedNumber
+            | Self::NumberOutsideTheDoubleRange
             | Self::UnterminatedStringLiteral
             | Self::UnexpectedInputInClosingBraces { .. }
             | Self::UnexpectedInputInEqualityOperator { .. }

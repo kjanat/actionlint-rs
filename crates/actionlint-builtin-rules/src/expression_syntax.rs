@@ -174,6 +174,9 @@ fn syntax_error_message(error: &SyntaxError) -> String {
             character_name(*found)
         ),
         SyntaxErrorKind::UnrecognizedNumber => "the runner cannot read this as a number".to_owned(),
+        SyntaxErrorKind::NumberOutsideTheDoubleRange => {
+            "the number lies outside the range of a double, and GitHub rejects it".to_owned()
+        }
         SyntaxErrorKind::UnterminatedStringLiteral => {
             "the string has no closing single quote".to_owned()
         }
