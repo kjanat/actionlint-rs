@@ -1,30 +1,22 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{GithubRejection, Severity};
 use actionlint_rule_api::{
-    ContainerOrService, ContainerOrServiceView, ContainerRole, GithubRunEffect, Reporter, Rule,
-    RuleCode, RuleContext, RuleMetadata,
+    ContainerOrService, ContainerOrServiceView, ContainerRole, Reporter, Rule, RuleCode,
+    RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{Container, Templated};
 
 pub struct ContainerImage;
 
-pub const SERVICE_CONTAINER_WITHOUT_IMAGE: RuleCode = RuleCode::new(
-    "service-container-without-image",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+/// GitHub rejects a workflow file with a job container mapping without an `image` key, or with
+/// a service without an image, at load.
+pub const CONTAINER_WITHOUT_IMAGE: RuleCode =
+    RuleCode::new("container-without-image", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY: RuleCode = RuleCode::new(
-    "job-container-mapping-without-image-key",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
-
-pub const EMPTY_IMAGE_AFTER_DOCKER_PREFIX: RuleCode = RuleCode::new(
-    "empty-image-after-docker-prefix",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const EMPTY_IMAGE_AFTER_DOCKER_PREFIX: RuleCode =
+    RuleCode::new("empty-image-after-docker-prefix", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 const DOCKER_PREFIX: &str = "docker://";
 
@@ -40,11 +32,7 @@ impl Rule for ContainerImage {
     const METADATA: RuleMetadata = RuleMetadata::new(
         "container-image",
         "Require an image for job and service containers",
-        &[
-            &SERVICE_CONTAINER_WITHOUT_IMAGE,
-            &JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY,
-            &EMPTY_IMAGE_AFTER_DOCKER_PREFIX,
-        ],
+        &[&CONTAINER_WITHOUT_IMAGE, &EMPTY_IMAGE_AFTER_DOCKER_PREFIX],
     );
 
     fn check<'project>(
@@ -84,16 +72,15 @@ impl Rule for ContainerImage {
     }
 }
 
-/// GitHub rejects a workflow file with a job container mapping without an `image` key at load.
 fn report_missing_image_key(role: ContainerRole<'_>, span: Span, report: &mut Reporter) {
     match role {
         ContainerRole::JobContainer => report.report(
-            &JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY,
+            &CONTAINER_WITHOUT_IMAGE,
             span,
             "job container has no key \"image\", and GitHub Actions rejects the workflow",
         ),
         ContainerRole::ServiceContainer { name } => report.report(
-            &SERVICE_CONTAINER_WITHOUT_IMAGE,
+            &CONTAINER_WITHOUT_IMAGE,
             span,
             format!(
                 "service container \"{}\" has no image, and GitHub Actions rejects a service without one",
@@ -129,7 +116,7 @@ fn report_missing_image(
     }
     if let ContainerRole::ServiceContainer { .. } = role {
         report.report(
-            &SERVICE_CONTAINER_WITHOUT_IMAGE,
+            &CONTAINER_WITHOUT_IMAGE,
             span,
             format!("{container} has no image, and GitHub Actions rejects a service without one"),
         );

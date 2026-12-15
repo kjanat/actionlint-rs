@@ -1,9 +1,9 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_expression_syntax::{Expression, ExpressionKind};
 use actionlint_expression_types::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
 };
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{
@@ -25,29 +25,17 @@ pub struct RunnerLabel {
     pub repository_runner_labels: RepositoryRunnerLabels,
 }
 
-pub const CONFLICTING_RUNNER_LABELS: RuleCode = RuleCode::new(
-    "conflicting-runner-labels",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const CONFLICTING_RUNNER_LABELS: RuleCode =
+    RuleCode::new("conflicting-runner-labels", Severity::Error);
 
-pub const UNKNOWN_RUNNER_LABEL: RuleCode = RuleCode::new(
-    "unknown-runner-label",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const UNKNOWN_RUNNER_LABEL: RuleCode = RuleCode::new("unknown-runner-label", Severity::Error);
 
-pub const EMPTY_RUNNER_LABEL_LIST: RuleCode = RuleCode::new(
-    "empty-runner-label-list",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const EMPTY_RUNNER_LABEL_LIST: RuleCode =
+    RuleCode::new("empty-runner-label-list", Severity::Warning);
 
-pub const INVALID_RUNNER_GROUP_NAME: RuleCode = RuleCode::new(
-    "invalid-runner-group-name",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const INVALID_RUNNER_GROUP_NAME: RuleCode =
+    RuleCode::new("invalid-runner-group-name", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RunnerImage {

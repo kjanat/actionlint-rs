@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    BlockSite, BlockView, CacheModeDeclaration, GithubRunEffect, Reporter, Rule, RuleCode,
-    RuleContext, RuleMetadata, ScopeOwner,
+    BlockSite, BlockView, CacheModeDeclaration, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata, ScopeOwner,
 };
 use actionlint_workflow_model::{CacheMode, Job, Spanned, Workflow};
 
@@ -9,11 +9,8 @@ use crate::trigger_trust::low_trust_event_names;
 
 pub struct CacheWriteUntrusted;
 
-pub const CACHE_WRITES_ON_LOW_TRUST_TRIGGER: RuleCode = RuleCode::new(
-    "cache-writes-on-low-trust-trigger",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const CACHE_WRITES_ON_LOW_TRUST_TRIGGER: RuleCode =
+    RuleCode::new("cache-writes-on-low-trust-trigger", Severity::Warning);
 
 impl Rule for CacheWriteUntrusted {
     type Subject = CacheModeDeclaration;

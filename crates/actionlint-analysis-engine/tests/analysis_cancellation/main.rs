@@ -8,14 +8,10 @@ use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, ProjectBuilder, ProjectDocument,
 };
 use actionlint_rule_api::{
-    DocumentFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RuleSet,
+    DocumentFile, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RuleSet,
 };
 
-const CHECKED_CODE: RuleCode = RuleCode::new(
-    "checked",
-    Severity::Information,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+const CHECKED_CODE: RuleCode = RuleCode::new("checked", Severity::Information);
 
 struct CountsCheckedDocuments {
     checked_documents: Arc<AtomicUsize>,

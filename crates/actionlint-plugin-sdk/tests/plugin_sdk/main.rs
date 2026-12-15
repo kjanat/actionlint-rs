@@ -1,7 +1,6 @@
 use actionlint_plugin_sdk::types::{
-    self, CheckResult, Document, DocumentKind, Fix, FixApplicability, GithubRunEffect, Occurrence,
-    Report, RuleSubject, Severity, Span, SpannedText, StepExecution, StepOwner, TextEdit,
-    UnevaluatedSpan,
+    self, CheckResult, Document, DocumentKind, Fix, FixApplicability, Occurrence, Report,
+    RuleSubject, Severity, Span, SpannedText, StepExecution, StepOwner, TextEdit, UnevaluatedSpan,
 };
 use actionlint_plugin_sdk::{
     CheckInput, DiagnosticWording, DocumentFile, Job, Plugin, PluginRules, Reporter, Rule,
@@ -11,8 +10,7 @@ use actionlint_plugin_sdk::{
 
 const UNNAMED: RuleCode = RuleCode::new("unnamed", Severity::Warning);
 
-const EMPTY: RuleCode = RuleCode::new("empty", Severity::Error)
-    .with_effect_on_github_run(GithubRunEffect::RunFailsAtLoadOrStartup);
+const EMPTY: RuleCode = RuleCode::new("empty", Severity::Error);
 
 const LONG_ID: RuleCode = RuleCode::new("long-id", Severity::Information);
 
@@ -97,10 +95,7 @@ impl Rule for ShortJobIds {
     }
 }
 
-const TYPE_STUB_CODES: RuleCodeFamily = RuleCodeFamily {
-    prefix: "PYI",
-    effect_on_github_run: None,
-};
+const TYPE_STUB_CODES: RuleCodeFamily = RuleCodeFamily { prefix: "PYI" };
 
 struct WrappedTypeStubChecker;
 
@@ -206,19 +201,16 @@ fn job(id: &str) -> Occurrence {
 fn the_description_lists_every_rule_with_its_subject_its_script_languages_its_codes_and_its_default_state()
  {
     let declared =
-        |id: &str, description: &str, subject, code: &str, severity, effect_on_github_run| {
-            types::RuleDeclaration {
-                id: id.to_owned(),
-                description: description.to_owned(),
-                subject,
-                codes: vec![types::RuleCode {
-                    name: code.to_owned(),
-                    default_severity: severity,
-                    effect_on_github_run,
-                }],
-                code_families: Vec::new(),
-                default_state: types::RuleDefaultState::EnabledByDefault,
-            }
+        |id: &str, description: &str, subject, code: &str, severity| types::RuleDeclaration {
+            id: id.to_owned(),
+            description: description.to_owned(),
+            subject,
+            codes: vec![types::RuleCode {
+                name: code.to_owned(),
+                default_severity: severity,
+            }],
+            code_families: Vec::new(),
+            default_state: types::RuleDefaultState::EnabledByDefault,
         };
     similar_asserts::assert_eq!(
         actual: describe_plugin::<TestPlugin>(),
@@ -230,16 +222,14 @@ fn the_description_lists_every_rule_with_its_subject_its_script_languages_its_co
                     "steps have names",
                     RuleSubject::Step,
                     "unnamed",
-                    Severity::Warning,
-                    None
+                    Severity::Warning
                 ),
                 declared(
                     "document-not-empty",
                     "documents have content",
                     RuleSubject::DocumentFile,
                     "empty",
-                    Severity::Error,
-                    Some(GithubRunEffect::RunFailsAtLoadOrStartup)
+                    Severity::Error
                 ),
                 types::RuleDeclaration {
                     default_state: types::RuleDefaultState::DisabledUntilTheConfigurationEnablesIt,
@@ -248,8 +238,7 @@ fn the_description_lists_every_rule_with_its_subject_its_script_languages_its_co
                         "job ids are short",
                         RuleSubject::Job,
                         "long-id",
-                        Severity::Information,
-                        None
+                        Severity::Information
                     )
                 },
                 types::RuleDeclaration {
@@ -259,7 +248,6 @@ fn the_description_lists_every_rule_with_its_subject_its_script_languages_its_co
                     codes: Vec::new(),
                     code_families: vec![types::RuleCodeFamily {
                         prefix: "PYI".to_owned(),
-                        effect_on_github_run: None,
                     }],
                     default_state: types::RuleDefaultState::EnabledByDefault,
                 },
@@ -270,7 +258,6 @@ fn the_description_lists_every_rule_with_its_subject_its_script_languages_its_co
                     codes: Vec::new(),
                     code_families: vec![types::RuleCodeFamily {
                         prefix: "PYI".to_owned(),
-                        effect_on_github_run: None,
                     }],
                     default_state: types::RuleDefaultState::EnabledByDefault,
                 },

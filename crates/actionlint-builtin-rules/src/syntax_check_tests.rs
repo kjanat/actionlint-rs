@@ -1,5 +1,5 @@
-use actionlint_diagnostic::DiagnosticWording;
-use actionlint_rule_api::GithubRunEffect;
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection};
+use actionlint_rule_api::GithubReading;
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_template_tree::{TemplateProblem, TemplateProblemKind};
 use actionlint_workflow_lowering::{
@@ -25,11 +25,11 @@ fn template(kind: TemplateProblemKind) -> (&'static str, DiagnosticWording) {
 }
 
 fn lowering(kind: LoweringProblemKind) -> (&'static str, DiagnosticWording) {
-    let (code, wording) = lowering_problem(
+    let reported = lowering_problem(
         &LoweringProblem { span: span(), kind },
         DocumentKind::Workflow,
     );
-    (code.name, wording)
+    (reported.code.name, reported.wording)
 }
 
 fn stated(code: &'static str, statement: &str) -> (&'static str, DiagnosticWording) {
@@ -219,7 +219,7 @@ fn key_and_shape_problems_have_messages() {
                 acceptance: GithubAcceptance::Ignored,
             },
             stated(
-                "ignored-unknown-key",
+                "unknown-key",
                 "key \"extra\" is unknown in branding, and GitHub Actions ignores it",
             ),
         ),
@@ -273,7 +273,7 @@ fn key_and_shape_problems_have_messages() {
         (
             LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry,
             stated(
-                "invalid-container-image",
+                "container-image-without-docker-prefix",
                 "runs.image names a registry image without the docker:// prefix, and the runner fails the job that calls this action by owner/repository@ref when the job sets up",
             ),
         ),
@@ -291,7 +291,7 @@ fn key_and_shape_problems_have_messages() {
                 handling: AdditionalYamlDocuments::IgnoredAfterTheFirst,
             },
             stated_with_help(
-                "ignored-yaml-document",
+                "additional-yaml-document",
                 "another YAML document starts here, and GitHub Actions reads the first document of a workflow file and ignores the later ones",
                 "remove this document or move it to its own file",
             ),
@@ -391,19 +391,19 @@ fn key_and_shape_problems_have_messages() {
         (
             DialectViolation::AnchorNotSupported,
             DocumentKind::ActionManifest,
-            "file-dialect-violation-in-action-manifest",
+            "file-dialect-violation",
             "the runner rejects YAML anchors in an action manifest and fails the step that uses the action",
         ),
         (
             DialectViolation::AliasNotSupported,
             DocumentKind::ActionManifest,
-            "file-dialect-violation-in-action-manifest",
+            "file-dialect-violation",
             "the runner rejects YAML aliases in an action manifest and fails the step that uses the action",
         ),
         (
             DialectViolation::MergeKeyNotSupported,
             DocumentKind::ActionManifest,
-            "file-dialect-violation-in-action-manifest",
+            "file-dialect-violation",
             "the runner rejects YAML merge keys in an action manifest and fails the step that uses the action",
         ),
         (
@@ -475,8 +475,8 @@ fn value_domain_problems_name_the_domain() {
 }
 
 #[test]
-fn a_disallowed_value_in_an_action_manifest_fails_the_step_that_uses_the_action() {
-    let (code, wording) = lowering_problem(
+fn a_disallowed_value_in_an_action_manifest_takes_the_code_github_rejects_at_load() {
+    let reported = lowering_problem(
         &LoweringProblem {
             span: span(),
             kind: LoweringProblemKind::DisallowedValue {
@@ -488,10 +488,16 @@ fn a_disallowed_value_in_an_action_manifest_fails_the_step_that_uses_the_action(
         DocumentKind::ActionManifest,
     );
     similar_asserts::assert_eq!(
-        actual: (code.name, code.effect_on_github_run, wording),
+        actual: (
+            reported.code.name,
+            reported.code.github_rejection,
+            reported.reading,
+            reported.wording,
+        ),
         expected: (
-            "disallowed-value-in-action-manifest",
-            GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
+            "disallowed-value",
+            Some(GithubRejection::WhenGithubLoadsTheFile),
+            None,
             DiagnosticWording::stating(
                 "runs.using value \"python3\" is not one of \"composite\", \"docker\""
             )
@@ -502,11 +508,16 @@ fn a_disallowed_value_in_an_action_manifest_fails_the_step_that_uses_the_action(
 /// GitHub run 49587897296 failed the step that uses an action with an empty composite step
 /// `uses`, and run 49587897226 the step that uses an action with a null input definition.
 #[test]
-fn an_empty_uses_and_a_wrong_value_shape_in_an_action_manifest_fail_the_step_that_uses_it() {
+fn an_empty_uses_and_a_wrong_value_shape_take_one_code_in_a_workflow_and_an_action_manifest() {
     let code_and_effect = |kind: LoweringProblemKind, document: DocumentKind| {
-        let (code, _) = lowering_problem(&LoweringProblem { span: span(), kind }, document);
-        (code.name, code.effect_on_github_run)
+        let reported = lowering_problem(&LoweringProblem { span: span(), kind }, document);
+        (
+            reported.code.name,
+            reported.code.github_rejection,
+            reported.reading,
+        )
     };
+    let rejected_at_load = |name| (name, Some(GithubRejection::WhenGithubLoadsTheFile), None);
     let empty_uses = || LoweringProblemKind::InvalidUsesReference {
         reason: UnknownUsesReason::Empty,
     };
@@ -522,16 +533,10 @@ fn an_empty_uses_and_a_wrong_value_shape_in_an_action_manifest_fail_the_step_tha
             code_and_effect(null_input(), DocumentKind::Workflow),
         ],
         expected: [
-            (
-                "invalid-uses-reference-in-action-manifest",
-                GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
-            ),
-            (
-                "wrong-value-shape-in-action-manifest",
-                GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
-            ),
-            ("invalid-uses-reference", GithubRunEffect::RunFailsAtLoadOrStartup),
-            ("wrong-value-shape", GithubRunEffect::RunFailsAtLoadOrStartup),
+            rejected_at_load("invalid-uses-reference"),
+            rejected_at_load("wrong-value-shape"),
+            rejected_at_load("invalid-uses-reference"),
+            rejected_at_load("wrong-value-shape"),
         ]
     );
 }
@@ -663,9 +668,61 @@ fn a_collection_under_insert_names_the_mapping_and_what_github_does_in_each_docu
             document: DocumentKind::ActionManifest,
         }),
         expected: stated_with_help(
-            "inserted-collection-not-expected-in-action-manifest",
+            "inserted-collection-not-expected",
             "the value of ${{ insert }} is a sequence in \"step-with\", and the runner fails the step",
             "write the entries under \"step-with\" without ${{ insert }}, or insert them from an expression such as ${{ fromJSON('{\"A\":\"b\"}') }}",
         )
+    );
+}
+
+#[test]
+fn an_unknown_key_that_github_ignores_and_a_later_workflow_document_take_the_ignored_reading() {
+    let reading_of = |kind: LoweringProblemKind, document: DocumentKind| {
+        let reported = lowering_problem(&LoweringProblem { span: span(), kind }, document);
+        (reported.code.name, reported.reading)
+    };
+    let unknown_key = |acceptance| LoweringProblemKind::UnknownKey {
+        key: "branch".to_owned(),
+        position: MappingPosition::WorkflowRoot,
+        acceptance,
+        valid_keys: &[],
+        valid_keys_in_the_mapping: Vec::new(),
+        unknown_keys_in_the_mapping: Vec::new(),
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            reading_of(unknown_key(GithubAcceptance::Rejected), DocumentKind::Workflow),
+            reading_of(unknown_key(GithubAcceptance::Rejected), DocumentKind::ActionManifest),
+            reading_of(unknown_key(GithubAcceptance::Ignored), DocumentKind::Workflow),
+            reading_of(
+                LoweringProblemKind::AdditionalYamlDocument {
+                    handling: AdditionalYamlDocuments::IgnoredAfterTheFirst,
+                },
+                DocumentKind::Workflow,
+            ),
+            reading_of(
+                LoweringProblemKind::AdditionalYamlDocument {
+                    handling: AdditionalYamlDocuments::RejectTheFile,
+                },
+                DocumentKind::ActionManifest,
+            ),
+            reading_of(
+                LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry,
+                DocumentKind::ActionManifest,
+            ),
+        ],
+        expected: [
+            ("unknown-key", None),
+            ("unknown-key", None),
+            ("unknown-key", Some(GithubReading::AcceptedAndIgnored)),
+            ("additional-yaml-document", Some(GithubReading::AcceptedAndIgnored)),
+            ("additional-yaml-document", None),
+            (
+                "container-image-without-docker-prefix",
+                Some(GithubReading::Rejected(
+                    GithubRejection::WhereGithubEvaluatesThePlace
+                )),
+            ),
+        ]
     );
 }

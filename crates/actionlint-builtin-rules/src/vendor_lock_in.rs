@@ -1,7 +1,7 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
+use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata, UsesReference, UsesReferenceView,
+    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, UsesReference,
+    UsesReferenceView,
 };
 use actionlint_workflow_model::{
     ActionHost, HostScheme, RepositoryReference, UsesReference as UsesReferenceDeclaration,
@@ -10,11 +10,9 @@ use actionlint_workflow_model::{
 
 pub struct VendorLockIn;
 
-pub const REPOSITORY_URL_IN_USES: RuleCode = RuleCode::new(
-    "repository-url-in-uses",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const REPOSITORY_URL_IN_USES: RuleCode =
+    RuleCode::new("repository-url-in-uses", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 impl Rule for VendorLockIn {
     type Subject = UsesReference;

@@ -1,26 +1,21 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_project_model::{
     RepositoryPathPresence, UnknownRepositoryPathPresence, action_execution_files,
     repository_path_in_action_directory,
 };
 use actionlint_rule_api::{
-    ActionManifestFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    ActionManifestFile, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_workflow_model::ActionManifest;
 
 pub struct MissingFile;
 
-pub const EXECUTION_FILE_MISSING: RuleCode = RuleCode::new(
-    "execution-file-missing",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const EXECUTION_FILE_MISSING: RuleCode =
+    RuleCode::new("execution-file-missing", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
-pub const EXECUTION_FILE_IS_UNBUILT_OUTPUT: RuleCode = RuleCode::new(
-    "execution-file-is-unbuilt-output",
-    Severity::Information,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const EXECUTION_FILE_IS_UNBUILT_OUTPUT: RuleCode =
+    RuleCode::new("execution-file-is-unbuilt-output", Severity::Information);
 
 impl Rule for MissingFile {
     type Subject = ActionManifestFile;

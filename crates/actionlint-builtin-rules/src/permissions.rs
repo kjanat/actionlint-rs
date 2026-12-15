@@ -1,7 +1,6 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_rule_api::{
-    BlockView, GithubRunEffect, PermissionsBlock, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    BlockView, PermissionsBlock, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_workflow_lowering::{
     LoweringProblem, LoweringProblemKind, PERMISSION_SCOPES, ValueDomain, permission_levels_of,
@@ -17,17 +16,13 @@ use crate::source_text_edits::{
 
 pub struct Permissions;
 
-pub const UNKNOWN_PERMISSION_SCOPE: RuleCode = RuleCode::new(
-    "unknown-permission-scope",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const UNKNOWN_PERMISSION_SCOPE: RuleCode =
+    RuleCode::new("unknown-permission-scope", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const INVALID_PERMISSION_LEVEL: RuleCode = RuleCode::new(
-    "invalid-permission-level",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const INVALID_PERMISSION_LEVEL: RuleCode =
+    RuleCode::new("invalid-permission-level", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 pub(crate) fn is_permissions_problem(problem: &LoweringProblem) -> bool {
     matches!(

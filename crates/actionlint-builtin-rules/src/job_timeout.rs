@@ -1,7 +1,6 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, Job, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    Job, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{Job as JobDeclaration, JobKind, Templated};
@@ -59,23 +58,13 @@ impl JobTimeoutLimits {
     }
 }
 
-pub const JOB_WITHOUT_TIMEOUT: RuleCode = RuleCode::new(
-    "job-without-timeout",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const JOB_WITHOUT_TIMEOUT: RuleCode = RuleCode::new("job-without-timeout", Severity::Error);
 
-pub const TIMEOUT_BELOW_CONFIGURED_MINIMUM: RuleCode = RuleCode::new(
-    "timeout-below-configured-minimum",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const TIMEOUT_BELOW_CONFIGURED_MINIMUM: RuleCode =
+    RuleCode::new("timeout-below-configured-minimum", Severity::Error);
 
-pub const TIMEOUT_ABOVE_CONFIGURED_MAXIMUM: RuleCode = RuleCode::new(
-    "timeout-above-configured-maximum",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const TIMEOUT_ABOVE_CONFIGURED_MAXIMUM: RuleCode =
+    RuleCode::new("timeout-above-configured-maximum", Severity::Error);
 
 impl Rule for JobTimeout {
     type Subject = Job;

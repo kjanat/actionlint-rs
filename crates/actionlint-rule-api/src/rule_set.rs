@@ -6,16 +6,16 @@ use std::panic::{self, AssertUnwindSafe};
 
 use actionlint_analysis_cancellation::{CancellationCheckpoint, UncancellableAnalysis};
 use actionlint_diagnostic::{
-    Diagnostic, DiagnosticCode, Fix, IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId,
-    Severity,
+    Diagnostic, DiagnosticCode, Fix, GithubRejection, IncompleteRuleAnalysis, InvalidIdentifier,
+    Location, ReportedText, RuleId, Severity,
 };
 
 use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::RuleContext;
 use crate::reporter::{PanicPayload, Reporter, RuleDefect, UnevaluatedRulePlace};
 use crate::rule::{
-    GithubRunEffect, ReportedText, Rule, RuleDefaultState, RuleMetadata, code_belongs_to_family,
-    code_family_pattern, code_family_prefix_is_valid,
+    Rule, RuleDefaultState, RuleMetadata, code_belongs_to_family, code_family_pattern,
+    code_family_prefix_is_valid,
 };
 use crate::subject::Subject;
 
@@ -83,20 +83,16 @@ pub struct DeclaredCode {
     pub code: DiagnosticCode,
     pub default_severity: Severity,
     pub reported_text: Option<ReportedText>,
-    pub effect_on_github_run: GithubRunEffect,
+    pub github_rejection: Option<GithubRejection>,
 }
 
 impl DeclaredCode {
-    pub fn new(
-        code: DiagnosticCode,
-        default_severity: Severity,
-        effect_on_github_run: GithubRunEffect,
-    ) -> Self {
+    pub fn new(code: DiagnosticCode, default_severity: Severity) -> Self {
         Self {
             code,
             default_severity,
             reported_text: None,
-            effect_on_github_run,
+            github_rejection: None,
         }
     }
 }
@@ -104,7 +100,6 @@ impl DeclaredCode {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeclaredCodeFamily {
     pub prefix: String,
-    pub effect_on_github_run: GithubRunEffect,
 }
 
 impl DeclaredCodeFamily {
@@ -131,13 +126,6 @@ impl CodeDeclaration<'_> {
         match self {
             Self::Fixed(declared) => &declared.code,
             Self::InFamily { code, .. } => code,
-        }
-    }
-
-    pub fn effect_on_github_run(&self) -> GithubRunEffect {
-        match self {
-            Self::Fixed(declared) => declared.effect_on_github_run,
-            Self::InFamily { family, .. } => family.effect_on_github_run,
         }
     }
 }
@@ -241,7 +229,7 @@ impl RuleDeclaration {
                         code: name,
                         default_severity: code.default_severity,
                         reported_text: code.reported_text,
-                        effect_on_github_run: code.effect_on_github_run,
+                        github_rejection: code.github_rejection,
                     })
                     .map_err(InvalidRuleDeclaration::InvalidCode)
             })
@@ -251,7 +239,6 @@ impl RuleDeclaration {
             .iter()
             .map(|family| DeclaredCodeFamily {
                 prefix: family.prefix.to_owned(),
-                effect_on_github_run: family.effect_on_github_run,
             })
             .collect();
         let declaration = Self::new(id, metadata.description, subject, codes, code_families)?;
@@ -508,6 +495,8 @@ pub fn merged_by_origin(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
             earlier.rule() == diagnostic.rule()
                 && earlier.code() == diagnostic.code()
                 && earlier.severity() == diagnostic.severity()
+                && earlier.github_rejection() == diagnostic.github_rejection()
+                && earlier.reported_text() == diagnostic.reported_text()
                 && earlier.origin() == diagnostic.origin()
                 && earlier.wording() == diagnostic.wording()
         });
@@ -529,7 +518,9 @@ pub fn merged_by_origin(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
             earlier.severity(),
             earlier.origin(),
             earlier.wording().clone(),
-        );
+        )
+        .with_github_rejection(earlier.github_rejection())
+        .with_reported_text(earlier.reported_text());
         let mut fixes: Vec<Fix> = earlier.fixes().to_vec();
         for fix in diagnostic.fixes() {
             if !fixes.contains(fix) {

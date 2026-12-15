@@ -6495,7 +6495,7 @@
 			"findings": [
 				{
 					"category": "extra-lint",
-					"rationale": "Both report the misspelled input key descripton under misspelled-action-metadata-key. This implementation also reports the unknown key under syntax-check as ignored-unknown-key, a warning that GitHub ignores the key.",
+					"rationale": "Both report the misspelled input key descripton under misspelled-action-metadata-key. This implementation also reports the unknown key under syntax-check as unknown-key, a warning that GitHub ignores the key.",
 					"sources": [
 						"crates/actionlint-conformance-testing/go_diagnostic_inventory.json"
 					]

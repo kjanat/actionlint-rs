@@ -1,7 +1,5 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, Step,
-};
+use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, Step};
 use actionlint_workflow_model::{Step as StepDeclaration, Templated};
 use unicode_width::UnicodeWidthStr;
 
@@ -12,11 +10,8 @@ use unicode_width::UnicodeWidthStr;
 /// [step-name-truncated-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1146
 pub struct StepNameTruncatedInJobLog;
 
-pub const STEP_NAME_WIDER_THAN_JOB_LOG_LINE: RuleCode = RuleCode::new(
-    "step-name-wider-than-job-log-line",
-    Severity::Information,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const STEP_NAME_WIDER_THAN_JOB_LOG_LINE: RuleCode =
+    RuleCode::new("step-name-wider-than-job-log-line", Severity::Information);
 
 /// The job log page shows about 73 columns of a step name in a 1012 px window, as measured for
 /// `StepNameColumnsVisibleInJobLogWithoutTruncation` in the Go implementation.

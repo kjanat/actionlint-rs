@@ -5,16 +5,12 @@ use actionlint_project_model::{
     ProjectDocument, ReferenceUnavailability, UnavailableReference, UsesSiteId,
 };
 use actionlint_rule_api::{
-    DocumentFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RuleSet,
+    DocumentFile, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RuleSet,
 };
 use actionlint_source_text::{ByteOffset, Span};
 use indoc::indoc;
 
-const FILE_CODE: RuleCode = RuleCode::new(
-    "file",
-    Severity::Information,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+const FILE_CODE: RuleCode = RuleCode::new("file", Severity::Information);
 
 struct ReportsFilesBackwards;
 
@@ -248,14 +244,9 @@ fn each_unavailable_reference_leaves_a_note_with_its_reason_at_its_uses() {
     );
 }
 
-const ERROR_CODE: RuleCode =
-    RuleCode::new("error", Severity::Error, GithubRunEffect::NoEffectOnTheRun);
+const ERROR_CODE: RuleCode = RuleCode::new("error", Severity::Error);
 
-const WARNING_CODE: RuleCode = RuleCode::new(
-    "warning",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+const WARNING_CODE: RuleCode = RuleCode::new("warning", Severity::Warning);
 
 struct ReportsAtTheFirstOccurrenceOfText {
     code: &'static RuleCode,

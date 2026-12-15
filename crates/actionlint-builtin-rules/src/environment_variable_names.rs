@@ -1,7 +1,6 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    EnvironmentBlock, EnvironmentBlockView, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    EnvironmentBlock, EnvironmentBlockView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_workflow_model::{Templated, TemplatedMappingEntry};
 
@@ -9,11 +8,8 @@ use crate::identifier_validation::character_name;
 
 pub struct EnvironmentVariableNames;
 
-pub const INVALID_ENVIRONMENT_VARIABLE_NAME: RuleCode = RuleCode::new(
-    "invalid-environment-variable-name",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const INVALID_ENVIRONMENT_VARIABLE_NAME: RuleCode =
+    RuleCode::new("invalid-environment-variable-name", Severity::Error);
 
 /// The rejected characters follow `environmentNameDiagnostics` in the Go implementation.
 ///

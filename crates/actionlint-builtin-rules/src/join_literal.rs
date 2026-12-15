@@ -1,8 +1,7 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_expression_syntax::ExpressionKind;
 use actionlint_rule_api::{
-    Expression, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_typed_project_expressions::ExpressionOccurrence;
 
@@ -21,11 +20,8 @@ const JOIN_LITERAL_HELP: &str = "remove the call, or use format()";
 /// [join-literal-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L691
 pub struct JoinLiteral;
 
-pub const JOIN_OF_STRING_LITERAL: RuleCode = RuleCode::new(
-    "join-of-string-literal",
-    Severity::Information,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const JOIN_OF_STRING_LITERAL: RuleCode =
+    RuleCode::new("join-of-string-literal", Severity::Information);
 
 impl Rule for JoinLiteral {
     type Subject = Expression;

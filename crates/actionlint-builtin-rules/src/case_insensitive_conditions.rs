@@ -3,9 +3,7 @@ use actionlint_expression_syntax::{
     ComparisonOperator, Expression as ExpressionTree, ExpressionKind,
 };
 use actionlint_expression_types::BuiltinFunction;
-use actionlint_rule_api::{
-    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_typed_project_expressions::{ExpressionMeaning, ExpressionOccurrence};
 
 use crate::expression_rule_support::{source_span, subexpressions};
@@ -20,11 +18,8 @@ use crate::suspicious_expression_support::{
 /// [case-insensitive-conditions-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L76
 pub struct CaseInsensitiveConditions;
 
-pub const CASE_INSENSITIVE_IDENTITY_COMPARISON: RuleCode = RuleCode::new(
-    "case-insensitive-identity-comparison",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const CASE_INSENSITIVE_IDENTITY_COMPARISON: RuleCode =
+    RuleCode::new("case-insensitive-identity-comparison", Severity::Warning);
 
 const IDENTITY_REFERENCES: [&str; 11] = [
     "github.ref",

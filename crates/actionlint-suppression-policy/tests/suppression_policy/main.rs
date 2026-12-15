@@ -15,7 +15,7 @@ use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, ProjectBuilder, ReferenceUnavailability,
     UnavailableReference,
 };
-use actionlint_rule_api::{DeclaredCodeFamily, GithubRunEffect, RuleDeclaration};
+use actionlint_rule_api::{DeclaredCodeFamily, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_suppression_policy::{
     ConfiguredIgnore, ForbiddenRules, ForbiddenSuppressionReporting, GO_RULE_CORRESPONDENCES,
@@ -942,7 +942,6 @@ fn family_rule_declaration() -> RuleDeclaration {
         Vec::new(),
         vec![DeclaredCodeFamily {
             prefix: "SC".to_owned(),
-            effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
         }],
     )
     .unwrap()

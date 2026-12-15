@@ -1,17 +1,13 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    ActionOutputDeclaration, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    ScopeOwner,
+    ActionOutputDeclaration, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
 };
 use actionlint_workflow_model::{ActionExecution, ActionOutput, ActionOutputValue};
 
 pub struct CompositeActionOutputValue;
 
-pub const COMPOSITE_OUTPUT_WITHOUT_VALUE: RuleCode = RuleCode::new(
-    "composite-output-without-value",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const COMPOSITE_OUTPUT_WITHOUT_VALUE: RuleCode =
+    RuleCode::new("composite-output-without-value", Severity::Warning);
 
 impl Rule for CompositeActionOutputValue {
     type Subject = ActionOutputDeclaration;

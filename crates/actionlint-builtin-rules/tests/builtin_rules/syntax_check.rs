@@ -2,9 +2,8 @@ use crate::common::{
     Finding, applied_fix, applied_manifest_fixes, applied_workflow_fixes, manifest_findings,
     workflow_findings,
 };
-use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::{FixApplicability, GithubRejection};
 use actionlint_project_model::DocumentKind;
-use actionlint_rule_api::GithubRunEffect;
 use indoc::{formatdoc, indoc};
 
 const RULE: &str = "syntax-check";
@@ -170,7 +169,7 @@ fn a_file_without_a_yaml_document_is_rejected_as_a_workflow_and_fails_the_step_a
         Some("add the keys on and jobs, or delete the file".to_owned()),
     );
     let manifest_failing_its_step = (
-        "no-yaml-document-in-action-manifest".to_owned(),
+        "no-yaml-document".to_owned(),
         "the action manifest holds no YAML document, and the runner fails the step that uses the action"
             .to_owned(),
         Some("add the keys name, description and runs, or delete the file".to_owned()),
@@ -352,7 +351,7 @@ fn an_unknown_key_gets_no_rename_to_a_tied_key_a_key_of_the_mapping_or_through_q
     similar_asserts::assert_eq!(
         actual: codes_and_texts(&workflow_findings(input, RULE)),
         expected: [
-            ("ignored-unknown-key", "tazhs-ignore"),
+            ("unknown-key", "tazhs-ignore"),
             ("unknown-key", "runs_on"),
             ("unknown-key", "\"timeout-minuts\""),
         ]
@@ -466,7 +465,7 @@ fn a_disallowed_value_with_one_close_allowed_value_is_renamed_to_it() {
     );
     similar_asserts::assert_eq!(
         actual: codes_and_texts(&manifest_findings(&manifest("node22"), RULE)),
-        expected: [("disallowed-value-in-action-manifest", "node22")]
+        expected: [("disallowed-value", "node22")]
     );
     similar_asserts::assert_eq!(actual: applied_manifest_fixes(&manifest("node22"), RULE), expected: []);
 }
@@ -530,33 +529,30 @@ fn a_path_in_this_repository_with_a_ref_loses_the_ref() {
 }
 
 #[test]
-fn a_manifest_form_that_only_the_runner_rejects_fails_while_the_runner_loads_the_action() {
+fn a_manifest_form_that_only_the_runner_rejects_is_rejected_when_github_loads_the_file() {
     let syntax_check = actionlint_builtin_rules::builtin_rule_set()
         .unwrap()
         .declarations()
         .into_iter()
         .find(|declaration| declaration.id().as_str() == RULE)
         .unwrap();
-    let effect_of = |name: &str| {
+    let rejection_of = |name: &str| {
         syntax_check
             .codes()
             .iter()
             .find(|declared| declared.code.as_str() == name)
-            .map(|declared| declared.effect_on_github_run)
+            .map(|declared| declared.github_rejection)
     };
     let loaded_by_the_runner = [
         "content-after-document-root",
         "non-specific-tag",
         "colon-inside-flow-plain-scalar",
         "missing-document-start-marker",
+        "unknown-key",
     ];
     similar_asserts::assert_eq!(
-        actual: loaded_by_the_runner.map(effect_of),
-        expected: [Some(GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction); 4]
-    );
-    similar_asserts::assert_eq!(
-        actual: effect_of("unknown-key-in-action-manifest"),
-        expected: Some(GithubRunEffect::JobFailsWhileTheRunnerSetsItUp)
+        actual: loaded_by_the_runner.map(rejection_of),
+        expected: [Some(Some(GithubRejection::WhenGithubLoadsTheFile)); 5]
     );
 }
 
@@ -579,7 +575,7 @@ fn an_extra_key_of_the_root_an_input_or_branding_is_information_and_elsewhere_fa
     };
     let unknown = |key: &str, place: &str, valid: &str| {
         (
-            "unknown-key-in-action-manifest".to_owned(),
+            "unknown-key".to_owned(),
             key.to_owned(),
             format!("key \"{key}\" is unknown in {place}"),
             Some(format!("valid keys are {valid}")),

@@ -1,19 +1,14 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{GithubRejection, Severity};
 use actionlint_project_model::ProjectDocument;
-use actionlint_rule_api::{
-    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_api::{Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_source_text::Span;
 use actionlint_template_tree::TemplateProblemKind;
 use actionlint_workflow_model::{Job as JobDeclaration, JobKind};
 
 pub struct EmptyJob;
 
-pub const JOB_WITHOUT_STEPS: RuleCode = RuleCode::new(
-    "job-without-steps",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const JOB_WITHOUT_STEPS: RuleCode = RuleCode::new("job-without-steps", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 fn has_unreadable_content_within(document: &ProjectDocument, span: Span) -> bool {
     let problems = document.problems();

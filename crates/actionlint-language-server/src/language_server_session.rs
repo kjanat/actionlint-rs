@@ -4,7 +4,7 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use actionlint::rule_api::ReportedText;
+use actionlint::diagnostic::ReportedText;
 use actionlint::source_text::{SourceId, SourceText};
 use actionlint::{AnalysisCancellationRequester, CheckError};
 use lsp_types::notification::{
@@ -55,8 +55,6 @@ use crate::published_diagnostics::{
     PublishedAnalysis, PublishedDiagnostic, PublishedFile, PublishedFix, PublishedValidity,
     TrackedTextEdit, UnplacedDiagnostic, UnplacedLocationReason,
 };
-use crate::rule_code_catalogue::RuleCodeCatalogue;
-use crate::rule_explanation::RuleListingError;
 use crate::snapshot_analysis::{
     AnalysisGeneration, AnalysisSnapshot, CompletedAnalysis, OpenDocument,
 };
@@ -97,7 +95,6 @@ pub enum ClientMessageOutcome {
 pub enum LanguageServerSessionError {
     InvalidInitializeParameters(serde_json::Error),
     MessageSerialization(serde_json::Error),
-    RuleListing(RuleListingError),
 }
 
 impl fmt::Display for LanguageServerSessionError {
@@ -109,7 +106,6 @@ impl fmt::Display for LanguageServerSessionError {
             Self::MessageSerialization(error) => {
                 write!(formatter, "a message could not be serialized: {error}")
             }
-            Self::RuleListing(error) => write!(formatter, "the rules are invalid: {error}"),
         }
     }
 }
@@ -191,7 +187,6 @@ pub struct LanguageServerSession {
     scheduled_analysis_cancellation: AnalysisCancellationRequester,
     published: PublishedAnalysis,
     configuration_file: Option<PathBuf>,
-    rule_codes: RuleCodeCatalogue,
     phase: ServerPhase,
     shown_check_failure: Option<String>,
     last_publication_of_each_file: Vec<(Uri, FilePublication)>,
@@ -539,8 +534,8 @@ fn applied_change(
 }
 
 impl LanguageServerSession {
-    pub fn new(configuration_file: Option<PathBuf>) -> Result<Self, LanguageServerSessionError> {
-        Ok(Self {
+    pub fn new(configuration_file: Option<PathBuf>) -> Self {
+        Self {
             workspace_roots: Vec::new(),
             workspace_edit_form: WorkspaceEditForm::UnversionedChanges,
             analysis_notes_delivery: AnalysisNotesDelivery::ClientIgnoresAnalysisNotes,
@@ -555,8 +550,6 @@ impl LanguageServerSession {
             scheduled_analysis_cancellation: AnalysisCancellationRequester::new(),
             published: PublishedAnalysis::default(),
             configuration_file,
-            rule_codes: RuleCodeCatalogue::of_builtin_rules_and_the_suppression_policy()
-                .map_err(LanguageServerSessionError::RuleListing)?,
             phase: ServerPhase::AwaitingInitialize,
             shown_check_failure: None,
             last_publication_of_each_file: Vec::new(),
@@ -564,7 +557,7 @@ impl LanguageServerSession {
             shown_notes: BTreeSet::new(),
             outgoing_messages: Vec::new(),
             analyses_to_start: Vec::new(),
-        })
+        }
     }
 
     pub fn initialize(
@@ -883,10 +876,8 @@ impl LanguageServerSession {
                 .map_err(LanguageServerSessionError::MessageSerialization)?,
             ),
         };
-        let tags: Vec<DiagnosticTag> = self
-            .rule_codes
-            .code(&published.rule, &published.code)
-            .and_then(|catalogued| catalogued.reported_text)
+        let tags: Vec<DiagnosticTag> = published
+            .reported_text
             .map(editor_tag)
             .into_iter()
             .filter(|tag| self.diagnostic_tags_the_client_shows.contains(tag))
@@ -1099,12 +1090,7 @@ impl LanguageServerSession {
                 published.validity == PublishedValidity::MatchesTheCurrentText
                     && position_is_within(position.position, published.diagnostic.range)
             })
-            .map(|published| {
-                (
-                    published.diagnostic.range,
-                    finding_hover_blocks(published, &self.rule_codes),
-                )
-            });
+            .map(|published| (published.diagnostic.range, finding_hover_blocks(published)));
         let targets = self
             .published
             .hover_targets
@@ -1660,7 +1646,7 @@ mod tests {
     use serde_json::json;
 
     fn initialized_session() -> LanguageServerSession {
-        let mut session = LanguageServerSession::new(None).unwrap();
+        let mut session = LanguageServerSession::new(None);
         session.initialize(json!({ "capabilities": {} })).unwrap();
         session
     }
@@ -1790,6 +1776,11 @@ mod tests {
             code: "code".to_owned(),
             statement: "rename".to_owned(),
             help: None,
+            reported_text: None,
+            github_verdict: crate::published_diagnostics::FindingGithubVerdict {
+                evaluation_point: None,
+                blocking: actionlint::diagnostic::Blocking::BlocksTheCheck,
+            },
             diagnostic: lsp_types::Diagnostic {
                 range: tracked_edit("/repository/a.yml", 0, "name: a").edits[0]
                     .edit
@@ -2000,7 +1991,7 @@ mod tests {
 
     #[test]
     fn before_the_initialize_request_requests_are_refused_and_notifications_dropped() {
-        let mut session = LanguageServerSession::new(None).unwrap();
+        let mut session = LanguageServerSession::new(None);
         handle(
             &mut session,
             opened("file:///repository/a.yml", "on: push\n"),
@@ -2045,7 +2036,7 @@ mod tests {
 
     #[test]
     fn the_initialize_response_precedes_the_watched_file_registration() {
-        let mut session = LanguageServerSession::new(None).unwrap();
+        let mut session = LanguageServerSession::new(None);
         handle(&mut session, request(1, HoverRequest::METHOD, json!({})));
         handle(
             &mut session,
@@ -2067,7 +2058,7 @@ mod tests {
         configuration_file: Option<PathBuf>,
         watched_files_capability: serde_json::Value,
     ) -> Vec<serde_json::Value> {
-        let mut session = LanguageServerSession::new(configuration_file).unwrap();
+        let mut session = LanguageServerSession::new(configuration_file);
         session
             .initialize(json!({
                 "capabilities": { "workspace": { "didChangeWatchedFiles": watched_files_capability } }
@@ -2153,8 +2144,7 @@ mod tests {
 
     #[test]
     fn a_save_of_the_explicit_configuration_file_withholds_the_findings_and_schedules_a_recheck() {
-        let mut session =
-            LanguageServerSession::new(Some(PathBuf::from("/settings/lint.yaml"))).unwrap();
+        let mut session = LanguageServerSession::new(Some(PathBuf::from("/settings/lint.yaml")));
         session.initialize(json!({ "capabilities": {} })).unwrap();
         handle(
             &mut session,

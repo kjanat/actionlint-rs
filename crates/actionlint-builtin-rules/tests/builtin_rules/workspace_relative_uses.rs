@@ -17,12 +17,12 @@ fn a_workspace_path_in_an_action_manifest_is_a_warning_with_a_reviewed_fix_to_it
             .collect::<Vec<_>>(),
         expected: [
             (
-                "workspace-path-in-action-manifest",
+                "workspace-path-without-a-known-checkout",
                 "\"./inner\" reads the workspace of the calling job, which holds what the caller checked out",
                 Some("write \"$/inner\" to run the action from the repository of this action at the same revision"),
             ),
             (
-                "workspace-path-in-action-manifest",
+                "workspace-path-without-a-known-checkout",
                 "\"./quoted\" reads the workspace of the calling job, which holds what the caller checked out",
                 Some("write \"$/quoted\" to run the action from the repository of this action at the same revision"),
             ),
@@ -35,13 +35,13 @@ fn a_workspace_path_in_an_action_manifest_is_a_warning_with_a_reviewed_fix_to_it
                 "Write \"$/inner\"",
                 FixApplicability::NeedsReview,
                 &manifest.replace("- uses: ./inner", "- uses: $/inner"),
-                &["workspace-path-in-action-manifest"],
+                &["workspace-path-without-a-known-checkout"],
             ),
             applied_fix(
                 "Write \"$/quoted\"",
                 FixApplicability::NeedsReview,
                 &manifest.replace("\"./quoted\"", "\"$/quoted\""),
-                &["workspace-path-in-action-manifest"],
+                &["workspace-path-without-a-known-checkout"],
             ),
         ]
     );

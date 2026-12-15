@@ -1,24 +1,18 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    ContainerOrService, ContainerOrServiceView, ContainerRole, GithubRunEffect, Reporter, Rule,
-    RuleCode, RuleContext, RuleMetadata,
+    ContainerOrService, ContainerOrServiceView, ContainerRole, Reporter, Rule, RuleCode,
+    RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{Container, ContainerCredentials as Credentials, Templated};
 
 pub struct ContainerCredentials;
 
-pub const HARDCODED_CONTAINER_PASSWORD: RuleCode = RuleCode::new(
-    "hardcoded-container-password",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const HARDCODED_CONTAINER_PASSWORD: RuleCode =
+    RuleCode::new("hardcoded-container-password", Severity::Error);
 
-pub const INCOMPLETE_REGISTRY_CREDENTIALS: RuleCode = RuleCode::new(
-    "incomplete-registry-credentials",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const INCOMPLETE_REGISTRY_CREDENTIALS: RuleCode =
+    RuleCode::new("incomplete-registry-credentials", Severity::Warning);
 
 impl Rule for ContainerCredentials {
     type Subject = ContainerOrService;

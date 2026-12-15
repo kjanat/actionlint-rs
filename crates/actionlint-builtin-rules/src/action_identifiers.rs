@@ -1,7 +1,7 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    ActionInputDeclaration, ActionOutputDeclaration, GithubRunEffect, Reporter, Rule, RuleCode,
-    RuleContext, RuleMetadata,
+    ActionInputDeclaration, ActionOutputDeclaration, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata,
 };
 use actionlint_workflow_model::{ActionInput, ActionOutput, Spanned};
 
@@ -13,17 +13,11 @@ pub struct ActionInputId;
 
 pub struct ActionOutputId;
 
-pub const INVALID_ACTION_INPUT_ID: RuleCode = RuleCode::new(
-    "invalid-action-input-id",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const INVALID_ACTION_INPUT_ID: RuleCode =
+    RuleCode::new("invalid-action-input-id", Severity::Warning);
 
-pub const INVALID_ACTION_OUTPUT_ID: RuleCode = RuleCode::new(
-    "invalid-action-output-id",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const INVALID_ACTION_OUTPUT_ID: RuleCode =
+    RuleCode::new("invalid-action-output-id", Severity::Warning);
 
 /// The id pattern follows `checkActionIdentifiers` in the Go implementation, which checks
 /// characters only.

@@ -2,17 +2,13 @@ use actionlint_analysis_engine::analyze;
 use actionlint_diagnostic::{FixApplicability, InvalidFix, RuleId, Severity};
 use actionlint_project_model::{Project, ProjectBuilder, ProjectDocument};
 use actionlint_rule_api::{
-    DocumentFile, GithubRunEffect, PanicPayload, ProposedFix, Reporter, Rule, RuleCode,
-    RuleContext, RuleDefect, RuleMetadata, RuleSet,
+    DocumentFile, PanicPayload, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleDefect,
+    RuleMetadata, RuleSet,
 };
 
 use crate::common::{OBSERVED, add_workflow, observed, observed_findings};
 
-const UNDECLARED: RuleCode = RuleCode::new(
-    "undeclared",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+const UNDECLARED: RuleCode = RuleCode::new("undeclared", Severity::Error);
 
 struct ReportsEveryDocument;
 

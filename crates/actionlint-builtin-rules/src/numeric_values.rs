@@ -1,9 +1,9 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
+use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
 use actionlint_expression_types::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_project_model::{ProjectDocument, UsesResolution, UsesSiteId};
 use actionlint_rule_api::{
-    DocumentFile, GithubRunEffect, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    DocumentFile, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{
@@ -16,31 +16,17 @@ use crate::source_text_edits::{report_with_fix_when_available, verbatim_scalar_r
 
 pub struct NumericValues;
 
-pub const MAX_PARALLEL_TRUNCATED: RuleCode = RuleCode::new(
-    "truncated",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const MAX_PARALLEL_TRUNCATED: RuleCode = RuleCode::new("truncated", Severity::Warning);
 
-pub const MAX_PARALLEL_NOT_POSITIVE: RuleCode = RuleCode::new(
-    "non-positive",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const MAX_PARALLEL_NOT_POSITIVE: RuleCode = RuleCode::new("non-positive", Severity::Warning);
 
 /// GitHub loads `max-parallel: 2147483647` and rejects `2147483648`, `4294967295`,
 /// `-4294967296`, `-.inf` and `.nan` at load.
-pub const MAX_PARALLEL_OUT_OF_RANGE: RuleCode = RuleCode::new(
-    "max-parallel-out-of-range",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const MAX_PARALLEL_OUT_OF_RANGE: RuleCode =
+    RuleCode::new("max-parallel-out-of-range", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const TRAILING_ZERO_FLOAT: RuleCode = RuleCode::new(
-    "trailing-zero-float",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const TRAILING_ZERO_FLOAT: RuleCode = RuleCode::new("trailing-zero-float", Severity::Warning);
 
 const SIGNIFICANT_DIGITS: usize = 15;
 

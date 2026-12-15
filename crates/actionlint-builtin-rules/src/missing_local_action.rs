@@ -1,26 +1,22 @@
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 use crate::workspace_relative_uses::self_repository_fix;
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
+use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
 use actionlint_project_model::{ReferenceUnavailability, UnavailableReference, WorkspaceCheckout};
 use actionlint_rule_api::{
-    GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext,
-    RuleMetadata, UsesStep, UsesStepView,
+    ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
+    UsesStep, UsesStepView,
 };
 use actionlint_workflow_model::{RunnerOperatingSystem, UsesReference, UsesSpecification};
 
 pub struct MissingLocalAction;
 
-pub const LOCAL_ACTION_NOT_FOUND: RuleCode = RuleCode::new(
-    "local-action-not-found",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const LOCAL_ACTION_NOT_FOUND: RuleCode =
+    RuleCode::new("local-action-not-found", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
-pub const LOCAL_ACTION_BEFORE_CHECKOUT: RuleCode = RuleCode::new(
-    "local-action-before-checkout",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const LOCAL_ACTION_BEFORE_CHECKOUT: RuleCode =
+    RuleCode::new("local-action-before-checkout", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 /// A local action directory spelled in another case than the repository spells it fails the step
 /// on Linux and runs on Windows.
@@ -34,18 +30,17 @@ pub const LOCAL_ACTION_BEFORE_CHECKOUT: RuleCode = RuleCode::new(
 ///
 /// With the directory `probe-case-action`, the step failed, and GitHub said "Can't find
 /// 'action.yml', 'action.yaml' or 'Dockerfile' under".
-pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS: RuleCode = RuleCode::new(
-    "local-action-directory-case-differs",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS: RuleCode =
+    RuleCode::new("local-action-directory-case-differs", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 /// The macOS runner is unmeasured, so a macOS job and a job of unknown platform get this code.
-pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS_ON_AN_UNDETERMINED_PLATFORM: RuleCode = RuleCode::new(
-    "local-action-directory-case-differs-on-an-undetermined-platform",
-    Severity::Warning,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS_ON_AN_UNDETERMINED_PLATFORM: RuleCode =
+    RuleCode::new(
+        "local-action-directory-case-differs-on-an-undetermined-platform",
+        Severity::Warning,
+    )
+    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 impl Rule for MissingLocalAction {
     type Subject = UsesStep;

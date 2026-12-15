@@ -28,7 +28,8 @@ pub use actionlint_shell_command_analysis as shell_command_analysis;
 pub use actionlint_source_text as source_text;
 pub use actionlint_suppression_policy::{
     REMOTE_FINDING_VISIBILITY_NAMES, RemoteFindingVisibility, RuleEnablement, RuleState,
-    SUPPRESSION_POLICY_RULE_CODES, go_rule_correspondence, go_rule_ids_selecting,
+    SUPPRESSION_POLICY_RULE_CODES, evaluation_point_of, go_rule_correspondence,
+    go_rule_ids_selecting,
 };
 
 pub use crate::configuration_messages::configuration_problem_wording;

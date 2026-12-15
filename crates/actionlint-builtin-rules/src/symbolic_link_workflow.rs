@@ -1,17 +1,13 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_project_model::{DocumentRole, ProjectDocument, RepositoryFileMode};
-use actionlint_rule_api::{
-    DocumentFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_api::{DocumentFile, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_source_text::{ByteOffset, Span};
 
 pub struct SymbolicLinkWorkflow;
 
-pub const WORKFLOW_FILE_IS_SYMBOLIC_LINK: RuleCode = RuleCode::new(
-    "workflow-file-is-symbolic-link",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const WORKFLOW_FILE_IS_SYMBOLIC_LINK: RuleCode =
+    RuleCode::new("workflow-file-is-symbolic-link", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for SymbolicLinkWorkflow {
     type Subject = DocumentFile;

@@ -1,5 +1,16 @@
 # Glossary
 
+**Evaluation point**: the place in a run where GitHub reads the text under a
+finding that it rejects: when it loads the workflow file, when the runner loads
+the action at the step that uses it, when the runner sets up the job, when it
+evaluates the `env` or `if` of a step, or when it runs the step.
+*Avoid*: run effect, effect on the run, failure stage
+
+**GitHub rejection**: GitHub refusing the text under a finding, either when it
+loads the file that holds the text or when it evaluates the place that holds
+it. Text without a GitHub rejection is text that GitHub accepts.
+*Avoid*: run effect, effect on the run, fails the run
+
 **Shell command options**: the options that the `shell:` value passes to the
 interpreter, together with the options the runner adds by default for bash and
 sh, such as `-e`.
