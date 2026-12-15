@@ -14,11 +14,12 @@ use actionlint::source_text::{ByteOffset, SourceText, Span};
 use actionlint_expression_syntax::{Expression, ExpressionKind};
 use actionlint_expression_types::{ContextName, ExpressionSite};
 use actionlint_project_discovery::classify_named_file;
-use actionlint_run_script_reading::ShellVariableName;
+use actionlint_run_script_reading::{
+    EnvironmentVariableAccess, ShellVariableName, UnlistedEnvironmentReadForm, read_script,
+};
 use actionlint_shell_command_analysis::{
-    CustomShells, EnvironmentVariableAccess, ShellInputOtherThanTheScriptFile,
-    UndeterminedShellArguments, UnlistedEnvironmentReadForm, UnsupportedShellInvocation,
-    read_script,
+    CustomShells, ShellInputOtherThanTheScriptFile, UndeterminedShellArguments,
+    UnsupportedShellInvocation,
 };
 use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
 use actionlint_workflow_model::{

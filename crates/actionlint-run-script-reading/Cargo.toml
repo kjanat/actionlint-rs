@@ -2,7 +2,7 @@
 name        = "actionlint-run-script-reading"
 version     = { workspace = true }
 edition     = { workspace = true }
-description = "Reads a run script for the variables it sets and reads and the accesses through names it cannot list"
+description = "Reads a run script of any language for its environment variables, output lines and runner file writes"
 repository  = { workspace = true }
 license     = { workspace = true }
 publish     = { workspace = true }
@@ -11,15 +11,17 @@ publish     = { workspace = true }
 layer = 2
 
 [dependencies]
-actionlint-expression-syntax      = { workspace = true }
-actionlint-shell-command-analysis = { workspace = true }
-shuck-ast                         = { workspace = true }
-shuck-indexer                     = { workspace = true }
-shuck-parser                      = { workspace = true }
-shuck-semantic                    = { workspace = true }
+actionlint-expression-syntax           = { workspace = true }
+actionlint-github-runner-compatibility = { workspace = true }
+actionlint-shell-command-analysis      = { workspace = true }
+shuck-ast                              = { workspace = true }
+shuck-indexer                          = { workspace = true }
+shuck-parser                           = { workspace = true }
+shuck-semantic                         = { workspace = true }
 
 [dev-dependencies]
 indoc                     = { workspace = true }
+serde_json                = { workspace = true }
 similar-asserts.workspace = true
 
 [lints]

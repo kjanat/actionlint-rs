@@ -14,8 +14,8 @@ mod windows_command_prompt;
 
 use std::ops::Range;
 
-use crate::script_languages::ScriptLanguage;
-use crate::shell_dialect::ShellDialect;
+use actionlint_shell_command_analysis::ScriptLanguage;
+use actionlint_shell_command_analysis::ShellDialect;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ScriptReaderLanguage {

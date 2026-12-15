@@ -5,7 +5,7 @@ use super::source_tokens::template_expression_ranges;
 use super::{
     RunnerFile, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm, WrittenText,
 };
-use crate::shell_dialect::ShellDialect;
+use actionlint_shell_command_analysis::ShellDialect;
 
 pub(crate) fn read(text: &str, dialect: ShellDialect) -> ScriptReading {
     let mut reading = ScriptReading::default();

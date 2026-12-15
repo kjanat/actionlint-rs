@@ -1,8 +1,9 @@
 use actionlint_builtin_rules::{ScriptReaderChoice, UncheckedScriptShell, script_reader_choice};
 use actionlint_project_model::{ProjectCallGraph, UndeterminedShell};
+use actionlint_run_script_reading::ScriptReaderLanguage;
 use actionlint_shell_command_analysis::{
-    CustomShell, CustomShells, ScriptLanguage, ScriptReaderLanguage, ShellDialect,
-    ShellInputOtherThanTheScriptFile, UnsupportedShellInvocation,
+    CustomShell, CustomShells, ScriptLanguage, ShellDialect, ShellInputOtherThanTheScriptFile,
+    UnsupportedShellInvocation,
 };
 use actionlint_workflow_model::{
     RunnerPlatform, StepSequenceOwner, UndeterminedRunnerPlatform, runner_knowledge_of_job,
