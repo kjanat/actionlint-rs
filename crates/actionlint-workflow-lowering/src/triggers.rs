@@ -12,7 +12,7 @@ use actionlint_workflow_model::{
     Triggers, WebhookTriggerConfiguration, WorkflowCallConfiguration, WorkflowCallInput,
     WorkflowCallInputType, WorkflowCallOutput, WorkflowCallSecret, WorkflowDispatchConfiguration,
     WorkflowDispatchInput, WorkflowDispatchInputDefinition, WorkflowDispatchInputProperties,
-    WorkflowDispatchInputType, WorkflowDispatchInputs,
+    WorkflowDispatchInputType, WorkflowDispatchInputs, WorkflowDispatchInputsEntry,
 };
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
@@ -447,9 +447,12 @@ impl Lowerer {
         let fields = self.fields(node, MappingPosition::WorkflowDispatchTrigger, forbidden)?;
         Some(WorkflowDispatchConfiguration {
             span: fields.span,
-            inputs: fields.value("inputs").and_then(|value| {
+            inputs: fields.entry("inputs").and_then(|(key_span, value)| {
                 if is_null(value) {
-                    return Some(WorkflowDispatchInputs::Null { span: value.span });
+                    return Some(WorkflowDispatchInputsEntry {
+                        key_span,
+                        inputs: WorkflowDispatchInputs::Null { span: value.span },
+                    });
                 }
                 self.declaration_section(value, |lowerer, name, node| {
                     if is_null(node) {
@@ -499,7 +502,10 @@ impl Lowerer {
                         definition: WorkflowDispatchInputDefinition::Mapping(properties),
                     })
                 })
-                .map(WorkflowDispatchInputs::Declared)
+                .map(|section| WorkflowDispatchInputsEntry {
+                    key_span,
+                    inputs: WorkflowDispatchInputs::Declared(section),
+                })
             }),
         })
     }

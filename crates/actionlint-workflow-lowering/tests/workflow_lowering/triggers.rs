@@ -710,7 +710,9 @@ fn workflow_call_problems() {
 fn declared_dispatch_inputs(
     dispatch: &actionlint_workflow_model::WorkflowDispatchConfiguration,
 ) -> &actionlint_workflow_model::DeclarationSection<WorkflowDispatchInput> {
-    let Some(WorkflowDispatchInputs::Declared(inputs)) = &dispatch.inputs else {
+    let Some(WorkflowDispatchInputs::Declared(inputs)) =
+        dispatch.inputs.as_ref().map(|entry| &entry.inputs)
+    else {
         panic!("{dispatch:?}")
     };
     inputs
@@ -742,10 +744,16 @@ fn null_workflow_dispatch_inputs_and_null_input_definitions_are_accepted() {
     let lowered = fixture.workflow();
     assert!(lowered.problems.is_empty(), "{:?}", lowered.problems);
     let triggers = lowered.value.unwrap().triggers.unwrap();
-    let Some(WorkflowDispatchInputs::Null { span }) = dispatch_of(&triggers).inputs else {
+    let Some(entry) = &dispatch_of(&triggers).inputs else {
         panic!("{triggers:?}")
     };
-    similar_asserts::assert_eq!(actual: fixture.slice(span), expected: "");
+    let WorkflowDispatchInputs::Null { span } = entry.inputs else {
+        panic!("{triggers:?}")
+    };
+    similar_asserts::assert_eq!(
+        actual: (fixture.slice(entry.key_span), fixture.slice(span)),
+        expected: ("inputs", "")
+    );
 
     let triggers = triggers_of(indoc! {r#"
             on:
