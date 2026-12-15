@@ -14,6 +14,7 @@ rust         = {
   targets    = ["wasm32-unknown-unknown", "wasm32-wasip2"],
 }
 tombi        = "latest"
+turbo        = "latest"
 wasm-bindgen = "0.2.130"
 
 [tool_alias]  # tombi: format.rules.table-keys-order = "ascending"
