@@ -132,12 +132,16 @@ impl Lowerer {
                     .items
                     .iter()
                     .filter_map(|item| self.plain_text(item, Emptiness::Forbidden))
+                    .filter(|name| !name.value.is_empty())
                     .collect(),
             ),
-            None => (
-                TriggerForm::SingleEvent,
-                vec![self.plain_text(node, Emptiness::Forbidden)?],
-            ),
+            None => {
+                let name = self.plain_text(node, Emptiness::Forbidden)?;
+                if name.value.is_empty() {
+                    return None;
+                }
+                (TriggerForm::SingleEvent, vec![name])
+            }
         };
         let triggers = names
             .into_iter()
