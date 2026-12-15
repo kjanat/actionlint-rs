@@ -139,6 +139,11 @@ const SITES_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS: [ExpressionSit
     ExpressionSite::JobStepCancelTarget,
 ];
 
+/// The languageservices schema gives `snapshot-if` these contexts. The runner schema gives it the
+/// contexts and functions of `step-if`, and GitHub run 49587902321 accepted `env` there at load.
+const LANGUAGESERVICES_SNAPSHOT_CONDITION_CONTEXTS: [&str; 6] =
+    ["github", "inputs", "vars", "needs", "strategy", "matrix"];
+
 fn schema_availability(
     workflow: &GithubTemplateSchema,
     action_manifest: &GithubTemplateSchema,
@@ -177,6 +182,10 @@ fn every_expression_site_has_the_contexts_and_functions_of_its_schema_position()
         let expected_schema_availability =
             if SITES_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS.contains(&site) {
                 BTreeSet::new()
+            } else if site == ExpressionSite::JobSnapshotCondition {
+                LANGUAGESERVICES_SNAPSHOT_CONDITION_CONTEXTS
+                    .map(|name| AvailableName::Context(name.to_owned()))
+                    .into()
             } else {
                 table_names(site.availability())
             };
