@@ -524,7 +524,9 @@ fn action_manifests_ignore_unknown_root_keys_and_reject_unknown_runtimes() {
     );
     similar_asserts::assert_eq!(
         actual: observe_rust_verdict(&unknown_runtime),
-        expected: Ok(RustVerdict::Rejected(vec![problem("builtin-rule/syntax-check/disallowed-value")]))
+        expected: Ok(RustVerdict::Rejected(vec![problem(
+            "builtin-rule/syntax-check/disallowed-value-in-action-manifest"
+        )]))
     );
 }
 
