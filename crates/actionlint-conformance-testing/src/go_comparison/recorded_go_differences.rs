@@ -171,11 +171,13 @@ pub fn compare_with_recorded_go_differences(
         }
     }
     for (input, differences) in observed {
-        for position in differences.only_go.iter().chain(&differences.only_rust) {
-            *report
-                .differences_by_rule
-                .entry(position.rule.clone())
-                .or_default() += 1;
+        let rules = differences
+            .only_go
+            .iter()
+            .chain(differences.only_rust.iter().map(|coded| &coded.position))
+            .map(|position| &position.rule);
+        for rule in rules {
+            *report.differences_by_rule.entry(rule.clone()).or_default() += 1;
         }
         let recorded = recorded_per_input.remove(input).unwrap_or_default();
         let unrecorded = FindingDifferences {
