@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
 use actionlint::{
-    CheckVerdict, CheckedProject, CommandLineSettings, ProjectAnalysis, TerminalColors,
-    check_paths_with_configuration, check_verdict, render_check_summary,
+    CheckVerdict, CheckedProject, CommandLineSettings, NativeHttpClient, ProjectAnalysis,
+    TerminalColors, check_paths_with_configuration, check_verdict, render_check_summary,
 };
-use fujo::{Arg, CliError, Command, Flag, Optional, Required, arg, flag, value};
+use fujo::{Arg, CliError, Command, Flag, Optional, Output, Required, arg, flag, value};
 
 use crate::operational_failure::{OPERATIONAL_FAILURE_EXIT_STATUS, operational_failure, with_help};
 use crate::project_input_flags::{
@@ -48,6 +48,7 @@ pub fn run_check(
     paths: Option<&Vec<PathBuf>>,
     project_inputs: &crate::project_input_flags::ProjectInputValues<'_>,
     runner_inputs: &RunnerInputValues<'_>,
+    output: &Output,
 ) -> Result<Vec<CheckedProject>, CliError> {
     let paths = paths.map_or(&[][..], Vec::as_slice);
     let host = NativeCheckHost::new();
@@ -55,10 +56,14 @@ pub fn run_check(
     runner_host_inputs
         .assessment_date
         .get_or_insert_with(today_in_utc);
-    let settings = with_downloaded_enforced_policies(CommandLineSettings {
-        runner_host_inputs,
-        ..command_line_settings(project_inputs)
-    })
+    let settings = with_downloaded_enforced_policies(
+        CommandLineSettings {
+            runner_host_inputs,
+            ..command_line_settings(project_inputs)
+        },
+        &NativeHttpClient::new(),
+        output,
+    )
     .map_err(|error| operational_failure("CHECK_FAILED", &error))?;
     check_paths_with_configuration(&host.environment(), paths, &settings)
         .map_err(|error| with_help(operational_failure("CHECK_FAILED", &error), error.help()))
@@ -113,7 +118,7 @@ pub fn check_command() -> Command {
                 ExistingReportFiles::Refuse
             };
             ensure_report_files_may_be_written(&targets, existing)?;
-            let checked = run_check(values.paths, &values.project, &values.runners)?;
+            let checked = run_check(values.paths, &values.project, &values.runners, context.out)?;
             let analyses: Vec<ProjectAnalysis<'_>> =
                 checked.iter().map(CheckedProject::view).collect();
             let hidden_remote_findings = checked

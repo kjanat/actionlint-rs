@@ -58,7 +58,8 @@ pub use actionlint_analysis_cancellation::{
 };
 pub use actionlint_analysis_engine::{AnalysisReport, analyze, unavailability_reason};
 pub use actionlint_host_interfaces::{
-    CommitId, CommittedFileLocation, FileSystem, GitRepository, InMemoryFileSystem,
+    CommitId, CommittedFileLocation, FileSystem, GitRepository, HttpClient, HttpFailure,
+    HttpGetRequest, HttpResponse, HttpResponseBody, InMemoryFileSystem,
     InMemoryRemoteRepositoryFiles, RemoteFileContent, RemoteFileLocation, RemoteRepositoryFiles,
     RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
 };
