@@ -201,6 +201,22 @@ fn a_go_rule_and_code_resolves_through_the_go_code_table_in_levels_and_ignores()
 }
 
 #[test]
+fn the_go_rule_id_unused_suppression_also_sets_inline_suppression() {
+    let resolved = resolved("lint: { rules: { conventions: { unused-suppression: off } } }");
+    similar_asserts::assert_eq!(actual: resolved.problems, expected: []);
+    similar_asserts::assert_eq!(
+        actual: states(
+            &resolved,
+            &[whole_rule("unused-suppression"), whole_rule("inline-suppression")]
+        ),
+        expected: [
+            ("unused-suppression".to_owned(), RuleState::Disabled),
+            ("inline-suppression".to_owned(), RuleState::Disabled),
+        ]
+    );
+}
+
+#[test]
 fn a_go_rule_id_with_a_code_it_lacks_is_an_unknown_code_of_that_go_rule() {
     let parsed = parse(
         "lint: { rules: { disable: [id/no-such-code] } }",
