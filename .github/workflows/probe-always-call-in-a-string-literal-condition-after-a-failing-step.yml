@@ -7,8 +7,6 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
-      - run: |
-          echo "the failing step ran"
-          exit 1
+      - uses: ./missing-action
       - if: ${{ 'always()' }}
         run: echo "the probed step ran"

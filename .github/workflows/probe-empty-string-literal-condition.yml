@@ -8,6 +8,4 @@ jobs:
     timeout-minutes: 5
     steps:
       - if: ${{ '' }}
-        run: |
-          echo "the probed step ran"
-          exit 1
+        run: echo "the probed step ran"
