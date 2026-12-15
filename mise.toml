@@ -2,20 +2,21 @@
 #:tombi toml-version = "v1.1.0"
 
 [tools]  # tombi: format.rules.table-keys-order = "ascending"
-envctl       = "latest"
-kprint       = { version = "latest", minimum_release_age = "0s" }
-node         = "26"
-pnpm         = "12.29.0"
-rumdl        = "latest"
-runner-run   = "latest"
-rust         = {
+envctl                = "latest"
+kprint                = { version = "latest", minimum_release_age = "0s" }
+node                  = "26"
+"npm:git-remote-refs" = { version = "latest", minimum_release_age = "0s" }
+pnpm                  = "12.29.0"
+rumdl                 = "latest"
+runner-run            = "latest"
+rust                  = {
   version    = "nightly",
   components = ["rustfmt", "clippy"],
   targets    = ["wasm32-unknown-unknown", "wasm32-wasip2"],
 }
-tombi        = "latest"
-turbo        = "latest"
-wasm-bindgen = "0.2.130"
+tombi                 = "latest"
+turbo                 = "latest"
+wasm-bindgen          = "0.2.130"
 
 [tool_alias]  # tombi: format.rules.table-keys-order = "ascending"
 envctl       = "github:kjanat/envctl"
@@ -70,12 +71,12 @@ lint                    = { run = "turbo run lint" }
 plugins                 = { run = "turbo run build:plugins" }
 "record:event-payloads" = { run = "turbo run record:event-payloads" }
 "record:go-findings"    = {
-  run = 'GO_ACTIONLINT_MASTER_COMMIT="$(git ls-remote https://github.com/kjanat/actionlint refs/heads/master | cut -f1)" turbo run record:go-findings'
+  run = 'GO_ACTIONLINT_MASTER_COMMIT="$(git-remote-refs get kjanat/actionlint master --branch)" turbo run record:go-findings'
 }
 "record:loose-mappings" = { run = "turbo run record:loose-mappings" }
 test                    = { run = "turbo run test" }
 "test:compatibility"    = {
-  run = 'GO_ACTIONLINT_MASTER_COMMIT="$(git ls-remote https://github.com/kjanat/actionlint refs/heads/master | cut -f1)" turbo run test:compatibility'
+  run = 'GO_ACTIONLINT_MASTER_COMMIT="$(git-remote-refs get kjanat/actionlint master --branch)" turbo run test:compatibility'
 }
 "test:js"               = { run = "turbo run test:js" }
 "test:vscode"           = { run = "xvfb-run -a turbo run test:vscode" }

@@ -34,6 +34,6 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.node-caches.outputs.playwright }}
       - run: mise deps
       - name: Name the commit of kjanat/actionlint master
-        run: echo "GO_ACTIONLINT_MASTER_COMMIT=$(git ls-remote https://github.com/kjanat/actionlint refs/heads/master | cut -f1)" >> "$GITHUB_ENV"
+        run: echo "GO_ACTIONLINT_MASTER_COMMIT=$(git-remote-refs get kjanat/actionlint master --branch)" >> "$GITHUB_ENV"
       - name: Compare with the Go implementation and check each recording
         run: turbo run test:compatibility

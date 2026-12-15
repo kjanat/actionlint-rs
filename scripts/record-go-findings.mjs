@@ -70,7 +70,7 @@ export function goActionlintCommit(environment) {
 	const commit = environment.GO_ACTIONLINT_MASTER_COMMIT ?? '';
 	if (!/^[a-f0-9]{40}$/.test(commit)) {
 		throw new Error(
-			'GO_ACTIONLINT_MASTER_COMMIT holds no commit: set it from git ls-remote https://github.com/kjanat/actionlint refs/heads/master',
+			'GO_ACTIONLINT_MASTER_COMMIT holds no commit: set it from git-remote-refs get kjanat/actionlint master --branch',
 		);
 	}
 	return commit;
