@@ -2522,13 +2522,13 @@ fn enforced_policy_files_and_their_extends_chains_feed_the_rule_inputs_without_a
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(
-            "policies/base.yml",
+            "shared/base.yml",
             enforced_policy_layer(&[("shared", "base"), ("base-only", "inherited")]),
         )
         .with_file(
             "policies/child.yml",
             format!(
-                "extends: [base.yml]\n{}",
+                "extends: [../shared/base.yml]\n{}",
                 enforced_policy_layer(&[("shared", "replacement"), ("child-only", "child")])
             ),
         )
