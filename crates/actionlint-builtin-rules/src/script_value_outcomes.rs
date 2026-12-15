@@ -11,7 +11,7 @@ use actionlint_shell_command_analysis::CustomShells;
 use actionlint_workflow_command_parsing::runner_file_record_values;
 use actionlint_workflow_model::{
     ActionExecution, ActionManifest, EmbeddedExpression, InterpolatedSegment, RunnerPlatform, Step,
-    StepExecution, StepSequenceItems, Templated, TemplatedMappingEntry,
+    StepExecution, StepSequenceItems, Templated, TemplatedMappingEntry, UndeterminedRunnerPlatform,
 };
 
 use crate::script_injection::GITHUB_SCRIPT_ACTION_PREFIX;
@@ -416,7 +416,9 @@ pub(crate) fn values_of_written_output<'step>(
             selection: run.shell.as_ref()?,
             origin: SettingOrigin::Step,
         },
-        RunnerPlatform::Undetermined,
+        RunnerPlatform::Undetermined(
+            UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
+        ),
         &CustomShells::default(),
     ) else {
         return None;
