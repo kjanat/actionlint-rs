@@ -35,6 +35,9 @@ enum GithubVerdict {
     JobFailedOnARunnerGroupTheProbeRepositoryLacks,
     /// GitHub loaded the file, and its trigger started no run.
     LoadedWithoutARun,
+    /// GitHub loaded the file and failed the run at startup with "`snapshot` is not supported for
+    /// personal repositories.". The probe repository belongs to a person.
+    RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
 }
 
 /// A probe file and what GitHub did with it.
@@ -396,7 +399,10 @@ fn run_verdict_of_github(verdict: GithubVerdict) -> RunVerdict {
         | GithubVerdict::LoadedAndSkippedItsOnlyJob
         | GithubVerdict::Ran
         | GithubVerdict::JobFailedOnARunnerGroupTheProbeRepositoryLacks
-        | GithubVerdict::LoadedWithoutARun => RunVerdict::Runs,
+        | GithubVerdict::LoadedWithoutARun
+        | GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake => {
+            RunVerdict::Runs
+        }
     }
 }
 
@@ -2144,6 +2150,186 @@ const EXTRA_KEYS_IN_ACTION_MANIFESTS: ProbeDirectory = ProbeDirectory::new(
     ),
 ]);
 
+const MISSING_REQUIRED_KEY: &[(Severity, &str)] =
+    &[(Severity::Error, "syntax-check/missing-required-key")];
+
+const FILTER_WITH_ITS_IGNORE_FILTER: &[(Severity, &str)] =
+    &[(Severity::Error, "events/filter-with-its-ignore-filter")];
+
+const GO_DIFFERENCES: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-15-go-differences",
+    &[
+        ProbeFile::new(
+            "probe-upper-case-schedule-event-with-null-value.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-upper-case-schedule-event-with-a-cron-entry.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/wrong-value-shape")]),
+        ProbeFile::new(
+            "probe-upper-case-event-name-as-a-mapping-key.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-env-context-in-snapshot-if.yml",
+            GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
+        ),
+        ProbeFile::new(
+            "probe-runner-context-in-snapshot-if.yml",
+            GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
+        ),
+        ProbeFile::new(
+            "probe-control-github-context-in-snapshot-if.yml",
+            GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
+        ),
+        ProbeFile::new(
+            "probe-workflow-defaults-empty-mapping.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-workflow-defaults-null.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/wrong-value-shape")]),
+        ProbeFile::new(
+            "probe-float-literal-above-double-range.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "expression-syntax/invalid-syntax")]),
+        ProbeFile::new(
+            "probe-integer-literal-above-int32-range.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-job-container-with-upper-case-image-key.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-key")]),
+        ProbeFile::new(
+            "probe-job-container-mapping-without-image.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "container-image/job-container-mapping-without-image-key",
+        )]),
+        ProbeFile::new(
+            "probe-service-without-image.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "container-image/service-container-without-image",
+        )]),
+        ProbeFile::new(
+            "probe-concurrency-without-group.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(MISSING_REQUIRED_KEY),
+        ProbeFile::new(
+            "probe-snapshot-without-image-name.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(MISSING_REQUIRED_KEY),
+        ProbeFile::new(
+            "probe-job-without-runs-on.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(MISSING_REQUIRED_KEY),
+        ProbeFile::new(
+            "probe-environment-without-name.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(MISSING_REQUIRED_KEY),
+        ProbeFile::new(
+            "probe-concurrency-queue-max-with-cancel-in-progress-position.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "concurrency-group/queue-maximum-with-cancel-in-progress",
+        )]),
+        ProbeFile::new("probe-on-null.yml", GithubVerdict::RejectedAtLoad)
+            .with_required_findings(&[(Severity::Error, "syntax-check/empty-string")]),
+        ProbeFile::new(
+            "probe-empty-schedule-sequence-position.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "events/schedule-without-entries")]),
+        ProbeFile::new(
+            "probe-branches-ignore-after-branches.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(FILTER_WITH_ITS_IGNORE_FILTER),
+        ProbeFile::new(
+            "probe-branches-ignore-before-branches.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(FILTER_WITH_ITS_IGNORE_FILTER),
+        ProbeFile::new(
+            "probe-paths-and-paths-ignore-under-pull-request-review.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(FILTER_WITH_ITS_IGNORE_FILTER),
+        ProbeFile::new(
+            "probe-needs-cycle-position.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "job-needs/needs-dependency-cycle")]),
+        ProbeFile::new(
+            "probe-needs-unknown-job-position.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "job-needs/needs-unknown-job")]),
+        ProbeFile::new(
+            "probe-wait-and-wait-all-in-one-step.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/ambiguous-step-kind")]),
+        ProbeFile::new(
+            "probe-workflow-dispatch-with-26-inputs.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "events/too-many-workflow-dispatch-inputs")]),
+        ProbeFile::new("probe-on-empty-mapping.yml", GithubVerdict::RejectedAtLoad)
+            .with_required_findings(&[(
+                Severity::Error,
+                "empty-triggers/workflow-without-triggers",
+            )]),
+        ProbeFile::new(
+            "probe-action-branding-color-unknown.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(Severity::Warning, "action-branding/unknown-branding-color")]),
+        ProbeFile::new(
+            "probe-action-runtime-python3.yml",
+            GithubVerdict::StepFailed,
+        ),
+        ProbeFile::new(
+            "probe-expression-syntax-error-position.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "expression-syntax/invalid-syntax")]),
+        ProbeFile::new(
+            "probe-unclosed-expression-position.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/invalid-template")]),
+    ],
+)
+.with_files_outside_the_workflows_directory(&[
+    (
+        "probe-branding-color-unknown/action.yml",
+        ".github/actions/probe-branding-color-unknown/action.yml",
+    ),
+    (
+        "probe-runtime-python3/action.yml",
+        ".github/actions/probe-runtime-python3/action.yml",
+    ),
+]);
+
 const MAX_PARALLEL_RANGE: ProbeDirectory = ProbeDirectory::new(
     "2026-12-09-max-parallel-range",
     &[
@@ -3082,7 +3268,7 @@ const YAML_STRUCTURE_ERRORS_IN_WORKFLOWS: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 74] = [
+const PROBE_DIRECTORIES: [&ProbeDirectory; 75] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -3157,6 +3343,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 74] = [
     &YAML_STRUCTURE_ERRORS_IN_WORKFLOWS,
     &SELF_REPOSITORY_ACTION_REFERENCES,
     &EXTRA_KEYS_IN_ACTION_MANIFESTS,
+    &GO_DIFFERENCES,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -3576,4 +3763,9 @@ fn the_pipeline_rejects_the_yaml_scanner_errors_github_rejected() {
 #[test]
 fn the_pipeline_loads_and_rejects_the_yaml_document_structures_github_did() {
     assert_the_pipeline_agrees_with_github(&YAML_STRUCTURE_ERRORS_IN_WORKFLOWS);
+}
+
+#[test]
+fn the_pipeline_loads_and_rejects_the_go_differences_github_measured() {
+    assert_the_pipeline_agrees_with_github(&GO_DIFFERENCES);
 }

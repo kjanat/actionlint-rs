@@ -1,0 +1,9 @@
+name: probe-branding-color-unknown
+description: Unknown branding color
+branding:
+  color: pink
+runs:
+  using: composite
+  steps:
+    - run: echo reached
+      shell: bash
