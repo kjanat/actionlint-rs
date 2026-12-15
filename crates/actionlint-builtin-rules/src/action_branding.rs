@@ -321,7 +321,7 @@ impl Rule for ActionBrandingCheck {
             &UNKNOWN_BRANDING_ICON,
             icon.span,
             DiagnosticWording::stating(format!(
-                "branding icon \"{}\" is not one of the Feather icons GitHub Marketplace shows",
+                "branding icon \"{}\" is not an icon of GitHub Marketplace, so the Marketplace shows no icon",
                 icon.value
             ))
             .with_help("see https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#brandingicon"),
