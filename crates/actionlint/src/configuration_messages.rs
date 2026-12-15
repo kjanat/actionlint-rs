@@ -142,6 +142,7 @@ fn configuration_problem_help(kind: &ConfigurationProblemKind) -> Option<String>
         | ConfigurationProblemKind::UnknownChoice { .. }
         | ConfigurationProblemKind::MissingRequiredKey { .. }
         | ConfigurationProblemKind::EmptyText { .. }
+        | ConfigurationProblemKind::EmptyList { .. }
         | ConfigurationProblemKind::InvalidFilePattern { .. }
         | ConfigurationProblemKind::InvalidDuration { .. }
         | ConfigurationProblemKind::UnknownRule { .. }
@@ -219,6 +220,9 @@ fn configuration_problem_statement(kind: &ConfigurationProblemKind) -> String {
         }
         ConfigurationProblemKind::EmptyText { path } => {
             format!("setting \"{path}\" is an empty string")
+        }
+        ConfigurationProblemKind::EmptyList { path } => {
+            format!("setting \"{path}\" is an empty list")
         }
         ConfigurationProblemKind::InvalidFilePattern {
             path,

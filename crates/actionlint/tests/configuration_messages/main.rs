@@ -201,6 +201,13 @@ fn every_configuration_problem_has_a_message() {
             None,
         ),
         (
+            ConfigurationProblemKind::EmptyList {
+                path: path("lint.rules.security.missing-permissions.options.require-at"),
+            },
+            "setting \"lint.rules.security.missing-permissions.options.require-at\" is an empty list",
+            None,
+        ),
+        (
             problem_kind("files: { excludes: [\"[\"] }\n", ConfigurationFormat::Yaml),
             "setting \"files.excludes[0]\" holds the invalid file pattern \"[\": has a character class without \"]\"",
             None,

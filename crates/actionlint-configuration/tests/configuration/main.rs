@@ -6,7 +6,8 @@ use std::time::Duration;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
 use actionlint_builtin_rules::{
-    JobTimeoutLimits, RepositoryRunnerLabels, RunnerLabelPatternProblem, TimeoutMinutes,
+    JobTimeoutLimits, PermissionRequirement, RepositoryRunnerLabels, RunnerLabelPatternProblem,
+    TimeoutMinutes,
 };
 use actionlint_configuration::{
     CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat, ConfigurationProblemKind,
@@ -165,7 +166,9 @@ fn assert_full_configuration(parsed: &ParsedConfigurationFile, text: &str) {
             .iter()
             .find_map(|setting| match &setting.options {
                 Some(RuleOptions::ForbiddenSuppression(options)) => options.rules.clone(),
-                Some(RuleOptions::JobTimeout(_)) | None => None,
+                Some(RuleOptions::JobTimeout(_) | RuleOptions::MissingPermissions(_)) | None => {
+                    None
+                }
             });
     similar_asserts::assert_eq!(
         actual: settings,
@@ -546,6 +549,7 @@ fn unknown_keys_warn_at_the_top_level_and_fail_below_it() {
             | ConfigurationProblemKind::UnknownChoice { .. }
             | ConfigurationProblemKind::MissingRequiredKey { .. }
             | ConfigurationProblemKind::EmptyText { .. }
+            | ConfigurationProblemKind::EmptyList { .. }
             | ConfigurationProblemKind::InvalidFilePattern { .. }
             | ConfigurationProblemKind::IgnoreWithoutLocationSelector { .. }
             | ConfigurationProblemKind::InvalidDuration { .. }
@@ -664,6 +668,7 @@ fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
             | ConfigurationProblemKind::UnknownChoice { .. }
             | ConfigurationProblemKind::MissingRequiredKey { .. }
             | ConfigurationProblemKind::EmptyText { .. }
+            | ConfigurationProblemKind::EmptyList { .. }
             | ConfigurationProblemKind::InvalidFilePattern { .. }
             | ConfigurationProblemKind::IgnoreWithoutLocationSelector { .. }
             | ConfigurationProblemKind::InvalidDuration { .. }
@@ -798,6 +803,7 @@ fn invalid_values_name_the_setting_and_the_expected_value() {
                 | ConfigurationProblemKind::DuplicateKey { .. }
                 | ConfigurationProblemKind::UnknownKey { .. }
                 | ConfigurationProblemKind::UnsupportedSetting { .. }
+                | ConfigurationProblemKind::EmptyList { .. }
                 | ConfigurationProblemKind::UnknownRule { .. }
                 | ConfigurationProblemKind::UnknownRuleCode { .. }
                 | ConfigurationProblemKind::CodeSettingOfADisabledRule { .. }
@@ -1662,6 +1668,75 @@ fn job_timeout_options_read_a_minimum_and_a_maximum_in_minutes() {
                     path: options.key("min-minutes"),
                     minimum: minutes(60.0),
                     maximum: minutes(30.0),
+                }
+            )]
+        )
+    );
+}
+
+#[test]
+fn missing_permissions_options_read_one_require_at_location_or_a_list() {
+    let options_of = |require_at: &str| {
+        let text = format!(
+            "lint: {{ rules: {{ security: {{ missing-permissions: {{ level: on, options: {{ require-at: {require_at} }} }} }} }} }}"
+        );
+        let parsed = parse(&text, ConfigurationFormat::Yaml);
+        (
+            parsed
+                .configuration
+                .rule_settings
+                .iter()
+                .map(|setting| setting.options.clone())
+                .collect::<Vec<_>>(),
+            problems_under_their_text(&parsed, &text)
+                .into_iter()
+                .map(|(under, kind)| (under.to_owned(), kind))
+                .collect::<Vec<_>>(),
+        )
+    };
+    let require_at = path(&[
+        "lint",
+        "rules",
+        "security",
+        "missing-permissions",
+        "options",
+        "require-at",
+    ]);
+    let required = |requirement| vec![Some(RuleOptions::MissingPermissions(requirement))];
+    similar_asserts::assert_eq!(
+        actual: options_of("workflow"),
+        expected: (required(PermissionRequirement::Workflow), vec![])
+    );
+    similar_asserts::assert_eq!(
+        actual: options_of("[every-job]"),
+        expected: (required(PermissionRequirement::EveryJob), vec![])
+    );
+    similar_asserts::assert_eq!(
+        actual: options_of("[every-job, workflow, workflow]"),
+        expected: (required(PermissionRequirement::WorkflowAndEveryJob), vec![])
+    );
+    similar_asserts::assert_eq!(
+        actual: options_of("[]"),
+        expected: (
+            required(PermissionRequirement::WorkflowOrEveryJob),
+            vec![(
+                "[]".to_owned(),
+                ConfigurationProblemKind::EmptyList {
+                    path: require_at.clone()
+                }
+            )]
+        )
+    );
+    similar_asserts::assert_eq!(
+        actual: options_of("[workflow, everywhere]"),
+        expected: (
+            required(PermissionRequirement::Workflow),
+            vec![(
+                "everywhere".to_owned(),
+                ConfigurationProblemKind::UnknownChoice {
+                    path: require_at.index(1),
+                    value: "everywhere".to_owned(),
+                    choices: &["workflow", "every-job"],
                 }
             )]
         )
