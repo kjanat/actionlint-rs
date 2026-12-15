@@ -1567,7 +1567,9 @@ fn an_ignored_shell_name_error_leaves_no_script_note_while_every_script_rule_is_
         .with_file("repo/.git/HEAD", "")
         .with_file(
             "repo/.github/workflows/ci.yml",
-            include_str!("fixtures/unknown-shell-name-workflow.yml"),
+            include_str!(
+                "fixtures/unknown-shell-name-under-script-rules-that-are-off-workflow.yml"
+            ),
         )
         .with_file(
             "repo/.github/actionlint.yaml",
