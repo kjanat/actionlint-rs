@@ -30,6 +30,7 @@ pub const RUST_CONFIGURATION_WITHOUT_SETTINGS: &str = "{}\n";
 const CACHE_DIRECTORY: &str = "cache";
 const FIXTURE_FILE_ARGUMENT_PREFIX: &str = "fixture:";
 const FIXTURE_FILES_DIRECTORY: &str = "tests/fixtures";
+const ENFORCED_POLICY_DIRECTORY: &str = "enforced-policies";
 
 /// The Go recording runs with `--no-tools`, which turns its ShellCheck rule off.
 pub const SHELLCHECK_RULE_OF_RSHELLCHECK: &str = "rshellcheck";
@@ -57,7 +58,16 @@ impl ComparisonPlugins {
 #[derive(Clone, Default)]
 pub struct RustCheckInputs {
     pub runner_host_inputs: RunnerHostInputs,
+    pub enforced_lifecycle_policies: Vec<GoTestProjectFile>,
     pub plugins: Option<ComparisonPlugins>,
+}
+
+/// The check inputs that the Go arguments of one recorded input name. An enforced policy is a
+/// fixture file, which the Rust check reads below `enforced-policies`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordedGoCheckFlags {
+    pub runner_host_inputs: RunnerHostInputs,
+    pub enforced_lifecycle_policies: Vec<GoTestProjectFile>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,6 +93,10 @@ pub enum FixtureGoArgumentError {
         input: ComparisonInputIdentifier,
         problem: WorkflowServiceProblem,
     },
+    EnforcedPolicyOutsideFixtures {
+        input: ComparisonInputIdentifier,
+        value: String,
+    },
 }
 
 fn fixture_argument_value(
@@ -101,14 +115,15 @@ fn fixture_argument_value(
     })
 }
 
-/// The runner inputs of one recorded input: the assessment date of the recording, and the runner
-/// flags that the input passes to Go. A `fixture:` value names a file below `tests/fixtures`.
-pub fn recorded_runner_host_inputs(
+/// The check inputs of one recorded input: the assessment date of the recording, and the runner
+/// and `--enforce-policy` flags that the input passes to Go. A `fixture:` value names a file below
+/// `tests/fixtures`.
+pub fn recorded_go_check_flags(
     repository_root: &Path,
     input: &ComparisonInputIdentifier,
     assessment_date: &str,
     fixture_go_arguments: &[String],
-) -> Result<RunnerHostInputs, FixtureGoArgumentError> {
+) -> Result<RecordedGoCheckFlags, FixtureGoArgumentError> {
     let date = |text: &str| {
         CalendarDate::parse(text).ok_or_else(|| FixtureGoArgumentError::InvalidDate {
             input: input.clone(),
@@ -119,6 +134,7 @@ pub fn recorded_runner_host_inputs(
         assessment_date: Some(date(assessment_date)?),
         ..RunnerHostInputs::default()
     };
+    let mut enforced_lifecycle_policies = Vec::new();
     let mut service_kind: Option<String> = None;
     let mut service_version: Option<String> = None;
     let mut arguments = fixture_go_arguments.iter();
@@ -129,6 +145,19 @@ pub fn recorded_runner_host_inputs(
                 input: input.clone(),
                 flag: flag.clone(),
             })?;
+        if flag == "--enforce-policy" {
+            let Some(fixture) = value.strip_prefix(FIXTURE_FILE_ARGUMENT_PREFIX) else {
+                return Err(FixtureGoArgumentError::EnforcedPolicyOutsideFixtures {
+                    input: input.clone(),
+                    value: value.clone(),
+                });
+            };
+            enforced_lifecycle_policies.push(GoTestProjectFile {
+                path: fixture.to_owned(),
+                text: fixture_argument_value(repository_root, input, value)?,
+            });
+            continue;
+        }
         let value = fixture_argument_value(repository_root, input, value)?;
         match flag.as_str() {
             "--as-of" | "--runner-as-of" => inputs.assessment_date = Some(date(&value)?),
@@ -164,7 +193,10 @@ pub fn recorded_runner_host_inputs(
             })?,
         );
     }
-    Ok(inputs)
+    Ok(RecordedGoCheckFlags {
+        runner_host_inputs: inputs,
+        enforced_lifecycle_policies,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -379,6 +411,18 @@ pub fn observe_rust_findings(
         }
         GoTestProject::InputAlone => RepositoryFileScope::SuppliedFilesOnly,
     };
+    let enforced_lifecycle_policy_files: Vec<PathBuf> = check_inputs
+        .enforced_lifecycle_policies
+        .iter()
+        .map(|policy| Path::new(ENFORCED_POLICY_DIRECTORY).join(&policy.path))
+        .collect();
+    for (policy, path) in check_inputs
+        .enforced_lifecycle_policies
+        .iter()
+        .zip(&enforced_lifecycle_policy_files)
+    {
+        file_system = file_system.with_file(&path.to_string_lossy(), policy.text.clone());
+    }
     let environment = CheckEnvironment {
         file_system: &file_system,
         git: &WorkingTreeOutsideGit,
@@ -401,7 +445,7 @@ pub fn observe_rust_findings(
             .unwrap_or_default(),
         remote_findings: None,
         runner_host_inputs: check_inputs.runner_host_inputs.clone(),
-        ..CommandLineSettings::default()
+        enforced_lifecycle_policy_files,
     };
     let checked = check_paths_with_configuration(
         &environment,

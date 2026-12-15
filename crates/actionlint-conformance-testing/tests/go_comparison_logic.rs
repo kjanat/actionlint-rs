@@ -20,8 +20,8 @@ use actionlint_conformance_testing::go_comparison::{
     sha256_hexadecimal,
 };
 use actionlint_conformance_testing::go_comparison::{
-    ComparisonPlugins, FixtureGoArgumentError, GoTestProjectFile, go_test_project,
-    recorded_runner_host_inputs,
+    ComparisonPlugins, FixtureGoArgumentError, GoTestProjectFile, RecordedGoCheckFlags,
+    go_test_project, recorded_go_check_flags,
 };
 use actionlint_conformance_testing::reference_conformance::{
     AssessmentCategory, AssessmentFinding,
@@ -862,12 +862,13 @@ fn the_runner_inputs_of_an_input_come_from_the_recording_date_and_its_go_argumen
     let directory = fixture.0.clone();
     let workflow = input("bounded/workflow.yml");
     let runner_inputs = |go_arguments: &[&str]| {
-        recorded_runner_host_inputs(
+        recorded_go_check_flags(
             &directory,
             &workflow,
             "2026-12-08",
             &arguments(go_arguments),
         )
+        .map(|flags| flags.runner_host_inputs)
     };
     similar_asserts::assert_eq!(
         actual: [
@@ -958,6 +959,103 @@ fn the_runner_inputs_of_an_input_come_from_the_recording_date_and_its_go_argumen
     );
 }
 
+const ENFORCED_RUNTIME_NOTICE: &str = indoc! {r#"
+    lint:
+      lifecycle:
+        policies:
+          - id: runtime-notice
+            description: Require a notice before support ends.
+            match: { subjects: [language-runtimes], events: [support-ends] }
+            notifications: [{ starts: { before: 600d }, severity: error }]
+"#};
+
+#[test]
+fn an_enforce_policy_argument_names_a_fixture_file_and_the_rust_check_reads_it() {
+    let fixture = ProjectFixture::new("recorded-enforced-policies");
+    fixture.write(
+        "tests/fixtures/policies/runtime-notice.yml",
+        ENFORCED_RUNTIME_NOTICE.as_bytes(),
+    );
+    let directory = fixture.0.clone();
+    let workflow = input("bounded/workflow.yml");
+    let flags = |go_arguments: &[&str]| {
+        recorded_go_check_flags(
+            &directory,
+            &workflow,
+            "2026-12-08",
+            &arguments(go_arguments),
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            flags(&["--enforce-policy", "fixture:policies/runtime-notice.yml"]),
+            flags(&["--enforce-policy", "policies/runtime-notice.yml"]),
+        ],
+        expected: [
+            Ok(RecordedGoCheckFlags {
+                runner_host_inputs: RunnerHostInputs {
+                    assessment_date: CalendarDate::parse("2026-12-08"),
+                    ..RunnerHostInputs::default()
+                },
+                enforced_lifecycle_policies: vec![GoTestProjectFile {
+                    path: "policies/runtime-notice.yml".to_owned(),
+                    text: ENFORCED_RUNTIME_NOTICE.to_owned(),
+                }],
+            }),
+            Err(FixtureGoArgumentError::EnforcedPolicyOutsideFixtures {
+                input: workflow.clone(),
+                value: "policies/runtime-notice.yml".to_owned(),
+            }),
+        ]
+    );
+    let texts = InputTexts {
+        source: indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/setup-node@v4
+                    with:
+                      node-version: 24
+        "#}
+        .to_owned(),
+        configuration: None,
+    };
+    let runtime_lifecycle_codes = |enforced_lifecycle_policies: Vec<GoTestProjectFile>| {
+        observe_rust_findings(
+            &workflow,
+            &texts,
+            &GoTestProject::InputAlone,
+            &RustCheckInputs {
+                runner_host_inputs: RunnerHostInputs {
+                    assessment_date: CalendarDate::parse("2026-12-08"),
+                    ..RunnerHostInputs::default()
+                },
+                enforced_lifecycle_policies,
+                plugins: None,
+            },
+        )
+        .unwrap()
+        .into_iter()
+        .filter(|finding| finding.position.rule == "runtime-lifecycle")
+        .map(|finding| finding.code)
+        .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            runtime_lifecycle_codes(Vec::new()),
+            runtime_lifecycle_codes(
+                flags(&["--enforce-policy", "fixture:policies/runtime-notice.yml"])
+                    .unwrap()
+                    .enforced_lifecycle_policies
+            ),
+        ],
+        expected: [Vec::new(), vec!["support-ends".to_owned()]]
+    );
+}
+
 #[test]
 fn the_rust_check_of_an_input_takes_its_runner_inputs_and_runs_errexit_status_without_shellcheck() {
     let texts = InputTexts {
@@ -995,6 +1093,7 @@ fn the_rust_check_of_an_input_takes_its_runner_inputs_and_runs_errexit_status_wi
             ),
             ..RunnerHostInputs::default()
         },
+        enforced_lifecycle_policies: Vec::new(),
         plugins: Some(ComparisonPlugins::rshellcheck(
             &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("../wasm32-wasip2/release"),
         )),
