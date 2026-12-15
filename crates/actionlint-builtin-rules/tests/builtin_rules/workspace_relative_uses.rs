@@ -144,6 +144,40 @@ fn a_skipped_checkout_is_no_known_checkout() {
 }
 
 #[test]
+fn a_checkout_under_success_or_a_truthy_constant_is_a_known_checkout() {
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
+            include_str!("fixtures/workspace-paths-after-checkouts-with-constant-conditions-workflow.yml"),
+            RULE
+        )
+        .iter()
+        .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+        .collect::<Vec<_>>(),
+        expected: [
+            ("workspace-path-without-a-known-checkout", "./after-falsy-constant"),
+            ("workspace-path-without-a-known-checkout", "./after-runtime-condition"),
+        ]
+    );
+}
+
+#[test]
+fn a_checkout_input_written_as_a_constant_expression_reads_as_its_value() {
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
+            include_str!("fixtures/workspace-paths-after-checkouts-with-constant-inputs-workflow.yml"),
+            RULE
+        )
+        .iter()
+        .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+        .collect::<Vec<_>>(),
+        expected: [
+            ("workspace-path-without-a-known-checkout", "./after-constant-branch"),
+            ("workspace-path-without-a-known-checkout", "./after-runtime-ref"),
+        ]
+    );
+}
+
+#[test]
 fn a_background_checkout_counts_only_after_a_wait_for_it() {
     similar_asserts::assert_eq!(
         actual: workflow_findings(

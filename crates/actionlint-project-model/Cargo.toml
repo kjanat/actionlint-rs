@@ -11,12 +11,14 @@ publish     = { workspace = true }
 layer = 2
 
 [dependencies]
-actionlint-diagnostic        = { workspace = true }
-actionlint-source-text       = { workspace = true }
-actionlint-template-tree     = { workspace = true }
-actionlint-workflow-lowering = { workspace = true }
-actionlint-workflow-model    = { workspace = true }
-actionlint-yaml-syntax       = { workspace = true }
+actionlint-diagnostic                  = { workspace = true }
+actionlint-expression-types            = { workspace = true }
+actionlint-github-runner-compatibility = { workspace = true }
+actionlint-source-text                 = { workspace = true }
+actionlint-template-tree               = { workspace = true }
+actionlint-workflow-lowering           = { workspace = true }
+actionlint-workflow-model              = { workspace = true }
+actionlint-yaml-syntax                 = { workspace = true }
 
 [dev-dependencies]
 indoc                     = { workspace = true }
