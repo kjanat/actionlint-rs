@@ -10,11 +10,12 @@ use crate::{Editor, disk, methods, position_of, publication, publications, uri_o
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
 
-const WORKFLOW_WITH_A_SCRIPT_ON_A_RUNNER_FROM_AN_EXPRESSION: &str = indoc! {r#"
+const WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS: &str = indoc! {r#"
     on: push
     permissions: {}
     jobs:
       test:
+        # The linter cannot know vars.RUNNER, so the platform of this runner is unknown.
         runs-on: ${{ vars.RUNNER }}
         steps:
           - run: ./build.sh
@@ -58,7 +59,7 @@ fn sent_after_opening(
     editor.open(
         WORKFLOW,
         1,
-        WORKFLOW_WITH_A_SCRIPT_ON_A_RUNNER_FROM_AN_EXPRESSION,
+        WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS,
     );
     let sent = editor.analyze();
     (editor, sent)
@@ -114,7 +115,7 @@ fn a_client_with_the_notes_capability_receives_the_notes_and_no_note_diagnostic(
     );
     similar_asserts::assert_eq!(
         actual: &notes[0]["locations"][0]["range"]["start"],
-        expected: &position_of(WORKFLOW_WITH_A_SCRIPT_ON_A_RUNNER_FROM_AN_EXPRESSION, "./build.sh")
+        expected: &position_of(WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS, "./build.sh")
     );
 }
 
@@ -169,7 +170,7 @@ fn a_note_without_a_place_in_an_open_document_is_shown_once() {
     editor.replace_text(
         WORKFLOW,
         2,
-        WORKFLOW_WITH_A_SCRIPT_ON_A_RUNNER_FROM_AN_EXPRESSION,
+        WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS,
     );
     similar_asserts::assert_eq!(
         actual: methods(&editor.analyze()),
@@ -183,13 +184,13 @@ fn unchanged_notes_are_sent_once_and_changed_notes_again() {
     editor.replace_text(
         WORKFLOW,
         2,
-        &format!("{WORKFLOW_WITH_A_SCRIPT_ON_A_RUNNER_FROM_AN_EXPRESSION}# edited\n"),
+        &format!("{WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS}# edited\n"),
     );
     similar_asserts::assert_eq!(actual: methods(&editor.analyze()), expected: Vec::<String>::new());
     editor.replace_text(
         WORKFLOW,
         3,
-        &WORKFLOW_WITH_A_SCRIPT_ON_A_RUNNER_FROM_AN_EXPRESSION
+        &WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS
             .replace("${{ vars.RUNNER }}", "ubuntu-latest"),
     );
     let sent = editor.analyze();
@@ -204,6 +205,7 @@ fn the_scripts_of_disabled_rules_give_neither_a_note_diagnostic_nor_a_message() 
         permissions: {}
         jobs:
           test:
+            # The linter cannot know vars.RUNNER, so the platform of this runner is unknown.
             runs-on: ${{ vars.RUNNER }}
             steps:
               - run: ./build.sh

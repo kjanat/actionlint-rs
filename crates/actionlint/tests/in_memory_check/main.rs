@@ -271,20 +271,23 @@ fn local_references_outside_the_supplied_files_leave_the_analysis_incomplete() {
     );
 }
 
-const SCRIPT_ON_A_RUNNER_FROM_AN_EXPRESSION: &str = indoc! {r#"
+const WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS: &str = indoc! {r#"
     on: push
     permissions: {}
     jobs:
       build:
+        # The linter cannot know vars.RUNNER, so the platform of this runner is unknown.
         runs-on: ${{ vars.RUNNER }}
         steps:
           - run: ./build.sh
 "#};
 
-fn checked_script_on_a_runner_from_an_expression(configuration: Option<&str>) -> CheckedProject {
+fn checked_workflow_with_a_script_the_executable_bit_rule_skips(
+    configuration: Option<&str>,
+) -> CheckedProject {
     let files = [file(
         ".github/workflows/ci.yml",
-        SCRIPT_ON_A_RUNNER_FROM_AN_EXPRESSION,
+        WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS,
     )];
     let configuration = configuration.map(|text| file(".github/actionlint.yaml", text));
     check_in_memory_files(&files, configuration.as_ref(), &remote_with_checkout)
@@ -296,7 +299,7 @@ fn checked_script_on_a_runner_from_an_expression(configuration: Option<&str>) ->
 fn a_skipped_script_is_one_note_that_names_the_rule_that_skipped_it() {
     similar_asserts::assert_eq!(
         actual: rules_and_located_texts_of_each_incompleteness_note(
-            &checked_script_on_a_runner_from_an_expression(None)
+            &checked_workflow_with_a_script_the_executable_bit_rule_skips(None)
         ),
         expected: [(
             vec!["executable-bit"],
@@ -322,7 +325,7 @@ fn a_disabled_rule_leaves_no_note() {
     ] {
         similar_asserts::assert_eq!(
             actual: rules_and_located_texts_of_each_incompleteness_note(
-                &checked_script_on_a_runner_from_an_expression(Some(configuration))
+                &checked_workflow_with_a_script_the_executable_bit_rule_skips(Some(configuration))
             ),
             expected: [],
             "{configuration}"
@@ -365,6 +368,7 @@ fn a_skipped_script_in_a_remote_action_leaves_no_note() {
             permissions: {}
             jobs:
               build:
+                # The linter cannot know vars.RUNNER, so the platform of this runner is unknown.
                 runs-on: ${{ vars.RUNNER }}
                 steps:
                   - uses: owner/tool@v1
