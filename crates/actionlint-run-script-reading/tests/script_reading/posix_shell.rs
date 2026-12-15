@@ -1,9 +1,11 @@
+use std::time::{Duration, Instant};
+
 use actionlint_run_script_reading::{
     EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReaderLanguage,
     UnlistedEnvironmentReadForm,
 };
 use actionlint_shell_command_analysis::ShellDialect;
-use indoc::{formatdoc, indoc};
+use indoc::indoc;
 
 use crate::{ReadingTexts, appended, printed, read, reads};
 
@@ -21,20 +23,13 @@ fn a_bash_script_reads_and_sets_variables_and_writes_the_output_file() {
     similar_asserts::assert_eq!(
         actual: reading.variables,
         expected: vec![
-            (EnvironmentVariableAccess::OtherForm, "export"),
             (EnvironmentVariableAccess::Set, "VERSION"),
             (EnvironmentVariableAccess::Read, "TAG"),
-            (EnvironmentVariableAccess::OtherForm, "v"),
-            (EnvironmentVariableAccess::OtherForm, "echo"),
-            (EnvironmentVariableAccess::OtherForm, "building"),
             (EnvironmentVariableAccess::Read, "VERSION"),
-            (EnvironmentVariableAccess::OtherForm, "echo"),
-            (EnvironmentVariableAccess::OtherForm, "version"),
             (EnvironmentVariableAccess::Read, "VERSION"),
             (EnvironmentVariableAccess::Read, "GITHUB_OUTPUT"),
-            (EnvironmentVariableAccess::OtherForm, "echo"),
-            (EnvironmentVariableAccess::OtherForm, "ready"),
-            (EnvironmentVariableAccess::OtherForm, "true"),
+            (EnvironmentVariableAccess::OtherForm, "'ready=true'"),
+            (EnvironmentVariableAccess::OtherForm, "'ready=true'"),
             (EnvironmentVariableAccess::Read, "GITHUB_OUTPUT"),
         ]
     );
@@ -127,17 +122,17 @@ fn computed_names_evaluated_code_listings_and_envsubst_are_reads_the_reader_cann
     similar_asserts::assert_eq!(
         actual: read(script, BASH).unlisted,
         expected: vec![
-            (UnlistedEnvironmentReadForm::IndirectExpansion, "${!name"),
+            (UnlistedEnvironmentReadForm::IndirectExpansion, "${!name}"),
             (
                 UnlistedEnvironmentReadForm::NamesWithPrefix("PREFIX_".to_owned()),
-                "${!PREFIX_",
+                "${!PREFIX_*}",
             ),
             (UnlistedEnvironmentReadForm::EvaluatedCode, "eval \"$command\""),
             (UnlistedEnvironmentReadForm::EnvironmentListingCommand, "env"),
             (UnlistedEnvironmentReadForm::EnvironmentListingCommand, "printenv"),
             (UnlistedEnvironmentReadForm::EnvironmentListingCommand, "declare -p"),
             (UnlistedEnvironmentReadForm::UnsetOfAComputedName, "unset \"$name\" OTHER"),
-            (UnlistedEnvironmentReadForm::ComputedName, "LC_ALL=C envsubst"),
+            (UnlistedEnvironmentReadForm::ComputedName, "envsubst"),
         ]
     );
 }
@@ -148,10 +143,7 @@ fn templates_make_the_text_unknown() {
     similar_asserts::assert_eq!(
         actual: read(script, BASH),
         expected: ReadingTexts {
-            variables: vec![
-                (EnvironmentVariableAccess::OtherForm, "echo"),
-                (EnvironmentVariableAccess::Read, "GITHUB_OUTPUT"),
-            ],
+            variables: vec![(EnvironmentVariableAccess::Read, "GITHUB_OUTPUT")],
             unlisted: Vec::new(),
             printed: Vec::new(),
             runner_files: vec![(
@@ -186,33 +178,51 @@ fn a_backslash_that_ends_the_script_inside_backticks_ends_the_word_with_the_scri
 }
 
 #[test]
-fn groups_nested_deeper_than_the_reader_follows_read_without_exhausting_the_stack() {
-    let script = format!("{}echo a\n", "{ ".repeat(100_000));
-    similar_asserts::assert_eq!(
-        actual: read(&script, BASH).printed.len(),
-        expected: 1
-    );
-}
-
-#[test]
-fn a_word_of_opening_braces_reads_each_brace_once() {
-    let braces = "{".repeat(50_000);
-    let script = formatdoc! {r#"
-        echo {braces} x{{y
-        echo {{a,b}}
-    "#};
+fn groups_nested_deeper_than_the_parser_follows_are_a_script_that_fails_to_parse() {
+    let script = format!("{}echo a\n", "{ ".repeat(2_000));
     similar_asserts::assert_eq!(
         actual: read(&script, BASH)
-            .printed
-            .iter()
-            .map(|(text, _)| text.as_ref().map(String::len))
+            .unlisted
+            .into_iter()
+            .map(|(form, _)| form)
             .collect::<Vec<_>>(),
-        expected: vec![Some(50_000 + " x{y\n".len()), None]
+        expected: vec![UnlistedEnvironmentReadForm::ScriptFailsToParse]
     );
 }
 
 #[test]
-fn substitutions_nested_deeper_than_the_reader_follows_are_an_unlisted_read() {
+fn opening_braces_print_as_text_and_a_brace_expansion_prints_unknown_text() {
+    let script = indoc! {r#"
+        echo {{{{{ x{y
+        echo {a,b}
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, BASH).printed,
+        expected: vec![printed("{{{{{ x{y\n", "{{{{{ x{y"), (None, "{a,b}")]
+    );
+}
+
+#[test]
+fn a_word_of_50000_opening_braces_is_past_the_reading_limit_without_a_parse() {
+    let script = format!("echo {} x{{y\n", "{".repeat(50_000));
+    let started = Instant::now();
+    let reading = read(&script, BASH);
+    let elapsed = started.elapsed();
+    similar_asserts::assert_eq!(
+        actual: (reading.unlisted, reading.printed),
+        expected: (
+            vec![(
+                UnlistedEnvironmentReadForm::UnclosedOpeningBracesPastTheReadingLimit,
+                "{"
+            )],
+            Vec::new()
+        )
+    );
+    assert!(elapsed < Duration::from_secs(1), "{elapsed:?}");
+}
+
+#[test]
+fn substitutions_nested_deeper_than_the_parser_follows_are_a_script_that_fails_to_parse() {
     let script = format!("echo {}\n", "$(".repeat(100_000));
     similar_asserts::assert_eq!(
         actual: read(&script, BASH)
@@ -220,7 +230,7 @@ fn substitutions_nested_deeper_than_the_reader_follows_are_an_unlisted_read() {
             .into_iter()
             .map(|(form, _)| form)
             .collect::<Vec<_>>(),
-        expected: vec![UnlistedEnvironmentReadForm::NestingDeeperThanTheReaderFollows]
+        expected: vec![UnlistedEnvironmentReadForm::ScriptFailsToParse]
     );
 }
 
@@ -510,25 +520,30 @@ fn a_command_that_names_a_runner_file_as_an_argument_writes_unknown_text() {
 }
 
 #[test]
-fn an_indirect_positional_parameter_and_a_quoted_unset_name_are_reads_the_reader_cannot_list() {
+fn an_indirect_positional_parameter_is_an_unlisted_read_and_a_quoted_unset_name_names_the_variable()
+{
     let script = indoc! {r#"
         echo "${!1}"
         unset HEA"D_REF"
         unset 'B'
         unset C
     "#};
+    let reading = read(script, BASH);
     similar_asserts::assert_eq!(
-        actual: read(script, BASH).unlisted,
-        expected: vec![
-            (UnlistedEnvironmentReadForm::IndirectExpansion, "${!1"),
-            (UnlistedEnvironmentReadForm::UnsetOfAComputedName, r#"unset HEA"D_REF""#),
-            (UnlistedEnvironmentReadForm::UnsetOfAComputedName, "unset 'B'"),
-        ]
+        actual: (reading.unlisted, reading.variables),
+        expected: (
+            vec![(UnlistedEnvironmentReadForm::IndirectExpansion, "${!1}")],
+            vec![
+                (EnvironmentVariableAccess::OtherForm, r#"HEA"D_REF""#),
+                (EnvironmentVariableAccess::OtherForm, "'B'"),
+                (EnvironmentVariableAccess::OtherForm, "C"),
+            ]
+        )
     );
 }
 
 #[test]
-fn a_quoted_or_expanded_name_that_a_builtin_assigns_is_a_read_the_reader_cannot_list() {
+fn an_expanded_name_that_a_builtin_assigns_is_a_read_the_reader_cannot_list() {
     let script = indoc! {r#"
         read -r HEA"D_REF" <<< changed
         read -r -p "Enter a name: " NAME
@@ -547,43 +562,36 @@ fn a_quoted_or_expanded_name_that_a_builtin_assigns_is_a_read_the_reader_cannot_
     similar_asserts::assert_eq!(
         actual: read(script, BASH).unlisted,
         expected: vec![
-            (assignment("read"), r#"read -r HEA"D_REF""#),
             (assignment("declare"), r#"declare "$name"=1 B=2"#),
             (assignment("printf"), r#"printf -v "$target" '%s' x"#),
             (assignment("mapfile"), r"mapfile -t B\C"),
-            (assignment("read"), r#"read -r <<< changed HEA"D_REF""#),
-            (
-                UnlistedEnvironmentReadForm::ImplicitAssignment {
-                    command: "read".to_owned(),
-                    variable: "REPLY",
-                },
-                "read",
-            ),
         ]
     );
 }
 
 #[test]
-fn a_continued_body_line_and_an_ansi_c_quoted_delimiter_end_a_here_document_as_bash_does() {
-    let script = concat!(
-        "cat <<EOF\n",
-        "foo\\\n",
-        "EOF\n",
-        "it's literal\n",
-        "EOF\n",
-        "echo \"$A\"\n",
-        "cat <<$'END'\n",
-        "$B\n",
-        "END\n",
-        "echo \"$C\"\n",
-    );
+fn an_ansi_c_quoted_delimiter_keeps_the_here_document_body_as_text() {
+    let script = concat!("cat <<$'END'\n", "$B\n", "END\n", "echo \"$C\"\n");
     similar_asserts::assert_eq!(
         actual: read(script, BASH)
             .variables
             .into_iter()
             .filter(|(access, _)| *access == EnvironmentVariableAccess::Read)
             .collect::<Vec<_>>(),
-        expected: reads(&["A", "C"])
+        expected: reads(&["C"])
+    );
+}
+
+#[test]
+fn a_here_document_line_that_continues_onto_its_delimiter_fails_to_parse() {
+    let script = concat!("cat <<EOF\n", "foo\\\n", "EOF\n", "it's literal\n", "EOF\n");
+    similar_asserts::assert_eq!(
+        actual: read(script, BASH)
+            .unlisted
+            .into_iter()
+            .map(|(form, _)| form)
+            .collect::<Vec<_>>(),
+        expected: vec![UnlistedEnvironmentReadForm::ScriptFailsToParse]
     );
 }
 
@@ -609,7 +617,7 @@ fn a_shell_that_runs_a_script_argument_is_evaluated_code() {
             ),
             (
                 UnlistedEnvironmentReadForm::EvaluatedCode,
-                r#"sudo sh -ec 'echo "$NAME"'"#
+                r#"sh -ec 'echo "$NAME"'"#
             ),
             (UnlistedEnvironmentReadForm::EvaluatedCode, "bash -e"),
             (UnlistedEnvironmentReadForm::EvaluatedCode, "sh"),

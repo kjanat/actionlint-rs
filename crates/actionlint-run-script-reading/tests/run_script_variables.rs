@@ -133,8 +133,8 @@ fn a_template_holds_no_variable() {
 #[test]
 fn indirect_expansions_and_commands_that_take_names_as_data_use_computed_names() {
     use ComputedNameUse::{
-        CommandReadingVariablesByName, IndirectExpansion, NamesWithPrefix, UnsetOfAComputedName,
-        VariableListing,
+        CommandReadingVariablesByName, EvaluatedCode, IndirectExpansion, NamesWithPrefix,
+        UnsetOfAComputedName, VariableListing,
     };
     similar_asserts::assert_eq!(
         actual: computed_name_uses_and_texts(indoc! {r#"
@@ -151,12 +151,12 @@ fn indirect_expansions_and_commands_that_take_names_as_data_use_computed_names()
         expected: [
             (IndirectExpansion, "${!name}"),
             (NamesWithPrefix("PREFIX".to_owned()), "${!PREFIX*}"),
-            (CommandReadingVariablesByName("printenv".to_owned()), "printenv"),
-            (CommandReadingVariablesByName("eval".to_owned()), "eval"),
+            (VariableListing("printenv".to_owned()), "printenv"),
+            (EvaluatedCode("eval".to_owned()), r#"eval "$x""#),
             (VariableListing("export".to_owned()), "export -p"),
             (UnsetOfAComputedName, r#"unset "$name" B"#),
             (CommandReadingVariablesByName("envsubst".to_owned()), "envsubst"),
-            (CommandReadingVariablesByName("env".to_owned()), "env"),
+            (VariableListing("env".to_owned()), "env"),
             (VariableListing("set".to_owned()), "set"),
             (VariableListing("export".to_owned()), "export"),
         ]
@@ -302,7 +302,7 @@ fn a_name_attached_to_its_option_is_assigned() {
 
 #[test]
 fn a_shell_that_runs_command_text_of_this_script_reads_names_from_it() {
-    use ComputedNameUse::CommandReadingVariablesByName;
+    use ComputedNameUse::EvaluatedCode;
     similar_asserts::assert_eq!(
         actual: computed_name_uses_and_texts(indoc! {r#"
             bash -c 'echo "$NAME"'
@@ -317,18 +317,18 @@ fn a_shell_that_runs_command_text_of_this_script_reads_names_from_it() {
             echo 'echo "$NAME"' | sh
         "#}),
         expected: [
-            (CommandReadingVariablesByName("bash".to_owned()), "bash"),
-            (CommandReadingVariablesByName("sh".to_owned()), "sh"),
-            (CommandReadingVariablesByName("nohup".to_owned()), "nohup"),
-            (CommandReadingVariablesByName("bash".to_owned()), "bash"),
-            (CommandReadingVariablesByName("sh".to_owned()), "sh"),
+            (EvaluatedCode("bash".to_owned()), r#"bash -c 'echo "$NAME"'"#),
+            (EvaluatedCode("sh".to_owned()), r#"sh -ec 'echo "$NAME"'"#),
+            (EvaluatedCode("nohup".to_owned()), r#"nohup bash -c 'echo "$NAME"'"#),
+            (EvaluatedCode("bash".to_owned()), "bash -e"),
+            (EvaluatedCode("sh".to_owned()), "sh"),
         ]
     );
 }
 
 #[test]
 fn a_shell_behind_a_path_a_wrapper_operand_or_source_of_the_standard_input_runs_command_text() {
-    use ComputedNameUse::CommandReadingVariablesByName;
+    use ComputedNameUse::EvaluatedCode;
     similar_asserts::assert_eq!(
         actual: computed_name_uses_and_texts(indoc! {r#"
             /bin/bash -c 'echo "$NAME"'
@@ -344,12 +344,24 @@ fn a_shell_behind_a_path_a_wrapper_operand_or_source_of_the_standard_input_runs_
             echo "$NAME"
             EOF
             . ./settings.sh
+            env -u HOME MODE=1 sh -c 'echo "$NAME"'
+            env MODE=1 echo sh
         "#}),
         expected: [
-            (CommandReadingVariablesByName("/bin/bash".to_owned()), "/bin/bash"),
-            (CommandReadingVariablesByName("timeout".to_owned()), "timeout"),
-            (CommandReadingVariablesByName("bash".to_owned()), "bash"),
-            (CommandReadingVariablesByName("source".to_owned()), "source"),
+            (
+                EvaluatedCode("/bin/bash".to_owned()),
+                r#"/bin/bash -c 'echo "$NAME"'"#
+            ),
+            (
+                EvaluatedCode("timeout".to_owned()),
+                r#"timeout -s KILL 5 sh -c 'echo "$NAME"'"#
+            ),
+            (EvaluatedCode("bash".to_owned()), "bash -s arg"),
+            (EvaluatedCode("source".to_owned()), "source /dev/stdin"),
+            (
+                EvaluatedCode("env".to_owned()),
+                r#"env -u HOME MODE=1 sh -c 'echo "$NAME"'"#
+            ),
         ]
     );
 }

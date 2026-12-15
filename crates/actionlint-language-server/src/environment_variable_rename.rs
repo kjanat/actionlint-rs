@@ -15,7 +15,8 @@ use actionlint_expression_syntax::{Expression, ExpressionKind};
 use actionlint_expression_types::{ContextName, ExpressionSite};
 use actionlint_project_discovery::classify_named_file;
 use actionlint_run_script_reading::{
-    EnvironmentVariableAccess, ShellVariableName, UnlistedEnvironmentReadForm, read_script,
+    EnvironmentVariableAccess, ShellVariableName, UNCLOSED_OPENING_BRACE_LIMIT,
+    UnlistedEnvironmentReadForm, read_script,
 };
 use actionlint_shell_command_analysis::{
     CustomShells, ShellInputOtherThanTheScriptFile, UndeterminedShellArguments,
@@ -92,6 +93,9 @@ pub enum RefusalReason {
     ScriptReadsNamesItCannotList {
         line: u32,
         form: UnlistedEnvironmentReadForm,
+    },
+    ScriptHasShellSyntaxErrors {
+        line: u32,
     },
     ScriptSpellsTheNameInAnotherCase {
         line: u32,
@@ -966,14 +970,6 @@ impl<'project> EnvironmentIndex<'project> {
             {
                 continue;
             }
-            if let Obstacle::ScriptReadsNamesItCannotList(
-                UnlistedEnvironmentReadForm::ImplicitAssignment { variable, .. },
-            ) = &scoped.obstacle
-                && name != *variable
-                && new_name != Some(*variable)
-            {
-                continue;
-            }
             if self.reached(&scoped.chain, name, target)? {
                 return Err(self.obstacle_reason(scoped));
             }
@@ -1048,6 +1044,9 @@ impl<'project> EnvironmentIndex<'project> {
             Obstacle::ScriptShellStopsBeforeTheScript => {
                 RefusalReason::ScriptShellStopsBeforeTheScript { line }
             }
+            Obstacle::ScriptReadsNamesItCannotList(
+                UnlistedEnvironmentReadForm::ScriptFailsToParse,
+            ) => RefusalReason::ScriptHasShellSyntaxErrors { line },
             Obstacle::ScriptReadsNamesItCannotList(form) => {
                 RefusalReason::ScriptReadsNamesItCannotList {
                     line,
@@ -1254,15 +1253,18 @@ fn unlisted_read_description(form: &UnlistedEnvironmentReadForm) -> String {
         UnlistedEnvironmentReadForm::UnsetOfAComputedName => {
             "unsets a variable whose name is computed".to_owned()
         }
-        UnlistedEnvironmentReadForm::ImplicitAssignment { command, variable } => {
-            format!("assigns \"{variable}\" with \"{command}\"")
-        }
         UnlistedEnvironmentReadForm::AssignmentToAComputedName(builtin) => {
             format!("assigns a variable whose name is computed with \"{builtin}\"")
         }
         UnlistedEnvironmentReadForm::NestingDeeperThanTheReaderFollows => {
-            "nests substitutions deeper than the reader follows".to_owned()
+            "nests commands deeper than the reader follows".to_owned()
         }
+        UnlistedEnvironmentReadForm::ScriptFailsToParse => {
+            "fails to parse as a shell script".to_owned()
+        }
+        UnlistedEnvironmentReadForm::UnclosedOpeningBracesPastTheReadingLimit => format!(
+            "leaves more than {UNCLOSED_OPENING_BRACE_LIMIT} opening braces unclosed, too many to read"
+        ),
     }
 }
 
@@ -1361,6 +1363,10 @@ fn refusal_wording(refusal: &RenameRefusal) -> DiagnosticWording {
             ))
             .with_help("fix the shell, then rename again")
         }
+        RefusalReason::ScriptHasShellSyntaxErrors { line } => DiagnosticWording::stating(format!(
+            "the run script on line {line} has shell syntax errors"
+        ))
+        .with_help(fix_then_rename),
         RefusalReason::ScriptReadsNamesItCannotList { line, form } => {
             DiagnosticWording::stating(format!(
                 "the run script on line {line} {}",
