@@ -245,7 +245,7 @@ fn json_fix(project: &Project, fix: &Fix) -> JsonFix {
     }
 }
 
-fn json_lifecycle(lifecycle: &LifecycleReport) -> JsonLifecycle {
+pub(crate) fn json_lifecycle(lifecycle: &LifecycleReport) -> JsonLifecycle {
     JsonLifecycle {
         subject: lifecycle.subject.clone(),
         name: lifecycle.name.clone(),

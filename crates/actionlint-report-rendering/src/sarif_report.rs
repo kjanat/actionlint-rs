@@ -6,6 +6,7 @@ use actionlint_rule_api::RuleDefect;
 use serde_json::{Value, json};
 
 use crate::ProjectAnalysis;
+use crate::json_report::json_lifecycle;
 use crate::located_text::locate;
 use crate::pretty_report::{rule_defect_sentence, rule_of_defect};
 
@@ -99,6 +100,9 @@ fn properties(diagnostic: &Diagnostic) -> Value {
     };
     if let (Some(object), Some(help)) = (properties.as_object_mut(), diagnostic.help()) {
         object.insert("help".to_owned(), Value::String(help.to_owned()));
+    }
+    if let (Some(object), Some(lifecycle)) = (properties.as_object_mut(), diagnostic.lifecycle()) {
+        object.insert("lifecycle".to_owned(), json!(json_lifecycle(lifecycle)));
     }
     properties
 }
