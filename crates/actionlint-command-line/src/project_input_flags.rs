@@ -4,13 +4,13 @@ use std::path::PathBuf;
 
 use actionlint::{
     CONFIGURATION_VARIABLE, CheckEnvironment, CommandLineSettings, ConfigurationChoice,
-    EnforcedLifecyclePolicyError, GitCommandLine, NativeFileSystem, NativeHttpClient,
-    NetworkAccess, PluginLimits, PluginRuntime, PluginSupport, PolicyNetworkAccess,
+    EnforcedLifecyclePolicyError, GitCommandLine, HttpClient, NativeFileSystem, NetworkAccess,
+    PluginLimits, PluginRuntime, PluginSupport, PolicyNetworkAccess,
     REMOTE_FINDING_VISIBILITY_NAMES, RemoteFileCachePolicy, RemoteFindingVisibility,
     RemoteRepositoryFiles, acquire_enforced_lifecycle_policies, configuration_choice_with_variable,
     default_cache_directory, github_remote_files_with_policy,
 };
-use fujo::{Flag, Required, flag, value};
+use fujo::{Flag, Output, Required, flag, value};
 
 pub const GIT_PROGRAM: &str = "git";
 
@@ -103,14 +103,20 @@ pub fn command_line_settings(values: &ProjectInputValues<'_>) -> CommandLineSett
 
 /// Acquires the HTTPS addresses among the `--enforce-policy` addresses and their `extends`
 /// chains before the check: online by download into the cache directory, and with `--offline`
-/// from that cache. Each download the cache could not keep is a warning on standard error.
+/// from that cache. Each download the cache could not keep is a warning, which the Go
+/// implementation writes as `warning: <message>`, or as a `warning` record with `--json`.
+///
+/// - [`network.go`, lines 24 to 32][report-warning]
+///
+/// [report-warning]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/cli/network.go#L24-L32
 pub fn with_downloaded_enforced_policies(
     settings: CommandLineSettings,
+    http_client: &dyn HttpClient,
+    output: &Output,
 ) -> Result<CommandLineSettings, EnforcedLifecyclePolicyError> {
-    let http_client = NativeHttpClient::new();
     let network_access = match settings.network_access {
         Some(NetworkAccess::Offline) => PolicyNetworkAccess::Offline,
-        Some(NetworkAccess::Online) | None => PolicyNetworkAccess::Online(&http_client),
+        Some(NetworkAccess::Online) | None => PolicyNetworkAccess::Online(http_client),
     };
     let cache_directory = settings
         .cache_directory
@@ -123,7 +129,11 @@ pub fn with_downloaded_enforced_policies(
         &settings.enforced_lifecycle_policy_files,
     )?;
     for warning in &acquired.cache_warnings {
-        eprintln!("warning: {warning}");
+        if output.options().json {
+            output.warn(serde_json::json!({ "warning": warning }));
+        } else {
+            output.warn(format!("warning: {warning}"));
+        }
     }
     Ok(CommandLineSettings {
         downloaded_enforced_lifecycle_policies: acquired.documents,
@@ -271,6 +281,67 @@ mod tests {
                 ConfigurationChoice::NoConfiguration,
                 Some(NetworkAccess::Online),
                 Some(RemoteFindingVisibility::OnlyFindingsThatFailTheRun),
+            ),
+        );
+    }
+
+    struct PolicyServer;
+
+    impl HttpClient for PolicyServer {
+        fn get(
+            &self,
+            _request: &actionlint::HttpGetRequest,
+        ) -> Result<actionlint::HttpResponse, actionlint::HttpFailure> {
+            Ok(actionlint::HttpResponse {
+                status: 200,
+                media_type: None,
+                body: actionlint::HttpResponseBody::Received(
+                    indoc::indoc! {r#"
+                        lint:
+                          lifecycle:
+                            policies:
+                              - id: remote
+                                description: remote
+                                match: { subjects: [runners], events: [support-ends] }
+                                notifications: [{ starts: { before: 90d }, severity: warning }]
+                    "#}
+                    .as_bytes()
+                    .to_vec(),
+                ),
+            })
+        }
+    }
+
+    #[test]
+    fn a_download_the_cache_cannot_keep_is_a_warning_in_text_and_in_json() {
+        let blocked =
+            std::env::temp_dir().join(format!("actionlint-policy-cache-{}", std::process::id()));
+        std::fs::write(&blocked, "").unwrap();
+        let reason = std::fs::create_dir_all(blocked.join("configs"))
+            .unwrap_err()
+            .to_string();
+        let settings = CommandLineSettings {
+            network_access: Some(NetworkAccess::Online),
+            cache_directory: Some(blocked.clone()),
+            enforced_lifecycle_policy_files: vec![PathBuf::from("https://example.com/policy.yml")],
+            ..CommandLineSettings::default()
+        };
+        let warnings_with = |json: bool| {
+            let mut options = fujo::OutputOptions::default();
+            options.json = json;
+            let output = Output::capture(options);
+            with_downloaded_enforced_policies(settings.clone(), &PolicyServer, &output).unwrap();
+            output.captured().stderr
+        };
+        let warnings = (warnings_with(false), warnings_with(true));
+        std::fs::remove_file(&blocked).unwrap();
+        let message =
+            format!("Could not cache configuration https://example.com/policy.yml: {reason}");
+        similar_asserts::assert_eq!(
+            actual: warnings,
+            expected: (
+                format!("warning: {message}\n"),
+                format!("{}\n", serde_json::json!({ "warning": message })),
             ),
         );
     }

@@ -138,7 +138,7 @@ pub fn fix_command() -> Command {
             } else {
                 FixSelection::SafeFixes
             };
-            let checked = run_check(values.paths, &values.project, &values.runners)?;
+            let checked = run_check(values.paths, &values.project, &values.runners, context.out)?;
             let mut skipped = String::new();
             let mut skipped_count = 0;
             let fixed = fixed_sources(&checked, selection, &mut skipped, &mut skipped_count)?;
@@ -180,7 +180,7 @@ pub fn fix_command() -> Command {
             if replacements.written.is_empty() {
                 written.push_str("No fixes written.\n");
             }
-            let rechecked = run_check(values.paths, &values.project, &values.runners)?;
+            let rechecked = run_check(values.paths, &values.project, &values.runners, context.out)?;
             let analyses: Vec<ProjectAnalysis<'_>> =
                 rechecked.iter().map(CheckedProject::view).collect();
             context.out.raw_stdout(&render_pretty_report(
