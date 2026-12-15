@@ -10,7 +10,7 @@ use super::recorded_go_findings::{
 };
 use super::rust_findings::{
     ComparisonPlugins, FixtureGoArgumentError, RustCheckInputs, RustFinding, RustFindingsError,
-    go_test_project, observe_rust_findings, recorded_runner_host_inputs,
+    go_test_project, observe_rust_findings, recorded_go_check_flags,
 };
 
 pub const RECORDED_GO_FINDINGS_FILE: &str = "go_findings.json";
@@ -54,14 +54,16 @@ pub fn observe_go_comparison(
                 .map_err(GoComparisonError::RecordedFindings)?;
             let project = go_test_project(repository_root, &input)
                 .map_err(GoComparisonError::RecordedFindings)?;
+            let flags = recorded_go_check_flags(
+                repository_root,
+                &input.id,
+                &assessment_date,
+                &input.fixture_go_arguments,
+            )
+            .map_err(GoComparisonError::FixtureGoArguments)?;
             let check_inputs = RustCheckInputs {
-                runner_host_inputs: recorded_runner_host_inputs(
-                    repository_root,
-                    &input.id,
-                    &assessment_date,
-                    &input.fixture_go_arguments,
-                )
-                .map_err(GoComparisonError::FixtureGoArguments)?,
+                runner_host_inputs: flags.runner_host_inputs,
+                enforced_lifecycle_policies: flags.enforced_lifecycle_policies,
                 plugins: Some(plugins.clone()),
             };
             let rust_findings = observe_rust_findings(&input.id, &texts, &project, &check_inputs)
