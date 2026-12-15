@@ -47,7 +47,6 @@ pub enum EnforcedLifecyclePolicyProblem {
     CachedTooLarge,
     CacheUnreadable(String),
     NotText,
-    UnknownFormat,
     Unreadable(FileSystemError),
     TooLarge,
     InvalidSetting {
@@ -101,10 +100,6 @@ impl fmt::Display for EnforcedLifecyclePolicyError {
                 formatter,
                 "{address}: the downloaded enforced lifecycle policy is not UTF-8 text"
             ),
-            EnforcedLifecyclePolicyProblem::UnknownFormat => write!(
-                formatter,
-                "{address}: the enforced lifecycle policy file name ends in none of .yaml, .yml, .json, .jsonc and .toml"
-            ),
             EnforcedLifecyclePolicyProblem::Unreadable(error) => write!(
                 formatter,
                 "the enforced lifecycle policy file cannot be read: {error}"
@@ -141,27 +136,46 @@ impl Error for EnforcedLifecyclePolicyError {}
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DownloadedPolicyDocuments(BTreeMap<String, String>);
 
+/// An HTTPS address and its text. The Go implementation requests and caches an address by its
+/// text as written, or as `ResolveReference` writes a relative base, so the text is the key.
+///
+/// - [`load.go`, lines 86 to 113][read-path]
+///
+/// [read-path]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/document/load.go#L86-L113
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct HttpsAddress {
+    url: Url,
+    text: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum PolicyAddress {
     LocalFile(PathBuf),
-    Https(Url),
+    Https(HttpsAddress),
 }
 
 impl PolicyAddress {
     fn display(&self) -> String {
         match self {
             Self::LocalFile(path) => path.display().to_string(),
-            Self::Https(url) => url.to_string(),
+            Self::Https(address) => address.text.clone(),
         }
     }
 
-    fn file_name(&self) -> Option<&str> {
-        match self {
-            Self::LocalFile(path) => path.file_name().and_then(|name| name.to_str()),
-            Self::Https(url) => url
-                .path_segments()
-                .and_then(|mut segments| segments.next_back()),
-        }
+    /// The extension of the address text before its query names the syntax, and every other
+    /// extension reads as YAML, as `syntaxOf` of the Go implementation reads it.
+    ///
+    /// - [`parse.go`, lines 22 to 31][syntax-of]
+    ///
+    /// [syntax-of]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/document/parse.go#L22-L31
+    fn format(&self) -> ConfigurationFormat {
+        let text = self.display();
+        let before_query = text.split('?').next().unwrap_or_default();
+        let last_element = before_query
+            .rsplit(['/', std::path::MAIN_SEPARATOR])
+            .next()
+            .unwrap_or_default();
+        ConfigurationFormat::of_file_name(last_element).unwrap_or(ConfigurationFormat::Yaml)
     }
 }
 
@@ -185,14 +199,17 @@ fn has_scheme(text: &str) -> bool {
 /// - [`address.go`, lines 15 to 43][normalize]
 ///
 /// [normalize]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/address.go#L15-L43
-fn https_address(text: &str) -> Option<Url> {
+fn https_address(text: &str) -> Option<HttpsAddress> {
     let url = Url::parse(text).ok()?;
     (url.scheme() == "https"
         && url.host_str().is_some_and(|host| !host.is_empty())
         && url.username().is_empty()
         && url.password().is_none()
         && !text.contains(['#', '\\', '\r', '\n']))
-    .then_some(url)
+    .then(|| HttpsAddress {
+        url,
+        text: text.to_owned(),
+    })
 }
 
 fn policy_address_of(text: &str) -> Result<PolicyAddress, EnforcedLifecyclePolicyProblem> {
@@ -225,7 +242,11 @@ fn base_address(
             if reference.contains('#') {
                 return Err(EnforcedLifecyclePolicyProblem::InvalidAddress);
             }
+            if has_scheme(reference) {
+                return policy_address_of(reference);
+            }
             let joined = origin
+                .url
                 .join(reference)
                 .map_err(|_| EnforcedLifecyclePolicyProblem::InvalidAddress)?;
             https_address(joined.as_str())
@@ -247,7 +268,7 @@ fn base_address(
 trait PolicyDocumentSource {
     fn file_system(&self) -> &dyn FileSystem;
 
-    fn read_https(&self, url: &Url) -> Result<String, EnforcedLifecyclePolicyProblem>;
+    fn read_https(&self, address: &HttpsAddress) -> Result<String, EnforcedLifecyclePolicyProblem>;
 }
 
 struct DownloadedPolicySource<'host> {
@@ -260,10 +281,10 @@ impl PolicyDocumentSource for DownloadedPolicySource<'_> {
         self.file_system
     }
 
-    fn read_https(&self, url: &Url) -> Result<String, EnforcedLifecyclePolicyProblem> {
+    fn read_https(&self, address: &HttpsAddress) -> Result<String, EnforcedLifecyclePolicyProblem> {
         self.downloaded
             .0
-            .get(url.as_str())
+            .get(&address.text)
             .cloned()
             .ok_or(EnforcedLifecyclePolicyProblem::NotDownloaded)
     }
@@ -334,7 +355,7 @@ fn read_layer_chain(
             .unwrap_or_else(|_| path.clone())
             .display()
             .to_string(),
-        PolicyAddress::Https(url) => url.to_string(),
+        PolicyAddress::Https(address) => address.text.clone(),
     };
     if active.contains(&identity) {
         return Err(failure(EnforcedLifecyclePolicyProblem::CyclicExtends));
@@ -342,16 +363,13 @@ fn read_layer_chain(
     if active.len() > DEEPEST_EXTENDS_LEVEL {
         return Err(failure(EnforcedLifecyclePolicyProblem::ExtendsTooDeep));
     }
-    let format = address
-        .file_name()
-        .and_then(ConfigurationFormat::of_file_name)
-        .ok_or_else(|| failure(EnforcedLifecyclePolicyProblem::UnknownFormat))?;
+    let format = address.format();
     let text = match address {
         PolicyAddress::LocalFile(path) => source
             .file_system()
             .read_text_file(path)
             .map_err(EnforcedLifecyclePolicyProblem::Unreadable),
-        PolicyAddress::Https(url) => source.read_https(url),
+        PolicyAddress::Https(address) => source.read_https(address),
     }
     .map_err(failure)?;
     let document = SourceText::new(SourceId::new(0), address.display(), text)
@@ -412,11 +430,10 @@ mod download {
 
     use actionlint_host_interfaces::{FileSystem, HttpClient, HttpGetRequest, HttpResponseBody};
     use sha2::{Digest, Sha256};
-    use url::Url;
 
     use super::{
         DOWNLOADED_POLICY_BYTE_LIMIT, DownloadedPolicyDocuments, EnforcedLifecyclePolicyError,
-        EnforcedLifecyclePolicyProblem, PolicyDocumentSource, read_from,
+        EnforcedLifecyclePolicyProblem, HttpsAddress, PolicyDocumentSource, read_from,
     };
 
     static TEMPORARY_FILES_WRITTEN: AtomicU64 = AtomicU64::new(0);
@@ -436,16 +453,16 @@ mod download {
         pub cache_warnings: Vec<String>,
     }
 
-    /// An address as Go names it in a cache message: without credentials, query or fragment.
+    /// An address as Go names it in a cache message: without its query or fragment. A policy
+    /// address holds no credentials.
     ///
     /// - [`session.go`, lines 75 to 81][missing]
     ///
     /// [missing]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/integrations/network/session.go#L75-L81
-    fn displayed_address(url: &Url) -> String {
-        let mut shown = url.clone();
-        shown.set_query(None);
-        shown.set_fragment(None);
-        shown.to_string()
+    fn displayed_address(address: &HttpsAddress) -> String {
+        let text = address.text.as_str();
+        let end = text.find(['?', '#']).unwrap_or(text.len());
+        text[..end].to_owned()
     }
 
     /// The Go implementation keeps a downloaded configuration under `configs` of the cache
@@ -454,8 +471,8 @@ mod download {
     /// - [`disk_cache.go`, lines 16 to 22][cache-path]
     ///
     /// [cache-path]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/disk_cache.go#L16-L22
-    fn cache_path(cache_directory: &Path, url: &Url) -> PathBuf {
-        let digest = Sha256::digest(url.as_str().as_bytes());
+    pub(super) fn cache_path(cache_directory: &Path, address: &HttpsAddress) -> PathBuf {
+        let digest = Sha256::digest(address.text.as_bytes());
         let name: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
         cache_directory.join("configs").join(name)
     }
@@ -486,14 +503,14 @@ mod download {
     /// [read-cached]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/disk_cache.go#L24-L45
     fn read_cache(
         cache_directory: Option<&Path>,
-        url: &Url,
+        address: &HttpsAddress,
     ) -> Result<String, EnforcedLifecyclePolicyProblem> {
         let not_cached =
-            || EnforcedLifecyclePolicyProblem::NotCachedWhileOffline(displayed_address(url));
+            || EnforcedLifecyclePolicyProblem::NotCachedWhileOffline(displayed_address(address));
         let Some(cache_directory) = cache_directory else {
             return Err(not_cached());
         };
-        let file = match fs::File::open(cache_path(cache_directory, url)) {
+        let file = match fs::File::open(cache_path(cache_directory, address)) {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(not_cached()),
             Err(error) => {
@@ -524,11 +541,11 @@ mod download {
         fn download(
             &self,
             http_client: &dyn HttpClient,
-            url: &Url,
+            address: &HttpsAddress,
         ) -> Result<String, EnforcedLifecyclePolicyProblem> {
             let response = http_client
                 .get(&HttpGetRequest {
-                    url: url.to_string(),
+                    url: address.text.clone(),
                     accepted_media_type: None,
                     authorization: None,
                     body_limit_in_bytes: DOWNLOADED_POLICY_BYTE_LIMIT,
@@ -547,11 +564,11 @@ mod download {
             let text =
                 String::from_utf8(bytes).map_err(|_| EnforcedLifecyclePolicyProblem::NotText)?;
             if let Some(cache_directory) = self.cache_directory
-                && let Err(error) = write_cache(&cache_path(cache_directory, url), &text)
+                && let Err(error) = write_cache(&cache_path(cache_directory, address), &text)
             {
                 self.cache_warnings.borrow_mut().push(format!(
                     "Could not cache configuration {}: {error}",
-                    displayed_address(url)
+                    displayed_address(address)
                 ));
             }
             Ok(text)
@@ -563,17 +580,20 @@ mod download {
             self.file_system
         }
 
-        fn read_https(&self, url: &Url) -> Result<String, EnforcedLifecyclePolicyProblem> {
-            if let Some(text) = self.acquired.borrow().get(url.as_str()) {
+        fn read_https(
+            &self,
+            address: &HttpsAddress,
+        ) -> Result<String, EnforcedLifecyclePolicyProblem> {
+            if let Some(text) = self.acquired.borrow().get(&address.text) {
                 return Ok(text.clone());
             }
             let text = match self.network_access {
-                PolicyNetworkAccess::Online(http_client) => self.download(http_client, url)?,
-                PolicyNetworkAccess::Offline => read_cache(self.cache_directory, url)?,
+                PolicyNetworkAccess::Online(http_client) => self.download(http_client, address)?,
+                PolicyNetworkAccess::Offline => read_cache(self.cache_directory, address)?,
             };
             self.acquired
                 .borrow_mut()
-                .insert(url.to_string(), text.clone());
+                .insert(address.text.clone(), text.clone());
             Ok(text)
         }
     }

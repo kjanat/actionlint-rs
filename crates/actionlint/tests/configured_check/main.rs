@@ -2569,7 +2569,10 @@ fn an_enforced_policy_file_that_cannot_be_read_or_declares_no_policy_stops_the_c
         .with_file("loop-a.yml", "extends: [loop-b.yml]")
         .with_file("loop-b.yml", "extends: [loop-a.yml]")
         .with_file("missing-base.yml", "extends: [missing.yml]")
-        .with_file("policy.ini", "");
+        .with_file(
+            "policy.ini",
+            enforced_policy_layer(&[("ini", "read as YAML")]),
+        );
     let problem = |file: &str| match enforced_policies_of(&file_system, &[file]) {
         Err(ConfigurationLoadError::EnforcedLifecyclePolicy(error)) => {
             Some((error.address, error.problem))
@@ -2582,6 +2585,10 @@ fn an_enforced_policy_file_that_cannot_be_read_or_declares_no_policy_stops_the_c
             | ConfigurationLoadError::TooLarge(_),
         ) => None,
     };
+    similar_asserts::assert_eq!(
+        actual: enforced_policies_of(&file_system, &["policy.ini"]).unwrap(),
+        expected: vec![("ini".to_owned(), "read as YAML".to_owned())],
+    );
     let unreadable = |file: &str| match problem(file) {
         Some((path, EnforcedLifecyclePolicyProblem::Unreadable(_))) => Some(path),
         Some(_) | None => None,
@@ -2593,7 +2600,6 @@ fn an_enforced_policy_file_that_cannot_be_read_or_declares_no_policy_stops_the_c
             problem("loop-a.yml"),
             problem("https://example.com/policy.yml"),
             problem("http://example.com/policy.yml"),
-            problem("policy.ini"),
             unreadable("missing-base.yml"),
             unreadable("missing.yml"),
         ),
@@ -2623,10 +2629,6 @@ fn an_enforced_policy_file_that_cannot_be_read_or_declares_no_policy_stops_the_c
             Some((
                 "http://example.com/policy.yml".to_owned(),
                 EnforcedLifecyclePolicyProblem::InvalidAddress
-            )),
-            Some((
-                "policy.ini".to_owned(),
-                EnforcedLifecyclePolicyProblem::UnknownFormat
             )),
             Some("missing.yml".to_owned()),
             Some("missing.yml".to_owned()),
@@ -3007,6 +3009,58 @@ fn an_offline_cached_copy_that_cannot_be_read_or_is_too_large_stops_the_check() 
             )),
             Err(EnforcedLifecyclePolicyProblem::CachedTooLarge),
             true,
+        ),
+    );
+}
+
+/// The Go implementation names a cached copy by the SHA-256 digest of the address text as
+/// written, so an address without a path and one with a query keep their text.
+///
+/// - [`disk_cache.go`, lines 16 to 22][cache-path]
+/// - [`load.go`, lines 86 to 113][read-path]
+///
+/// [cache-path]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/disk_cache.go#L16-L22
+/// [read-path]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/document/load.go#L86-L113
+#[test]
+fn a_cached_copy_is_named_by_the_digest_of_the_address_text_as_written() {
+    let cache_directory = empty_cache_directory("enforced-policy-cache-names");
+    let text = enforced_policy_layer(&[("remote", "remote")]);
+    let without_path = "https://example.com";
+    let with_query = "https://example.com/policy.yml?ref=main";
+    let server = RecordedPolicyServer::answering(vec![
+        (without_path, served(&text)),
+        (with_query, served(&text)),
+    ]);
+    acquire_enforced_lifecycle_policies(
+        &InMemoryFileSystem::new(),
+        PolicyNetworkAccess::Online(&server),
+        Some(&cache_directory),
+        &[PathBuf::from(without_path), PathBuf::from(with_query)],
+    )
+    .unwrap();
+    let mut names: Vec<String> = std::fs::read_dir(cache_directory.join("configs"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    let mut expected = vec![
+        "100680ad546ce6a577f42f52df33b4cfdca756859e664b8d7de329b150d09ce9".to_owned(),
+        "48529b737c1c1f9c2a8f8e6d2fcad25d25a253c9d6e7d57cfc58b8e1b07c0b1c".to_owned(),
+    ];
+    expected.sort();
+    similar_asserts::assert_eq!(
+        actual: (
+            names,
+            server
+                .requests
+                .borrow()
+                .iter()
+                .map(|request| request.url.clone())
+                .collect::<Vec<_>>(),
+        ),
+        expected: (
+            expected,
+            vec![without_path.to_owned(), with_query.to_owned()],
         ),
     );
 }
