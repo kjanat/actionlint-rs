@@ -62,7 +62,7 @@ const COMMANDS_THAT_RUN_UNSEEN_CODE: [&str; 9] = [
 pub(crate) fn exit_status_parameter_reads_after_errexit_commands(
     text: &str,
     dialect: ShellDialect,
-    startup_options: &[ShellOption],
+    shell_command_options: &[ShellOption],
 ) -> Result<ExitStatusParameterReadsAfterErrexitCommands, ShellScriptFailsToParse> {
     if !scan_template_expressions(text)
         .terminated_expressions
@@ -71,7 +71,7 @@ pub(crate) fn exit_status_parameter_reads_after_errexit_commands(
         return Ok(ExitStatusParameterReadsAfterErrexitCommands::HoldsATemplate);
     }
     let enabled_at_start = |name: &str| {
-        startup_options.iter().any(|option| {
+        shell_command_options.iter().any(|option| {
             option.group == ShellOptionGroup::Set && option.name == name && option.enabled
         })
     };
@@ -541,7 +541,7 @@ mod tests {
     }
 
     #[test]
-    fn startup_options_and_templates_decide_whether_the_script_is_read() {
+    fn shell_command_options_templates_and_parse_failures_decide_whether_the_script_is_analyzed() {
         let without_errexit: Vec<ShellOption> = Vec::new();
         similar_asserts::assert_eq!(
             actual: exit_status_parameter_reads_after_errexit_commands(

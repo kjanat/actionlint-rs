@@ -36,13 +36,13 @@ impl Rule for ErrexitStatus {
         _input: &CheckInput<'_>,
         report: &mut Reporter,
     ) -> Result<(), String> {
-        let Some((dialect, startup_options)) = script_file_shell(script, report) else {
+        let Some((dialect, shell_command_options)) = script_file_shell(script, report) else {
             return Ok(());
         };
         let reads = match exit_status_parameter_reads_after_errexit_commands(
             &script.text,
             dialect,
-            startup_options,
+            shell_command_options,
         ) {
             Ok(ExitStatusParameterReadsAfterErrexitCommands::Found(reads)) => reads,
             Ok(ExitStatusParameterReadsAfterErrexitCommands::HoldsATemplate) => return Ok(()),
