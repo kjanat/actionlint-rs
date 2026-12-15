@@ -14,7 +14,6 @@
 		"check:layers": "node scripts/check-crate-layers.mjs",
 		"check:readable-string-literals": "node scripts/check-readable-string-literals.mjs",
 		"compare": "node scripts/compare.mjs",
-		"fmt": "mise run format",
 		"lint:clippy": "cargo clippy --workspace --all-targets --features actionlint-webassembly-bindings/shellcheck -- -D warnings",
 		"lint:clippy-webassembly-bindings": "cargo clippy -p actionlint-webassembly-bindings --lib --target wasm32-unknown-unknown -- -D warnings",
 		"lint:clippy-webassembly-crates": "cargo clippy -p actionlint -p actionlint-host-interfaces -p actionlint-project-discovery -p actionlint-reference-resolution -p actionlint-configuration -p actionlint-plugin-registry -p actionlint-language-server --lib --target wasm32-unknown-unknown -- -D warnings",
