@@ -227,3 +227,43 @@ fn a_block_comment_ends_at_the_closing_of_its_own_opening_past_nested_comments()
         expected: reads(&["HEAD_REF"])
     );
 }
+
+#[test]
+fn a_script_that_fails_to_parse_is_unread_with_the_message_of_the_parser() {
+    similar_asserts::assert_eq!(
+        actual: read("fn main() { let = 1; }\n", RUST).unlisted,
+        expected: vec![(
+            UnlistedEnvironmentReadForm::ScriptFailsToParse {
+                message: concat!(
+                    "expected one of: identifier, `::`, `<`, `_`, literal, `const`, `ref`, `mut`, `&`, ",
+                    "parentheses, square brackets, `..`, `const`"
+                )
+                .to_owned()
+            },
+            "="
+        )]
+    );
+}
+
+#[test]
+fn a_glob_import_and_a_rename_of_the_module_read_variables() {
+    let script = indoc! {r#"
+        use std::env::*;
+        use std::{env as environment};
+
+        fn main() {
+            let head = var("HEAD_REF");
+            let base = environment::var("BASE_REF");
+            print!("::notice::{}", head.unwrap());
+            std::io::stdout().write_all(base.unwrap().as_bytes()).unwrap();
+        }
+    "#};
+    let reading = read(script, RUST);
+    similar_asserts::assert_eq!(
+        actual: (reading.variables, reading.printed),
+        expected: (
+            reads(&["HEAD_REF", "BASE_REF"]),
+            vec![(None, "\"::notice::{}\"")]
+        )
+    );
+}

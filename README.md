@@ -106,16 +106,18 @@ When a plugin reads run scripts, scripts that no rule reads get a note, such as
 
 ### Rules on script text
 
-These built-in rules read run scripts in bash, sh, PowerShell, Python,
-JavaScript and TypeScript, Ruby, Perl, PHP, Rust, Go, C# and `cmd`:
+These built-in rules read run scripts in bash, sh, Python, JavaScript and
+TypeScript, and Rust:
 
 | Rule                      | Checks                                                                           | Default |
 | ------------------------- | -------------------------------------------------------------------------------- | ------- |
 | `invalid-output-file`     | records written as literal text to `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_STATE` | on      |
 | `workflow-command-syntax` | printed lines that start like a workflow command, such as `::notice::`           | off     |
 
-They match the common forms of each language with a heuristic. A file that also
-receives text the reader cannot work out stays unchecked from that point on.
+They parse each script with a parser for its language. A script in another
+language, or a Python, JavaScript or Rust script that fails to parse, stays
+unchecked and gets a note. A file that also receives text the reader cannot
+work out stays unchecked from that point on.
 The language server renames environment variables in these scripts the same
 way, and refuses a rename where a script reads a variable by a computed name,
 reads the whole environment or evaluates code.

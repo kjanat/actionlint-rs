@@ -1,390 +1,639 @@
 use std::ops::Range;
 
-use super::source_tokens::{
-    EscapeStyle, InterpolationStyle, LanguageSyntax, OpenMode, RunnerFileBindings,
-    RunnerFileReference, TokenCursor, bind_opened_file, block_comment, mention_string_name,
-    open_handle, quoted, runner_file_path, statement_end, tokens, tokens_with_interpolated_code,
-    with_newline,
-};
-use super::{
-    EnvironmentVariableAccess, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm,
-    WrittenText,
+use proc_macro2::Span;
+use syn::punctuated::Punctuated;
+use syn::spanned::Spanned;
+use syn::visit::{self, Visit};
+use syn::{
+    Block, Expr, ExprCall, ExprClosure, ExprForLoop, ExprIf, ExprLoop, ExprMatch, ExprMethodCall,
+    ExprPath, ExprWhile, ImplItemFn, ItemFn, ItemUse, Lit, LitStr, Local, Macro, Pat, Token,
+    TraitItemFn, UseTree,
 };
 
-const SYNTAX: LanguageSyntax = LanguageSyntax {
-    line_comments: &["//"],
-    block_comments: &[block_comment("/*", "*/").nesting()],
-    strings: &[
-        quoted(
-            "r",
-            "##\"",
-            "\"##",
-            EscapeStyle::Raw,
-            InterpolationStyle::NoInterpolation,
-        ),
-        quoted(
-            "r",
-            "#\"",
-            "\"#",
-            EscapeStyle::Raw,
-            InterpolationStyle::NoInterpolation,
-        ),
-        quoted(
-            "r",
-            "\"",
-            "\"",
-            EscapeStyle::Raw,
-            InterpolationStyle::NoInterpolation,
-        ),
-        quoted(
-            "b",
-            "\"",
-            "\"",
-            EscapeStyle::Backslash,
-            InterpolationStyle::NoInterpolation,
-        ),
-        quoted(
-            "",
-            "\"",
-            "\"",
-            EscapeStyle::Backslash,
-            InterpolationStyle::NoInterpolation,
-        ),
-        quoted(
-            "",
-            "'",
-            "'",
-            EscapeStyle::OneCharacter,
-            InterpolationStyle::NoInterpolation,
-        ),
-    ],
-    word_sigils: &[],
-    prefixes_are_case_insensitive: false,
+use super::runner_file_bindings::{
+    OpenMode, RunnerFileBinding, RunnerFileBindings, RunnerFileReference, TemplateMaskedScript,
+    bind_opened_file, is_a_standard_stream, known_or_unknown, names_a_writing_call, with_newline,
+};
+use super::{
+    EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReading,
+    UnlistedEnvironmentReadForm, WrittenText,
 };
 
 pub(crate) fn read(text: &str) -> ScriptReading {
-    let tokens = tokens(text, &SYNTAX);
-    let cursor = TokenCursor::new(&tokens);
-    let mut reading = ScriptReading::default();
-    let code_tokens = tokens_with_interpolated_code(text, &SYNTAX);
-    let code_cursor = TokenCursor::new(&code_tokens);
-    let imports = std_env_imports(&code_cursor, code_tokens.len());
-    for index in 0..code_tokens.len() {
-        read_environment_access(text, &code_cursor, &imports, index, &mut reading);
+    let script = TemplateMaskedScript::of(text);
+    let mut reader = RustReader {
+        script: &script,
+        offset_of_the_parsed_text: 0,
+        reading: ScriptReading::default(),
+        environment: StdEnvImports::default(),
+        bindings: RunnerFileBindings::default(),
+        conditional_depth: 0,
+    };
+    match syn::parse_file(&script.text) {
+        Ok(file) => reader.visit_file(&file),
+        Err(file_error) => {
+            let body = format!("{{{}\n}}", script.text);
+            match syn::parse_str::<Block>(&body) {
+                Ok(block) => {
+                    reader.offset_of_the_parsed_text = 1;
+                    for statement in &block.stmts {
+                        reader.visit_stmt(statement);
+                    }
+                }
+                Err(_) => reader.reading.unlisted(
+                    UnlistedEnvironmentReadForm::ScriptFailsToParse {
+                        message: file_error.to_string(),
+                    },
+                    file_error.span().byte_range(),
+                ),
+            }
+        }
     }
-    let mut bindings = RunnerFileBindings::default();
-    for index in 0..tokens.len() {
-        super::source_tokens::read_with_unmodelled_call_fallback(
-            &cursor,
-            index,
-            &mut reading,
-            &mut bindings,
-            |reading, bindings| read_output(&cursor, index, reading, bindings),
-        );
-    }
-    super::source_tokens::writes_in_braced_blocks_are_unknown(&mut reading, &tokens, |header| {
-        super::source_tokens::header_declares(header, "fn", "main")
-    });
-    super::source_tokens::writes_in_guarded_statements_are_unknown(&mut reading, &tokens, &[]);
-    reading
+    proc_macro2::extra::invalidate_current_thread_spans();
+    reader.reading
 }
 
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StdEnvMember {
+    Read,
+    Set,
+    WholeEnvironment,
+}
+
+impl StdEnvMember {
+    fn named(name: &str) -> Option<Self> {
+        match name {
+            "var" | "var_os" => Some(Self::Read),
+            "set_var" | "remove_var" => Some(Self::Set),
+            "vars" | "vars_os" => Some(Self::WholeEnvironment),
+            _ => None,
+        }
+    }
+}
+
+const STD_ENV: [&str; 2] = ["std", "env"];
+
 struct StdEnvImports {
-    module_aliases: Vec<String>,
-    functions: Vec<(String, String)>,
+    module_names: Vec<String>,
+    members: Vec<(String, StdEnvMember)>,
+}
+
+impl Default for StdEnvImports {
+    fn default() -> Self {
+        Self {
+            module_names: vec!["env".to_owned()],
+            members: Vec::new(),
+        }
+    }
 }
 
 impl StdEnvImports {
-    fn function(&self, local_name: &str) -> Option<&str> {
-        self.functions
-            .iter()
-            .rev()
-            .find(|(name, _)| name == local_name)
-            .map(|(_, function)| function.as_str())
-    }
-}
-
-fn std_env_imports(cursor: &TokenCursor<'_>, length: usize) -> StdEnvImports {
-    let mut imports = StdEnvImports::default();
-    for index in 0..length {
-        if !cursor.sequence(index, &["use", "std", ":", ":", "env"]) {
-            continue;
-        }
-        let after_module = index + 5;
-        if cursor.is_word(after_module, "as")
-            && let Some(alias) = cursor.word(after_module + 1)
-        {
-            imports.module_aliases.push(alias.to_owned());
-            continue;
-        }
-        if !cursor.sequence(after_module, &[":", ":"]) {
-            continue;
-        }
-        let items_start = after_module + 2;
-        if cursor.is_punctuation(items_start, b'{') {
-            let mut position = items_start + 1;
-            while let Some(next) = imported_function(cursor, &mut imports, position) {
-                position = next;
-                if !cursor.is_punctuation(position, b',') {
-                    break;
-                }
-                position += 1;
-                while cursor.is_line_break(position) {
-                    position += 1;
+    fn import(&mut self, prefix: &mut Vec<String>, tree: &UseTree) {
+        match tree {
+            UseTree::Path(path) => {
+                prefix.push(path.ident.to_string());
+                self.import(prefix, &path.tree);
+                prefix.pop();
+            }
+            UseTree::Name(name) => self.import_name(prefix, &name.ident.to_string(), None),
+            UseTree::Rename(rename) => self.import_name(
+                prefix,
+                &rename.ident.to_string(),
+                Some(rename.rename.to_string()),
+            ),
+            UseTree::Glob(_) if *prefix == STD_ENV => {
+                for name in ["var", "var_os", "set_var", "remove_var", "vars", "vars_os"] {
+                    if let Some(member) = StdEnvMember::named(name) {
+                        self.members.push((name.to_owned(), member));
+                    }
                 }
             }
+            UseTree::Group(group) => {
+                for item in &group.items {
+                    self.import(prefix, item);
+                }
+            }
+            UseTree::Glob(_) => {}
+        }
+    }
+
+    fn import_name(&mut self, prefix: &[String], name: &str, rename: Option<String>) {
+        let local = rename.unwrap_or_else(|| name.to_owned());
+        if prefix == STD_ENV && name == "self" || prefix == ["std"] && name == "env" {
+            self.module_names.push(if local == "self" {
+                "env".to_owned()
+            } else {
+                local
+            });
+        } else if prefix == STD_ENV
+            && let Some(member) = StdEnvMember::named(name)
+        {
+            self.members.push((local, member));
+        }
+    }
+
+    fn member(&self, path: &syn::Path) -> Option<StdEnvMember> {
+        let segments: Vec<String> = path
+            .segments
+            .iter()
+            .map(|segment| segment.ident.to_string())
+            .collect();
+        match segments.as_slice() {
+            [name] => self
+                .members
+                .iter()
+                .rev()
+                .find(|(local, _)| local == name)
+                .map(|(_, member)| *member),
+            [module, name] if self.module_names.contains(module) => StdEnvMember::named(name),
+            [std, env, name] if [std.as_str(), env.as_str()] == STD_ENV => {
+                StdEnvMember::named(name)
+            }
+            _ => None,
+        }
+    }
+}
+
+struct RustReader<'script> {
+    script: &'script TemplateMaskedScript,
+    offset_of_the_parsed_text: usize,
+    reading: ScriptReading,
+    environment: StdEnvImports,
+    bindings: RunnerFileBindings,
+    conditional_depth: usize,
+}
+
+fn path_ends_with(path: &syn::Path, names: &[&str]) -> bool {
+    path.segments.len() >= names.len()
+        && path
+            .segments
+            .iter()
+            .rev()
+            .zip(names.iter().rev())
+            .all(|(segment, name)| segment.ident == name)
+}
+
+/// The expression under `.unwrap()`, `.expect(…)`, `?`, `&` and parentheses.
+fn unwrapped(mut expression: &Expr) -> &Expr {
+    loop {
+        expression = if let Expr::MethodCall(call) = expression
+            && matches!(
+                call.method.to_string().as_str(),
+                "unwrap" | "expect" | "unwrap_or_default"
+            ) {
+            &call.receiver
+        } else if let Expr::Try(attempt) = expression {
+            &attempt.expr
+        } else if let Expr::Reference(reference) = expression {
+            &reference.expr
+        } else if let Expr::Paren(parenthesized) = expression {
+            &parenthesized.expr
         } else {
-            imported_function(cursor, &mut imports, items_start);
-        }
-    }
-    imports
-}
-
-fn imported_function(
-    cursor: &TokenCursor<'_>,
-    imports: &mut StdEnvImports,
-    position: usize,
-) -> Option<usize> {
-    let position = (position..cursor.tokens.len()).find(|index| !cursor.is_line_break(*index))?;
-    let function = cursor.word(position)?;
-    let (local_name, after) = if cursor.is_word(position + 1, "as") {
-        (cursor.word(position + 2)?, position + 3)
-    } else {
-        (function, position + 1)
-    };
-    imports
-        .functions
-        .push((local_name.to_owned(), function.to_owned()));
-    Some(after)
-}
-
-fn read_environment_access(
-    text: &str,
-    cursor: &TokenCursor<'_>,
-    imports: &StdEnvImports,
-    index: usize,
-    reading: &mut ScriptReading,
-) {
-    let module = cursor
-        .word(index)
-        .filter(|word| *word == "env" || imports.module_aliases.iter().any(|alias| alias == word));
-    let follows_a_path_or_field = cursor.is_punctuation(index.wrapping_sub(1), b':')
-        || cursor.is_punctuation(index.wrapping_sub(1), b'.');
-    let call = if module.is_some()
-        && cursor.sequence(index + 1, &[":", ":"])
-        && cursor.is_punctuation(index + 4, b'(')
-    {
-        cursor.word(index + 3).map(|function| (function, index + 4))
-    } else if !follows_a_path_or_field
-        && cursor.is_punctuation(index + 1, b'(')
-        && let Some(function) = cursor.word(index).and_then(|word| imports.function(word))
-    {
-        Some((function, index + 1))
-    } else if matches!(cursor.word(index), Some("env" | "option_env"))
-        && cursor.sequence(index + 1, &["!", "("])
-        && !cursor.is_punctuation(index.wrapping_sub(1), b':')
-    {
-        Some(("var", index + 2))
-    } else {
-        None
-    };
-    let Some((function, opening)) = call else {
-        return;
-    };
-    let access = match function {
-        "var" | "var_os" => EnvironmentVariableAccess::Read,
-        "set_var" | "remove_var" => EnvironmentVariableAccess::Set,
-        "vars" | "vars_os" => {
-            reading.unlisted(
-                UnlistedEnvironmentReadForm::WholeEnvironment,
-                cursor.range(index).start..cursor.range(opening).end,
-            );
-            return;
-        }
-        _ => return,
-    };
-    let first = cursor
-        .arguments(opening)
-        .and_then(|(arguments, _)| arguments.first().cloned());
-    let mentioned = first
-        .clone()
-        .and_then(|first| cursor.literal_argument(first))
-        .is_some_and(|literal| mention_string_name(reading, text, literal, access));
-    if !mentioned {
-        reading.unlisted(
-            UnlistedEnvironmentReadForm::ComputedName,
-            first.map_or(cursor.range(index), |first| cursor.source_range(first)),
-        );
+            return expression;
+        };
     }
 }
 
-fn contains_sequence(cursor: &TokenCursor<'_>, range: Range<usize>, sequence: &[&str]) -> bool {
-    range
-        .into_iter()
-        .any(|index| cursor.sequence(index, sequence))
-}
-
-/// `File::open` reads, `File::create` truncates, and `OpenOptions` writes over the start of the
-/// file with `write(true)` alone.
-fn opened_path(cursor: &TokenCursor<'_>, value: Range<usize>) -> Option<Range<usize>> {
-    let call = value.clone().find(|index| {
-        (cursor.is_word(*index, "open") || cursor.is_word(*index, "create"))
-            && cursor.is_punctuation(index + 1, b'(')
-    })?;
-    let (arguments, _) = cursor.arguments(call + 1)?;
-    arguments.into_iter().next()
-}
-
-fn open_mode(cursor: &TokenCursor<'_>, value: Range<usize>) -> Option<OpenMode> {
-    if contains_sequence(cursor, value.clone(), &["File", ":", ":", "create"]) {
-        return Some(OpenMode::Write(RunnerFileWriteMode::Truncate));
-    }
-    if contains_sequence(cursor, value.clone(), &["File", ":", ":", "open"]) {
-        return Some(OpenMode::ReadOnly);
-    }
-    let options = cursor.contains_word(value.clone(), "OpenOptions")
-        || contains_sequence(cursor, value.clone(), &["File", ":", ":", "options"]);
-    if !options {
+fn bool_argument(call: &ExprMethodCall) -> Option<bool> {
+    let Expr::Lit(literal) = call.args.first()? else {
         return None;
-    }
-    let option_set =
-        |option: &str| contains_sequence(cursor, value.clone(), &[option, "(", "true"]);
-    Some(if option_set("append") {
-        OpenMode::Write(RunnerFileWriteMode::Append)
-    } else if option_set("truncate") {
-        OpenMode::Write(RunnerFileWriteMode::Truncate)
-    } else if option_set("write") {
-        OpenMode::UnknownWrites
-    } else {
-        OpenMode::ReadOnly
-    })
+    };
+    let Lit::Bool(value) = &literal.lit else {
+        return None;
+    };
+    Some(value.value)
 }
 
-fn format_text(cursor: &TokenCursor<'_>, arguments: &[Range<usize>]) -> WrittenText {
-    if arguments.len() != 1 {
-        return WrittenText::Unknown;
-    }
-    let WrittenText::Literal(format) = cursor.literal_value(arguments[0].clone()) else {
-        return WrittenText::Unknown;
-    };
+/// The text of a format string without arguments, with `{{` and `}}` read as braces.
+fn format_text(format: &LitStr) -> WrittenText {
+    let value = format.value();
     let mut text = String::new();
-    let mut characters = format.chars().peekable();
+    let mut characters = value.chars().peekable();
     while let Some(character) = characters.next() {
         match character {
             '{' | '}' if characters.peek() == Some(&character) => {
-                text.push(character);
                 characters.next();
+                text.push(character);
             }
             '{' | '}' => return WrittenText::Unknown,
-            other => text.push(other),
+            character => text.push(character),
         }
     }
     WrittenText::Literal(text)
 }
 
-fn read_output(
-    cursor: &TokenCursor<'_>,
-    index: usize,
-    reading: &mut ScriptReading,
-    bindings: &mut RunnerFileBindings,
-) {
-    if cursor.is_word(index, "let") {
-        let variable_index = if cursor.is_word(index + 1, "mut") {
-            index + 2
-        } else {
-            index + 1
-        };
-        let Some(variable) = cursor.word(variable_index) else {
-            return;
-        };
-        let value_start = (variable_index + 1..cursor.tokens.len())
-            .find(|position| cursor.is_punctuation(*position, b'='))
-            .unwrap_or(variable_index + 1)
-            + 1;
-        let end = statement_end(cursor, value_start);
-        let value = value_start..end;
-        let path = opened_path(cursor, value.clone()).unwrap_or_else(|| value.clone());
-        let Some(file) = runner_file_path(cursor, reading, bindings, path) else {
-            bindings.unbind(variable);
-            return;
-        };
-        match open_mode(cursor, value) {
-            Some(mode) => bind_opened_file(
-                reading,
-                bindings,
-                variable,
-                file,
-                mode,
-                cursor.range(value_start),
-            ),
-            None => bindings.bind(variable, RunnerFileReference::Path(file)),
-        }
-        return;
+impl RustReader<'_> {
+    fn range(&self, span: Span) -> Range<usize> {
+        let range = span.byte_range();
+        range.start.saturating_sub(self.offset_of_the_parsed_text)
+            ..range.end.saturating_sub(self.offset_of_the_parsed_text)
     }
-    let macro_name = cursor
-        .word(index)
-        .filter(|_| cursor.sequence(index + 1, &["!", "("]));
-    if let Some(name @ ("println" | "print" | "writeln" | "write")) = macro_name
-        && !cursor.is_punctuation(index.wrapping_sub(1), b':')
-        && let Some((arguments, _)) = cursor.arguments(index + 2)
-    {
-        let newline = matches!(name, "println" | "writeln");
-        let (file, format_arguments) = if name.starts_with("write") {
-            let Some((handle, rest)) = arguments.split_first() else {
-                return;
-            };
-            let Some(file) = open_handle(cursor, reading, bindings, handle.clone()) else {
-                return;
-            };
-            (Some(file), rest)
-        } else {
-            (None, arguments.as_slice())
+
+    fn runs_on_every_run(&self) -> bool {
+        self.conditional_depth == 0
+    }
+
+    fn conditionally(&mut self, read: impl FnOnce(&mut Self)) {
+        self.conditional_depth += 1;
+        read(self);
+        self.conditional_depth -= 1;
+    }
+
+    fn literal_name(&self, expression: &Expr) -> Option<(String, Range<usize>, bool)> {
+        let Expr::Lit(literal) = expression else {
+            return None;
         };
-        let mut text = format_text(cursor, format_arguments);
-        if newline {
+        let Lit::Str(string) = &literal.lit else {
+            return None;
+        };
+        let range = self.range(string.span());
+        if self.script.holds_a_template(&range) {
+            return None;
+        }
+        let source = self.script.text.get(range.clone())?;
+        let content = range.start + source.find('"')? + 1..range.start + source.rfind('"')?;
+        let value = string.value();
+        let written_as_is = self.script.text.get(content.clone()) == Some(value.as_str());
+        Some((value, content, written_as_is))
+    }
+
+    fn mention_first_argument(&mut self, call: &ExprCall, access: EnvironmentVariableAccess) {
+        let Some(first) = call.args.first() else {
+            let range = self.range(call.paren_token.span.join());
+            self.reading
+                .unlisted(UnlistedEnvironmentReadForm::ComputedName, range);
+            return;
+        };
+        match self.literal_name(first) {
+            Some((name, content, written_as_is)) => {
+                let access = match (written_as_is, access) {
+                    (true, access) => access,
+                    (false, EnvironmentVariableAccess::Read) => {
+                        EnvironmentVariableAccess::ReadWithEscapedSpelling
+                    }
+                    (false, _) => EnvironmentVariableAccess::OtherForm,
+                };
+                self.reading.mention(&name, content, access);
+            }
+            None => {
+                let range = self.range(first.span());
+                self.reading
+                    .unlisted(UnlistedEnvironmentReadForm::ComputedName, range);
+                self.visit_expr(first);
+            }
+        }
+        for argument in call.args.iter().skip(1) {
+            self.visit_expr(argument);
+        }
+    }
+
+    fn looked_up_runner_file(&self, expression: &Expr) -> Option<RunnerFile> {
+        let Expr::Call(call) = unwrapped(expression) else {
+            return None;
+        };
+        let Expr::Path(function) = &*call.func else {
+            return None;
+        };
+        if self.environment.member(&function.path) != Some(StdEnvMember::Read) {
+            return None;
+        }
+        RunnerFile::named(&self.literal_name(call.args.first()?)?.0)
+    }
+
+    fn runner_file_reference(&self, expression: &Expr) -> Option<RunnerFileBinding> {
+        if let Expr::Path(path) = unwrapped(expression)
+            && let Some(variable) = path.path.get_ident()
+        {
+            return self.bindings.lookup(&variable.to_string());
+        }
+        Some(RunnerFileBinding {
+            reference: RunnerFileReference::Path(self.looked_up_runner_file(expression)?),
+            bound_under_a_condition: false,
+        })
+    }
+
+    fn runner_file_path(&self, expression: &Expr) -> Option<RunnerFileBinding> {
+        self.runner_file_reference(expression)
+            .filter(|binding| matches!(binding.reference, RunnerFileReference::Path(_)))
+    }
+
+    /// `File::create`, `File::open` and `OpenOptions::new()…open`, with the mode each opens the
+    /// file in and the source range of the type that opens it.
+    fn opened_file(
+        &self,
+        expression: &Expr,
+    ) -> Option<(RunnerFileBinding, OpenMode, Range<usize>)> {
+        let expression = unwrapped(expression);
+        if let Expr::Call(call) = expression {
+            let Expr::Path(function) = &*call.func else {
+                return None;
+            };
+            let mode = if path_ends_with(&function.path, &["File", "create"]) {
+                OpenMode::Write(RunnerFileWriteMode::Truncate)
+            } else if path_ends_with(&function.path, &["File", "open"]) {
+                OpenMode::ReadOnly
+            } else {
+                return None;
+            };
+            let path = self.runner_file_path(call.args.first()?)?;
+            let opener = function.path.segments.iter().rev().nth(1)?;
+            return Some((path, mode, self.range(opener.ident.span())));
+        }
+        let Expr::MethodCall(open) = expression else {
+            return None;
+        };
+        if open.method != "open" {
+            return None;
+        }
+        let path = self.runner_file_path(open.args.first()?)?;
+        let (mut append, mut truncate, mut write) = (false, false, false);
+        let mut receiver = &*open.receiver;
+        while let Expr::MethodCall(option) = receiver {
+            let enabled = bool_argument(option)?;
+            match option.method.to_string().as_str() {
+                "append" => append = enabled,
+                "truncate" => truncate = enabled,
+                "write" => write = enabled,
+                "create" | "create_new" | "read" => {}
+                _ => return None,
+            }
+            receiver = &option.receiver;
+        }
+        let Expr::Call(new) = receiver else {
+            return None;
+        };
+        let Expr::Path(function) = &*new.func else {
+            return None;
+        };
+        if !path_ends_with(&function.path, &["OpenOptions", "new"]) {
+            return None;
+        }
+        let opener = function.path.segments.iter().rev().nth(1)?;
+        let mode = if append {
+            OpenMode::Write(RunnerFileWriteMode::Append)
+        } else if truncate {
+            OpenMode::Write(RunnerFileWriteMode::Truncate)
+        } else if write {
+            OpenMode::UnknownWrites
+        } else {
+            OpenMode::ReadOnly
+        };
+        Some((path, mode, self.range(opener.ident.span())))
+    }
+
+    fn bind(&mut self, variable: &str, value: &Expr) {
+        if let Some((path, mode, range)) = self.opened_file(value) {
+            let known = self.runs_on_every_run() && !path.bound_under_a_condition;
+            bind_opened_file(
+                &mut self.reading,
+                &mut self.bindings,
+                variable,
+                path.reference.file(),
+                mode,
+                known,
+                range,
+            );
+            return;
+        }
+        match self.runner_file_reference(value) {
+            Some(binding) => self.bindings.bind(
+                variable,
+                RunnerFileBinding {
+                    bound_under_a_condition: binding.bound_under_a_condition
+                        || !self.runs_on_every_run(),
+                    ..binding
+                },
+            ),
+            None => self.bindings.unbind(variable),
+        }
+    }
+
+    /// `print!` and `println!` print to the standard output, and `write!` and `writeln!` write
+    /// to the handle they receive first.
+    fn read_formatting_macro(&mut self, name: &str, arguments: &Punctuated<Expr, Token![,]>) {
+        let (handle, format) = match name {
+            "print" | "println" => (None, arguments.first()),
+            "write" | "writeln" => (arguments.first(), arguments.iter().nth(1)),
+            _ => return,
+        };
+        let Some(Expr::Lit(format)) = format else {
+            return;
+        };
+        let Lit::Str(format) = &format.lit else {
+            return;
+        };
+        let range = self.range(format.span());
+        let mut text = if self.script.holds_a_template(&range) {
+            WrittenText::Unknown
+        } else {
+            format_text(format)
+        };
+        if name.ends_with("ln") {
             text = with_newline(text);
         }
-        let range = format_arguments
-            .first()
-            .map_or(cursor.range(index), |first| {
-                cursor.source_range(first.clone())
-            });
-        match file {
-            Some(file) => reading.write_runner_file(file, RunnerFileWriteMode::Append, text, range),
-            None => reading.print(text, range),
+        match handle {
+            None => self.reading.print(text, range),
+            Some(handle) => {
+                if let Some(
+                    binding @ RunnerFileBinding {
+                        reference: RunnerFileReference::OpenHandle(file),
+                        ..
+                    },
+                ) = self.runner_file_reference(handle)
+                {
+                    let known = self.runs_on_every_run() && !binding.bound_under_a_condition;
+                    self.reading.write_runner_file(
+                        file,
+                        RunnerFileWriteMode::Append,
+                        known_or_unknown(text, known),
+                        range,
+                    );
+                }
+            }
         }
-        return;
     }
-    if cursor.sequence(index + 1, &[".", "write_all", "("])
-        && let Some(file) = open_handle(cursor, reading, bindings, index..index + 1)
-        && let Some((arguments, _)) = cursor.arguments(index + 3)
-        && let Some(first) = arguments.first()
-    {
-        let content = first.start..first.end;
-        let content = if cursor.is_punctuation(content.start, b'&') {
-            content.start + 1..content.end
+
+    fn recorded(&self) -> usize {
+        self.reading.runner_file_writes.len() + self.reading.standard_output.len()
+    }
+
+    fn write_through_unmodelled_call(
+        &mut self,
+        name: &syn::Ident,
+        receiver: Option<&Expr>,
+        arguments: &Punctuated<Expr, Token![,]>,
+    ) {
+        if !names_a_writing_call(&name.to_string()) {
+            return;
+        }
+        if let Some(Expr::Call(stream)) = receiver.map(unwrapped)
+            && let Expr::Path(function) = &*stream.func
+            && function
+                .path
+                .segments
+                .last()
+                .is_some_and(|segment| is_a_standard_stream(&segment.ident.to_string()))
+        {
+            return;
+        }
+        let file = receiver
+            .and_then(|receiver| self.runner_file_reference(receiver))
+            .or_else(|| {
+                arguments
+                    .iter()
+                    .find_map(|argument| self.runner_file_reference(argument))
+            });
+        if let Some(binding) = file {
+            let range = self.range(name.span());
+            self.reading.write_runner_file(
+                binding.reference.file(),
+                RunnerFileWriteMode::Append,
+                WrittenText::Unknown,
+                range,
+            );
+        }
+    }
+}
+
+impl<'ast> Visit<'ast> for RustReader<'_> {
+    fn visit_item_use(&mut self, item: &'ast ItemUse) {
+        self.environment.import(&mut Vec::new(), &item.tree);
+    }
+
+    fn visit_item_fn(&mut self, function: &'ast ItemFn) {
+        if function.sig.ident == "main" {
+            visit::visit_item_fn(self, function);
         } else {
-            content
-        };
-        reading.write_runner_file(
-            file,
-            RunnerFileWriteMode::Append,
-            cursor.literal_value(content.clone()),
-            cursor.range(index),
-        );
-        return;
+            self.conditionally(|reader| visit::visit_item_fn(reader, function));
+        }
     }
-    if cursor.sequence(index, &["fs", ":", ":", "write", "("])
-        && let Some((arguments, _)) = cursor.arguments(index + 4)
-        && let (Some(path), Some(content)) = (arguments.first(), arguments.get(1))
-        && let Some(file) = runner_file_path(cursor, reading, bindings, path.clone())
-    {
-        reading.write_runner_file(
-            file,
-            RunnerFileWriteMode::Truncate,
-            cursor.literal_value(content.clone()),
-            cursor.source_range(path.clone()),
-        );
+
+    fn visit_impl_item_fn(&mut self, function: &'ast ImplItemFn) {
+        self.conditionally(|reader| visit::visit_impl_item_fn(reader, function));
+    }
+
+    fn visit_trait_item_fn(&mut self, function: &'ast TraitItemFn) {
+        self.conditionally(|reader| visit::visit_trait_item_fn(reader, function));
+    }
+
+    fn visit_expr_if(&mut self, expression: &'ast ExprIf) {
+        self.visit_expr(&expression.cond);
+        self.conditionally(|reader| {
+            reader.visit_block(&expression.then_branch);
+            if let Some((_, otherwise)) = &expression.else_branch {
+                reader.visit_expr(otherwise);
+            }
+        });
+    }
+
+    fn visit_expr_while(&mut self, expression: &'ast ExprWhile) {
+        self.conditionally(|reader| visit::visit_expr_while(reader, expression));
+    }
+
+    fn visit_expr_for_loop(&mut self, expression: &'ast ExprForLoop) {
+        self.visit_expr(&expression.expr);
+        self.conditionally(|reader| reader.visit_block(&expression.body));
+    }
+
+    fn visit_expr_loop(&mut self, expression: &'ast ExprLoop) {
+        self.conditionally(|reader| visit::visit_expr_loop(reader, expression));
+    }
+
+    fn visit_expr_match(&mut self, expression: &'ast ExprMatch) {
+        self.visit_expr(&expression.expr);
+        self.conditionally(|reader| {
+            for arm in &expression.arms {
+                reader.visit_arm(arm);
+            }
+        });
+    }
+
+    fn visit_expr_closure(&mut self, expression: &'ast ExprClosure) {
+        self.conditionally(|reader| visit::visit_expr_closure(reader, expression));
+    }
+
+    fn visit_local(&mut self, local: &'ast Local) {
+        visit::visit_local(self, local);
+        let pattern = if let Pat::Type(typed) = &local.pat {
+            &*typed.pat
+        } else {
+            &local.pat
+        };
+        if let (Pat::Ident(variable), Some(init)) = (pattern, &local.init) {
+            self.bind(&variable.ident.to_string(), &init.expr);
+        }
+    }
+
+    fn visit_expr_assign(&mut self, assignment: &'ast syn::ExprAssign) {
+        visit::visit_expr_assign(self, assignment);
+        if let Expr::Path(path) = &*assignment.left
+            && let Some(variable) = path.path.get_ident()
+        {
+            self.bind(&variable.to_string(), &assignment.right);
+        }
+    }
+
+    fn visit_expr_call(&mut self, call: &'ast ExprCall) {
+        if let Expr::Path(function) = &*call.func
+            && let Some(member) = self.environment.member(&function.path)
+        {
+            match member {
+                StdEnvMember::Read => {
+                    self.mention_first_argument(call, EnvironmentVariableAccess::Read);
+                }
+                StdEnvMember::Set => {
+                    self.mention_first_argument(call, EnvironmentVariableAccess::Set);
+                }
+                StdEnvMember::WholeEnvironment => {
+                    let start = self.range(function.span()).start;
+                    let end = self.range(call.paren_token.span.open()).end;
+                    self.reading
+                        .unlisted(UnlistedEnvironmentReadForm::WholeEnvironment, start..end);
+                    for argument in &call.args {
+                        self.visit_expr(argument);
+                    }
+                }
+            }
+            return;
+        }
+        let recorded = self.recorded();
+        visit::visit_expr_call(self, call);
+        if self.recorded() == recorded
+            && let Expr::Path(function) = &*call.func
+            && let Some(name) = function.path.segments.last()
+        {
+            self.write_through_unmodelled_call(&name.ident, None, &call.args);
+        }
+    }
+
+    fn visit_expr_method_call(&mut self, call: &'ast ExprMethodCall) {
+        let recorded = self.recorded();
+        visit::visit_expr_method_call(self, call);
+        if self.recorded() == recorded {
+            self.write_through_unmodelled_call(&call.method, Some(&call.receiver), &call.args);
+        }
+    }
+
+    fn visit_expr_path(&mut self, path: &'ast ExprPath) {
+        if self.environment.member(&path.path).is_some() {
+            let range = self.range(path.span());
+            self.reading
+                .unlisted(UnlistedEnvironmentReadForm::ComputedName, range);
+            return;
+        }
+        visit::visit_expr_path(self, path);
+    }
+
+    fn visit_macro(&mut self, mac: &'ast Macro) {
+        let Ok(arguments) = mac.parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated)
+        else {
+            return;
+        };
+        if let Some(name) = mac.path.get_ident() {
+            self.read_formatting_macro(&name.to_string(), &arguments);
+        }
+        for argument in &arguments {
+            self.visit_expr(argument);
+        }
     }
 }

@@ -125,7 +125,7 @@ fn the_shell_from_job_defaults_workflow_defaults_the_runner_or_a_composite_step_
     };
     let actual: Vec<(&str, OwnedFindingTexts)> = vec![
         (
-            "job defaults shell pwsh",
+            "job defaults shell sh",
             workflow_case(indoc! {r#"
                 on: push
                 jobs:
@@ -133,9 +133,9 @@ fn the_shell_from_job_defaults_workflow_defaults_the_runner_or_a_composite_step_
                     runs-on: ubuntu-latest
                     defaults:
                       run:
-                        shell: pwsh
+                        shell: sh
                     steps:
-                      - run: Write-Output "::notise::x"
+                      - run: echo "::notise::x"
             "#}),
         ),
         (
@@ -153,26 +153,15 @@ fn the_shell_from_job_defaults_workflow_defaults_the_runner_or_a_composite_step_
             "#}),
         ),
         (
-            "windows runner default",
+            "container default sh",
             workflow_case(indoc! {r#"
                 on: push
                 jobs:
                   test:
-                    runs-on: windows-latest
+                    runs-on: ubuntu-latest
+                    container: alpine:3
                     steps:
                       - run: echo "::notise::x"
-            "#}),
-        ),
-        (
-            "cmd",
-            workflow_case(indoc! {r#"
-                on: push
-                jobs:
-                  test:
-                    runs-on: windows-latest
-                    steps:
-                      - shell: cmd
-                        run: echo ::notise::x
             "#}),
         ),
         ("composite steps with shells", composite_case),
@@ -188,7 +177,7 @@ fn the_shell_from_job_defaults_workflow_defaults_the_runner_or_a_composite_step_
     composite.extend(finding("action.yml", "\"::notise::y\""));
     let expected: Vec<(&str, OwnedFindingTexts)> = vec![
         (
-            "job defaults shell pwsh",
+            "job defaults shell sh",
             finding("workflow.yml", "\"::notise::x\""),
         ),
         (
@@ -196,10 +185,9 @@ fn the_shell_from_job_defaults_workflow_defaults_the_runner_or_a_composite_step_
             finding("workflow.yml", "'::notise::x'"),
         ),
         (
-            "windows runner default",
+            "container default sh",
             finding("workflow.yml", "\"::notise::x\""),
         ),
-        ("cmd", finding("workflow.yml", "::notise::x")),
         ("composite steps with shells", composite),
     ];
     similar_asserts::assert_eq!(actual: actual, expected: expected);

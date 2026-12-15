@@ -79,17 +79,16 @@ pub struct RunScriptVariables {
 pub enum RunScriptReadingFailure {
     ShellSyntaxError {
         byte_range: Range<usize>,
+        message: String,
     },
     /// The opening brace that leaves more than [`UNCLOSED_OPENING_BRACE_LIMIT`] braces unclosed.
-    UnclosedOpeningBracesPastTheLimit {
-        byte_range: Range<usize>,
-    },
+    UnclosedOpeningBracesPastTheLimit { byte_range: Range<usize> },
 }
 
 impl RunScriptReadingFailure {
     pub fn byte_range(&self) -> &Range<usize> {
         match self {
-            Self::ShellSyntaxError { byte_range }
+            Self::ShellSyntaxError { byte_range, .. }
             | Self::UnclosedOpeningBracesPastTheLimit { byte_range } => byte_range,
         }
     }
@@ -264,11 +263,19 @@ fn parse_masked_script(
     };
     let parsed = Parser::with_dialect(&source, parser_dialect).parse();
     if parsed.status != ParseStatus::Clean {
-        let byte_range = parsed
-            .diagnostics
-            .first()
-            .map_or(0..source.len(), |diagnostic| byte_range(diagnostic.span));
-        return Err(RunScriptReadingFailure::ShellSyntaxError { byte_range });
+        let (byte_range, message) = parsed.diagnostics.first().map_or_else(
+            || {
+                (
+                    0..source.len(),
+                    "the shell parser rejects the script".to_owned(),
+                )
+            },
+            |diagnostic| (byte_range(diagnostic.span), diagnostic.message.clone()),
+        );
+        return Err(RunScriptReadingFailure::ShellSyntaxError {
+            byte_range,
+            message,
+        });
     }
     let indexer = Indexer::new(&source, &parsed);
     let mut commands = CommandReader {
@@ -297,6 +304,10 @@ fn parse_masked_script(
     if let Some(here_document) = unclosed.first() {
         return Err(RunScriptReadingFailure::ShellSyntaxError {
             byte_range: here_document.body_range.clone(),
+            message: format!(
+                "the here-document has no line \"{}\" that closes it",
+                here_document.delimiter
+            ),
         });
     }
     let mut found = commands.found;
@@ -348,7 +359,7 @@ fn parse_masked_script(
     })
 }
 
-fn template_ranges(script: &str) -> Vec<Range<usize>> {
+pub(crate) fn template_ranges(script: &str) -> Vec<Range<usize>> {
     let scan = scan_template_expressions(script);
     let mut ranges: Vec<Range<usize>> = scan
         .terminated_expressions
@@ -643,6 +654,7 @@ struct CommandReader<'source> {
 struct HereDocumentWithoutItsClosingLine {
     body_range: Range<usize>,
     delimiter_range: Range<usize>,
+    delimiter: String,
 }
 
 impl<'a> TraversalObserver<'a> for CommandReader<'_> {
@@ -661,6 +673,7 @@ impl<'a> TraversalObserver<'a> for CommandReader<'_> {
                     HereDocumentWithoutItsClosingLine {
                         body_range: byte_range(here_document.body.span),
                         delimiter_range: byte_range(here_document.delimiter.span),
+                        delimiter: here_document.delimiter.cooked.to_string(),
                     },
                 );
             }

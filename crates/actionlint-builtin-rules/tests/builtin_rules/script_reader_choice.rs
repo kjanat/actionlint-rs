@@ -33,6 +33,13 @@ fn reads(language: ScriptReaderLanguage) -> ScriptReaderChoice {
     ScriptReaderChoice::ReadsTheScriptAs(language)
 }
 
+fn without_reader(command: &str, language: &str) -> ScriptReaderChoice {
+    ScriptReaderChoice::LanguageWithoutReader {
+        command: command.to_owned(),
+        language: ScriptLanguage::new(language).unwrap(),
+    }
+}
+
 #[test]
 fn the_shell_of_a_step_picks_the_reader_of_its_language() {
     let mut fixture = ProjectFixture::new();
@@ -105,7 +112,7 @@ fn the_shell_of_a_step_picks_the_reader_of_its_language() {
         expected: [
             reads(ScriptReaderLanguage::PosixShell(ShellDialect::Bash)),
             reads(ScriptReaderLanguage::Python),
-            reads(ScriptReaderLanguage::PowerShell),
+            without_reader("PowerShell -command \". '{0}'\"", "powershell"),
             reads(ScriptReaderLanguage::JavaScript),
             ScriptReaderChoice::LanguageWithoutReader {
                 command: "lua {0}".to_owned(),
@@ -120,8 +127,8 @@ fn the_shell_of_a_step_picks_the_reader_of_its_language() {
                 )
             ),
             ScriptReaderChoice::Unread(UncheckedScriptShell::SelectedByExpression),
-            reads(ScriptReaderLanguage::PowerShell),
-            reads(ScriptReaderLanguage::WindowsCommandPrompt),
+            without_reader("pwsh", "pwsh"),
+            without_reader("cmd", "cmd"),
             reads(ScriptReaderLanguage::PosixShell(ShellDialect::Sh)),
             ScriptReaderChoice::Unread(UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform(
                 UndeterminedRunnerPlatform::RunsOnFromAnExpression
@@ -181,7 +188,7 @@ fn an_interpreter_that_runs_a_program_from_its_arguments_reads_no_script_file() 
             reads(ScriptReaderLanguage::Python),
             not_read("node -e \"0\" {0}"),
             not_read("pwsh -Command \"Write-Output 1\" {0}"),
-            reads(ScriptReaderLanguage::PowerShell),
+            without_reader("pwsh -File {0}", "pwsh"),
         ]
     );
 }

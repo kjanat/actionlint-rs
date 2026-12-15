@@ -186,7 +186,9 @@ fn groups_nested_deeper_than_the_parser_follows_are_a_script_that_fails_to_parse
             .into_iter()
             .map(|(form, _)| form)
             .collect::<Vec<_>>(),
-        expected: vec![UnlistedEnvironmentReadForm::ScriptFailsToParse]
+        expected: vec![UnlistedEnvironmentReadForm::ScriptFailsToParse {
+            message: "AST nesting too deep (parser stack budget exhausted)".to_owned(),
+        }]
     );
 }
 
@@ -230,7 +232,9 @@ fn substitutions_nested_deeper_than_the_parser_follows_are_a_script_that_fails_t
             .into_iter()
             .map(|(form, _)| form)
             .collect::<Vec<_>>(),
-        expected: vec![UnlistedEnvironmentReadForm::ScriptFailsToParse]
+        expected: vec![UnlistedEnvironmentReadForm::ScriptFailsToParse {
+            message: "syntax error: unterminated command substitution".to_owned(),
+        }]
     );
 }
 
@@ -591,7 +595,9 @@ fn a_here_document_line_that_continues_onto_its_delimiter_fails_to_parse() {
             .into_iter()
             .map(|(form, _)| form)
             .collect::<Vec<_>>(),
-        expected: vec![UnlistedEnvironmentReadForm::ScriptFailsToParse]
+        expected: vec![UnlistedEnvironmentReadForm::ScriptFailsToParse {
+            message: "syntax error: unterminated single quote".to_owned(),
+        }]
     );
 }
 

@@ -94,8 +94,9 @@ pub enum RefusalReason {
         line: u32,
         form: UnlistedEnvironmentReadForm,
     },
-    ScriptHasShellSyntaxErrors {
+    ScriptLanguageWithoutReader {
         line: u32,
+        language: String,
     },
     ScriptSpellsTheNameInAnotherCase {
         line: u32,
@@ -297,6 +298,7 @@ enum Obstacle {
     ScriptShellIsUnchecked(UncheckedScriptShell),
     ScriptShellStopsBeforeTheScript,
     ScriptReadsNamesItCannotList(UnlistedEnvironmentReadForm),
+    ScriptLanguageWithoutReader(String),
     ScriptComesFromAnExpression,
     ExpressionReadsTheWholeEnvironment,
     ExpressionReadsAComputedKey,
@@ -651,16 +653,11 @@ impl<'project> EnvironmentIndex<'project> {
                 });
                 return;
             }
-            ScriptReaderChoice::LanguageWithoutReader { command, .. } => {
+            ScriptReaderChoice::LanguageWithoutReader { language, .. } => {
                 self.obstacles.push(ScopedObstacle {
                     chain,
                     span: script_span,
-                    obstacle: Obstacle::ScriptShellIsUnchecked(
-                        UncheckedScriptShell::UnsupportedInvocation {
-                            command,
-                            reason: UnsupportedShellInvocation::UnrecognizedInterpreter,
-                        },
-                    ),
+                    obstacle: Obstacle::ScriptLanguageWithoutReader(language.to_string()),
                 });
                 return;
             }
@@ -1044,9 +1041,6 @@ impl<'project> EnvironmentIndex<'project> {
             Obstacle::ScriptShellStopsBeforeTheScript => {
                 RefusalReason::ScriptShellStopsBeforeTheScript { line }
             }
-            Obstacle::ScriptReadsNamesItCannotList(
-                UnlistedEnvironmentReadForm::ScriptFailsToParse,
-            ) => RefusalReason::ScriptHasShellSyntaxErrors { line },
             Obstacle::ScriptReadsNamesItCannotList(form) => {
                 RefusalReason::ScriptReadsNamesItCannotList {
                     line,
@@ -1055,6 +1049,12 @@ impl<'project> EnvironmentIndex<'project> {
             }
             Obstacle::ScriptComesFromAnExpression => {
                 RefusalReason::ScriptComesFromAnExpression { line }
+            }
+            Obstacle::ScriptLanguageWithoutReader(language) => {
+                RefusalReason::ScriptLanguageWithoutReader {
+                    line,
+                    language: language.clone(),
+                }
             }
             Obstacle::ExpressionReadsTheWholeEnvironment => {
                 RefusalReason::ExpressionReadsTheWholeEnvironment { line }
@@ -1259,8 +1259,8 @@ fn unlisted_read_description(form: &UnlistedEnvironmentReadForm) -> String {
         UnlistedEnvironmentReadForm::NestingDeeperThanTheReaderFollows => {
             "nests commands deeper than the reader follows".to_owned()
         }
-        UnlistedEnvironmentReadForm::ScriptFailsToParse => {
-            "fails to parse as a shell script".to_owned()
+        UnlistedEnvironmentReadForm::ScriptFailsToParse { message } => {
+            format!("fails to parse: {message}")
         }
         UnlistedEnvironmentReadForm::UnclosedOpeningBracesPastTheReadingLimit => format!(
             "leaves more than {UNCLOSED_OPENING_BRACE_LIMIT} opening braces unclosed, too many to read"
@@ -1363,16 +1363,22 @@ fn refusal_wording(refusal: &RenameRefusal) -> DiagnosticWording {
             ))
             .with_help("fix the shell, then rename again")
         }
-        RefusalReason::ScriptHasShellSyntaxErrors { line } => DiagnosticWording::stating(format!(
-            "the run script on line {line} has shell syntax errors"
-        ))
-        .with_help(fix_then_rename),
-        RefusalReason::ScriptReadsNamesItCannotList { line, form } => {
+        RefusalReason::ScriptLanguageWithoutReader { line, language } => {
             DiagnosticWording::stating(format!(
-                "the run script on line {line} {}",
-                unlisted_read_description(form)
+                "the run script on line {line} is in {language}, a language without a reader"
             ))
             .with_help(by_hand)
+        }
+        RefusalReason::ScriptReadsNamesItCannotList { line, form } => {
+            let wording = DiagnosticWording::stating(format!(
+                "the run script on line {line} {}",
+                unlisted_read_description(form)
+            ));
+            if let UnlistedEnvironmentReadForm::ScriptFailsToParse { .. } = form {
+                wording.with_help(fix_then_rename)
+            } else {
+                wording.with_help(by_hand)
+            }
         }
         RefusalReason::ScriptSpellsTheNameInAnotherCase { line, spelling } => {
             DiagnosticWording::stating(format!(

@@ -1,350 +1,58 @@
 use std::ops::Range;
 
-use super::source_tokens::{
-    EscapeStyle, InterpolationStyle, LanguageSyntax, RunnerFileBindings, TokenCursor,
-    block_comment, joined_literals, mention_string_name, quoted, runner_file_path,
-    runner_file_reference, statement_end, tokens, tokens_with_interpolated_code, with_newline,
+use oxc_allocator::Allocator;
+use oxc_ast::ast::{
+    Argument, ArrowFunctionExpression, AssignmentExpression, AssignmentTarget, BindingPattern,
+    CallExpression, Class, ComputedMemberExpression, ConditionalExpression, DoWhileStatement,
+    Expression, ForInStatement, ForOfStatement, ForStatement, Function, IfStatement,
+    LogicalExpression, NewExpression, ObjectExpression, ObjectPropertyKind, PropertyKey,
+    StaticMemberExpression, StringLiteral, SwitchStatement, TryStatement, UnaryExpression,
+    UnaryOperator, VariableDeclarator, WhileStatement,
+};
+use oxc_ast_visit::{Visit, walk};
+use oxc_parser::Parser;
+use oxc_span::{GetSpan, SourceType, Span};
+use oxc_syntax::scope::ScopeFlags;
+
+use super::runner_file_bindings::{
+    RunnerFileBinding, RunnerFileBindings, RunnerFileReference, TemplateMaskedScript,
+    is_a_standard_stream, joined_literals, known_or_unknown, names_a_writing_call, with_newline,
 };
 use super::{
-    EnvironmentVariableAccess, RunnerFileWriteMode, ScriptReading, UnlistedEnvironmentReadForm,
-    WrittenText,
+    EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReading,
+    UnlistedEnvironmentReadForm, WrittenText,
 };
 
-const SYNTAX: LanguageSyntax = LanguageSyntax {
-    line_comments: &["//"],
-    block_comments: &[block_comment("/*", "*/")],
-    strings: &[
-        quoted(
-            "",
-            "'",
-            "'",
-            EscapeStyle::Backslash,
-            InterpolationStyle::NoInterpolation,
-        ),
-        quoted(
-            "",
-            "\"",
-            "\"",
-            EscapeStyle::Backslash,
-            InterpolationStyle::NoInterpolation,
-        ),
-        quoted(
-            "",
-            "`",
-            "`",
-            EscapeStyle::Backslash,
-            InterpolationStyle::DollarBrace,
-        ),
-    ],
-    word_sigils: b"$",
-    prefixes_are_case_insensitive: false,
-};
-
+/// The reader parses JavaScript as TypeScript, which Deno and Bun run as written.
 pub(crate) fn read(text: &str) -> ScriptReading {
-    let code = without_regular_expressions(text);
-    let tokens = tokens(&code, &SYNTAX);
-    let cursor = TokenCursor::new(&tokens);
-    let mut reading = ScriptReading::default();
-    let code_tokens = tokens_with_interpolated_code(&code, &SYNTAX);
-    let code_cursor = TokenCursor::new(&code_tokens);
-    for index in 0..code_tokens.len() {
-        read_environment_access(text, &code_cursor, index, &mut reading);
-    }
-    let mut bindings = RunnerFileBindings::default();
-    for index in 0..tokens.len() {
-        super::source_tokens::read_with_unmodelled_call_fallback(
-            &cursor,
-            index,
-            &mut reading,
-            &mut bindings,
-            |reading, bindings| read_output(&cursor, index, reading, bindings),
+    let script = TemplateMaskedScript::of(text);
+    let allocator = Allocator::default();
+    let parsed = Parser::new(&allocator, &script.text, SourceType::ts().with_module(true)).parse();
+    let mut reader = JavaScriptReader {
+        script: &script,
+        reading: ScriptReading::default(),
+        bindings: RunnerFileBindings::default(),
+        conditional_depth: 0,
+    };
+    if let Some(error) = parsed.diagnostics.errors().next() {
+        let range = error.labels.first().map_or(0..text.len(), |label| {
+            let start = label.offset() as usize;
+            start..start + label.len() as usize
+        });
+        reader.reading.unlisted(
+            UnlistedEnvironmentReadForm::ScriptFailsToParse {
+                message: error.message.to_string(),
+            },
+            range,
         );
+        return reader.reading;
     }
-    super::source_tokens::writes_in_braced_blocks_are_unknown(&mut reading, &tokens, |_| false);
-    super::source_tokens::writes_in_guarded_statements_are_unknown(
-        &mut reading,
-        &tokens,
-        &["if", "else", "while", "for", "do"],
-    );
-    reading
+    reader.visit_program(&parsed.program);
+    reader.reading
 }
 
-const WORDS_BEFORE_AN_EXPRESSION: [&str; 13] = [
-    "return",
-    "typeof",
-    "case",
-    "do",
-    "else",
-    "in",
-    "of",
-    "void",
-    "yield",
-    "await",
-    "delete",
-    "new",
-    "instanceof",
-];
-
-/// A `/` starts a regular expression literal where an expression can start, and divides after an
-/// operand.
-///
-/// - [ECMAScript, Lexical grammar, Goal symbols][goal-symbols]
-///
-/// [goal-symbols]: https://tc39.es/ecma262/#sec-ecmascript-language-lexical-grammar
-fn without_regular_expressions(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut code = bytes.to_vec();
-    let mut index = 0;
-    let mut last_significant: Option<usize> = None;
-    while index < bytes.len() {
-        let byte = bytes[index];
-        let rest = &bytes[index..];
-        if rest.starts_with(b"//") {
-            index += rest
-                .iter()
-                .position(|byte| *byte == b'\n')
-                .unwrap_or(rest.len());
-            continue;
-        }
-        if let Some(comment) = rest.strip_prefix(b"/*") {
-            index += comment
-                .windows(2)
-                .position(|pair| pair == b"*/")
-                .map_or(rest.len(), |end| end + 4);
-            continue;
-        }
-        if matches!(byte, b'\'' | b'"' | b'`') {
-            index += 1;
-            while index < bytes.len() && bytes[index] != byte {
-                index += if bytes[index] == b'\\' { 2 } else { 1 };
-            }
-            last_significant = Some(index.min(bytes.len().saturating_sub(1)));
-            index += 1;
-            continue;
-        }
-        if byte == b'/' && starts_an_expression(text, last_significant) {
-            let start = index;
-            index += 1;
-            let mut in_class = false;
-            while index < bytes.len() && bytes[index] != b'\n' {
-                match bytes[index] {
-                    b'\\' => index += 1,
-                    b'[' => in_class = true,
-                    b']' => in_class = false,
-                    b'/' if !in_class => break,
-                    _ => {}
-                }
-                index += 1;
-            }
-            index = (index + 1).min(bytes.len());
-            while index < bytes.len() && bytes[index].is_ascii_alphabetic() {
-                index += 1;
-            }
-            for blanked in &mut code[start..index] {
-                if *blanked != b'\n' {
-                    *blanked = b' ';
-                }
-            }
-            last_significant = Some(index - 1);
-            continue;
-        }
-        if !byte.is_ascii_whitespace() {
-            last_significant = Some(index);
-        }
-        index += 1;
-    }
-    String::from_utf8(code).unwrap_or_else(|_| text.to_owned())
-}
-
-fn starts_an_expression(text: &str, last_significant: Option<usize>) -> bool {
-    let Some(last) = last_significant else {
-        return true;
-    };
-    let bytes = text.as_bytes();
-    let byte = bytes[last];
-    if matches!(byte, b')' | b']' | b'}' | b'\'' | b'"' | b'`') {
-        return false;
-    }
-    if !(byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$')) {
-        return true;
-    }
-    let word_start = bytes[..=last]
-        .iter()
-        .rposition(|byte| !(byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$')))
-        .map_or(0, |position| position + 1);
-    WORDS_BEFORE_AN_EXPRESSION.contains(&&text[word_start..=last])
-}
-
-fn environment_object_end(cursor: &TokenCursor<'_>, index: usize) -> Option<usize> {
-    let spread = index >= 3 && cursor.sequence(index - 3, &[".", ".", "."]);
-    if cursor.is_punctuation(index.wrapping_sub(1), b'.') && !spread {
-        return None;
-    }
-    if cursor.sequence(index, &["process", ".", "env"])
-        || cursor.sequence(index, &["Bun", ".", "env"])
-    {
-        return Some(index + 3);
-    }
-    None
-}
-
-fn assigned_at(cursor: &TokenCursor<'_>, index: usize) -> bool {
-    cursor.is_punctuation(index, b'=') && !cursor.is_punctuation(index + 1, b'=')
-}
-
-fn read_environment_access(
-    text: &str,
-    cursor: &TokenCursor<'_>,
-    index: usize,
-    reading: &mut ScriptReading,
-) {
-    if cursor.is_word(index, "eval") && cursor.is_punctuation(index + 1, b'(')
-        || cursor.sequence(index, &["new", "Function", "("])
-    {
-        reading.unlisted(
-            UnlistedEnvironmentReadForm::EvaluatedCode,
-            cursor.range(index),
-        );
-        return;
-    }
-    if cursor.sequence(index, &["Deno", ".", "env", "."]) && cursor.is_punctuation(index + 5, b'(')
-    {
-        let access = match cursor.word(index + 4) {
-            Some("get" | "has") => EnvironmentVariableAccess::Read,
-            Some("set" | "delete") => EnvironmentVariableAccess::Set,
-            Some("toObject") => {
-                reading.unlisted(
-                    UnlistedEnvironmentReadForm::WholeEnvironment,
-                    cursor.range(index).start..cursor.range(index + 4).end,
-                );
-                return;
-            }
-            _ => return,
-        };
-        let first = cursor
-            .arguments(index + 5)
-            .and_then(|(arguments, _)| arguments.first().cloned());
-        let mentioned = first
-            .clone()
-            .and_then(|first| cursor.literal_argument(first))
-            .is_some_and(|literal| mention_string_name(reading, text, literal, access));
-        if !mentioned {
-            reading.unlisted(
-                UnlistedEnvironmentReadForm::ComputedName,
-                first.map_or(cursor.range(index), |first| cursor.source_range(first)),
-            );
-        }
-        return;
-    }
-    let Some(end) = environment_object_end(cursor, index) else {
-        return;
-    };
-    if cursor.is_punctuation(end, b'.')
-        && let Some(name) = cursor.word(end + 1)
-    {
-        let access =
-            if assigned_at(cursor, end + 2) || cursor.is_word(index.wrapping_sub(1), "delete") {
-                EnvironmentVariableAccess::Set
-            } else {
-                EnvironmentVariableAccess::Read
-            };
-        reading.mention(name, cursor.range(end + 1), access);
-        return;
-    }
-    if cursor.is_punctuation(end, b'[') {
-        match cursor
-            .text(end + 1)
-            .filter(|_| cursor.is_punctuation(end + 2, b']'))
-        {
-            Some(literal) => {
-                let access = if assigned_at(cursor, end + 3)
-                    || cursor.is_word(index.wrapping_sub(1), "delete")
-                {
-                    EnvironmentVariableAccess::Set
-                } else {
-                    EnvironmentVariableAccess::Read
-                };
-                if !mention_string_name(reading, text, literal, access) {
-                    reading.unlisted(
-                        UnlistedEnvironmentReadForm::ComputedName,
-                        cursor.range(end + 1),
-                    );
-                }
-            }
-            None => reading.unlisted(
-                UnlistedEnvironmentReadForm::ComputedName,
-                cursor.range(index).start..cursor.range(end).end,
-            ),
-        }
-        return;
-    }
-    if cursor.is_punctuation(index.wrapping_sub(1), b'=')
-        && cursor.is_punctuation(index.wrapping_sub(2), b'}')
-        && read_destructured_names(text, cursor, index - 2, reading)
-    {
-        return;
-    }
-    reading.unlisted(
-        UnlistedEnvironmentReadForm::WholeEnvironment,
-        cursor.range(index).start..cursor.range(end - 1).end,
-    );
-}
-
-fn read_destructured_names(
-    text: &str,
-    cursor: &TokenCursor<'_>,
-    closing: usize,
-    reading: &mut ScriptReading,
-) -> bool {
-    let mut depth = 0;
-    let mut opening = None;
-    for index in (0..=closing).rev() {
-        if cursor.is_punctuation(index, b'}') {
-            depth += 1;
-        } else if cursor.is_punctuation(index, b'{') {
-            depth -= 1;
-            if depth == 0 {
-                opening = Some(index);
-                break;
-            }
-        }
-    }
-    let Some(opening) = opening else {
-        return false;
-    };
-    let Some((properties, _)) = cursor.arguments(opening) else {
-        return false;
-    };
-    for property in properties {
-        let property = cursor.significant_range(property);
-        if cursor.sequence(property.start, &[".", ".", "."]) {
-            reading.unlisted(
-                UnlistedEnvironmentReadForm::WholeEnvironment,
-                cursor.source_range(property),
-            );
-            continue;
-        }
-        if let Some(name) = cursor.word(property.start) {
-            let names_its_binding = !cursor.is_punctuation(property.start + 1, b':');
-            reading.mention(
-                name,
-                cursor.range(property.start),
-                if names_its_binding {
-                    EnvironmentVariableAccess::OtherForm
-                } else {
-                    EnvironmentVariableAccess::Read
-                },
-            );
-        } else if let Some(literal) = cursor.text(property.start) {
-            mention_string_name(reading, text, literal, EnvironmentVariableAccess::Read);
-        } else {
-            reading.unlisted(
-                UnlistedEnvironmentReadForm::ComputedName,
-                cursor.source_range(property),
-            );
-        }
-    }
-    true
+fn byte_range(span: Span) -> Range<usize> {
+    span.start as usize..span.end as usize
 }
 
 enum FileWriteCall {
@@ -352,173 +60,473 @@ enum FileWriteCall {
     TruncatesUnlessAskedToAppend,
 }
 
-fn read_output(
-    cursor: &TokenCursor<'_>,
-    index: usize,
-    reading: &mut ScriptReading,
-    bindings: &mut RunnerFileBindings,
-) {
-    let declared = matches!(cursor.word(index), Some("const" | "let" | "var"));
-    let variable_index = if declared { index + 1 } else { index };
-    if let Some(variable) = cursor.word(variable_index)
-        && (declared || !cursor.is_punctuation(index.wrapping_sub(1), b'.'))
-        && cursor.is_punctuation(variable_index + 1, b'=')
-        && !cursor.is_punctuation(variable_index + 2, b'=')
-    {
-        let value = variable_index + 2..statement_end(cursor, variable_index + 2);
-        match runner_file_reference(cursor, reading, bindings, value) {
-            Some(reference) => bindings.bind(variable, reference),
-            None => bindings.unbind(variable),
-        }
-        return;
-    }
-    // Node formats `%s`, `%d` and the other placeholders of a first string argument with the
-    // arguments after it.
-    // https://nodejs.org/api/util.html#utilformatformat-args
-    if cursor.sequence(index, &["console", "."])
-        && !cursor.is_punctuation(index.wrapping_sub(1), b'.')
-        && matches!(cursor.word(index + 2), Some("log" | "info" | "debug"))
-        && let Some((arguments, _)) = cursor.arguments(index + 3)
-    {
-        let range = arguments_range(cursor, &arguments).unwrap_or_else(|| cursor.range(index));
-        let formats_its_arguments = arguments.len() > 1
-            && !matches!(
-                arguments.first().map(|first| cursor.literal_value(first.clone())),
-                Some(WrittenText::Literal(format)) if !format.contains('%')
-            );
-        if formats_its_arguments {
-            reading.print(WrittenText::Unknown, range);
-            return;
-        }
-        let values = arguments
-            .iter()
-            .map(|argument| cursor.literal_value(argument.clone()));
-        reading.print(with_newline(joined_literals(values, " ")), range);
-        return;
-    }
-    if cursor.sequence(index, &["process", ".", "stdout", ".", "write", "("])
-        && let Some((arguments, _)) = cursor.arguments(index + 5)
-        && let Some(first) = arguments.first()
-    {
-        reading.print(
-            cursor.literal_value(first.clone()),
-            cursor.source_range(first.clone()),
-        );
-        return;
-    }
-    let call = match cursor.word(index) {
-        Some("appendFileSync" | "appendFile") => FileWriteCall::Appends,
-        Some("writeFileSync" | "writeFile" | "writeTextFileSync" | "writeTextFile") => {
-            FileWriteCall::TruncatesUnlessAskedToAppend
-        }
-        Some("write")
-            if cursor.is_word(index.wrapping_sub(2), "Bun")
-                && cursor.is_punctuation(index.wrapping_sub(1), b'.') =>
-        {
-            FileWriteCall::TruncatesUnlessAskedToAppend
-        }
-        _ => return,
-    };
-    let opening = index + 1;
-    if !cursor.is_punctuation(opening, b'(') {
-        return;
-    }
-    let Some((arguments, _)) = cursor.arguments(opening) else {
-        return;
-    };
-    let (Some(path), Some(content)) = (arguments.first(), arguments.get(1)) else {
-        return;
-    };
-    let Some(file) = runner_file_path(cursor, reading, bindings, path.clone()) else {
-        return;
-    };
-    let options = arguments
-        .get(2..)
-        .unwrap_or_default()
-        .iter()
-        .map(|argument| file_write_option(cursor, argument.clone()))
-        .collect::<Option<Vec<FileWriteOption>>>();
-    let Some(options) = options else {
-        reading.write_runner_file(
-            file,
-            RunnerFileWriteMode::Append,
-            WrittenText::Unknown,
-            cursor.source_range(path.clone()),
-        );
-        return;
-    };
-    let asked_to_append = options.iter().find_map(|option| match option {
-        FileWriteOption::Appends(appends) => Some(*appends),
-        FileWriteOption::LeavesTheTextAsWritten => None,
-    });
-    let mode = match (asked_to_append, call) {
-        (Some(true), _) | (None, FileWriteCall::Appends) => RunnerFileWriteMode::Append,
-        (Some(false), _) | (None, FileWriteCall::TruncatesUnlessAskedToAppend) => {
-            RunnerFileWriteMode::Truncate
-        }
-    };
-    reading.write_runner_file(
-        file,
-        mode,
-        cursor.literal_value(content.clone()),
-        cursor.source_range(path.clone()),
-    );
+/// The options of a Node.js, Deno or Bun file write that change what lands in the file: the
+/// encoding, `flag` and `append`.
+enum FileWriteOptions {
+    LeaveTheTextAsWritten,
+    Append(bool),
+    Unmodelled,
 }
 
-enum FileWriteOption {
-    Appends(bool),
-    LeavesTheTextAsWritten,
+struct JavaScriptReader<'script> {
+    script: &'script TemplateMaskedScript,
+    reading: ScriptReading,
+    bindings: RunnerFileBindings,
+    conditional_depth: usize,
 }
 
-/// The options of a Node.js, Deno or Bun file write that the reader models: an encoding of
-/// UTF-8, a callback, and an object of `flag`, `encoding`, `mode`, `append` and `create`.
-fn file_write_option(cursor: &TokenCursor<'_>, argument: Range<usize>) -> Option<FileWriteOption> {
-    let argument = cursor.significant_range(argument);
-    if let Some(literal) = cursor.literal_argument(argument.clone()) {
-        return is_utf8(literal.value.as_deref())
-            .then_some(FileWriteOption::LeavesTheTextAsWritten);
+impl JavaScriptReader<'_> {
+    fn runs_on_every_run(&self) -> bool {
+        self.conditional_depth == 0
     }
-    let is_callback = cursor.is_word(argument.start, "function")
-        || argument.clone().any(|index| {
-            cursor.is_punctuation(index, b'=') && cursor.is_punctuation(index + 1, b'>')
-        });
-    if is_callback {
-        return Some(FileWriteOption::LeavesTheTextAsWritten);
+
+    fn conditionally(&mut self, read: impl FnOnce(&mut Self)) {
+        self.conditional_depth += 1;
+        read(self);
+        self.conditional_depth -= 1;
     }
-    let (properties, after) = cursor.arguments(argument.start)?;
-    if !cursor.is_punctuation(argument.start, b'{') || after != argument.end {
-        return None;
+
+    /// `process.env` of Node.js and `Bun.env` of Bun.
+    fn is_environment_object(expression: &Expression<'_>) -> bool {
+        let Expression::StaticMemberExpression(member) = expression.get_inner_expression() else {
+            return false;
+        };
+        member.property.name.as_str() == "env"
+            && matches!(
+                member.object.get_inner_expression(),
+                Expression::Identifier(object)
+                    if matches!(object.name.as_str(), "process" | "Bun")
+            )
     }
-    let mut appends = None;
-    for property in properties {
-        let property = cursor.significant_range(property);
-        if property.len() < 3 || !cursor.is_punctuation(property.start + 1, b':') {
+
+    /// `Deno.env` of Deno, which reads variables through `get` and `set`.
+    fn is_deno_environment(expression: &Expression<'_>) -> bool {
+        expression
+            .get_inner_expression()
+            .is_specific_member_access("Deno", "env")
+    }
+
+    fn string_literal_name(
+        &self,
+        literal: &StringLiteral<'_>,
+    ) -> Option<(String, Range<usize>, bool)> {
+        let range = byte_range(literal.span);
+        if self.script.holds_a_template(&range) {
             return None;
         }
-        let value = property.start + 2..property.end;
-        let literal = cursor
-            .literal_argument(value.clone())
-            .and_then(|literal| literal.value.as_deref());
-        match cursor.word(property.start)? {
-            "flag" => match literal? {
-                "a" | "a+" | "as" | "as+" => appends = Some(true),
-                "w" | "w+" => appends = Some(false),
-                _ => return None,
-            },
-            "append" => match cursor.word(value.start).filter(|_| value.len() == 1)? {
-                "true" => appends = Some(true),
-                "false" => appends = Some(false),
-                _ => return None,
-            },
-            "encoding" if is_utf8(literal) => {}
-            "mode" | "create" if value.len() == 1 => {}
-            _ => return None,
+        let value = literal.value.as_str()?.to_owned();
+        let content = range.start + 1..range.end - 1;
+        let written_as_is = self.script.text.get(content.clone()) == Some(value.as_str());
+        Some((value, content, written_as_is))
+    }
+
+    fn mention_literal(
+        &mut self,
+        literal: &StringLiteral<'_>,
+        access: EnvironmentVariableAccess,
+    ) -> bool {
+        let Some((value, content, written_as_is)) = self.string_literal_name(literal) else {
+            return false;
+        };
+        let access = match (written_as_is, access) {
+            (true, access) => access,
+            (false, EnvironmentVariableAccess::Read) => {
+                EnvironmentVariableAccess::ReadWithEscapedSpelling
+            }
+            (false, _) => EnvironmentVariableAccess::OtherForm,
+        };
+        self.reading.mention(&value, content, access);
+        true
+    }
+
+    fn mention_member(
+        &mut self,
+        member: &Expression<'_>,
+        access: EnvironmentVariableAccess,
+    ) -> bool {
+        let member = member.get_inner_expression();
+        if let Expression::StaticMemberExpression(member) = member
+            && Self::is_environment_object(&member.object)
+        {
+            self.reading.mention(
+                member.property.name.as_str(),
+                byte_range(member.property.span),
+                access,
+            );
+            return true;
+        }
+        if let Expression::ComputedMemberExpression(member) = member
+            && Self::is_environment_object(&member.object)
+        {
+            self.mention_computed_member(member, access);
+            return true;
+        }
+        false
+    }
+
+    fn mention_computed_member(
+        &mut self,
+        member: &ComputedMemberExpression<'_>,
+        access: EnvironmentVariableAccess,
+    ) {
+        if let Expression::StringLiteral(literal) = member.expression.get_inner_expression()
+            && self.mention_literal(literal, access)
+        {
+            return;
+        }
+        let start = member.object.span().start as usize;
+        let object_end = member.object.span().end as usize;
+        let opening = self.script.text[object_end..]
+            .find('[')
+            .map_or(object_end, |offset| object_end + offset + 1);
+        self.reading
+            .unlisted(UnlistedEnvironmentReadForm::ComputedName, start..opening);
+        self.visit_expression(&member.expression);
+    }
+
+    /// The runner file whose path the expression reads from the environment.
+    fn looked_up_runner_file(&self, expression: &Expression<'_>) -> Option<RunnerFile> {
+        let expression = expression.get_inner_expression();
+        let name = if let Expression::StaticMemberExpression(member) = expression {
+            if !Self::is_environment_object(&member.object) {
+                return None;
+            }
+            member.property.name.as_str().to_owned()
+        } else if let Expression::ComputedMemberExpression(member) = expression {
+            if !Self::is_environment_object(&member.object) {
+                return None;
+            }
+            let Expression::StringLiteral(literal) = member.expression.get_inner_expression()
+            else {
+                return None;
+            };
+            self.string_literal_name(literal)?.0
+        } else if let Expression::CallExpression(call) = expression {
+            let Expression::StaticMemberExpression(method) = call.callee.get_inner_expression()
+            else {
+                return None;
+            };
+            if method.property.name.as_str() != "get" || !Self::is_deno_environment(&method.object)
+            {
+                return None;
+            }
+            let Some(Expression::StringLiteral(literal)) = call
+                .arguments
+                .first()
+                .and_then(Argument::as_expression)
+                .map(Expression::get_inner_expression)
+            else {
+                return None;
+            };
+            self.string_literal_name(literal)?.0
+        } else {
+            return None;
+        };
+        RunnerFile::named(&name)
+    }
+
+    fn runner_file_reference(&self, expression: &Expression<'_>) -> Option<RunnerFileBinding> {
+        if let Expression::Identifier(name) = expression.get_inner_expression() {
+            return self.bindings.lookup(name.name.as_str());
+        }
+        Some(RunnerFileBinding {
+            reference: RunnerFileReference::Path(self.looked_up_runner_file(expression)?),
+            bound_under_a_condition: false,
+        })
+    }
+
+    fn bind(&mut self, variable: &str, value: Option<&Expression<'_>>) {
+        match value.and_then(|value| self.runner_file_reference(value)) {
+            Some(binding) => self.bindings.bind(
+                variable,
+                RunnerFileBinding {
+                    bound_under_a_condition: binding.bound_under_a_condition
+                        || !self.runs_on_every_run(),
+                    ..binding
+                },
+            ),
+            None => self.bindings.unbind(variable),
         }
     }
-    Some(appends.map_or(
-        FileWriteOption::LeavesTheTextAsWritten,
-        FileWriteOption::Appends,
-    ))
+
+    fn literal_text(&self, expression: &Expression<'_>) -> WrittenText {
+        if self.script.holds_a_template(&byte_range(expression.span())) {
+            return WrittenText::Unknown;
+        }
+        let expression = expression.get_inner_expression();
+        if let Expression::StringLiteral(literal) = expression {
+            return literal
+                .value
+                .as_str()
+                .map_or(WrittenText::Unknown, |value| {
+                    WrittenText::Literal(value.to_owned())
+                });
+        }
+        let Expression::TemplateLiteral(template) = expression else {
+            return WrittenText::Unknown;
+        };
+        if !template.expressions.is_empty() {
+            return WrittenText::Unknown;
+        }
+        let mut text = String::new();
+        for quasi in &template.quasis {
+            match quasi.value.cooked.and_then(|cooked| cooked.as_str()) {
+                Some(cooked) => text.push_str(cooked),
+                None => return WrittenText::Unknown,
+            }
+        }
+        WrittenText::Literal(text)
+    }
+
+    fn argument_text(&self, argument: &Argument<'_>) -> WrittenText {
+        argument
+            .as_expression()
+            .map_or(WrittenText::Unknown, |argument| self.literal_text(argument))
+    }
+
+    fn arguments_range(arguments: &[Argument<'_>]) -> Option<Range<usize>> {
+        Some(arguments.first()?.span().start as usize..arguments.last()?.span().end as usize)
+    }
+
+    fn file_write_options(&self, options: &[Argument<'_>]) -> FileWriteOptions {
+        let mut append = None;
+        for option in options {
+            let Some(option) = option.as_expression().map(Expression::get_inner_expression) else {
+                return FileWriteOptions::Unmodelled;
+            };
+            if let Expression::ObjectExpression(object) = option {
+                match object_write_options(object) {
+                    FileWriteOptions::Unmodelled => return FileWriteOptions::Unmodelled,
+                    FileWriteOptions::Append(appends) => append = Some(appends),
+                    FileWriteOptions::LeaveTheTextAsWritten => {}
+                }
+                continue;
+            }
+            let leaves_the_text_as_written = matches!(
+                option,
+                Expression::StringLiteral(encoding) if is_utf8(encoding.value.as_str())
+            ) || matches!(
+                option,
+                Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_)
+            );
+            if !leaves_the_text_as_written {
+                return FileWriteOptions::Unmodelled;
+            }
+        }
+        append.map_or(
+            FileWriteOptions::LeaveTheTextAsWritten,
+            FileWriteOptions::Append,
+        )
+    }
+
+    fn file_write_call(callee: &Expression<'_>) -> Option<FileWriteCall> {
+        let callee = callee.get_inner_expression();
+        let (name, object) = if let Expression::StaticMemberExpression(member) = callee {
+            (member.property.name.as_str(), Some(&member.object))
+        } else if let Expression::Identifier(name) = callee {
+            (name.name.as_str(), None)
+        } else {
+            return None;
+        };
+        match name {
+            "appendFileSync" | "appendFile" => Some(FileWriteCall::Appends),
+            "writeFileSync" | "writeFile" | "writeTextFileSync" | "writeTextFile" => {
+                Some(FileWriteCall::TruncatesUnlessAskedToAppend)
+            }
+            "write"
+                if object.is_some_and(|object| {
+                    matches!(object.get_inner_expression(), Expression::Identifier(bun) if bun.name.as_str() == "Bun")
+                }) =>
+            {
+                Some(FileWriteCall::TruncatesUnlessAskedToAppend)
+            }
+            _ => None,
+        }
+    }
+
+    fn read_file_write(&mut self, call: &CallExpression<'_>) -> bool {
+        let Some(kind) = Self::file_write_call(&call.callee) else {
+            return false;
+        };
+        let (Some(path), Some(content)) = (
+            call.arguments.first().and_then(Argument::as_expression),
+            call.arguments.get(1),
+        ) else {
+            return false;
+        };
+        let Some(binding) = self.runner_file_reference(path) else {
+            return false;
+        };
+        let RunnerFileReference::Path(file) = binding.reference else {
+            return false;
+        };
+        let known = self.runs_on_every_run() && !binding.bound_under_a_condition;
+        let destination = byte_range(path.span());
+        let mode = match (self.file_write_options(&call.arguments[2..]), kind) {
+            (FileWriteOptions::Unmodelled, _) => {
+                self.reading.write_runner_file(
+                    file,
+                    RunnerFileWriteMode::Append,
+                    WrittenText::Unknown,
+                    destination,
+                );
+                return true;
+            }
+            (FileWriteOptions::Append(true), _)
+            | (FileWriteOptions::LeaveTheTextAsWritten, FileWriteCall::Appends) => {
+                RunnerFileWriteMode::Append
+            }
+            (FileWriteOptions::Append(false), _)
+            | (
+                FileWriteOptions::LeaveTheTextAsWritten,
+                FileWriteCall::TruncatesUnlessAskedToAppend,
+            ) => RunnerFileWriteMode::Truncate,
+        };
+        let text = known_or_unknown(self.argument_text(content), known);
+        self.reading
+            .write_runner_file(file, mode, text, destination);
+        true
+    }
+
+    /// Node.js formats `%s`, `%d` and the other placeholders of a first string argument with the
+    /// arguments after it.
+    ///
+    /// - [Node.js `util.format`][format]
+    ///
+    /// [format]: https://nodejs.org/api/util.html#utilformatformat-args
+    fn read_console_output(&mut self, call: &CallExpression<'_>) -> bool {
+        let Expression::StaticMemberExpression(method) = call.callee.get_inner_expression() else {
+            return false;
+        };
+        let console = matches!(
+            method.object.get_inner_expression(),
+            Expression::Identifier(object) if object.name.as_str() == "console"
+        );
+        if console && matches!(method.property.name.as_str(), "log" | "info" | "debug") {
+            let range = Self::arguments_range(&call.arguments)
+                .unwrap_or_else(|| byte_range(method.object.span()));
+            let formats_its_arguments = call.arguments.len() > 1
+                && !matches!(
+                    call.arguments.first().map(|first| self.argument_text(first)),
+                    Some(WrittenText::Literal(format)) if !format.contains('%')
+                );
+            let text = if formats_its_arguments {
+                WrittenText::Unknown
+            } else {
+                with_newline(joined_literals(
+                    call.arguments
+                        .iter()
+                        .map(|argument| self.argument_text(argument)),
+                    " ",
+                ))
+            };
+            self.reading.print(text, range);
+            return true;
+        }
+        let writes_standard_output = method.property.name.as_str() == "write"
+            && matches!(
+                method.object.get_inner_expression(),
+                Expression::StaticMemberExpression(stream)
+                    if stream.property.name.as_str() == "stdout"
+                        && stream.object.is_specific_id("process")
+            );
+        if writes_standard_output && let Some(first) = call.arguments.first() {
+            let text = self.argument_text(first);
+            self.reading.print(text, byte_range(first.span()));
+            return true;
+        }
+        false
+    }
+
+    fn read_environment_call(&mut self, call: &CallExpression<'_>) -> bool {
+        if call.callee.get_inner_expression().is_specific_id("eval") {
+            self.reading.unlisted(
+                UnlistedEnvironmentReadForm::EvaluatedCode,
+                byte_range(call.callee.span()),
+            );
+            return false;
+        }
+        let Expression::StaticMemberExpression(method) = call.callee.get_inner_expression() else {
+            return false;
+        };
+        if !Self::is_deno_environment(&method.object) {
+            return false;
+        }
+        let access = match method.property.name.as_str() {
+            "get" | "has" => EnvironmentVariableAccess::Read,
+            "set" | "delete" => EnvironmentVariableAccess::Set,
+            "toObject" => {
+                self.reading.unlisted(
+                    UnlistedEnvironmentReadForm::WholeEnvironment,
+                    byte_range(method.span),
+                );
+                return true;
+            }
+            _ => return false,
+        };
+        let first = call.arguments.first();
+        let mentioned = matches!(
+            first.and_then(Argument::as_expression).map(Expression::get_inner_expression),
+            Some(Expression::StringLiteral(literal)) if self.mention_literal(literal, access)
+        );
+        if !mentioned {
+            let range =
+                first.map_or_else(|| byte_range(method.span), |first| byte_range(first.span()));
+            self.reading
+                .unlisted(UnlistedEnvironmentReadForm::ComputedName, range);
+        }
+        for argument in call.arguments.iter().skip(usize::from(mentioned)) {
+            self.visit_argument(argument);
+        }
+        true
+    }
+
+    fn recorded(&self) -> usize {
+        self.reading.runner_file_writes.len() + self.reading.standard_output.len()
+    }
+
+    /// A call whose name says that it writes, on a runner file or with one as an argument, such
+    /// as `fs.copyFileSync(source, process.env.GITHUB_OUTPUT)`.
+    fn read_unmodelled_writing_call(&mut self, call: &CallExpression<'_>) {
+        let callee = call.callee.get_inner_expression();
+        let (name, name_range, receiver) =
+            if let Expression::StaticMemberExpression(member) = callee {
+                (
+                    member.property.name.as_str(),
+                    member.property.span,
+                    Some(&member.object),
+                )
+            } else if let Expression::Identifier(name) = callee {
+                (name.name.as_str(), name.span, None)
+            } else {
+                return;
+            };
+        if !names_a_writing_call(name) {
+            return;
+        }
+        if let Some(Expression::StaticMemberExpression(stream)) =
+            receiver.map(Expression::get_inner_expression)
+            && is_a_standard_stream(stream.property.name.as_str())
+        {
+            return;
+        }
+        let file = receiver
+            .and_then(|receiver| self.runner_file_reference(receiver))
+            .or_else(|| {
+                call.arguments
+                    .iter()
+                    .filter_map(Argument::as_expression)
+                    .find_map(|argument| self.runner_file_reference(argument))
+            });
+        if let Some(binding) = file {
+            self.reading.write_runner_file(
+                binding.reference.file(),
+                RunnerFileWriteMode::Append,
+                WrittenText::Unknown,
+                byte_range(name_range),
+            );
+        }
+    }
 }
 
 fn is_utf8(encoding: Option<&str>) -> bool {
@@ -526,8 +534,245 @@ fn is_utf8(encoding: Option<&str>) -> bool {
         .is_some_and(|encoding| matches!(encoding.to_ascii_lowercase().as_str(), "utf8" | "utf-8"))
 }
 
-fn arguments_range(cursor: &TokenCursor<'_>, arguments: &[Range<usize>]) -> Option<Range<usize>> {
-    let first = arguments.first()?;
-    let last = arguments.last()?;
-    Some(cursor.source_range(first.clone()).start..cursor.source_range(last.clone()).end)
+fn object_write_options(object: &ObjectExpression<'_>) -> FileWriteOptions {
+    object_append_option(object).map_or(FileWriteOptions::Unmodelled, |append| {
+        append.map_or(
+            FileWriteOptions::LeaveTheTextAsWritten,
+            FileWriteOptions::Append,
+        )
+    })
+}
+
+fn object_append_option(object: &ObjectExpression<'_>) -> Option<Option<bool>> {
+    let mut append = None;
+    for property in &object.properties {
+        let ObjectPropertyKind::ObjectProperty(property) = property else {
+            return None;
+        };
+        let PropertyKey::StaticIdentifier(key) = &property.key else {
+            return None;
+        };
+        let value = property.value.get_inner_expression();
+        match key.name.as_str() {
+            "flag" => {
+                let Expression::StringLiteral(flag) = value else {
+                    return None;
+                };
+                match flag.value.as_str()? {
+                    "a" | "a+" | "as" | "as+" => append = Some(true),
+                    "w" | "w+" => append = Some(false),
+                    _ => return None,
+                }
+            }
+            "append" => {
+                let Expression::BooleanLiteral(appends) = value else {
+                    return None;
+                };
+                append = Some(appends.value);
+            }
+            "encoding" => {
+                let Expression::StringLiteral(encoding) = value else {
+                    return None;
+                };
+                if !is_utf8(encoding.value.as_str()) {
+                    return None;
+                }
+            }
+            "mode" | "create" => {}
+            _ => return None,
+        }
+    }
+    Some(append)
+}
+
+impl<'a> Visit<'a> for JavaScriptReader<'_> {
+    fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+        if self.read_environment_call(call) {
+            return;
+        }
+        let recorded = self.recorded();
+        let wrote = self.read_console_output(call) || self.read_file_write(call);
+        walk::walk_call_expression(self, call);
+        if !wrote && self.recorded() == recorded {
+            self.read_unmodelled_writing_call(call);
+        }
+    }
+
+    fn visit_new_expression(&mut self, new: &NewExpression<'a>) {
+        if new.callee.get_inner_expression().is_specific_id("Function") {
+            self.reading.unlisted(
+                UnlistedEnvironmentReadForm::EvaluatedCode,
+                new.span.start as usize..new.span.start as usize + "new".len(),
+            );
+        }
+        walk::walk_new_expression(self, new);
+    }
+
+    fn visit_expression(&mut self, expression: &Expression<'a>) {
+        if Self::is_environment_object(expression) {
+            self.reading.unlisted(
+                UnlistedEnvironmentReadForm::WholeEnvironment,
+                byte_range(expression.span()),
+            );
+            return;
+        }
+        walk::walk_expression(self, expression);
+    }
+
+    fn visit_static_member_expression(&mut self, member: &StaticMemberExpression<'a>) {
+        if Self::is_environment_object(&member.object) {
+            self.reading.mention(
+                member.property.name.as_str(),
+                byte_range(member.property.span),
+                EnvironmentVariableAccess::Read,
+            );
+            return;
+        }
+        walk::walk_static_member_expression(self, member);
+    }
+
+    fn visit_computed_member_expression(&mut self, member: &ComputedMemberExpression<'a>) {
+        if Self::is_environment_object(&member.object) {
+            self.mention_computed_member(member, EnvironmentVariableAccess::Read);
+            return;
+        }
+        walk::walk_computed_member_expression(self, member);
+    }
+
+    fn visit_assignment_expression(&mut self, assignment: &AssignmentExpression<'a>) {
+        let assigned_member = if let AssignmentTarget::StaticMemberExpression(member) =
+            &assignment.left
+            && Self::is_environment_object(&member.object)
+        {
+            self.reading.mention(
+                member.property.name.as_str(),
+                byte_range(member.property.span),
+                EnvironmentVariableAccess::Set,
+            );
+            true
+        } else if let AssignmentTarget::ComputedMemberExpression(member) = &assignment.left
+            && Self::is_environment_object(&member.object)
+        {
+            self.mention_computed_member(member, EnvironmentVariableAccess::Set);
+            true
+        } else {
+            false
+        };
+        if assigned_member {
+            self.visit_expression(&assignment.right);
+            return;
+        }
+        walk::walk_assignment_expression(self, assignment);
+        if let AssignmentTarget::AssignmentTargetIdentifier(variable) = &assignment.left {
+            self.bind(variable.name.as_str(), Some(&assignment.right));
+        }
+    }
+
+    fn visit_unary_expression(&mut self, unary: &UnaryExpression<'a>) {
+        if unary.operator == UnaryOperator::Delete
+            && self.mention_member(&unary.argument, EnvironmentVariableAccess::Set)
+        {
+            return;
+        }
+        walk::walk_unary_expression(self, unary);
+    }
+
+    fn visit_variable_declarator(&mut self, declarator: &VariableDeclarator<'a>) {
+        if let (BindingPattern::ObjectPattern(pattern), Some(init)) =
+            (&declarator.id, &declarator.init)
+            && Self::is_environment_object(init)
+        {
+            for property in &pattern.properties {
+                if let PropertyKey::StaticIdentifier(key) = &property.key {
+                    self.reading.mention(
+                        key.name.as_str(),
+                        byte_range(key.span),
+                        if property.shorthand {
+                            EnvironmentVariableAccess::OtherForm
+                        } else {
+                            EnvironmentVariableAccess::Read
+                        },
+                    );
+                    continue;
+                }
+                if let PropertyKey::StaticStringLiteral(key) = &property.key
+                    && self.mention_literal(key, EnvironmentVariableAccess::Read)
+                {
+                    continue;
+                }
+                self.reading.unlisted(
+                    UnlistedEnvironmentReadForm::ComputedName,
+                    byte_range(property.key.span()),
+                );
+            }
+            if let Some(rest) = &pattern.rest {
+                self.reading.unlisted(
+                    UnlistedEnvironmentReadForm::WholeEnvironment,
+                    byte_range(rest.span),
+                );
+            }
+            return;
+        }
+        walk::walk_variable_declarator(self, declarator);
+        if let BindingPattern::BindingIdentifier(variable) = &declarator.id {
+            self.bind(variable.name.as_str(), declarator.init.as_ref());
+        }
+    }
+
+    fn visit_function(&mut self, function: &Function<'a>, flags: ScopeFlags) {
+        self.conditionally(|reader| walk::walk_function(reader, function, flags));
+    }
+
+    fn visit_arrow_function_expression(&mut self, arrow: &ArrowFunctionExpression<'a>) {
+        self.conditionally(|reader| walk::walk_arrow_function_expression(reader, arrow));
+    }
+
+    fn visit_class(&mut self, class: &Class<'a>) {
+        self.conditionally(|reader| walk::walk_class(reader, class));
+    }
+
+    fn visit_if_statement(&mut self, statement: &IfStatement<'a>) {
+        self.conditionally(|reader| walk::walk_if_statement(reader, statement));
+    }
+
+    fn visit_for_statement(&mut self, statement: &ForStatement<'a>) {
+        self.conditionally(|reader| walk::walk_for_statement(reader, statement));
+    }
+
+    fn visit_for_in_statement(&mut self, statement: &ForInStatement<'a>) {
+        self.conditionally(|reader| walk::walk_for_in_statement(reader, statement));
+    }
+
+    fn visit_for_of_statement(&mut self, statement: &ForOfStatement<'a>) {
+        self.conditionally(|reader| walk::walk_for_of_statement(reader, statement));
+    }
+
+    fn visit_while_statement(&mut self, statement: &WhileStatement<'a>) {
+        self.conditionally(|reader| walk::walk_while_statement(reader, statement));
+    }
+
+    fn visit_do_while_statement(&mut self, statement: &DoWhileStatement<'a>) {
+        self.conditionally(|reader| walk::walk_do_while_statement(reader, statement));
+    }
+
+    fn visit_switch_statement(&mut self, statement: &SwitchStatement<'a>) {
+        self.conditionally(|reader| walk::walk_switch_statement(reader, statement));
+    }
+
+    fn visit_try_statement(&mut self, statement: &TryStatement<'a>) {
+        self.conditionally(|reader| walk::walk_try_statement(reader, statement));
+    }
+
+    fn visit_logical_expression(&mut self, expression: &LogicalExpression<'a>) {
+        self.visit_expression(&expression.left);
+        self.conditionally(|reader| reader.visit_expression(&expression.right));
+    }
+
+    fn visit_conditional_expression(&mut self, expression: &ConditionalExpression<'a>) {
+        self.visit_expression(&expression.test);
+        self.conditionally(|reader| {
+            reader.visit_expression(&expression.consequent);
+            reader.visit_expression(&expression.alternate);
+        });
+    }
 }

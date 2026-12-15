@@ -669,6 +669,16 @@ fn refusal_cases() -> Vec<RefusalCase> {
                     env:
                       HEAD_REF: a
                     steps:
+                      - shell: pwsh
+                        run: Write-Output $env:HEAD_REF
+            "#},
+            "the run script on line 10 is in pwsh, a language without a reader",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
                       - shell: bash -c {0}
                         run: echo hi
             "#},
@@ -882,7 +892,7 @@ fn refusal_cases() -> Vec<RefusalCase> {
             "#}
             .to_owned(),
             "      HEAD_",
-            "the run script on line 10 has shell syntax errors",
+            "the run script on line 10 fails to parse: syntax error: empty then clause",
             "fix it, then rename again",
         ),
         RefusalCase::new(
@@ -956,11 +966,12 @@ fn refusal_cases() -> Vec<RefusalCase> {
                     env:
                       HEAD_REF: a
                     steps:
-                      - shell: pwsh
+                      - shell: python
                         run: |
-                          Get-ChildItem env:
+                          import os
+                          print(dict(os.environ))
             "#},
-            "the run script on line 11 reads the whole environment",
+            "the run script on line 12 reads the whole environment",
         ),
         script_case(
             indoc! {r#"
@@ -1262,26 +1273,25 @@ fn scripts_in_every_language_with_a_reader_rename_their_reads() {
                 run: |
                   import os
                   print(os.environ["HEAD_REF"], os.getenv('HEAD_REF'))
-              - shell: pwsh
-                run: Write-Output $env:HEAD_REF
               - run: echo "$HEAD_REF $head_ref"
           windows:
             runs-on: windows-latest
             env:
               HEAD_REF: a
             steps:
-              - run: Write-Output $env:HEAD_REF
-              - shell: cmd
-                run: echo %HEAD_REF%
+              - shell: python
+                run: |
+                  import os
+                  print(os.environ.get('HEAD_REF'))
     "#};
     similar_asserts::assert_eq!(
         actual: [
             renamed(text, "      HEAD_", "SOURCE_BRANCH"),
-            renamed(text, "%HEAD_", "SOURCE_BRANCH"),
+            renamed(text, "get('HEAD_", "SOURCE_BRANCH"),
         ],
         expected: [
-            with_occurrences_renamed(text, "HEAD_REF", &[0, 1, 2, 3, 4], "SOURCE_BRANCH"),
-            with_occurrences_renamed(text, "HEAD_REF", &[5, 6, 7], "SOURCE_BRANCH"),
+            with_occurrences_renamed(text, "HEAD_REF", &[0, 1, 2, 3], "SOURCE_BRANCH"),
+            with_occurrences_renamed(text, "HEAD_REF", &[4, 5], "SOURCE_BRANCH"),
         ]
     );
 }
@@ -1298,8 +1308,8 @@ fn a_windows_script_that_spells_the_name_in_another_case_refuses_the_rename() {
                 env:
                   HEAD_REF: a
                 steps:
-                  - shell: cmd
-                    run: echo %head_ref%
+                  - shell: python
+                    run: import os; print(os.environ['head_ref'])
         "#}
         .to_owned(),
         "      HEAD_",
@@ -1322,8 +1332,8 @@ fn a_windows_script_that_assigns_the_name_in_another_case_refuses_the_rename() {
                 env:
                   HEAD_REF: a
                 steps:
-                  - shell: pwsh
-                    run: $env:head_ref = 'changed'; Write-Output $env:HEAD_REF
+                  - shell: python
+                    run: import os; os.environ['head_ref'] = 'changed'; print(os.environ['HEAD_REF'])
         "#}
         .to_owned(),
         "      HEAD_",

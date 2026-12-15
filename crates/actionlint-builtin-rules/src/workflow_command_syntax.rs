@@ -2,14 +2,13 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
 };
-use actionlint_run_script_reading::{literal_standard_output_lines, read_script};
+use actionlint_run_script_reading::literal_standard_output_lines;
 use actionlint_shell_command_analysis::CustomShells;
 use actionlint_workflow_command_parsing::{WorkflowCommandLineProblem, WorkflowCommandReader};
 
+use crate::run_script_reading_or_unevaluated_place::read_run_script_or_report_the_unevaluated_place;
 use crate::run_script_source_span::source_span_of_run_script_bytes;
-use crate::script_shell::{
-    ScriptReaderChoice, script_reader_choice, shell_command_options_stop_the_script_commands,
-};
+use crate::script_shell::{script_reader_choice, shell_command_options_stop_the_script_commands};
 
 pub struct WorkflowCommandSyntax {
     pub custom_shells: CustomShells,
@@ -52,17 +51,19 @@ impl Rule for WorkflowCommandSyntax {
             return;
         };
         let settings = context.inherited();
-        let ScriptReaderChoice::ReadsTheScriptAs(language) = script_reader_choice(
+        let choice = script_reader_choice(
             settings.shell,
             settings.runner.platform,
             &self.custom_shells,
-        ) else {
-            return;
-        };
+        );
         if shell_command_options_stop_the_script_commands(settings) {
             return;
         }
-        let reading = read_script(&script.text, language);
+        let Some(reading) =
+            read_run_script_or_report_the_unevaluated_place(subject, script, choice, report)
+        else {
+            return;
+        };
         let mut reader = WorkflowCommandReader::default();
         let mut reported_ranges = Vec::new();
         for line in literal_standard_output_lines(&reading.standard_output) {

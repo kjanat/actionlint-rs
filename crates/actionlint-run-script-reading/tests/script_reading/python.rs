@@ -417,3 +417,54 @@ fn a_name_assigned_from_an_open_handle_writes_to_its_file() {
         ]
     );
 }
+
+#[test]
+fn a_script_that_fails_to_parse_is_unread_with_the_message_of_the_parser() {
+    similar_asserts::assert_eq!(
+        actual: read("x = = 1\n", PYTHON).unlisted,
+        expected: vec![(
+            UnlistedEnvironmentReadForm::ScriptFailsToParse {
+                message: "Expected an expression".to_owned()
+            },
+            "="
+        )]
+    );
+}
+
+#[test]
+fn a_template_parses_as_a_name_and_text_around_it_is_unknown() {
+    let script = indoc! {r#"
+        import os
+        count = ${{ inputs.count }}
+        print("::notice::${{ inputs.title }}")
+        del os.environ['OLD']
+        os.environ.setdefault('MODE', 'release')
+    "#};
+    let reading = read(script, PYTHON);
+    similar_asserts::assert_eq!(
+        actual: (reading.variables, reading.printed),
+        expected: (
+            vec![
+                (EnvironmentVariableAccess::Set, "OLD"),
+                (EnvironmentVariableAccess::Set, "MODE"),
+            ],
+            vec![(None, "\"::notice::${{ inputs.title }}\"")]
+        )
+    );
+}
+
+#[test]
+fn a_star_import_from_os_reads_through_each_function() {
+    let script = indoc! {r#"
+        from os import *
+        print(getenv('HEAD_REF'))
+        unsetenv('OLD')
+    "#};
+    similar_asserts::assert_eq!(
+        actual: read(script, PYTHON).variables,
+        expected: vec![
+            (EnvironmentVariableAccess::Read, "HEAD_REF"),
+            (EnvironmentVariableAccess::Set, "OLD"),
+        ]
+    );
+}

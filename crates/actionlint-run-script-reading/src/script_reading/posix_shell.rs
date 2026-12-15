@@ -21,15 +21,16 @@ pub(crate) fn read(text: &str, dialect: ShellDialect) -> ScriptReading {
     let script = match parse_shell_script(text, dialect) {
         Ok(script) => script,
         Err(failure) => {
+            let byte_range = failure.byte_range().clone();
             let form = match failure {
-                RunScriptReadingFailure::ShellSyntaxError { .. } => {
-                    UnlistedEnvironmentReadForm::ScriptFailsToParse
+                RunScriptReadingFailure::ShellSyntaxError { message, .. } => {
+                    UnlistedEnvironmentReadForm::ScriptFailsToParse { message }
                 }
                 RunScriptReadingFailure::UnclosedOpeningBracesPastTheLimit { .. } => {
                     UnlistedEnvironmentReadForm::UnclosedOpeningBracesPastTheReadingLimit
                 }
             };
-            reading.unlisted(form, failure.byte_range().clone());
+            reading.unlisted(form, byte_range);
             return reading;
         }
     };
