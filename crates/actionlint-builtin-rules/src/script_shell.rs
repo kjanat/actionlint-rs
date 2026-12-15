@@ -1,6 +1,6 @@
 use actionlint_project_model::{EffectiveShell, UndeterminedShell};
 use actionlint_rule_api::StepSettings;
-use actionlint_script_analysis::{
+use actionlint_shell_command_analysis::{
     ShellArgumentPlatform, ShellCommandOrigin, ShellDialect, ShellInvocation, ShellStartup,
     UnsupportedShellInvocation, analyze_shell_invocation,
 };

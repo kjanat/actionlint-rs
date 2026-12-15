@@ -3,7 +3,7 @@ use actionlint::configuration::{
     SettingPath, UnsupportedSettingReason, parse_configuration_file,
 };
 use actionlint::configuration_problem_wording;
-use actionlint::script_analysis::InvalidScriptLanguage;
+use actionlint::shell_command_analysis::InvalidScriptLanguage;
 use actionlint::source_text::{SourceId, SourceText};
 use actionlint_builtin_rules::{RunnerLabelPatternProblem, TimeoutMinutes};
 use indoc::indoc;

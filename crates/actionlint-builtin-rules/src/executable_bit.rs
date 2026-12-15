@@ -8,7 +8,9 @@ use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
     StepSettings,
 };
-use actionlint_script_analysis::{ShellOptionGroup, ShellOptionState, UnsupportedShellInvocation};
+use actionlint_shell_command_analysis::{
+    ShellOptionGroup, ShellOptionState, UnsupportedShellInvocation,
+};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{RunnerPlatform, Templated, UndeterminedRunnerPlatform};
 

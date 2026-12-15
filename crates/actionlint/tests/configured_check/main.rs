@@ -11,7 +11,7 @@ use actionlint::builtin_rules::{
 };
 use actionlint::configuration::ResolvedLintSettings;
 use actionlint::diagnostic::{IncompletenessNote, RuleId, Severity};
-use actionlint::script_analysis::ScriptLanguage;
+use actionlint::shell_command_analysis::ScriptLanguage;
 use actionlint::source_text::{ByteOffset, SourceId, Span};
 use actionlint::{
     AnalysisCancellationRequester, AnalysisCancelled, CONFIGURATION_VARIABLE, CheckEnvironment,

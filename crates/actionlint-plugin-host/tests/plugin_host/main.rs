@@ -8,7 +8,7 @@ use actionlint_plugin_host::{
     PluginHost, PluginLimits, PluginLoadError, PluginProtocolViolation, PluginRun, run_plugins,
 };
 use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
-use actionlint_script_analysis::{CustomShell, CustomShells, ScriptLanguage};
+use actionlint_shell_command_analysis::{CustomShell, CustomShells, ScriptLanguage};
 
 const STEP_NAME_REQUIRED_COMPONENT: &str = "actionlint_example_step_name_required_plugin.wasm";
 const MISBEHAVING_COMPONENT: &str = "actionlint_example_misbehaving_plugin.wasm";

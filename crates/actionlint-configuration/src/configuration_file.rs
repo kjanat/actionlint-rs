@@ -6,7 +6,7 @@ use actionlint_builtin_rules::{
 };
 use actionlint_glob_matching::{FilterPattern, FilterPatternKind, parse_filter_pattern};
 use actionlint_rule_api::Rule;
-use actionlint_script_analysis::{
+use actionlint_shell_command_analysis::{
     CustomShell, CustomShells, ScriptLanguage, ShellOptionSetting, StartupOptionProblem,
     normalized_shell_command, startup_option,
 };

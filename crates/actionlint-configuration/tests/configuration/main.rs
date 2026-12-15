@@ -16,7 +16,7 @@ use actionlint_configuration::{
 };
 use actionlint_diagnostic::{DiagnosticCode, RuleId, Severity};
 use actionlint_rule_api::{DeclaredCode, DeclaredCodeFamily, GithubRunEffect, RuleDeclaration};
-use actionlint_script_analysis::{InvalidScriptLanguage, ShellOptionGroup};
+use actionlint_shell_command_analysis::{InvalidScriptLanguage, ShellOptionGroup};
 use actionlint_source_text::{SourceId, SourceText};
 use actionlint_suppression_policy::{
     ForbiddenRules, ForbiddenSuppressionReporting, RuleCheck, RuleEnablement, RuleState,

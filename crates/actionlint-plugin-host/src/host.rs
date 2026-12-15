@@ -13,7 +13,7 @@ use actionlint_rule_api::{
     DeclaredCode, DeclaredCodeFamily, GithubRunEffect, InvalidRuleDeclaration, RuleDeclaration,
     Subject,
 };
-use actionlint_script_analysis::ScriptLanguage;
+use actionlint_shell_command_analysis::ScriptLanguage;
 use sha2::{Digest, Sha256};
 use wasmtime::component::{Component, Linker, ResourceTable};
 use wasmtime::{Cache, CacheConfig, Config, Engine, ResourceLimiter, Store, Trap};
@@ -774,7 +774,7 @@ mod tests {
                     plugin: example,
                     rule: scripts,
                     language: "Python".to_owned(),
-                    error: actionlint_script_analysis::InvalidScriptLanguage::UnexpectedCharacter(
+                    error: actionlint_shell_command_analysis::InvalidScriptLanguage::UnexpectedCharacter(
                         'P'
                     ),
                 },
