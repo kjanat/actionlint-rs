@@ -266,7 +266,6 @@ impl ExpressionSite {
             | Self::JobDeploymentEnvironment
             | Self::JobDeploymentEnvironmentName
             | Self::JobConcurrency
-            | Self::JobSnapshotCondition
             | Self::ReusableWorkflowCallInput => STRATEGY_CONTEXT,
             Self::JobEnvironmentVariables | Self::ReusableWorkflowCallSecret => {
                 STRATEGY_CONTEXT_WITH_SECRETS
@@ -286,7 +285,7 @@ impl ExpressionSite {
             | Self::JobStepInputs
             | Self::JobStepWaitTargets
             | Self::JobStepCancelTarget => STEPS_CONTEXT,
-            Self::JobStepCondition => STEP_CONDITION,
+            Self::JobStepCondition | Self::JobSnapshotCondition => STEP_CONDITION,
             Self::ActionInputDefault => ACTION_INPUT_DEFAULT,
             Self::ActionOutputValue => ACTION_OUTPUT_VALUE,
             Self::ContainerActionArgument | Self::ContainerActionEnvironmentVariables => {

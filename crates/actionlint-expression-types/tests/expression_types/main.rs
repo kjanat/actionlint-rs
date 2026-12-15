@@ -174,6 +174,24 @@ fn names_that_do_not_resolve_are_problems() {
     );
 }
 
+/// The runner schema gives `snapshot-if` the contexts and functions of `step-if`:
+/// [`workflow-v1.0.json`, line 2192][snapshot-if]. GitHub run 49587902321 accepted `env` in
+/// `snapshot.if` at load.
+///
+/// [snapshot-if]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Sdk/WorkflowParser/workflow-v1.0.json#L2192
+#[test]
+fn a_snapshot_condition_takes_the_contexts_and_functions_of_a_step_condition() {
+    similar_asserts::assert_eq!(
+        actual: ExpressionSite::JobSnapshotCondition.availability(),
+        expected: ExpressionSite::JobStepCondition.availability()
+    );
+    let (_, problems) = analyze_at(
+        "env.X && runner.os && steps.a.outcome && job.status && success() && hashFiles('a')",
+        ExpressionSite::JobSnapshotCondition,
+    );
+    similar_asserts::assert_eq!(actual: problems, expected: []);
+}
+
 #[test]
 fn availability_comes_from_the_site() {
     let (_, problems) = analyze_at(
