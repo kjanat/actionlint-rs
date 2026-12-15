@@ -727,7 +727,11 @@ fn command_outcome(
                 .map(|dialect| types::ShFamilyShell {
                     dialect: plugin_shell_dialect(dialect),
                     input: types::ShellScriptInput::ScriptFile(
-                        custom.shell_options().iter().map(shell_option).collect(),
+                        custom
+                            .shell_command_options()
+                            .iter()
+                            .map(shell_option)
+                            .collect(),
                     ),
                 }),
         ),
@@ -769,9 +773,10 @@ fn shell_option(setting: &ShellOptionSetting) -> types::ShellOption {
 fn script_input(invocation: ShellInvocation) -> types::ShellScriptInput {
     match invocation {
         ShellInvocation::ReadsRunBlockAsScriptFile {
-            options_at_start, ..
+            shell_command_options,
+            ..
         } => types::ShellScriptInput::ScriptFile(
-            options_at_start
+            shell_command_options
                 .settings()
                 .iter()
                 .map(shell_option)
@@ -1317,13 +1322,12 @@ mod tests {
         let workflow = include_str!("occurrences_fixtures/custom-shells-workflow.yml");
         let language = |name: &str| ScriptLanguage::new(name).unwrap();
         let shells = CustomShells::new(vec![
-            CustomShell::new("nix develop -c bash {0}", language("bash")).with_shell_options(vec![
-                ShellOptionSetting {
+            CustomShell::new("nix develop -c bash {0}", language("bash"))
+                .with_shell_command_options(vec![ShellOptionSetting {
                     group: ShellOptionGroup::Set,
                     name: "errexit",
                     state: ShellOptionState::Enabled,
-                },
-            ]),
+                }]),
             CustomShell::new("actions-shell rust-script {0}", language("rust")),
         ]);
         similar_asserts::assert_eq!(
