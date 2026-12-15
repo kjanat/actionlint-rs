@@ -101,6 +101,16 @@ const COMMANDS_ASSIGNING_NAMED_VARIABLES: [(&str, &str); 5] = [
     ("printf", "v"),
 ];
 
+/// A shell runs the command string after `-c`, and a shell without a script file operand reads
+/// its commands from the standard input, such as a here-document of this script.
+///
+/// - [Bash Reference Manual, Invoking Bash][invoking]
+///
+/// [invoking]: https://www.gnu.org/software/bash/manual/html_node/Invoking-Bash.html
+const SHELLS_RUNNING_COMMAND_TEXT: [&str; 6] = ["bash", "sh", "zsh", "dash", "ksh", "mksh"];
+
+const COMMANDS_RUNNING_THEIR_ARGUMENTS: [&str; 5] = ["nohup", "timeout", "nice", "xargs", "stdbuf"];
+
 const TEMPLATE_BYTE_STAND_IN: u8 = b'.';
 
 const LINE_CONTINUATION: &str = "\\\n";
@@ -295,7 +305,9 @@ impl<'a> TraversalObserver<'a> for CommandReader<'_> {
         for argument in arguments {
             self.read_word_as_a_name(argument);
         }
-        if COMMANDS_READING_VARIABLES_BY_NAME.contains(&name) {
+        if COMMANDS_READING_VARIABLES_BY_NAME.contains(&name)
+            || self.runs_a_shell_on_command_text(name, arguments)
+        {
             self.computed(
                 ComputedNameUse::CommandReadingVariablesByName(name.to_owned()),
                 command_word_range,
@@ -339,6 +351,47 @@ impl CommandReader<'_> {
             byte_range,
             kind,
         });
+    }
+
+    fn runs_a_shell_on_command_text(&self, name: &str, arguments: &[&Word]) -> bool {
+        let is_a_shell = |word: &&Word| {
+            static_word_text(word, self.source)
+                .is_some_and(|text| SHELLS_RUNNING_COMMAND_TEXT.contains(&text.as_ref()))
+        };
+        let shell_arguments = if SHELLS_RUNNING_COMMAND_TEXT.contains(&name) {
+            Some(arguments)
+        } else if COMMANDS_RUNNING_THEIR_ARGUMENTS.contains(&name) {
+            arguments
+                .iter()
+                .position(is_a_shell)
+                .and_then(|position| arguments.get(position + 1..))
+        } else {
+            None
+        };
+        let Some(shell_arguments) = shell_arguments else {
+            return false;
+        };
+        let mut skips_the_next_word = false;
+        for word in shell_arguments {
+            if std::mem::take(&mut skips_the_next_word) {
+                continue;
+            }
+            let Some(text) = static_word_text(word, self.source) else {
+                return false;
+            };
+            if matches!(text.as_ref(), "-o" | "+o" | "-O" | "+O") {
+                skips_the_next_word = true;
+                continue;
+            }
+            let is_an_option = text.starts_with('-') || text.starts_with('+');
+            if !is_an_option {
+                return false;
+            }
+            if !text.starts_with("--") && text.starts_with('-') && text.contains('c') {
+                return true;
+            }
+        }
+        true
     }
 
     fn read_word_as_a_name(&mut self, word: &Word) {
