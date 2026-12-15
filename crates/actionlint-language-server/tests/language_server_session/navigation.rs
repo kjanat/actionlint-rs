@@ -243,7 +243,7 @@ fn a_definition_request_on_a_reference_finds_its_declaration() {
         ),
         (
             WORKFLOW,
-            "%head_",
+            "environ['head_",
             found(WORKFLOW, "HEAD_REF: main", "HEAD_REF"),
         ),
         (WORKFLOW, "steps['", found(WORKFLOW, "- id: first", "first")),

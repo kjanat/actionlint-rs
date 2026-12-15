@@ -79,5 +79,5 @@ jobs:
     env:
       HEAD_REF: main
     steps:
-      - shell: cmd
-        run: echo %head_ref%
+      - shell: python
+        run: import os; print(os.environ['head_ref'])
