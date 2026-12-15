@@ -7,7 +7,9 @@ use actionlint_shell_command_analysis::CustomShells;
 use actionlint_workflow_command_parsing::{WorkflowCommandLineProblem, WorkflowCommandReader};
 
 use crate::run_script_source_span::source_span_of_run_script_bytes;
-use crate::script_shell::{ScriptReaderChoice, script_reader_choice};
+use crate::script_shell::{
+    ScriptReaderChoice, script_reader_choice, shell_command_options_stop_the_script_commands,
+};
 
 pub struct WorkflowCommandSyntax {
     pub custom_shells: CustomShells,
@@ -57,6 +59,9 @@ impl Rule for WorkflowCommandSyntax {
         ) else {
             return;
         };
+        if shell_command_options_stop_the_script_commands(settings) {
+            return;
+        }
         let reading = read_script(&script.text, language);
         let mut reader = WorkflowCommandReader::default();
         let mut reported_ranges = Vec::new();
