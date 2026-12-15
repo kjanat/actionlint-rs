@@ -2,7 +2,7 @@ use actionlint_project_model::{RepositoryPathPresence, UnknownRepositoryPathPres
 use indoc::indoc;
 
 use crate::common::{
-    ProjectFixture, findings, skipped_rule_note_parts, skipped_rule_notes_naming_rule,
+    ProjectFixture, findings, unevaluated_place_parts, unevaluated_places_naming_rule,
 };
 
 const RULE: &str = "missing-file";
@@ -136,10 +136,10 @@ fn unknown_availability_is_never_a_finding_and_each_reason_is_noted() {
         for (path, presence) in presences {
             fixture.repository_path_presence(path, presence.clone());
         }
-        skipped_rule_notes_naming_rule(&fixture.build(), RULE)
+        unevaluated_places_naming_rule(&fixture.build(), RULE)
     };
     let note = |explanation: &str, location_text: &str| {
-        skipped_rule_note_parts(explanation, "repo/action.yml", &[location_text])
+        unevaluated_place_parts(explanation, "repo/action.yml", &[location_text])
     };
     similar_asserts::assert_eq!(
         actual: notes(manifest, &presences),

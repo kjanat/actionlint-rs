@@ -243,14 +243,14 @@ interface types {
         fixes: list<fix>,
     }
 
-    record skipped-analysis {
+    record unevaluated-span {
         span: span,
         explanation: string,
     }
 
     record check-result {
         reports: list<report>,
-        skipped: list<skipped-analysis>,
+        unevaluated: list<unevaluated-span>,
         failure: option<string>,
     }
 }

@@ -44,7 +44,7 @@ impl Rule for DuplicateWorkflowName {
         let (entries, coverage) = match project.workflow_name_inventory() {
             WorkflowNameInventory::Read { entries, coverage } => (entries, *coverage),
             WorkflowNameInventory::NotRead => {
-                report.report_skipped_analysis(
+                report.report_unevaluated_place(
                     name.span,
                     format!(
                         "cannot check the workflow name \"{}\", and the check did not read the workflows directory",
@@ -54,7 +54,7 @@ impl Rule for DuplicateWorkflowName {
                 return;
             }
             WorkflowNameInventory::DirectoryUnreadable { detail } => {
-                report.report_skipped_analysis(
+                report.report_unevaluated_place(
                     name.span,
                     format!(
                         "cannot check the workflow name \"{}\", and the workflows directory could not be read: {detail}",
@@ -106,7 +106,7 @@ impl Rule for DuplicateWorkflowName {
             }
         }
         if !undetermined.is_empty() {
-            report.report_skipped_analysis(
+            report.report_unevaluated_place(
                 name.span,
                 format!(
                     "cannot compare the workflow name \"{}\" with the name of {}",
@@ -116,7 +116,7 @@ impl Rule for DuplicateWorkflowName {
             );
         }
         if coverage == WorkflowNameCoverage::SuppliedFilesOnly {
-            report.report_skipped_analysis(
+            report.report_unevaluated_place(
                 name.span,
                 format!(
                     "can compare the workflow name \"{}\" with the supplied workflow files only",

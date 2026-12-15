@@ -8,7 +8,7 @@ use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
 use actionlint_diagnostic::{
     Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, IncompletenessNote, Location,
-    RuleId, RuleNamespace, Severity, SkippedRuleNote,
+    RuleId, RuleNamespace, Severity, UnevaluatedPlace,
 };
 use actionlint_glob_matching::{FilterPatternKind, parse_filter_pattern};
 use actionlint_project_model::{
@@ -650,7 +650,7 @@ fn disabled_rules_drop_their_diagnostics_and_their_selectors_stay_quiet() {
 }
 
 #[test]
-fn a_disabled_rule_leaves_no_skipped_rule_note_and_a_shared_note_keeps_its_enabled_rules() {
+fn a_disabled_rule_leaves_no_unevaluated_place_and_a_shared_note_keeps_its_enabled_rules() {
     let script_rules = [
         "rshellcheck",
         "rshellcheck:errexit-status",
@@ -666,7 +666,7 @@ fn a_disabled_rule_leaves_no_skipped_rule_note_and_a_shared_note_keeps_its_enabl
     let completeness = script_rules
         .iter()
         .fold(Completeness::complete(), |completeness, rule| {
-            completeness.with_skipped_rule_note(SkippedRuleNote {
+            completeness.with_unevaluated_place(UnevaluatedPlace {
                 rule: rule_id(rule),
                 explanation: "cannot check the run scripts under shell \"bash -c {0}\", where the step passes the script path as the command string".to_owned(),
                 document: ".github/workflows/ci.yml".to_owned(),
@@ -683,7 +683,7 @@ fn a_disabled_rule_leaves_no_skipped_rule_note_and_a_shared_note_keeps_its_enabl
             .notes()
             .into_iter()
             .filter_map(|note| match note {
-                IncompletenessNote::RulesSkipped { rules, .. } => Some(
+                IncompletenessNote::Unevaluated { rules, .. } => Some(
                     rules
                         .iter()
                         .map(|rule| rule.as_str().to_owned())

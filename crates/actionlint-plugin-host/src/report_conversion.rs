@@ -1,11 +1,11 @@
 use actionlint_diagnostic::{
-    Diagnostic, DiagnosticWording, Fix, FixApplicability, Location, SkippedRuleNote, TextEdit,
+    Diagnostic, DiagnosticWording, Fix, FixApplicability, Location, TextEdit, UnevaluatedPlace,
 };
 use actionlint_rule_api::{CodeDeclaration, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, SourceText, Span};
 use actionlint_workflow_model::AliasUseSite;
 
-use crate::bindings::actionlint::plugin::types::{self, Report, SkippedAnalysis};
+use crate::bindings::actionlint::plugin::types::{self, Report, UnevaluatedSpan};
 use crate::failures::PluginProtocolViolation;
 use crate::host::severity_of;
 
@@ -48,15 +48,15 @@ fn fix_in(source: &SourceText, fix: types::Fix) -> Result<Fix, PluginProtocolVio
         .map_err(PluginProtocolViolation::InvalidFix)
 }
 
-pub(crate) fn skipped_notes_from(
+pub(crate) fn unevaluated_places_from(
     rule: &RuleDeclaration,
     source: &SourceText,
-    skipped: Vec<SkippedAnalysis>,
-) -> Result<Vec<SkippedRuleNote>, PluginProtocolViolation> {
+    skipped: Vec<UnevaluatedSpan>,
+) -> Result<Vec<UnevaluatedPlace>, PluginProtocolViolation> {
     skipped
         .into_iter()
         .map(|skipped| {
-            span_in(source, skipped.span).map(|span| SkippedRuleNote {
+            span_in(source, skipped.span).map(|span| UnevaluatedPlace {
                 rule: rule.id().clone(),
                 explanation: skipped.explanation,
                 document: source.name().to_owned(),
@@ -278,12 +278,12 @@ mod tests {
     }
 
     #[test]
-    fn a_skipped_analysis_becomes_a_skipped_rule_note_of_the_rule_in_the_document() {
+    fn an_unevaluated_span_becomes_an_unevaluated_place_of_the_rule_in_the_document() {
         let source = source();
-        let notes = skipped_notes_from(
+        let notes = unevaluated_places_from(
             &declaration(),
             &source,
-            vec![SkippedAnalysis {
+            vec![UnevaluatedSpan {
                 span: plugin_span(0, 8),
                 explanation: "cannot check this".to_owned(),
             }],
@@ -305,10 +305,10 @@ mod tests {
             expected: [("example:rule", "cannot check this", "ci.yml", Some("on: push"))]
         );
         similar_asserts::assert_eq!(
-            actual: skipped_notes_from(
+            actual: unevaluated_places_from(
                 &declaration(),
                 &source,
-                vec![SkippedAnalysis {
+                vec![UnevaluatedSpan {
                     span: plugin_span(0, 99),
                     explanation: "outside".to_owned(),
                 }],

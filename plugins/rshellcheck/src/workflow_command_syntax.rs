@@ -49,7 +49,7 @@ impl Rule for WorkflowCommandSyntax {
         let lines = match literal_standard_output(&script.text, dialect) {
             Ok(LiteralStandardOutput { lines, .. }) => lines,
             Err(_) => {
-                report.skip(script.step, UNPARSED_SCRIPT_EXPLANATION);
+                report.unevaluated(script.step, UNPARSED_SCRIPT_EXPLANATION);
                 return Ok(());
             }
         };

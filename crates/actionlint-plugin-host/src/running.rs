@@ -1,4 +1,4 @@
-use actionlint_diagnostic::{Diagnostic, Location, SkippedRuleNote};
+use actionlint_diagnostic::{Diagnostic, Location, UnevaluatedPlace};
 use actionlint_project_model::{DocumentOrigin, Project, UsesLocation};
 use actionlint_rule_api::merged_by_origin;
 use actionlint_shell_command_analysis::CustomShells;
@@ -8,14 +8,14 @@ use crate::bindings::actionlint::plugin::types::Occurrence;
 use crate::failures::{PluginCallFailure, PluginFailure, PluginFailureCause};
 use crate::host::{LoadedPlugin, PluginHost, PluginRuleSubject};
 use crate::occurrences::{ScriptShellOutcome, SubjectOccurrences, plugin_document};
-use crate::report_conversion::{diagnostics_from_reports, skipped_notes_from};
+use crate::report_conversion::{diagnostics_from_reports, unevaluated_places_from};
 use crate::unchecked_scripts::{UncheckedScript, UncheckedScriptReason};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PluginRun {
     pub diagnostics: Vec<Diagnostic>,
     pub failures: Vec<PluginFailure>,
-    pub skipped_notes: Vec<SkippedRuleNote>,
+    pub unevaluated_places: Vec<UnevaluatedPlace>,
     pub unchecked_scripts: Vec<UncheckedScript>,
 }
 
@@ -119,8 +119,12 @@ pub fn run_plugins(
                         result.reports,
                     )
                     .and_then(|diagnostics| {
-                        skipped_notes_from(&rule.declaration, document.source(), result.skipped)
-                            .map(|notes| (diagnostics, notes))
+                        unevaluated_places_from(
+                            &rule.declaration,
+                            document.source(),
+                            result.unevaluated,
+                        )
+                        .map(|notes| (diagnostics, notes))
                     });
                     let (diagnostics, notes) = match converted {
                         Ok(converted) => converted,
@@ -146,8 +150,8 @@ pub fn run_plugins(
                                 .fold(diagnostic, Diagnostic::with_reported_through)
                         }));
                     for note in notes {
-                        if !run.skipped_notes.contains(&note) {
-                            run.skipped_notes.push(note);
+                        if !run.unevaluated_places.contains(&note) {
+                            run.unevaluated_places.push(note);
                         }
                     }
                     if let Some(message) = result.failure {

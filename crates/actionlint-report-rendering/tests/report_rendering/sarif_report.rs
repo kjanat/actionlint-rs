@@ -1,7 +1,7 @@
 use actionlint_analysis_engine::AnalysisReport;
 use actionlint_diagnostic::{
     Blocking, Completeness, Diagnostic, DiagnosticWording, Fix, FixApplicability, InvalidFix,
-    RuleId, Severity, SkippedRuleNote, TextEdit,
+    RuleId, Severity, TextEdit, UnevaluatedPlace,
 };
 use actionlint_project_model::{Project, ProjectBuilder};
 use actionlint_report_rendering::{ProjectAnalysis, ReportFormat};
@@ -494,7 +494,7 @@ fn each_note_about_incompleteness_is_a_sarif_notification_with_its_places_and_sk
               - run: b
         "#},
     );
-    let skipped = |rule: &str, text_under_the_span: &str| SkippedRuleNote {
+    let skipped = |rule: &str, text_under_the_span: &str| UnevaluatedPlace {
         rule: RuleId::new(rule).unwrap(),
         explanation: "cannot check the run scripts under shell \"pwsh\"".to_owned(),
         document: "ci.yml".to_owned(),
@@ -506,11 +506,11 @@ fn each_note_about_incompleteness_is_a_sarif_notification_with_its_places_and_sk
                 "the action could not be fetched",
                 workflow.location_of("", "steps"),
             ))
-            .with_skipped_rule_note(skipped("shellcheck", "run: a"))
-            .with_skipped_rule_note(skipped("invalid-output-file", "run: a"))
-            .with_skipped_rule_note(skipped("shellcheck", "run: b")),
+            .with_unevaluated_place(skipped("shellcheck", "run: a"))
+            .with_unevaluated_place(skipped("invalid-output-file", "run: a"))
+            .with_unevaluated_place(skipped("shellcheck", "run: b")),
     );
-    let sentence_of_the_skipped_rules_note = analysis.completeness.notes()[2].to_string();
+    let sentence_of_the_unevaluated_places_note = analysis.completeness.notes()[2].to_string();
     let located_in_the_workflow = |region: Value| {
         json!({
             "physicalLocation": {
@@ -535,7 +535,7 @@ fn each_note_about_incompleteness_is_a_sarif_notification_with_its_places_and_sk
             },
             {
                 "level": "note",
-                "message": { "text": sentence_of_the_skipped_rules_note },
+                "message": { "text": sentence_of_the_unevaluated_places_note },
                 "locations": [
                     located_in_the_workflow(region(2, 5, 2, 11)),
                     located_in_the_workflow(region(3, 5, 3, 11)),

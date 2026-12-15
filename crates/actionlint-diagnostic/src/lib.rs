@@ -400,7 +400,7 @@ pub struct IncompleteRuleAnalysis {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SkippedRuleNote {
+pub struct UnevaluatedPlace {
     pub rule: RuleId,
     pub explanation: String,
     pub document: String,
@@ -408,34 +408,34 @@ pub struct SkippedRuleNote {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SkippedRuleReason<'completeness> {
+pub struct UnevaluatedReason<'completeness> {
     pub explanation: &'completeness str,
     pub document: &'completeness str,
 }
 
-impl fmt::Display for SkippedRuleReason<'_> {
+impl fmt::Display for UnevaluatedReason<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{} in {}", self.explanation, self.document)
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct RulesSkippedReason {
+struct UnevaluatedPlacesOfOneReason {
     rules: Vec<RuleId>,
     explanation: String,
     document: String,
     locations: Vec<Location>,
 }
 
-fn rules_skipped_reasons(notes: &[SkippedRuleNote]) -> Vec<RulesSkippedReason> {
-    let mut merged: Vec<RulesSkippedReason> = Vec::new();
+fn unevaluated_places_by_reason(notes: &[UnevaluatedPlace]) -> Vec<UnevaluatedPlacesOfOneReason> {
+    let mut merged: Vec<UnevaluatedPlacesOfOneReason> = Vec::new();
     for note in notes {
         let index = match merged.iter().position(|skipped| {
             skipped.explanation == note.explanation && skipped.document == note.document
         }) {
             Some(index) => index,
             None => {
-                merged.push(RulesSkippedReason {
+                merged.push(UnevaluatedPlacesOfOneReason {
                     rules: Vec::new(),
                     explanation: note.explanation.clone(),
                     document: note.document.clone(),
@@ -491,9 +491,9 @@ pub enum IncompletenessNote<'completeness> {
         reason: &'completeness str,
         locations: &'completeness [Location],
     },
-    RulesSkipped {
+    Unevaluated {
         rules: &'completeness [RuleId],
-        reason: SkippedRuleReason<'completeness>,
+        reason: UnevaluatedReason<'completeness>,
         locations: &'completeness [Location],
     },
 }
@@ -502,7 +502,7 @@ impl fmt::Display for IncompletenessNote<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Reason { reason, .. } => formatter.write_str(reason),
-            Self::RulesSkipped { rules, reason, .. } => match rules {
+            Self::Unevaluated { rules, reason, .. } => match rules {
                 [] => write!(formatter, "{reason}"),
                 [rule] => write!(formatter, "rule {rule} {reason}"),
                 [earlier @ .., last] => {
@@ -523,8 +523,8 @@ impl fmt::Display for IncompletenessNote<'_> {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Completeness {
     reasons_for_incompleteness: Vec<LocatedReason>,
-    skipped_rule_notes: Vec<SkippedRuleNote>,
-    rules_skipped_reasons: Vec<RulesSkippedReason>,
+    unevaluated_places: Vec<UnevaluatedPlace>,
+    unevaluated_places_by_reason: Vec<UnevaluatedPlacesOfOneReason>,
     incomplete_rule_analyses: Vec<IncompleteRuleAnalysis>,
 }
 
@@ -587,10 +587,11 @@ impl Completeness {
         self
     }
 
-    pub fn with_skipped_rule_note(mut self, note: SkippedRuleNote) -> Self {
-        if !self.skipped_rule_notes.contains(&note) {
-            self.skipped_rule_notes.push(note);
-            self.rules_skipped_reasons = rules_skipped_reasons(&self.skipped_rule_notes);
+    pub fn with_unevaluated_place(mut self, note: UnevaluatedPlace) -> Self {
+        if !self.unevaluated_places.contains(&note) {
+            self.unevaluated_places.push(note);
+            self.unevaluated_places_by_reason =
+                unevaluated_places_by_reason(&self.unevaluated_places);
         }
         self
     }
@@ -604,8 +605,8 @@ impl Completeness {
                     !rules.is_empty()
                 }
             });
-        self.skipped_rule_notes.retain(|note| keeps(&note.rule));
-        self.rules_skipped_reasons = rules_skipped_reasons(&self.skipped_rule_notes);
+        self.unevaluated_places.retain(|note| keeps(&note.rule));
+        self.unevaluated_places_by_reason = unevaluated_places_by_reason(&self.unevaluated_places);
         self.incomplete_rule_analyses
             .retain(|analysis| keeps(&analysis.rule));
         self
@@ -620,7 +621,7 @@ impl Completeness {
 
     pub fn is_complete(&self) -> bool {
         self.reasons_for_incompleteness.is_empty()
-            && self.rules_skipped_reasons.is_empty()
+            && self.unevaluated_places_by_reason.is_empty()
             && self.incomplete_rule_analyses.is_empty()
     }
 
@@ -631,10 +632,10 @@ impl Completeness {
                 reason: &located.reason,
                 locations: &located.locations,
             })
-            .chain(self.rules_skipped_reasons.iter().map(|skipped| {
-                IncompletenessNote::RulesSkipped {
+            .chain(self.unevaluated_places_by_reason.iter().map(|skipped| {
+                IncompletenessNote::Unevaluated {
                     rules: &skipped.rules,
-                    reason: SkippedRuleReason {
+                    reason: UnevaluatedReason {
                         explanation: &skipped.explanation,
                         document: &skipped.document,
                     },
@@ -665,9 +666,9 @@ impl Completeness {
                     )
                 });
         let combined = other
-            .skipped_rule_notes
+            .unevaluated_places
             .into_iter()
-            .fold(with_reasons, Self::with_skipped_rule_note);
+            .fold(with_reasons, Self::with_unevaluated_place);
         other
             .incomplete_rule_analyses
             .into_iter()
@@ -984,18 +985,18 @@ mod tests {
     }
 
     #[test]
-    fn skipped_rule_notes_with_one_reason_become_one_note_with_the_rules_and_every_place() {
-        let note = |rule: &str, reason: SkippedRuleReason<'_>, place: Location| SkippedRuleNote {
+    fn unevaluated_places_with_one_reason_become_one_note_with_the_rules_and_every_place() {
+        let note = |rule: &str, reason: UnevaluatedReason<'_>, place: Location| UnevaluatedPlace {
             rule: RuleId::new(rule).unwrap(),
             explanation: reason.explanation.to_owned(),
             document: reason.document.to_owned(),
             location: place,
         };
-        let pwsh = SkippedRuleReason {
+        let pwsh = UnevaluatedReason {
             explanation: "cannot check the run scripts under shell \"pwsh\"",
             document: "ci.yml",
         };
-        let main_file = SkippedRuleReason {
+        let main_file = UnevaluatedReason {
             explanation: "cannot check runs.main",
             document: "a.yml",
         };
@@ -1003,13 +1004,13 @@ mod tests {
         let second_step = location(0, 30, 40);
         let manifest = location(1, 5, 9);
         let completeness = Completeness::incomplete("plugin timed out")
-            .with_skipped_rule_note(note("shellcheck", pwsh, first_step))
+            .with_unevaluated_place(note("shellcheck", pwsh, first_step))
             .combined_with(
                 Completeness::complete()
-                    .with_skipped_rule_note(note("invalid-output-file", pwsh, first_step))
-                    .with_skipped_rule_note(note("shellcheck", pwsh, second_step))
-                    .with_skipped_rule_note(note("missing-file", main_file, manifest))
-                    .with_skipped_rule_note(note("errexit-status", pwsh, second_step)),
+                    .with_unevaluated_place(note("invalid-output-file", pwsh, first_step))
+                    .with_unevaluated_place(note("shellcheck", pwsh, second_step))
+                    .with_unevaluated_place(note("missing-file", main_file, manifest))
+                    .with_unevaluated_place(note("errexit-status", pwsh, second_step)),
             );
         assert!(!completeness.is_complete());
         let rules = |names: &[&str]| -> Vec<RuleId> {
@@ -1027,12 +1028,12 @@ mod tests {
                     reason: "plugin timed out",
                     locations: &[],
                 },
-                IncompletenessNote::RulesSkipped {
+                IncompletenessNote::Unevaluated {
                     rules: &pwsh_rules,
                     reason: pwsh,
                     locations: &[first_step, second_step],
                 },
-                IncompletenessNote::RulesSkipped {
+                IncompletenessNote::Unevaluated {
                     rules: &missing_file_rules,
                     reason: main_file,
                     locations: &[manifest],
@@ -1049,12 +1050,12 @@ mod tests {
                     reason: "plugin timed out",
                     locations: &[],
                 },
-                IncompletenessNote::RulesSkipped {
+                IncompletenessNote::Unevaluated {
                     rules: &invalid_output_file_rules,
                     reason: pwsh,
                     locations: &[first_step],
                 },
-                IncompletenessNote::RulesSkipped {
+                IncompletenessNote::Unevaluated {
                     rules: &missing_file_rules,
                     reason: main_file,
                     locations: &[manifest],
@@ -1062,7 +1063,7 @@ mod tests {
             ]
         );
         let only_notes = Completeness::complete()
-            .with_skipped_rule_note(note("shellcheck", pwsh, first_step))
+            .with_unevaluated_place(note("shellcheck", pwsh, first_step))
             .retaining_rules(|rule| rule.as_str() != "shellcheck");
         assert!(only_notes.is_complete());
     }
@@ -1134,7 +1135,7 @@ mod tests {
                 .map(|name| RuleId::new(name).unwrap())
                 .collect()
         };
-        let pwsh = SkippedRuleReason {
+        let pwsh = UnevaluatedReason {
             explanation: "cannot check the run scripts under shell \"pwsh\"",
             document: "ci.yml",
         };
@@ -1142,7 +1143,7 @@ mod tests {
         let one_rule = rules(&["shellcheck"]);
         let two_rules = rules(&["errexit-status", "shellcheck"]);
         let three_rules = rules(&["errexit-status", "invalid-output-file", "shellcheck"]);
-        let skipped = |rules| IncompletenessNote::RulesSkipped {
+        let skipped = |rules| IncompletenessNote::Unevaluated {
             rules,
             reason: pwsh,
             locations: &[],

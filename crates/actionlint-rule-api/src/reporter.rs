@@ -44,7 +44,7 @@ pub struct ProposedFix {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SkippedRuleAnalysis {
+pub struct UnevaluatedRulePlace {
     pub rule: RuleId,
     pub location: Location,
     pub explanation: String,
@@ -53,7 +53,7 @@ pub struct SkippedRuleAnalysis {
 pub(crate) struct ReporterOutput {
     pub(crate) diagnostics: Vec<Diagnostic>,
     pub(crate) defects: Vec<RuleDefect>,
-    pub(crate) skipped_analyses: Vec<SkippedRuleAnalysis>,
+    pub(crate) unevaluated_places: Vec<UnevaluatedRulePlace>,
 }
 
 pub struct Reporter {
@@ -64,7 +64,7 @@ pub struct Reporter {
     alias_uses: Vec<AliasUseSite>,
     diagnostics: Vec<Diagnostic>,
     defects: Vec<RuleDefect>,
-    skipped_analyses: Vec<SkippedRuleAnalysis>,
+    unevaluated_places: Vec<UnevaluatedRulePlace>,
 }
 
 impl Reporter {
@@ -83,12 +83,12 @@ impl Reporter {
             alias_uses,
             diagnostics: Vec::new(),
             defects: Vec::new(),
-            skipped_analyses: Vec::new(),
+            unevaluated_places: Vec::new(),
         }
     }
 
-    pub fn report_skipped_analysis(&mut self, span: Span, explanation: impl Into<String>) {
-        let skipped = SkippedRuleAnalysis {
+    pub fn report_unevaluated_place(&mut self, span: Span, explanation: impl Into<String>) {
+        let skipped = UnevaluatedRulePlace {
             rule: self.rule.clone(),
             location: Location {
                 source: self.source,
@@ -96,8 +96,8 @@ impl Reporter {
             },
             explanation: explanation.into(),
         };
-        if !self.skipped_analyses.contains(&skipped) {
-            self.skipped_analyses.push(skipped);
+        if !self.unevaluated_places.contains(&skipped) {
+            self.unevaluated_places.push(skipped);
         }
     }
 
@@ -313,7 +313,7 @@ impl Reporter {
         ReporterOutput {
             diagnostics: self.diagnostics,
             defects: self.defects,
-            skipped_analyses: self.skipped_analyses,
+            unevaluated_places: self.unevaluated_places,
         }
     }
 }

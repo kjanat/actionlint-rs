@@ -333,18 +333,18 @@ pub fn rule_code_and_text_of_every_workflow_finding(text: &str) -> Vec<(String, 
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SkippedRuleNoteParts {
+pub struct UnevaluatedPlaceParts {
     pub explanation: String,
     pub document: String,
     pub location_texts: Vec<String>,
 }
 
-pub fn skipped_rule_note_parts(
+pub fn unevaluated_place_parts(
     explanation: &str,
     document: &str,
     location_texts: &[&str],
-) -> SkippedRuleNoteParts {
-    SkippedRuleNoteParts {
+) -> UnevaluatedPlaceParts {
+    UnevaluatedPlaceParts {
         explanation: explanation.to_owned(),
         document: document.to_owned(),
         location_texts: location_texts
@@ -354,27 +354,27 @@ pub fn skipped_rule_note_parts(
     }
 }
 
-pub fn skipped_rule_notes_naming_rule(project: &Project, rule: &str) -> Vec<SkippedRuleNoteParts> {
+pub fn unevaluated_places_naming_rule(project: &Project, rule: &str) -> Vec<UnevaluatedPlaceParts> {
     let report = analyze(project, &builtin_rule_set().unwrap());
     similar_asserts::assert_eq!(actual: report.rule_defects, expected: []);
-    skipped_rule_notes_of_completeness_naming_rule(project, &report.completeness, rule)
+    unevaluated_places_of_completeness_naming_rule(project, &report.completeness, rule)
 }
 
-pub fn skipped_rule_notes_of_completeness_naming_rule(
+pub fn unevaluated_places_of_completeness_naming_rule(
     project: &Project,
     completeness: &actionlint_diagnostic::Completeness,
     rule: &str,
-) -> Vec<SkippedRuleNoteParts> {
+) -> Vec<UnevaluatedPlaceParts> {
     completeness
         .notes()
         .into_iter()
         .filter_map(|note| match note {
-            actionlint_diagnostic::IncompletenessNote::RulesSkipped {
+            actionlint_diagnostic::IncompletenessNote::Unevaluated {
                 rules,
                 reason,
                 locations,
             } if rules.iter().any(|skipped| skipped.as_str() == rule) => {
-                Some(SkippedRuleNoteParts {
+                Some(UnevaluatedPlaceParts {
                     explanation: reason.explanation.to_owned(),
                     document: reason.document.to_owned(),
                     location_texts: locations
@@ -391,14 +391,14 @@ pub fn skipped_rule_notes_of_completeness_naming_rule(
                 })
             }
             actionlint_diagnostic::IncompletenessNote::Reason { .. }
-            | actionlint_diagnostic::IncompletenessNote::RulesSkipped { .. } => None,
+            | actionlint_diagnostic::IncompletenessNote::Unevaluated { .. } => None,
         })
         .collect()
 }
 
 pub type OwnedFindingTexts = Vec<(String, String, String)>;
 
-pub type OwnedFindingTextsAndSkippedRuleNotes = (OwnedFindingTexts, Vec<SkippedRuleNoteParts>);
+pub type OwnedFindingTextsAndUnevaluatedPlaces = (OwnedFindingTexts, Vec<UnevaluatedPlaceParts>);
 
 pub fn owned_texts(findings: &[Finding]) -> OwnedFindingTexts {
     texts(findings)

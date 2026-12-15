@@ -77,7 +77,7 @@ export function noteText(note) {
 	switch (note.kind) {
 		case 'analysis-incomplete':
 			return note.reason;
-		case 'rule-skipped':
+		case 'unevaluated':
 			return `${ruleNamesInASentence(note.rules)} ${note.reason}`;
 		case 'plugin-not-available-here':
 			return `plugin ${note.plugin} does not run in the browser`;

@@ -46,7 +46,7 @@ impl Rule for ErrexitStatus {
         ) {
             Ok(reads) => reads,
             Err(_) => {
-                report.skip(script.step, UNPARSED_SCRIPT_EXPLANATION);
+                report.unevaluated(script.step, UNPARSED_SCRIPT_EXPLANATION);
                 return Ok(());
             }
         };

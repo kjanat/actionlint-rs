@@ -182,7 +182,7 @@ fn a_remote_action_that_fails_to_parse_leaves_a_note_at_the_call_and_its_finding
                     .map(|location| text_at(&project, *location))
                     .collect(),
             ),
-            IncompletenessNote::RulesSkipped { .. } => panic!("{note:?}"),
+            IncompletenessNote::Unevaluated { .. } => panic!("{note:?}"),
         })
         .collect();
     similar_asserts::assert_eq!(

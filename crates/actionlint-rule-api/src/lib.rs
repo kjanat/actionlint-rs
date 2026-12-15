@@ -10,7 +10,7 @@ mod subjects;
 pub use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 pub use crate::context::{Resolution, RuleContext, Scope, ScopeOwner};
 pub use crate::reporter::{
-    PanicPayload, ProposedEdit, ProposedFix, Reporter, RuleDefect, SkippedRuleAnalysis,
+    PanicPayload, ProposedEdit, ProposedFix, Reporter, RuleDefect, UnevaluatedRulePlace,
 };
 pub use crate::rule::{
     GithubRunEffect, ReportedText, Rule, RuleCode, RuleCodeFamily, RuleMetadata,

@@ -44,9 +44,9 @@ impl Rule for ExecutableBit {
         let invocation = match first_script_invocation(&script.value) {
             FirstCommand::InvokesPath(invocation) => invocation,
             FirstCommand::InvokesPathWithUnparsedWords { word } => {
-                report.report_skipped_analysis(
+                report.report_unevaluated_place(
                     script.span,
-                    skipped(
+                    unevaluated(
                         word,
                         "whose command line holds words the rule does not parse",
                     ),
@@ -57,9 +57,9 @@ impl Rule for ExecutableBit {
         };
         match preconditions_hold(settings, context) {
             Ok(()) => {}
-            Err(Skip::RuleDoesNotApply) => return,
-            Err(Skip::WithNote(reason)) => {
-                report.report_skipped_analysis(script.span, skipped(invocation.word, &reason));
+            Err(Unevaluated::RuleDoesNotApply) => return,
+            Err(Unevaluated::WithReason(reason)) => {
+                report.report_unevaluated_place(script.span, unevaluated(invocation.word, &reason));
                 return;
             }
         }
@@ -73,9 +73,9 @@ impl Rule for ExecutableBit {
                 None => return,
             },
             EffectiveWorkingDirectory::Selected { .. } => {
-                report.report_skipped_analysis(
+                report.report_unevaluated_place(
                     script.span,
-                    skipped(
+                    unevaluated(
                         invocation.word,
                         "from a working directory written as an expression",
                     ),
@@ -83,9 +83,9 @@ impl Rule for ExecutableBit {
                 return;
             }
             EffectiveWorkingDirectory::Undetermined => {
-                report.report_skipped_analysis(
+                report.report_unevaluated_place(
                     script.span,
-                    skipped(
+                    unevaluated(
                         invocation.word,
                         "under run defaults written as an expression",
                     ),
@@ -114,7 +114,7 @@ impl Rule for ExecutableBit {
                         UnavailableRepositoryFileModes::GitUnavailable,
                     ) => "whose Git file mode is unknown without git",
                 };
-                report.report_skipped_analysis(script.span, skipped(invocation.word, reason));
+                report.report_unevaluated_place(script.span, unevaluated(invocation.word, reason));
                 return;
             }
         }
@@ -162,14 +162,14 @@ fn undetermined_platform_reason(reason: UndeterminedRunnerPlatform) -> &'static 
     }
 }
 
-fn skipped(word: &str, reason: &str) -> String {
+fn unevaluated(word: &str, reason: &str) -> String {
     format!("cannot check the script \"{word}\", {reason}")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Skip {
+enum Unevaluated {
     RuleDoesNotApply,
-    WithNote(String),
+    WithReason(String),
 }
 
 /// Every bash or sh that reads the run block as a script file runs `./x.sh` through execve,
@@ -181,12 +181,12 @@ enum Skip {
 fn preconditions_hold(
     settings: &StepSettings<'_>,
     context: &RuleContext<'_, RunStep>,
-) -> Result<(), Skip> {
+) -> Result<(), Unevaluated> {
     match settings.runner.platform {
         RunnerPlatform::MacOsOrLinux => {}
-        RunnerPlatform::Windows => return Err(Skip::RuleDoesNotApply),
+        RunnerPlatform::Windows => return Err(Unevaluated::RuleDoesNotApply),
         RunnerPlatform::Undetermined(reason) => {
-            return Err(Skip::WithNote(
+            return Err(Unevaluated::WithReason(
                 undetermined_platform_reason(reason).to_owned(),
             ));
         }
@@ -201,7 +201,7 @@ fn preconditions_hold(
                     && setting.name == "noexec"
                     && setting.state == ShellOptionState::Enabled
             }) {
-                return Err(Skip::RuleDoesNotApply);
+                return Err(Unevaluated::RuleDoesNotApply);
             }
         }
         ScriptShell::StopsBeforeTheScript
@@ -214,51 +214,53 @@ fn preconditions_hold(
                     | UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile(_),
                 ..
             },
-        ) => return Err(Skip::RuleDoesNotApply),
+        ) => return Err(Unevaluated::RuleDoesNotApply),
         ScriptShell::Unchecked(UncheckedScriptShell::UnsupportedInvocation {
             command,
             reason: UnsupportedShellInvocation::UndeterminedArguments(_),
         }) => {
-            return Err(Skip::WithNote(format!(
+            return Err(Unevaluated::WithReason(format!(
                 "under shell \"{command}\", whose arguments are undetermined"
             )));
         }
         ScriptShell::Unchecked(UncheckedScriptShell::SelectedByExpression) => {
-            return Err(Skip::WithNote("whose shell holds an expression".to_owned()));
+            return Err(Unevaluated::WithReason(
+                "whose shell holds an expression".to_owned(),
+            ));
         }
         ScriptShell::Unchecked(UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform(
             reason,
         )) => {
-            return Err(Skip::WithNote(
+            return Err(Unevaluated::WithReason(
                 undetermined_platform_reason(reason).to_owned(),
             ));
         }
         ScriptShell::Unchecked(UncheckedScriptShell::Undetermined(
             UndeterminedShell::RunDefaultsWrittenAsExpression,
         )) => {
-            return Err(Skip::WithNote(
+            return Err(Unevaluated::WithReason(
                 "under run defaults written as an expression".to_owned(),
             ));
         }
         ScriptShell::Unchecked(UncheckedScriptShell::Undetermined(
             UndeterminedShell::JobContainerUndetermined,
         )) => {
-            return Err(Skip::WithNote(
+            return Err(Unevaluated::WithReason(
                 "in a job whose container image is an expression or missing".to_owned(),
             ));
         }
     }
     match context.preceding().workspace {
         WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository => {}
-        WorkspaceCheckout::NothingCheckedOut => return Err(Skip::RuleDoesNotApply),
+        WorkspaceCheckout::NothingCheckedOut => return Err(Unevaluated::RuleDoesNotApply),
         WorkspaceCheckout::Undetermined => {
-            return Err(Skip::WithNote(
+            return Err(Unevaluated::WithReason(
                 "whose checkout state before the step is undetermined".to_owned(),
             ));
         }
     }
     if settings.environment.may_alter_shell_startup() {
-        return Err(Skip::WithNote(
+        return Err(Unevaluated::WithReason(
             "whose environment may run shell startup code".to_owned(),
         ));
     }

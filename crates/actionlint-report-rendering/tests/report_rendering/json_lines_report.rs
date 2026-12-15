@@ -1,7 +1,7 @@
 use actionlint_analysis_engine::AnalysisReport;
 use actionlint_diagnostic::{
-    Blocking, Completeness, DiagnosticWording, Fix, FixApplicability, InvalidFix, RuleId,
-    SkippedRuleNote, SkippedRuleReason, TextEdit,
+    Blocking, Completeness, DiagnosticWording, Fix, FixApplicability, InvalidFix, RuleId, TextEdit,
+    UnevaluatedPlace, UnevaluatedReason,
 };
 use actionlint_project_model::{Project, ProjectBuilder};
 use actionlint_report_rendering::{ProjectAnalysis, ReportFormat};
@@ -112,12 +112,12 @@ fn the_json_lines_summary_names_each_rule_defect_and_each_note_about_incompleten
               - run: a
         "#},
     );
-    let reason_the_rule_was_skipped = SkippedRuleReason {
+    let reason_the_rule_was_skipped = UnevaluatedReason {
         explanation: "cannot check the run scripts under shell \"pwsh\"",
         document: "ci.yml",
     };
     let analysis = AnalysisReport::new(
-        Completeness::incomplete("the plugin timed out").with_skipped_rule_note(SkippedRuleNote {
+        Completeness::incomplete("the plugin timed out").with_unevaluated_place(UnevaluatedPlace {
             rule: RuleId::new("shellcheck").unwrap(),
             explanation: reason_the_rule_was_skipped.explanation.to_owned(),
             document: reason_the_rule_was_skipped.document.to_owned(),
@@ -151,7 +151,7 @@ fn the_json_lines_summary_names_each_rule_defect_and_each_note_about_incompleten
             "reasons_for_incompleteness": [
                 { "kind": "reason", "reason": "the plugin timed out", "locations": [] },
                 {
-                    "kind": "rules-skipped",
+                    "kind": "unevaluated",
                     "rules": ["shellcheck"],
                     "reason": reason_the_rule_was_skipped.to_string(),
                     "locations": [{
