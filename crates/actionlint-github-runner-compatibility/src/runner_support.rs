@@ -1,7 +1,7 @@
 use crate::calendar_date::CalendarDate;
 use crate::lifecycle::{
-    LifecycleEvent, LifecycleEventKind, LifecycleEventTiming, LifecycleSubject, ServerVersion,
-    ServiceKind, WorkflowService,
+    LifecycleEvent, LifecycleEventKind, LifecycleEventTiming, LifecycleProof, LifecycleSubject,
+    ProofCombination, ServerVersion, ServiceKind, WorkflowService,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -284,17 +284,19 @@ pub struct RunnerSupportProblem<'catalog> {
     pub state: SupportState,
     pub effective: Option<CalendarDate>,
     pub next: Option<SupportChange>,
-    pub event: LifecycleEvent,
+    pub proof: LifecycleProof,
 }
 
-/// The problems follow `supportProblems` of the Go implementation and the candidate matching it
-/// calls: a policy in effect that covers every candidate is a current problem, and a future
-/// change that a policy sets for every candidate is an upcoming problem.
+/// The problems follow `supportProblems` of the Go implementation. A policy in effect is a
+/// current problem once the policies in effect together cover every candidate. A policy that
+/// covers only some candidates carries a proof for each candidate, with the policies that cover
+/// that candidate as alternatives. A future change is an upcoming problem when one policy sets it
+/// for every candidate.
 ///
-/// - [`support.go`, lines 77 to 145][support-problems]
+/// - [`support.go`, lines 75 to 166][support-problems]
 /// - [`support.go`, lines 188 to 230][candidate-matching]
 ///
-/// [support-problems]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/runners/support.go#L77-L145
+/// [support-problems]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/runners/support.go#L75-L166
 /// [candidate-matching]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/runners/support.go#L188-L230
 pub fn runner_support_problems<'catalog>(
     catalog: &'catalog RunnerSupportCatalog,
@@ -312,44 +314,7 @@ pub fn runner_support_problems<'catalog>(
             policy.capability == RunnerCapability::JobExecution && policy.service.includes(service)
         })
         .collect();
-    let mut problems = Vec::new();
-    let mut covered = vec![false; candidates.len()];
-    let mut current = Vec::new();
-    for policy in &policies {
-        let (state, effective, next) = policy.state_on(as_of);
-        if !matches!(state, SupportState::Deprecated | SupportState::Unsupported) {
-            continue;
-        }
-        let mut found = false;
-        for (index, candidate) in candidates.iter().enumerate() {
-            if policy.matches(candidate) {
-                if let Some(flag) = covered.get_mut(index) {
-                    *flag = true;
-                }
-                found = true;
-            }
-        }
-        if found {
-            current.push(RunnerSupportProblem {
-                policy,
-                state,
-                effective,
-                next,
-                event: event_of(
-                    policy,
-                    state,
-                    effective,
-                    next,
-                    service,
-                    as_of,
-                    LifecycleEventTiming::InEffect,
-                ),
-            });
-        }
-    }
-    if covered.iter().all(|covered| *covered) {
-        problems.extend(current);
-    }
+    let mut problems = current_problems(&policies, candidates, service, as_of);
     for policy in &policies {
         let (state, effective, _) = policy.state_on(as_of);
         if matches!(state, SupportState::Deprecated | SupportState::Unsupported) {
@@ -364,7 +329,7 @@ pub fn runner_support_problems<'catalog>(
                 state,
                 effective,
                 next: Some(next),
-                event: event_of(
+                proof: LifecycleProof::of(event_of(
                     policy,
                     state,
                     effective,
@@ -372,11 +337,88 @@ pub fn runner_support_problems<'catalog>(
                     service,
                     as_of,
                     LifecycleEventTiming::Upcoming,
-                ),
+                )),
             });
         }
     }
     problems
+}
+
+fn current_problems<'catalog>(
+    policies: &[&'catalog RunnerSupportPolicy],
+    candidates: &[RunnerCandidate],
+    service: &WorkflowService,
+    as_of: CalendarDate,
+) -> Vec<RunnerSupportProblem<'catalog>> {
+    let mut covered = vec![false; candidates.len()];
+    let mut matched: Vec<(RunnerSupportProblem<'catalog>, bool)> = Vec::new();
+    for policy in policies {
+        let (state, effective, next) = policy.state_on(as_of);
+        if !matches!(state, SupportState::Deprecated | SupportState::Unsupported) {
+            continue;
+        }
+        let mut found = false;
+        let mut every_candidate = true;
+        for (candidate, covered) in candidates.iter().zip(covered.iter_mut()) {
+            if policy.matches(candidate) {
+                *covered = true;
+                found = true;
+            } else {
+                every_candidate = false;
+            }
+        }
+        if found {
+            let event = event_of(
+                policy,
+                state,
+                effective,
+                next,
+                service,
+                as_of,
+                LifecycleEventTiming::InEffect,
+            );
+            matched.push((
+                RunnerSupportProblem {
+                    policy,
+                    state,
+                    effective,
+                    next,
+                    proof: LifecycleProof::of(event),
+                },
+                every_candidate,
+            ));
+        }
+    }
+    if covered.contains(&false) {
+        return Vec::new();
+    }
+    let proof: Vec<LifecycleProof> = candidates
+        .iter()
+        .filter_map(|candidate| {
+            let alternatives: Vec<LifecycleProof> = matched
+                .iter()
+                .filter(|(problem, _)| problem.policy.matches(candidate))
+                .map(|(problem, _)| problem.proof.clone())
+                .collect();
+            match alternatives.as_slice() {
+                [] => None,
+                [only] => Some(only.clone()),
+                [first, ..] => Some(LifecycleProof {
+                    event: first.event.clone(),
+                    combination: ProofCombination::AnyOf(alternatives.clone()),
+                }),
+            }
+        })
+        .collect();
+    matched
+        .into_iter()
+        .map(|(mut problem, every_candidate)| {
+            if !every_candidate {
+                problem.proof.combination = ProofCombination::AllOf(proof.clone());
+            }
+            problem
+        })
+        .collect()
 }
 
 fn event_of(
@@ -444,7 +486,9 @@ mod tests {
         builtin_runner_support_catalog, normalized_architecture, runner_support_problems,
     };
     use crate::calendar_date::CalendarDate;
-    use crate::lifecycle::{LifecycleEventKind, LifecycleEventTiming, WorkflowService};
+    use crate::lifecycle::{
+        LifecycleEventKind, LifecycleEventTiming, ProofCombination, WorkflowService,
+    };
 
     fn date(text: &str) -> CalendarDate {
         CalendarDate::parse(text).unwrap()
@@ -497,9 +541,10 @@ mod tests {
                 (
                     problem.policy.id.clone(),
                     problem.state,
-                    problem.event.kind,
-                    problem.event.timing,
+                    problem.proof.event.kind,
+                    problem.proof.event.timing,
                     problem
+                        .proof
                         .event
                         .effective
                         .map(|effective| effective.to_string()),
@@ -637,6 +682,120 @@ mod tests {
             actual: ["ARM", "armv7l", "aarch64", "AMD64", "x86_64", "riscv64"]
                 .map(normalized_architecture),
             expected: ["arm32", "arm32", "arm64", "x64", "x64", "riscv64"].map(str::to_owned)
+        );
+    }
+
+    fn architecture_policy(
+        id: &str,
+        architecture: &str,
+        initial: SupportState,
+    ) -> RunnerSupportPolicy {
+        RunnerSupportPolicy {
+            id: id.to_owned(),
+            architectures: vec![architecture.to_owned()],
+            initial,
+            ..gpu_catalog(initial, Vec::new()).policies.remove(0)
+        }
+    }
+
+    fn catalog_of(policies: Vec<RunnerSupportPolicy>) -> RunnerSupportCatalog {
+        RunnerSupportCatalog {
+            fresh_and_complete: true,
+            policies,
+        }
+    }
+
+    /// The policy of each current problem with the number of alternatives in the proof of each
+    /// candidate. A problem that covers every candidate itself has no proof.
+    fn proof_shapes(
+        policies: Vec<RunnerSupportPolicy>,
+        candidates: &[RunnerCandidate],
+    ) -> Vec<(String, Vec<usize>)> {
+        runner_support_problems(
+            &catalog_of(policies),
+            candidates,
+            &WorkflowService::Unknown,
+            date("2026-12-08"),
+        )
+        .into_iter()
+        .map(|problem| {
+            let shape = match &problem.proof.combination {
+                ProofCombination::AllOf(each) => each
+                    .iter()
+                    .map(|candidate| match &candidate.combination {
+                        ProofCombination::AnyOf(alternatives) => alternatives.len(),
+                        ProofCombination::Single | ProofCombination::AllOf(_) => 1,
+                    })
+                    .collect(),
+                ProofCombination::Single | ProofCombination::AnyOf(_) => Vec::new(),
+            };
+            (problem.policy.id.clone(), shape)
+        })
+        .collect()
+    }
+
+    #[test]
+    fn current_problems_need_every_candidate_covered_and_carry_a_proof_for_each_candidate() {
+        let arm32 = self_hosted("arm");
+        let arm64 = self_hosted("arm64");
+        let x64 = self_hosted("x64");
+        let unsupported_arm32 = architecture_policy("arm32", "arm32", SupportState::Unsupported);
+        let unsupported_arm64 = architecture_policy("arm64", "arm64", SupportState::Unsupported);
+        let unsupported_self_hosted = RunnerSupportPolicy {
+            id: "self-hosted".to_owned(),
+            ..gpu_catalog(SupportState::Unsupported, Vec::new())
+                .policies
+                .remove(0)
+        };
+        let shape = |policy: &str, proof: &[usize]| (policy.to_owned(), proof.to_vec());
+        similar_asserts::assert_eq!(
+            actual: [
+                proof_shapes(vec![unsupported_arm32.clone()], std::slice::from_ref(&arm32)),
+                proof_shapes(vec![unsupported_arm32.clone()], &[arm32.clone(), x64.clone()]),
+                proof_shapes(
+                    vec![unsupported_arm32.clone(), unsupported_arm64],
+                    &[arm32.clone(), arm64]
+                ),
+                proof_shapes(vec![unsupported_self_hosted, unsupported_arm32], &[arm32, x64]),
+            ],
+            expected: [
+                vec![shape("arm32", &[])],
+                Vec::new(),
+                vec![shape("arm32", &[1, 1]), shape("arm64", &[1, 1])],
+                vec![shape("self-hosted", &[]), shape("arm32", &[2, 1])],
+            ]
+        );
+    }
+
+    #[test]
+    fn an_upcoming_change_is_a_problem_only_when_its_policy_covers_every_candidate() {
+        let ending = |architecture: &str| RunnerSupportPolicy {
+            changes: vec![SupportChange {
+                on: date("2027-01-01"),
+                state: SupportState::Unsupported,
+            }],
+            ..architecture_policy("ending", architecture, SupportState::Supported)
+        };
+        let upcoming = |policy: RunnerSupportPolicy, candidates: &[RunnerCandidate]| {
+            runner_support_problems(
+                &catalog_of(vec![policy]),
+                candidates,
+                &WorkflowService::Unknown,
+                date("2026-12-08"),
+            )
+            .into_iter()
+            .map(|problem| (problem.proof.event.timing, problem.proof.combination))
+            .collect::<Vec<_>>()
+        };
+        similar_asserts::assert_eq!(
+            actual: [
+                upcoming(ending("arm32"), &[self_hosted("arm")]),
+                upcoming(ending("arm32"), &[self_hosted("arm"), self_hosted("x64")]),
+            ],
+            expected: [
+                vec![(LifecycleEventTiming::Upcoming, ProofCombination::Single)],
+                Vec::new(),
+            ]
         );
     }
 }

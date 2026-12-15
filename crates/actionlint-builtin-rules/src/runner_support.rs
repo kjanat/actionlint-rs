@@ -72,7 +72,7 @@ impl Rule for RunnerSupport {
             for problem in
                 runner_support_problems(&catalog, &candidates, &self.repository_service, as_of)
             {
-                if !lifecycle_event_is_reported(&problem.event, &self.lifecycle_policies) {
+                if !lifecycle_event_is_reported(&problem.proof, &self.lifecycle_policies) {
                     continue;
                 }
                 let code = code_of(&problem);
@@ -190,7 +190,11 @@ fn label_candidate(runner: &ScheduledJobRunner<'_>, labels: &[String]) -> Runner
 }
 
 fn code_of(problem: &RunnerSupportProblem<'_>) -> &'static RuleCode {
-    match (problem.event.timing, problem.event.kind, problem.state) {
+    match (
+        problem.proof.event.timing,
+        problem.proof.event.kind,
+        problem.state,
+    ) {
         (LifecycleEventTiming::Upcoming, LifecycleEventKind::SupportStarts, _) => {
             &RUNNER_SUPPORT_STARTS
         }
@@ -215,8 +219,12 @@ fn code_of(problem: &RunnerSupportProblem<'_>) -> &'static RuleCode {
 /// [support-message]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/checking/rules/correctness/runner-support.go#L62-L84
 fn statement_of(problem: &RunnerSupportProblem<'_>) -> String {
     let description = &problem.policy.description;
-    let effective = problem.event.effective;
-    match (problem.event.timing, problem.event.kind, effective) {
+    let effective = problem.proof.event.effective;
+    match (
+        problem.proof.event.timing,
+        problem.proof.event.kind,
+        effective,
+    ) {
         (_, LifecycleEventKind::SupportStarts, Some(start)) => {
             format!("support for {description} is scheduled to start on {start}")
         }
