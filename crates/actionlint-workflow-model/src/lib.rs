@@ -7,6 +7,7 @@ mod jobs;
 mod matrix_domains;
 mod positions;
 mod runner_knowledge;
+mod scheduled_job_runners;
 mod source_values;
 mod static_conditions;
 mod steps;
@@ -37,7 +38,7 @@ pub use crate::jobs::{
 };
 pub use crate::matrix_domains::{
     MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, matrix_combinations_of,
-    matrix_domains_of,
+    matrix_domains_of, raw_values_equal,
 };
 pub use crate::positions::{
     AliasUseSite, ComputedKeyEntry, MappingPosition, ResemblanceToAnAbsentDocumentedKey,
@@ -46,6 +47,10 @@ pub use crate::positions::{
 pub use crate::runner_knowledge::{
     RunnerHosting, RunnerKnowledge, RunnerOperatingSystem, RunnerPlatform,
     UndeterminedRunnerPlatform, runner_knowledge_of_job, runner_operating_system_of_job,
+};
+pub use crate::scheduled_job_runners::{
+    MatrixCombinationValues, RunnerGroupPresence, RunnerLabelsOfCombination, ScheduledJobRunner,
+    matrix_key_name, scheduled_runners_of_job,
 };
 pub use crate::source_values::{
     ComputedKey, Condition, DeclarationSection, EmbeddedExpression, ExpressionDelimiters,

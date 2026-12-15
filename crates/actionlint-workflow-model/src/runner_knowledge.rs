@@ -83,6 +83,10 @@ const GITHUB_HOSTED_RUNNER_LABELS: &[&str] = &[
 
 const SELF_HOSTED_MAC_OS_OR_LINUX_LABELS: &[&str] = &["linux", "macos"];
 
+pub(crate) fn is_github_hosted_runner_label(label: &str) -> bool {
+    GITHUB_HOSTED_RUNNER_LABELS.contains(&label.to_ascii_lowercase().as_str())
+}
+
 pub fn runner_knowledge_of_job(job: &Job) -> RunnerKnowledge {
     let JobKind::StepRunning(step_running) = &job.kind else {
         return RunnerKnowledge::undetermined(
@@ -182,7 +186,7 @@ pub enum RunnerOperatingSystem {
 ///
 /// [hosted-labels]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/runners/labels.go#L48
 /// [single-cpu-runners]: https://docs.github.com/en/actions/reference/runners/github-hosted-runners#single-cpu-runners
-fn operating_system_of_label(label: &str) -> RunnerOperatingSystem {
+pub(crate) fn operating_system_of_label(label: &str) -> RunnerOperatingSystem {
     if label.split('-').any(|segment| segment == "windows") {
         RunnerOperatingSystem::Windows
     } else if label == "ubuntu-slim" {

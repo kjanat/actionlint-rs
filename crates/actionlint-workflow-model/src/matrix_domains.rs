@@ -383,7 +383,7 @@ fn is_known(value: &RawValue) -> bool {
     }
 }
 
-fn raw_values_equal(left: &RawValue, right: &RawValue) -> bool {
+pub fn raw_values_equal(left: &RawValue, right: &RawValue) -> bool {
     match (&left.kind, &right.kind) {
         (RawValueKind::Scalar(left), RawValueKind::Scalar(right)) => match (left, right) {
             (ScalarValue::Null, ScalarValue::Null) => true,
