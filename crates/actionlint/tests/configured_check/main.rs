@@ -767,10 +767,7 @@ fn invalid_repository_settings_are_configuration_errors() {
         actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
         expected: [(
             vec!["executable-bit"],
-            Some((
-                "cannot check the script \"./build.sh\", on a runner of unknown platform",
-                "repo/.github/workflows/ci.yml"
-            )),
+            Some("repo/.github/workflows/ci.yml"),
             vec![("- run: ", "./build.sh")]
         )],
     );

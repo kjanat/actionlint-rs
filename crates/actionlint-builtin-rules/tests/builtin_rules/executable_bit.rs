@@ -530,7 +530,16 @@ fn standalone_and_nested_composite_actions() {
                   run: ./bad.sh
         "#},
     );
-    similar_asserts::assert_eq!(actual: findings(&standalone.build(), RULE), expected: []);
+    let standalone = standalone.build();
+    similar_asserts::assert_eq!(actual: findings(&standalone, RULE), expected: []);
+    similar_asserts::assert_eq!(
+        actual: skipped_rule_notes_naming_rule(&standalone, RULE),
+        expected: vec![skipped_rule_note_parts(
+            "cannot check the script \"./bad.sh\", in a composite action without a known caller",
+            "action.yml",
+            &["./bad.sh"],
+        )]
+    );
 
     let mut nested = ProjectFixture::new();
     add_executable_fixture_files(&mut nested);
@@ -833,6 +842,20 @@ fn scripts_the_rule_cannot_judge_are_noted_by_reason() {
                 steps:
                   - uses: actions/checkout@v6
                   - run: ./bad.sh
+              label-without-platform:
+                runs-on: my-runner
+                steps:
+                  - uses: actions/checkout@v6
+                  - run: ./bad.sh
+              labels-of-two-platforms:
+                runs-on: [ubuntu-latest, windows-latest]
+                steps:
+                  - uses: actions/checkout@v6
+                  - run: ./bad.sh
+              without-runs-on:
+                steps:
+                  - uses: actions/checkout@v6
+                  - run: ./bad.sh
               self-hosted:
                 runs-on: [self-hosted, linux]
                 steps:
@@ -892,7 +915,22 @@ fn scripts_the_rule_cannot_judge_are_noted_by_reason() {
                 &["./bad.sh"],
             ),
             skipped_rule_note_parts(
-                "cannot check the script \"./bad.sh\", on a runner of unknown platform",
+                "cannot check the script \"./bad.sh\", in a job whose runs-on comes from an expression",
+                "workflow.yml",
+                &["./bad.sh"],
+            ),
+            skipped_rule_note_parts(
+                "cannot check the script \"./bad.sh\", in a job whose runs-on labels name no known platform",
+                "workflow.yml",
+                &["./bad.sh"],
+            ),
+            skipped_rule_note_parts(
+                "cannot check the script \"./bad.sh\", in a job whose runs-on labels name Windows and Linux or macOS",
+                "workflow.yml",
+                &["./bad.sh"],
+            ),
+            skipped_rule_note_parts(
+                "cannot check the script \"./bad.sh\", in a job without runs-on",
                 "workflow.yml",
                 &["./bad.sh"],
             ),

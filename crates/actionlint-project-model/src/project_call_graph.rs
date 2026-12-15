@@ -3,7 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use actionlint_workflow_model::{
     InheritedEnvironment, Job, JobKind, RunnerKnowledge, RunnerOperatingSystem, StepExecution,
-    StepSequenceOwner, Workflow, runner_knowledge_of_job, runner_operating_system_of_job,
+    StepSequenceOwner, UndeterminedRunnerPlatform, Workflow, runner_knowledge_of_job,
+    runner_operating_system_of_job,
 };
 
 use crate::call_graph::{
@@ -358,7 +359,9 @@ fn job_invocation<'project>(
 
 fn invocation_by_unknown_caller<'project>() -> StepSequenceInvocation<'project> {
     StepSequenceInvocation {
-        runner: RunnerKnowledge::UNDETERMINED,
+        runner: RunnerKnowledge::undetermined(
+            UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
+        ),
         operating_system: RunnerOperatingSystem::Undetermined,
         environment: InheritedEnvironment::IncludesUnknownCallerEnvironment { blocks: Vec::new() },
         workspace_at_start: WorkspaceCheckout::Undetermined,

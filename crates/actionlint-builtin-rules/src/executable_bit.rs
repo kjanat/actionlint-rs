@@ -10,7 +10,7 @@ use actionlint_rule_api::{
 };
 use actionlint_script_analysis::{ShellOptionGroup, ShellOptionState, UnsupportedShellInvocation};
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{RunnerPlatform, Templated};
+use actionlint_workflow_model::{RunnerPlatform, Templated, UndeterminedRunnerPlatform};
 
 pub struct ExecutableBit;
 
@@ -136,6 +136,30 @@ impl Rule for ExecutableBit {
     }
 }
 
+fn undetermined_platform_reason(reason: UndeterminedRunnerPlatform) -> &'static str {
+    match reason {
+        UndeterminedRunnerPlatform::JobCallsAReusableWorkflow => {
+            "in a job that calls a reusable workflow"
+        }
+        UndeterminedRunnerPlatform::JobWithoutRunsOn => "in a job without runs-on",
+        UndeterminedRunnerPlatform::RunsOnFromAnExpression => {
+            "in a job whose runs-on comes from an expression"
+        }
+        UndeterminedRunnerPlatform::RunsOnLabelsWithoutAKnownPlatform => {
+            "in a job whose runs-on labels name no known platform"
+        }
+        UndeterminedRunnerPlatform::RunsOnLabelsOfDifferentPlatforms => {
+            "in a job whose runs-on labels name Windows and Linux or macOS"
+        }
+        UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller => {
+            "in a composite action without a known caller"
+        }
+        UndeterminedRunnerPlatform::WorkflowDefaultsForEveryJob => {
+            "under workflow defaults, which apply to the job of every platform"
+        }
+    }
+}
+
 fn skipped(word: &str, reason: &str) -> String {
     format!("cannot check the script \"{word}\", {reason}")
 }
@@ -159,8 +183,10 @@ fn preconditions_hold(
     match settings.runner.platform {
         RunnerPlatform::MacOsOrLinux => {}
         RunnerPlatform::Windows => return Err(Skip::RuleDoesNotApply),
-        RunnerPlatform::Undetermined => {
-            return Err(Skip::WithNote("on a runner of unknown platform".to_owned()));
+        RunnerPlatform::Undetermined(reason) => {
+            return Err(Skip::WithNote(
+                undetermined_platform_reason(reason).to_owned(),
+            ));
         }
     }
     match shell_invocation_of(settings) {
@@ -195,8 +221,12 @@ fn preconditions_hold(
         ScriptShell::Unchecked(UncheckedScriptShell::SelectedByExpression) => {
             return Err(Skip::WithNote("whose shell holds an expression".to_owned()));
         }
-        ScriptShell::Unchecked(UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform) => {
-            return Err(Skip::WithNote("on a runner of unknown platform".to_owned()));
+        ScriptShell::Unchecked(UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform(
+            reason,
+        )) => {
+            return Err(Skip::WithNote(
+                undetermined_platform_reason(reason).to_owned(),
+            ));
         }
         ScriptShell::Unchecked(UncheckedScriptShell::Undetermined(
             UndeterminedShell::RunDefaultsWrittenAsExpression,
