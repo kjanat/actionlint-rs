@@ -1218,17 +1218,7 @@ fn a_code_setting_that_enables_a_code_of_a_rule_that_stays_off_warns_and_leaves_
             &defaults,
         )
     };
-    let text = indoc! {r#"
-        lint:
-          rules:
-            correctness:
-              opt-in/opted-in: warn
-              job-id: off
-              job-id/invalid-job-id: error
-              step-id/invalid-step-id: warn
-              glob/invalid-glob: warn
-            disable: [glob, glob/invalid-glob]
-    "#};
+    let text = include_str!("fixtures/code-settings-of-rules-that-stay-off.yaml");
     let resolved = resolve(text);
     similar_asserts::assert_eq!(
         actual: resolved
@@ -1271,13 +1261,9 @@ fn a_code_setting_that_enables_a_code_of_a_rule_that_stays_off_warns_and_leaves_
         expected: RuleState::Disabled
     );
 
-    let resolved = resolve(indoc! {r#"
-        lint:
-          rules:
-            correctness:
-              opt-in: on
-              opt-in/opted-in: warn
-    "#});
+    let resolved = resolve(include_str!(
+        "fixtures/code-setting-of-an-enabled-opt-in-rule.yaml"
+    ));
     similar_asserts::assert_eq!(actual: resolved.problems, expected: []);
     similar_asserts::assert_eq!(
         actual: resolved

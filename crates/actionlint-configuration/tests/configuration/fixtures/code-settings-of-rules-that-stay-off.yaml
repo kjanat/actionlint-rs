@@ -1,0 +1,9 @@
+lint:
+  rules:
+    correctness:
+      opt-in/opted-in: warn
+      job-id: off
+      job-id/invalid-job-id: error
+      step-id/invalid-step-id: warn
+      glob/invalid-glob: warn
+    disable: [glob, glob/invalid-glob]
