@@ -2,6 +2,7 @@ mod script_languages;
 mod shell_dialect;
 mod shell_invocation;
 mod shell_startup;
+mod shell_variable_name;
 mod template_values;
 
 pub use crate::script_languages::{
@@ -17,6 +18,7 @@ pub use crate::shell_invocation::{
     shell_interpreter_name,
 };
 pub use crate::shell_startup::{
-    ShellOptionGroup, ShellOptionSetting, ShellOptionState, ShellStartup, is_shell_variable_name,
+    ShellOptionGroup, ShellOptionSetting, ShellOptionState, ShellStartup,
 };
+pub use crate::shell_variable_name::{InvalidShellVariableName, ShellVariableName};
 pub use crate::template_values::template_string_alternatives;
