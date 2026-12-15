@@ -4,8 +4,9 @@ use actionlint_template_tree::{
     TemplateNode,
 };
 use actionlint_workflow_model::{
-    ComputedKey, ComputedKeyEntry, MappingKey, MappingPosition, RawMappingEntry, Spanned,
-    TemplatedMapping, TemplatedMappingEntry, UnknownKey,
+    ComputedKey, ComputedKeyEntry, MappingKey, MappingPosition, RawMappingEntry,
+    ResemblanceToAnAbsentDocumentedKey, Spanned, TemplatedMapping, TemplatedMappingEntry,
+    UnknownKey,
 };
 use actionlint_yaml_syntax::{MappingKeyOrigin, ScalarStyle};
 
@@ -417,21 +418,32 @@ impl Lowerer {
                 Some(valid) => fields.values.push((*valid, entry.key.span, entry.value)),
                 None if entry.key_origin == MappingKeyOrigin::SuppliedByErrorRecovery => {}
                 None => {
-                    self.report(
-                        entry.key.span,
-                        LoweringProblemKind::UnknownKey {
-                            key: entry.key.value.clone(),
-                            position,
-                            valid_keys,
-                            valid_keys_in_the_mapping: valid_keys_in_the_mapping.clone(),
-                            unknown_keys_in_the_mapping: unknown_keys_in_the_mapping.clone(),
-                            acceptance,
-                        },
+                    let resemblance = resemblance_to_an_absent_documented_key(
+                        position,
+                        &entry.key.value,
+                        valid_keys,
+                        &valid_keys_in_the_mapping,
                     );
+                    if resemblance
+                        == ResemblanceToAnAbsentDocumentedKey::NoAbsentDocumentedKeyWithinOneEdit
+                    {
+                        self.report(
+                            entry.key.span,
+                            LoweringProblemKind::UnknownKey {
+                                key: entry.key.value.clone(),
+                                position,
+                                valid_keys,
+                                valid_keys_in_the_mapping: valid_keys_in_the_mapping.clone(),
+                                unknown_keys_in_the_mapping: unknown_keys_in_the_mapping.clone(),
+                                acceptance,
+                            },
+                        );
+                    }
                     self.unrecognized.unknown_keys.push(UnknownKey {
                         position,
                         key: entry.key,
                         value_span: entry.value.span,
+                        resemblance_to_an_absent_documented_key: resemblance,
                     });
                 }
             }
@@ -546,5 +558,99 @@ impl Lowerer {
                 }
             })
             .collect()
+    }
+}
+
+/// The Go implementation reports an extra key of the action manifest root or of an action input
+/// that is one edit away from a documented key the mapping lacks.
+///
+/// - [`misspelled-action-metadata-key.go`, line 13][go-rule]
+///
+/// [go-rule]: https://github.com/kjanat/actionlint/blob/a2c9aa76801ea2eba6d7f47996d6555ceffa3ece/internal/checking/rules/suspicious/misspelled-action-metadata-key.go#L13
+fn resemblance_to_an_absent_documented_key(
+    position: MappingPosition,
+    key: &str,
+    documented_keys: &'static [&'static str],
+    documented_keys_in_the_mapping: &[&'static str],
+) -> ResemblanceToAnAbsentDocumentedKey {
+    let checked = match position {
+        MappingPosition::ActionManifestRoot | MappingPosition::ActionInput => true,
+        MappingPosition::WorkflowRoot
+        | MappingPosition::Triggers
+        | MappingPosition::EventConfiguration
+        | MappingPosition::ScheduleEntry
+        | MappingPosition::WorkflowCallTrigger
+        | MappingPosition::WorkflowCallInput
+        | MappingPosition::WorkflowCallSecret
+        | MappingPosition::WorkflowCallOutput
+        | MappingPosition::WorkflowDispatchTrigger
+        | MappingPosition::WorkflowDispatchInput
+        | MappingPosition::RepositoryDispatchTrigger
+        | MappingPosition::Permissions
+        | MappingPosition::Defaults
+        | MappingPosition::RunDefaults
+        | MappingPosition::Concurrency
+        | MappingPosition::StepRunningJob
+        | MappingPosition::ReusableWorkflowCallJob
+        | MappingPosition::Strategy
+        | MappingPosition::Matrix
+        | MappingPosition::RunsOn
+        | MappingPosition::DeploymentEnvironment
+        | MappingPosition::JobContainer
+        | MappingPosition::ServiceContainer
+        | MappingPosition::ContainerCredentials
+        | MappingPosition::Snapshot
+        | MappingPosition::RunScriptStep
+        | MappingPosition::UsesActionStep
+        | MappingPosition::WaitStep
+        | MappingPosition::WaitAllStep
+        | MappingPosition::CancelStep
+        | MappingPosition::ParallelSteps
+        | MappingPosition::UndeterminedStep
+        | MappingPosition::ActionOutput
+        | MappingPosition::ContainerActionRuns
+        | MappingPosition::JavaScriptActionRuns
+        | MappingPosition::CompositeActionRuns
+        | MappingPosition::PluginActionRuns
+        | MappingPosition::UndeterminedActionRuns
+        | MappingPosition::Branding
+        | MappingPosition::CompositeRunScriptStep
+        | MappingPosition::CompositeUsesActionStep
+        | MappingPosition::UndeterminedCompositeStep => false,
+    };
+    let absent_documented_key_within_one_edit = documented_keys.iter().copied().find(|documented| {
+        checked && !documented_keys_in_the_mapping.contains(documented) && within_one_edit(key, documented)
+    });
+    match absent_documented_key_within_one_edit {
+        Some(documented_key) => {
+            ResemblanceToAnAbsentDocumentedKey::OneEditFromAnAbsentDocumentedKey { documented_key }
+        }
+        None => ResemblanceToAnAbsentDocumentedKey::NoAbsentDocumentedKeyWithinOneEdit,
+    }
+}
+
+fn within_one_edit(left: &str, right: &str) -> bool {
+    let left: Vec<char> = left.chars().collect();
+    let right: Vec<char> = right.chars().collect();
+    let (shorter, longer) = if left.len() <= right.len() {
+        (&left, &right)
+    } else {
+        (&right, &left)
+    };
+    if longer.len() - shorter.len() > 1 {
+        return false;
+    }
+    let prefix = shorter
+        .iter()
+        .zip(longer.iter())
+        .take_while(|(left, right)| left == right)
+        .count();
+    if shorter.len() == longer.len() {
+        shorter[prefix..]
+            .iter()
+            .skip(1)
+            .eq(longer[prefix..].iter().skip(1))
+    } else {
+        shorter[prefix..].iter().eq(longer[prefix..].iter().skip(1))
     }
 }

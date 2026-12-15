@@ -1529,7 +1529,6 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
             "expression",
             "expression-syntax",
             "invalid-action-reference",
-            "misspelled-action-metadata-key",
             "parallel-steps",
             "permissions",
             "shell-name",
@@ -1590,12 +1589,16 @@ fn the_go_rule_id_glob_selects_the_glob_rule_and_snapshot_version_patterns() {
 }
 
 #[test]
-fn the_go_rule_id_for_misspelled_action_metadata_keys_selects_an_extra_key_of_an_input() {
+fn the_go_rule_id_for_misspelled_action_metadata_keys_selects_the_misspelled_key_of_an_input() {
     let project = manifest_project(include_str!(
         "fixtures/misspelled-input-key-under-a-go-directive-action.yml"
     ));
     let outcome = outcome(&project, &SuppressionPolicy::default());
-    let rules = ["syntax-check", "unused-suppression"];
+    let rules = [
+        "misspelled-action-metadata-key",
+        "syntax-check",
+        "unused-suppression",
+    ];
     similar_asserts::assert_eq!(
         actual: (
             reported(&project, &outcome, &rules),
@@ -1603,7 +1606,11 @@ fn the_go_rule_id_for_misspelled_action_metadata_keys_selects_an_extra_key_of_an
         ),
         expected: (
             Vec::new(),
-            vec![by_directive("syntax-check", "extra-key", "descripton")],
+            vec![by_directive(
+                "misspelled-action-metadata-key",
+                "key-one-edit-from-documented-key",
+                "descripton"
+            )],
         )
     );
 }

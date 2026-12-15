@@ -246,7 +246,7 @@ fn workflow_property_names_are_case_sensitive_and_duplicates_ignore_case() {
 #[test]
 fn action_manifest_input_metadata_ignores_case_and_root_keys_do_not() {
     let fixture = Fixture::new(indoc! {r#"
-            Name: ignored
+            NAME: ignored
             inputs:
               token:
                 Default: abc
@@ -259,13 +259,13 @@ fn action_manifest_input_metadata_ignores_case_and_root_keys_do_not() {
     similar_asserts::assert_eq!(
         actual: problem_texts(&fixture, &lowered),
         expected: [(
-            "Name",
+            "NAME",
             LoweringProblemKind::UnknownKey {
-                key: "Name".to_owned(),
+                key: "NAME".to_owned(),
                 position: MappingPosition::ActionManifestRoot,
                 valid_keys: recognised_keys(MappingPosition::ActionManifestRoot),
                 valid_keys_in_the_mapping: vec!["inputs", "runs"],
-                unknown_keys_in_the_mapping: vec!["Name".to_owned()],
+                unknown_keys_in_the_mapping: vec!["NAME".to_owned()],
                 acceptance: GithubAcceptance::AcceptedAsAnExtraKey,
             }
         )]

@@ -225,13 +225,6 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
         }],
     },
     GoRuleCorrespondence {
-        go_rule: "misspelled-action-metadata-key",
-        checks: &[CorrespondingCheck::OneCode {
-            rule: "syntax-check",
-            code: "extra-key",
-        }],
-    },
-    GoRuleCorrespondence {
         go_rule: "parallel-steps",
         checks: &[CorrespondingCheck::OneCode {
             rule: "syntax-check",

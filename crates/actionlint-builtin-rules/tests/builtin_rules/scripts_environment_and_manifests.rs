@@ -739,6 +739,36 @@ fn an_input_key_one_edit_from_a_documented_input_key_is_reported() {
     );
 }
 
+#[test]
+fn an_extra_key_is_reported_once_either_as_misspelled_or_as_extra() {
+    let manifest = indoc! {r#"
+        name: Example
+        description: Example action
+        autor: Octo
+        links: https://example.com
+        inputs:
+          token:
+            descripton: Token
+            type: string
+        runs:
+          using: composite
+          steps: []
+    "#};
+    similar_asserts::assert_eq!(
+        actual: [
+            texts(&manifest_findings(manifest, "misspelled-action-metadata-key")),
+            texts(&manifest_findings(manifest, "syntax-check")),
+        ]
+        .concat(),
+        expected: [
+            ("action.yml", "key-one-edit-from-documented-key", "autor"),
+            ("action.yml", "key-one-edit-from-documented-key", "descripton"),
+            ("action.yml", "extra-key", "links"),
+            ("action.yml", "extra-key", "type"),
+        ]
+    );
+}
+
 fn manifest_with_branding_icon(icon: &str) -> String {
     formatdoc! {r#"
         name: n
