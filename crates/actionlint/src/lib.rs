@@ -1,6 +1,7 @@
 mod check;
 mod configuration_messages;
 mod configured_check;
+mod enforced_lifecycle_policies;
 mod in_memory_check;
 
 pub use crate::check::{
@@ -44,6 +45,9 @@ pub use crate::configured_check::{
     check_paths_with_configuration, check_paths_with_configuration_until_cancelled,
     configuration_choice_with_variable, effective_settings, load_configuration,
     project_root_of_the_working_directory, resolved_lint_settings,
+};
+pub use crate::enforced_lifecycle_policies::{
+    EnforcedLifecyclePolicyError, EnforcedLifecyclePolicyProblem,
 };
 pub use actionlint_analysis_cancellation::{
     AnalysisCancellation, AnalysisCancellationRequester, AnalysisCancelled,

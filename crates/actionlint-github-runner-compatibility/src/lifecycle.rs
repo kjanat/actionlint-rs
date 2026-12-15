@@ -344,38 +344,121 @@ pub fn assess_lifecycle_proof(
     }
 }
 
+/// The configured level of the rule that reports a lifecycle event. `warn`, `info` and `error`
+/// fix the severity. `on` and `default` leave it to the policies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LifecycleRuleLevel {
+    Off,
+    Default,
+    Fixed(NotificationSeverity),
+}
+
+/// The policies that decide a lifecycle finding. The project configuration declares the project
+/// policies. `--enforce-policy` files declare the enforced policies, and a project cannot lower
+/// or suppress what they decide.
+#[derive(Debug, Clone, Copy)]
+pub struct LifecyclePolicySets<'policies> {
+    pub project: &'policies [LifecyclePolicy],
+    pub enforced: &'policies [LifecyclePolicy],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LifecycleFindingDecision {
+    Hidden,
+    ReportedAtTheSeverityOfItsCode,
+    Reported {
+        severity: NotificationSeverity,
+        enforcement: LifecycleEnforcement,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LifecycleEnforcement {
+    ProjectPolicy,
+    EnforcedPolicy,
+}
+
 /// An event in effect is reported unless a matching policy holds back its notification. An
-/// upcoming event is reported once a notification of a matching policy has started. This follows
+/// upcoming event is reported once a notification of a matching policy has started. A fixed rule
+/// level replaces the severity of the project policies, and an active enforced policy raises the
+/// severity to its own. A rule that is off ignores the project policies. This follows
 /// `assessLifecycle` of the Go implementation.
 ///
 /// - [`lifecycle.go`, lines 14 to 75][assess-lifecycle]
 ///
 /// [assess-lifecycle]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/policy/lifecycle.go#L14-L75
-pub fn lifecycle_event_is_reported(proof: &LifecycleProof, policies: &[LifecyclePolicy]) -> bool {
-    let assessment = assess_lifecycle_proof(proof, policies);
-    if assessment.severity.is_some() {
-        return true;
-    }
-    let event = &proof.event;
-    match event.timing {
-        LifecycleEventTiming::Upcoming => false,
-        LifecycleEventTiming::InEffect => {
-            event.kind == LifecycleEventKind::SupportStarts
-                || !assessment.matched
-                || event.effective.is_none()
+pub fn assess_lifecycle_finding(
+    proof: &LifecycleProof,
+    policies: LifecyclePolicySets<'_>,
+    level: LifecycleRuleLevel,
+) -> LifecycleFindingDecision {
+    let project = match level {
+        LifecycleRuleLevel::Off => LifecycleAssessment {
+            matched: true,
+            severity: None,
+        },
+        LifecycleRuleLevel::Default | LifecycleRuleLevel::Fixed(_) => {
+            assess_lifecycle_proof(proof, policies.project)
         }
+    };
+    let enforced = assess_lifecycle_proof(proof, policies.enforced);
+    let Some(active) = project.severity.max(enforced.severity) else {
+        let event = &proof.event;
+        let reported = match event.timing {
+            LifecycleEventTiming::Upcoming => false,
+            LifecycleEventTiming::InEffect => {
+                event.kind == LifecycleEventKind::SupportStarts
+                    || !project.matched
+                    || event.effective.is_none()
+            }
+        };
+        return if reported {
+            LifecycleFindingDecision::ReportedAtTheSeverityOfItsCode
+        } else {
+            LifecycleFindingDecision::Hidden
+        };
+    };
+    let fixed = match level {
+        LifecycleRuleLevel::Fixed(severity) => Some(severity),
+        LifecycleRuleLevel::Off | LifecycleRuleLevel::Default => None,
+    };
+    LifecycleFindingDecision::Reported {
+        severity: fixed
+            .or(project.severity)
+            .max(enforced.severity)
+            .unwrap_or(active),
+        enforcement: if enforced.severity.is_some() {
+            LifecycleEnforcement::EnforcedPolicy
+        } else {
+            LifecycleEnforcement::ProjectPolicy
+        },
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        LifecycleEvent, LifecycleEventKind, LifecycleEventTiming, LifecycleNotification,
-        LifecyclePolicy, LifecycleProof, LifecycleSubject, NotificationSeverity, NotificationStart,
-        ProofCombination, ServerVersion, ServiceKind, WorkflowService, WorkflowServiceProblem,
-        assess_lifecycle_proof, lifecycle_event_is_reported,
+        LifecycleEnforcement, LifecycleEvent, LifecycleEventKind, LifecycleEventTiming,
+        LifecycleFindingDecision, LifecycleNotification, LifecyclePolicy, LifecyclePolicySets,
+        LifecycleProof, LifecycleRuleLevel, LifecycleSubject, NotificationSeverity,
+        NotificationStart, ProofCombination, ServerVersion, ServiceKind, WorkflowService,
+        WorkflowServiceProblem, assess_lifecycle_finding, assess_lifecycle_proof,
     };
     use crate::calendar_date::CalendarDate;
+
+    fn reported_under_project_policies(
+        proof: &LifecycleProof,
+        policies: &[LifecyclePolicy],
+    ) -> bool {
+        assess_lifecycle_finding(
+            proof,
+            LifecyclePolicySets {
+                project: policies,
+                enforced: &[],
+            },
+            LifecycleRuleLevel::Default,
+        ) != LifecycleFindingDecision::Hidden
+    }
 
     fn date(text: &str) -> CalendarDate {
         CalendarDate::parse(text).unwrap()
@@ -461,7 +544,7 @@ mod tests {
             (
                 assessment.matched,
                 assessment.severity,
-                lifecycle_event_is_reported(proof, &policies),
+                reported_under_project_policies(proof, &policies),
             )
         };
         similar_asserts::assert_eq!(
@@ -559,7 +642,7 @@ mod tests {
             .map(|(name, event, policies, _)| {
                 (
                     *name,
-                    lifecycle_event_is_reported(&LifecycleProof::of(event.clone()), policies),
+                    reported_under_project_policies(&LifecycleProof::of(event.clone()), policies),
                 )
             })
             .collect();
@@ -568,6 +651,177 @@ mod tests {
             .map(|(name, _, _, expected)| (*name, *expected))
             .collect();
         similar_asserts::assert_eq!(actual: reported, expected: expected);
+    }
+
+    /// The cases follow `assessLifecycle` of the Go implementation, assessed on 2026-09-01.
+    ///
+    /// - [`lifecycle.go`, lines 32 to 57][assess-lifecycle]
+    ///
+    /// [assess-lifecycle]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/policy/lifecycle.go#L32-L57
+    #[test]
+    fn a_fixed_rule_level_replaces_the_project_severity_and_an_enforced_policy_raises_it() {
+        let on_the_effective_date = |id: &str, severity| LifecyclePolicy {
+            id: id.to_owned(),
+            notifications: vec![LifecycleNotification {
+                start: NotificationStart::OnTheEffectiveDate,
+                severity,
+            }],
+            ..notify_before(0, Vec::new())
+        };
+        let warning = [on_the_effective_date(
+            "project",
+            NotificationSeverity::Warning,
+        )];
+        let enforced_error = [on_the_effective_date(
+            "enforced",
+            NotificationSeverity::Error,
+        )];
+        let enforced_information = [on_the_effective_date(
+            "enforced",
+            NotificationSeverity::Information,
+        )];
+        let enforced_early = [notify_before(90, Vec::new())];
+        let ended = LifecycleProof::of(event(
+            LifecycleEventKind::SupportEnds,
+            "2026-08-01",
+            LifecycleEventTiming::InEffect,
+        ));
+        let upcoming = LifecycleProof::of(event(
+            LifecycleEventKind::SupportEnds,
+            "2026-09-23",
+            LifecycleEventTiming::Upcoming,
+        ));
+        let decided = |proof: &LifecycleProof,
+                       project: &[LifecyclePolicy],
+                       enforced: &[LifecyclePolicy],
+                       level| {
+            assess_lifecycle_finding(proof, LifecyclePolicySets { project, enforced }, level)
+        };
+        let reported = |severity, enforcement| LifecycleFindingDecision::Reported {
+            severity,
+            enforcement,
+        };
+        let fixed = LifecycleRuleLevel::Fixed;
+        let cases = [
+            (
+                "project policy",
+                decided(&ended, &warning, &[], LifecycleRuleLevel::Default),
+                reported(
+                    NotificationSeverity::Warning,
+                    LifecycleEnforcement::ProjectPolicy,
+                ),
+            ),
+            (
+                "fixed level below the project policy",
+                decided(
+                    &ended,
+                    &warning,
+                    &[],
+                    fixed(NotificationSeverity::Information),
+                ),
+                reported(
+                    NotificationSeverity::Information,
+                    LifecycleEnforcement::ProjectPolicy,
+                ),
+            ),
+            (
+                "enforced policy above a fixed level",
+                decided(
+                    &ended,
+                    &warning,
+                    &enforced_error,
+                    fixed(NotificationSeverity::Information),
+                ),
+                reported(
+                    NotificationSeverity::Error,
+                    LifecycleEnforcement::EnforcedPolicy,
+                ),
+            ),
+            (
+                "enforced policy below the project policy",
+                decided(
+                    &ended,
+                    &warning,
+                    &enforced_information,
+                    LifecycleRuleLevel::Default,
+                ),
+                reported(
+                    NotificationSeverity::Warning,
+                    LifecycleEnforcement::EnforcedPolicy,
+                ),
+            ),
+            (
+                "enforced policy below a fixed level",
+                decided(
+                    &ended,
+                    &[],
+                    &enforced_information,
+                    fixed(NotificationSeverity::Error),
+                ),
+                reported(
+                    NotificationSeverity::Error,
+                    LifecycleEnforcement::EnforcedPolicy,
+                ),
+            ),
+            (
+                "enforced policy without a project policy",
+                decided(
+                    &ended,
+                    &[],
+                    &enforced_information,
+                    LifecycleRuleLevel::Default,
+                ),
+                reported(
+                    NotificationSeverity::Information,
+                    LifecycleEnforcement::EnforcedPolicy,
+                ),
+            ),
+            (
+                "rule off under a project policy",
+                decided(&ended, &warning, &[], LifecycleRuleLevel::Off),
+                LifecycleFindingDecision::Hidden,
+            ),
+            (
+                "rule off under an enforced policy",
+                decided(&ended, &warning, &enforced_error, LifecycleRuleLevel::Off),
+                reported(
+                    NotificationSeverity::Error,
+                    LifecycleEnforcement::EnforcedPolicy,
+                ),
+            ),
+            (
+                "no policy",
+                decided(&ended, &[], &[], LifecycleRuleLevel::Default),
+                LifecycleFindingDecision::ReportedAtTheSeverityOfItsCode,
+            ),
+            (
+                "fixed level without a policy",
+                decided(&ended, &[], &[], fixed(NotificationSeverity::Error)),
+                LifecycleFindingDecision::ReportedAtTheSeverityOfItsCode,
+            ),
+            (
+                "upcoming under an enforced policy that has started",
+                decided(&upcoming, &[], &enforced_early, LifecycleRuleLevel::Default),
+                reported(
+                    NotificationSeverity::Warning,
+                    LifecycleEnforcement::EnforcedPolicy,
+                ),
+            ),
+            (
+                "upcoming under an enforced policy that has not started",
+                decided(&upcoming, &[], &enforced_error, LifecycleRuleLevel::Default),
+                LifecycleFindingDecision::Hidden,
+            ),
+        ];
+        let actual: Vec<(&str, LifecycleFindingDecision)> = cases
+            .iter()
+            .map(|(name, decision, _)| (*name, *decision))
+            .collect();
+        let expected: Vec<(&str, LifecycleFindingDecision)> = cases
+            .iter()
+            .map(|(name, _, expected)| (*name, *expected))
+            .collect();
+        similar_asserts::assert_eq!(actual: actual, expected: expected);
     }
 
     #[test]

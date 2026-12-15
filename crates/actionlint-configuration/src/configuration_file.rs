@@ -395,6 +395,78 @@ pub fn parse_configuration_file(
     }
 }
 
+/// The policies of one layer of an enforced lifecycle policy file. A layer that declares
+/// `lint.lifecycle.policies` replaces the inherited policy of each id it repeats and appends the
+/// others. A declared empty list or `null` drops every inherited policy, as the keyed merge of the
+/// Go implementation does.
+///
+/// - [`node.go`, lines 157 to 194][keyed-merge]
+///
+/// [keyed-merge]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/document/node.go#L157-L194
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeclaredLifecyclePolicies {
+    Undeclared,
+    Declared(Vec<LifecyclePolicy>),
+}
+
+impl DeclaredLifecyclePolicies {
+    pub fn merged_over(&self, inherited: Vec<LifecyclePolicy>) -> Vec<LifecyclePolicy> {
+        match self {
+            Self::Undeclared => inherited,
+            Self::Declared(policies) if policies.is_empty() => Vec::new(),
+            Self::Declared(policies) => {
+                let mut merged = inherited;
+                for policy in policies {
+                    match merged.iter_mut().find(|known| known.id == policy.id) {
+                        Some(known) => *known = policy.clone(),
+                        None => merged.push(policy.clone()),
+                    }
+                }
+                merged
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnforcedLifecyclePolicyLayer {
+    pub extends: Vec<Spanned<String>>,
+    pub policies: DeclaredLifecyclePolicies,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParsedEnforcedLifecyclePolicyLayer {
+    pub layer: EnforcedLifecyclePolicyLayer,
+    pub problems: Vec<ConfigurationProblem>,
+}
+
+/// An enforced lifecycle policy file holds `$schema`, `extends` and `lint.lifecycle`, as
+/// `enforcedLifecycleFile` of the Go implementation does.
+///
+/// - [`enforced_lifecycle.go`, lines 14 to 19 and 41 to 63][enforced-file]
+///
+/// [enforced-file]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/enforced_lifecycle.go#L14-L63
+pub fn parse_enforced_lifecycle_policy_layer(
+    source: &SourceText,
+    format: ConfigurationFormat,
+) -> ParsedEnforcedLifecyclePolicyLayer {
+    let tree = parse_configuration_tree(source, format);
+    let mut decoder = Decoder {
+        problems: tree.problems,
+    };
+    let mut layer = EnforcedLifecyclePolicyLayer {
+        extends: Vec::new(),
+        policies: DeclaredLifecyclePolicies::Undeclared,
+    };
+    if let Some(root) = &tree.root {
+        decoder.decode_enforced_lifecycle_policy_root(root, &mut layer);
+    }
+    ParsedEnforcedLifecyclePolicyLayer {
+        layer,
+        problems: decoder.problems,
+    }
+}
+
 struct Decoder {
     problems: Vec<ConfigurationProblem>,
 }
@@ -604,6 +676,76 @@ impl Decoder {
                     }
                 };
         }
+    }
+
+    fn decode_enforced_lifecycle_policy_root(
+        &mut self,
+        root: &ConfigurationNode,
+        layer: &mut EnforcedLifecyclePolicyLayer,
+    ) {
+        let ConfigurationNodeValue::Mapping(entries) = &root.value else {
+            self.unexpected(root, &SettingPath::root(), ExpectedValue::Mapping);
+            return;
+        };
+        for entry in entries {
+            let path = SettingPath::root().key(&entry.key);
+            match entry.key.as_str() {
+                "$schema" => match &entry.value.value {
+                    ConfigurationNodeValue::Text(_) => {}
+                    ConfigurationNodeValue::Null
+                    | ConfigurationNodeValue::Boolean(_)
+                    | ConfigurationNodeValue::Number(_)
+                    | ConfigurationNodeValue::Sequence(_)
+                    | ConfigurationNodeValue::Mapping(_)
+                    | ConfigurationNodeValue::DateTime(_) => {
+                        self.unexpected(&entry.value, &path, ExpectedValue::Text);
+                    }
+                },
+                "extends" => layer.extends = self.text_list(&entry.value, &path),
+                "lint" => {
+                    layer.policies = self.decode_enforced_lint(&entry.value, &path);
+                }
+                _ => self.unknown(entry, &path),
+            }
+        }
+    }
+
+    fn decode_enforced_lint(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> DeclaredLifecyclePolicies {
+        if node.value == ConfigurationNodeValue::Null {
+            return DeclaredLifecyclePolicies::Declared(Vec::new());
+        }
+        let Some(entries) = self.mapping(node, path) else {
+            return DeclaredLifecyclePolicies::Undeclared;
+        };
+        let mut policies = DeclaredLifecyclePolicies::Undeclared;
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "lifecycle" => {
+                    let declares_policies = match &entry.value.value {
+                        ConfigurationNodeValue::Null => true,
+                        ConfigurationNodeValue::Mapping(lifecycle) => {
+                            lifecycle.iter().any(|setting| setting.key == "policies")
+                        }
+                        ConfigurationNodeValue::Boolean(_)
+                        | ConfigurationNodeValue::Number(_)
+                        | ConfigurationNodeValue::Text(_)
+                        | ConfigurationNodeValue::Sequence(_)
+                        | ConfigurationNodeValue::DateTime(_) => false,
+                    };
+                    let decoded = self.decode_lifecycle(&entry.value, &entry_path);
+                    if declares_policies {
+                        policies = DeclaredLifecyclePolicies::Declared(decoded);
+                    }
+                }
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+        policies
     }
 
     /// The legacy key moves to `repository.runners`.

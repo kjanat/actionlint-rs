@@ -61,17 +61,17 @@ impl<'workflow> Assessment<'workflow> {
     fn notifying_before(self, days: u32, event: LifecycleEventKind) -> Self {
         Self {
             inputs: BuiltinRuleInputs {
-                lifecycle_policies: vec![LifecyclePolicy {
-                    id: "notify-early".to_owned(),
-                    description: "Notify before runner support changes.".to_owned(),
-                    subjects: vec![LifecycleSubject::Runners],
-                    events: vec![event],
-                    services: Vec::new(),
-                    notifications: vec![LifecycleNotification {
-                        start: NotificationStart::DaysBeforeTheEffectiveDate(days),
-                        severity: NotificationSeverity::Warning,
-                    }],
-                }],
+                lifecycle_policies: vec![notice_before(days, event)],
+                ..self.inputs
+            },
+            ..self
+        }
+    }
+
+    fn enforcing_a_notice_before(self, days: u32, event: LifecycleEventKind) -> Self {
+        Self {
+            inputs: BuiltinRuleInputs {
+                enforced_lifecycle_policies: vec![notice_before(days, event)],
                 ..self.inputs
             },
             ..self
@@ -114,6 +114,20 @@ impl<'workflow> Assessment<'workflow> {
                 help: diagnostic.help().map(str::to_owned),
             })
             .collect()
+    }
+}
+
+fn notice_before(days: u32, event: LifecycleEventKind) -> LifecyclePolicy {
+    LifecyclePolicy {
+        id: "notify-early".to_owned(),
+        description: "Notify before runner support changes.".to_owned(),
+        subjects: vec![LifecycleSubject::Runners],
+        events: vec![event],
+        services: Vec::new(),
+        notifications: vec![LifecycleNotification {
+            start: NotificationStart::DaysBeforeTheEffectiveDate(days),
+            severity: NotificationSeverity::Warning,
+        }],
     }
 }
 
@@ -234,6 +248,36 @@ fn an_upcoming_retirement_is_reported_once_a_lifecycle_notification_starts() {
                 .findings("runner-support"),
         ),
         expected: (Vec::new(), Vec::new())
+    );
+}
+
+#[test]
+fn an_enforced_lifecycle_policy_reports_an_upcoming_retirement_once_its_notice_starts() {
+    let upcoming = || {
+        Assessment::of(include_str!(
+            "../../../../tests/fixtures/go-codes/runner-support/self-hosted-arm32-support-will-end.yml"
+        ))
+        .on_github_com()
+        .on("2026-09-01")
+    };
+    similar_asserts::assert_eq!(
+        actual: (
+            upcoming()
+                .enforcing_a_notice_before(90, LifecycleEventKind::SupportEnds)
+                .findings("runner-support"),
+            upcoming()
+                .enforcing_a_notice_before(10, LifecycleEventKind::SupportEnds)
+                .findings("runner-support"),
+        ),
+        expected: (
+            vec![finding(
+                "support-ends",
+                "self-hosted",
+                "support for self-hosted ARM32 runners on GitHub.com will end by 2026-09-23",
+                NODE_RETIREMENT
+            )],
+            Vec::new(),
+        )
     );
 }
 

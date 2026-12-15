@@ -368,6 +368,7 @@ pub struct BuiltinRuleInputs {
     pub mac_os_jobs_per_matrix_limit: MacOsJobsPerMatrixLimit,
     pub repository_service: WorkflowService,
     pub lifecycle_policies: Vec<LifecyclePolicy>,
+    pub enforced_lifecycle_policies: Vec<LifecyclePolicy>,
     pub custom_shells: CustomShells,
 }
 
@@ -424,10 +425,12 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(RunnerSupport {
             repository_service: inputs.repository_service.clone(),
             lifecycle_policies: inputs.lifecycle_policies.clone(),
+            enforced_lifecycle_policies: inputs.enforced_lifecycle_policies.clone(),
         })?
         .with_rule(RuntimeLifecycle {
             repository_service: inputs.repository_service.clone(),
             lifecycle_policies: inputs.lifecycle_policies.clone(),
+            enforced_lifecycle_policies: inputs.enforced_lifecycle_policies.clone(),
         })?
         .with_rule(ConcurrencyGroup)?
         .with_rule(Events)?

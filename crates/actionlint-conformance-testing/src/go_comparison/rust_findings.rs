@@ -401,6 +401,7 @@ pub fn observe_rust_findings(
             .unwrap_or_default(),
         remote_findings: None,
         runner_host_inputs: check_inputs.runner_host_inputs.clone(),
+        ..CommandLineSettings::default()
     };
     let checked = check_paths_with_configuration(
         &environment,

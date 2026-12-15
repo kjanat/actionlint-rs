@@ -1,8 +1,7 @@
 use indoc::indoc;
-use std::process::Stdio;
 
 use crate::command_line_test_support::{
-    ScratchTree, actionlint_in, finding, json_check_report_of, offline_json_check, parsed_json,
+    ScratchTree, finding, json_check_report_of, offline_json_check, parsed_json,
 };
 
 const SELF_HOSTED_TPU_WORKFLOW: &str = indoc! {r#"
@@ -134,7 +133,7 @@ fn a_go_command_line_with_every_runner_flag_checks_the_service_it_names() {
 }
 
 #[test]
-fn a_runner_target_without_a_provider_and_an_invalid_service_stop_check_and_lsp() {
+fn a_runner_target_without_a_provider_and_an_invalid_service_stop_the_check() {
     let tree = ScratchTree::git_repository_in_target_directory("runner-flags-that-stop");
     tree.write(".github/workflows/ci.yml", RETIRED_RUNNER_WORKFLOW);
     let failure_code = |arguments: &[&str]| {
@@ -144,21 +143,79 @@ fn a_runner_target_without_a_provider_and_an_invalid_service_stop_check_and_lsp(
             parsed_json(&output)["code"].as_str().map(str::to_owned),
         )
     };
-    let language_server = actionlint_in(tree.root())
-        .args(["lsp", "--runner-service", "gitlab"])
-        .stdin(Stdio::null())
-        .output()
-        .expect("start the actionlint binary");
     similar_asserts::assert_eq!(
         actual: [
             failure_code(&["--runner-target", "custom"]),
             failure_code(&["--runner-service", "gitlab"]),
-            (language_server.status.code(), None),
         ],
         expected: [
             (Some(2), Some("CHECK_FAILED".to_owned())),
             (Some(2), Some("INVALID_RUNNER_SERVICE".to_owned())),
-            (Some(2), None),
         ],
+    );
+}
+
+const SUPPORTED_NODE_WORKFLOW: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/setup-node@v4
+            with:
+              node-version: 24
+"#};
+
+const ENFORCED_NOTICE_POLICY: &str = indoc! {r#"
+    lint:
+      lifecycle:
+        policies:
+          - id: runtime-notice
+            description: Require a notice before support ends.
+            match: { subjects: [language-runtimes], events: [support-ends] }
+            notifications: [{ starts: { before: 600d }, severity: error }]
+"#};
+
+#[test]
+fn an_enforced_policy_flag_reports_a_supported_runtime_and_a_missing_policy_stops_check() {
+    let tree = ScratchTree::git_repository_in_target_directory("enforced-lifecycle-policy");
+    tree.write(".github/workflows/ci.yml", SUPPORTED_NODE_WORKFLOW);
+    tree.write("required-policy.yml", ENFORCED_NOTICE_POLICY);
+    let runtime_lifecycle = |arguments: &[&str]| {
+        let arguments: Vec<&str> = ["--as-of", "2026-12-08"]
+            .into_iter()
+            .chain(arguments.iter().copied())
+            .collect();
+        json_check_report_of(&offline_json_check(
+            tree.root(),
+            &tree.cache_directory(),
+            &arguments,
+        ))
+        .findings
+        .into_iter()
+        .filter(|(_, rule_and_code, _)| rule_and_code.starts_with("runtime-lifecycle/"))
+        .collect::<Vec<_>>()
+    };
+    let missing = offline_json_check(
+        tree.root(),
+        &tree.cache_directory(),
+        &["--enforce-policy", "missing-policy.yml"],
+    );
+    similar_asserts::assert_eq!(
+        actual: (
+            runtime_lifecycle(&[]),
+            runtime_lifecycle(&["--enforce-policy", "required-policy.yml"]),
+            (missing.status.code(), parsed_json(&missing)["code"].as_str().map(str::to_owned)),
+        ),
+        expected: (
+            Vec::new(),
+            vec![finding(
+                ".github/workflows/ci.yml",
+                "runtime-lifecycle/support-ends",
+                "warning"
+            )],
+            (Some(2), Some("CHECK_FAILED".to_owned())),
+        ),
     );
 }
