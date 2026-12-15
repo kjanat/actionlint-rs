@@ -370,3 +370,19 @@ fn quoting_comments_and_here_document_delimiters_follow_bash() {
         ]
     );
 }
+
+#[test]
+fn a_here_document_without_its_closing_line_is_a_syntax_error() {
+    let script = concat!(
+        "cat <<$'\\x45OF'\n",
+        "$HEX\n",
+        "EOF\n",
+        "echo \"$AFTER_HEX\"\n",
+    );
+    similar_asserts::assert_eq!(
+        actual: read_run_script_variables(script, ShellDialect::Bash)
+            .err()
+            .map(|RunScriptSyntaxError { byte_range }| &script[byte_range]),
+        expected: Some(concat!("$HEX\n", "EOF\n", "echo \"$AFTER_HEX\"\n"))
+    );
+}

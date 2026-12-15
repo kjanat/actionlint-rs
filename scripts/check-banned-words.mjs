@@ -155,7 +155,7 @@ export const linesThatKeepAnExternalName = [
 	{
 		path: 'crates/actionlint-run-script-reading/src/run_script_variables.rs',
 		line:
-			`    BindingKind, FlowContext, ScopeId, ${capitalizedWordForWhatSomethingMeans}BuildOptions, TraversalObserver,`,
+			`    BindingKind, CommandId, FlowContext, ScopeId, ${capitalizedWordForWhatSomethingMeans}BuildOptions, TraversalObserver,`,
 		reason: 'the line names a type of a crate of crates.io',
 	},
 	{

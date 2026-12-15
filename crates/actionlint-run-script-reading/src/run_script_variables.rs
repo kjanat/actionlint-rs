@@ -4,13 +4,13 @@ use actionlint_expression_syntax::scan_template_expressions;
 use actionlint_shell_command_analysis::ShellDialect;
 use shuck_ast::{
     Assignment, AssignmentValue, BourneParameterExpansion, Command, CompoundCommand,
-    ConditionalExpr, DeclOperand, NormalizedDeclaration, ParameterExpansionSyntax, Span, Word,
-    WordPart, WordPartNode, normalize_command, static_word_text,
+    ConditionalExpr, DeclOperand, Heredoc, NormalizedDeclaration, ParameterExpansionSyntax,
+    RedirectTarget, Span, Stmt, Word, WordPart, WordPartNode, normalize_command, static_word_text,
 };
 use shuck_indexer::Indexer;
 use shuck_parser::parser::{ParseStatus, Parser};
 use shuck_semantic::{
-    BindingKind, FlowContext, ScopeId, SemanticBuildOptions, TraversalObserver,
+    BindingKind, CommandId, FlowContext, ScopeId, SemanticBuildOptions, TraversalObserver,
     build_with_observer_with_options,
 };
 
@@ -196,6 +196,7 @@ pub fn read_run_script_variables(
     let mut commands = CommandReader {
         source: &source,
         found: RunScriptVariables::default(),
+        here_documents_without_their_closing_line: Vec::new(),
     };
     let model = build_with_observer_with_options(
         &parsed.file,
@@ -204,6 +205,11 @@ pub fn read_run_script_variables(
         &mut commands,
         SemanticBuildOptions::default(),
     );
+    if let Some(byte_range) = commands.here_documents_without_their_closing_line.first() {
+        return Err(RunScriptSyntaxError {
+            byte_range: byte_range.clone(),
+        });
+    }
     let mut found = commands.found;
     for reference in model.references() {
         let name_range = byte_range(reference.name_span);
@@ -330,6 +336,22 @@ fn names_in_text_outside_expansions(text: &str) -> Vec<&str> {
     names
 }
 
+/// The line after the body of a here-document holds its delimiter, after the tabs that `<<-`
+/// removes. shuck-parser 0.2.13 runs a body to the end of the script when it reads the
+/// delimiter wrong, such as `<<$'\x45OF'`.
+fn here_document_closes(source: &str, here_document: &Heredoc) -> bool {
+    let Some(rest) = source.get(here_document.body.span.end.offset()..) else {
+        return false;
+    };
+    let line = rest.split('\n').next().unwrap_or_default();
+    let line = if here_document.delimiter.strip_tabs {
+        line.trim_start_matches('\t')
+    } else {
+        line
+    };
+    line == here_document.delimiter.cooked.as_str()
+}
+
 fn command_basename(name: &str) -> &str {
     name.rsplit('/').next().unwrap_or(name)
 }
@@ -351,9 +373,27 @@ fn is_a_variable_name(text: &str) -> bool {
 struct CommandReader<'source> {
     source: &'source str,
     found: RunScriptVariables,
+    here_documents_without_their_closing_line: Vec<Range<usize>>,
 }
 
 impl<'a> TraversalObserver<'a> for CommandReader<'_> {
+    fn recorded_command(
+        &mut self,
+        _id: CommandId,
+        statement: &'a Stmt,
+        _scope: ScopeId,
+        _flow: FlowContext,
+    ) {
+        for redirect in &statement.redirects {
+            if let RedirectTarget::Heredoc(here_document) = &redirect.target
+                && !here_document_closes(self.source, here_document)
+            {
+                self.here_documents_without_their_closing_line
+                    .push(byte_range(here_document.body.span));
+            }
+        }
+    }
+
     fn enter_command(&mut self, command: &Command, _scope: ScopeId, _flow: FlowContext) {
         self.read_words_of(command);
         let normalized = normalize_command(command, self.source);
