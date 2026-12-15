@@ -1,7 +1,7 @@
 use actionlint_project_model::{EffectiveShell, UndeterminedShell};
 use actionlint_rule_api::StepSettings;
 use actionlint_shell_command_analysis::{
-    ShellArgumentPlatform, ShellCommandOrigin, ShellDialect, ShellInvocation, ShellOptionsAtStart,
+    ShellArgumentPlatform, ShellCommandOptions, ShellCommandOrigin, ShellDialect, ShellInvocation,
     UnsupportedShellInvocation, analyze_shell_invocation,
 };
 use actionlint_workflow_model::{RunnerPlatform, Templated, UndeterminedRunnerPlatform};
@@ -13,7 +13,7 @@ const CONTAINER_DEFAULT_COMMAND: &str = "sh";
 pub enum ScriptShell {
     ReadsRunBlockAsScriptFile {
         dialect: ShellDialect,
-        options_at_start: ShellOptionsAtStart,
+        shell_command_options: ShellCommandOptions,
     },
     StopsBeforeTheScript,
     Unchecked(UncheckedScriptShell),
@@ -88,10 +88,10 @@ pub fn posix_shell_invocation(
     match invocation {
         ShellInvocation::ReadsRunBlockAsScriptFile {
             dialect,
-            options_at_start,
+            shell_command_options,
         } => ScriptShell::ReadsRunBlockAsScriptFile {
             dialect,
-            options_at_start,
+            shell_command_options,
         },
         ShellInvocation::StopsBeforeTheScript(_) => ScriptShell::StopsBeforeTheScript,
         ShellInvocation::Unsupported(reason) => {

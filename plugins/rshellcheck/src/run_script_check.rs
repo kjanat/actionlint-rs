@@ -26,8 +26,8 @@ pub(crate) fn script_file_shell<'script>(
     let reason = match &script.shell.sh_family {
         Some(ShFamilyShell {
             dialect,
-            input: ShellScriptInput::ScriptFile(shell_options),
-        }) => return Some((*dialect, shell_options)),
+            input: ShellScriptInput::ScriptFile(shell_command_options),
+        }) => return Some((*dialect, shell_command_options)),
         Some(ShFamilyShell {
             input: ShellScriptInput::InvalidArguments,
             ..
@@ -61,14 +61,14 @@ pub(crate) fn script_span(script: &RunScript, byte_range: Range<usize>) -> Span 
 }
 
 pub(crate) fn check_run_script(script: &RunScript, options: &Options, report: &mut Reporter) {
-    let Some((dialect, shell_options)) = script_file_shell(script, report) else {
+    let Some((dialect, shell_command_options)) = script_file_shell(script, report) else {
         return;
     };
     let exported = match script.platform {
         RunnerPlatform::LinuxOrMacos => exported_names(&script.environment.names),
         RunnerPlatform::Windows | RunnerPlatform::Undetermined => Vec::new(),
     };
-    let startup = startup_line(shell_options, &exported);
+    let startup = startup_line(shell_command_options, &exported);
     let run_result = run_rshellcheck_over_template_variants(
         &script.text,
         &script.templates,

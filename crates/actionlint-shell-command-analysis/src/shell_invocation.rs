@@ -2,10 +2,10 @@ use std::ops::Range;
 
 use actionlint_diagnostic::{CloseSpelling, single_close_spelling};
 
-use crate::shell_dialect::ShellDialect;
-use crate::shell_options_at_start::{
-    ShellOptionGroup, ShellOptionSetting, ShellOptionState, ShellOptionsAtStart,
+use crate::shell_command_options::{
+    ShellCommandOptions, ShellOptionGroup, ShellOptionSetting, ShellOptionState,
 };
+use crate::shell_dialect::ShellDialect;
 
 const SCRIPT_PATH_PLACEHOLDER: &str = "{0}";
 const TEMPLATE_EXPRESSION_OPENER: &str = "${{";
@@ -59,7 +59,7 @@ pub enum UndeterminedShellArguments {
 pub enum ShellInvocation {
     ReadsRunBlockAsScriptFile {
         dialect: ShellDialect,
-        options_at_start: ShellOptionsAtStart,
+        shell_command_options: ShellCommandOptions,
     },
     StopsBeforeTheScript(InvalidShellArguments),
     Unsupported(UnsupportedShellInvocation),
@@ -425,7 +425,7 @@ pub fn analyze_shell_invocation(
     match read_arguments(definition, &arguments) {
         ArgumentOutcome::ScriptFile(settings) => ShellInvocation::ReadsRunBlockAsScriptFile {
             dialect: definition.dialect,
-            options_at_start: ShellOptionsAtStart::from_invocation_settings(&settings),
+            shell_command_options: ShellCommandOptions::from_invocation_settings(&settings),
         },
         ArgumentOutcome::OtherInput(input) => ShellInvocation::Unsupported(
             UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile(input),
@@ -855,17 +855,21 @@ mod tests {
     use super::*;
     use actionlint_diagnostic::SpellingDifference;
 
-    fn options_at_start_of(command: &str, origin: ShellCommandOrigin) -> Option<Option<String>> {
+    fn shell_command_options_of(
+        command: &str,
+        origin: ShellCommandOrigin,
+    ) -> Option<Option<String>> {
         match analyze_shell_invocation(command, origin, ShellArgumentPlatform::Unix) {
             ShellInvocation::ReadsRunBlockAsScriptFile {
-                options_at_start, ..
-            } => Some(options_at_start.command_line()),
+                shell_command_options,
+                ..
+            } => Some(shell_command_options.command_line()),
             ShellInvocation::StopsBeforeTheScript(_) | ShellInvocation::Unsupported(_) => None,
         }
     }
 
-    fn selected_options_at_start(command: &str) -> Option<Option<String>> {
-        options_at_start_of(command, ShellCommandOrigin::Selected)
+    fn selected_shell_command_options(command: &str) -> Option<Option<String>> {
+        shell_command_options_of(command, ShellCommandOrigin::Selected)
     }
 
     fn unsupported(command: &str, platform: ShellArgumentPlatform) -> UnsupportedShellInvocation {
@@ -898,19 +902,19 @@ mod tests {
     #[test]
     fn the_runner_argument_defaults_decide_the_shell_options() {
         similar_asserts::assert_eq!(
-            actual: options_at_start_of("bash", ShellCommandOrigin::Selected),
+            actual: shell_command_options_of("bash", ShellCommandOrigin::Selected),
             expected: Some(Some("set -e -o pipefail".to_owned()))
         );
         similar_asserts::assert_eq!(
-            actual: options_at_start_of("bash", ShellCommandOrigin::RunnerDefault),
+            actual: shell_command_options_of("bash", ShellCommandOrigin::RunnerDefault),
             expected: Some(Some("set -e".to_owned()))
         );
         similar_asserts::assert_eq!(
-            actual: options_at_start_of("sh", ShellCommandOrigin::Selected),
+            actual: shell_command_options_of("sh", ShellCommandOrigin::Selected),
             expected: Some(Some("set -e".to_owned()))
         );
         similar_asserts::assert_eq!(
-            actual: options_at_start_of("sh", ShellCommandOrigin::RunnerDefault),
+            actual: shell_command_options_of("sh", ShellCommandOrigin::RunnerDefault),
             expected: Some(Some("set -e".to_owned()))
         );
     }
@@ -970,31 +974,31 @@ mod tests {
 
     #[test]
     fn explicit_arguments_replace_the_defaults() {
-        similar_asserts::assert_eq!(actual: selected_options_at_start("bash {0}"), expected: Some(None));
-        similar_asserts::assert_eq!(actual: selected_options_at_start("sh {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(actual: selected_shell_command_options("bash {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(actual: selected_shell_command_options("sh {0}"), expected: Some(None));
         similar_asserts::assert_eq!(
-            actual: selected_options_at_start("bash --noprofile --norc -eo pipefail {0}"),
+            actual: selected_shell_command_options("bash --noprofile --norc -eo pipefail {0}"),
             expected: Some(Some("set -e -o pipefail".to_owned()))
         );
         similar_asserts::assert_eq!(
-            actual: selected_options_at_start("bash -e {0}"),
+            actual: selected_shell_command_options("bash -e {0}"),
             expected: Some(Some("set -e".to_owned()))
         );
         similar_asserts::assert_eq!(
-            actual: selected_options_at_start("sh -eu {0}"),
+            actual: selected_shell_command_options("sh -eu {0}"),
             expected: Some(Some("set -eu".to_owned()))
         );
-        similar_asserts::assert_eq!(actual: selected_options_at_start("bash -- {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(actual: selected_shell_command_options("bash -- {0}"), expected: Some(None));
         similar_asserts::assert_eq!(
-            actual: selected_options_at_start("bash -e -- {0}"),
+            actual: selected_shell_command_options("bash -e -- {0}"),
             expected: Some(Some("set -e".to_owned()))
         );
-        similar_asserts::assert_eq!(actual: selected_options_at_start("bash -i -l -r -D {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(actual: selected_shell_command_options("bash -i -l -r -D {0}"), expected: Some(None));
         similar_asserts::assert_eq!(
-            actual: selected_options_at_start("bash --posix {0}"),
+            actual: selected_shell_command_options("bash --posix {0}"),
             expected: Some(Some("set -o posix".to_owned()))
         );
-        similar_asserts::assert_eq!(actual: selected_options_at_start("bash --rcfile x.rc {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(actual: selected_shell_command_options("bash --rcfile x.rc {0}"), expected: Some(None));
     }
 
     #[test]
@@ -1033,7 +1037,7 @@ mod tests {
         ];
         for (command, expected) in cases {
             similar_asserts::assert_eq!(
-                actual: selected_options_at_start(command),
+                actual: selected_shell_command_options(command),
                 expected: Some(expected.map(str::to_owned)),
                 "{command}"
             );
@@ -1222,9 +1226,9 @@ mod tests {
 
     #[test]
     fn input_options_with_a_plus_sign_do_not_change_the_input() {
-        similar_asserts::assert_eq!(actual: selected_options_at_start("bash +c {0}"), expected: Some(None));
-        similar_asserts::assert_eq!(actual: selected_options_at_start("bash +s {0}"), expected: Some(None));
-        similar_asserts::assert_eq!(actual: selected_options_at_start("bash -e +s -s {0}"), expected: None);
+        similar_asserts::assert_eq!(actual: selected_shell_command_options("bash +c {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(actual: selected_shell_command_options("bash +s {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(actual: selected_shell_command_options("bash -e +s -s {0}"), expected: None);
     }
 
     #[test]

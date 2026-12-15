@@ -1713,7 +1713,7 @@ fn shell_table(parsed: &ParsedConfigurationFile) -> Vec<ShellTableRow> {
                 shell.command.value.clone(),
                 shell.language.value.as_str().to_owned(),
                 shell
-                    .shell_options
+                    .shell_command_options
                     .iter()
                     .map(|option| (option.group, option.name))
                     .collect(),

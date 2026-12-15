@@ -90,7 +90,7 @@ and `plugin inspect <component>` show them.
 shells:
   - command: nix develop -c bash {0}
     language: bash
-    options: [errexit] # shell options on at start, bash and sh only
+    options: [errexit] # shell command options, bash and sh only
   - command: actions-shell rust-script {0}
     language: rust
 ```

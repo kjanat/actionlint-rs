@@ -193,9 +193,10 @@ fn preconditions_hold(
     }
     match shell_invocation_of(settings) {
         ScriptShell::ReadsRunBlockAsScriptFile {
-            options_at_start, ..
+            shell_command_options,
+            ..
         } => {
-            if options_at_start.settings().iter().any(|setting| {
+            if shell_command_options.settings().iter().any(|setting| {
                 setting.group == ShellOptionGroup::Set
                     && setting.name == "noexec"
                     && setting.state == ShellOptionState::Enabled
