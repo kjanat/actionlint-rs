@@ -1,6 +1,6 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_runner_compatibility::{
-    LifecyclePolicy, NodeReleasePhase, WorkflowService, equals_ordinal_ignore_case,
+    LifecyclePolicy, LifecycleProof, NodeReleasePhase, WorkflowService, equals_ordinal_ignore_case,
     lifecycle_event_is_reported, node_lifecycle,
 };
 use actionlint_rule_api::{
@@ -91,7 +91,10 @@ impl Rule for RuntimeLifecycle {
         else {
             return;
         };
-        if !lifecycle_event_is_reported(&lifecycle.event, &self.lifecycle_policies) {
+        if !lifecycle_event_is_reported(
+            &LifecycleProof::of(lifecycle.event.clone()),
+            &self.lifecycle_policies,
+        ) {
             return;
         }
         let major = lifecycle.release.major;

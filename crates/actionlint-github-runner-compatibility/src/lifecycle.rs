@@ -177,7 +177,7 @@ pub enum NotificationStart {
     OnTheEffectiveDate,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum NotificationSeverity {
     Information,
     Warning,
@@ -230,16 +230,47 @@ pub enum LifecycleEventTiming {
     Upcoming,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Assessment {
-    matched: bool,
-    active: bool,
+/// The lifecycle event of one finding. A runner selection whose runners need different policies
+/// holds a proof for each runner, and a runner that several policies cover holds the
+/// alternatives, as `AllOf` and `AnyOf` do in the Go implementation.
+///
+/// - [`policy.go`, lines 30 to 39][go-type]
+/// - [`support.go`, lines 147 to 166][go-proof]
+///
+/// [go-type]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/lifecycle/policy.go#L30-L39
+/// [go-proof]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/runners/support.go#L147-L166
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LifecycleProof {
+    pub event: LifecycleEvent,
+    pub combination: ProofCombination,
 }
 
-fn assess(event: &LifecycleEvent, policies: &[LifecyclePolicy]) -> Assessment {
-    let mut assessment = Assessment {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProofCombination {
+    Single,
+    AllOf(Vec<LifecycleProof>),
+    AnyOf(Vec<LifecycleProof>),
+}
+
+impl LifecycleProof {
+    pub fn of(event: LifecycleEvent) -> Self {
+        Self {
+            event,
+            combination: ProofCombination::Single,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LifecycleAssessment {
+    pub matched: bool,
+    pub severity: Option<NotificationSeverity>,
+}
+
+fn assess_event(event: &LifecycleEvent, policies: &[LifecyclePolicy]) -> LifecycleAssessment {
+    let mut assessment = LifecycleAssessment {
         matched: false,
-        active: false,
+        severity: None,
     };
     for policy in policies {
         let service_matches = policy.services.is_empty()
@@ -266,11 +297,51 @@ fn assess(event: &LifecycleEvent, policies: &[LifecyclePolicy]) -> Assessment {
                 Some(_) | None => start,
             };
             if event.as_of >= start {
-                assessment.active = true;
+                assessment.severity = assessment.severity.max(Some(notification.severity));
             }
         }
     }
     assessment
+}
+
+/// All of the proofs must be active, and the weakest severity holds. Any of the alternatives may
+/// be active, and the strongest severity holds.
+///
+/// - [`policy.go`, lines 119 to 201][assess]
+///
+/// [assess]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/lifecycle/policy.go#L119-L201
+pub fn assess_lifecycle_proof(
+    proof: &LifecycleProof,
+    policies: &[LifecyclePolicy],
+) -> LifecycleAssessment {
+    match &proof.combination {
+        ProofCombination::Single => assess_event(&proof.event, policies),
+        ProofCombination::AllOf(proofs) => {
+            let assessed: Vec<LifecycleAssessment> = proofs
+                .iter()
+                .map(|proof| assess_lifecycle_proof(proof, policies))
+                .collect();
+            let every_one_active = assessed.iter().all(|one| one.severity.is_some());
+            LifecycleAssessment {
+                matched: assessed.iter().all(|one| one.matched),
+                severity: if every_one_active {
+                    assessed.iter().filter_map(|one| one.severity).min()
+                } else {
+                    None
+                },
+            }
+        }
+        ProofCombination::AnyOf(alternatives) => {
+            let assessed: Vec<LifecycleAssessment> = alternatives
+                .iter()
+                .map(|alternative| assess_lifecycle_proof(alternative, policies))
+                .collect();
+            LifecycleAssessment {
+                matched: assessed.iter().any(|one| one.matched),
+                severity: assessed.iter().filter_map(|one| one.severity).max(),
+            }
+        }
+    }
 }
 
 /// An event in effect is reported unless a matching policy holds back its notification. An
@@ -280,11 +351,12 @@ fn assess(event: &LifecycleEvent, policies: &[LifecyclePolicy]) -> Assessment {
 /// - [`lifecycle.go`, lines 14 to 75][assess-lifecycle]
 ///
 /// [assess-lifecycle]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/policy/lifecycle.go#L14-L75
-pub fn lifecycle_event_is_reported(event: &LifecycleEvent, policies: &[LifecyclePolicy]) -> bool {
-    let assessment = assess(event, policies);
-    if assessment.active {
+pub fn lifecycle_event_is_reported(proof: &LifecycleProof, policies: &[LifecyclePolicy]) -> bool {
+    let assessment = assess_lifecycle_proof(proof, policies);
+    if assessment.severity.is_some() {
         return true;
     }
+    let event = &proof.event;
     match event.timing {
         LifecycleEventTiming::Upcoming => false,
         LifecycleEventTiming::InEffect => {
@@ -299,8 +371,9 @@ pub fn lifecycle_event_is_reported(event: &LifecycleEvent, policies: &[Lifecycle
 mod tests {
     use super::{
         LifecycleEvent, LifecycleEventKind, LifecycleEventTiming, LifecycleNotification,
-        LifecyclePolicy, LifecycleSubject, NotificationSeverity, NotificationStart, ServerVersion,
-        ServiceKind, WorkflowService, WorkflowServiceProblem, lifecycle_event_is_reported,
+        LifecyclePolicy, LifecycleProof, LifecycleSubject, NotificationSeverity, NotificationStart,
+        ProofCombination, ServerVersion, ServiceKind, WorkflowService, WorkflowServiceProblem,
+        assess_lifecycle_proof, lifecycle_event_is_reported,
     };
     use crate::calendar_date::CalendarDate;
 
@@ -336,6 +409,79 @@ mod tests {
                 severity: NotificationSeverity::Warning,
             }],
         }
+    }
+
+    /// The cases follow `TestAssess` of the Go implementation.
+    ///
+    /// - [`policy_test.go`, lines 55 to 70][go-cases]
+    ///
+    /// [go-cases]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/lifecycle/policy_test.go#L55-L70
+    #[test]
+    fn all_of_takes_the_weakest_proof_and_any_of_the_strongest_alternative() {
+        let policies = [LifecyclePolicy {
+            notifications: vec![
+                LifecycleNotification {
+                    start: NotificationStart::DaysBeforeTheEffectiveDate(30),
+                    severity: NotificationSeverity::Information,
+                },
+                LifecycleNotification {
+                    start: NotificationStart::OnTheEffectiveDate,
+                    severity: NotificationSeverity::Error,
+                },
+            ],
+            ..notify_before(0, Vec::new())
+        }];
+        let in_effect = |effective: &str| {
+            LifecycleProof::of(event(
+                LifecycleEventKind::SupportEnds,
+                effective,
+                LifecycleEventTiming::InEffect,
+            ))
+        };
+        let ended = in_effect("2026-08-01");
+        let soon = in_effect("2026-09-20");
+        let far = in_effect("2027-06-01");
+        let unmatched = LifecycleProof::of(LifecycleEvent {
+            subject: LifecycleSubject::ActionRuntimes,
+            ..event(
+                LifecycleEventKind::SupportEnds,
+                "2026-08-01",
+                LifecycleEventTiming::InEffect,
+            )
+        });
+        let combined = |combination: fn(Vec<LifecycleProof>) -> ProofCombination,
+                        parts: &[&LifecycleProof]| LifecycleProof {
+            event: ended.event.clone(),
+            combination: combination(parts.iter().map(|part| (*part).clone()).collect()),
+        };
+        let all_of = |parts: &[&LifecycleProof]| combined(ProofCombination::AllOf, parts);
+        let any_of = |parts: &[&LifecycleProof]| combined(ProofCombination::AnyOf, parts);
+        let assessed = |proof: &LifecycleProof| {
+            let assessment = assess_lifecycle_proof(proof, &policies);
+            (
+                assessment.matched,
+                assessment.severity,
+                lifecycle_event_is_reported(proof, &policies),
+            )
+        };
+        similar_asserts::assert_eq!(
+            actual: [
+                assessed(&all_of(&[&ended, &soon])),
+                assessed(&any_of(&[&ended, &soon])),
+                assessed(&all_of(&[&ended, &far])),
+                assessed(&all_of(&[&ended, &unmatched])),
+                assessed(&any_of(&[&far, &unmatched])),
+                assessed(&all_of(&[&ended, &ended])),
+            ],
+            expected: [
+                (true, Some(NotificationSeverity::Information), true),
+                (true, Some(NotificationSeverity::Error), true),
+                (true, None, false),
+                (false, None, true),
+                (true, None, false),
+                (true, Some(NotificationSeverity::Error), true),
+            ]
+        );
     }
 
     /// The cases follow `assessLifecycle` of the Go implementation and the
@@ -410,7 +556,12 @@ mod tests {
         ];
         let reported: Vec<(&str, bool)> = cases
             .iter()
-            .map(|(name, event, policies, _)| (*name, lifecycle_event_is_reported(event, policies)))
+            .map(|(name, event, policies, _)| {
+                (
+                    *name,
+                    lifecycle_event_is_reported(&LifecycleProof::of(event.clone()), policies),
+                )
+            })
             .collect();
         let expected: Vec<(&str, bool)> = cases
             .iter()

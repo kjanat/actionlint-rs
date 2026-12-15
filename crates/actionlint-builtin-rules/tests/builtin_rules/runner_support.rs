@@ -471,3 +471,31 @@ fn an_inventory_reports_a_runs_on_that_no_runner_carries() {
         ]
     );
 }
+
+#[test]
+fn a_selection_of_several_inventory_runners_is_reported_once_policies_cover_every_runner() {
+    let runner = |name: &str, architecture: &str| InventoryRunner {
+        name: name.to_owned(),
+        architecture: Some(architecture.to_owned()),
+        ..gpu_inventory(None).runners.remove(0)
+    };
+    let with_runners = |runners: Vec<InventoryRunner>| {
+        Assessment::of(SELF_HOSTED_GPU)
+            .on_github_com()
+            .with_inventory(RunnerInventory {
+                runners,
+                ..gpu_inventory(None)
+            })
+            .findings("runner-support")
+            .into_iter()
+            .map(|finding| finding.code)
+            .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            with_runners(vec![runner("first", "arm"), runner("second", "armv7")]),
+            with_runners(vec![runner("first", "arm"), runner("second", "x64")]),
+        ],
+        expected: [vec!["unsupported".to_owned()], Vec::new()]
+    );
+}
