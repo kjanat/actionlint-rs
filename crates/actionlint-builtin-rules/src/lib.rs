@@ -62,6 +62,7 @@ mod permissions;
 mod repository_name_references;
 mod required_input;
 mod reusable_workflow_path;
+mod run_script_reading_or_unevaluated_place;
 mod run_script_source_span;
 mod runner_label;
 mod runner_label_patterns;

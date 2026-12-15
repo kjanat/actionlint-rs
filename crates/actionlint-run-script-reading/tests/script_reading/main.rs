@@ -1,15 +1,8 @@
-mod csharp;
-mod go_language;
 mod javascript;
 mod literal_text;
-mod perl;
-mod php;
 mod posix_shell;
-mod powershell;
 mod python;
-mod ruby;
 mod rust_language;
-mod windows_command_prompt;
 
 use actionlint_run_script_reading::{
     EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReaderLanguage,

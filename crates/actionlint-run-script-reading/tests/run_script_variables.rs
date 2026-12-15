@@ -27,7 +27,7 @@ fn computed_name_uses_and_texts(script: &str) -> Vec<(ComputedNameUse, &str)> {
 
 fn failure_and_text(script: &str, failure: RunScriptReadingFailure) -> (&'static str, &str) {
     match failure {
-        RunScriptReadingFailure::ShellSyntaxError { byte_range } => {
+        RunScriptReadingFailure::ShellSyntaxError { byte_range, .. } => {
             ("ShellSyntaxError", &script[byte_range])
         }
         RunScriptReadingFailure::UnclosedOpeningBracesPastTheLimit { byte_range } => {

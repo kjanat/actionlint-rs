@@ -306,3 +306,38 @@ fn a_stream_write_names_no_file_and_bun_write_replaces_one() {
         )]
     );
 }
+
+#[test]
+fn a_script_that_fails_to_parse_is_unread_with_the_message_of_the_parser() {
+    similar_asserts::assert_eq!(
+        actual: read("const = ;\n", JAVASCRIPT).unlisted,
+        expected: vec![(
+            UnlistedEnvironmentReadForm::ScriptFailsToParse {
+                message: "Unexpected token".to_owned()
+            },
+            "="
+        )]
+    );
+}
+
+#[test]
+fn delete_sets_a_variable_and_deno_to_object_and_new_function_are_unlisted_reads() {
+    let script = indoc! {r#"
+        delete process.env.OLD;
+        const all = Deno.env.toObject();
+        const run = new Function(code);
+        process.stdout.write('::notice::done\n');
+    "#};
+    let reading = read(script, JAVASCRIPT);
+    similar_asserts::assert_eq!(
+        actual: (reading.variables, reading.unlisted, reading.printed),
+        expected: (
+            vec![(EnvironmentVariableAccess::Set, "OLD")],
+            vec![
+                (UnlistedEnvironmentReadForm::WholeEnvironment, "Deno.env.toObject"),
+                (UnlistedEnvironmentReadForm::EvaluatedCode, "new"),
+            ],
+            vec![printed("::notice::done\n", "'::notice::done\\n'")]
+        )
+    );
+}

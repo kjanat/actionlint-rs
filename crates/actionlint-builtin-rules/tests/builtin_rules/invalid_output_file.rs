@@ -4,7 +4,7 @@ use actionlint_shell_command_analysis::{CustomShell, CustomShells, ScriptLanguag
 use indoc::indoc;
 
 use crate::common::{
-    ProjectFixture, UnevaluatedPlaceParts, findings, owned_texts, texts,
+    ProjectFixture, UnevaluatedPlaceParts, findings, owned_texts, texts, unevaluated_place_parts,
     unevaluated_places_naming_rule, workflow_findings,
 };
 
@@ -136,8 +136,11 @@ fn the_environment_and_state_files_follow_the_same_record_format_and_the_summary
 }
 
 #[test]
-fn the_scripts_of_every_language_with_a_reader_are_checked() {
-    let findings = workflow_findings(
+fn a_python_script_is_checked_and_a_script_without_a_reader_or_that_fails_to_parse_is_unevaluated()
+{
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
         indoc! {r#"
             on: push
             jobs:
@@ -149,37 +152,47 @@ fn the_scripts_of_every_language_with_a_reader_are_checked() {
                       import os
                       with open(os.environ["GITHUB_OUTPUT"], "a") as output:
                           output.write("ready\n")
+                  - shell: python
+                    run: print(
                   - shell: pwsh
                     run: '"notes<<EOF" >> $env:GITHUB_OUTPUT'
               windows:
                 runs-on: windows-latest
                 steps:
-                  - run: Add-Content -Path $env:GITHUB_ENV -Value 'PATH_ENTRY'
                   - shell: cmd
                     run: echo done>>"%GITHUB_OUTPUT%"
         "#},
-        RULE,
     );
+    let project = fixture.build();
     similar_asserts::assert_eq!(
-        actual: texts(&findings),
-        expected: [
-            ("workflow.yml", "line-without-a-record-form", "output"),
-            (
-                "workflow.yml",
-                "delimited-record-without-closing-delimiter",
-                "$env:GITHUB_OUTPUT"
-            ),
-            (
-                "workflow.yml",
-                "line-without-a-record-form",
-                "$env:GITHUB_ENV"
-            ),
-            (
-                "workflow.yml",
-                "line-without-a-record-form",
-                "\"%GITHUB_OUTPUT%\""
-            ),
-        ]
+        actual: (
+            owned_texts(&findings(&project, RULE)),
+            unevaluated_places_naming_rule(&project, RULE)
+        ),
+        expected: (
+            vec![(
+                "workflow.yml".to_owned(),
+                "line-without-a-record-form".to_owned(),
+                "output".to_owned()
+            )],
+            vec![
+                unevaluated_place_parts(
+                    "cannot check a run script that fails to parse: unexpected EOF while parsing",
+                    "workflow.yml",
+                    &["print("]
+                ),
+                unevaluated_place_parts(
+                    "cannot check a run script in pwsh, a language without a reader",
+                    "workflow.yml",
+                    &["\"notes<<EOF\" >> $env:GITHUB_OUTPUT"]
+                ),
+                unevaluated_place_parts(
+                    "cannot check a run script in cmd, a language without a reader",
+                    "workflow.yml",
+                    &["echo done>>\"%GITHUB_OUTPUT%\""]
+                ),
+            ]
+        )
     );
 }
 

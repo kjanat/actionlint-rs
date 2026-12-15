@@ -45,17 +45,16 @@ fn printed_lines_join_their_parts_and_stop_before_unknown_output() {
 #[test]
 fn a_last_line_without_a_line_feed_counts_and_a_carriage_return_before_a_line_feed_goes() {
     let script = indoc! {r#"
-        @echo off
-        echo first
-        echo last
+        print('first')
+        print('last', end='')
     "#};
     similar_asserts::assert_eq!(
         actual: (
-            lines(script, ScriptReaderLanguage::WindowsCommandPrompt),
+            lines(script, ScriptReaderLanguage::Python),
             lines("printf 'one\\ntwo'\n", BASH)
         ),
         expected: (
-            vec![("first".to_owned(), "first"), ("last".to_owned(), "last")],
+            vec![("first".to_owned(), "'first'"), ("last".to_owned(), "'last'")],
             vec![
                 ("one".to_owned(), "'one\\ntwo'"),
                 ("two".to_owned(), "'one\\ntwo'")

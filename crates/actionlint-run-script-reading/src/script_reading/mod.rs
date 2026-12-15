@@ -1,15 +1,8 @@
-mod csharp;
-mod go_language;
 mod javascript;
-mod perl;
-mod php;
 mod posix_shell;
-mod powershell;
 mod python;
-mod ruby;
+mod runner_file_bindings;
 mod rust_language;
-mod source_tokens;
-mod windows_command_prompt;
 
 use std::ops::Range;
 
@@ -19,16 +12,9 @@ use actionlint_shell_command_analysis::ShellDialect;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ScriptReaderLanguage {
     PosixShell(ShellDialect),
-    PowerShell,
     Python,
     JavaScript,
-    Ruby,
-    Perl,
-    Php,
     Rust,
-    Go,
-    CSharp,
-    WindowsCommandPrompt,
 }
 
 impl ScriptReaderLanguage {
@@ -36,16 +22,9 @@ impl ScriptReaderLanguage {
         Some(match language.as_str() {
             "bash" => Self::PosixShell(ShellDialect::Bash),
             "sh" => Self::PosixShell(ShellDialect::Sh),
-            "pwsh" | "powershell" => Self::PowerShell,
             "python" | "python3" => Self::Python,
             "javascript" | "js" | "typescript" | "ts" | "node" | "deno" | "bun" => Self::JavaScript,
-            "ruby" => Self::Ruby,
-            "perl" => Self::Perl,
-            "php" => Self::Php,
             "rust" => Self::Rust,
-            "go" | "golang" => Self::Go,
-            "csharp" | "c#" | "cs" => Self::CSharp,
-            "cmd" => Self::WindowsCommandPrompt,
             _ => return None,
         })
     }
@@ -77,7 +56,7 @@ pub enum UnlistedEnvironmentReadForm {
     UnsetOfAComputedName,
     AssignmentToAComputedName(String),
     NestingDeeperThanTheReaderFollows,
-    ScriptFailsToParse,
+    ScriptFailsToParse { message: String },
     UnclosedOpeningBracesPastTheReadingLimit,
 }
 
@@ -207,16 +186,9 @@ impl ScriptReading {
 pub fn read_script(text: &str, language: ScriptReaderLanguage) -> ScriptReading {
     let reading = match language {
         ScriptReaderLanguage::PosixShell(dialect) => posix_shell::read(text, dialect),
-        ScriptReaderLanguage::PowerShell => powershell::read(text),
         ScriptReaderLanguage::Python => python::read(text),
         ScriptReaderLanguage::JavaScript => javascript::read(text),
-        ScriptReaderLanguage::Ruby => ruby::read(text),
-        ScriptReaderLanguage::Perl => perl::read(text),
-        ScriptReaderLanguage::Php => php::read(text),
         ScriptReaderLanguage::Rust => rust_language::read(text),
-        ScriptReaderLanguage::Go => go_language::read(text),
-        ScriptReaderLanguage::CSharp => csharp::read(text),
-        ScriptReaderLanguage::WindowsCommandPrompt => windows_command_prompt::read(text),
     };
     reading.sorted()
 }

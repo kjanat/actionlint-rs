@@ -347,15 +347,16 @@ language, and for a command such as `bash -e {0}` its interpreter and options.
 It holds no shell grammar. `actionlint-run-script-template-values` lists the
 constant values of a `${{ }}` template in a script.
 
-`actionlint-run-script-reading` reads a script as text in each language with a
-reader: the environment variables it reads and sets, the literal text it
-prints, the literal text it writes to the files of the runner, and the reads of
-names it cannot list. It parses a bash or sh script once with the shuck crates
-and lists the places where the script reads or sets a variable and the uses of
-names the script computes.
+`actionlint-run-script-reading` reads a script in each language with a reader:
+the environment variables it reads and sets, the literal text it prints, the
+literal text it writes to the files of the runner, and the reads of names it
+cannot list. It parses a bash or sh script once with the shuck crates, a Python
+script with `ruff_python_parser`, a JavaScript or TypeScript script with
+`oxc_parser`, and a Rust script with `syn`.
 `invalid-output-file`, `workflow-command-syntax` and the rename in the language
-server use that reading. A language without a reader gets no finding and no
-note.
+server use that reading. A script in a language without a reader, and a Python,
+JavaScript or Rust script that fails to parse, is a place these rules leave
+unevaluated.
 
 `actionlint-workflow-command-parsing` parses the workflow command lines that the
 runner reads from the output of a step and the records of the environment files

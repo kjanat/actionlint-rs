@@ -2,17 +2,16 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
 };
-use actionlint_run_script_reading::{RunnerFile, literal_runner_file_contents, read_script};
+use actionlint_run_script_reading::{RunnerFile, literal_runner_file_contents};
 use actionlint_shell_command_analysis::CustomShells;
 use actionlint_workflow_command_parsing::{
     RunnerFileLineEnds, RunnerFileRecordProblem, runner_file_record_problem,
 };
 use actionlint_workflow_model::RunnerPlatform;
 
+use crate::run_script_reading_or_unevaluated_place::read_run_script_or_report_the_unevaluated_place;
 use crate::run_script_source_span::source_span_of_run_script_bytes;
-use crate::script_shell::{
-    ScriptReaderChoice, script_reader_choice, shell_command_options_stop_the_script_commands,
-};
+use crate::script_shell::{script_reader_choice, shell_command_options_stop_the_script_commands};
 
 pub struct InvalidOutputFile {
     pub custom_shells: CustomShells,
@@ -68,13 +67,11 @@ impl Rule for InvalidOutputFile {
             return;
         };
         let settings = context.inherited();
-        let ScriptReaderChoice::ReadsTheScriptAs(language) = script_reader_choice(
+        let choice = script_reader_choice(
             settings.shell,
             settings.runner.platform,
             &self.custom_shells,
-        ) else {
-            return;
-        };
+        );
         if shell_command_options_stop_the_script_commands(settings) {
             return;
         }
@@ -85,7 +82,11 @@ impl Rule for InvalidOutputFile {
             }
             RunnerPlatform::Undetermined(_) => RunnerFileLineEnds::EitherRunner,
         };
-        let reading = read_script(&script.text, language);
+        let Some(reading) =
+            read_run_script_or_report_the_unevaluated_place(subject, script, choice, report)
+        else {
+            return;
+        };
         for contents in literal_runner_file_contents(&reading.runner_file_writes) {
             if !RECORD_FILES.contains(&contents.file) {
                 continue;
