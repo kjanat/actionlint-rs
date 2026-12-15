@@ -14,7 +14,7 @@ use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::RuleContext;
 use crate::reporter::{PanicPayload, Reporter, RuleDefect, UnevaluatedRulePlace};
 use crate::rule::{
-    Rule, RuleDefaultState, RuleMetadata, code_belongs_to_family, code_family_pattern,
+    Rule, RuleCode, RuleDefaultState, RuleMetadata, code_belongs_to_family, code_family_pattern,
     code_family_prefix_is_valid,
 };
 use crate::subject::Subject;
@@ -94,6 +94,15 @@ impl DeclaredCode {
             reported_text: None,
             github_rejection: None,
         }
+    }
+
+    pub fn declaring(code: &RuleCode) -> Result<Self, InvalidIdentifier> {
+        Ok(Self {
+            code: DiagnosticCode::new(code.name)?,
+            default_severity: code.default_severity,
+            reported_text: code.reported_text,
+            github_rejection: code.github_rejection,
+        })
     }
 }
 
@@ -223,16 +232,7 @@ impl RuleDeclaration {
         let codes = metadata
             .codes
             .iter()
-            .map(|code| {
-                DiagnosticCode::new(code.name)
-                    .map(|name| DeclaredCode {
-                        code: name,
-                        default_severity: code.default_severity,
-                        reported_text: code.reported_text,
-                        github_rejection: code.github_rejection,
-                    })
-                    .map_err(InvalidRuleDeclaration::InvalidCode)
-            })
+            .map(|code| DeclaredCode::declaring(code).map_err(InvalidRuleDeclaration::InvalidCode))
             .collect::<Result<Vec<_>, _>>()?;
         let code_families = metadata
             .code_families

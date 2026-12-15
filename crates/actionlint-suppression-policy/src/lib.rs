@@ -1,7 +1,9 @@
 mod call_chain_outcome;
 mod directives;
+mod go_code_correspondence;
 mod go_rule_correspondence;
 mod policy;
+mod rule_name_resolution;
 
 pub use crate::call_chain_outcome::{
     CallChainOutcome, call_chain_outcome, caller_establishes_the_failure,
@@ -9,6 +11,9 @@ pub use crate::call_chain_outcome::{
 pub use crate::directives::{
     DirectiveDefect, DirectivePlacement, DirectiveSelector, DocumentDirectives, InvalidDirective,
     LineRange, RuleCheck, SuppressionDirective, SuppressionSelector, directives_of,
+};
+pub use crate::go_code_correspondence::{
+    GO_CODE_CORRESPONDENCES, GoCodeCorrespondence, go_code_correspondence,
 };
 pub use crate::go_rule_correspondence::{
     CorrespondingCheck, GO_RULE_CORRESPONDENCES, GoRuleCorrespondence, go_rule_correspondence,
@@ -22,5 +27,6 @@ pub use crate::policy::{
     SUPPRESSION_POLICY_RULE_CODES, SuppressedDiagnostic, SuppressionPermission, SuppressionPolicy,
     SuppressionSource, UNUSED_CONFIGURED_IGNORE, UNUSED_SUPPRESSION_RULE,
     UNUSED_SUPPRESSION_SELECTOR, UnusedConfiguredIgnoreReporting, apply_policy,
-    evaluation_point_of,
+    evaluation_point_of, suppression_policy_rule_declarations,
 };
+pub use crate::rule_name_resolution::{UnresolvedRuleName, selector_naming};

@@ -1,3 +1,5 @@
+mod go_rule_names;
+
 use indoc::indoc;
 use std::time::Duration;
 
@@ -993,7 +995,9 @@ fn lint_settings_resolve_presets_levels_disables_ignores_and_permission() {
     similar_asserts::assert_eq!(
         actual: resolved.permission,
         expected: SuppressionPermission::Forbidden {
-            rules: ForbiddenRules::ListedRules(vec![rule("job-id")]),
+            rules: ForbiddenRules::ListedChecks(vec![RuleCheck::WholeRule {
+                rule: rule("job-id")
+            }]),
             reporting: ForbiddenSuppressionReporting::ReportSuppressionAndSuppressFinding,
         }
     );

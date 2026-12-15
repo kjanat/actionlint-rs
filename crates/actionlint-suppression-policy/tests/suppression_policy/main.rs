@@ -1,4 +1,5 @@
 use indoc::{formatdoc, indoc};
+mod go_selectors;
 mod remote_call_chains;
 mod remote_call_site_directives;
 mod suppressions_of_rules_that_left_a_location_unchecked;
@@ -22,7 +23,7 @@ use actionlint_suppression_policy::{
     IgnoreLocation, IgnoreLocationDefect, PolicyOutcome, RepositoryRootInSourceNames, RuleCheck,
     RuleEnablement, RuleState, SuppressionPermission, SuppressionPolicy, SuppressionSelector,
     SuppressionSource, UnusedConfiguredIgnoreReporting, apply_policy, go_rule_correspondence,
-    go_rule_ids_selecting, go_rule_selector,
+    go_rule_ids_selecting, go_rule_selector, suppression_policy_rule_declarations,
 };
 
 const CLEAN_JOB: &str = concat!(
@@ -441,7 +442,9 @@ fn invalid_directives_are_reported() {
 fn forbidding(reporting: ForbiddenSuppressionReporting) -> SuppressionPolicy {
     SuppressionPolicy {
         permission: SuppressionPermission::Forbidden {
-            rules: ForbiddenRules::ListedRules(vec![RuleId::new("job-id").unwrap()]),
+            rules: ForbiddenRules::ListedChecks(vec![RuleCheck::WholeRule {
+                rule: RuleId::new("job-id").unwrap(),
+            }]),
             reporting,
         },
         ..SuppressionPolicy::default()
@@ -1474,8 +1477,12 @@ fn a_configured_ignore_naming_a_go_rule_id_selects_the_corresponding_rules() {
 
 #[test]
 fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
-    let rules = builtin_rule_set().unwrap();
-    let declarations = rules.declarations();
+    let declarations: Vec<RuleDeclaration> = builtin_rule_set()
+        .unwrap()
+        .declarations()
+        .into_iter()
+        .chain(suppression_policy_rule_declarations().unwrap())
+        .collect();
     let (actual, expected): (Vec<_>, Vec<_>) = GO_RULE_CORRESPONDENCES
         .iter()
         .map(|correspondence| {
