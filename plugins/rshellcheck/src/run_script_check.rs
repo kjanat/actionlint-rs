@@ -8,10 +8,11 @@ use actionlint_plugin_sdk::types::{
 use rshellcheck_core::Shell;
 
 use crate::options::Options;
-use crate::shellcheck_diagnosis::ShellCheckRun;
+use crate::rshellcheck_run::RshellcheckRunSettings;
 use crate::startup_line::{exported_names, startup_line};
 use crate::template_variants::{
-    ReportedWhen, TemplateAssignment, TemplatedDiagnosis, TemplatedFinding, diagnose_with_templates,
+    ReportedWhen, RshellcheckRunResultOverTemplateVariants, TemplateAssignment, TemplatedFinding,
+    run_rshellcheck_over_template_variants,
 };
 
 pub(crate) const UNPARSED_SCRIPT_EXPLANATION: &str =
@@ -58,10 +59,10 @@ pub(crate) fn check_run_script(script: &RunScript, options: &Options, report: &m
         RunnerPlatform::Windows | RunnerPlatform::Undetermined => Vec::new(),
     };
     let startup = startup_line(shell_options, &exported);
-    let diagnosis = diagnose_with_templates(
+    let run_result = run_rshellcheck_over_template_variants(
         &script.text,
         &script.templates,
-        &ShellCheckRun {
+        &RshellcheckRunSettings {
             dialect: match dialect {
                 ShellDialect::Bash => Shell::Bash,
                 ShellDialect::Sh => Shell::Sh,
@@ -71,11 +72,15 @@ pub(crate) fn check_run_script(script: &RunScript, options: &Options, report: &m
             minimum_severity: options.minimum_severity,
         },
     );
-    report_diagnosis(script, diagnosis, report);
+    report_rshellcheck_run_result(script, run_result, report);
 }
 
-fn report_diagnosis(script: &RunScript, diagnosis: TemplatedDiagnosis, report: &mut Reporter) {
-    if let Some(internal_error) = diagnosis.dataflow_stop {
+fn report_rshellcheck_run_result(
+    script: &RunScript,
+    run_result: RshellcheckRunResultOverTemplateVariants,
+    report: &mut Reporter,
+) {
+    if let Some(internal_error) = run_result.dataflow_stop {
         report.skip(
             script.step,
             format!(
@@ -86,7 +91,7 @@ fn report_diagnosis(script: &RunScript, diagnosis: TemplatedDiagnosis, report: &
     for TemplatedFinding {
         finding,
         reported_when,
-    } in diagnosis.findings
+    } in run_result.findings
     {
         let span = script_span(script, finding.byte_range);
         let description = finding
@@ -251,7 +256,7 @@ mod tests {
             CheckResult, EnvironmentNames, Report, SkippedAnalysis, Span,
         };
 
-        use crate::shellcheck_diagnosis::Finding;
+        use crate::rshellcheck_run::Finding;
 
         let script = RunScript {
             step: Span { start: 0, end: 12 },
@@ -273,9 +278,9 @@ mod tests {
             },
         };
         let mut report = Reporter::default();
-        report_diagnosis(
+        report_rshellcheck_run_result(
             &script,
-            TemplatedDiagnosis {
+            RshellcheckRunResultOverTemplateVariants {
                 findings: vec![TemplatedFinding {
                     finding: Finding {
                         byte_range: 17..22,

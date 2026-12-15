@@ -6,9 +6,9 @@ use rshellcheck_core::interface::PositionMap;
 
 use actionlint_plugin_sdk::types::ShellDialect;
 
+use crate::rshellcheck_run::byte_offset_of;
 use crate::runner_file_writes::RunnerFile;
 use crate::shell_script_parsing::{ShellScriptFailsToParse, parsed_shell_script, shell_of};
-use crate::shellcheck_diagnosis::byte_offset_of;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StandardOutputLine {

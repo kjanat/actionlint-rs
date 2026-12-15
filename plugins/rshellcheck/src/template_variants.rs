@@ -2,7 +2,9 @@ use std::ops::Range;
 
 use actionlint_plugin_sdk::types::ScriptTemplate;
 
-use crate::shellcheck_diagnosis::{Diagnosis, Finding, ShellCheckRun, diagnose};
+use crate::rshellcheck_run::{
+    Finding, RshellcheckRunResult, RshellcheckRunSettings, run_rshellcheck,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TemplateAssignment {
@@ -25,7 +27,7 @@ pub(crate) struct TemplatedFinding {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct TemplatedDiagnosis {
+pub(crate) struct RshellcheckRunResultOverTemplateVariants {
     pub findings: Vec<TemplatedFinding>,
     pub dataflow_stop: Option<&'static str>,
 }
@@ -69,11 +71,11 @@ enum OffsetBound {
 ///
 /// [variants]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/externallinters/preparation/mask/variants.go#L21
 /// [merge-variants]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/scriptanalysis/backends/variants.go#L21
-pub(crate) fn diagnose_with_templates(
+pub(crate) fn run_rshellcheck_over_template_variants(
     text: &str,
     script_templates: &[ScriptTemplate],
-    run: &ShellCheckRun<'_>,
-) -> TemplatedDiagnosis {
+    run: &RshellcheckRunSettings<'_>,
+) -> RshellcheckRunResultOverTemplateVariants {
     let templates = templates_of(text, script_templates);
     let variant_count = templates
         .iter()
@@ -89,10 +91,10 @@ pub(crate) fn diagnose_with_templates(
     let mut merged: Vec<(Finding, Vec<usize>)> = Vec::new();
     let mut dataflow_stop = None;
     for (index, variant) in variants.iter().enumerate() {
-        let Diagnosis {
+        let RshellcheckRunResult {
             findings,
             dataflow_stop: stop,
-        } = diagnose(&variant.text, run);
+        } = run_rshellcheck(&variant.text, run);
         dataflow_stop = dataflow_stop.or(stop);
         for mut finding in findings {
             finding.byte_range =
@@ -129,7 +131,7 @@ pub(crate) fn diagnose_with_templates(
             }
         })
         .collect();
-    TemplatedDiagnosis {
+    RshellcheckRunResultOverTemplateVariants {
         findings,
         dataflow_stop,
     }
@@ -320,10 +322,10 @@ mod tests {
         text: &'text str,
         templates: &[ScriptTemplate],
     ) -> Vec<(i64, &'text str, ReportedWhen)> {
-        diagnose_with_templates(
+        run_rshellcheck_over_template_variants(
             text,
             templates,
-            &ShellCheckRun {
+            &RshellcheckRunSettings {
                 dialect: Shell::Bash,
                 startup_line: None,
                 excluded_codes: &[],
