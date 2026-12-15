@@ -833,6 +833,23 @@ fn refusal_cases() -> Vec<RefusalCase> {
             "the run script on line 10 has shell syntax errors",
             "fix it, then rename again",
         ),
+        RefusalCase::new(
+            formatdoc! {r#"
+                on: push
+                permissions: {{}}
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: |
+                          echo {braces} "$HEAD_REF"
+            "#, braces = "{".repeat(2001)},
+            "      HEAD_",
+            "the run script on line 10 leaves more than 2000 opening braces unclosed, too many to read",
+            "rename \"HEAD_REF\" by hand where you know every reader",
+        ),
         script_case(
             indoc! {r#"
                     env:
