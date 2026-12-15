@@ -194,7 +194,7 @@ mod tests {
     }
 
     #[test]
-    fn the_startup_options_of_the_shell_reach_shellcheck() {
+    fn the_shell_options_of_the_shell_command_reach_rshellcheck() {
         let errexit = ShellScriptInput::ScriptFile(vec![ShellOption {
             group: ShellOptionGroup::Set,
             name: "errexit".to_owned(),
