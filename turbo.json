@@ -1,0 +1,49 @@
+{
+	"$schema": "https://turborepo.dev/schema.json",
+	"tasks": {
+		"//#build:wasm": {
+			"env": ["RUSTFLAGS", "RUSTUP_TOOLCHAIN"],
+			"passThroughEnv": ["CARGO_BUILD_JOBS", "CARGO_HOME", "RUSTUP_HOME"],
+			"inputs": [
+				"crates/**",
+				"!crates/*/tools/*/bin/**",
+				"!crates/*/tools/*/obj/**",
+				"plugins/*/Cargo.toml",
+				"examples/plugins/*/Cargo.toml",
+				"Cargo.toml",
+				"Cargo.lock",
+				".cargo/**",
+				"mise.toml",
+				"mise.lock",
+				"scripts/build-wasm.mjs"
+			],
+			"outputs": ["pkg/**"]
+		},
+		"//#build:rust-api-documentation": {
+			"env": ["RUSTDOCFLAGS", "RUSTFLAGS", "RUSTUP_TOOLCHAIN"],
+			"passThroughEnv": ["CARGO_BUILD_JOBS", "CARGO_HOME", "RUSTUP_HOME"],
+			"inputs": [
+				"crates/**",
+				"!crates/*/tools/*/bin/**",
+				"!crates/*/tools/*/obj/**",
+				"plugins/**",
+				"examples/plugins/**",
+				"Cargo.toml",
+				"Cargo.lock",
+				".cargo/**",
+				"mise.toml",
+				"mise.lock",
+				"scripts/build-rust-api-documentation.mjs"
+			],
+			"outputs": ["target/doc/**"]
+		},
+		"//#build:site": {
+			"dependsOn": ["//#build:wasm", "//#build:rust-api-documentation"],
+			"inputs": ["examples/**", "!examples/plugins/**", "vite.config.mjs", "scripts/build-site.mjs"],
+			"outputs": ["_site/**"]
+		},
+		"site": {
+			"dependsOn": ["//#build:site"]
+		}
+	}
+}

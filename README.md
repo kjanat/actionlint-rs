@@ -194,6 +194,11 @@ playground at its root, its content-hashed files under `assets/` and the Rust
 API documentation under `api/`. The Pages workflow builds, tests and deploys it
 on pushes to `master`.
 
+Turborepo runs the three steps as the tasks `build:wasm`,
+`build:rust-api-documentation` and `build:site` in `turbo.json`, and restores
+the output of a step whose inputs are unchanged from its cache. Vercel builds
+the site from `vercel.json` with the Vercel Remote Cache.
+
 ## Compare with the Go implementation
 
 `crates/actionlint-conformance-testing/go_findings.json` records what the Go

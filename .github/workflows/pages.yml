@@ -6,8 +6,10 @@ on:
     paths:
       - crates/**
       - examples/playground*
+      - scripts/build-rust-api-documentation.mjs
       - scripts/build-site.mjs
       - scripts/build-wasm.mjs
+      - turbo.json
       - tests/site.test.mjs
       - vite.config.mjs
       - tests/wasm.test.mjs
