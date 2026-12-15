@@ -10,7 +10,9 @@ use actionlint_workflow_command_parsing::{
 use actionlint_workflow_model::RunnerPlatform;
 
 use crate::run_script_source_span::source_span_of_run_script_bytes;
-use crate::script_shell::{ScriptReaderChoice, script_reader_choice};
+use crate::script_shell::{
+    ScriptReaderChoice, script_reader_choice, shell_command_options_stop_the_script_commands,
+};
 
 pub struct InvalidOutputFile {
     pub custom_shells: CustomShells,
@@ -73,6 +75,9 @@ impl Rule for InvalidOutputFile {
         ) else {
             return;
         };
+        if shell_command_options_stop_the_script_commands(settings) {
+            return;
+        }
         let line_ends = match settings.runner.platform {
             RunnerPlatform::MacOsOrLinux => RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner,
             RunnerPlatform::Windows => {

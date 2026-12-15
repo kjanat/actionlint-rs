@@ -230,3 +230,22 @@ fn a_script_without_a_reader_gets_no_finding_and_no_note() {
         expected: (Vec::new(), Vec::<UnevaluatedPlaceParts>::new())
     );
 }
+
+#[test]
+fn a_shell_that_reads_the_script_without_running_it_prints_no_command() {
+    similar_asserts::assert_eq!(
+        actual: reported(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo '::unknown-command::message'
+                    shell: bash -n {0}
+                  - run: echo '::unknown-command::message'
+                    shell: bash -e {0}
+        "#})
+        .len(),
+        expected: 1
+    );
+}
