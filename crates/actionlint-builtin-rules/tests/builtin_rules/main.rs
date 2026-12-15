@@ -32,6 +32,7 @@ mod permissions;
 mod repository_configuration_inputs;
 mod required_input;
 mod runner_support;
+mod runtime_lifecycle;
 mod script_injection;
 mod script_interpolation;
 mod script_reader_choice;

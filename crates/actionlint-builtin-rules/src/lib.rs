@@ -68,6 +68,7 @@ mod run_script_source_span;
 mod runner_label;
 mod runner_label_patterns;
 mod runner_support;
+mod runtime_lifecycle;
 mod script_injection;
 mod script_interpolation;
 mod script_shell;
@@ -276,6 +277,9 @@ pub use crate::runner_support::{
     RUNNER_DEPRECATED, RUNNER_SUPPORT_ENDS, RUNNER_SUPPORT_STARTS, RUNNER_UNSUPPORTED,
     RunnerSupport,
 };
+pub use crate::runtime_lifecycle::{
+    RUNTIME_SUPPORT_ENDS, RUNTIME_SUPPORT_STARTS, RuntimeLifecycle,
+};
 pub use crate::script_injection::{SECRET_INTERPOLATION, ScriptInjection, UNTRUSTED_INTERPOLATION};
 pub use crate::script_interpolation::{
     SCALAR_PASTED_INTO_SCRIPT_TEXT, ScriptInterpolation, VALUE_MAY_CHANGE_SCRIPT_SYNTAX,
@@ -418,6 +422,10 @@ pub fn builtin_rule_set_with_inputs(
             repository_runner_labels: inputs.repository_runner_labels,
         })?
         .with_rule(RunnerSupport {
+            repository_service: inputs.repository_service.clone(),
+            lifecycle_policies: inputs.lifecycle_policies.clone(),
+        })?
+        .with_rule(RuntimeLifecycle {
             repository_service: inputs.repository_service.clone(),
             lifecycle_policies: inputs.lifecycle_policies.clone(),
         })?
