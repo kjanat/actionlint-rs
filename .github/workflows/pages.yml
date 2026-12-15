@@ -6,9 +6,7 @@ on:
     paths:
       - crates/**
       - examples/playground*
-      - scripts/build-rust-api-documentation.mjs
-      - scripts/build-site.mjs
-      - scripts/build-wasm.mjs
+      - scripts/*
       - turbo.json
       - tests/site.test.mjs
       - vite.config.mjs
@@ -29,9 +27,7 @@ jobs:
   build:
     runs-on: ubuntu-26.04
     concurrency: { group: pages-build, cancel-in-progress: true }
-    env:
-      TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+    env: { "${{ insert }}": "${{ secrets }}" }
     steps:
       - uses: actions/checkout@v7
       - uses: kjanat/mise-action@v6
