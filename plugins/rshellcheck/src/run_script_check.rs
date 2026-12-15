@@ -3,7 +3,7 @@ use std::ops::Range;
 
 use actionlint_plugin_sdk::types::{
     RunScript, RunnerPlatform, Severity, ShFamilyShell, ShellDialect,
-    ShellInputOtherThanTheScriptFile, ShellOption, ShellScriptInput, Span,
+    ShellInputOtherThanTheScriptFile, ShellOption, ShellOptionGroup, ShellScriptInput, Span,
     UndeterminedShellArguments,
 };
 use rshellcheck_core::Shell;
@@ -50,6 +50,22 @@ pub(crate) fn script_file_shell<'script>(
         ),
     );
     None
+}
+
+/// `set -n` (`noexec`) makes the shell read commands without running them, and `set -t`
+/// (`onecmd`) makes it exit after the first command.
+///
+/// - [Bash Reference Manual, The Set Builtin][bash-set]
+///
+/// [bash-set]: https://www.gnu.org/software/bash/manual/html_node/The-Set-Builtin.html
+pub(crate) fn shell_command_options_stop_the_script_commands(
+    shell_command_options: &[ShellOption],
+) -> bool {
+    shell_command_options.iter().any(|option| {
+        option.group == ShellOptionGroup::Set
+            && option.enabled
+            && (option.name == "noexec" || option.name == "onecmd")
+    })
 }
 
 pub(crate) fn script_span(script: &RunScript, byte_range: Range<usize>) -> Span {

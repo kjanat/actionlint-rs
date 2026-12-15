@@ -4,7 +4,10 @@ use actionlint_plugin_sdk::{
 };
 
 use crate::literal_script_output::{LiteralStandardOutput, literal_standard_output};
-use crate::run_script_check::{UNPARSED_SCRIPT_EXPLANATION, script_file_shell, script_span};
+use crate::run_script_check::{
+    UNPARSED_SCRIPT_EXPLANATION, script_file_shell, script_span,
+    shell_command_options_stop_the_script_commands,
+};
 use crate::workflow_commands::{WorkflowCommandLineProblem, WorkflowCommandReader};
 
 pub(crate) struct WorkflowCommandSyntax;
@@ -40,10 +43,12 @@ impl Rule for WorkflowCommandSyntax {
         _input: &CheckInput<'_>,
         report: &mut Reporter,
     ) -> Result<(), String> {
-        let Some((dialect, _)) = script_file_shell(script, report) else {
+        let Some((dialect, shell_command_options)) = script_file_shell(script, report) else {
             return Ok(());
         };
-        if !script.templates.is_empty() {
+        if shell_command_options_stop_the_script_commands(shell_command_options)
+            || !script.templates.is_empty()
+        {
             return Ok(());
         }
         let lines = match literal_standard_output(&script.text, dialect) {

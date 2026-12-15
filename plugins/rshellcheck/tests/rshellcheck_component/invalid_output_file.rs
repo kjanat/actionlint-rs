@@ -185,3 +185,31 @@ fn scripts_the_rule_cannot_read_are_noted_as_unevaluated() {
         ]
     );
 }
+
+#[test]
+fn a_shell_that_reads_the_script_without_running_it_writes_no_record() {
+    let findings = rule_workflow_findings(
+        RULE,
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo 'available' >> "$GITHUB_OUTPUT"
+                    shell: bash -n {0}
+                  - run: echo 'available' >> "$GITHUB_OUTPUT"
+                    shell: bash -o noexec {0}
+                  - run: echo 'available' >> "$GITHUB_OUTPUT"
+                    shell: bash -e {0}
+        "#},
+    );
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [(
+            "workflow.yml",
+            "line-without-a-record-form",
+            "\"$GITHUB_OUTPUT\""
+        )]
+    );
+}

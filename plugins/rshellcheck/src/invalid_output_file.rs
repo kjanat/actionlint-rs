@@ -3,7 +3,10 @@ use actionlint_plugin_sdk::{
     CheckInput, DiagnosticWording, Reporter, Rule, RuleCode, RuleMetadata,
 };
 
-use crate::run_script_check::{UNPARSED_SCRIPT_EXPLANATION, script_file_shell, script_span};
+use crate::run_script_check::{
+    UNPARSED_SCRIPT_EXPLANATION, script_file_shell, script_span,
+    shell_command_options_stop_the_script_commands,
+};
 use crate::runner_file_writes::{
     RunnerFileRecordProblem, RunnerFileWrites, literal_runner_file_writes,
     runner_file_record_problem,
@@ -50,10 +53,12 @@ impl Rule for InvalidOutputFile {
         _input: &CheckInput<'_>,
         report: &mut Reporter,
     ) -> Result<(), String> {
-        let Some((dialect, _)) = script_file_shell(script, report) else {
+        let Some((dialect, shell_command_options)) = script_file_shell(script, report) else {
             return Ok(());
         };
-        if !script.templates.is_empty() {
+        if shell_command_options_stop_the_script_commands(shell_command_options)
+            || !script.templates.is_empty()
+        {
             return Ok(());
         }
         let files = match literal_runner_file_writes(&script.text, dialect) {
