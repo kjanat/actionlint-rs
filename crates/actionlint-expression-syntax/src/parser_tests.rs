@@ -822,10 +822,15 @@ fn integer_literals_beyond_thirty_two_signed_bits_become_float_literals() {
 }
 
 #[test]
-fn float_literals_beyond_double_range_are_infinity() {
-    let parsed = parse_expression("1e999");
-    similar_asserts::assert_eq!(actual: parsed.errors, expected: []);
-    similar_asserts::assert_eq!(actual: shape(&parsed.expression), expected: "inf");
+fn a_float_literal_beyond_the_double_range_is_an_error_and_one_below_it_is_zero() {
+    similar_asserts::assert_eq!(
+        actual: parse_expression("1e999")
+            .errors
+            .into_iter()
+            .map(|error| error.kind)
+            .collect::<Vec<_>>(),
+        expected: [SyntaxErrorKind::NumberOutsideTheDoubleRange]
+    );
     similar_asserts::assert_eq!(actual: shape(&parse_expression("1e-999").expression), expected: "0.0");
 }
 
@@ -859,7 +864,6 @@ fn number_literals_take_the_runner_value() {
         ("0o7", "7.0"),
         ("0o17", "15.0"),
         ("0123", "123"),
-        ("1e309", "inf"),
         ("-Infinity", "-inf"),
         ("+Infinity", "inf"),
         ("-.0", "-0.0"),
