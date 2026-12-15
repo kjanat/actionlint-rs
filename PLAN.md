@@ -347,6 +347,11 @@ language, and for a command such as `bash -e {0}` its interpreter and options.
 It holds no shell grammar. `actionlint-run-script-template-values` lists the
 constant values of a `${{ }}` template in a script.
 
+`actionlint-run-script-reading` parses a bash or sh script once with the shuck
+crates. It lists the places where the script reads or sets a variable and the
+uses of names the script computes. The language server converts those lists to
+rename edits and refusals.
+
 A rule that parses a script, such as ShellCheck, Ruff or Shuck, is a plugin on
 the `run-script` subject. The host owns the rule, the diagnostic and the
 suppression.
@@ -437,6 +442,7 @@ rules in `mise run lint`, and CI runs it.
 | 2     | `actionlint-suppression-policy`          | inline directives, configured ignores, thresholds                     |
 | 2     | `actionlint-shell-command-analysis`      | the language, interpreter, arguments and options of a shell command   |
 | 2     | `actionlint-run-script-template-values`  | constant values of a template in a run script                         |
+| 2     | `actionlint-run-script-reading`          | variable places and computed name uses of a bash or sh run script     |
 | 2     | `actionlint-analysis-engine`             | `analyze(&Project, &Settings, &ScriptProviders) -> AnalysisReport`    |
 | 3     | `actionlint-host-interfaces`             | `FileSystem`, `GitRepository`, `HttpClient`, `ProcessRunner`, `Clock` |
 | 3     | `actionlint-project-discovery`           | finds documents and assigns roles                                     |

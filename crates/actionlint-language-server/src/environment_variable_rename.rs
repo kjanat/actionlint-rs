@@ -14,9 +14,11 @@ use actionlint::source_text::{ByteOffset, SourceText, Span};
 use actionlint_expression_syntax::{Expression, ExpressionKind};
 use actionlint_expression_types::{ContextName, ExpressionSite};
 use actionlint_project_discovery::classify_named_file;
+use actionlint_run_script_reading::{
+    ComputedNameUse, ShellVariableName, ShellVariablePlaceKind, read_run_script_variables,
+};
 use actionlint_shell_command_analysis::{
-    ShellInputOtherThanTheScriptFile, ShellVariableName, UndeterminedShellArguments,
-    UnsupportedShellInvocation,
+    ShellInputOtherThanTheScriptFile, UndeterminedShellArguments, UnsupportedShellInvocation,
 };
 use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
 use actionlint_workflow_model::{
@@ -28,9 +30,6 @@ use actionlint_workflow_model::{
 use indoc::formatdoc;
 
 use crate::position_conversion::LANGUAGE_SERVER_COLUMN_UNIT;
-use crate::shell_variable_mentions_by_text::{
-    ComputedNameRead, ShellVariableMentionForm, shell_variable_mentions_by_text,
-};
 
 /// The runner sets variables with these prefixes for the steps and actions it runs.
 ///
@@ -95,9 +94,12 @@ pub enum RefusalReason {
     ScriptAssignsTheVariable {
         line: u32,
     },
-    ScriptReadsComputedNames {
+    ScriptUsesComputedNames {
         line: u32,
-        read: ComputedNameRead,
+        computed_name_use: ComputedNameUse,
+    },
+    ScriptHasShellSyntaxErrors {
+        line: u32,
     },
     ScriptNamesTheVariableInAnotherForm {
         line: u32,
@@ -282,7 +284,8 @@ enum Obstacle {
     ScriptShellIsUnchecked(UncheckedScriptShell),
     ScriptShellStopsBeforeTheScript,
     ScriptComesFromAnExpression,
-    ScriptReadsComputedNames(ComputedNameRead),
+    ScriptUsesComputedNames(ComputedNameUse),
+    ScriptHasShellSyntaxErrors,
     ExpressionReadsTheWholeEnvironment,
     ExpressionReadsAComputedKey,
     ExpressionHasSyntaxErrors,
@@ -623,8 +626,8 @@ impl<'project> EnvironmentIndex<'project> {
                 UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
             ),
         };
-        match posix_shell_invocation(shell, platform) {
-            ScriptShell::ReadsRunBlockAsScriptFile { .. } => {}
+        let dialect = match posix_shell_invocation(shell, platform) {
+            ScriptShell::ReadsRunBlockAsScriptFile { dialect, .. } => dialect,
             ScriptShell::StopsBeforeTheScript => {
                 self.obstacles.push(ScopedObstacle {
                     chain,
@@ -641,7 +644,7 @@ impl<'project> EnvironmentIndex<'project> {
                 });
                 return;
             }
-        }
+        };
         let source_span_of = |byte_range: &std::ops::Range<usize>| {
             ByteOffset::from_usize(byte_range.start)
                 .zip(ByteOffset::from_usize(byte_range.end))
@@ -649,29 +652,39 @@ impl<'project> EnvironmentIndex<'project> {
                 .and_then(|span| script.source_map.source_span_of(span))
                 .unwrap_or(script_span)
         };
-        let found = shell_variable_mentions_by_text(&script.text);
-        for computed in found.computed_name_reads {
+        let found = match read_run_script_variables(&script.text, dialect) {
+            Ok(found) => found,
+            Err(syntax_error) => {
+                self.obstacles.push(ScopedObstacle {
+                    chain,
+                    span: source_span_of(&syntax_error.byte_range),
+                    obstacle: Obstacle::ScriptHasShellSyntaxErrors,
+                });
+                return;
+            }
+        };
+        for computed in found.computed_name_uses {
             self.obstacles.push(ScopedObstacle {
                 chain: chain.clone(),
                 span: source_span_of(&computed.byte_range),
-                obstacle: Obstacle::ScriptReadsComputedNames(computed.read),
+                obstacle: Obstacle::ScriptUsesComputedNames(computed.computed_name_use),
             });
         }
-        for mention in found.mentions {
-            let source_span = source_span_of(&mention.byte_range);
-            let kind = match mention.form {
-                ShellVariableMentionForm::PlainExpansion
-                    if name_span_in_source(self.source, source_span, &mention.name)
+        for place in found.places {
+            let source_span = source_span_of(&place.byte_range);
+            let kind = match place.kind {
+                ShellVariablePlaceKind::Read
+                    if name_span_in_source(self.source, source_span, &place.name)
                         == Some(source_span) =>
                 {
                     MentionKind::ShellRead
                 }
-                ShellVariableMentionForm::PlainExpansion => MentionKind::NameWrittenWithYamlEscapes,
-                ShellVariableMentionForm::Assignment => MentionKind::ShellAssignment,
-                ShellVariableMentionForm::OtherForm => MentionKind::ShellReadInAnotherForm,
+                ShellVariablePlaceKind::Read => MentionKind::NameWrittenWithYamlEscapes,
+                ShellVariablePlaceKind::Assignment => MentionKind::ShellAssignment,
+                ShellVariablePlaceKind::NameInAnotherForm => MentionKind::ShellReadInAnotherForm,
             };
             self.mentions.push(Mention {
-                name: mention.name,
+                name: place.name,
                 span: source_span,
                 kind,
                 chain: chain.clone(),
@@ -914,9 +927,9 @@ impl<'project> EnvironmentIndex<'project> {
             });
         }
         for scoped in &self.obstacles {
-            if let Obstacle::ScriptReadsComputedNames(read) = &scoped.obstacle
-                && !read.can_name(name)
-                && !new_name.is_some_and(|new_name| read.can_name(new_name))
+            if let Obstacle::ScriptUsesComputedNames(computed_name_use) = &scoped.obstacle
+                && !computed_name_use.can_name(name)
+                && !new_name.is_some_and(|new_name| computed_name_use.can_name(new_name))
             {
                 continue;
             }
@@ -997,10 +1010,15 @@ impl<'project> EnvironmentIndex<'project> {
             Obstacle::ScriptComesFromAnExpression => {
                 RefusalReason::ScriptComesFromAnExpression { line }
             }
-            Obstacle::ScriptReadsComputedNames(read) => RefusalReason::ScriptReadsComputedNames {
-                line,
-                read: read.clone(),
-            },
+            Obstacle::ScriptUsesComputedNames(computed_name_use) => {
+                RefusalReason::ScriptUsesComputedNames {
+                    line,
+                    computed_name_use: computed_name_use.clone(),
+                }
+            }
+            Obstacle::ScriptHasShellSyntaxErrors => {
+                RefusalReason::ScriptHasShellSyntaxErrors { line }
+            }
             Obstacle::ExpressionReadsTheWholeEnvironment => {
                 RefusalReason::ExpressionReadsTheWholeEnvironment { line }
             }
@@ -1277,33 +1295,37 @@ fn refusal_wording(refusal: &RenameRefusal) -> DiagnosticWording {
             "the run script on line {line} assigns or declares \"{variable}\""
         ))
         .with_help(by_hand),
-        RefusalReason::ScriptReadsComputedNames { line, read } => {
-            let read = match read {
-                ComputedNameRead::IndirectExpansion => {
+        RefusalReason::ScriptUsesComputedNames {
+            line,
+            computed_name_use,
+        } => {
+            let computed_name_use = match computed_name_use {
+                ComputedNameUse::IndirectExpansion => {
                     "reads a variable through an indirect expansion".to_owned()
                 }
-                ComputedNameRead::CommandReadingVariablesByName(command) => {
+                ComputedNameUse::CommandReadingVariablesByName(command) => {
                     format!("runs \"{command}\", which reads variables by name")
                 }
-                ComputedNameRead::VariableListing(command) => {
+                ComputedNameUse::VariableListing(command) => {
                     format!("lists variables with \"{command}\"")
                 }
-                ComputedNameRead::UnsetOfAComputedName => {
+                ComputedNameUse::UnsetOfAComputedName => {
                     "unsets a variable whose name is computed".to_owned()
                 }
-                ComputedNameRead::ImplicitAssignment { command, variable } => {
-                    format!("assigns \"{variable}\" with \"{command}\"")
-                }
-                ComputedNameRead::AssignmentToAComputedName(command) => {
+                ComputedNameUse::AssignmentToAComputedName(command) => {
                     format!("assigns a variable whose name is computed with \"{command}\"")
                 }
-                ComputedNameRead::NamesWithPrefix(prefix) => {
+                ComputedNameUse::NamesWithPrefix(prefix) => {
                     format!("lists the variables whose names start with \"{prefix}\"")
                 }
             };
-            DiagnosticWording::stating(format!("the run script on line {line} {read}"))
+            DiagnosticWording::stating(format!("the run script on line {line} {computed_name_use}"))
                 .with_help(by_hand)
         }
+        RefusalReason::ScriptHasShellSyntaxErrors { line } => DiagnosticWording::stating(format!(
+            "the run script on line {line} has shell syntax errors"
+        ))
+        .with_help(fix_then_rename),
         RefusalReason::ScriptNamesTheVariableInAnotherForm { line } => {
             DiagnosticWording::stating(format!(
                 "the run script on line {line} names \"{variable}\" in a form the server cannot rename"

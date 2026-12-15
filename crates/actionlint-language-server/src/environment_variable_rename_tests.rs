@@ -123,7 +123,7 @@ fn a_listing_of_names_by_prefix_refuses_only_a_rename_from_or_to_that_prefix() {
 }
 
 #[test]
-fn single_quotes_comments_and_quoted_here_documents_are_renamed_as_text() {
+fn single_quotes_comments_and_quoted_here_documents_keep_their_text() {
     let text = indoc! {r#"
         on: push
         permissions: {}
@@ -143,7 +143,10 @@ fn single_quotes_comments_and_quoted_here_documents_are_renamed_as_text() {
     "#};
     similar_asserts::assert_eq!(
         actual: renamed(text, "      HEAD_", "BRANCH"),
-        expected: RenameAnswer::Renamed(text.replace("HEAD_REF", "BRANCH"))
+        expected: RenameAnswer::Renamed(
+            text.replace("HEAD_REF: main", "BRANCH: main")
+                .replace(r#"echo "$HEAD_REF""#, r#"echo "$BRANCH""#)
+        )
     );
 }
 
@@ -805,13 +808,31 @@ fn refusal_cases() -> Vec<RefusalCase> {
             "#},
             "the run script on line 10 unsets a variable whose name is computed",
         ),
+        RefusalCase::new(
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: |
+                          if then
+            "#}
+            .to_owned(),
+            "      HEAD_",
+            "the run script on line 10 has shell syntax errors",
+            "fix it, then rename again",
+        ),
         script_case(
             indoc! {r#"
                     env:
                       HEAD_REF: a
                     steps:
                       - run: |
-                          read -r HEA"D_REF" <<< changed
+                          read -r "$key" <<< changed
             "#},
             "the run script on line 10 assigns a variable whose name is computed with \"read\"",
         ),

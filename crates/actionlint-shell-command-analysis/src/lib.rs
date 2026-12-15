@@ -2,7 +2,6 @@ mod script_languages;
 mod shell_command_options;
 mod shell_dialect;
 mod shell_invocation;
-mod shell_variable_name;
 
 pub use crate::script_languages::{
     BUILTIN_SHELL_LANGUAGES, CustomShell, CustomShells, InvalidScriptLanguage,
@@ -19,4 +18,3 @@ pub use crate::shell_invocation::{
     UnsupportedShellInvocation, analyze_shell_invocation, sh_family_dialect,
     shell_interpreter_name,
 };
-pub use crate::shell_variable_name::{InvalidShellVariableName, ShellVariableName};
