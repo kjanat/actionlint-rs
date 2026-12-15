@@ -9,6 +9,7 @@ use actionlint_configuration::{
 };
 use actionlint_github_runner_compatibility::LifecyclePolicy;
 use actionlint_host_interfaces::{FileSystem, FileSystemError};
+use actionlint_project_discovery::lexically_normalized_path;
 use actionlint_source_text::{ColumnUnit, SourceId, SourceText};
 use url::Url;
 
@@ -220,7 +221,9 @@ fn base_address(
                 return policy_address_of(reference);
             }
             let directory = origin.parent().unwrap_or_else(|| Path::new(""));
-            Ok(PolicyAddress::LocalFile(directory.join(reference)))
+            Ok(PolicyAddress::LocalFile(lexically_normalized_path(
+                &directory.join(reference),
+            )))
         }
     }
 }
