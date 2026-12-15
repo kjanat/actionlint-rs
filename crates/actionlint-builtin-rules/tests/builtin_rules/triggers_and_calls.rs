@@ -91,6 +91,27 @@ fn events_reports_types_on_an_event_without_types_and_paired_ignore_filters() {
     );
 }
 
+/// GitHub run 49587853305 rejected `branches-ignore` before `branches` at load.
+#[test]
+fn events_reports_an_ignore_filter_before_its_filter_at_the_ignore_key() {
+    similar_asserts::assert_eq!(
+        actual: texts(&workflow_findings(
+            &with_triggers(indoc! {r#"
+                on:
+                  pull_request:
+                    branches-ignore: [release]
+                    branches: [main]
+            "#}),
+            "events",
+        )),
+        expected: [(
+            "workflow.yml",
+            "filter-with-its-ignore-filter",
+            "branches-ignore"
+        )]
+    );
+}
+
 #[test]
 fn events_requires_workflows_for_workflow_run() {
     let findings = workflow_findings(
