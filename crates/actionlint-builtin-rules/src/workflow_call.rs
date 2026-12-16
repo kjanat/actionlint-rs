@@ -42,11 +42,11 @@ pub struct WorkflowCall;
 /// [undeclared-secret]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/job/secrets.ts#L39
 pub const REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED: RuleCode =
     RuleCode::new("required-input-not-supplied", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const INPUT_NOT_DECLARED_BY_WORKFLOW: RuleCode =
     RuleCode::new("input-not-declared-by-workflow", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE: RuleCode =
     RuleCode::new("input-value-does-not-match-input-type", Severity::Error)
@@ -54,11 +54,11 @@ pub const INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE: RuleCode =
 
 pub const REQUIRED_SECRET_NOT_SUPPLIED: RuleCode =
     RuleCode::new("required-secret-not-supplied", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const SECRET_NOT_DECLARED_BY_WORKFLOW: RuleCode =
     RuleCode::new("secret-not-declared-by-workflow", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS: RuleCode =
     RuleCode::new("called-workflow-requests-more-permissions", Severity::Error)
