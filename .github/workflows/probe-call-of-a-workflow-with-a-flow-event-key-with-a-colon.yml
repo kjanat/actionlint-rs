@@ -1,0 +1,7 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-call-of-a-workflow-with-a-flow-event-key-with-a-colon-callee.yml
