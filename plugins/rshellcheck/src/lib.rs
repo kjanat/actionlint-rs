@@ -168,6 +168,35 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_script_that_fails_to_parse_gets_no_finding_and_is_unevaluated_with_the_parser_message() {
+        let result = check(
+            "{}",
+            script(
+                "echo \"unterminated",
+                bash(script_file()),
+                RunnerPlatform::LinuxOrMacos,
+            ),
+        );
+        similar_asserts::assert_eq!(
+            actual: (
+                codes(&result),
+                result
+                    .unevaluated
+                    .iter()
+                    .map(|unevaluated| (unevaluated.span, unevaluated.explanation.as_str()))
+                    .collect::<Vec<_>>(),
+            ),
+            expected: (
+                Vec::<&str>::new(),
+                vec![(
+                    STEP,
+                    "cannot check a run script that fails to parse: Couldn't parse this double quoted string. Fix to allow more checks"
+                )]
+            )
+        );
+    }
+
     fn fixed_documents(
         document_text: &str,
         script_text: &str,

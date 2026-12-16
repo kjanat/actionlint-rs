@@ -554,10 +554,6 @@ fn each_finding_has_the_shellcheck_code_and_the_severity_that_shellcheck_gives_i
     similar_asserts::assert_eq!(
         actual: codes_texts_and_severities,
         expected: [
-            ("SC1073", "", Severity::Error),
-            ("SC1019", "", Severity::Error),
-            ("SC1020", "", Severity::Error),
-            ("SC1072", "", Severity::Error),
             ("SC2164", "cd dir", Severity::Warning),
             ("SC2086", "$1", Severity::Information),
             ("SC2034", "x", Severity::Warning),
