@@ -5,7 +5,7 @@ use actionlint_github_runner_compatibility::{
     LifecycleEnforcement, LifecycleEvent, NotificationSeverity, ReportedLifecyclePolicy,
 };
 
-fn severity_of(severity: NotificationSeverity) -> Severity {
+pub(crate) fn severity_of(severity: NotificationSeverity) -> Severity {
     match severity {
         NotificationSeverity::Information => Severity::Information,
         NotificationSeverity::Warning => Severity::Warning,

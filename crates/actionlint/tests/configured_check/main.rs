@@ -32,15 +32,15 @@ use actionlint::{
 };
 use actionlint::{PolicyNetworkAccess, acquire_enforced_lifecycle_policies};
 use actionlint_github_runner_compatibility::{
-    CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleSubject,
-    NotificationSeverity, NotificationStart, ServerVersion, WorkflowService,
+    CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleRuleLevel,
+    LifecycleSubject, NotificationSeverity, NotificationStart, ServerVersion, WorkflowService,
 };
 use actionlint_host_interfaces::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, HttpClient, HttpFailure,
     HttpGetRequest, HttpResponse, HttpResponseBody, RemoteFileLocation, RemoteRepository,
     RemoteRepositoryHost, RemoteRevision,
 };
-use actionlint_suppression_policy::SuppressionPermission;
+use actionlint_suppression_policy::{RuleEnablement, SuppressionPermission};
 
 #[path = "../shared_support/located_text.rs"]
 mod located_text;
@@ -703,7 +703,7 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_ru
     )
     .unwrap();
     similar_asserts::assert_eq!(
-        actual: settings.builtin_rule_inputs(),
+        actual: settings.builtin_rule_inputs(&RuleEnablement::default()).unwrap(),
         expected: BuiltinRuleInputs {
             repository_runner_labels: RepositoryRunnerLabels::Declared(vec![
                 parse_runner_label_pattern("gpu-*").unwrap()
@@ -735,6 +735,8 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_ru
                 }],
             )],
             enforced_lifecycle_policies: Vec::new(),
+            runner_support_level: LifecycleRuleLevel::Default,
+            runtime_lifecycle_level: LifecycleRuleLevel::Default,
             custom_shells: CustomShells::new(vec![CustomShell::new(
                 "actions-shell rust-script {0}",
                 ScriptLanguage::new("rust").unwrap()
@@ -749,8 +751,42 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_ru
     )
     .unwrap();
     similar_asserts::assert_eq!(
-        actual: without_configuration.builtin_rule_inputs(),
+        actual: without_configuration.builtin_rule_inputs(&RuleEnablement::default()).unwrap(),
         expected: BuiltinRuleInputs::default(),
+    );
+}
+
+#[test]
+fn the_rule_inputs_carry_the_configured_level_of_each_lifecycle_rule() {
+    let settings = effective_settings(
+        &InMemoryFileSystem::new().with_file("repo/.git/HEAD", ""),
+        Path::new("repo"),
+        &CommandLineSettings::default(),
+        None,
+    )
+    .unwrap();
+    let levels_under = |runner_support, runtime_lifecycle| {
+        let enablement = RuleEnablement::default()
+            .with_state(RuleId::new("runner-support").unwrap(), runner_support)
+            .with_state(RuleId::new("runtime-lifecycle").unwrap(), runtime_lifecycle);
+        let inputs = settings.builtin_rule_inputs(&enablement).unwrap();
+        (inputs.runner_support_level, inputs.runtime_lifecycle_level)
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            levels_under(RuleState::Enabled, RuleState::Disabled),
+            levels_under(
+                RuleState::EnabledWithSeverity(Severity::Error),
+                RuleState::EnabledWithSeverity(Severity::Information)
+            ),
+        ],
+        expected: [
+            (LifecycleRuleLevel::Default, LifecycleRuleLevel::Off),
+            (
+                LifecycleRuleLevel::Fixed(NotificationSeverity::Error),
+                LifecycleRuleLevel::Fixed(NotificationSeverity::Information)
+            ),
+        ],
     );
 }
 
@@ -2505,7 +2541,8 @@ fn enforced_policies_of(
     )
     .map(|settings| {
         settings
-            .builtin_rule_inputs()
+            .builtin_rule_inputs(&RuleEnablement::default())
+            .unwrap()
             .enforced_lifecycle_policies
             .into_iter()
             .map(|policy| (policy.id, policy.description))
@@ -2740,7 +2777,8 @@ fn an_https_policy_and_its_extends_chain_are_downloaded_before_the_check_and_rea
         None,
     )
     .unwrap()
-    .builtin_rule_inputs()
+    .builtin_rule_inputs(&RuleEnablement::default())
+    .unwrap()
     .enforced_lifecycle_policies;
     similar_asserts::assert_eq!(
         actual: (

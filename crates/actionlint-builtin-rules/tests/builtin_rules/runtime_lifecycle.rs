@@ -4,8 +4,8 @@ use actionlint_diagnostic::{
     LifecyclePolicyEnforcement, LifecyclePolicyReport, LifecycleReport, Severity,
 };
 use actionlint_github_runner_compatibility::{
-    LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleSubject,
-    NotificationSeverity, NotificationStart,
+    LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleRuleLevel,
+    LifecycleSubject, NotificationSeverity, NotificationStart,
 };
 use indoc::indoc;
 
@@ -241,6 +241,80 @@ fn a_finding_that_a_started_notification_decides_carries_its_lifecycle_report() 
                 ],
             })],
             vec![None],
+        ]
+    );
+}
+
+#[test]
+fn the_configured_level_fixes_the_severity_of_a_policy_finding_and_an_enforced_policy_raises_it() {
+    let notice = |severity| {
+        vec![LifecyclePolicy::new(
+            "notice",
+            "Notify before support ends.",
+            "actionlint.yaml",
+            vec![LifecycleSubject::LanguageRuntimes],
+            vec![LifecycleEventKind::SupportEnds],
+            vec![LifecycleNotification {
+                start: NotificationStart::DaysBeforeTheEffectiveDate(600),
+                severity,
+            }],
+        )]
+    };
+    let severities = |level, project, enforced| {
+        let mut fixture = ProjectFixture::new();
+        fixture.workflow("workflow.yml", SUPPORT_ENDS);
+        fixture.assessment_date("2026-12-08");
+        let project_with_workflow = fixture.build();
+        let inputs = BuiltinRuleInputs {
+            lifecycle_policies: project,
+            enforced_lifecycle_policies: enforced,
+            runtime_lifecycle_level: level,
+            ..BuiltinRuleInputs::default()
+        };
+        analyze(
+            &project_with_workflow,
+            &builtin_rule_set_with_inputs(inputs).unwrap(),
+        )
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == "runtime-lifecycle")
+        .map(|diagnostic| diagnostic.severity())
+        .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            severities(
+                LifecycleRuleLevel::Default,
+                notice(NotificationSeverity::Information),
+                Vec::new()
+            ),
+            severities(
+                LifecycleRuleLevel::Fixed(NotificationSeverity::Error),
+                notice(NotificationSeverity::Information),
+                Vec::new()
+            ),
+            severities(
+                LifecycleRuleLevel::Off,
+                notice(NotificationSeverity::Information),
+                Vec::new()
+            ),
+            severities(
+                LifecycleRuleLevel::Fixed(NotificationSeverity::Information),
+                notice(NotificationSeverity::Information),
+                notice(NotificationSeverity::Error)
+            ),
+            severities(
+                LifecycleRuleLevel::Off,
+                Vec::new(),
+                notice(NotificationSeverity::Warning)
+            ),
+        ],
+        expected: [
+            vec![Severity::Information],
+            vec![Severity::Error],
+            Vec::new(),
+            vec![Severity::Error],
+            vec![Severity::Warning],
         ]
     );
 }

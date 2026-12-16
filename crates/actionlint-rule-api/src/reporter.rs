@@ -323,10 +323,11 @@ impl Reporter {
         code: &'static RuleCode,
         origin: Span,
         lifecycle: LifecycleReport,
+        severity: Severity,
         wording: impl Into<DiagnosticWording>,
     ) {
         let reported_before = self.diagnostics.len();
-        self.report_through(code, origin, Vec::new(), wording);
+        self.report_with_severity(code, origin, severity, wording, None);
         if self.diagnostics.len() > reported_before
             && let Some(diagnostic) = self.diagnostics.pop()
         {
