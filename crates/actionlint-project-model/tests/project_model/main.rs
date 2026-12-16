@@ -4,7 +4,7 @@ mod project_call_graph_and_step_site_settings;
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionExecutionFileKey, ActionIdentity, DocumentKind,
     DocumentOrigin, DocumentRole, InvocationKind, JobReference, Project, ProjectBuilder,
-    ProjectBuilderError, ReferenceUnavailability, RepositoryFileMode, RepositoryFileScope,
+    ProjectBuilderError, ProjectCallGraph, ReferenceUnavailability, RepositoryFileMode, RepositoryFileScope,
     RepositoryPathPresence, StepReference, UnavailableReference, UnknownRepositoryPathPresence,
     UsesCaller, UsesResolution, UsesSiteId, action_execution_files,
     repository_path_in_action_directory,
@@ -556,6 +556,84 @@ fn a_document_beyond_a_limit_of_this_linter_keeps_its_model_up_to_the_limit() {
             vec![YamlSyntaxProblemKind::NestingDepthLimitExceeded { limit: 256 }],
             Some("workflow file")
         )
+    );
+}
+
+#[test]
+fn a_workflow_checked_alone_has_the_invocation_of_a_workflow_without_callers() {
+    let mut builder = ProjectBuilder::new();
+    let caller = builder
+        .add_document(
+            ".github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                jobs:
+                  call:
+                    uses: ./.github/workflows/called.yml
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: ./local
+            "#},
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let called = builder
+        .add_document(
+            ".github/workflows/called.yml",
+            indoc! {r#"
+                on: workflow_call
+                jobs: {}
+            "#},
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let manifest = builder
+        .add_document(
+            "local/action.yml",
+            MANIFEST,
+            DocumentKind::ActionManifest,
+            DocumentRole::ActionManifestByFileName,
+        )
+        .unwrap();
+    let call = UsesSiteId {
+        document: caller,
+        occurrence: UsesOccurrenceIndex::new(0),
+        invocation: InvocationKind::JobCallsReusableWorkflow,
+    };
+    builder
+        .resolve_uses(call, UsesResolution::ReusableWorkflow(called))
+        .unwrap();
+    builder.record_document_reached_only_through_calls(called);
+    builder.record_document_reached_only_through_calls(manifest);
+    let project = builder.build();
+    let called_workflows = project.workflows_reached_only_through_calls();
+    similar_asserts::assert_eq!(
+        actual: called_workflows.iter().copied().collect::<Vec<_>>(),
+        expected: [called]
+    );
+    let called_document = project.document(called).unwrap();
+    let calls_behind_each_invocation = |call_graph: &ProjectCallGraph<'_>| {
+        (
+            call_graph
+                .workflow_invocations(called_document)
+                .iter()
+                .map(|invocation| invocation.called_through.len())
+                .collect::<Vec<_>>(),
+            call_graph.deepest_call_chain_to_workflow(called).len(),
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            calls_behind_each_invocation(&ProjectCallGraph::new(&project)),
+            calls_behind_each_invocation(&ProjectCallGraph::with_workflows_checked_alone(
+                &project,
+                called_workflows
+            )),
+        ],
+        expected: [(vec![1], 1), (vec![0], 0)]
     );
 }
 

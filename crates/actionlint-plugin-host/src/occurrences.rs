@@ -67,9 +67,13 @@ pub(crate) struct SubjectOccurrences<'project> {
 impl<'project> SubjectOccurrences<'project> {
     pub fn collect(project: &'project Project, shells: &CustomShells) -> Self {
         let graph_and_expressions = CallGraphAndTypedExpressions::new(project);
+        let called_workflows = project.workflows_reached_only_through_calls();
+        let reports_its_own_findings =
+            |document: &ProjectDocument| !called_workflows.contains(&document.id());
         let document_files = project
             .documents()
             .iter()
+            .filter(|document| reports_its_own_findings(document))
             .map(|document| SubjectOccurrence {
                 document: document.id(),
                 occurrence: Occurrence::DocumentFile,
@@ -80,6 +84,7 @@ impl<'project> SubjectOccurrences<'project> {
         let jobs = project
             .documents()
             .iter()
+            .filter(|document| reports_its_own_findings(document))
             .flat_map(|document| {
                 document
                     .workflow()
@@ -98,6 +103,7 @@ impl<'project> SubjectOccurrences<'project> {
             .call_graph()
             .step_sites()
             .into_iter()
+            .filter(|site| reports_its_own_findings(site.document))
             .map(|site| SubjectOccurrence {
                 document: site.document.id(),
                 occurrence: Occurrence::Step(step_view(
@@ -111,6 +117,7 @@ impl<'project> SubjectOccurrences<'project> {
             .collect();
         let run_scripts = RunScript::occurrences(&graph_and_expressions)
             .iter()
+            .filter(|occurrence| reports_its_own_findings(occurrence.scope().document))
             .map(|occurrence| {
                 let view = occurrence.view();
                 let scope = occurrence.scope();
@@ -1031,6 +1038,46 @@ mod tests {
             actual: plugin_document(&project.documents()[0]).kind,
             expected: types::DocumentKind::Workflow
         );
+    }
+
+    #[test]
+    fn a_workflow_reached_only_through_a_call_gives_no_occurrence_of_any_subject() {
+        let mut builder = ProjectBuilder::new();
+        let add_workflow = |builder: &mut ProjectBuilder, name: &str| {
+            builder
+                .add_document(
+                    name,
+                    WORKFLOW,
+                    DocumentKind::Workflow,
+                    DocumentRole::WorkflowInWorkflowsDirectory,
+                )
+                .unwrap()
+        };
+        let requested = add_workflow(&mut builder, ".github/workflows/ci.yml");
+        let called = add_workflow(&mut builder, ".github/workflows/called.yml");
+        builder.record_document_reached_only_through_calls(called);
+        let project = builder.build();
+        let occurrences = SubjectOccurrences::collect(&project, &CustomShells::default());
+        let occurrence_counts = |document: DocumentId| {
+            [
+                occurrences
+                    .in_document(&PluginRuleSubject::DocumentFile, document)
+                    .len(),
+                occurrences
+                    .in_document(&PluginRuleSubject::Job, document)
+                    .len(),
+                occurrences
+                    .in_document(&PluginRuleSubject::Step, document)
+                    .len(),
+                occurrences.run_scripts_in(document).count(),
+            ]
+        };
+        let of_the_requested_workflow = occurrence_counts(requested);
+        similar_asserts::assert_eq!(
+            actual: of_the_requested_workflow.map(|count| count > 0),
+            expected: [true, true, true, true]
+        );
+        similar_asserts::assert_eq!(actual: occurrence_counts(called), expected: [0, 0, 0, 0]);
     }
 
     fn run_scripts_of(workflow: &str) -> Vec<types::RunScript> {

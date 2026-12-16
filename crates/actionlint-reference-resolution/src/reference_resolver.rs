@@ -460,15 +460,19 @@ impl ReferenceResolver<'_> {
             }
             RepositoryFileRead::Unreadable(unavailability) => return Ok(Err(unavailability)),
         };
-        self.project
+        let workflow = self
+            .project
             .add_referenced_document(
                 path,
                 text,
                 DocumentKind::Workflow,
                 DocumentRole::WorkflowInWorkflowsDirectory,
             )
-            .map(|document| Ok(Some(UsesResolution::ReusableWorkflow(document))))
-            .map_err(|error| self.project_error(path, error))
+            .map_err(|error| self.project_error(path, error))?;
+        self.project
+            .builder_mut()
+            .record_document_reached_only_through_calls(workflow);
+        Ok(Ok(Some(UsesResolution::ReusableWorkflow(workflow))))
     }
 
     fn commit_of(&mut self, revision: &RemoteRevision) -> RemoteOutcome<RemoteCommit> {

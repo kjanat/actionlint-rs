@@ -488,18 +488,23 @@ fn text_of_panic_payload(payload: &(dyn Any + Send)) -> PanicPayload {
         .map_or(PanicPayload::NotText, PanicPayload::Text)
 }
 
+/// Two diagnostics are one finding when a reader sees the same report at the same place.
+pub fn is_the_same_finding(one: &Diagnostic, other: &Diagnostic) -> bool {
+    one.rule() == other.rule()
+        && one.code() == other.code()
+        && one.severity() == other.severity()
+        && one.github_rejection() == other.github_rejection()
+        && one.reported_text() == other.reported_text()
+        && one.origin() == other.origin()
+        && one.wording() == other.wording()
+}
+
 pub fn merged_by_origin(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
     let mut merged: Vec<Diagnostic> = Vec::with_capacity(diagnostics.len());
     for diagnostic in diagnostics {
-        let earlier = merged.iter_mut().find(|earlier| {
-            earlier.rule() == diagnostic.rule()
-                && earlier.code() == diagnostic.code()
-                && earlier.severity() == diagnostic.severity()
-                && earlier.github_rejection() == diagnostic.github_rejection()
-                && earlier.reported_text() == diagnostic.reported_text()
-                && earlier.origin() == diagnostic.origin()
-                && earlier.wording() == diagnostic.wording()
-        });
+        let earlier = merged
+            .iter_mut()
+            .find(|earlier| is_the_same_finding(earlier, &diagnostic));
         let Some(earlier) = earlier else {
             merged.push(diagnostic);
             continue;

@@ -1443,7 +1443,8 @@ fn a_plugin_declared_in_the_configuration_file_reports_through_the_json_report_u
 }
 
 #[test]
-fn one_check_reports_findings_of_a_workflow_its_called_workflow_and_its_local_action() {
+fn a_check_of_one_workflow_reports_its_local_action_and_leaves_out_what_its_called_workflow_reports_alone()
+ {
     let tree = ScratchTree::git_repository_in_target_directory("commands-three-documents");
     tree.write(
         WORKFLOW,
@@ -1493,7 +1494,6 @@ fn one_check_reports_findings_of_a_workflow_its_called_workflow_and_its_local_ac
         actual: report,
         expected: JsonCheckReport {
             findings: vec![
-                finding(".github/workflows/called.yml", DEPRECATED_COMMAND, "error"),
                 finding(
                     WORKFLOW,
                     "missing-local-action/local-action-before-checkout",
