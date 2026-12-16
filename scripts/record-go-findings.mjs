@@ -12,6 +12,7 @@ import {
 	parseOutput,
 	resolvedGoArguments,
 	runProcess,
+	writeInputFile,
 	writeProjectFixture,
 } from './compare.mjs';
 
@@ -111,11 +112,13 @@ export function main() {
 		mkdirSync(emptyDirectory);
 		const inputs = comparisonInputs(reference, true).map((input) => {
 			const name = inputName(input.id);
+			const source = readFileSync(input.path, 'utf8');
 			writeProjectFixture(runDirectory, input);
+			writeInputFile(runDirectory, name, source);
 			const result = parseOutput(
 				runProcess(goBinary, goArguments(input.configPath, name, resolvedGoArguments(input)), {
 					cwd: runDirectory,
-					input: readFileSync(input.path, 'utf8'),
+					input: source,
 					env: goEnvironment(emptyDirectory),
 				}),
 				'go',

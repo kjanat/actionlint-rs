@@ -36,8 +36,8 @@ pub struct GoRuleCorrespondence {
 }
 
 /// Each entry lists the checks of this implementation that report what the Go rule reported, from
-/// the paired findings of the same-finding groups in
-/// `crates/actionlint-conformance-testing/go_differences.json` and the `container-runner` entry of
+/// the findings that both implementations report at one position of an input of
+/// `crates/actionlint-conformance-testing/go_findings.json` and the `container-runner` entry of
 /// the Go rule documentation.
 ///
 /// - `container-runner`: [`docs/rules.md`, lines 152 to 159][container-runner]

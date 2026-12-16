@@ -219,7 +219,8 @@ workflows share that cache through the Vercel Remote Cache.
 `mise run test:compatibility` covers:
 
 - the findings of the Go implementation (`go_findings.json`) against
-  `actionlint check`, with every difference assessed in `go_differences.json`;
+  `actionlint check`, one test per input that passes when both report the same
+  findings;
 - every diagnostic of the Go implementation (`go_diagnostic_inventory.json`),
   each with a fixture under `tests/fixtures/go-codes`;
 - the `github.event` payload table, the YamlDotNet verdicts and the reference

@@ -3,17 +3,15 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use actionlint_conformance_testing::go_comparison::{
-    ComparisonInputIdentifier, RECORDED_GO_DIFFERENCES_FILE, RECORDED_GO_FINDINGS_FILE,
-    RecordedGoFinding, RecordedGoFindings, conformance_crate_directory,
-    pinned_upstream_actionlint_commit, read_recorded_go_differences, read_recorded_go_findings,
-    repository_root,
+    ComparisonInputIdentifier, ComparisonPlugins, RECORDED_GO_FINDINGS_FILE, RecordedGoFinding,
+    RecordedGoFindings, conformance_crate_directory, observe_go_comparison_input,
+    pinned_upstream_actionlint_commit, read_recorded_go_findings, repository_root,
 };
 use actionlint_conformance_testing::go_diagnostic_inventory::{
     GoDiagnosticClassification, GoDiagnosticRow, GoSourceDiagnostics,
     RECORDED_GO_DIAGNOSTIC_INVENTORY_FILE, RecordedGoDiagnosticInventory,
     message_matches_go_format, read_recorded_go_diagnostic_inventory, scan_go_source_diagnostics,
 };
-use actionlint_conformance_testing::reference_conformance::AssessmentCategory;
 use actionlint_conformance_testing::upstream_checkouts;
 
 const FIXTURE_DIRECTORY: &str = "tests/fixtures/";
@@ -354,40 +352,37 @@ fn every_fixture_makes_go_report_its_row_and_only_findings_that_have_rows() {
 
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
-fn every_missing_row_with_a_fixture_is_an_actionlint_gap_of_the_comparison() {
-    let recorded = read_recorded_go_differences(
-        &conformance_crate_directory().join(RECORDED_GO_DIFFERENCES_FILE),
-    )
-    .unwrap();
-    let gaps: BTreeSet<(&ComparisonInputIdentifier, &str)> = recorded
-        .assessment_groups
-        .iter()
-        .filter(|group| {
-            group
-                .categories()
-                .contains(&AssessmentCategory::ActionlintGap)
-        })
-        .flat_map(|group| {
-            group.differences.iter().flat_map(|(input, differences)| {
-                differences
-                    .only_go
-                    .iter()
-                    .map(move |position| (input, position.rule.as_str()))
-            })
-        })
-        .collect();
-    let unrecorded: Vec<String> = inventory()
+fn every_missing_row_with_a_fixture_is_a_finding_only_go_reports_on_that_fixture() {
+    let reported_by_both: Vec<String> = inventory()
         .rows
         .iter()
         .filter(|row| row.classification == GoDiagnosticClassification::Missing)
         .filter_map(|row| {
             let fixture = row.fixture.as_ref()?;
             let input = comparison_input(fixture);
-            (!gaps.contains(&(&input, row.rule.as_str()))).then(|| fixture.clone())
+            let recorded = recorded_go_findings()
+                .inputs
+                .iter()
+                .find(|recorded| recorded.id == input)?;
+            let observed = observe_go_comparison_input(
+                &repository_root(),
+                &recorded_go_findings().assessment_date,
+                recorded,
+                &ComparisonPlugins::rshellcheck(
+                    &Path::new(env!("CARGO_TARGET_TMPDIR")).join("../wasm32-wasip2/release"),
+                ),
+            )
+            .unwrap_or_else(|error| panic!("{fixture}: {error:?}"));
+            (!observed
+                .differences
+                .only_go
+                .iter()
+                .any(|position| position.rule == row.rule))
+            .then(|| format!("{fixture}: {}", row_name(row)))
         })
         .collect();
     similar_asserts::assert_eq!(
-        actual: unrecorded,
+        actual: reported_by_both,
         expected: Vec::<String>::new(),
         "{}",
         commits_of_the_recording_and_the_inventory()

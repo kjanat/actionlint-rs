@@ -1,0 +1,6 @@
+name: probe-composite-step-uses-workflow-file
+description: Composite step uses a workflow file
+runs:
+  using: composite
+  steps:
+    - uses: kjanat/actionlint-rs/.github/workflows/probe-go-differences-callee-in-parent-commit.yml@25a7ee20e1d4de8619d98ece1de74a1bdafd427f

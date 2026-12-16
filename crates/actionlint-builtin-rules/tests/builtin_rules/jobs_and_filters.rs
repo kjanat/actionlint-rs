@@ -594,6 +594,26 @@ fn container_runner_requires_linux_with_a_docker_daemon() {
     }
 }
 
+/// GitHub ran a job with a null `container` on ubuntu-slim:
+///
+/// ```yaml
+/// runs-on: ubuntu-slim
+/// container:
+/// ```
+#[test]
+fn container_runner_ignores_a_null_or_empty_job_container() {
+    for container in ["    container:\n", "    container: ''\n"] {
+        similar_asserts::assert_eq!(
+            actual: workflow_findings(
+                &job(&format!("    runs-on: ubuntu-slim\n{container}")),
+                "container-runner",
+            ),
+            expected: [],
+            "{container}"
+        );
+    }
+}
+
 #[test]
 fn runner_group_names_from_the_language_service_fixture() {
     let findings = workflow_findings(
