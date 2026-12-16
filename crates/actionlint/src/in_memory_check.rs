@@ -13,8 +13,11 @@ use actionlint_project_model::RepositoryFileScope;
 use actionlint_reference_resolution::RemoteFileCachePolicy;
 
 use crate::check::{CheckError, CheckedProject, PluginSupport};
+use actionlint_github_runner_compatibility::CalendarDate;
+
 use crate::configured_check::{
-    CheckEnvironment, CommandLineSettings, ConfigurationChoice, check_paths_with_configuration,
+    CheckEnvironment, CommandLineSettings, ConfigurationChoice, RunnerHostInputs,
+    check_paths_with_configuration,
 };
 
 const IN_MEMORY_CACHE_DIRECTORY: &str = "in-memory-cache";
@@ -130,6 +133,17 @@ pub fn check_in_memory_files(
     configuration: Option<&InMemoryFile>,
     remote_files: &dyn Fn(RemoteFileCachePolicy, &Path) -> Box<dyn RemoteRepositoryFiles>,
 ) -> Result<Vec<CheckedProject>, InMemoryCheckError> {
+    check_in_memory_files_assessed_on(files, configuration, remote_files, None)
+}
+
+/// The host passes the date of its clock as `assessment_date`, which runner-support and
+/// runtime-lifecycle need to report.
+pub fn check_in_memory_files_assessed_on(
+    files: &[InMemoryFile],
+    configuration: Option<&InMemoryFile>,
+    remote_files: &dyn Fn(RemoteFileCachePolicy, &Path) -> Box<dyn RemoteRepositoryFiles>,
+    assessment_date: Option<CalendarDate>,
+) -> Result<Vec<CheckedProject>, InMemoryCheckError> {
     let mut seen = BTreeSet::new();
     let mut file_system = InMemoryFileSystem::new();
     for file in files.iter().chain(configuration) {
@@ -159,6 +173,10 @@ pub fn check_in_memory_files(
         configuration: match configuration {
             Some(file) => ConfigurationChoice::UseFile(PathBuf::from(&file.path)),
             None => ConfigurationChoice::NoConfiguration,
+        },
+        runner_host_inputs: RunnerHostInputs {
+            assessment_date,
+            ..RunnerHostInputs::default()
         },
         ..CommandLineSettings::default()
     };

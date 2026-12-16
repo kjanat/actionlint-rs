@@ -143,6 +143,9 @@ pub enum ConfigurationProblemKind {
     EmptyText {
         path: SettingPath,
     },
+    EmptyList {
+        path: SettingPath,
+    },
     InvalidFilePattern {
         path: SettingPath,
         pattern: String,
@@ -187,6 +190,26 @@ pub enum ConfigurationProblemKind {
     InvalidTimeoutMinutes {
         path: SettingPath,
         text: String,
+    },
+    InvalidPositiveWholeNumber {
+        path: SettingPath,
+        text: String,
+    },
+    InvalidServerVersion {
+        path: SettingPath,
+        text: String,
+    },
+    InvalidDayCount {
+        path: SettingPath,
+        text: String,
+    },
+    DuplicateLifecyclePolicy {
+        path: SettingPath,
+        id: String,
+    },
+    NotExactlyOneKey {
+        path: SettingPath,
+        keys: &'static [&'static str],
     },
     TimeoutMinimumAboveMaximum {
         path: SettingPath,
@@ -255,6 +278,7 @@ impl ConfigurationProblemKind {
             | Self::UnknownChoice { .. }
             | Self::MissingRequiredKey { .. }
             | Self::EmptyText { .. }
+            | Self::EmptyList { .. }
             | Self::InvalidFilePattern { .. }
             | Self::IgnoreWithoutLocationSelector { .. }
             | Self::InvalidDuration { .. }
@@ -262,6 +286,11 @@ impl ConfigurationProblemKind {
             | Self::InvalidLocalActionDirectory { .. }
             | Self::DuplicateLocalActionDirectory { .. }
             | Self::InvalidTimeoutMinutes { .. }
+            | Self::InvalidPositiveWholeNumber { .. }
+            | Self::InvalidServerVersion { .. }
+            | Self::InvalidDayCount { .. }
+            | Self::DuplicateLifecyclePolicy { .. }
+            | Self::NotExactlyOneKey { .. }
             | Self::TimeoutMinimumAboveMaximum { .. }
             | Self::InvalidScriptLanguage { .. }
             | Self::ShellOptionsOfLanguageWithoutOptions { .. }
@@ -286,6 +315,7 @@ impl ConfigurationProblemKind {
             | Self::UnknownChoice { .. }
             | Self::MissingRequiredKey { .. }
             | Self::EmptyText { .. }
+            | Self::EmptyList { .. }
             | Self::InvalidFilePattern { .. }
             | Self::IgnoreWithoutLocationSelector { .. }
             | Self::InvalidDuration { .. }
@@ -293,6 +323,11 @@ impl ConfigurationProblemKind {
             | Self::InvalidLocalActionDirectory { .. }
             | Self::DuplicateLocalActionDirectory { .. }
             | Self::InvalidTimeoutMinutes { .. }
+            | Self::InvalidPositiveWholeNumber { .. }
+            | Self::InvalidServerVersion { .. }
+            | Self::InvalidDayCount { .. }
+            | Self::DuplicateLifecyclePolicy { .. }
+            | Self::NotExactlyOneKey { .. }
             | Self::TimeoutMinimumAboveMaximum { .. }
             | Self::InvalidScriptLanguage { .. }
             | Self::ShellOptionsOfLanguageWithoutOptions { .. }

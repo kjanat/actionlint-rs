@@ -10,6 +10,7 @@ class Trap extends Error {}
 
 class RecordingServer implements WebAssemblyLanguageServer {
 	readonly received: unknown[] = [];
+	readonly assessmentDates: Date[] = [];
 	scheduled = false;
 	trapOnNextAnalysis = false;
 
@@ -24,7 +25,8 @@ class RecordingServer implements WebAssemblyLanguageServer {
 		return this.scheduled;
 	}
 
-	runScheduledAnalysis(): string[] {
+	runScheduledAnalysis(assessmentDate: Date): string[] {
+		this.assessmentDates.push(assessmentDate);
 		this.scheduled = false;
 		if (this.trapOnNextAnalysis) throw new Trap('unreachable');
 		return [JSON.stringify({ jsonrpc: '2.0', method: 'textDocument/publishDiagnostics', params: {} })];
@@ -73,7 +75,7 @@ test('each message reaches the server and its answers are posted as objects', ()
 });
 
 test('an analysis runs after a quiet time and a newer message replaces the queued one', () => {
-	const { loop, posted, timers } = loopWithFakes();
+	const { loop, posted, servers, timers } = loopWithFakes();
 	loop.receive(opened);
 	loop.receive(replacedText);
 	assert.deepStrictEqual(
@@ -81,8 +83,14 @@ test('an analysis runs after a quiet time and a newer message replaces the queue
 		[[MILLISECONDS_OF_QUIET_BEFORE_AN_ANALYSIS, true], [MILLISECONDS_OF_QUIET_BEFORE_AN_ANALYSIS, false]],
 	);
 	posted.length = 0;
+	const before = Date.now();
 	timers.at(-1)?.callback();
 	assert.deepStrictEqual(posted, [{ jsonrpc: '2.0', method: 'textDocument/publishDiagnostics', params: {} }]);
+	const [assessmentDate] = servers[0]?.assessmentDates ?? [];
+	assert.ok(
+		assessmentDate instanceof Date && assessmentDate.getTime() >= before,
+		'the loop passes the time of the analysis',
+	);
 });
 
 test('a trapped server is replaced by one that receives the initialize request and the current documents', () => {

@@ -133,15 +133,23 @@ reads the whole environment or evaluates code.
 import init, { lintFiles } from './pkg/actionlint_rs.js';
 
 await init();
-const result = lintFiles([
-  { path: '.github/workflows/ci.yml', text: workflowSource },
-  { path: 'actions/setup/action.yml', text: actionSource },
-]);
+const result = lintFiles(
+  [
+    { path: '.github/workflows/ci.yml', text: workflowSource },
+    { path: 'actions/setup/action.yml', text: actionSource },
+  ],
+  null,
+  null,
+  new Date(),
+);
 console.log(result.diagnostics, result.incompleteness);
 ```
 
-`lintFiles(files, configuration?, retrievedRemoteData?)` lints the files as a
-repository. It is synchronous after `init()`. Columns count UTF-16 code units.
+`lintFiles(files, configuration?, retrievedRemoteData?, assessmentDate?)` lints
+the files as a repository. It is synchronous after `init()`. Columns count
+UTF-16
+code units. Without `assessmentDate`, the rules runner-support and
+runtime-lifecycle report nothing.
 `pkg/` includes TypeScript definitions.
 
 The package reads remote actions and reusable workflows only from answers the
@@ -164,7 +172,9 @@ import init, { LanguageServer } from './pkg/actionlint_rs.js';
 await init();
 const server = new LanguageServer();
 const sent = server.handleMessage(JSON.stringify(message));
-if (server.hasScheduledAnalysis()) sent.push(...server.runScheduledAnalysis());
+if (server.hasScheduledAnalysis()) {
+  sent.push(...server.runScheduledAnalysis(new Date()));
+}
 ```
 
 `handleMessage` returns the messages the server sends. For remote data the

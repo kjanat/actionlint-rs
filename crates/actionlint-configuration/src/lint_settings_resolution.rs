@@ -5,12 +5,14 @@ use actionlint_rule_api::RuleDeclaration;
 use actionlint_source_text::{SourceId, Span};
 use actionlint_suppression_policy::{
     ConfiguredIgnore, FORBIDDEN_SUPPRESSION_RULE, ForbiddenRules, ForbiddenSuppressionReporting,
-    INLINE_SUPPRESSION_RULE, IgnoreLocation, RuleEnablement, RuleState, SuppressionPermission,
-    SuppressionSelector, UNUSED_SUPPRESSION_RULE, go_rule_selector,
+    GO_RULE_CORRESPONDENCES, INLINE_SUPPRESSION_RULE, IgnoreLocation, RuleCheck, RuleEnablement,
+    RuleState, SuppressionPermission, SuppressionSelector, UNUSED_SUPPRESSION_RULE,
+    UnresolvedRuleName, go_rule_selector, selector_naming, suppression_policy_rule_declarations,
 };
 
 use crate::configuration_file::{
-    ConfigurationFile, ForbiddenSuppressionReport, RuleLevel, RuleOptions, RulePreset, Spanned,
+    ConfigurationFile, ForbiddenSuppressionReport, RuleLevel, RuleOptions, RulePreset,
+    RuleSettingDeclaration, Spanned,
 };
 use crate::configuration_problems::{ConfigurationProblem, ConfigurationProblemKind, SettingPath};
 
@@ -30,83 +32,29 @@ pub struct ResolvedLintSettings {
     pub problems: Vec<ConfigurationProblem>,
 }
 
-struct KnownRules<'declarations> {
-    declarations: &'declarations [RuleDeclaration],
-    policy_rules: Vec<RuleId>,
+struct KnownRules {
+    declarations: Vec<RuleDeclaration>,
 }
 
-impl KnownRules<'_> {
+impl KnownRules {
     fn every_rule(&self) -> impl Iterator<Item = &RuleId> {
-        self.declarations
-            .iter()
-            .map(RuleDeclaration::id)
-            .chain(self.policy_rules.iter())
-    }
-
-    fn find(&self, name: &str) -> Option<&RuleId> {
-        self.every_rule().find(|rule| rule.as_str() == name)
+        self.declarations.iter().map(RuleDeclaration::id)
     }
 
     fn closest(&self, name: &str) -> Option<String> {
+        let go_rules = GO_RULE_CORRESPONDENCES
+            .iter()
+            .filter(|correspondence| {
+                go_rule_selector(correspondence.go_rule, &self.declarations).is_some()
+            })
+            .map(|correspondence| correspondence.go_rule);
         self.every_rule()
-            .map(|rule| (edit_distance(name, rule.as_str()), rule))
+            .map(RuleId::as_str)
+            .chain(go_rules)
+            .map(|rule| (edit_distance(name, rule), rule))
             .filter(|(distance, _)| *distance <= 2)
             .min()
-            .map(|(_, rule)| rule.to_string())
-    }
-
-    fn resolve(
-        &self,
-        name: &Spanned<String>,
-        path: &SettingPath,
-        problems: &mut Vec<ConfigurationProblem>,
-    ) -> Option<RuleId> {
-        let found = self.find(&name.value).cloned();
-        if found.is_none() {
-            problems.push(ConfigurationProblem {
-                span: name.span,
-                kind: ConfigurationProblemKind::UnknownRule {
-                    path: path.clone(),
-                    name: name.value.clone(),
-                    closest: self.closest(&name.value),
-                },
-            });
-        }
-        found
-    }
-
-    fn resolve_code(
-        &self,
-        text: &Spanned<String>,
-        rule_name: &str,
-        code_name: &str,
-        path: &SettingPath,
-        problems: &mut Vec<ConfigurationProblem>,
-    ) -> Option<(RuleId, DiagnosticCode)> {
-        let rule_part = Spanned {
-            value: rule_name.to_owned(),
-            span: text.span,
-        };
-        let rule = self.resolve(&rule_part, path, problems)?;
-        let declared = self
-            .declarations
-            .iter()
-            .find(|declaration| declaration.id() == &rule)
-            .and_then(|declaration| declaration.code_declaration(code_name));
-        match declared {
-            Some(declared) => Some((rule, declared.code().clone())),
-            None => {
-                problems.push(ConfigurationProblem {
-                    span: text.span,
-                    kind: ConfigurationProblemKind::UnknownRuleCode {
-                        path: path.clone(),
-                        rule: rule.to_string(),
-                        code: code_name.to_owned(),
-                    },
-                });
-                None
-            }
-        }
+            .map(|(_, rule)| rule.to_owned())
     }
 
     fn selector(
@@ -115,15 +63,75 @@ impl KnownRules<'_> {
         path: &SettingPath,
         problems: &mut Vec<ConfigurationProblem>,
     ) -> Option<SuppressionSelector> {
-        let Some((rule_name, code_name)) = text.value.split_once('/') else {
-            if let Some(selector) = go_rule_selector(&text.value, self.declarations) {
-                return Some(selector);
+        match selector_naming(&text.value, &self.declarations) {
+            Ok(selector) => Some(selector),
+            Err(UnresolvedRuleName::UnknownRule { rule }) => {
+                problems.push(ConfigurationProblem {
+                    span: text.span,
+                    kind: ConfigurationProblemKind::UnknownRule {
+                        path: path.clone(),
+                        closest: self.closest(&rule),
+                        name: rule,
+                    },
+                });
+                None
             }
-            let rule = self.resolve(text, path, problems)?;
-            return Some(SuppressionSelector::WholeRule { rule });
-        };
-        let (rule, code) = self.resolve_code(text, rule_name, code_name, path, problems)?;
-        Some(SuppressionSelector::OneCode { rule, code })
+            Err(UnresolvedRuleName::UnknownCode { rule, code }) => {
+                problems.push(ConfigurationProblem {
+                    span: text.span,
+                    kind: ConfigurationProblemKind::UnknownRuleCode {
+                        path: path.clone(),
+                        rule: rule.to_string(),
+                        code,
+                    },
+                });
+                None
+            }
+        }
+    }
+}
+
+fn suppression_permission(
+    setting: &RuleSettingDeclaration,
+    known: &KnownRules,
+    problems: &mut Vec<ConfigurationProblem>,
+) -> SuppressionPermission {
+    match setting.level.value {
+        RuleLevel::Default | RuleLevel::Off => SuppressionPermission::Allowed,
+        RuleLevel::On | RuleLevel::Information | RuleLevel::Warning | RuleLevel::Error => {
+            let options = match &setting.options {
+                Some(RuleOptions::ForbiddenSuppression(options)) => Some(options),
+                Some(
+                    RuleOptions::JobTimeout(_)
+                    | RuleOptions::MissingPermissions(_)
+                    | RuleOptions::ExcessiveMacOsRunnerUsage(_),
+                )
+                | None => None,
+            };
+            let rules = match options.and_then(|options| options.rules.as_ref()) {
+                Some(names) => {
+                    let path = setting.path.key("options").key("rules");
+                    ForbiddenRules::ListedChecks(
+                        names
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(index, name)| {
+                                known.selector(name, &path.index(index), problems)
+                            })
+                            .flat_map(|selector| selector.checks())
+                            .collect(),
+                    )
+                }
+                None => ForbiddenRules::EveryRule,
+            };
+            SuppressionPermission::Forbidden {
+                rules,
+                reporting: reporting_of(options.map_or(
+                    ForbiddenSuppressionReport::SuppressionAndFinding,
+                    |options| options.report,
+                )),
+            }
+        }
     }
 }
 
@@ -167,10 +175,10 @@ pub fn resolve_lint_settings(
     defaults: &RuleEnablement,
 ) -> ResolvedLintSettings {
     let known = KnownRules {
-        declarations,
-        policy_rules: SUPPRESSION_POLICY_RULES
+        declarations: declarations
             .iter()
-            .filter_map(|rule| RuleId::new(rule).ok())
+            .cloned()
+            .chain(suppression_policy_rule_declarations().unwrap_or_default())
             .collect(),
     };
     let mut problems = Vec::new();
@@ -194,85 +202,53 @@ pub fn resolve_lint_settings(
     let baseline = enablement.clone();
     let mut permission = SuppressionPermission::Allowed;
     for setting in &configuration.rule_settings {
-        if let Some((rule_name, code_name)) = setting.rule.value.split_once('/') {
-            let Some((rule, code)) = known.resolve_code(
-                &setting.rule,
-                rule_name,
-                code_name,
-                &setting.path,
-                &mut problems,
-            ) else {
-                continue;
-            };
-            let state = state_of_level(setting.level.value, RuleState::Enabled);
-            code_origins.insert((rule.clone(), code.clone()), setting.level.span);
-            if state.is_enabled() {
-                enabling_code_settings.insert(
-                    (rule.clone(), code.clone()),
-                    (setting.path.clone(), setting.level.span),
-                );
-            } else {
-                enabling_code_settings.remove(&(rule.clone(), code.clone()));
-            }
-            enablement = enablement.with_code_state(rule, code, state);
-            continue;
-        }
-        let Some(rule) = known.resolve(&setting.rule, &setting.path, &mut problems) else {
+        let Some(selector) = known.selector(&setting.rule, &setting.path, &mut problems) else {
             continue;
         };
-        if rule.as_str() == FORBIDDEN_SUPPRESSION_RULE {
-            permission = match setting.level.value {
-                RuleLevel::Default | RuleLevel::Off => SuppressionPermission::Allowed,
-                RuleLevel::On | RuleLevel::Information | RuleLevel::Warning | RuleLevel::Error => {
-                    let options = match &setting.options {
-                        Some(RuleOptions::ForbiddenSuppression(options)) => Some(options),
-                        Some(RuleOptions::JobTimeout(_)) | None => None,
-                    };
-                    let rules = match options.and_then(|options| options.rules.as_ref()) {
-                        Some(names) => {
-                            let path = setting.path.key("options").key("rules");
-                            ForbiddenRules::ListedRules(
-                                names
-                                    .iter()
-                                    .enumerate()
-                                    .filter_map(|(index, name)| {
-                                        known.resolve(name, &path.index(index), &mut problems)
-                                    })
-                                    .collect(),
-                            )
-                        }
-                        None => ForbiddenRules::EveryRule,
-                    };
-                    SuppressionPermission::Forbidden {
-                        rules,
-                        reporting: reporting_of(options.map_or(
-                            ForbiddenSuppressionReport::SuppressionAndFinding,
-                            |options| options.report,
-                        )),
+        let names_one_code = matches!(selector, SuppressionSelector::OneCode { .. });
+        for check in selector.checks() {
+            match check {
+                RuleCheck::OneCode { rule, code } => {
+                    let state = state_of_level(setting.level.value, RuleState::Enabled);
+                    code_origins.insert((rule.clone(), code.clone()), setting.level.span);
+                    if !state.is_enabled() {
+                        enabling_code_settings.remove(&(rule.clone(), code.clone()));
+                    } else if names_one_code {
+                        enabling_code_settings.insert(
+                            (rule.clone(), code.clone()),
+                            (setting.path.clone(), setting.level.span),
+                        );
                     }
+                    enablement = enablement.with_code_state(rule, code, state);
                 }
-            };
+                RuleCheck::WholeRule { rule } => {
+                    if rule.as_str() == FORBIDDEN_SUPPRESSION_RULE {
+                        permission = suppression_permission(setting, &known, &mut problems);
+                    }
+                    let state = state_of_level(setting.level.value, baseline.state_of(&rule));
+                    origins.insert(rule.clone(), setting.level.span);
+                    enablement = enablement.with_state(rule, state);
+                }
+            }
         }
-        let state = state_of_level(setting.level.value, baseline.state_of(&rule));
-        origins.insert(rule.clone(), setting.level.span);
-        enablement = enablement.with_state(rule, state);
     }
     let disable_path = SettingPath::root().key("lint").key("rules").key("disable");
     for (index, name) in configuration.disabled_rules.iter().enumerate() {
-        let path = disable_path.index(index);
-        if let Some((rule_name, code_name)) = name.value.split_once('/') {
-            if let Some((rule, code)) =
-                known.resolve_code(name, rule_name, code_name, &path, &mut problems)
-            {
-                code_origins.insert((rule.clone(), code.clone()), name.span);
-                enabling_code_settings.remove(&(rule.clone(), code.clone()));
-                enablement = enablement.with_code_state(rule, code, RuleState::Disabled);
-            }
+        let Some(selector) = known.selector(name, &disable_path.index(index), &mut problems) else {
             continue;
-        }
-        if let Some(rule) = known.resolve(name, &path, &mut problems) {
-            origins.insert(rule.clone(), name.span);
-            enablement = enablement.with_state(rule, RuleState::Disabled);
+        };
+        for check in selector.checks() {
+            match check {
+                RuleCheck::OneCode { rule, code } => {
+                    code_origins.insert((rule.clone(), code.clone()), name.span);
+                    enabling_code_settings.remove(&(rule.clone(), code.clone()));
+                    enablement = enablement.with_code_state(rule, code, RuleState::Disabled);
+                }
+                RuleCheck::WholeRule { rule } => {
+                    origins.insert(rule.clone(), name.span);
+                    enablement = enablement.with_state(rule, RuleState::Disabled);
+                }
+            }
         }
     }
     for ((rule, code), (path, span)) in enabling_code_settings {

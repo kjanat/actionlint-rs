@@ -11,17 +11,20 @@ use actionlint::report_rendering::{ReportFormat, ReportOptions, render_report};
 use actionlint::rule_api::RuleDeclaration;
 use actionlint::source_text::SourceId;
 use actionlint::{
-    EffectiveSettings, LoadedConfiguration, NativeFileSystem, NetworkAccess, RuleState,
-    TerminalColors, builtin_rule_set, check_configuration_file, check_verdict,
+    EffectiveSettings, LoadedConfiguration, NativeFileSystem, NativeHttpClient, NetworkAccess,
+    RuleState, TerminalColors, builtin_rule_set, check_configuration_file, check_verdict,
     default_cache_directory, effective_settings, project_root_of_the_working_directory,
     resolved_lint_settings,
 };
-use fujo::{CliError, Command, flag, group};
+use fujo::{CliError, Command, Output, flag, group};
 use serde::Serialize;
 
 use crate::check_command::exit_status_of;
 use crate::operational_failure::{operational_failure, with_help};
-use crate::project_input_flags::{ProjectInputValues, command_line_settings, project_input_flags};
+use crate::project_input_flags::{
+    ProjectInputValues, command_line_settings, project_input_flags,
+    with_downloaded_enforced_policies,
+};
 
 const PROJECT_ROOT: &str = ".";
 
@@ -189,13 +192,21 @@ fn render_effective_listing(listing: &EffectiveConfigurationListing) -> String {
     text
 }
 
-fn current_settings(project: &ProjectInputValues<'_>) -> Result<EffectiveSettings, CliError> {
+fn current_settings(
+    project: &ProjectInputValues<'_>,
+    output: &Output,
+) -> Result<EffectiveSettings, CliError> {
     let project_root = project_root_of_the_working_directory(&NativeFileSystem)
         .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))?;
     effective_settings(
         &NativeFileSystem,
         &project_root,
-        &command_line_settings(project),
+        &with_downloaded_enforced_policies(
+            command_line_settings(project),
+            &NativeHttpClient::new(),
+            output,
+        )
+        .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))?,
         default_cache_directory(),
     )
     .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))
@@ -212,7 +223,7 @@ fn show_command() -> Command {
         .describe("Show the effective configuration of the current directory and the origin of each value")
         .inputs(project_input_flags())
         .action(|context, project: ProjectInputValues<'_>, ()| {
-            let settings = current_settings(&project)?;
+            let settings = current_settings(&project, context.out)?;
             let listing = effective_listing(&settings, &builtin_declarations()?)?;
             if context.out.options().json {
                 context.out.json(&listing)?;
@@ -233,7 +244,7 @@ fn validate_command() -> Command {
         .describe("Validate the configuration file of the current directory")
         .inputs(project_input_flags())
         .action(|context, project: ProjectInputValues<'_>, ()| {
-            let settings = current_settings(&project)?;
+            let settings = current_settings(&project, context.out)?;
             let json = context.out.options().json;
             let checked =
                 check_configuration_file(&settings, &builtin_declarations()?).map_err(|error| {

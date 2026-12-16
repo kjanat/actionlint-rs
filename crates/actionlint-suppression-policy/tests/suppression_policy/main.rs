@@ -1,4 +1,6 @@
 use indoc::{formatdoc, indoc};
+mod enforced_lifecycle_findings;
+mod go_selectors;
 mod remote_call_chains;
 mod remote_call_site_directives;
 mod suppressions_of_rules_that_left_a_location_unchecked;
@@ -15,14 +17,14 @@ use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, ProjectBuilder, ReferenceUnavailability,
     UnavailableReference,
 };
-use actionlint_rule_api::{DeclaredCodeFamily, RuleDeclaration};
+use actionlint_rule_api::{DeclaredCode, DeclaredCodeFamily, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_suppression_policy::{
     ConfiguredIgnore, ForbiddenRules, ForbiddenSuppressionReporting, GO_RULE_CORRESPONDENCES,
     IgnoreLocation, IgnoreLocationDefect, PolicyOutcome, RepositoryRootInSourceNames, RuleCheck,
     RuleEnablement, RuleState, SuppressionPermission, SuppressionPolicy, SuppressionSelector,
     SuppressionSource, UnusedConfiguredIgnoreReporting, apply_policy, go_rule_correspondence,
-    go_rule_ids_selecting, go_rule_selector,
+    go_rule_ids_selecting, go_rule_selector, suppression_policy_rule_declarations,
 };
 
 const CLEAN_JOB: &str = concat!(
@@ -441,7 +443,9 @@ fn invalid_directives_are_reported() {
 fn forbidding(reporting: ForbiddenSuppressionReporting) -> SuppressionPolicy {
     SuppressionPolicy {
         permission: SuppressionPermission::Forbidden {
-            rules: ForbiddenRules::ListedRules(vec![RuleId::new("job-id").unwrap()]),
+            rules: ForbiddenRules::ListedChecks(vec![RuleCheck::WholeRule {
+                rule: RuleId::new("job-id").unwrap(),
+            }]),
             reporting,
         },
         ..SuppressionPolicy::default()
@@ -1472,10 +1476,32 @@ fn a_configured_ignore_naming_a_go_rule_id_selects_the_corresponding_rules() {
     );
 }
 
+fn errexit_status_declaration_of_the_rshellcheck_plugin() -> RuleDeclaration {
+    RuleDeclaration::new(
+        RuleId::in_namespace(
+            &RuleNamespace::new("rshellcheck").unwrap(),
+            &RuleId::new("errexit-status").unwrap(),
+        ),
+        "Report a read of $? right after a command in a bash or sh run script under errexit",
+        "RunScript",
+        vec![DeclaredCode::new(
+            DiagnosticCode::new("status-read-after-errexit-command").unwrap(),
+            Severity::Warning,
+        )],
+        Vec::new(),
+    )
+    .unwrap()
+}
+
 #[test]
 fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
-    let rules = builtin_rule_set().unwrap();
-    let declarations = rules.declarations();
+    let declarations: Vec<RuleDeclaration> = builtin_rule_set()
+        .unwrap()
+        .declarations()
+        .into_iter()
+        .chain(suppression_policy_rule_declarations().unwrap())
+        .chain([errexit_status_declaration_of_the_rshellcheck_plugin()])
+        .collect();
     let (actual, expected): (Vec<_>, Vec<_>) = GO_RULE_CORRESPONDENCES
         .iter()
         .map(|correspondence| {
@@ -1497,13 +1523,7 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
                 .map(|declaration| declaration.id().to_string());
             let declared_checks = same_named_rule
                 .into_iter()
-                .chain(
-                    correspondence
-                        .checks
-                        .iter()
-                        .filter(|check| !check.rule().contains(':'))
-                        .map(|check| check.text()),
-                )
+                .chain(correspondence.checks.iter().map(|check| check.text()))
                 .collect::<Vec<_>>();
             (
                 (
@@ -1514,7 +1534,7 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
                 (
                     correspondence.go_rule,
                     Some(*correspondence),
-                    (!declared_checks.is_empty()).then_some(declared_checks),
+                    Some(declared_checks),
                 ),
             )
         })

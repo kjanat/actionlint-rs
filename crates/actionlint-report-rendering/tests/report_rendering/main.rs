@@ -10,7 +10,8 @@ mod sarif_report;
 
 use actionlint_analysis_engine::AnalysisReport;
 use actionlint_diagnostic::{
-    Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, Location, RuleId, Severity,
+    Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, LifecyclePolicyEnforcement,
+    LifecyclePolicyReport, LifecycleReport, Location, RuleId, Severity,
 };
 use actionlint_project_model::{Project, ProjectBuilder};
 use actionlint_report_rendering::{
@@ -112,6 +113,52 @@ fn finding(
 
 fn sample_error(at: Location, wording: impl Into<DiagnosticWording>) -> Diagnostic {
     finding(Severity::Error, "sample-error", at, wording)
+}
+
+/// The report follows `TestLifecycleOutput` of the Go implementation.
+///
+/// - [`lifecycle_test.go`, lines 16 to 26][go-report]
+///
+/// [go-report]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/output/lifecycle_test.go#L16-L26
+fn retiring_runner_lifecycle() -> LifecycleReport {
+    let policy =
+        |id: &str, description: &str, origin: &str, severity, starts_on: &str, enforcement| {
+            LifecyclePolicyReport {
+                id: id.to_owned(),
+                description: description.to_owned(),
+                origin: origin.to_owned(),
+                severity,
+                starts_on: starts_on.to_owned(),
+                enforcement,
+            }
+        };
+    LifecycleReport {
+        subject: "runners".to_owned(),
+        name: "ubuntu-22.04".to_owned(),
+        event: "support-ends".to_owned(),
+        source: "https://example.com/notice".to_owned(),
+        announced_on: Some("2026-01-01".to_owned()),
+        effective_on: Some("2026-12-01".to_owned()),
+        as_of: "2026-11-15".to_owned(),
+        policies: vec![
+            policy(
+                "retirement-warning",
+                "Warn before retirement",
+                "project",
+                Severity::Warning,
+                "2026-09-01",
+                LifecyclePolicyEnforcement::Optional,
+            ),
+            policy(
+                "retirement-required",
+                "Require migration",
+                "organization",
+                Severity::Error,
+                "2026-11-01",
+                LifecyclePolicyEnforcement::Required,
+            ),
+        ],
+    }
 }
 
 fn complete_report_of(diagnostics: Vec<Diagnostic>) -> AnalysisReport {

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use crate::{
     ProjectWithOneSourceFile, SourceFileInAProject, complete_report_of, finding, finding_of_rule,
     location_in_a_source_no_project_holds, location_inside_the_first_character_of,
-    rendered_projects, sample_error,
+    rendered_projects, retiring_runner_lifecycle, sample_error,
 };
 
 fn sarif_of_projects(projects: &[ProjectAnalysis<'_>]) -> Value {
@@ -622,5 +622,61 @@ fn each_rule_defect_is_a_sarif_notification_at_level_error_before_the_notes_of_i
             ]),
             json!([]),
         ),
+    );
+}
+
+/// The lifecycle object sits in the properties of a result, as `sarifResultProperties` of the Go
+/// implementation carries it.
+///
+/// - [`sarif.go`, lines 68 to 72 and 223 to 225][go-sarif]
+///
+/// [go-sarif]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/output/sarif.go#L68-L225
+#[test]
+fn a_result_carries_the_lifecycle_report_of_its_finding_in_its_properties() {
+    let workflow = ProjectWithOneSourceFile::named("ci.yml", "runs-on: ubuntu-22.04\n");
+    let at_the_runner = workflow.location_of("runs-on: ", "ubuntu-22.04");
+    let results = sarif_results_of_findings(
+        &workflow.project,
+        vec![
+            sample_error(at_the_runner, "the runner is retiring")
+                .with_lifecycle(retiring_runner_lifecycle()),
+            sample_error(at_the_runner, "the label is odd"),
+        ],
+    );
+    similar_asserts::assert_eq!(
+        actual: results
+            .iter()
+            .map(|result| result["properties"]["lifecycle"].clone())
+            .collect::<Vec<_>>(),
+        expected: vec![
+            json!({
+                "subject": "runners",
+                "name": "ubuntu-22.04",
+                "event": "support-ends",
+                "source": "https://example.com/notice",
+                "announced_on": "2026-01-01",
+                "effective_on": "2026-12-01",
+                "as_of": "2026-11-15",
+                "policies": [
+                    {
+                        "id": "retirement-warning",
+                        "description": "Warn before retirement",
+                        "origin": "project",
+                        "severity": "warning",
+                        "starts_on": "2026-09-01",
+                        "enforced": false
+                    },
+                    {
+                        "id": "retirement-required",
+                        "description": "Require migration",
+                        "origin": "organization",
+                        "severity": "error",
+                        "starts_on": "2026-11-01",
+                        "enforced": true
+                    }
+                ]
+            }),
+            Value::Null,
+        ],
     );
 }

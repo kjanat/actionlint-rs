@@ -11,10 +11,14 @@ use actionlint_analysis_cancellation::{AnalysisCancellation, AnalysisCancelled};
 use actionlint_analysis_engine::sort_diagnostics;
 use actionlint_analysis_engine::{AnalysisReport, analyze_until_cancelled};
 
+use crate::configuration_messages::{
+    runner_snapshot_problem_help, runner_snapshot_problem_statement,
+};
 use crate::configured_check::{ConfigurationLoadError, project_inputs_in_located_roots};
 use actionlint_builtin_rules::builtin_rule_set;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 use actionlint_configuration::NO_PLUGIN_OPTIONS;
+use actionlint_configuration::RunnerSnapshotProblem;
 use actionlint_diagnostic::{Completeness, Diagnostic, InvalidIdentifier};
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_diagnostic::{IncompleteRuleAnalysis, Location, RuleId, Severity, UnevaluatedPlace};
@@ -174,6 +178,10 @@ pub enum CheckError {
     #[cfg(not(target_arch = "wasm32"))]
     PluginLoad(PluginLoadError),
     Configuration(ConfigurationLoadError),
+    RunnerSnapshot(RunnerSnapshotProblem),
+    NoRunnerProviderForTarget {
+        target: String,
+    },
     NoCacheDirectory,
     Cancelled(AnalysisCancelled),
 }
@@ -202,6 +210,8 @@ impl CheckError {
     pub fn help(&self) -> Option<&'static str> {
         match self {
             Self::NoCacheDirectory => Some("pass --cache-directory or set network.cache-directory"),
+            Self::RunnerSnapshot(problem) => Some(runner_snapshot_problem_help(problem)),
+            Self::NoRunnerProviderForTarget { .. } => Some("pass --runner-target github"),
             Self::InvalidBuiltinRules(_)
             | Self::InvalidPolicyIdentifier(_)
             | Self::Discovery(_)
@@ -232,6 +242,13 @@ impl fmt::Display for CheckError {
             #[cfg(not(target_arch = "wasm32"))]
             Self::PluginLoad(error) => error.fmt(formatter),
             Self::Configuration(error) => error.fmt(formatter),
+            Self::RunnerSnapshot(problem) => {
+                formatter.write_str(&runner_snapshot_problem_statement(problem))
+            }
+            Self::NoRunnerProviderForTarget { target } => write!(
+                formatter,
+                "no runner provider serves the runner target \"{target}\" of the runs-on in this project"
+            ),
             Self::NoCacheDirectory => formatter.write_str("the platform has no cache directory"),
             Self::Cancelled(cancelled) => cancelled.fmt(formatter),
         }

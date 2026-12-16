@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
-use actionlint::{CheckEnvironment, CommandLineSettings, ConfigurationChoice};
+use actionlint::{CalendarDate, CheckEnvironment, CommandLineSettings, ConfigurationChoice};
 use lsp_server::{Connection, Message, ProtocolError};
 
 use crate::json_rpc_message::JsonRpcMessage;
@@ -214,15 +214,23 @@ impl LanguageServer<'_> {
 
 pub trait LanguageServerHost: Send + Sync + 'static {
     fn check_environment(&self) -> CheckEnvironment<'_>;
+
+    /// The date of the host clock, which each analysis takes as its assessment date unless the
+    /// settings name one.
+    fn today(&self) -> CalendarDate;
 }
 
 fn start_analysis_thread<Host: LanguageServerHost>(
     host: Arc<Host>,
-    settings: CommandLineSettings,
+    mut settings: CommandLineSettings,
     snapshot: AnalysisSnapshot,
     events: Sender<ServerEvent>,
 ) {
     thread::spawn(move || {
+        settings
+            .runner_host_inputs
+            .assessment_date
+            .get_or_insert_with(|| host.today());
         let _panic_notice = AnalysisThreadPanicNotice {
             events: events.clone(),
         };

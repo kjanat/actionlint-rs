@@ -5,14 +5,21 @@ use std::time::Duration;
 
 use actionlint_analysis_cancellation::AnalysisCancellation;
 use actionlint_analysis_engine::AnalysisReport;
-use actionlint_builtin_rules::{BuiltinRuleInputs, builtin_rule_set_with_inputs};
+use actionlint_builtin_rules::{
+    BuiltinRuleInputs, RunnerSupport, RuntimeLifecycle, builtin_rule_set,
+    builtin_rule_set_with_inputs,
+};
 use actionlint_configuration::{
     CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat, ConfigurationProblem,
     ConfigurationProblemSeverity, FileSelection, LocalActionSource, NO_PLUGIN_OPTIONS,
     ParsedConfigurationFile, ResolvedLintSettings, RuleOptions, parse_configuration_file,
-    resolve_lint_settings,
+    parse_runner_snapshot, resolve_lint_settings,
 };
 use actionlint_diagnostic::{Completeness, Diagnostic, DiagnosticCode, Location, RuleId, Severity};
+use actionlint_github_runner_compatibility::{
+    CalendarDate, LifecyclePolicy, LifecycleRuleLevel, NotificationSeverity, RunnerInventory,
+    WorkflowService,
+};
 use actionlint_host_interfaces::{
     EntryKindAfterFollowingLinks, FileSystem, FileSystemError, GitRepository, RemoteRepositoryFiles,
 };
@@ -22,17 +29,19 @@ use actionlint_project_discovery::{
     RequestedPathsInProjectRoot, discover_requested_paths, display_path_from_working_directory,
     lexically_normalized_path, locate_project_root,
 };
-use actionlint_project_model::{ProjectBuilder, RepositoryFileScope};
+use actionlint_project_model::{Project, ProjectBuilder, RepositoryFileScope, RunnerProvider};
 use actionlint_reference_resolution::{
     DEFAULT_NAMED_REFERENCE_FRESHNESS, NamedReferenceFreshness, NetworkAccess,
     RemoteFileCachePolicy,
 };
-use actionlint_rule_api::RuleDeclaration;
+use actionlint_rule_api::{Rule, RuleDeclaration};
 use actionlint_shell_command_analysis::CustomShells;
 use actionlint_source_text::{ColumnUnit, SourceId, SourceText, Span};
 use actionlint_suppression_policy::{
-    RemoteFindingVisibility, RepositoryRootInSourceNames, RuleEnablement, SuppressionPolicy,
+    RemoteFindingVisibility, RepositoryRootInSourceNames, RuleEnablement, RuleState,
+    SuppressionPolicy,
 };
+use actionlint_workflow_model::JobKind;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::check::load_plugins;
@@ -41,6 +50,9 @@ use crate::check::{
     ProjectHosts, analyze_discovered_project,
 };
 use crate::configuration_messages::configuration_problem_wording;
+use crate::enforced_lifecycle_policies::{
+    DownloadedPolicyDocuments, EnforcedLifecyclePolicyError, read_enforced_lifecycle_policies,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConfigurationChoice {
@@ -56,6 +68,87 @@ pub struct CommandLineSettings {
     pub cache_directory: Option<PathBuf>,
     pub plugin_components: Vec<PathBuf>,
     pub remote_findings: Option<RemoteFindingVisibility>,
+    pub runner_host_inputs: RunnerHostInputs,
+    pub enforced_lifecycle_policy_files: Vec<PathBuf>,
+    pub downloaded_enforced_lifecycle_policies: DownloadedPolicyDocuments,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RunnerProviderChoice {
+    #[default]
+    GitHubRunnerLabels,
+    RunnerInventorySnapshot,
+}
+
+/// The runner inputs that the Go implementation takes from `--as-of`, `--runner-as-of`,
+/// `--runner-provider`, `--runner-scope` and `--runner-snapshot`. A project without a
+/// `scope` reads the snapshot against its root path.
+///
+/// - [`runners.go`, lines 31 to 96][runner-flags]
+/// - [`prepare.go`, lines 41 to 48][scope]
+///
+/// [runner-flags]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/cli/runners.go#L31-L96
+/// [scope]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/runneracquisition/prepare.go#L41-L48
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RunnerHostInputs {
+    pub assessment_date: Option<CalendarDate>,
+    pub target: RunnerTarget,
+    pub provider: RunnerProviderChoice,
+    pub scope: Option<String>,
+    pub snapshot_text: Option<String>,
+    pub service: Option<WorkflowService>,
+}
+
+/// Only the GitHub runner target has a runner provider here. Go fails a check of a job with
+/// `runs-on` under another target that no plugin serves.
+///
+/// - [`prepare.go`, lines 49 to 92][providers]
+///
+/// [providers]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/runneracquisition/prepare.go#L49-L92
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum RunnerTarget {
+    #[default]
+    GitHub,
+    Other(String),
+}
+
+fn selects_a_runner(project: &Project) -> bool {
+    project
+        .documents()
+        .iter()
+        .filter_map(|document| document.workflow())
+        .flat_map(|workflow| workflow.jobs.iter().flat_map(|jobs| &jobs.jobs))
+        .any(|job| match &job.kind {
+            JobKind::StepRunning(job) => job.runs_on.is_some(),
+            JobKind::ReusableWorkflowCall(_) => false,
+        })
+}
+
+impl RunnerHostInputs {
+    fn record_on(&self, builder: &mut ProjectBuilder, root: &Path) -> Result<(), CheckError> {
+        if let Some(date) = self.assessment_date {
+            builder.record_assessment_date(date);
+        }
+        let scope = self
+            .scope
+            .clone()
+            .unwrap_or_else(|| root.display().to_string());
+        let inventory = self
+            .snapshot_text
+            .as_deref()
+            .map(|text| parse_runner_snapshot(text, &scope))
+            .transpose()
+            .map_err(CheckError::RunnerSnapshot)?;
+        match self.provider {
+            RunnerProviderChoice::GitHubRunnerLabels => {}
+            RunnerProviderChoice::RunnerInventorySnapshot => {
+                builder.record_runner_provider(RunnerProvider::RunnerInventory(
+                    inventory.unwrap_or_else(|| RunnerInventory::missing(scope)),
+                ));
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Default for CommandLineSettings {
@@ -66,6 +159,9 @@ impl Default for CommandLineSettings {
             cache_directory: None,
             plugin_components: Vec::new(),
             remote_findings: None,
+            runner_host_inputs: RunnerHostInputs::default(),
+            enforced_lifecycle_policy_files: Vec::new(),
+            downloaded_enforced_lifecycle_policies: DownloadedPolicyDocuments::default(),
         }
     }
 }
@@ -124,6 +220,7 @@ pub struct EffectiveSettings {
     pub named_reference_freshness: SettingValue<Duration>,
     pub plugin_components: Vec<SettingValue<ConfiguredPlugin>>,
     pub remote_findings: SettingValue<RemoteFindingVisibility>,
+    pub enforced_lifecycle_policies: Vec<LifecyclePolicy>,
 }
 
 impl EffectiveSettings {
@@ -144,12 +241,23 @@ impl EffectiveSettings {
         }
     }
 
-    pub fn builtin_rule_inputs(&self) -> BuiltinRuleInputs {
+    pub fn builtin_rule_inputs(
+        &self,
+        enablement: &RuleEnablement,
+    ) -> Result<BuiltinRuleInputs, CheckError> {
+        let runner_support_level = lifecycle_rule_level(enablement, RunnerSupport::METADATA.id)?;
+        let runtime_lifecycle_level =
+            lifecycle_rule_level(enablement, RuntimeLifecycle::METADATA.id)?;
         let Some(loaded) = &self.configuration else {
-            return BuiltinRuleInputs::default();
+            return Ok(BuiltinRuleInputs {
+                enforced_lifecycle_policies: self.enforced_lifecycle_policies.clone(),
+                runner_support_level,
+                runtime_lifecycle_level,
+                ..BuiltinRuleInputs::default()
+            });
         };
         let configuration = &loaded.parsed.configuration;
-        BuiltinRuleInputs {
+        Ok(BuiltinRuleInputs {
             repository_runner_labels: configuration.repository.runner_labels.clone(),
             repository_variables: configuration.repository.variables.clone(),
             repository_secrets: configuration.repository.secrets.clone(),
@@ -159,11 +267,49 @@ impl EffectiveSettings {
                 .rev()
                 .find_map(|setting| match &setting.options {
                     Some(RuleOptions::JobTimeout(limits)) => Some(*limits),
-                    Some(RuleOptions::ForbiddenSuppression(_)) | None => None,
+                    Some(
+                        RuleOptions::ForbiddenSuppression(_)
+                        | RuleOptions::MissingPermissions(_)
+                        | RuleOptions::ExcessiveMacOsRunnerUsage(_),
+                    )
+                    | None => None,
                 })
                 .unwrap_or_default(),
+            permission_requirement: configuration
+                .rule_settings
+                .iter()
+                .rev()
+                .find_map(|setting| match &setting.options {
+                    Some(RuleOptions::MissingPermissions(requirement)) => Some(*requirement),
+                    Some(
+                        RuleOptions::ForbiddenSuppression(_)
+                        | RuleOptions::JobTimeout(_)
+                        | RuleOptions::ExcessiveMacOsRunnerUsage(_),
+                    )
+                    | None => None,
+                })
+                .unwrap_or_default(),
+            repository_service: configuration.repository.service.clone(),
+            lifecycle_policies: configuration.lifecycle_policies.clone(),
+            enforced_lifecycle_policies: self.enforced_lifecycle_policies.clone(),
+            mac_os_jobs_per_matrix_limit: configuration
+                .rule_settings
+                .iter()
+                .rev()
+                .find_map(|setting| match &setting.options {
+                    Some(RuleOptions::ExcessiveMacOsRunnerUsage(limit)) => Some(*limit),
+                    Some(
+                        RuleOptions::ForbiddenSuppression(_)
+                        | RuleOptions::JobTimeout(_)
+                        | RuleOptions::MissingPermissions(_),
+                    )
+                    | None => None,
+                })
+                .unwrap_or_default(),
+            runner_support_level,
+            runtime_lifecycle_level,
             custom_shells: configuration.custom_shells(),
-        }
+        })
     }
 
     pub fn custom_shells(&self) -> CustomShells {
@@ -195,6 +341,7 @@ pub enum ConfigurationLoadError {
     NotAFile(PathBuf),
     UnknownFormat(PathBuf),
     TooLarge(PathBuf),
+    EnforcedLifecyclePolicy(EnforcedLifecyclePolicyError),
 }
 
 impl fmt::Display for ConfigurationLoadError {
@@ -218,6 +365,7 @@ impl fmt::Display for ConfigurationLoadError {
                 "{}: the configuration file is larger than 4 GiB",
                 path.display()
             ),
+            Self::EnforcedLifecyclePolicy(error) => error.fmt(formatter),
         }
     }
 }
@@ -347,6 +495,12 @@ pub fn effective_settings(
     platform_cache_directory: Option<PathBuf>,
 ) -> Result<EffectiveSettings, ConfigurationLoadError> {
     let configuration = load_configuration(file_system, project_root, &command_line.configuration)?;
+    let enforced_lifecycle_policies = read_enforced_lifecycle_policies(
+        file_system,
+        &command_line.downloaded_enforced_lifecycle_policies,
+        &command_line.enforced_lifecycle_policy_files,
+    )
+    .map_err(ConfigurationLoadError::EnforcedLifecyclePolicy)?;
     let file = configuration
         .as_ref()
         .map(|loaded| &loaded.parsed.configuration);
@@ -457,6 +611,7 @@ pub fn effective_settings(
         named_reference_freshness,
         plugin_components,
         remote_findings,
+        enforced_lifecycle_policies,
     })
 }
 
@@ -699,6 +854,22 @@ pub fn check_paths_with_configuration(
     )
 }
 
+fn lifecycle_rule_level(
+    enablement: &RuleEnablement,
+    rule: &'static str,
+) -> Result<LifecycleRuleLevel, CheckError> {
+    let rule = RuleId::new(rule).map_err(CheckError::InvalidPolicyIdentifier)?;
+    Ok(match enablement.state_of(&rule) {
+        RuleState::Enabled => LifecycleRuleLevel::Default,
+        RuleState::EnabledWithSeverity(severity) => LifecycleRuleLevel::Fixed(match severity {
+            Severity::Information => NotificationSeverity::Information,
+            Severity::Warning => NotificationSeverity::Warning,
+            Severity::Error => NotificationSeverity::Error,
+        }),
+        RuleState::Disabled => LifecycleRuleLevel::Off,
+    })
+}
+
 pub fn check_paths_with_configuration_until_cancelled(
     environment: &CheckEnvironment<'_>,
     paths: &[PathBuf],
@@ -714,8 +885,9 @@ pub fn check_paths_with_configuration_until_cancelled(
             environment.platform_cache_directory.clone(),
         )
         .map_err(CheckError::Configuration)?;
-        let rules = builtin_rule_set_with_inputs(settings.builtin_rule_inputs())
-            .map_err(CheckError::InvalidBuiltinRules)?;
+        let builtin_declarations = builtin_rule_set()
+            .map_err(CheckError::InvalidBuiltinRules)?
+            .declarations();
         let selection = settings.file_selection();
         let mut project: DiscoveredProject = discover_requested_paths(
             environment.file_system,
@@ -726,6 +898,9 @@ pub fn check_paths_with_configuration_until_cancelled(
             cancellation,
         )
         .map_err(CheckError::of_discovery)?;
+        command_line
+            .runner_host_inputs
+            .record_on(project.builder_mut(), &input.root)?;
         for source in settings.local_action_sources() {
             project.builder_mut().record_local_action_source(
                 source.action_directory.value.clone(),
@@ -767,10 +942,16 @@ pub fn check_paths_with_configuration_until_cancelled(
                 CheckPlugins::unavailable(&plugin_references)
             }
         };
-        let mut declarations = rules.declarations();
+        let mut declarations = builtin_declarations;
         declarations.extend(plugins.declarations());
         let source = configuration_source.unwrap_or(SourceId::new(0));
         let lint = resolved_lint_settings(&settings, source, &declarations)?;
+        let mut rule_inputs = settings.builtin_rule_inputs(&lint.enablement)?;
+        if let Some(service) = &command_line.runner_host_inputs.service {
+            rule_inputs.repository_service = service.clone();
+        }
+        let rules =
+            builtin_rule_set_with_inputs(rule_inputs).map_err(CheckError::InvalidBuiltinRules)?;
         let mut problems: Vec<ConfigurationProblem> = settings
             .configuration
             .as_ref()
@@ -819,6 +1000,13 @@ pub fn check_paths_with_configuration_until_cancelled(
             },
             cancellation,
         )?;
+        if let RunnerTarget::Other(target) = &command_line.runner_host_inputs.target
+            && selects_a_runner(&project_result.project)
+        {
+            return Err(CheckError::NoRunnerProviderForTarget {
+                target: target.clone(),
+            });
+        }
         project_result
             .analysis
             .diagnostics

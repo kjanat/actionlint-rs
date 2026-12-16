@@ -1,7 +1,7 @@
 use actionlint_analysis_engine::AnalysisReport;
 use actionlint_diagnostic::{
     Blocking, Completeness, Diagnostic, DiagnosticWording, Fix, FixApplicability, InvalidFix,
-    RuleId, Severity, TextEdit, UnevaluatedPlace, UnevaluatedReason,
+    LifecycleReport, RuleId, Severity, TextEdit, UnevaluatedPlace, UnevaluatedReason,
 };
 use actionlint_project_model::{Project, ProjectBuilder};
 use actionlint_report_rendering::{
@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use crate::{
     ProjectWithOneSourceFile, SourceFileInAProject, complete_report_of, finding,
     location_in_a_source_no_project_holds, location_inside_the_first_character_of,
-    rendered_projects, rendered_report, sample_error,
+    rendered_projects, rendered_report, retiring_runner_lifecycle, sample_error,
 };
 
 fn json_of_projects(projects: &[ProjectAnalysis<'_>]) -> Value {
@@ -545,5 +545,73 @@ fn the_json_report_joins_the_findings_notes_and_rule_defects_of_all_projects() {
             ],
             vec![json!("first-rule"), json!("second-rule")],
         ),
+    );
+}
+
+/// The keys follow `TestLifecycleOutput` and `TestLifecycleOptionalDatesAreOmitted` of the Go
+/// implementation.
+///
+/// - [`lifecycle_test.go`, lines 16 to 129][go-json]
+///
+/// [go-json]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/output/lifecycle_test.go#L16-L129
+#[test]
+fn a_finding_with_a_lifecycle_report_carries_it_and_leaves_out_missing_dates() {
+    let workflow = ProjectWithOneSourceFile::named("ci.yml", "runs-on: ubuntu-22.04\n");
+    let at_the_runner = workflow.location_of("runs-on: ", "ubuntu-22.04");
+    let without_dates = LifecycleReport {
+        announced_on: None,
+        effective_on: None,
+        policies: Vec::new(),
+        ..retiring_runner_lifecycle()
+    };
+    let diagnostics = json_diagnostics_of_findings(
+        &workflow.project,
+        vec![
+            sample_error(at_the_runner, "the runner is retiring")
+                .with_lifecycle(retiring_runner_lifecycle()),
+            sample_error(at_the_runner, "the runner is unknown").with_lifecycle(without_dates),
+            sample_error(at_the_runner, "the label is odd"),
+        ],
+    );
+    similar_asserts::assert_eq!(
+        actual: property_of_each(&diagnostics, "lifecycle"),
+        expected: vec![
+            json!({
+                "subject": "runners",
+                "name": "ubuntu-22.04",
+                "event": "support-ends",
+                "source": "https://example.com/notice",
+                "announced_on": "2026-01-01",
+                "effective_on": "2026-12-01",
+                "as_of": "2026-11-15",
+                "policies": [
+                    {
+                        "id": "retirement-warning",
+                        "description": "Warn before retirement",
+                        "origin": "project",
+                        "severity": "warning",
+                        "starts_on": "2026-09-01",
+                        "enforced": false
+                    },
+                    {
+                        "id": "retirement-required",
+                        "description": "Require migration",
+                        "origin": "organization",
+                        "severity": "error",
+                        "starts_on": "2026-11-01",
+                        "enforced": true
+                    }
+                ]
+            }),
+            json!({
+                "subject": "runners",
+                "name": "ubuntu-22.04",
+                "event": "support-ends",
+                "source": "https://example.com/notice",
+                "as_of": "2026-11-15",
+                "policies": []
+            }),
+            Value::Null,
+        ],
     );
 }

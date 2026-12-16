@@ -90,7 +90,7 @@ function replaceTheTrappedServer(error, unanswered) {
 
 function runScheduledAnalysis() {
 	try {
-		post(server.runScheduledAnalysis());
+		post(server.runScheduledAnalysis(new Date()));
 	} catch (error) {
 		if (!(error instanceof WebAssembly.RuntimeError)) throw error;
 		replaceTheTrappedServer(error, undefined);

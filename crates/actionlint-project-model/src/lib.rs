@@ -23,7 +23,7 @@ pub use crate::documents::{
     ProjectDocument, StepReference,
 };
 pub use crate::evaluation_points::evaluation_point;
-pub use crate::project::{Project, ProjectBuilder, ProjectBuilderError};
+pub use crate::project::{Project, ProjectBuilder, ProjectBuilderError, RunnerProvider};
 pub use crate::project_call_graph::{ProjectCallGraph, StepSequenceInvocation};
 pub use crate::repository_files::{
     ActionExecutionFile, ActionExecutionFileKey, RepositoryFileMode, RepositoryFileModes,

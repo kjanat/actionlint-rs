@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use actionlint::{
-    CheckEnvironment, CommandLineSettings, PluginSupport, RemoteFileCachePolicy,
-    RemoteRepositoryFiles, RepositoryFileScope,
+    CalendarDate, CheckEnvironment, CommandLineSettings, PluginSupport, RemoteFileCachePolicy,
+    RemoteRepositoryFiles, RepositoryFileScope, RunnerHostInputs,
 };
 use actionlint_host_interfaces::{
     DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure,
@@ -223,7 +223,10 @@ impl BrowserLanguageServer {
         self.outgoing_texts()
     }
 
-    pub fn run_scheduled_analysis(&mut self) -> Result<Vec<String>, BrowserLanguageServerError> {
+    pub fn run_scheduled_analysis(
+        &mut self,
+        assessment_date: Option<CalendarDate>,
+    ) -> Result<Vec<String>, BrowserLanguageServerError> {
         let Some(snapshot) = self.scheduled_analysis.take() else {
             return Ok(Vec::new());
         };
@@ -250,7 +253,13 @@ impl BrowserLanguageServer {
         };
         let completed = analyze_snapshot(
             &environment,
-            &CommandLineSettings::default(),
+            &CommandLineSettings {
+                runner_host_inputs: RunnerHostInputs {
+                    assessment_date,
+                    ..RunnerHostInputs::default()
+                },
+                ..CommandLineSettings::default()
+            },
             &snapshot,
             &self.notes_of_the_host,
             &WithoutRemoteDocumentFiles,
@@ -373,7 +382,7 @@ mod tests {
     }
 
     fn analyzed(server: &mut BrowserLanguageServer) -> Vec<Value> {
-        parsed(server.run_scheduled_analysis().unwrap())
+        parsed(server.run_scheduled_analysis(None).unwrap())
     }
 
     fn parsed(texts: Vec<String>) -> Vec<Value> {
@@ -707,7 +716,7 @@ mod workspace_shapes {
     }
 
     fn analyzed(server: &mut BrowserLanguageServer) -> Vec<Value> {
-        parsed(server.run_scheduled_analysis().unwrap())
+        parsed(server.run_scheduled_analysis(None).unwrap())
     }
 
     fn parsed(texts: Vec<String>) -> Vec<Value> {
@@ -825,6 +834,49 @@ mod workspace_shapes {
                 uri_of("actions/setup/action.yml"),
                 ["missing-required-key"]
             ])]
+        );
+    }
+
+    #[test]
+    fn the_date_of_the_host_lets_runner_support_and_runtime_lifecycle_report() {
+        let codes_on = |assessment_date: Option<CalendarDate>| {
+            let mut server = initialized();
+            open(
+                &mut server,
+                ".github/actionlint.yaml",
+                "repository: { service: github.com }\n",
+            );
+            open(
+                &mut server,
+                ".github/workflows/ci.yml",
+                indoc! {r#"
+                    on: push
+                    permissions: {}
+                    jobs:
+                      build:
+                        runs-on: [self-hosted, linux, arm]
+                        steps:
+                          - uses: actions/setup-node@v4
+                            with:
+                              node-version: 16
+                "#},
+            );
+            publications(&parsed(
+                server.run_scheduled_analysis(assessment_date).unwrap(),
+            ))
+            .into_iter()
+            .filter(|publication| publication[0] == json!(uri_of(".github/workflows/ci.yml")))
+            .collect::<Vec<_>>()
+        };
+        similar_asserts::assert_eq!(
+            actual: [codes_on(CalendarDate::parse("2026-12-08")), codes_on(None)],
+            expected: [
+                vec![json!([
+                    uri_of(".github/workflows/ci.yml"),
+                    ["unsupported", "support-ends"]
+                ])],
+                Vec::new(),
+            ]
         );
     }
 

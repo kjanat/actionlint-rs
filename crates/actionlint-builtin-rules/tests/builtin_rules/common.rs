@@ -1,11 +1,12 @@
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_diagnostic::{EvaluationPoint, FixApplicability, ReportedText, Severity};
+use actionlint_github_runner_compatibility::CalendarDate;
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
     ProjectBuilder, ReferenceUnavailability, RepositoryFileMode, RepositoryFileModes,
-    RepositoryPathPresence, StepReference, UnavailableReference, UsesCaller, UsesResolution,
-    UsesSiteId, WorkflowNameCoverage, WorkflowNameEntry, WorkflowNameInventory,
+    RepositoryPathPresence, RunnerProvider, StepReference, UnavailableReference, UsesCaller,
+    UsesResolution, UsesSiteId, WorkflowNameCoverage, WorkflowNameEntry, WorkflowNameInventory,
 };
 use actionlint_rule_api::RuleSet;
 use actionlint_suppression_policy::evaluation_point_of;
@@ -223,6 +224,15 @@ impl ProjectFixture {
 
     pub fn workflow_name_inventory(&mut self, inventory: WorkflowNameInventory) {
         self.builder.record_workflow_name_inventory(inventory);
+    }
+
+    pub fn assessment_date(&mut self, date: &str) {
+        self.builder
+            .record_assessment_date(CalendarDate::parse(date).unwrap());
+    }
+
+    pub fn runner_provider(&mut self, provider: RunnerProvider) {
+        self.builder.record_runner_provider(provider);
     }
 
     pub fn build(self) -> Project {

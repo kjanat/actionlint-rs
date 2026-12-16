@@ -251,6 +251,7 @@ impl Lowerer {
                 max_parallel: fields
                     .value("max-parallel")
                     .and_then(|value| lowerer.templated_number(value, allowed)),
+                matrix_key: fields.entry("matrix").map(|(key, _)| key),
                 matrix: fields
                     .value("matrix")
                     .and_then(|value| lowerer.matrix(value)),

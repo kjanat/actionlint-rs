@@ -1,8 +1,14 @@
 use std::time::Duration;
 
 use actionlint_builtin_rules::{
-    JobTimeout, JobTimeoutLimits, RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes,
-    parse_runner_label_pattern,
+    ExcessiveMacOsRunnerUsage, JobTimeout, JobTimeoutLimits, MacOsJobsPerMatrixLimit,
+    MissingPermissions, PermissionRequirement, RepositoryNames, RepositoryRunnerLabels,
+    TimeoutMinutes, parse_runner_label_pattern,
+};
+use actionlint_github_runner_compatibility::{
+    LIFECYCLE_EVENT_KIND_NAMES, LIFECYCLE_SUBJECT_NAMES, LifecycleEventKind, LifecycleNotification,
+    LifecyclePolicy, LifecycleSubject, NOTIFICATION_SEVERITY_NAMES, NotificationSeverity,
+    NotificationStart, SERVICE_KIND_NAMES, ServerVersion, ServiceKind, WorkflowService,
 };
 use actionlint_glob_matching::{FilterPattern, FilterPatternKind, parse_filter_pattern};
 use actionlint_rule_api::Rule;
@@ -136,6 +142,26 @@ pub struct RuleSettingDeclaration {
 pub enum RuleOptions {
     ForbiddenSuppression(ForbiddenSuppressionOptions),
     JobTimeout(JobTimeoutLimits),
+    MissingPermissions(PermissionRequirement),
+    ExcessiveMacOsRunnerUsage(MacOsJobsPerMatrixLimit),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum PermissionLocation {
+    Workflow,
+    EveryJob,
+}
+
+const PERMISSION_LOCATION_NAMES: &[&str] = &["workflow", "every-job"];
+
+impl PermissionLocation {
+    fn parse(text: &str) -> Option<Self> {
+        match text {
+            "workflow" => Some(Self::Workflow),
+            "every-job" => Some(Self::EveryJob),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -203,6 +229,7 @@ pub struct RepositorySettings {
     pub runner_labels: RepositoryRunnerLabels,
     pub variables: RepositoryNames,
     pub secrets: RepositoryNames,
+    pub service: WorkflowService,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -240,6 +267,7 @@ pub struct ConfigurationFile {
     pub file_selection: FileSelection,
     pub network: NetworkSettings,
     pub remote_findings: Option<Spanned<RemoteFindingVisibility>>,
+    pub lifecycle_policies: Vec<LifecyclePolicy>,
 }
 
 fn json_value_of(node: &ConfigurationNode) -> serde_json::Value {
@@ -280,6 +308,7 @@ impl ConfigurationFile {
             file_selection: FileSelection::default(),
             network: NetworkSettings::default(),
             remote_findings: None,
+            lifecycle_policies: Vec::new(),
         }
     }
 
@@ -330,13 +359,21 @@ const RULE_GROUPS: &[&str] = &[
     "nursery",
 ];
 
-const UNSUPPORTED_LINT_KEYS: &[&str] = &[
-    "enabled",
-    "experimental",
-    "lifecycle",
-    "dependencies",
-    "message-ignores",
-];
+const UNSUPPORTED_LINT_KEYS: &[&str] =
+    &["enabled", "experimental", "dependencies", "message-ignores"];
+
+const REPOSITORY_SERVICE_NAMES: &[&str] =
+    &["github.com", "github-data-residency", "ghes", "unknown"];
+
+const ENTERPRISE_SERVER_SERVICE_NAMES: &[&str] = &["ghes"];
+
+const EFFECTIVE_DATE_NAMES: &[&str] = &["effective-date"];
+
+struct LifecycleMatch {
+    subjects: Vec<LifecycleSubject>,
+    events: Vec<LifecycleEventKind>,
+    services: Vec<ServiceKind>,
+}
 
 const FORBIDDEN_SUPPRESSION_RULE: &str = "forbidden-suppression";
 
@@ -347,6 +384,7 @@ pub fn parse_configuration_file(
     let tree = parse_configuration_tree(source, format);
     let mut decoder = Decoder {
         problems: tree.problems,
+        origin: source.name().to_owned(),
     };
     let mut configuration = ConfigurationFile::empty(format);
     if let Some(root) = &tree.root {
@@ -358,8 +396,82 @@ pub fn parse_configuration_file(
     }
 }
 
+/// The policies of one layer of an enforced lifecycle policy file. A layer that declares
+/// `lint.lifecycle.policies` replaces the inherited policy of each id it repeats and appends the
+/// others. A declared empty list or `null` drops every inherited policy, as the keyed merge of the
+/// Go implementation does.
+///
+/// - [`node.go`, lines 157 to 194][keyed-merge]
+///
+/// [keyed-merge]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/document/node.go#L157-L194
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeclaredLifecyclePolicies {
+    Undeclared,
+    Declared(Vec<LifecyclePolicy>),
+}
+
+impl DeclaredLifecyclePolicies {
+    pub fn merged_over(&self, inherited: Vec<LifecyclePolicy>) -> Vec<LifecyclePolicy> {
+        match self {
+            Self::Undeclared => inherited,
+            Self::Declared(policies) if policies.is_empty() => Vec::new(),
+            Self::Declared(policies) => {
+                let mut merged = inherited;
+                for policy in policies {
+                    match merged.iter_mut().find(|known| known.id == policy.id) {
+                        Some(known) => *known = policy.clone(),
+                        None => merged.push(policy.clone()),
+                    }
+                }
+                merged
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnforcedLifecyclePolicyLayer {
+    pub extends: Vec<Spanned<String>>,
+    pub policies: DeclaredLifecyclePolicies,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParsedEnforcedLifecyclePolicyLayer {
+    pub layer: EnforcedLifecyclePolicyLayer,
+    pub problems: Vec<ConfigurationProblem>,
+}
+
+/// An enforced lifecycle policy file holds `$schema`, `extends` and `lint.lifecycle`, as
+/// `enforcedLifecycleFile` of the Go implementation does.
+///
+/// - [`enforced_lifecycle.go`, lines 14 to 19 and 41 to 63][enforced-file]
+///
+/// [enforced-file]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/enforced_lifecycle.go#L14-L63
+pub fn parse_enforced_lifecycle_policy_layer(
+    source: &SourceText,
+    format: ConfigurationFormat,
+) -> ParsedEnforcedLifecyclePolicyLayer {
+    let tree = parse_configuration_tree(source, format);
+    let mut decoder = Decoder {
+        problems: tree.problems,
+        origin: source.name().to_owned(),
+    };
+    let mut layer = EnforcedLifecyclePolicyLayer {
+        extends: Vec::new(),
+        policies: DeclaredLifecyclePolicies::Undeclared,
+    };
+    if let Some(root) = &tree.root {
+        decoder.decode_enforced_lifecycle_policy_root(root, &mut layer);
+    }
+    ParsedEnforcedLifecyclePolicyLayer {
+        layer,
+        problems: decoder.problems,
+    }
+}
+
 struct Decoder {
     problems: Vec<ConfigurationProblem>,
+    origin: String,
 }
 
 fn is_empty_value(value: &ConfigurationNodeValue) -> bool {
@@ -569,6 +681,76 @@ impl Decoder {
         }
     }
 
+    fn decode_enforced_lifecycle_policy_root(
+        &mut self,
+        root: &ConfigurationNode,
+        layer: &mut EnforcedLifecyclePolicyLayer,
+    ) {
+        let ConfigurationNodeValue::Mapping(entries) = &root.value else {
+            self.unexpected(root, &SettingPath::root(), ExpectedValue::Mapping);
+            return;
+        };
+        for entry in entries {
+            let path = SettingPath::root().key(&entry.key);
+            match entry.key.as_str() {
+                "$schema" => match &entry.value.value {
+                    ConfigurationNodeValue::Text(_) => {}
+                    ConfigurationNodeValue::Null
+                    | ConfigurationNodeValue::Boolean(_)
+                    | ConfigurationNodeValue::Number(_)
+                    | ConfigurationNodeValue::Sequence(_)
+                    | ConfigurationNodeValue::Mapping(_)
+                    | ConfigurationNodeValue::DateTime(_) => {
+                        self.unexpected(&entry.value, &path, ExpectedValue::Text);
+                    }
+                },
+                "extends" => layer.extends = self.text_list(&entry.value, &path),
+                "lint" => {
+                    layer.policies = self.decode_enforced_lint(&entry.value, &path);
+                }
+                _ => self.unknown(entry, &path),
+            }
+        }
+    }
+
+    fn decode_enforced_lint(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> DeclaredLifecyclePolicies {
+        if node.value == ConfigurationNodeValue::Null {
+            return DeclaredLifecyclePolicies::Declared(Vec::new());
+        }
+        let Some(entries) = self.mapping(node, path) else {
+            return DeclaredLifecyclePolicies::Undeclared;
+        };
+        let mut policies = DeclaredLifecyclePolicies::Undeclared;
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "lifecycle" => {
+                    let declares_policies = match &entry.value.value {
+                        ConfigurationNodeValue::Null => true,
+                        ConfigurationNodeValue::Mapping(lifecycle) => {
+                            lifecycle.iter().any(|setting| setting.key == "policies")
+                        }
+                        ConfigurationNodeValue::Boolean(_)
+                        | ConfigurationNodeValue::Number(_)
+                        | ConfigurationNodeValue::Text(_)
+                        | ConfigurationNodeValue::Sequence(_)
+                        | ConfigurationNodeValue::DateTime(_) => false,
+                    };
+                    let decoded = self.decode_lifecycle(&entry.value, &entry_path);
+                    if declares_policies {
+                        policies = DeclaredLifecyclePolicies::Declared(decoded);
+                    }
+                }
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+        policies
+    }
+
     /// The legacy key moves to `repository.runners`.
     ///
     /// - [`repository_migration.go`, line 85][runner-migration]
@@ -633,13 +815,94 @@ impl Decoder {
                         ),
                     };
                 }
-                "service" | "default-workflow-permissions" | "environments" => {
+                "service" => {
+                    repository.service = self.decode_repository_service(&entry.value, &entry_path);
+                }
+                "default-workflow-permissions" | "environments" => {
                     self.unsupported(entry, &entry_path);
                 }
                 _ => self.unknown(entry, &entry_path),
             }
         }
         repository
+    }
+
+    /// The service is a name, or a mapping of `kind: ghes` and its version, as in the Go
+    /// implementation.
+    ///
+    /// - [`repository.go`, lines 260 to 278][repository-service]
+    ///
+    /// [repository-service]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/repository.go#L260-L278
+    fn decode_repository_service(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> WorkflowService {
+        let service_of = |kind: ServiceKind| match kind {
+            ServiceKind::GitHubCom => WorkflowService::GitHubCom,
+            ServiceKind::GitHubDataResidency => WorkflowService::GitHubDataResidency,
+            ServiceKind::GitHubEnterpriseServer => {
+                WorkflowService::GitHubEnterpriseServer { version: None }
+            }
+        };
+        match &node.value {
+            ConfigurationNodeValue::Null => WorkflowService::Unknown,
+            ConfigurationNodeValue::Mapping(entries) => {
+                let mut kind_present = false;
+                let mut version = None;
+                for entry in entries {
+                    let entry_path = path.key(&entry.key);
+                    match entry.key.as_str() {
+                        "kind" => {
+                            kind_present = true;
+                            self.choice(
+                                &entry.value,
+                                &entry_path,
+                                ENTERPRISE_SERVER_SERVICE_NAMES,
+                                |text| (text == "ghes").then_some(()),
+                            );
+                        }
+                        "version" => {
+                            let Some(text) = self.text(&entry.value, &entry_path) else {
+                                continue;
+                            };
+                            match ServerVersion::parse(&text.value) {
+                                Some(parsed) => version = Some(parsed),
+                                None => self.report(
+                                    text.span,
+                                    ConfigurationProblemKind::InvalidServerVersion {
+                                        path: entry_path,
+                                        text: text.value,
+                                    },
+                                ),
+                            }
+                        }
+                        _ => self.unknown(entry, &entry_path),
+                    }
+                }
+                if !kind_present {
+                    self.report(
+                        node.span,
+                        ConfigurationProblemKind::MissingRequiredKey {
+                            path: path.clone(),
+                            key: "kind",
+                        },
+                    );
+                }
+                WorkflowService::GitHubEnterpriseServer { version }
+            }
+            ConfigurationNodeValue::Boolean(_)
+            | ConfigurationNodeValue::Number(_)
+            | ConfigurationNodeValue::Text(_)
+            | ConfigurationNodeValue::Sequence(_)
+            | ConfigurationNodeValue::DateTime(_) => self
+                .choice(node, path, REPOSITORY_SERVICE_NAMES, |text| match text {
+                    "unknown" => Some(None),
+                    kind => ServiceKind::parse(kind).map(Some),
+                })
+                .and_then(|kind| kind.value)
+                .map_or(WorkflowService::Unknown, service_of),
+        }
     }
 
     /// A variable maps its name to a string value or to null.
@@ -1094,12 +1357,321 @@ impl Decoder {
                         RemoteFindingVisibility::parse,
                     );
                 }
+                "lifecycle" => {
+                    configuration.lifecycle_policies =
+                        self.decode_lifecycle(&entry.value, &entry_path);
+                }
                 key if UNSUPPORTED_LINT_KEYS.contains(&key) => {
                     self.unsupported(entry, &entry_path);
                 }
                 _ => self.unknown(entry, &entry_path),
             }
         }
+    }
+
+    /// The policies follow `LifecycleConfig` of the Go implementation.
+    ///
+    /// - [`lifecycle.go`, lines 16 to 104][lifecycle-config]
+    ///
+    /// [lifecycle-config]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/lifecycle.go#L16-L104
+    fn decode_lifecycle(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Vec<LifecyclePolicy> {
+        let Some(entries) = self.mapping(node, path) else {
+            return Vec::new();
+        };
+        let mut policies: Vec<LifecyclePolicy> = Vec::new();
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "policies" => {
+                    let Some(items) = self.list(&entry.value, &entry_path) else {
+                        continue;
+                    };
+                    for (index, item) in items.iter().enumerate() {
+                        let item_path = entry_path.index(index);
+                        let Some(policy) = self.decode_lifecycle_policy(item, &item_path) else {
+                            continue;
+                        };
+                        if policies.iter().any(|known| known.id == policy.id) {
+                            self.report(
+                                item.span,
+                                ConfigurationProblemKind::DuplicateLifecyclePolicy {
+                                    path: item_path,
+                                    id: policy.id,
+                                },
+                            );
+                            continue;
+                        }
+                        policies.push(policy);
+                    }
+                }
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+        policies
+    }
+
+    fn decode_lifecycle_policy(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Option<LifecyclePolicy> {
+        let entries = self.mapping(node, path)?;
+        let mut id = None;
+        let mut description = None;
+        let mut matched = None;
+        let mut notifications = None;
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "id" => id = self.text(&entry.value, &entry_path),
+                "description" => description = self.text(&entry.value, &entry_path),
+                "match" => matched = self.decode_lifecycle_match(&entry.value, &entry_path),
+                "notifications" => {
+                    notifications = self.non_empty_list(&entry.value, &entry_path).map(|items| {
+                        items
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(index, item)| {
+                                self.decode_lifecycle_notification(item, &entry_path.index(index))
+                            })
+                            .collect::<Vec<_>>()
+                    });
+                }
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+        self.require_keys(
+            node,
+            path,
+            entries,
+            &["id", "description", "match", "notifications"],
+        );
+        let LifecycleMatch {
+            subjects,
+            events,
+            services,
+        } = matched?;
+        Some(LifecyclePolicy {
+            id: id?.value,
+            description: description?.value,
+            origin: self.origin.clone(),
+            subjects,
+            events,
+            services,
+            notifications: notifications?,
+        })
+    }
+
+    fn require_keys(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+        entries: &[ConfigurationMappingEntry],
+        keys: &[&'static str],
+    ) {
+        for key in keys {
+            if !entries.iter().any(|entry| entry.key == *key) {
+                self.report(
+                    node.span,
+                    ConfigurationProblemKind::MissingRequiredKey {
+                        path: path.clone(),
+                        key,
+                    },
+                );
+            }
+        }
+    }
+
+    fn non_empty_list<'node>(
+        &mut self,
+        node: &'node ConfigurationNode,
+        path: &SettingPath,
+    ) -> Option<&'node [ConfigurationNode]> {
+        let items = self.list(node, path)?;
+        if items.is_empty() {
+            self.report(
+                node.span,
+                ConfigurationProblemKind::EmptyList { path: path.clone() },
+            );
+            return None;
+        }
+        Some(items)
+    }
+
+    fn choices<T>(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+        choices: &'static [&'static str],
+        parse: impl Fn(&str) -> Option<T>,
+    ) -> Option<Vec<T>> {
+        let items = self.non_empty_list(node, path)?;
+        Some(
+            items
+                .iter()
+                .enumerate()
+                .filter_map(|(index, item)| {
+                    self.choice(item, &path.index(index), choices, &parse)
+                        .map(|choice| choice.value)
+                })
+                .collect(),
+        )
+    }
+
+    fn decode_lifecycle_match(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Option<LifecycleMatch> {
+        let entries = self.mapping(node, path)?;
+        let mut subjects = None;
+        let mut events = None;
+        let mut services = Vec::new();
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "subjects" => {
+                    subjects = self.choices(
+                        &entry.value,
+                        &entry_path,
+                        LIFECYCLE_SUBJECT_NAMES,
+                        LifecycleSubject::parse,
+                    );
+                }
+                "events" => {
+                    events = self.choices(
+                        &entry.value,
+                        &entry_path,
+                        LIFECYCLE_EVENT_KIND_NAMES,
+                        LifecycleEventKind::parse,
+                    );
+                }
+                "services" => {
+                    services = self
+                        .list(&entry.value, &entry_path)
+                        .map(|items| {
+                            items
+                                .iter()
+                                .enumerate()
+                                .filter_map(|(index, item)| {
+                                    self.choice(
+                                        item,
+                                        &entry_path.index(index),
+                                        SERVICE_KIND_NAMES,
+                                        ServiceKind::parse,
+                                    )
+                                    .map(|choice| choice.value)
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                }
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+        self.require_keys(node, path, entries, &["subjects", "events"]);
+        Some(LifecycleMatch {
+            subjects: subjects?,
+            events: events?,
+            services,
+        })
+    }
+
+    fn decode_lifecycle_notification(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Option<LifecycleNotification> {
+        let entries = self.mapping(node, path)?;
+        let mut start = None;
+        let mut severity = None;
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "starts" => start = self.decode_notification_start(&entry.value, &entry_path),
+                "severity" => {
+                    severity = self
+                        .choice(
+                            &entry.value,
+                            &entry_path,
+                            NOTIFICATION_SEVERITY_NAMES,
+                            NotificationSeverity::parse,
+                        )
+                        .map(|choice| choice.value);
+                }
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+        self.require_keys(node, path, entries, &["starts", "severity"]);
+        Some(LifecycleNotification {
+            start: start?,
+            severity: severity?,
+        })
+    }
+
+    fn decode_notification_start(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Option<NotificationStart> {
+        let entries = self.mapping(node, path)?;
+        let mut start = None;
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "before" => {
+                    let Some(text) = self.text(&entry.value, &entry_path) else {
+                        continue;
+                    };
+                    let days = text
+                        .value
+                        .strip_suffix('d')
+                        .filter(|digits| {
+                            !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+                        })
+                        .and_then(|digits| digits.parse::<u32>().ok())
+                        .filter(|days| *days <= 365_000);
+                    match days {
+                        Some(days) => {
+                            start = Some(NotificationStart::DaysBeforeTheEffectiveDate(days));
+                        }
+                        None => self.report(
+                            text.span,
+                            ConfigurationProblemKind::InvalidDayCount {
+                                path: entry_path,
+                                text: text.value,
+                            },
+                        ),
+                    }
+                }
+                "on" => {
+                    if self
+                        .choice(&entry.value, &entry_path, EFFECTIVE_DATE_NAMES, |text| {
+                            (text == "effective-date").then_some(())
+                        })
+                        .is_some()
+                    {
+                        start = Some(NotificationStart::OnTheEffectiveDate);
+                    }
+                }
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+        if entries.len() != 1 {
+            self.report(
+                node.span,
+                ConfigurationProblemKind::NotExactlyOneKey {
+                    path: path.clone(),
+                    keys: &["before", "on"],
+                },
+            );
+            return None;
+        }
+        start
     }
 
     fn decode_rules(
@@ -1242,6 +1814,16 @@ impl Decoder {
                         .decode_job_timeout_limits(&field.value, &field_path)
                         .map(RuleOptions::JobTimeout);
                 }
+                "options" if entry.key == <ExcessiveMacOsRunnerUsage as Rule>::METADATA.id => {
+                    options = self
+                        .decode_excessive_macos_runner_usage_options(&field.value, &field_path)
+                        .map(RuleOptions::ExcessiveMacOsRunnerUsage);
+                }
+                "options" if entry.key == <MissingPermissions as Rule>::METADATA.id => {
+                    options = self
+                        .decode_missing_permissions_options(&field.value, &field_path)
+                        .map(RuleOptions::MissingPermissions);
+                }
                 "options" => self.unsupported_because(
                     field,
                     &field_path,
@@ -1306,6 +1888,125 @@ impl Decoder {
                 None
             }
         }
+    }
+
+    /// The limit is a whole number of at least 1, as in the Go implementation.
+    ///
+    /// - [`excessive_macos_runner_usage.go`, lines 15 to 41][macos-limit]
+    ///
+    /// [macos-limit]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/excessive_macos_runner_usage.go#L15-L41
+    fn decode_excessive_macos_runner_usage_options(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Option<MacOsJobsPerMatrixLimit> {
+        let entries = self.mapping(node, path)?;
+        let mut limit = MacOsJobsPerMatrixLimit::DEFAULT;
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "max-macos-jobs-per-matrix" => {
+                    let ConfigurationNodeValue::Number(text) = &entry.value.value else {
+                        self.unexpected(&entry.value, &entry_path, ExpectedValue::Number);
+                        continue;
+                    };
+                    match text
+                        .parse::<usize>()
+                        .ok()
+                        .and_then(MacOsJobsPerMatrixLimit::new)
+                    {
+                        Some(configured) => limit = configured,
+                        None => self.report(
+                            entry.value.span,
+                            ConfigurationProblemKind::InvalidPositiveWholeNumber {
+                                path: entry_path,
+                                text: text.clone(),
+                            },
+                        ),
+                    }
+                }
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+        Some(limit)
+    }
+
+    /// `require-at` takes one location or a non-empty list of them, as in the Go implementation.
+    ///
+    /// - [`missing_permissions.go`, lines 27 to 58][require-at]
+    ///
+    /// [require-at]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/missing_permissions.go#L27-L58
+    fn decode_missing_permissions_options(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Option<PermissionRequirement> {
+        let entries = self.mapping(node, path)?;
+        let mut requirement = PermissionRequirement::WorkflowOrEveryJob;
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "require-at" => {
+                    if let Some(required) = self.permission_locations(&entry.value, &entry_path) {
+                        requirement = required;
+                    }
+                }
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+        Some(requirement)
+    }
+
+    fn permission_locations(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Option<PermissionRequirement> {
+        let locations: Vec<PermissionLocation> = match &node.value {
+            ConfigurationNodeValue::Text(_) => {
+                vec![
+                    self.choice(
+                        node,
+                        path,
+                        PERMISSION_LOCATION_NAMES,
+                        PermissionLocation::parse,
+                    )?
+                    .value,
+                ]
+            }
+            ConfigurationNodeValue::Null
+            | ConfigurationNodeValue::Boolean(_)
+            | ConfigurationNodeValue::Number(_)
+            | ConfigurationNodeValue::Sequence(_)
+            | ConfigurationNodeValue::Mapping(_)
+            | ConfigurationNodeValue::DateTime(_) => {
+                let items = self.list(node, path)?;
+                if items.is_empty() {
+                    self.report(
+                        node.span,
+                        ConfigurationProblemKind::EmptyList { path: path.clone() },
+                    );
+                    return None;
+                }
+                items
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, item)| {
+                        self.choice(
+                            item,
+                            &path.index(index),
+                            PERMISSION_LOCATION_NAMES,
+                            PermissionLocation::parse,
+                        )
+                    })
+                    .map(|location| location.value)
+                    .collect()
+            }
+        };
+        PermissionRequirement::requiring(
+            locations.contains(&PermissionLocation::Workflow),
+            locations.contains(&PermissionLocation::EveryJob),
+        )
     }
 
     fn timeout_minutes(

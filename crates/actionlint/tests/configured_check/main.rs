@@ -6,29 +6,41 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use actionlint::builtin_rules::{
-    BuiltinRuleInputs, JobTimeoutLimits, RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes,
-    parse_runner_label_pattern,
+    BuiltinRuleInputs, JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement,
+    RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes, parse_runner_label_pattern,
 };
-use actionlint::configuration::ResolvedLintSettings;
+use actionlint::configuration::{
+    ConfigurationProblemKind, ResolvedLintSettings, RunnerSnapshotProblem, SettingPath,
+    parse_runner_snapshot,
+};
 use actionlint::diagnostic::{IncompletenessNote, RuleId, Severity};
+use actionlint::project_model::RunnerProvider;
 use actionlint::shell_command_analysis::{CustomShell, CustomShells, ScriptLanguage};
 use actionlint::source_text::{ByteOffset, SourceId, Span};
 use actionlint::{
     AnalysisCancellationRequester, AnalysisCancelled, CONFIGURATION_VARIABLE, CheckEnvironment,
     CheckError, CheckedProject, CommandLineSettings, CompiledComponentStorage, ConfigurationChoice,
-    ConfigurationLoadError, ConfiguredPlugin, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
+    ConfigurationLoadError, ConfiguredPlugin, DownloadedPolicyDocuments,
+    EnforcedLifecyclePolicyProblem, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
     NamedReferenceFreshness, NetworkAccess, PluginLimits, PluginRuntime, PluginSupport,
     RemoteFileCachePolicy, RemoteFindingVisibility, RemoteRepositoryFiles, RuleState,
-    SettingOrigin, SettingValue, UncheckedScriptReason, builtin_rule_enablement, builtin_rule_set,
-    check_configuration_file, check_paths_with_configuration,
-    check_paths_with_configuration_until_cancelled, configuration_choice_with_variable,
-    effective_settings, load_configuration, resolved_lint_settings,
+    RunnerHostInputs, RunnerProviderChoice, RunnerTarget, SettingOrigin, SettingValue,
+    UncheckedScriptReason, builtin_rule_enablement, builtin_rule_set, check_configuration_file,
+    check_paths_with_configuration, check_paths_with_configuration_until_cancelled,
+    configuration_choice_with_variable, effective_settings, load_configuration,
+    resolved_lint_settings,
+};
+use actionlint::{PolicyNetworkAccess, acquire_enforced_lifecycle_policies};
+use actionlint_github_runner_compatibility::{
+    CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleRuleLevel,
+    LifecycleSubject, NotificationSeverity, NotificationStart, ServerVersion, WorkflowService,
 };
 use actionlint_host_interfaces::{
-    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, RemoteFileLocation,
-    RemoteRepository, RemoteRepositoryHost, RemoteRevision,
+    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, HttpClient, HttpFailure,
+    HttpGetRequest, HttpResponse, HttpResponseBody, RemoteFileLocation, RemoteRepository,
+    RemoteRepositoryHost, RemoteRevision,
 };
-use actionlint_suppression_policy::SuppressionPermission;
+use actionlint_suppression_policy::{RuleEnablement, SuppressionPermission};
 
 #[path = "../shared_support/located_text.rs"]
 mod located_text;
@@ -457,6 +469,7 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
             cache_directory: Some(PathBuf::from("flag-cache")),
             plugin_components: vec![PathBuf::from("flag.wasm")],
             remote_findings: Some(RemoteFindingVisibility::OnlyFindingsThatFailTheRun),
+            ..CommandLineSettings::default()
         },
         Some(PathBuf::from("platform-cache")),
     )
@@ -646,7 +659,7 @@ fn named_files_are_checked_with_the_configuration_of_the_current_directory_even_
 }
 
 #[test]
-fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_job_timeout_limits_and_the_shells()
+fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_rule_options_and_the_shells()
  {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
@@ -657,15 +670,29 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_jo
                   runners: ['gpu-*']
                   variables: { DEPLOY_REGION: null, STAGE: production }
                   secrets: [DEPLOY_KEY]
+                  service: { kind: ghes, version: '3.14' }
                 shells:
                   - command: actions-shell rust-script {0}
                     language: rust
                 lint:
+                  lifecycle:
+                    policies:
+                      - id: notify-early
+                        description: Notify before support ends.
+                        match: { subjects: [language-runtimes], events: [support-ends] }
+                        notifications: [{ starts: { before: 30d }, severity: warning }]
                   rules:
                     conventions:
                       job-timeout:
                         level: on
                         options: { min-minutes: 5, max-minutes: 60 }
+                      excessive-macos-runner-usage:
+                        level: on
+                        options: { max-macos-jobs-per-matrix: 8 }
+                    security:
+                      missing-permissions:
+                        level: error
+                        options: { require-at: workflow }
             "#},
         );
     let settings = effective_settings(
@@ -676,7 +703,7 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_jo
     )
     .unwrap();
     similar_asserts::assert_eq!(
-        actual: settings.builtin_rule_inputs(),
+        actual: settings.builtin_rule_inputs(&RuleEnablement::default()).unwrap(),
         expected: BuiltinRuleInputs {
             repository_runner_labels: RepositoryRunnerLabels::Declared(vec![
                 parse_runner_label_pattern("gpu-*").unwrap()
@@ -691,6 +718,25 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_jo
                 TimeoutMinutes::new(60.0)
             )
             .unwrap(),
+            permission_requirement: PermissionRequirement::Workflow,
+            mac_os_jobs_per_matrix_limit: MacOsJobsPerMatrixLimit::new(8).unwrap(),
+            repository_service: WorkflowService::GitHubEnterpriseServer {
+                version: ServerVersion::parse("3.14"),
+            },
+            lifecycle_policies: vec![LifecyclePolicy::new(
+                "notify-early",
+                "Notify before support ends.",
+                "repo/.github/actionlint.yaml",
+                vec![LifecycleSubject::LanguageRuntimes],
+                vec![LifecycleEventKind::SupportEnds],
+                vec![LifecycleNotification {
+                    start: NotificationStart::DaysBeforeTheEffectiveDate(30),
+                    severity: NotificationSeverity::Warning,
+                }],
+            )],
+            enforced_lifecycle_policies: Vec::new(),
+            runner_support_level: LifecycleRuleLevel::Default,
+            runtime_lifecycle_level: LifecycleRuleLevel::Default,
             custom_shells: CustomShells::new(vec![CustomShell::new(
                 "actions-shell rust-script {0}",
                 ScriptLanguage::new("rust").unwrap()
@@ -705,8 +751,42 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_jo
     )
     .unwrap();
     similar_asserts::assert_eq!(
-        actual: without_configuration.builtin_rule_inputs(),
+        actual: without_configuration.builtin_rule_inputs(&RuleEnablement::default()).unwrap(),
         expected: BuiltinRuleInputs::default(),
+    );
+}
+
+#[test]
+fn the_rule_inputs_carry_the_configured_level_of_each_lifecycle_rule() {
+    let settings = effective_settings(
+        &InMemoryFileSystem::new().with_file("repo/.git/HEAD", ""),
+        Path::new("repo"),
+        &CommandLineSettings::default(),
+        None,
+    )
+    .unwrap();
+    let levels_under = |runner_support, runtime_lifecycle| {
+        let enablement = RuleEnablement::default()
+            .with_state(RuleId::new("runner-support").unwrap(), runner_support)
+            .with_state(RuleId::new("runtime-lifecycle").unwrap(), runtime_lifecycle);
+        let inputs = settings.builtin_rule_inputs(&enablement).unwrap();
+        (inputs.runner_support_level, inputs.runtime_lifecycle_level)
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            levels_under(RuleState::Enabled, RuleState::Disabled),
+            levels_under(
+                RuleState::EnabledWithSeverity(Severity::Error),
+                RuleState::EnabledWithSeverity(Severity::Information)
+            ),
+        ],
+        expected: [
+            (LifecycleRuleLevel::Default, LifecycleRuleLevel::Off),
+            (
+                LifecycleRuleLevel::Fixed(NotificationSeverity::Error),
+                LifecycleRuleLevel::Fixed(NotificationSeverity::Information)
+            ),
+        ],
     );
 }
 
@@ -2243,4 +2323,782 @@ fn the_configuration_file_alone_is_checked_for_its_problems() {
 
 fn findings_of_one_project(checked: &CheckedProject) -> Vec<Finding> {
     findings(std::slice::from_ref(checked))
+}
+
+const SELF_HOSTED_TPU_WORKFLOW: &str = indoc! {r#"
+    on: push
+    jobs:
+      build:
+        runs-on: [self-hosted, linux, tpu]
+        steps:
+          - run: echo hi
+"#};
+
+fn runner_snapshot_of_scope(scope: &str) -> String {
+    format!(
+        r#"{{"content": {{"runners": [{{"name": "builder", "labels": ["self-hosted", "linux", "gpu"]}}]}}, "scope": "{scope}", "freshness": "fresh", "complete": true}}"#
+    )
+}
+
+#[test]
+fn the_runner_host_inputs_give_the_project_its_assessment_date_and_runner_inventory() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(CI, SELF_HOSTED_TPU_WORKFLOW);
+    let with_inputs = |runner_host_inputs: RunnerHostInputs| {
+        check(
+            &file_system,
+            &CommandLineSettings {
+                runner_host_inputs,
+                ..CommandLineSettings::default()
+            },
+        )
+    };
+    let assessment_date = CalendarDate::parse("2026-12-08");
+    let from_snapshot = with_inputs(RunnerHostInputs {
+        assessment_date,
+        provider: RunnerProviderChoice::RunnerInventorySnapshot,
+        scope: Some("octo-org/example".to_owned()),
+        snapshot_text: Some(runner_snapshot_of_scope("octo-org/example")),
+        ..RunnerHostInputs::default()
+    })
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: (
+            from_snapshot[0].project.assessment_date(),
+            findings(&from_snapshot)
+                .into_iter()
+                .filter(|(_, rule, _, _)| rule == "runner-label")
+                .collect::<Vec<_>>(),
+        ),
+        expected: (
+            assessment_date,
+            vec![finding(CI, "runner-label", "no-runner-matches-inventory", Severity::Error)],
+        ),
+    );
+    let without_scope = with_inputs(RunnerHostInputs {
+        provider: RunnerProviderChoice::RunnerInventorySnapshot,
+        snapshot_text: Some(runner_snapshot_of_scope("repo")),
+        ..RunnerHostInputs::default()
+    })
+    .unwrap();
+    let from_github_labels = with_inputs(RunnerHostInputs::default()).unwrap();
+    similar_asserts::assert_eq!(
+        actual: [
+            without_scope[0].project.runner_provider().clone(),
+            from_github_labels[0].project.runner_provider().clone(),
+        ],
+        expected: [
+            RunnerProvider::RunnerInventory(
+                parse_runner_snapshot(&runner_snapshot_of_scope("repo"), "repo").unwrap()
+            ),
+            RunnerProvider::GitHubRunnerLabels,
+        ],
+    );
+}
+
+#[test]
+fn a_runner_snapshot_of_another_scope_fails_the_check() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(CI, SELF_HOSTED_TPU_WORKFLOW);
+    similar_asserts::assert_eq!(
+        actual: check(
+            &file_system,
+            &CommandLineSettings {
+                runner_host_inputs: RunnerHostInputs {
+                    provider: RunnerProviderChoice::RunnerInventorySnapshot,
+                    snapshot_text: Some(runner_snapshot_of_scope("octo-org/example")),
+                    ..RunnerHostInputs::default()
+                },
+                ..CommandLineSettings::default()
+            },
+        )
+        .map(|_| ()),
+        expected: Err(CheckError::RunnerSnapshot(RunnerSnapshotProblem::ScopeMismatch {
+            snapshot_scope: "octo-org/example".to_owned(),
+            requested_scope: "repo".to_owned(),
+        })),
+    );
+}
+
+#[test]
+fn the_service_of_the_command_line_replaces_the_service_of_the_configuration_file() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            CI,
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  build:
+                    runs-on: [self-hosted, linux, arm]
+                    steps:
+                      - run: echo ok
+            "#},
+        )
+        .with_file(
+            CONFIGURATION_FILE,
+            indoc! {r#"
+                repository:
+                  service: ghes
+            "#},
+        );
+    let runner_support = |service: Option<WorkflowService>| {
+        findings(
+            &check(
+                &file_system,
+                &CommandLineSettings {
+                    runner_host_inputs: RunnerHostInputs {
+                        assessment_date: CalendarDate::parse("2026-12-08"),
+                        service,
+                        ..RunnerHostInputs::default()
+                    },
+                    ..CommandLineSettings::default()
+                },
+            )
+            .unwrap(),
+        )
+        .into_iter()
+        .filter(|(_, rule, _, _)| rule == "runner-support")
+        .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: [runner_support(None), runner_support(Some(WorkflowService::GitHubCom))],
+        expected: [
+            Vec::new(),
+            vec![finding(CI, "runner-support", "unsupported", Severity::Warning)],
+        ],
+    );
+}
+
+#[test]
+fn a_runner_target_without_a_provider_fails_a_check_of_a_job_with_runs_on_only() {
+    let custom_target = CommandLineSettings {
+        runner_host_inputs: RunnerHostInputs {
+            target: RunnerTarget::Other("custom".to_owned()),
+            ..RunnerHostInputs::default()
+        },
+        ..CommandLineSettings::default()
+    };
+    let with_runs_on = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(CI, SELF_HOSTED_TPU_WORKFLOW);
+    let with_a_call_only = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            CI,
+            indoc! {r#"
+                on: push
+                jobs:
+                  call:
+                    uses: ./.github/workflows/called.yml
+            "#},
+        );
+    similar_asserts::assert_eq!(
+        actual: [
+            check(&with_runs_on, &custom_target).map(|_| ()),
+            check(&with_a_call_only, &custom_target).map(|_| ()),
+        ],
+        expected: [
+            Err(CheckError::NoRunnerProviderForTarget {
+                target: "custom".to_owned(),
+            }),
+            Ok(()),
+        ],
+    );
+}
+fn enforced_policy_layer(policies: &[(&str, &str)]) -> String {
+    let entries: String = policies
+        .iter()
+        .map(|(id, description)| {
+            format!(
+                "      - {{ id: {id}, description: {description}, match: {{ subjects: [runners], events: [support-ends] }}, notifications: [{{ starts: {{ before: 90d }}, severity: warning }}] }}\n"
+            )
+        })
+        .collect();
+    formatdoc! {r#"
+        lint:
+          lifecycle:
+            policies:
+        {entries}"#}
+}
+
+fn enforced_policies_of(
+    file_system: &InMemoryFileSystem,
+    files: &[&str],
+) -> Result<Vec<(String, String)>, ConfigurationLoadError> {
+    effective_settings(
+        file_system,
+        Path::new("repo"),
+        &CommandLineSettings {
+            configuration: ConfigurationChoice::NoConfiguration,
+            enforced_lifecycle_policy_files: files.iter().map(PathBuf::from).collect(),
+            ..CommandLineSettings::default()
+        },
+        None,
+    )
+    .map(|settings| {
+        settings
+            .builtin_rule_inputs(&RuleEnablement::default())
+            .unwrap()
+            .enforced_lifecycle_policies
+            .into_iter()
+            .map(|policy| (policy.id, policy.description))
+            .collect()
+    })
+}
+
+/// The chain follows `TestEnforcedLifecycleChains` of the Go implementation.
+///
+/// - [`enforced_lifecycle_test.go`, lines 19 to 64][go-chains]
+///
+/// [go-chains]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/enforced_lifecycle_test.go#L19-L64
+#[test]
+fn enforced_policy_files_and_their_extends_chains_feed_the_rule_inputs_without_a_configuration() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "shared/base.yml",
+            enforced_policy_layer(&[("shared", "base"), ("base-only", "inherited")]),
+        )
+        .with_file(
+            "policies/child.yml",
+            format!(
+                "extends: [../shared/base.yml]\n{}",
+                enforced_policy_layer(&[("shared", "replacement"), ("child-only", "child")])
+            ),
+        )
+        .with_file(
+            "second.yml",
+            enforced_policy_layer(&[("shared", "independent")]),
+        );
+    let owned = |pairs: &[(&str, &str)]| {
+        pairs
+            .iter()
+            .map(|(id, description)| ((*id).to_owned(), (*description).to_owned()))
+            .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: enforced_policies_of(&file_system, &["policies/child.yml", "second.yml"]).unwrap(),
+        expected: owned(&[
+            ("shared", "replacement"),
+            ("base-only", "inherited"),
+            ("child-only", "child"),
+            ("shared", "independent"),
+        ]),
+    );
+}
+
+/// The cases follow `TestEnforcedLifecycleRejectsInvalidLayers` of the Go implementation.
+///
+/// - [`enforced_lifecycle_test.go`, lines 70 to 95][go-invalid]
+///
+/// [go-invalid]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/enforced_lifecycle_test.go#L70-L95
+#[test]
+fn an_enforced_policy_file_that_cannot_be_read_or_declares_no_policy_stops_the_check() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file("empty-base.yml", "{}")
+        .with_file("empty-chain.yml", "extends: [empty-base.yml]")
+        .with_file("unknown-root.yml", "tools: {}")
+        .with_file("loop-a.yml", "extends: [loop-b.yml]")
+        .with_file("loop-b.yml", "extends: [loop-a.yml]")
+        .with_file("missing-base.yml", "extends: [missing.yml]")
+        .with_file(
+            "policy.ini",
+            enforced_policy_layer(&[("ini", "read as YAML")]),
+        );
+    let problem = |file: &str| match enforced_policies_of(&file_system, &[file]) {
+        Err(ConfigurationLoadError::EnforcedLifecyclePolicy(error)) => {
+            Some((error.address, error.problem))
+        }
+        Ok(_)
+        | Err(
+            ConfigurationLoadError::Unreadable(_)
+            | ConfigurationLoadError::NotAFile(_)
+            | ConfigurationLoadError::UnknownFormat(_)
+            | ConfigurationLoadError::TooLarge(_),
+        ) => None,
+    };
+    similar_asserts::assert_eq!(
+        actual: enforced_policies_of(&file_system, &["policy.ini"]).unwrap(),
+        expected: vec![("ini".to_owned(), "read as YAML".to_owned())],
+    );
+    let unreadable = |file: &str| match problem(file) {
+        Some((path, EnforcedLifecyclePolicyProblem::Unreadable(_))) => Some(path),
+        Some(_) | None => None,
+    };
+    similar_asserts::assert_eq!(
+        actual: (
+            problem("empty-chain.yml"),
+            problem("unknown-root.yml"),
+            problem("loop-a.yml"),
+            problem("https://example.com/policy.yml"),
+            problem("http://example.com/policy.yml"),
+            unreadable("missing-base.yml"),
+            unreadable("missing.yml"),
+        ),
+        expected: (
+            Some((
+                "empty-chain.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::NoPolicies
+            )),
+            Some((
+                "unknown-root.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::InvalidSetting {
+                    line: 1,
+                    column: 1,
+                    kind: Box::new(ConfigurationProblemKind::UnknownKey {
+                        path: SettingPath::root().key("tools"),
+                    }),
+                }
+            )),
+            Some((
+                "loop-a.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::CyclicExtends
+            )),
+            Some((
+                "https://example.com/policy.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::NotDownloaded
+            )),
+            Some((
+                "http://example.com/policy.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::InvalidAddress
+            )),
+            Some("missing.yml".to_owned()),
+            Some("missing.yml".to_owned()),
+        ),
+    );
+    similar_asserts::assert_eq!(
+        actual: [
+            enforced_policies_of(&file_system, &["empty-chain.yml"])
+                .unwrap_err()
+                .to_string(),
+            enforced_policies_of(&file_system, &["unknown-root.yml"])
+                .unwrap_err()
+                .to_string(),
+        ],
+        expected: [
+            "empty-chain.yml: the enforced lifecycle policy file declares no policies",
+            "unknown-root.yml:1:1: setting \"tools\" is not a configuration setting",
+        ],
+    );
+}
+
+struct RecordedPolicyServer {
+    answers: BTreeMap<String, Result<HttpResponse, HttpFailure>>,
+    requests: RefCell<Vec<HttpGetRequest>>,
+}
+
+impl RecordedPolicyServer {
+    fn answering(answers: Vec<(&str, Result<HttpResponse, HttpFailure>)>) -> Self {
+        Self {
+            answers: answers
+                .into_iter()
+                .map(|(url, answer)| (url.to_owned(), answer))
+                .collect(),
+            requests: RefCell::new(Vec::new()),
+        }
+    }
+}
+
+impl HttpClient for RecordedPolicyServer {
+    fn get(&self, request: &HttpGetRequest) -> Result<HttpResponse, HttpFailure> {
+        self.requests.borrow_mut().push(request.clone());
+        self.answers
+            .get(&request.url)
+            .cloned()
+            .unwrap_or(Ok(HttpResponse {
+                status: 404,
+                media_type: None,
+                body: HttpResponseBody::Received(Vec::new()),
+            }))
+    }
+}
+
+fn served(text: &str) -> Result<HttpResponse, HttpFailure> {
+    Ok(HttpResponse {
+        status: 200,
+        media_type: Some("text/yaml".to_owned()),
+        body: HttpResponseBody::Received(text.as_bytes().to_vec()),
+    })
+}
+
+/// The chain follows `TestEnforcedLifecycleRemoteSourcesUseReader` of the Go implementation: a
+/// relative base of a remote policy resolves against its URL.
+///
+/// - [`enforced_lifecycle_test.go`, lines 97 to 118][go-remote]
+///
+/// [go-remote]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/enforced_lifecycle_test.go#L97-L118
+#[test]
+fn an_https_policy_and_its_extends_chain_are_downloaded_before_the_check_and_read_from_there() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "local.yml",
+            "extends: ['https://example.com/policy/child.yml']\n",
+        );
+    let server = RecordedPolicyServer::answering(vec![
+        (
+            "https://example.com/policy/child.yml",
+            served(indoc! {r#"
+                $schema: https://example.com/schema.json
+                extends: [base.yml]
+            "#}),
+        ),
+        (
+            "https://example.com/policy/base.yml",
+            served(&enforced_policy_layer(&[("remote", "remote")])),
+        ),
+    ]);
+    let addresses = [
+        PathBuf::from("local.yml"),
+        PathBuf::from("https://example.com/policy/child.yml"),
+    ];
+    let downloaded = acquire_enforced_lifecycle_policies(
+        &file_system,
+        PolicyNetworkAccess::Online(&server),
+        None,
+        &addresses,
+    )
+    .unwrap()
+    .documents;
+    let policies = effective_settings(
+        &file_system,
+        Path::new("repo"),
+        &CommandLineSettings {
+            configuration: ConfigurationChoice::NoConfiguration,
+            enforced_lifecycle_policy_files: addresses.to_vec(),
+            downloaded_enforced_lifecycle_policies: downloaded,
+            ..CommandLineSettings::default()
+        },
+        None,
+    )
+    .unwrap()
+    .builtin_rule_inputs(&RuleEnablement::default())
+    .unwrap()
+    .enforced_lifecycle_policies;
+    similar_asserts::assert_eq!(
+        actual: (
+            policies
+                .iter()
+                .map(|policy| (policy.id.as_str(), policy.origin.as_str()))
+                .collect::<Vec<_>>(),
+            server
+                .requests
+                .borrow()
+                .iter()
+                .map(|request| (request.url.as_str(), request.body_limit_in_bytes))
+                .collect::<Vec<_>>(),
+        ),
+        expected: (
+            vec![
+                ("remote", "https://example.com/policy/base.yml"),
+                ("remote", "https://example.com/policy/base.yml"),
+            ],
+            vec![
+                ("https://example.com/policy/child.yml", 4 << 20),
+                ("https://example.com/policy/base.yml", 4 << 20),
+            ],
+        ),
+    );
+}
+
+/// A download that does not answer 200 with a body of at most 4 MiB fails, as `readHTTPS` of the
+/// Go implementation fails.
+///
+/// - [`reader.go`, lines 125 to 156][read-https]
+///
+/// [read-https]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/reader.go#L125-L156
+#[test]
+fn an_https_policy_that_does_not_download_stops_the_check_and_a_remote_base_stays_remote() {
+    let file_system = InMemoryFileSystem::new();
+    let server = RecordedPolicyServer::answering(vec![
+        (
+            "https://example.com/large.yml",
+            Ok(HttpResponse {
+                status: 200,
+                media_type: None,
+                body: HttpResponseBody::ExceedsLimit,
+            }),
+        ),
+        (
+            "https://example.com/broken.yml",
+            Err(HttpFailure {
+                detail: "connection reset".to_owned(),
+            }),
+        ),
+        (
+            "https://example.com/binary.yml",
+            Ok(HttpResponse {
+                status: 200,
+                media_type: None,
+                body: HttpResponseBody::Received(vec![0xff]),
+            }),
+        ),
+        (
+            "https://example.com/policy/escape.yml",
+            served("extends: [../../local.yml]\n"),
+        ),
+        (
+            "https://example.com/policy/fragment.yml",
+            served("extends: ['base.yml#part']\n"),
+        ),
+    ]);
+    let problem = |address: &str| {
+        acquire_enforced_lifecycle_policies(
+            &file_system,
+            PolicyNetworkAccess::Online(&server),
+            None,
+            &[PathBuf::from(address)],
+        )
+        .map(|acquired| acquired.documents)
+        .map_err(|error| (error.address, error.problem))
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            problem("https://example.com/missing.yml"),
+            problem("https://example.com/large.yml"),
+            problem("https://example.com/broken.yml"),
+            problem("https://example.com/binary.yml"),
+            problem("https://example.com/policy/escape.yml"),
+            problem("https://example.com/policy/fragment.yml"),
+            problem("https://user@example.com/policy.yml"),
+        ],
+        expected: [
+            Err((
+                "https://example.com/missing.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::DownloadStatus(404),
+            )),
+            Err((
+                "https://example.com/large.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::DownloadTooLarge,
+            )),
+            Err((
+                "https://example.com/broken.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::DownloadFailed("connection reset".to_owned()),
+            )),
+            Err((
+                "https://example.com/binary.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::NotText,
+            )),
+            Err((
+                "https://example.com/local.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::DownloadStatus(404),
+            )),
+            Err((
+                "base.yml#part".to_owned(),
+                EnforcedLifecyclePolicyProblem::InvalidAddress,
+            )),
+            Err((
+                "https://user@example.com/policy.yml".to_owned(),
+                EnforcedLifecyclePolicyProblem::InvalidAddress,
+            )),
+        ],
+    );
+    similar_asserts::assert_eq!(
+        actual: problem("https://example.com/missing.yml").map_err(|(address, problem)| {
+            actionlint::EnforcedLifecyclePolicyError { address, problem }.to_string()
+        }),
+        expected: Err(
+            "https://example.com/missing.yml: the enforced lifecycle policy download returned HTTP 404"
+                .to_owned()
+        ),
+    );
+}
+
+fn empty_cache_directory(name: &str) -> PathBuf {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    match std::fs::remove_dir_all(&directory) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => panic!("{}: {error}", directory.display()),
+    }
+    std::fs::create_dir_all(&directory).unwrap();
+    directory
+}
+
+/// A download is kept under `configs` of the cache directory, named by the SHA-256 digest of its
+/// address, and an offline check reads it from there. Without a cached copy, the offline check
+/// fails with the message of the Go implementation.
+///
+/// - [`disk_cache.go`, lines 16 to 70][go-cache]
+/// - [`session.go`, lines 75 to 81][go-missing]
+///
+/// [go-cache]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/disk_cache.go#L16-L70
+/// [go-missing]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/integrations/network/session.go#L75-L81
+#[test]
+fn an_offline_check_reads_a_downloaded_policy_from_the_cache_and_fails_without_it() {
+    let cache_directory = empty_cache_directory("enforced-policy-cache");
+    let file_system = InMemoryFileSystem::new();
+    let address = "https://example.com/policy.yml";
+    let text = enforced_policy_layer(&[("remote", "remote")]);
+    let server = RecordedPolicyServer::answering(vec![(address, served(&text))]);
+    let acquired = |network_access, addresses: &[&str]| {
+        acquire_enforced_lifecycle_policies(
+            &file_system,
+            network_access,
+            Some(&cache_directory),
+            &addresses.iter().map(PathBuf::from).collect::<Vec<_>>(),
+        )
+    };
+    let online = acquired(PolicyNetworkAccess::Online(&server), &[address]).unwrap();
+    let cached_name = "8ee334320640affe55ebab2f193cb3a9329e304e175bd7f6ee170f6958983653";
+    let offline = acquired(PolicyNetworkAccess::Offline, &[address]).unwrap();
+    let missing = acquired(
+        PolicyNetworkAccess::Offline,
+        &["https://example.org/missing.yml?ref=main"],
+    )
+    .map(|acquired| acquired.documents)
+    .map_err(|error| error.to_string());
+    similar_asserts::assert_eq!(
+        actual: (
+            online.cache_warnings.clone(),
+            std::fs::read_dir(cache_directory.join("configs"))
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .collect::<Vec<_>>(),
+            offline == online,
+            server.requests.borrow().len(),
+            missing,
+        ),
+        expected: (
+            Vec::<String>::new(),
+            vec![cached_name.to_owned()],
+            true,
+            1,
+            Err(
+                "https://example.org/missing.yml is not cached: network access is disabled by --offline"
+                    .to_owned()
+            ),
+        ),
+    );
+}
+
+#[test]
+fn a_download_the_cache_cannot_keep_is_a_warning_and_the_check_reads_the_download() {
+    let blocked = empty_cache_directory("enforced-policy-cache-blocked");
+    std::fs::write(blocked.join("configs"), "").unwrap();
+    let address = "https://example.com/policy.yml";
+    let server = RecordedPolicyServer::answering(vec![(
+        address,
+        served(&enforced_policy_layer(&[("remote", "remote")])),
+    )]);
+    let acquired = acquire_enforced_lifecycle_policies(
+        &InMemoryFileSystem::new(),
+        PolicyNetworkAccess::Online(&server),
+        Some(&blocked),
+        &[PathBuf::from(address)],
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: (
+            acquired.documents == DownloadedPolicyDocuments::default(),
+            acquired
+                .cache_warnings
+                .iter()
+                .map(|warning| warning.starts_with(
+                    "Could not cache configuration https://example.com/policy.yml: "
+                ))
+                .collect::<Vec<_>>(),
+        ),
+        expected: (false, vec![true]),
+    );
+}
+
+#[test]
+fn an_offline_cached_copy_that_cannot_be_read_or_is_too_large_stops_the_check() {
+    let cache_directory = empty_cache_directory("enforced-policy-cache-defects");
+    let configs = cache_directory.join("configs");
+    std::fs::create_dir_all(
+        configs.join("0838a674129bb09f81253fb5810abb23d64fdcec6e6a608819d28974280d797d"),
+    )
+    .unwrap();
+    std::fs::write(
+        configs.join("59368649eb924ff02287af9432dd6040f520128df45c31a6a05a5526542ba400"),
+        vec![b' '; (4 << 20) + 1],
+    )
+    .unwrap();
+    let problem = |cache_directory: Option<&Path>, address: &str| {
+        acquire_enforced_lifecycle_policies(
+            &InMemoryFileSystem::new(),
+            PolicyNetworkAccess::Offline,
+            cache_directory,
+            &[PathBuf::from(address)],
+        )
+        .map(|acquired| acquired.documents)
+        .map_err(|error| error.problem)
+    };
+    let unreadable = match problem(Some(&cache_directory), "https://example.com/folder.yml") {
+        Err(EnforcedLifecyclePolicyProblem::CacheUnreadable(_)) => true,
+        Ok(_) | Err(_) => false,
+    };
+    similar_asserts::assert_eq!(
+        actual: (
+            problem(None, "https://example.com/policy.yml"),
+            problem(Some(&cache_directory), "https://example.com/large.yml"),
+            unreadable,
+        ),
+        expected: (
+            Err(EnforcedLifecyclePolicyProblem::NotCachedWhileOffline(
+                "https://example.com/policy.yml".to_owned()
+            )),
+            Err(EnforcedLifecyclePolicyProblem::CachedTooLarge),
+            true,
+        ),
+    );
+}
+
+/// The Go implementation names a cached copy by the SHA-256 digest of the address text as
+/// written, so an address without a path and one with a query keep their text.
+///
+/// - [`disk_cache.go`, lines 16 to 22][cache-path]
+/// - [`load.go`, lines 86 to 113][read-path]
+///
+/// [cache-path]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/disk_cache.go#L16-L22
+/// [read-path]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/document/load.go#L86-L113
+#[test]
+fn a_cached_copy_is_named_by_the_digest_of_the_address_text_as_written() {
+    let cache_directory = empty_cache_directory("enforced-policy-cache-names");
+    let text = enforced_policy_layer(&[("remote", "remote")]);
+    let without_path = "https://example.com";
+    let with_query = "https://example.com/policy.yml?ref=main";
+    let server = RecordedPolicyServer::answering(vec![
+        (without_path, served(&text)),
+        (with_query, served(&text)),
+    ]);
+    acquire_enforced_lifecycle_policies(
+        &InMemoryFileSystem::new(),
+        PolicyNetworkAccess::Online(&server),
+        Some(&cache_directory),
+        &[PathBuf::from(without_path), PathBuf::from(with_query)],
+    )
+    .unwrap();
+    let mut names: Vec<String> = std::fs::read_dir(cache_directory.join("configs"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    let mut expected = vec![
+        "100680ad546ce6a577f42f52df33b4cfdca756859e664b8d7de329b150d09ce9".to_owned(),
+        "48529b737c1c1f9c2a8f8e6d2fcad25d25a253c9d6e7d57cfc58b8e1b07c0b1c".to_owned(),
+    ];
+    expected.sort();
+    similar_asserts::assert_eq!(
+        actual: (
+            names,
+            server
+                .requests
+                .borrow()
+                .iter()
+                .map(|request| request.url.clone())
+                .collect::<Vec<_>>(),
+        ),
+        expected: (
+            expected,
+            vec![without_path.to_owned(), with_query.to_owned()],
+        ),
+    );
 }

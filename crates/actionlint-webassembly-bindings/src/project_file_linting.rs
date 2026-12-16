@@ -7,9 +7,9 @@ use std::rc::Rc;
 
 use actionlint::diagnostic::IncompletenessNote as CompletenessNote;
 use actionlint::{
-    CheckedProject, CommitId, CommittedFileLocation, InMemoryCheckError, InMemoryFile,
-    RemoteFileCachePolicy, RemoteFileContent, RemoteRepositoryFiles, RemoteRetrievalFailure,
-    RemoteRevision, RevisionResolution, check_in_memory_files,
+    CalendarDate, CheckedProject, CommitId, CommittedFileLocation, InMemoryCheckError,
+    InMemoryFile, RemoteFileCachePolicy, RemoteFileContent, RemoteRepositoryFiles,
+    RemoteRetrievalFailure, RemoteRevision, RevisionResolution, check_in_memory_files_assessed_on,
 };
 
 use crate::lint_result::{
@@ -209,10 +209,22 @@ fn lint_result(
     }
 }
 
+/// A JavaScript `Date` gives its UTC year, its month from 0 and its day of the month, and an
+/// invalid `Date` gives `NaN`, which reaches Rust as 0.
+pub fn calendar_date_of_utc_fields(
+    year: u32,
+    month_from_zero: u32,
+    day: u32,
+) -> Option<CalendarDate> {
+    let month = month_from_zero.checked_add(1)?;
+    CalendarDate::parse(&format!("{year:04}-{month:02}-{day:02}"))
+}
+
 pub fn lint_project_files(
     files: &[ProjectFile],
     configuration: Option<&ProjectFile>,
     retrieved: &[RetrievedRemoteData],
+    assessment_date: Option<CalendarDate>,
 ) -> Result<LintResult, ProjectFileLintError> {
     let files: Vec<InMemoryFile> = files.iter().map(in_memory_file).collect();
     let configuration = configuration.map(in_memory_file);
@@ -232,8 +244,13 @@ pub fn lint_project_files(
             NOT_RETRIEVED_BY_THE_CALLER_OF_LINT_FILES,
         ))
     };
-    let checked = check_in_memory_files(&files, configuration.as_ref(), &remote_files)
-        .map_err(ProjectFileLintError::Check)?;
+    let checked = check_in_memory_files_assessed_on(
+        &files,
+        configuration.as_ref(),
+        &remote_files,
+        assessment_date,
+    )
+    .map_err(ProjectFileLintError::Check)?;
     let unanswered_remote_requests = unanswered.borrow().iter().cloned().collect();
     Ok(lint_result(&checked, unanswered_remote_requests))
 }
@@ -272,6 +289,67 @@ mod tests {
             - run: echo setup
               shell: bash
     "#};
+
+    const WORKFLOW_WITH_A_RETIRED_RUNNER_AND_NODE_RELEASE: &str = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          build:
+            runs-on: [self-hosted, linux, arm]
+            steps:
+              - uses: actions/setup-node@v4
+                with:
+                  node-version: 16
+    "#};
+
+    #[test]
+    fn a_date_of_the_host_lets_runner_support_and_runtime_lifecycle_report() {
+        let rules_on = |assessment_date: Option<CalendarDate>| {
+            let result = lint_project_files(
+                &[file(
+                    ".github/workflows/ci.yml",
+                    WORKFLOW_WITH_A_RETIRED_RUNNER_AND_NODE_RELEASE,
+                )],
+                Some(&file(
+                    ".github/actionlint.yaml",
+                    "repository: { service: github.com }\n",
+                )),
+                &[],
+                assessment_date,
+            )
+            .unwrap();
+            rules_of(&result)
+                .into_iter()
+                .filter(|rule| ["runner-support", "runtime-lifecycle"].contains(rule))
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        };
+        similar_asserts::assert_eq!(
+            actual: [rules_on(CalendarDate::parse("2026-12-08")), rules_on(None)],
+            expected: [
+                vec!["runner-support".to_owned(), "runtime-lifecycle".to_owned()],
+                Vec::new(),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_utc_fields_of_a_javascript_date_give_its_calendar_date_and_an_invalid_date_none() {
+        similar_asserts::assert_eq!(
+            actual: [
+                calendar_date_of_utc_fields(2026, 11, 8),
+                calendar_date_of_utc_fields(2024, 1, 29),
+                calendar_date_of_utc_fields(0, 0, 0),
+                calendar_date_of_utc_fields(2026, u32::MAX, 1),
+            ],
+            expected: [
+                CalendarDate::parse("2026-12-08"),
+                CalendarDate::parse("2024-02-29"),
+                None,
+                None,
+            ]
+        );
+    }
 
     fn rules_of(result: &LintResult) -> Vec<&str> {
         result
@@ -313,6 +391,7 @@ mod tests {
             ],
             None,
             &[],
+            None,
         )
         .unwrap();
         similar_asserts::assert_eq!(actual: rules_of(&result), expected: ["unknown-input"]);
@@ -397,6 +476,7 @@ mod tests {
             ],
             None,
             &[],
+            None,
         )
         .unwrap();
         similar_asserts::assert_eq!(
@@ -417,6 +497,7 @@ mod tests {
             )],
             None,
             &[],
+            None,
         )
         .unwrap();
         similar_asserts::assert_eq!(
@@ -450,6 +531,7 @@ mod tests {
                 "#},
             )),
             &[],
+            None,
         )
         .unwrap();
         similar_asserts::assert_eq!(actual: rules_of(&result), expected: Vec::<&str>::new());
@@ -463,7 +545,7 @@ mod tests {
 
     #[test]
     fn invalid_paths_are_errors_with_the_facade_wording() {
-        let error = lint_project_files(&[file("/a.yml", "")], None, &[]).unwrap_err();
+        let error = lint_project_files(&[file("/a.yml", "")], None, &[], None).unwrap_err();
         similar_asserts::assert_eq!(
             actual: error.to_string(),
             expected: "file path \"/a.yml\" is invalid: the path starts with \"/\""
@@ -472,7 +554,7 @@ mod tests {
             actual: error.help(),
             expected: Some("give a path relative to the repository root")
         );
-        similar_asserts::assert_eq!(actual: lint_project_files(&[], None, &[]).unwrap().diagnostics, expected: []);
+        similar_asserts::assert_eq!(actual: lint_project_files(&[], None, &[], None).unwrap().diagnostics, expected: []);
     }
 }
 
@@ -515,6 +597,7 @@ mod remote_data_retrieved_by_the_caller {
             }],
             None,
             retrieved,
+            None,
         )
         .unwrap()
     }
@@ -691,6 +774,7 @@ mod remote_data_retrieved_by_the_caller {
             }],
             None,
             &[],
+            None,
         )
         .unwrap();
         similar_asserts::assert_eq!(
