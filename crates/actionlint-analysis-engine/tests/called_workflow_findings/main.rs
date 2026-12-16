@@ -1,8 +1,8 @@
 use actionlint_analysis_engine::{AnalysisReport, analyze};
 use actionlint_diagnostic::{Diagnostic, Severity};
 use actionlint_project_model::{
-    DocumentKind, DocumentRole, PermissionGrant, Project, ProjectBuilder, ProjectDocument,
-    UsesResolution, UsesSiteId,
+    Action, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, PermissionGrant,
+    Project, ProjectBuilder, ProjectDocument, UsesResolution, UsesSiteId,
 };
 use actionlint_rule_api::{
     DocumentFile, Reporter, ReusableWorkflowCall, ReusableWorkflowCallView, Rule, RuleCode,
@@ -236,6 +236,92 @@ fn a_called_workflow_that_a_requested_path_names_reports_its_own_findings() {
                 "caller-declares-permissions",
                 &[CALL_OF_CALLED]
             ),
+        ]
+    );
+}
+
+#[test]
+fn a_check_of_one_workflow_reports_its_local_action_and_leaves_out_what_its_called_workflow_reports_alone()
+ {
+    let mut builder = ProjectBuilder::new();
+    let caller = builder
+        .add_document(
+            ".github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                jobs:
+                  call:
+                    uses: ./.github/workflows/called.yml
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: ./actions/setup
+            "#},
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let called = builder
+        .add_document(
+            ".github/workflows/called.yml",
+            indoc! {r#"
+                on: workflow_call
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#},
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let manifest = builder
+        .add_document(
+            "actions/setup/action.yml",
+            indoc! {r#"
+                name: Setup
+                description: Set up the build
+                runs:
+                  using: composite
+                  steps:
+                    - run: echo
+                      shell: bash
+            "#},
+            DocumentKind::ActionManifest,
+            DocumentRole::ActionManifestByFileName,
+        )
+        .unwrap();
+    let action = builder
+        .add_action(Action {
+            identity: ActionIdentity::DirectoryInProject {
+                path: "actions/setup".to_owned(),
+            },
+            declaration: ActionDeclaration::ManifestFile { manifest },
+        })
+        .unwrap();
+    let sites: Vec<(UsesSiteId, String)> = builder
+        .uses_sites()
+        .into_iter()
+        .filter(|site| site.id.document == caller)
+        .map(|site| (site.id, site.specification.text.value.clone()))
+        .collect();
+    for (site, reference) in sites {
+        let resolution = if reference == CALL_OF_CALLED {
+            UsesResolution::ReusableWorkflow(called)
+        } else {
+            UsesResolution::Action(action)
+        };
+        builder.resolve_uses(site, resolution).unwrap();
+    }
+    builder.record_document_reached_only_through_calls(called);
+    let project = builder.build();
+    similar_asserts::assert_eq!(
+        actual: documents_and_codes(&project),
+        expected: [
+            finding(".github/workflows/ci.yml", "document-seen", &[]),
+            finding(".github/workflows/ci.yml", "call-seen", &[]),
+            finding("actions/setup/action.yml", "document-seen", &[]),
         ]
     );
 }
