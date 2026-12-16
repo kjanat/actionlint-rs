@@ -1469,6 +1469,34 @@ const YAML_ERROR_IN_A_LATER_DOCUMENT: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
+/// GitHub rejects a workflow that calls a workflow with an expression that another rule rejects at
+/// load.
+///
+/// ```yaml
+/// on:
+///   workflow_call:
+///     outputs:
+///       version:
+///         value: ${{ outputs.version }}  # the caller failed at load; jobs.test.outputs ran
+/// ```
+const CALL_OF_A_WORKFLOW_ANOTHER_RULE_REJECTS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-16-call-of-a-workflow-another-rule-rejects",
+    &[
+        ProbeFile::new(
+            "probe-callee-output-from-an-unknown-context.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "workflow-call/called-workflow-fails-to-load",
+        )]),
+        ProbeFile::new(
+            "probe-callee-output-from-the-jobs-context.yml",
+            GithubVerdict::Ran,
+        ),
+    ],
+);
+
 const YAML_SERVICE_PARSER: ProbeDirectory = ProbeDirectory::new(
     "2026-12-08-yaml-service-parser",
     &[
@@ -3774,7 +3802,7 @@ const EVENT_KEY_MEASUREMENTS: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 80] = [
+const PROBE_DIRECTORIES: [&ProbeDirectory; 81] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -3855,6 +3883,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 80] = [
     &GO_DIFFERENCES_POSITIONS,
     &EVENT_KEY_MEASUREMENTS,
     &YAML_ERROR_IN_A_LATER_DOCUMENT,
+    &CALL_OF_A_WORKFLOW_ANOTHER_RULE_REJECTS,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4044,6 +4073,11 @@ fn the_pipeline_loads_a_workflow_with_a_second_yaml_document_as_github_did() {
 #[test]
 fn the_pipeline_loads_a_workflow_with_a_yaml_error_after_its_first_document_as_github_did() {
     assert_the_pipeline_agrees_with_github(&YAML_ERROR_IN_A_LATER_DOCUMENT);
+}
+
+#[test]
+fn the_pipeline_rejects_a_call_of_a_workflow_that_another_rule_rejects_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&CALL_OF_A_WORKFLOW_ANOTHER_RULE_REJECTS);
 }
 
 #[test]
