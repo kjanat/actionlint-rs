@@ -120,15 +120,18 @@ impl Lowerer {
 
     pub(crate) fn triggers(&mut self, node: &TemplateNode<'_>) -> Option<Triggers> {
         if let Some(mapping) = node.as_mapping() {
-            let classified = self.classify_mapping(node.span, mapping, Expressions::Forbidden);
+            let colons_inside_flow_plain_scalars = self.colons_inside_flow_plain_scalars.clone();
+            let classified = self.classify_mapping_with_keys_read_as(
+                node.span,
+                mapping,
+                Expressions::Forbidden,
+                |key| workflow_service_reading_of_event_key(&colons_inside_flow_plain_scalars, key),
+            );
             let triggers = classified
                 .literal_entries
                 .into_iter()
                 .map(|entry| {
-                    let key = workflow_service_reading_of_event_key(
-                        &self.colons_inside_flow_plain_scalars,
-                        entry.key,
-                    );
+                    let key = entry.key;
                     let event = self.trigger_event(key.value.clone(), key.span);
                     Trigger {
                         span: key.span.cover(entry.value.span),

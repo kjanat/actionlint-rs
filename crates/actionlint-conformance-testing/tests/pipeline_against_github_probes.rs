@@ -3811,7 +3811,42 @@ const EVENT_KEY_MEASUREMENTS: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 81] = [
+/// GitHub reads a plain flow key that a `:` and a flow indicator follow as a name that ends in
+/// `:`, and compares that name with the other keys of the mapping.
+///
+/// ```yaml
+/// on: {push: {}, push:}          # run 49801510444: only "Unexpected value 'push:'"
+/// on: {push:, push: {}}          # run 49801504373: rejected
+/// on: {"push:": {}, push:}       # run 49801507783: unexpected 'push:', then 'push:' is already defined
+/// ```
+const FLOW_EVENT_KEYS_WITH_A_COLON: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-16-flow-event-keys-with-a-colon",
+    &[
+        ProbeFile::new("probe-push-control.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-push-then-push-with-a-colon.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-event")])
+        .with_findings_github_contradicts(&[(Severity::Error, "syntax-check/duplicate-key")]),
+        ProbeFile::new(
+            "probe-push-with-a-colon-then-push.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-event")])
+        .with_findings_github_contradicts(&[(Severity::Error, "syntax-check/duplicate-key")]),
+        ProbeFile::new(
+            "probe-quoted-push-with-a-colon-then-push-with-a-colon.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[
+            (Severity::Error, "syntax-check/unknown-event"),
+            (Severity::Error, "syntax-check/duplicate-key"),
+        ]),
+    ],
+);
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 82] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -3893,6 +3928,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 81] = [
     &EVENT_KEY_MEASUREMENTS,
     &YAML_ERROR_IN_A_LATER_DOCUMENT,
     &CALL_OF_A_WORKFLOW_ANOTHER_RULE_REJECTS,
+    &FLOW_EVENT_KEYS_WITH_A_COLON,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4087,6 +4123,11 @@ fn the_pipeline_loads_a_workflow_with_a_yaml_error_after_its_first_document_as_g
 #[test]
 fn the_pipeline_rejects_a_call_of_a_workflow_that_another_rule_rejects_as_github_did() {
     assert_the_pipeline_agrees_with_github(&CALL_OF_A_WORKFLOW_ANOTHER_RULE_REJECTS);
+}
+
+#[test]
+fn the_pipeline_compares_flow_event_keys_with_their_colon_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&FLOW_EVENT_KEYS_WITH_A_COLON);
 }
 
 #[test]

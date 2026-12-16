@@ -1012,6 +1012,59 @@ fn a_plain_flow_event_key_before_a_bare_colon_names_an_event_that_ends_in_the_co
     );
 }
 
+fn event_key_problems(on: &str) -> Vec<(String, String)> {
+    let fixture = Fixture::new(&formatdoc!(
+        r#"
+        on: {on}
+        jobs: {{}}
+    "#
+    ));
+    let lowered = fixture.workflow();
+    lowered
+        .problems
+        .iter()
+        .map(|problem| {
+            let text = fixture.slice(problem.span).to_owned();
+            let description = if let LoweringProblemKind::DuplicateKey {
+                key,
+                first_occurrence,
+            } = &problem.kind
+            {
+                format!(
+                    "duplicate key {key} of {}",
+                    fixture.slice(*first_occurrence)
+                )
+            } else {
+                format!("{:?}", problem.kind)
+            };
+            (text, description)
+        })
+        .collect()
+}
+
+/// GitHub compares a plain flow event key with its colon. Run 49801510444 rejected
+/// `{push: {}, push:}` only for the unknown event `push:`, run 49801504373 rejected
+/// `{push:, push: {}}`, and run 49801507783 rejected `{"push:": {}, push:}` for the unknown
+/// event and for the second `push:`, which repeats the first.
+#[test]
+fn a_plain_flow_event_key_before_a_bare_colon_repeats_only_a_key_with_the_same_colon() {
+    similar_asserts::assert_eq!(
+        actual: [
+            event_key_problems("{push: {}, push:}"),
+            event_key_problems("{push:, push: {}}"),
+            event_key_problems("{\"push:\": {}, push:}"),
+        ],
+        expected: [
+            vec![("push:".to_owned(), "UnknownEvent { name: \"push:\" }".to_owned())],
+            vec![("push:".to_owned(), "UnknownEvent { name: \"push:\" }".to_owned())],
+            vec![
+                ("\"push:\"".to_owned(), "UnknownEvent { name: \"push:\" }".to_owned()),
+                ("push".to_owned(), "duplicate key push: of \"push:\"".to_owned()),
+            ],
+        ]
+    );
+}
+
 /// GitHub run 49687092990 ran a workflow with `Workflow_Call` and an input of `type: notatype`,
 /// and run 49687101441 rejected the same input under `workflow_call` at `notatype`.
 #[test]
