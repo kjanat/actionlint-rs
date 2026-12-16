@@ -45,6 +45,7 @@ use actionlint_suppression_policy::{RuleEnablement, SuppressionPermission};
 #[path = "../shared_support/located_text.rs"]
 mod located_text;
 mod manifest_findings_through_calls;
+mod workflow_call_cycle_below_a_requested_caller;
 
 use located_text::{
     rules_and_located_texts_of_each_incompleteness_note,

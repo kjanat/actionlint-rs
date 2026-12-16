@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Location, Severity};
 use actionlint_expression_types::ValueType;
 use actionlint_github_runner_compatibility::{
@@ -403,20 +405,55 @@ enum LoadFailure<'project> {
     },
 }
 
-fn load_failure_of<'project>(
+enum LoadOfCalledWorkflow<'project> {
+    Loads,
+    ReturnsToTheCallingWorkflow,
+    EntersALoopOfWorkflowCallsBelowTheCallingWorkflow,
+    FailsToLoad(LoadFailure<'project>),
+}
+
+struct LoadFailureWalk {
+    workflows_on_the_active_call_path: Vec<DocumentId>,
+    workflows_that_load_without_a_failure: BTreeSet<DocumentId>,
+}
+
+impl LoadFailureWalk {
+    fn from_calling_workflow(calling_workflow: DocumentId) -> Self {
+        Self {
+            workflows_on_the_active_call_path: vec![calling_workflow],
+            workflows_that_load_without_a_failure: BTreeSet::new(),
+        }
+    }
+}
+
+fn load_of_called_workflow<'project>(
     context: &RuleContext<'project, ReusableWorkflowCall>,
     document: &'project ProjectDocument,
-    visited: &mut Vec<DocumentId>,
-) -> Option<LoadFailure<'project>> {
-    if visited.contains(&document.id()) {
-        return None;
+    walk: &mut LoadFailureWalk,
+) -> LoadOfCalledWorkflow<'project> {
+    if walk
+        .workflows_that_load_without_a_failure
+        .contains(&document.id())
+    {
+        return LoadOfCalledWorkflow::Loads;
     }
-    visited.push(document.id());
+    match walk
+        .workflows_on_the_active_call_path
+        .iter()
+        .position(|on_the_path| *on_the_path == document.id())
+    {
+        Some(0) => return LoadOfCalledWorkflow::ReturnsToTheCallingWorkflow,
+        Some(_) => return LoadOfCalledWorkflow::EntersALoopOfWorkflowCallsBelowTheCallingWorkflow,
+        None => {}
+    }
     if let Some(problem) = context.first_load_rejection_that_another_rule_reports_in(document) {
-        return Some(LoadFailure::ProblemThatGithubRejectsAtLoad { problem });
+        return LoadOfCalledWorkflow::FailsToLoad(LoadFailure::ProblemThatGithubRejectsAtLoad {
+            problem,
+        });
     }
+    walk.workflows_on_the_active_call_path.push(document.id());
     let project: &'project Project = context.project();
-    project
+    let failing_call = project
         .uses_sites()
         .into_iter()
         .filter(|site| {
@@ -432,20 +469,34 @@ fn load_failure_of<'project>(
                         || nested
                             .workflow()
                             .is_none_or(|workflow| workflow_call_configuration(workflow).is_none())
-                        || load_failure_of(context, nested, visited).is_some()
+                        || matches!(
+                            load_of_called_workflow(context, nested, walk),
+                            LoadOfCalledWorkflow::FailsToLoad(_)
+                                | LoadOfCalledWorkflow::EntersALoopOfWorkflowCallsBelowTheCallingWorkflow
+                        )
                 })
             }
             Some(UsesResolution::Action(_) | UsesResolution::DependsOnCallerCheckout) | None => {
                 false
             }
-        })
-        .map(|site| LoadFailure::CallOfAWorkflowThatFailsToLoad {
-            nested_uses: &site.specification.text,
-            nested_call: Location {
-                source: site.location.document.source(),
-                span: site.location.span,
-            },
-        })
+        });
+    walk.workflows_on_the_active_call_path.pop();
+    match failing_call {
+        Some(site) => {
+            LoadOfCalledWorkflow::FailsToLoad(LoadFailure::CallOfAWorkflowThatFailsToLoad {
+                nested_uses: &site.specification.text,
+                nested_call: Location {
+                    source: site.location.document.source(),
+                    span: site.location.span,
+                },
+            })
+        }
+        None => {
+            walk.workflows_that_load_without_a_failure
+                .insert(document.id());
+            LoadOfCalledWorkflow::Loads
+        }
+    }
 }
 
 fn report_load_failure_of_called_workflow<'project>(
@@ -454,19 +505,25 @@ fn report_load_failure_of_called_workflow<'project>(
     uses: &Spanned<String>,
     document: &'project ProjectDocument,
 ) {
-    let (related, wording) = match load_failure_of(context, document, &mut Vec::new()) {
-        None => return,
-        Some(LoadFailure::ProblemThatGithubRejectsAtLoad { problem }) => (
+    let mut walk = LoadFailureWalk::from_calling_workflow(context.scope().document.id());
+    let failure = match load_of_called_workflow(context, document, &mut walk) {
+        LoadOfCalledWorkflow::FailsToLoad(failure) => failure,
+        LoadOfCalledWorkflow::Loads
+        | LoadOfCalledWorkflow::ReturnsToTheCallingWorkflow
+        | LoadOfCalledWorkflow::EntersALoopOfWorkflowCallsBelowTheCallingWorkflow => return,
+    };
+    let (related, wording) = match failure {
+        LoadFailure::ProblemThatGithubRejectsAtLoad { problem } => (
             problem,
             DiagnosticWording::stating(
                 "the called workflow fails to load, and GitHub rejects the workflow that calls it",
             )
             .with_help(format!("fix the error in \"{}\"", uses.value)),
         ),
-        Some(LoadFailure::CallOfAWorkflowThatFailsToLoad {
+        LoadFailure::CallOfAWorkflowThatFailsToLoad {
             nested_uses,
             nested_call,
-        }) => (
+        } => (
             nested_call,
             DiagnosticWording::stating(
                 "the called workflow calls a workflow that fails to load, and GitHub rejects this workflow",
