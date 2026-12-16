@@ -2,7 +2,7 @@ use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_expression_types::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
-    BlockView, ConcurrencyBlock, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    BlockView, ConcurrencyBlock, GithubReading, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{
@@ -196,9 +196,10 @@ fn check_whole_expression_queue_with_cancel_in_progress(
 }
 
 fn report_queue_maximum_with_cancel_in_progress_in_expression(span: Span, report: &mut Reporter) {
-    report.report(
+    report.report_github_reading(
         &QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS,
         span,
+        GithubReading::Rejected(GithubRejection::WhereGithubEvaluatesThePlace),
         DiagnosticWording::stating(
             "concurrency sets queue: max together with cancel-in-progress: true through an expression, and GitHub fails the run at startup",
         )

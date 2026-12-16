@@ -14,7 +14,7 @@ pub struct WorkflowCallInterfaceCheck;
 
 pub const DEFAULT_DOES_NOT_MATCH_INPUT_TYPE: RuleCode =
     RuleCode::new("default-does-not-match-input-type", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const DEFAULT_OF_REQUIRED_INPUT: RuleCode =
     RuleCode::new("default-of-required-input", Severity::Warning);

@@ -212,6 +212,13 @@ fn inputs_and_secrets_example_from_the_go_documentation() {
         expected: vec![
             (
                 "workflows/test.yaml",
+                "called-workflow-fails-to-load",
+                "./.github/workflows/reusable.yaml",
+                CALLED_WORKFLOW_FAILS_TO_LOAD,
+                Some("fix the error in \"./.github/workflows/reusable.yaml\"")
+            ),
+            (
+                "workflows/test.yaml",
                 "required-input-not-supplied",
                 "./.github/workflows/reusable.yaml",
                 format!("input \"name\" is required by reusable workflow {reusable}").as_str(),
@@ -238,6 +245,13 @@ fn inputs_and_secrets_example_from_the_go_documentation() {
                 format!("secret \"credentials\" is not declared by reusable workflow {reusable}")
                     .as_str(),
                 Some("it declares \"password\"")
+            ),
+            (
+                "workflows/test.yaml",
+                "called-workflow-fails-to-load",
+                "./.github/workflows/reusable.yaml",
+                CALLED_WORKFLOW_FAILS_TO_LOAD,
+                Some("fix the error in \"./.github/workflows/reusable.yaml\"")
             ),
             (
                 "workflows/test.yaml",
@@ -487,30 +501,66 @@ fn a_call_of_a_workflow_with_a_yaml_syntax_error_or_of_an_empty_file_is_rejected
     );
 }
 
+type FindingWithRelatedTexts<'finding> = (
+    &'finding str,
+    &'finding str,
+    &'finding str,
+    Option<&'finding str>,
+    Vec<(String, String)>,
+);
+
+fn caller_findings_with_related_texts<'finding>(
+    found: &'finding [crate::common::FindingWithRelatedLocationTexts],
+    caller: &str,
+) -> Vec<FindingWithRelatedTexts<'finding>> {
+    found
+        .iter()
+        .filter(|finding| finding.finding.document == caller)
+        .map(|finding| {
+            (
+                finding.finding.code.as_str(),
+                finding.finding.text.as_str(),
+                finding.finding.message.as_str(),
+                finding.finding.help.as_deref(),
+                finding.related_location_texts.clone(),
+            )
+        })
+        .collect()
+}
+
+const CALLED_WORKFLOW_FAILS_TO_LOAD: &str =
+    "the called workflow fails to load, and GitHub rejects the workflow that calls it";
+
+const CALLED_WORKFLOW_CALLS_ONE_THAT_FAILS_TO_LOAD: &str =
+    "the called workflow calls a workflow that fails to load, and GitHub rejects this workflow";
+
+fn related(document: &str, text: &str) -> Vec<(String, String)> {
+    vec![(document.to_owned(), text.to_owned())]
+}
+
 /// GitHub rejects the caller at the line of `uses` when it fails to load the called file: runs
 /// 49587896510 and 49587896691.
 #[test]
 fn a_call_of_a_workflow_that_github_fails_to_load_is_rejected_at_the_call() {
     let mut fixture = ProjectFixture::new();
+    let caller = ".github/workflows/caller.yml";
     fixture.workflow(
-        "caller.yml",
+        caller,
         indoc! {r#"
             on: push
             jobs:
               unknown-input-type:
-                uses: ./input-type.yml
-                with:
-                  undeclared: x
+                uses: ./.github/workflows/input-type.yml
               calls-a-missing-file:
-                uses: ./calls-missing.yml
+                uses: ./.github/workflows/calls-missing.yml
               calls-a-broken-file:
-                uses: ./calls-broken.yml
+                uses: ./.github/workflows/calls-broken.yml
               loads:
-                uses: ./loads.yml
+                uses: ./.github/workflows/loads.yml
         "#},
     );
     let input_type = fixture.workflow(
-        "input-type.yml",
+        ".github/workflows/input-type.yml",
         indoc! {r#"
             on:
               workflow_call:
@@ -525,25 +575,25 @@ fn a_call_of_a_workflow_that_github_fails_to_load_is_rejected_at_the_call() {
         "#},
     );
     let calls_missing = fixture.workflow(
-        "calls-missing.yml",
+        ".github/workflows/calls-missing.yml",
         indoc! {r#"
             on: workflow_call
             jobs:
               nested:
-                uses: ./missing.yml
+                uses: ./.github/workflows/missing.yml
         "#},
     );
     let calls_broken = fixture.workflow(
-        "calls-broken.yml",
+        ".github/workflows/calls-broken.yml",
         indoc! {r#"
             on: workflow_call
             jobs:
               nested:
-                uses: ./calls-missing.yml
+                uses: ./.github/workflows/calls-missing.yml
         "#},
     );
     let loads = fixture.workflow(
-        "loads.yml",
+        ".github/workflows/loads.yml",
         indoc! {r#"
             on: workflow_call
             jobs:
@@ -553,51 +603,370 @@ fn a_call_of_a_workflow_that_github_fails_to_load_is_rejected_at_the_call() {
                   - run: echo
         "#},
     );
-    fixture.resolve_jobs_to_workflow("./input-type.yml", input_type);
-    fixture.resolve_jobs_to_workflow("./calls-missing.yml", calls_missing);
-    fixture.resolve_jobs_to_workflow("./calls-broken.yml", calls_broken);
-    fixture.resolve_jobs_to_workflow("./loads.yml", loads);
-    fixture.resolve_jobs_to_missing_workflow_file("./missing.yml");
+    fixture.resolve_jobs_to_workflow("./.github/workflows/input-type.yml", input_type);
+    fixture.resolve_jobs_to_workflow("./.github/workflows/calls-missing.yml", calls_missing);
+    fixture.resolve_jobs_to_workflow("./.github/workflows/calls-broken.yml", calls_broken);
+    fixture.resolve_jobs_to_workflow("./.github/workflows/loads.yml", loads);
+    fixture.resolve_jobs_to_missing_workflow_file("./.github/workflows/missing.yml");
     let found = crate::common::findings_with_related_location_texts(&fixture.build(), RULE);
     similar_asserts::assert_eq!(
-        actual: found
-            .iter()
-            .filter(|finding| finding.finding.document == "caller.yml")
-            .map(|finding| {
-                (
-                    finding.finding.code.as_str(),
-                    finding.finding.text.as_str(),
-                    finding.finding.message.as_str(),
-                    finding.finding.help.as_deref(),
-                    finding.related_location_texts.clone(),
-                )
-            })
-            .collect::<Vec<_>>(),
+        actual: caller_findings_with_related_texts(&found, caller),
         expected: [
             (
                 "called-workflow-fails-to-load",
-                "./input-type.yml",
-                "reusable workflow \"./input-type.yml\" has an error that GitHub rejects at load, and GitHub rejects the workflow that calls it",
-                Some("check the called workflow file and fix its error"),
-                vec![("input-type.yml".to_owned(), "text".to_owned())],
+                "./.github/workflows/input-type.yml",
+                CALLED_WORKFLOW_FAILS_TO_LOAD,
+                Some("fix the error in \"./.github/workflows/input-type.yml\""),
+                related(".github/workflows/input-type.yml", "text"),
             ),
             (
                 "called-workflow-fails-to-load",
-                "./calls-missing.yml",
-                "reusable workflow \"./calls-missing.yml\" calls \"./missing.yml\", which fails to load, and GitHub rejects the workflow that calls it",
-                Some("check the called workflow file and fix its call"),
-                vec![("calls-missing.yml".to_owned(), "./missing.yml".to_owned())],
+                "./.github/workflows/calls-missing.yml",
+                CALLED_WORKFLOW_CALLS_ONE_THAT_FAILS_TO_LOAD,
+                Some(
+                    "fix the call of \"./.github/workflows/missing.yml\" in \"./.github/workflows/calls-missing.yml\""
+                ),
+                related(".github/workflows/calls-missing.yml", "./.github/workflows/missing.yml"),
             ),
             (
                 "called-workflow-fails-to-load",
-                "./calls-broken.yml",
-                "reusable workflow \"./calls-broken.yml\" calls \"./calls-missing.yml\", which fails to load, and GitHub rejects the workflow that calls it",
-                Some("check the called workflow file and fix its call"),
-                vec![(
-                    "calls-broken.yml".to_owned(),
-                    "./calls-missing.yml".to_owned()
-                )],
+                "./.github/workflows/calls-broken.yml",
+                CALLED_WORKFLOW_CALLS_ONE_THAT_FAILS_TO_LOAD,
+                Some(
+                    "fix the call of \"./.github/workflows/calls-missing.yml\" in \"./.github/workflows/calls-broken.yml\""
+                ),
+                related(
+                    ".github/workflows/calls-broken.yml",
+                    "./.github/workflows/calls-missing.yml"
+                ),
             ),
+        ]
+    );
+}
+
+#[test]
+fn a_call_of_a_workflow_that_another_rule_rejects_at_load_is_rejected_at_the_call() {
+    let mut fixture = ProjectFixture::new();
+    let caller = ".github/workflows/ci.yml";
+    fixture.workflow(
+        caller,
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              needs-cycle:
+                uses: ./.github/workflows/needs-cycle.yml
+              expression-syntax:
+                uses: ./.github/workflows/expression-syntax.yml
+        "#},
+    );
+    let needs_cycle = fixture.workflow(
+        ".github/workflows/needs-cycle.yml",
+        indoc! {r#"
+            on: workflow_call
+            permissions: {}
+            jobs:
+              a:
+                needs: b
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+              b:
+                needs: a
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
+    );
+    let expression_syntax = fixture.workflow(
+        ".github/workflows/expression-syntax.yml",
+        indoc! {r#"
+            on: workflow_call
+            permissions: {}
+            jobs:
+              a:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ${{ github.sha & 1 }}
+        "#},
+    );
+    fixture.resolve_jobs_to_workflow("./.github/workflows/needs-cycle.yml", needs_cycle);
+    fixture.resolve_jobs_to_workflow(
+        "./.github/workflows/expression-syntax.yml",
+        expression_syntax,
+    );
+    let found = crate::common::findings_with_related_location_texts(&fixture.build(), RULE);
+    similar_asserts::assert_eq!(
+        actual: caller_findings_with_related_texts(&found, caller),
+        expected: [
+            (
+                "called-workflow-fails-to-load",
+                "./.github/workflows/needs-cycle.yml",
+                CALLED_WORKFLOW_FAILS_TO_LOAD,
+                Some("fix the error in \"./.github/workflows/needs-cycle.yml\""),
+                related(
+                    ".github/workflows/needs-cycle.yml",
+                    indoc! {r#"
+                        a:
+                            needs: b
+                            runs-on: ubuntu-latest
+                            steps:
+                              - run: echo
+                          b:
+                            needs: a
+                            runs-on: ubuntu-latest
+                            steps:
+                              - run: echo
+                    "#}
+                    .trim_end()
+                ),
+            ),
+            (
+                "called-workflow-fails-to-load",
+                "./.github/workflows/expression-syntax.yml",
+                CALLED_WORKFLOW_FAILS_TO_LOAD,
+                Some("fix the error in \"./.github/workflows/expression-syntax.yml\""),
+                related(".github/workflows/expression-syntax.yml", "&"),
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_called_workflow_beyond_the_yaml_nesting_limit_of_this_linter_has_no_yaml_syntax_error() {
+    let mut fixture = ProjectFixture::new();
+    let caller = ".github/workflows/ci.yml";
+    fixture.workflow(
+        caller,
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              deep:
+                uses: ./.github/workflows/deep.yml
+              calls-deep:
+                uses: ./.github/workflows/calls-deep.yml
+        "#},
+    );
+    let deep = fixture.workflow(
+        ".github/workflows/deep.yml",
+        &formatdoc!(
+            r#"
+                on: workflow_call
+                permissions: {{}}
+                env: {}1{}
+                jobs:
+                  a:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#,
+            "[".repeat(300),
+            "]".repeat(300)
+        ),
+    );
+    let calls_deep = fixture.workflow(
+        ".github/workflows/calls-deep.yml",
+        indoc! {r#"
+            on: workflow_call
+            permissions: {}
+            jobs:
+              nested:
+                uses: ./.github/workflows/deep.yml
+        "#},
+    );
+    fixture.resolve_jobs_to_workflow("./.github/workflows/deep.yml", deep);
+    fixture.resolve_jobs_to_workflow("./.github/workflows/calls-deep.yml", calls_deep);
+    let found = crate::common::findings_with_related_location_texts(&fixture.build(), RULE);
+    similar_asserts::assert_eq!(
+        actual: caller_findings_with_related_texts(&found, caller)
+            .into_iter()
+            .map(|(code, text, ..)| (code, text))
+            .collect::<Vec<_>>(),
+        expected: [
+            ("called-workflow-fails-to-load", "./.github/workflows/deep.yml"),
+            ("called-workflow-fails-to-load", "./.github/workflows/calls-deep.yml"),
+        ]
+    );
+}
+
+#[test]
+fn a_call_of_a_workflow_whose_alias_is_recursive_is_rejected_as_a_file_that_fails_to_load() {
+    let mut fixture = ProjectFixture::new();
+    let caller = ".github/workflows/ci.yml";
+    fixture.workflow(
+        caller,
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              call:
+                uses: ./.github/workflows/called.yml
+        "#},
+    );
+    let called = fixture.workflow(
+        ".github/workflows/called.yml",
+        indoc! {r#"
+            on: workflow_call
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                env: &e [*e]
+                steps:
+                  - run: echo
+        "#},
+    );
+    fixture.resolve_jobs_to_workflow("./.github/workflows/called.yml", called);
+    let found = crate::common::findings_with_related_location_texts(&fixture.build(), RULE);
+    similar_asserts::assert_eq!(
+        actual: caller_findings_with_related_texts(&found, caller),
+        expected: [(
+            "called-workflow-fails-to-load",
+            "./.github/workflows/called.yml",
+            CALLED_WORKFLOW_FAILS_TO_LOAD,
+            Some("fix the error in \"./.github/workflows/called.yml\""),
+            related(".github/workflows/called.yml", "*e"),
+        )]
+    );
+}
+
+/// GitHub loads a workflow whose `${{ insert }}` repeats a key, and fails the run at startup.
+/// The call still reads the inputs that the called workflow declares.
+#[test]
+fn a_call_of_a_workflow_that_fails_only_at_startup_loads_and_reports_an_undeclared_input() {
+    let mut fixture = ProjectFixture::new();
+    let caller = ".github/workflows/ci.yml";
+    fixture.workflow(
+        caller,
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              call:
+                uses: ./.github/workflows/called.yml
+                with:
+                  undeclared: x
+        "#},
+    );
+    let called = fixture.workflow(
+        ".github/workflows/called.yml",
+        indoc! {r#"
+            on: workflow_call
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                strategy:
+                  matrix:
+                    os: [literal]
+                    ${{ insert }}:
+                      os: [inserted]
+                steps:
+                  - run: echo
+        "#},
+    );
+    fixture.resolve_jobs_to_workflow("./.github/workflows/called.yml", called);
+    let found = crate::common::findings_with_related_location_texts(&fixture.build(), RULE);
+    similar_asserts::assert_eq!(
+        actual: caller_findings_with_related_texts(&found, caller),
+        expected: [(
+            "input-not-declared-by-workflow",
+            "undeclared",
+            "input \"undeclared\" is not declared by reusable workflow \"./.github/workflows/called.yml\"",
+            Some("it declares no inputs"),
+            vec![],
+        )]
+    );
+}
+
+/// GitHub loads a called workflow whose input default has another type than the input, and fails
+/// the run that calls it at startup.
+///
+/// ```yaml
+/// inputs:
+///   qty:
+///     type: number
+///     default: '5'
+/// ```
+#[test]
+fn a_call_of_a_workflow_with_a_default_of_another_type_than_its_input_is_not_a_load_failure() {
+    let mut fixture = ProjectFixture::new();
+    let caller = ".github/workflows/ci.yml";
+    fixture.workflow(
+        caller,
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              call:
+                uses: ./.github/workflows/called.yml
+        "#},
+    );
+    let called = fixture.workflow(
+        ".github/workflows/called.yml",
+        indoc! {r#"
+            on:
+              workflow_call:
+                inputs:
+                  qty:
+                    type: number
+                    default: '5'
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
+    );
+    fixture.resolve_jobs_to_workflow("./.github/workflows/called.yml", called);
+    let found = crate::common::findings_with_related_location_texts(&fixture.build(), RULE);
+    similar_asserts::assert_eq!(
+        actual: caller_findings_with_related_texts(&found, caller),
+        expected: []
+    );
+}
+
+#[test]
+fn a_call_of_a_workflow_that_fails_to_load_still_reports_an_undeclared_input() {
+    let mut fixture = ProjectFixture::new();
+    let caller = ".github/workflows/ci.yml";
+    fixture.workflow(
+        caller,
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              call:
+                uses: ./.github/workflows/called.yml
+                with:
+                  undeclared: x
+        "#},
+    );
+    let called = fixture.workflow(
+        ".github/workflows/called.yml",
+        indoc! {r#"
+            on: workflow_call
+            permissions: {}
+            jobs:
+              a:
+                needs: a
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
+    );
+    fixture.resolve_jobs_to_workflow("./.github/workflows/called.yml", called);
+    let found = crate::common::findings_with_related_location_texts(&fixture.build(), RULE);
+    similar_asserts::assert_eq!(
+        actual: caller_findings_with_related_texts(&found, caller)
+            .into_iter()
+            .map(|(code, text, ..)| (code, text))
+            .collect::<Vec<_>>(),
+        expected: [
+            ("called-workflow-fails-to-load", "./.github/workflows/called.yml"),
+            ("input-not-declared-by-workflow", "undeclared"),
         ]
     );
 }
