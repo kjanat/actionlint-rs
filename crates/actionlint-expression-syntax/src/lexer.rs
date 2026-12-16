@@ -338,6 +338,11 @@ impl<'text> Lexer<'text> {
         }
     }
 
+    /// The runner reads every character up to the closing quote into a string, U+0000 included.
+    ///
+    /// - [`LexicalAnalyzer.cs`, lines 213 to 247][string-token]
+    ///
+    /// [string-token]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Tokens/LexicalAnalyzer.cs#L213-L247
     fn lex_string(&mut self) -> Token {
         loop {
             match self.eat() {
@@ -345,13 +350,6 @@ impl<'text> Lexer<'text> {
                     if self.eat() != Some(b'\'') {
                         return self.finish(TokenKind::StringLiteral);
                     }
-                }
-                Some(0) => {
-                    self.record_error(
-                        SyntaxErrorKind::NulCharacter,
-                        byte_span(self.position, self.position + 1),
-                    );
-                    return self.failed_token();
                 }
                 None => {
                     self.record_error(

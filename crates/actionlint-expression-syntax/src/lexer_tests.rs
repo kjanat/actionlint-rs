@@ -777,12 +777,7 @@ fn a_leading_byte_order_mark_is_skipped_like_go_text_scanner() {
 
 #[test]
 fn a_nul_character_outside_a_name_is_reported_at_the_character() {
-    for (input, span_start, span_end) in [
-        ("\0", 0, 1),
-        ("a == \0", 5, 6),
-        ("a == 'b\0'", 7, 8),
-        ("true }}\0", 7, 8),
-    ] {
+    for (input, span_start, span_end) in [("\0", 0, 1), ("a == \0", 5, 6), ("true }}\0", 7, 8)] {
         let error = lex_like_go(input).error.unwrap();
         similar_asserts::assert_eq!(
             actual: (error.kind, error.span.start().to_usize(), error.span.end().to_usize()),
@@ -790,6 +785,14 @@ fn a_nul_character_outside_a_name_is_reported_at_the_character() {
             "{input:?}"
         );
     }
+}
+
+#[test]
+fn a_nul_character_inside_a_string_literal_is_part_of_the_string() {
+    let text = "a == 'b\0'";
+    let lexed = lex_expression(text);
+    similar_asserts::assert_eq!(actual: lexed.error, expected: None);
+    similar_asserts::assert_eq!(actual: token_texts(text, &lexed), expected: ["a", "==", "'b\0'", ""]);
 }
 
 #[test]
