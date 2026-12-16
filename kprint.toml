@@ -5,7 +5,6 @@ extends            = "https://raw.githubusercontent.com/kjanat/kjanat/refs/heads
 excludes           = [
   "crates/actionlint-command-line/tests/fixtures",
   "crates/actionlint-conformance-testing/probes",
-  "crates/actionlint-plugin-host/src/occurrences_fixtures/run-value-closed-inside-its-text-workflow.yml",
   # Whitespace is part of the measured GitHub parser input.
   "crates/actionlint-workflow-lowering/tests/workflow_lowering/fixtures/flow-event-keys-ending-in-colon.yml",
   "pnpm-lock.yaml",
