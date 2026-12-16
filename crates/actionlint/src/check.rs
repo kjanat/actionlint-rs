@@ -55,7 +55,7 @@ use actionlint_shell_command_analysis::CustomShells;
 use actionlint_suppression_policy::RuleState;
 use actionlint_suppression_policy::{
     RemoteFindingVisibility, RuleEnablement, SuppressionPolicy, UnusedConfiguredIgnoreReporting,
-    apply_policy,
+    apply_policy_counting_findings_withheld_from_the_report,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -772,10 +772,11 @@ pub(crate) fn analyze_discovered_project(
         },
         ..policy.clone()
     };
-    let outcome = apply_policy(
+    let outcome = apply_policy_counting_findings_withheld_from_the_report(
         &project,
         declarations,
         std::mem::take(&mut analysis.diagnostics),
+        std::mem::take(&mut analysis.findings_withheld_until_the_called_workflow_is_checked),
         &analysis.completeness,
         &policy,
     )

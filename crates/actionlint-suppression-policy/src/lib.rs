@@ -27,6 +27,7 @@ pub use crate::policy::{
     SUPPRESSION_POLICY_RULE_CODES, SuppressedDiagnostic, SuppressionPermission, SuppressionPolicy,
     SuppressionSource, UNUSED_CONFIGURED_IGNORE, UNUSED_SUPPRESSION_RULE,
     UNUSED_SUPPRESSION_SELECTOR, UnusedConfiguredIgnoreReporting, apply_policy,
-    evaluation_point_of, suppression_policy_rule_declarations,
+    apply_policy_counting_findings_withheld_from_the_report, evaluation_point_of,
+    suppression_policy_rule_declarations,
 };
 pub use crate::rule_name_resolution::{UnresolvedRuleName, code_of_any_rule, selector_naming};
