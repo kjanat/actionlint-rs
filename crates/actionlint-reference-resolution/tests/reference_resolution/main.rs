@@ -775,7 +775,7 @@ fn a_reference_from_a_requested_subdirectory_resolves_against_the_located_root()
 /// outside `.github/workflows`.
 #[test]
 fn a_local_call_loads_a_file_with_the_role_of_its_path_and_no_file_outside_the_workflows_directory()
- {
+{
     let file_system = InMemoryFileSystem::new()
         .with_file(
             &format!("repo/{NAMED_WORKFLOW}"),

@@ -26,7 +26,11 @@ impl Rule for ReportsEachDocumentWithoutReadingItsCallers {
         _context: &RuleContext<'project, DocumentFile>,
         report: &mut Reporter,
     ) {
-        report.report(&DOCUMENT_SEEN, subject.source().full_span(), "document seen");
+        report.report(
+            &DOCUMENT_SEEN,
+            subject.source().full_span(),
+            "document seen",
+        );
     }
 }
 
@@ -54,7 +58,11 @@ impl Rule for ReportsEachCallAndThePermissionsItsCallerDeclares {
     ) {
         let span = subject.uses.text.span;
         if let PermissionGrant::Declared(_) = context.inherited().permissions {
-            report.report(&CALLER_DECLARES_PERMISSIONS, span, "caller declares permissions");
+            report.report(
+                &CALLER_DECLARES_PERMISSIONS,
+                span,
+                "caller declares permissions",
+            );
         }
         report.report(&CALL_SEEN, span, "call seen");
     }

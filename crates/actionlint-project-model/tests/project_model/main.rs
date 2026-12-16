@@ -4,9 +4,9 @@ mod project_call_graph_and_step_site_settings;
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionExecutionFileKey, ActionIdentity, DocumentKind,
     DocumentOrigin, DocumentRole, InvocationKind, JobReference, Project, ProjectBuilder,
-    ProjectBuilderError, ProjectCallGraph, ReferenceUnavailability, RepositoryFileMode, RepositoryFileScope,
-    RepositoryPathPresence, StepReference, UnavailableReference, UnknownRepositoryPathPresence,
-    UsesCaller, UsesResolution, UsesSiteId, action_execution_files,
+    ProjectBuilderError, ProjectCallGraph, ReferenceUnavailability, RepositoryFileMode,
+    RepositoryFileScope, RepositoryPathPresence, StepReference, UnavailableReference,
+    UnknownRepositoryPathPresence, UsesCaller, UsesResolution, UsesSiteId, action_execution_files,
     repository_path_in_action_directory,
 };
 use actionlint_source_text::{SourceId, SourceText};
@@ -14,7 +14,7 @@ use actionlint_template_tree::TemplateProblemKind;
 use actionlint_workflow_lowering::LoweringProblem;
 use actionlint_workflow_model::{Document, UsesOccurrenceIndex};
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 
 const WORKFLOW: &str = indoc! {r#"
     on: push
@@ -538,8 +538,11 @@ fn a_yaml_problem_drops_the_model_only_in_the_file_kind_whose_reader_rejects_it(
 
 #[test]
 fn a_document_beyond_a_limit_of_this_linter_keeps_its_model_up_to_the_limit() {
-    let deeply_nested = format!(
-        "on: push\nenv: {}1{}\n",
+    let deeply_nested = formatdoc!(
+        r#"
+            on: push
+            env: {}1{}
+        "#,
         "[".repeat(300),
         "]".repeat(300)
     );

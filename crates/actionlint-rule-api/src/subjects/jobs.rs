@@ -1,7 +1,7 @@
 use actionlint_workflow_model::{
-    Container, Job as JobDeclaration, JobKind, JobNeeds as JobNeedsDeclaration,
+    Container, Job as JobDeclaration, JobKind, JobNeeds as JobNeedsDeclaration, RejectedNeed,
     RunnerOperatingSystem, RunsOn as RunsOnDeclaration, Spanned, Strategy, Templated,
-    TemplatedMappingEntry, RejectedNeed, job_graph_of, runner_operating_system_of_job,
+    TemplatedMappingEntry, job_graph_of, runner_operating_system_of_job,
 };
 
 use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;

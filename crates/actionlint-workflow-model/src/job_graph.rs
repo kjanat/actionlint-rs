@@ -107,10 +107,7 @@ fn pending_job_named<'graph, 'project>(
         .find(|pending_job| equals_ordinal_ignore_case(&pending_job.job.id.value, id))
 }
 
-fn rejected_need_reason(
-    pending: &[PendingJob<'_>],
-    needed: &str,
-) -> Option<RejectedNeedReason> {
+fn rejected_need_reason(pending: &[PendingJob<'_>], needed: &str) -> Option<RejectedNeedReason> {
     let Some(start) = pending_job_named(pending, needed) else {
         return Some(RejectedNeedReason::UnknownJob);
     };

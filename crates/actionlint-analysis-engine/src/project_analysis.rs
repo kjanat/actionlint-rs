@@ -143,8 +143,10 @@ fn findings_that_checking_each_called_workflow_alone_leaves_out<C: CancellationC
             .iter()
             .any(|workflow| workflow.source() == diagnostic.origin().source)
     };
-    let checked_alone =
-        CallGraphAndTypedExpressions::with_workflows_checked_alone(project, called_workflows.clone());
+    let checked_alone = CallGraphAndTypedExpressions::with_workflows_checked_alone(
+        project,
+        called_workflows.clone(),
+    );
     let reported_when_checked_alone: Vec<Diagnostic> = rules
         .run_until_cancelled(&checked_alone, cancellation)?
         .diagnostics

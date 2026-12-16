@@ -219,9 +219,7 @@ pub use crate::invalid_output_file::{
     InvalidOutputFile, LINE_WITHOUT_A_RECORD_FORM,
 };
 pub use crate::job_id::{INVALID_JOB_ID, JobId, RESERVED_JOB_ID_PREFIX};
-pub use crate::job_needs::{
-    JobNeedsCheck, NEEDS_DEPENDENCY_CYCLE, NEEDS_UNKNOWN_JOB,
-};
+pub use crate::job_needs::{JobNeedsCheck, NEEDS_DEPENDENCY_CYCLE, NEEDS_UNKNOWN_JOB};
 pub use crate::job_timeout::{
     JOB_WITHOUT_TIMEOUT, JobTimeout, JobTimeoutLimits, TIMEOUT_ABOVE_CONFIGURED_MAXIMUM,
     TIMEOUT_BELOW_CONFIGURED_MINIMUM, TimeoutMinimumAboveMaximum, TimeoutMinutes,
