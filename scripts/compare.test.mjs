@@ -24,6 +24,7 @@ import {
 	parseOptions,
 	parseOutput,
 	projectFixtureDirectory,
+	readGoRuleCorrespondences,
 	reportExitCode,
 	resolvedGoArguments,
 	runProcess,
@@ -67,7 +68,7 @@ function output(implementation, diagnostics, changes = {}) {
 	}, implementation);
 }
 
-const withoutMessage = ({ message: _, ...position }) => position;
+const positionAndKind = ({ message: _message, code: _code, ...position }) => position;
 
 test('file, line, column and kind match while messages differ', () => {
 	const go = output('go');
@@ -79,7 +80,8 @@ test('file, line, column and kind match while messages differ', () => {
 		kind: 'expression',
 		message: 'Go wording',
 	}]);
-	assert.deepEqual(rust.diagnostics.map(withoutMessage), go.diagnostics.map(withoutMessage));
+	assert.deepEqual(rust.diagnostics.map(positionAndKind), go.diagnostics.map(positionAndKind));
+	assert.equal(rust.diagnostics[0].code, 'unknown-context');
 	assert.equal(rust.diagnostics[0].message, 'Rust wording');
 	assert.equal(rust.complete, true);
 	const result = compareResults(go, rust);
@@ -135,6 +137,7 @@ test('a Rust help text stays with its statement and leaves the match to file, li
 		kind: 'expression',
 		message: 'Rust wording',
 		help: 'Rust help',
+		code: 'unknown-context',
 	}]);
 	assert.equal(compareResults(output('go'), rust).compatible, true);
 	assert.deepEqual(compareResults(output('go', []), rust).onlyRust, rust.diagnostics);
@@ -156,6 +159,34 @@ test('a Go diagnostic code stays with the diagnostic and leaves the match to fil
 	}]);
 	assert.equal(compareResults(go, output('rust')).compatible, true);
 	assert.equal(output('go', [{ ...goDiagnostic, code: 3 }]).outputError, 'Invalid diagnostic field types');
+});
+
+test('a Go rule pairs with the Rust rule and code that go_rule_correspondences.json lists for it at its position', () => {
+	const dockerfile = { ...goDiagnostic, rule: 'invalid-dockerfile' };
+	const rustCode = (code, location = rustDiagnostic.location) =>
+		output('rust', [{ ...rustDiagnostic, rule: 'syntax-check', code, location }]);
+	assert.deepEqual(
+		readGoRuleCorrespondences().get('invalid-dockerfile'),
+		[{ rule: 'syntax-check', code: 'container-image-without-docker-prefix' }],
+	);
+	const paired = compareResults(output('go', [dockerfile]), rustCode('container-image-without-docker-prefix'));
+	assert.deepEqual([paired.compatible, paired.onlyGo, paired.onlyRust], [true, [], []]);
+	const otherCode = compareResults(output('go', [dockerfile]), rustCode('unknown-key'));
+	assert.deepEqual([otherCode.onlyGo.length, otherCode.onlyRust.length], [1, 1]);
+	const otherPosition = compareResults(
+		output('go', [dockerfile]),
+		rustCode('container-image-without-docker-prefix', {
+			...rustDiagnostic.location,
+			start: { line: 3, column: 5 },
+		}),
+	);
+	assert.deepEqual([otherPosition.onlyGo.length, otherPosition.onlyRust.length], [1, 1]);
+	const wholeRule = compareResults(
+		output('go', [{ ...goDiagnostic, rule: 'container-runner' }]),
+		output('rust', [{ ...rustDiagnostic, rule: 'container-action-runner', code: 'any-code' }]),
+	);
+	assert.equal(wholeRule.compatible, true);
+	assert.equal(output('rust', [{ ...rustDiagnostic, code: 3 }]).outputError, 'Invalid diagnostic field types');
 });
 
 test('a repeated diagnostic counts once per occurrence', () => {
