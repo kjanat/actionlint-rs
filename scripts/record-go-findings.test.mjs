@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { INPUT_CONFIGURATION_FILE_NAME } from './compare.mjs';
 import {
 	goActionlintCommit,
 	goPackageAddress,
@@ -37,15 +38,31 @@ test('the Go package comes from the commit in GO_ACTIONLINT_MASTER_COMMIT', () =
 	assert.throws(() => goActionlintCommit({ GO_ACTIONLINT_MASTER_COMMIT: 'master' }), /holds no commit/);
 });
 
+const inputWithoutConfiguration = { name: 'inputs/bounded/a.yml', configurationPath: null };
+
 test('a finding in the input omits its file, and a finding elsewhere keeps it', () => {
-	assert.deepEqual(recordedFinding(diagnostic, 'inputs/bounded/a.yml', '/run'), {
+	assert.deepEqual(recordedFinding(diagnostic, inputWithoutConfiguration, '/run'), {
 		line: 2,
 		column: 3,
 		rule: 'events',
 		message: 'text',
 	});
-	assert.deepEqual(recordedFinding({ ...diagnostic, filepath: 'other.yml' }, 'inputs/bounded/a.yml', '/run'), {
+	assert.deepEqual(recordedFinding({ ...diagnostic, filepath: 'other.yml' }, inputWithoutConfiguration, '/run'), {
 		file: 'other.yml',
+		line: 2,
+		column: 3,
+		rule: 'events',
+		message: 'text',
+	});
+});
+
+test('a finding in the configuration file of the input takes the name both sides compare', () => {
+	const configured = { name: 'inputs/bounded/a.yml', configurationPath: '/repository/tests/fixtures/a.config.yml' };
+	assert.deepEqual(
+		recordedFinding({ ...diagnostic, filepath: '/repository/tests/fixtures/a.config.yml' }, configured, '/run'),
+		{ file: INPUT_CONFIGURATION_FILE_NAME, line: 2, column: 3, rule: 'events', message: 'text' },
+	);
+	assert.deepEqual(recordedFinding(diagnostic, configured, '/run'), {
 		line: 2,
 		column: 3,
 		rule: 'events',
@@ -57,7 +74,7 @@ test('a finding keeps its Go code, and its message names input paths without the
 	assert.deepEqual(
 		recordedFinding(
 			{ ...diagnostic, code: 'missing-file', message: 'file "x" does not exist in "/run/inputs/bounded"' },
-			'inputs/bounded/a.yml',
+			inputWithoutConfiguration,
 			'/run',
 		),
 		{

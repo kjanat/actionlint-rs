@@ -16,6 +16,12 @@ const CORPUS_PROJECTS_DIRECTORY = '/testdata/projects/';
 const CORPUS_SINGLE_FILE_DIRECTORIES = ['/testdata/ok', '/testdata/examples', '/testdata/err'];
 const GITHUB_DIRECTORY_NAME = '.github';
 export const RUST_CONFIGURATION = '{}\n';
+/**
+ * Go and `actionlint check` read the configuration of an input from different paths. A finding in
+ * it takes this name on both sides. `INPUT_CONFIGURATION_FILE_NAME` in `rust_findings.rs` holds
+ * the same name.
+ */
+export const INPUT_CONFIGURATION_FILE_NAME = 'actionlint.yaml';
 export const GO_ASSESSMENT_DATE = '2026-12-08';
 
 export function runProcess(command, args, options = {}) {
@@ -97,6 +103,18 @@ export function parseOutput(result, implementation) {
 		parsed.outputError = error.message;
 	}
 	return parsed;
+}
+
+export function namingTheInputConfiguration(parsed, configurationPath) {
+	if (parsed.diagnostics === null) return parsed;
+	return {
+		...parsed,
+		diagnostics: parsed.diagnostics.map((diagnostic) =>
+			diagnostic.filepath === configurationPath
+				? { ...diagnostic, filepath: INPUT_CONFIGURATION_FILE_NAME }
+				: diagnostic
+		),
+	};
 }
 
 const keyOf = (diagnostic) =>
@@ -474,11 +492,17 @@ export function main(argv = process.argv.slice(2)) {
 			rustConfiguration(fixture.configPath ? readFileSync(fixture.configPath, 'utf8') : null),
 		);
 		const commands = inputCommands(options, fixture, name, rustConfigurationName);
-		const go = parseOutput(
-			runProcess(...commands.go, { cwd: runDirectory, input: source, env: goEnvironment(emptyDirectory) }),
-			'go',
+		const go = namingTheInputConfiguration(
+			parseOutput(
+				runProcess(...commands.go, { cwd: runDirectory, input: source, env: goEnvironment(emptyDirectory) }),
+				'go',
+			),
+			fixture.configPath,
 		);
-		const rust = parseOutput(runProcess(...commands.rust, { cwd: runDirectory }), 'rust');
+		const rust = namingTheInputConfiguration(
+			parseOutput(runProcess(...commands.rust, { cwd: runDirectory }), 'rust'),
+			rustConfigurationName,
+		);
 		const result = {
 			id: fixture.id,
 			focus: fixture.focus,

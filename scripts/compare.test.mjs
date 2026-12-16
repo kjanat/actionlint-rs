@@ -16,9 +16,11 @@ import {
 	GO_ASSESSMENT_DATE,
 	goArguments,
 	goEnvironment,
+	INPUT_CONFIGURATION_FILE_NAME,
 	inputCommands,
 	inputName,
 	kindTally,
+	namingTheInputConfiguration,
 	parseOptions,
 	parseOutput,
 	projectFixtureDirectory,
@@ -455,4 +457,23 @@ test('actionlint check neither fails nor panics on any upstream corpus workflow'
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}
+});
+
+test('a finding in the configuration file of an input takes one name on both sides', () => {
+	const inTheInput = { filepath: 'inputs/a.yml', line: 1, column: 1, kind: 'events', message: 'text' };
+	const goFinding = { ...inTheInput, filepath: '/repository/tests/fixtures/a.config.yml' };
+	const rustFinding = { ...inTheInput, filepath: 'configurations/0.yaml' };
+	const go = namingTheInputConfiguration(
+		{ diagnostics: [inTheInput, goFinding], outputError: null },
+		'/repository/tests/fixtures/a.config.yml',
+	);
+	const rust = namingTheInputConfiguration(
+		{ diagnostics: [inTheInput, rustFinding], outputError: null },
+		'configurations/0.yaml',
+	);
+	assert.deepEqual(go.diagnostics, [inTheInput, { ...inTheInput, filepath: INPUT_CONFIGURATION_FILE_NAME }]);
+	assert.deepEqual(rust.diagnostics, go.diagnostics);
+	assert.equal(compareResults(go, rust).compatible, true);
+	const failed = { diagnostics: null, outputError: 'Process did not complete normally' };
+	assert.deepEqual(namingTheInputConfiguration(failed, null), failed);
 });
