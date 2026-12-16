@@ -1,0 +1,12 @@
+name: Loop
+description: Call itself
+inputs:
+  value: { description: v }
+runs:
+  using: composite
+  steps:
+    - uses: ./loop
+      with:
+        value: ${{ inputs.value }}
+    - shell: bash
+      run: echo ${{ inputs.value }}

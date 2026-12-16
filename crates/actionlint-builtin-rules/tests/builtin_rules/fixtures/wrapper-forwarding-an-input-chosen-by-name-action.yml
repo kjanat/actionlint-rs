@@ -1,0 +1,11 @@
+name: Wrapper
+description: Forward the input that another input names
+inputs:
+  which: { description: w }
+  title: { description: t }
+runs:
+  using: composite
+  steps:
+    - uses: ./inner
+      with:
+        pasted: ${{ inputs[inputs.which] }}

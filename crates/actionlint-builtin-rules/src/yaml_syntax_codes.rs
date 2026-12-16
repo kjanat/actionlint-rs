@@ -26,6 +26,8 @@ const fn accepted_by_github(name: &'static str, default_severity: Severity) -> R
 }
 
 pub const UNTERMINATED_QUOTED_SCALAR: RuleCode = rejected_by_github("unterminated-quoted-scalar");
+pub const QUOTE_CLOSES_SCALAR_INSIDE_ITS_TEXT: RuleCode =
+    rejected_by_github("quote-closes-scalar-inside-its-text");
 pub const INVALID_ESCAPE: RuleCode = rejected_by_github("invalid-escape");
 pub const TAB_IN_INDENTATION: RuleCode = rejected_by_github("tab-in-indentation");
 pub const UNEXPECTED_CHARACTER: RuleCode = rejected_by_github("unexpected-character");

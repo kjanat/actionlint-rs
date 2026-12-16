@@ -1,0 +1,12 @@
+name: Inner
+description: Paste one input
+inputs:
+  pasted: { description: p }
+  read: { description: r }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        READ: ${{ inputs.read }}
+      run: echo ${{ inputs.pasted }} "$READ"

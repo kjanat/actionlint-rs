@@ -1,0 +1,10 @@
+name: Inner
+description: Paste one input
+inputs:
+  pasted: { description: p }
+  safe: { description: s }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: echo ${{ inputs.pasted }} ${{ inputs.safe }}

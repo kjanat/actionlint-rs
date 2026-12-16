@@ -22,7 +22,7 @@ pub const SECRET_INTERPOLATION: RuleCode = RuleCode::new(
     GithubRunEffect::NoEffectOnTheRun,
 );
 
-const GITHUB_SCRIPT_ACTION_PREFIX: &str = "actions/github-script@";
+pub(crate) const GITHUB_SCRIPT_ACTION_PREFIX: &str = "actions/github-script@";
 
 const PASS_THROUGH_ENVIRONMENT: &str =
     "pass it through an environment variable and read the variable in the script";

@@ -1,0 +1,500 @@
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
+use actionlint_expression_types::{
+    ConstantValue, TaintSource, evaluate_constant, tainted_values_in_rendered_text,
+};
+use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
+use actionlint_project_model::{EffectiveShell, SettingOrigin, steps_in_sequence};
+use actionlint_run_script_reading::{RunnerFile, literal_runner_file_contents, read_script};
+use actionlint_shell_command_analysis::CustomShells;
+use actionlint_workflow_command_parsing::runner_file_record_values;
+use actionlint_workflow_model::{
+    ActionExecution, ActionManifest, EmbeddedExpression, InterpolatedSegment, RunnerPlatform, Step,
+    StepExecution, StepSequenceItems, Templated, TemplatedMappingEntry, UndeterminedRunnerPlatform,
+};
+
+use crate::script_injection::GITHUB_SCRIPT_ACTION_PREFIX;
+use crate::script_interpolation::reference_path;
+use crate::script_shell::{ScriptReaderChoice, script_reader_choice};
+
+const INPUTS_PREFIX: &str = "inputs.";
+const STEPS_PREFIX: &str = "steps.";
+const OUTPUTS_SEPARATOR: &str = ".outputs.";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Outcome {
+    WrittenLiteral,
+    Reference(String),
+    Computed,
+}
+
+/// Which operands of `&&` count as outcomes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AndOperands {
+    Every,
+    /// `a && b` gives `b`, or a falsy `a`, which renders as an empty string, `false`, `0` or
+    /// `null` and so holds no text of its own.
+    OnlyTheLast,
+}
+
+/// `case` gives one of its branches or its fallback, and `&&` and `||` give one of their
+/// operands. `format`, `join`, `toJSON` and `fromJSON` give text made of their arguments, and a
+/// property, index or filter of a value gives part of that value.
+pub(crate) fn outcomes(expression: &Expression) -> Vec<Outcome> {
+    outcomes_with(expression, AndOperands::Every)
+}
+
+fn rendered_text_outcomes(expression: &Expression) -> Vec<Outcome> {
+    outcomes_with(expression, AndOperands::OnlyTheLast)
+}
+
+fn outcomes_with(expression: &Expression, and_operands: AndOperands) -> Vec<Outcome> {
+    if let Some(path) = reference_path(expression) {
+        return vec![Outcome::Reference(path)];
+    }
+    let of = |operand: &Expression| outcomes_with(operand, and_operands);
+    match &expression.kind {
+        ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_) => vec![Outcome::WrittenLiteral],
+        ExpressionKind::Grouping { inner } => of(inner),
+        ExpressionKind::LogicalChain {
+            operator: LogicalOperator::Or,
+            operands,
+        } => {
+            let chosen = operands
+                .iter()
+                .position(|operand| constant_truthiness(operand) == Some(true))
+                .map_or(operands.len(), |truthy| truthy + 1);
+            operands[..chosen].iter().flat_map(of).collect()
+        }
+        ExpressionKind::LogicalChain {
+            operator: LogicalOperator::And,
+            operands,
+        } => match operands
+            .iter()
+            .position(|operand| constant_truthiness(operand) == Some(false))
+        {
+            Some(_) if and_operands == AndOperands::OnlyTheLast => vec![Outcome::WrittenLiteral],
+            Some(falsy) => operands[..=falsy].iter().flat_map(of).collect(),
+            None if and_operands == AndOperands::OnlyTheLast => {
+                operands.last().map(of).unwrap_or_default()
+            }
+            None => operands.iter().flat_map(of).collect(),
+        },
+        ExpressionKind::FunctionCall {
+            function,
+            arguments,
+        } => match function.case_insensitive_name().as_str() {
+            "case" if arguments.len() >= 3 && arguments.len() % 2 == 1 => {
+                let mut reachable = Vec::new();
+                let (pairs, fallback) = arguments.as_chunks::<2>();
+                for [condition, value] in pairs {
+                    match evaluate_constant(condition) {
+                        ConstantValue::Known(constant) if is_truthy(&constant) => {
+                            reachable.extend(of(value));
+                            return reachable;
+                        }
+                        ConstantValue::Known(_) => {}
+                        ConstantValue::DependsOnRuntime => reachable.extend(of(value)),
+                    }
+                }
+                reachable.extend(fallback.iter().flat_map(of));
+                reachable
+            }
+            "join"
+                if arguments.first().is_some_and(|items| {
+                    matches!(
+                        evaluate_constant(items),
+                        ConstantValue::Known(items)
+                            if !matches!(&items, LooseJsonValue::Array(elements) if elements.len() > 1)
+                    )
+                }) =>
+            {
+                arguments.first().map(of).unwrap_or_default()
+            }
+            "join" | "tojson" => arguments
+                .iter()
+                .flat_map(|argument| of(without_object_filters(argument)))
+                .collect(),
+            "format" | "fromjson" => arguments.iter().flat_map(of).collect(),
+            _ => vec![Outcome::Computed],
+        },
+        ExpressionKind::ObjectFilter { .. } => vec![Outcome::WrittenLiteral],
+        ExpressionKind::PropertyDereference {
+            receiver: operand, ..
+        } => of(operand),
+        ExpressionKind::IndexAccess { operand, .. } => of(without_object_filters(operand)),
+        ExpressionKind::ContextAccess(_)
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::MissingAfterSyntaxError => vec![Outcome::Computed],
+    }
+}
+
+/// An object filter such as `inputs.payload.*` gives an array, which renders as `Array`. Its
+/// elements reach text through an index, `join` or `toJSON`.
+fn without_object_filters(expression: &Expression) -> &Expression {
+    match &expression.kind {
+        ExpressionKind::ObjectFilter { receiver } => without_object_filters(receiver),
+        ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::ContextAccess(_)
+        | ExpressionKind::PropertyDereference { .. }
+        | ExpressionKind::IndexAccess { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::LogicalChain { .. }
+        | ExpressionKind::Grouping { .. }
+        | ExpressionKind::MissingAfterSyntaxError => expression,
+    }
+}
+
+/// `Some(true)` or `Some(false)` for an operand whose value the file fixes, `None` otherwise.
+fn constant_truthiness(operand: &Expression) -> Option<bool> {
+    match evaluate_constant(operand) {
+        ConstantValue::Known(constant) => Some(is_truthy(&constant)),
+        ConstantValue::DependsOnRuntime => None,
+    }
+}
+
+pub(crate) fn every_outcome_is_written_in_the_file(expression: &Expression) -> bool {
+    outcomes(expression)
+        .iter()
+        .all(|outcome| *outcome == Outcome::WrittenLiteral)
+}
+
+pub(crate) fn composite_steps(manifest: &ActionManifest) -> Vec<&Step> {
+    manifest
+        .runs
+        .iter()
+        .flat_map(|runs| match &runs.execution {
+            ActionExecution::Composite(composite) => composite
+                .steps
+                .as_ref()
+                .map(|steps| steps_in_sequence(StepSequenceItems::StepsOnly(&steps.value)))
+                .unwrap_or_default(),
+            ActionExecution::JavaScript(_)
+            | ActionExecution::Container(_)
+            | ActionExecution::Plugin(_)
+            | ActionExecution::Undetermined => Vec::new(),
+        })
+        .collect()
+}
+
+pub(crate) fn script_expressions(step: &Step) -> Vec<&Expression> {
+    let StepExecution::RunScript(run) = &step.execution else {
+        return Vec::new();
+    };
+    match &run.script {
+        Some(Templated::SingleExpression(expression)) => vec![&expression.expression],
+        Some(Templated::Interpolated(text)) => text
+            .segments
+            .iter()
+            .filter_map(|segment| match segment {
+                InterpolatedSegment::Expression(expression) => Some(&expression.expression),
+                InterpolatedSegment::Text(_) => None,
+            })
+            .collect(),
+        Some(Templated::Literal(_)) | None => Vec::new(),
+    }
+}
+
+pub(crate) fn pasted_script_expressions(step: &Step) -> Vec<&Expression> {
+    let StepExecution::UsesAction(uses_step) = &step.execution else {
+        return script_expressions(step);
+    };
+    let calls_github_script = uses_step.uses.as_ref().is_some_and(|uses| {
+        uses.text
+            .value
+            .to_ascii_lowercase()
+            .starts_with(GITHUB_SCRIPT_ACTION_PREFIX)
+    });
+    let Some(Templated::Literal(inputs)) = &uses_step.inputs else {
+        return Vec::new();
+    };
+    if !calls_github_script {
+        return Vec::new();
+    }
+    inputs
+        .value
+        .entries
+        .iter()
+        .filter_map(|entry| match entry {
+            TemplatedMappingEntry::Named { name, value }
+                if name.value.eq_ignore_ascii_case("script") =>
+            {
+                Some(value)
+            }
+            TemplatedMappingEntry::Named { .. }
+            | TemplatedMappingEntry::ComputedName { .. }
+            | TemplatedMappingEntry::Inserted { .. } => None,
+        })
+        .flat_map(embedded_expressions)
+        .map(|expression| &expression.expression)
+        .collect()
+}
+
+pub(crate) fn embedded_expressions(value: &Templated<String>) -> Vec<&EmbeddedExpression> {
+    match value {
+        Templated::SingleExpression(expression) => vec![expression],
+        Templated::Interpolated(text) => text
+            .segments
+            .iter()
+            .filter_map(|segment| match segment {
+                InterpolatedSegment::Expression(expression) => Some(expression),
+                InterpolatedSegment::Text(_) => None,
+            })
+            .collect(),
+        Templated::Literal(_) => Vec::new(),
+    }
+}
+
+/// The runner pastes each template value into the script text before the interpreter reads it.
+/// A private-use character pair marks each value in the text that the script reader reads.
+const TEMPLATE_VALUE_START: char = '\u{E000}';
+const TEMPLATE_VALUE_END: char = '\u{E001}';
+
+pub(crate) fn inputs_reaching(expression: &Expression) -> BTreeSet<String> {
+    rendered_text_outcomes(expression)
+        .into_iter()
+        .filter_map(|outcome| match outcome {
+            Outcome::Reference(path) => path
+                .strip_prefix(INPUTS_PREFIX)
+                .map(|name| name.split('.').next().unwrap_or(name).to_owned()),
+            Outcome::WrittenLiteral | Outcome::Computed => None,
+        })
+        .collect()
+}
+
+/// The step outputs whose values reach the rendered text of `expression`, as `(step id, output)`
+/// in lower case.
+pub(crate) fn step_outputs_reaching(expression: &Expression) -> BTreeSet<(String, String)> {
+    rendered_text_outcomes(expression)
+        .into_iter()
+        .filter_map(|outcome| match outcome {
+            Outcome::Reference(path) => {
+                let rest = path.strip_prefix(STEPS_PREFIX)?;
+                let (id, name) = rest.split_once(OUTPUTS_SEPARATOR)?;
+                let name = name.split('.').next().unwrap_or(name);
+                Some((id.to_owned(), name.to_owned()))
+            }
+            Outcome::WrittenLiteral | Outcome::Computed => None,
+        })
+        .collect()
+}
+
+/// The inputs of `manifest` whose values reach the rendered text of `expression`, in lower case. A
+/// read of the whole `inputs` context, such as `inputs[inputs.which]`, reaches every input.
+pub(crate) fn inputs_of_the_action_reaching(
+    manifest: &ActionManifest,
+    expression: &Expression,
+) -> BTreeSet<String> {
+    let mut inputs = inputs_reaching(expression);
+    let reads_every_input = rendered_text_outcomes(expression)
+        .iter()
+        .any(|outcome| matches!(outcome, Outcome::Reference(path) if path == "inputs"));
+    if reads_every_input {
+        inputs.extend(
+            manifest
+                .inputs
+                .iter()
+                .flat_map(|section| &section.declarations)
+                .map(|input| input.id.value.to_ascii_lowercase()),
+        );
+    }
+    inputs
+}
+
+/// The names of the `env` variables whose values reach the rendered text of `expression`, in lower
+/// case.
+pub(crate) fn environment_variables_reaching(expression: &Expression) -> BTreeSet<String> {
+    rendered_text_outcomes(expression)
+        .into_iter()
+        .filter_map(|outcome| match outcome {
+            Outcome::Reference(path) => path
+                .strip_prefix("env.")
+                .map(|name| name.split('.').next().unwrap_or(name).to_owned()),
+            Outcome::WrittenLiteral | Outcome::Computed => None,
+        })
+        .collect()
+}
+
+/// An output of a run step of a composite action comes from the action file or the caller when
+/// the step writes known records to `GITHUB_OUTPUT` and the record of that output holds only
+/// such values.
+/// An input counts unless its default holds untrusted input or a secret, which reaches the script
+/// when a caller omits the input.
+pub(crate) struct CallerSuppliedValues<'manifest> {
+    steps: Vec<&'manifest Step>,
+    inputs_with_untrusted_defaults: BTreeSet<String>,
+    verdicts_of_outputs: HashMap<(usize, String), bool>,
+}
+
+impl<'manifest> CallerSuppliedValues<'manifest> {
+    pub(crate) fn new(manifest: &'manifest ActionManifest) -> Self {
+        let inputs_with_untrusted_defaults = tainted_input_defaults(manifest).into_keys().collect();
+        Self {
+            steps: composite_steps(manifest),
+            inputs_with_untrusted_defaults,
+            verdicts_of_outputs: HashMap::new(),
+        }
+    }
+
+    pub(crate) fn every_outcome_comes_from_the_file_or_the_caller(
+        &mut self,
+        expression: &Expression,
+    ) -> bool {
+        outcomes(expression).iter().all(|outcome| match outcome {
+            Outcome::WrittenLiteral => true,
+            Outcome::Computed => false,
+            Outcome::Reference(path) => match path.strip_prefix(INPUTS_PREFIX) {
+                Some(input) => !self
+                    .inputs_with_untrusted_defaults
+                    .contains(input.split('.').next().unwrap_or(input)),
+                None => self.output_comes_from_the_file_or_the_caller(path),
+            },
+        })
+    }
+
+    fn output_comes_from_the_file_or_the_caller(&mut self, path: &str) -> bool {
+        let Some(output) = self.output_read(path) else {
+            return false;
+        };
+        if let Some(verdict) = self.verdicts_of_outputs.get(&output) {
+            return *verdict;
+        }
+        self.verdicts_of_outputs.insert(output.clone(), false);
+        let step = self.steps[output.0];
+        let verdict = match values_of_written_output(step, &output.1) {
+            Some(expressions) => expressions
+                .into_iter()
+                .all(|expression| self.every_outcome_comes_from_the_file_or_the_caller(expression)),
+            None => false,
+        };
+        self.verdicts_of_outputs.insert(output, verdict);
+        verdict
+    }
+
+    fn output_read(&self, path: &str) -> Option<(usize, String)> {
+        let rest = path.strip_prefix(STEPS_PREFIX)?;
+        let (id, name) = rest.split_once(OUTPUTS_SEPARATOR)?;
+        let index = self.steps.iter().position(|step| {
+            step.id
+                .as_ref()
+                .is_some_and(|step_id| step_id.value.eq_ignore_ascii_case(id))
+        })?;
+        Some((index, name.to_ascii_lowercase()))
+    }
+}
+
+/// The untrusted values and secrets in the default of each input of an action, by the input name
+/// in lower case. The default reaches the action when a caller omits the input.
+pub(crate) fn tainted_input_defaults(
+    manifest: &ActionManifest,
+) -> BTreeMap<String, Vec<TaintSource>> {
+    manifest
+        .inputs
+        .iter()
+        .flat_map(|section| &section.declarations)
+        .filter_map(|input| {
+            let sources: Vec<TaintSource> = embedded_expressions(input.default.as_ref()?)
+                .into_iter()
+                .flat_map(|expression| tainted_values_in_rendered_text(&expression.expression))
+                .map(|tainted| tainted.source)
+                .collect();
+            (!sources.is_empty()).then(|| (input.id.value.to_ascii_lowercase(), sources))
+        })
+        .collect()
+}
+
+/// The template values in the last record of an output that a run step writes, or `None` when
+/// the reader cannot read every write of the step to `GITHUB_OUTPUT`.
+pub(crate) fn values_of_written_output<'step>(
+    step: &'step Step,
+    output: &str,
+) -> Option<Vec<&'step Expression>> {
+    let StepExecution::RunScript(run) = &step.execution else {
+        return None;
+    };
+    let ScriptReaderChoice::ReadsTheScriptAs(language) = script_reader_choice(
+        EffectiveShell::Selected {
+            selection: run.shell.as_ref()?,
+            origin: SettingOrigin::Step,
+        },
+        RunnerPlatform::Undetermined(
+            UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
+        ),
+        &CustomShells::default(),
+    ) else {
+        return None;
+    };
+    let (text, values) = marked_script_text(run.script.as_ref()?)?;
+    let reading = read_script(&text, language);
+    let written = literal_runner_file_contents(&reading.runner_file_writes)
+        .into_iter()
+        .find(|contents| contents.file == RunnerFile::Output)?;
+    let records = runner_file_record_values(&written.text)?;
+    let (_, value) = records
+        .iter()
+        .rev()
+        .find(|(name, _)| name.eq_ignore_ascii_case(output))?;
+    marked_values(value, &values)
+}
+
+fn marked_script_text(script: &Templated<String>) -> Option<(String, Vec<&Expression>)> {
+    match script {
+        Templated::Literal(text) => Some((text.value.clone(), Vec::new())),
+        Templated::SingleExpression(_) => None,
+        Templated::Interpolated(text) => {
+            let mut marked = String::new();
+            let mut values = Vec::new();
+            for segment in &text.segments {
+                match segment {
+                    InterpolatedSegment::Text(text) => {
+                        if text
+                            .value
+                            .contains([TEMPLATE_VALUE_START, TEMPLATE_VALUE_END])
+                        {
+                            return None;
+                        }
+                        marked.push_str(&text.value);
+                    }
+                    InterpolatedSegment::Expression(expression) => {
+                        marked.push(TEMPLATE_VALUE_START);
+                        marked.push_str(&values.len().to_string());
+                        marked.push(TEMPLATE_VALUE_END);
+                        values.push(&expression.expression);
+                    }
+                }
+            }
+            Some((marked, values))
+        }
+    }
+}
+
+fn marked_values<'step>(
+    value: &str,
+    values: &[&'step Expression],
+) -> Option<Vec<&'step Expression>> {
+    let mut found = Vec::new();
+    let mut rest = value;
+    while let Some(start) = rest.find(TEMPLATE_VALUE_START) {
+        let after_start = &rest[start + TEMPLATE_VALUE_START.len_utf8()..];
+        let end = after_start.find(TEMPLATE_VALUE_END)?;
+        let index: usize = after_start[..end].parse().ok()?;
+        found.push(*values.get(index)?);
+        rest = &after_start[end + TEMPLATE_VALUE_END.len_utf8()..];
+    }
+    if rest.contains(TEMPLATE_VALUE_END) {
+        return None;
+    }
+    Some(found)
+}
