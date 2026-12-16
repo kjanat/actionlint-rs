@@ -12,7 +12,7 @@ use actionlint_workflow_lowering::{
     ValueDomain,
 };
 use actionlint_workflow_model::{TRIGGER_EVENT_NAMES, TriggerEventName, UnknownUsesReason};
-use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
+use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle, YamlSyntaxProblemKind};
 
 use crate::mapping_position_names::mapping_position_name;
 use crate::permissions::is_permissions_problem;
@@ -266,11 +266,19 @@ impl Rule for SyntaxCheck {
             let (code, message) = template_problem(problem);
             report.report(code, problem.span, message);
         }
-        for problem in problems
-            .lowering_problems
+        let unterminated_flow_collection_starts: Vec<ByteOffset> = problems
+            .yaml_syntax_problems
             .iter()
-            .filter(|problem| !is_permissions_problem(problem))
-        {
+            .filter(|problem| problem.kind == YamlSyntaxProblemKind::UnterminatedFlowCollection)
+            .map(|problem| problem.span.start())
+            .collect();
+        for problem in problems.lowering_problems.iter().filter(|problem| {
+            !is_permissions_problem(problem)
+                && !is_a_wrong_shape_of_an_unterminated_flow_collection(
+                    problem,
+                    &unterminated_flow_collection_starts,
+                )
+        }) {
             let reported = match (&problem.kind, subject.origin()) {
                 (
                     LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry,
@@ -308,6 +316,14 @@ impl Rule for SyntaxCheck {
             }
         }
     }
+}
+
+fn is_a_wrong_shape_of_an_unterminated_flow_collection(
+    problem: &LoweringProblem,
+    unterminated_flow_collection_starts: &[ByteOffset],
+) -> bool {
+    matches!(problem.kind, LoweringProblemKind::WrongValueShape { .. })
+        && unterminated_flow_collection_starts.contains(&problem.span.start())
 }
 
 fn lowering_problem_fix(
