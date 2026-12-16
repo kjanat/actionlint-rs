@@ -28,7 +28,7 @@ pub const RESULT_TYPE_MISMATCH: RuleCode = RuleCode::new("result-type", Severity
 
 pub const INPUT_DEFAULT_RESULT_TYPE_MISMATCH: RuleCode =
     RuleCode::new("input-default-result-type", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 impl Rule for ExpressionType {
     type Subject = Expression;
