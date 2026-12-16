@@ -265,7 +265,7 @@ fn the_call_past_ten_nested_reusable_workflow_calls_is_reported_through_its_chai
     let findings = findings_reported_through_calls(&chain_of_workflows(12), RULE);
     similar_asserts::assert_eq!(
         actual: findings[0].statement,
-        expected: "this call of reusable workflow \"./.github/workflows/level12.yml\" is nested call 11 below the top-level workflow, and GitHub rejects the top-level workflow when it nests more than 10 calls"
+        expected: "this call is nested call 11 below the top-level workflow, and GitHub rejects more than 10 nested calls"
     );
     similar_asserts::assert_eq!(actual: findings[0].help, expected: None);
 }

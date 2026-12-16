@@ -1,11 +1,13 @@
 use actionlint_analysis_engine::analyze;
+use actionlint_diagnostic::{GithubRejection, Severity};
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, ProjectBuilder, StepPosition, UsesResolution,
     UsesSiteId, steps_in_sequence,
 };
 use actionlint_rule_api::{
-    Reporter, Resolution, Rule, RuleContext, RuleMetadata, RuleSet, ScopeOwner, Step, UsesStep,
-    UsesStepView,
+    Job, Reporter, Resolution, ReusableWorkflowCall, ReusableWorkflowCallView,
+    ReusableWorkflowCallee, Rule, RuleCode, RuleContext, RuleMetadata, RuleSet, ScopeOwner, Step,
+    UsesStep, UsesStepView,
 };
 use actionlint_workflow_model::{StepSequenceOwner, Templated, TemplatedMappingEntry};
 use indoc::indoc;
@@ -361,6 +363,158 @@ fn a_uses_step_rule_reads_the_resolved_manifest_through_callee() {
                 "local/action.yml",
                 "actions/cache@v4",
                 "unresolved"
+            ),
+        ]
+    );
+}
+
+const REJECTED_AT_LOAD: RuleCode = RuleCode::new("rejected-at-load", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+
+struct RejectsEveryJobAtLoad;
+
+impl Rule for RejectsEveryJobAtLoad {
+    type Subject = Job;
+
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("rejects-every-job", "test rule", &[&REJECTED_AT_LOAD]);
+
+    fn check<'project>(
+        &self,
+        subject: &&'project actionlint_workflow_model::Job,
+        _context: &RuleContext<'project, Job>,
+        report: &mut Reporter,
+    ) {
+        report.report(&REJECTED_AT_LOAD, subject.id.span, "job rejected at load");
+    }
+}
+
+fn first_load_rejection_in_the_callee(context: &RuleContext<'_, ReusableWorkflowCall>) -> String {
+    let ReusableWorkflowCallee::Callable { document, .. } = context.callee() else {
+        return "no callable callee".to_owned();
+    };
+    context
+        .first_load_rejection_that_another_rule_reports_in(document)
+        .map_or("none".to_owned(), |location| {
+            document
+                .source()
+                .slice(location.span)
+                .unwrap_or_default()
+                .to_owned()
+        })
+}
+
+struct ReadsLoadRejectionsOfTheCallee;
+
+impl Rule for ReadsLoadRejectionsOfTheCallee {
+    type Subject = ReusableWorkflowCall;
+
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("reads-load-rejections", "test rule", &[&OBSERVED])
+            .reading_the_load_rejections_that_other_rules_report();
+
+    fn check<'project>(
+        &self,
+        subject: &ReusableWorkflowCallView<'project>,
+        context: &RuleContext<'project, ReusableWorkflowCall>,
+        report: &mut Reporter,
+    ) {
+        report.report(
+            &OBSERVED,
+            subject.uses.text.span,
+            first_load_rejection_in_the_callee(context),
+        );
+    }
+}
+
+struct ReadsNoLoadRejections;
+
+impl Rule for ReadsNoLoadRejections {
+    type Subject = ReusableWorkflowCall;
+
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("reads-no-load-rejections", "test rule", &[&OBSERVED]);
+
+    fn check<'project>(
+        &self,
+        subject: &ReusableWorkflowCallView<'project>,
+        context: &RuleContext<'project, ReusableWorkflowCall>,
+        report: &mut Reporter,
+    ) {
+        report.report(
+            &OBSERVED,
+            subject.uses.text.span,
+            first_load_rejection_in_the_callee(context),
+        );
+    }
+}
+
+#[test]
+fn a_call_rule_that_reads_load_rejections_runs_after_the_other_rules_and_sees_the_first_one() {
+    let mut builder = ProjectBuilder::new();
+    let caller = add_workflow(
+        &mut builder,
+        "ci.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              call:
+                uses: ./.github/workflows/called.yml
+        "#},
+    );
+    let called = add_workflow(
+        &mut builder,
+        "called.yml",
+        indoc! {r#"
+            on: workflow_call
+            jobs:
+              first:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+              second:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
+    );
+    let calls: Vec<UsesSiteId> = builder
+        .uses_sites()
+        .into_iter()
+        .filter(|site| site.id.document == caller)
+        .map(|site| site.id)
+        .collect();
+    for call in calls {
+        builder
+            .resolve_uses(call, UsesResolution::ReusableWorkflow(called))
+            .unwrap();
+    }
+    let project = builder.build();
+    let rules = RuleSet::new()
+        .with_rule(ReadsLoadRejectionsOfTheCallee)
+        .unwrap()
+        .with_rule(ReadsNoLoadRejections)
+        .unwrap()
+        .with_rule(RejectsEveryJobAtLoad)
+        .unwrap();
+    let report = analyze(&project, &rules);
+    similar_asserts::assert_eq!(
+        actual: observed_findings(&project, &report)
+            .into_iter()
+            .filter(|finding| finding.rule != "rejects-every-job")
+            .collect::<Vec<_>>(),
+        expected: [
+            observed(
+                "reads-load-rejections",
+                "ci.yml",
+                "./.github/workflows/called.yml",
+                "first"
+            ),
+            observed(
+                "reads-no-load-rejections",
+                "ci.yml",
+                "./.github/workflows/called.yml",
+                "none"
             ),
         ]
     );

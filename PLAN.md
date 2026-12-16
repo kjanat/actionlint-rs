@@ -315,6 +315,10 @@ impl<'p, S: Subject> RuleContext<'p, S> {
   through `needs`.
 - `callee()` exists for call-site subjects and gives the resolved action or
   reusable workflow.
+- A `ReusableWorkflowCall` rule whose metadata reads the load rejections that
+  other rules report runs after every other rule. It reads the first finding
+  that GitHub rejects at load in a called file through
+  `first_load_rejection_that_another_rule_reports_in()`.
 - A rule that behaves differently per owner matches on `scope().owner`.
 - Every rule owns the code that produces its diagnostics.
 

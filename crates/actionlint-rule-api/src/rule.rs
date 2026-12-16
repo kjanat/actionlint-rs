@@ -102,6 +102,7 @@ pub struct RuleMetadata {
     pub codes: &'static [&'static RuleCode],
     pub code_families: &'static [&'static RuleCodeFamily],
     pub default_state: RuleDefaultState,
+    pub reads_the_load_rejections_that_other_rules_report: bool,
 }
 
 impl RuleMetadata {
@@ -116,6 +117,14 @@ impl RuleMetadata {
             codes,
             code_families: &[],
             default_state: RuleDefaultState::EnabledByDefault,
+            reads_the_load_rejections_that_other_rules_report: false,
+        }
+    }
+
+    pub const fn reading_the_load_rejections_that_other_rules_report(self) -> Self {
+        Self {
+            reads_the_load_rejections_that_other_rules_report: true,
+            ..self
         }
     }
 

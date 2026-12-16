@@ -8,8 +8,8 @@ use actionlint_project_model::{
     UsesCaller, UsesLocation, UsesResolution, workflow_call_configuration,
 };
 use actionlint_rule_api::{
-    GithubReading, JobCacheMode, Reporter, ReusableWorkflowCall, ReusableWorkflowCallView,
-    ReusableWorkflowCallee, Rule, RuleCode, RuleContext, RuleMetadata,
+    JobCacheMode, Reporter, ReusableWorkflowCall, ReusableWorkflowCallView, ReusableWorkflowCallee,
+    Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
 use actionlint_typed_project_expressions::ExpressionInputValue;
@@ -17,7 +17,6 @@ use actionlint_workflow_model::{
     CacheMode, CalledWorkflowSecrets, Permissions, ScalarValue, Spanned, Templated,
     TemplatedMapping, TemplatedMappingEntry, Workflow, WorkflowCallInputType,
 };
-use actionlint_yaml_syntax::GithubYamlVerdict;
 
 use crate::cache_operation::{cache_access, cache_mode_spelling};
 use crate::permission_levels::{access_of, all_permission_scopes};
@@ -25,7 +24,6 @@ use crate::source_text_edits::{
     close_spelling_rename_of_unknown_key, expression_wrapped_in_function_fix,
     report_with_fix_when_available,
 };
-use crate::syntax_check::{lowering_problem, template_problem};
 use crate::workflow_call_interface::{expected_value_of_input_type, literal_matches_input_type};
 
 pub struct WorkflowCall;
@@ -52,7 +50,7 @@ pub const INPUT_NOT_DECLARED_BY_WORKFLOW: RuleCode =
 
 pub const INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE: RuleCode =
     RuleCode::new("input-value-does-not-match-input-type", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const REQUIRED_SECRET_NOT_SUPPLIED: RuleCode =
     RuleCode::new("required-secret-not-supplied", Severity::Error)
@@ -64,7 +62,7 @@ pub const SECRET_NOT_DECLARED_BY_WORKFLOW: RuleCode =
 
 pub const CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS: RuleCode =
     RuleCode::new("called-workflow-requests-more-permissions", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 /// GitHub fails the run at startup when a called job asks for more cache access than the caller
 /// grants, also through a nested call, such as a `cache-mode: read` caller that calls a job with
@@ -73,7 +71,7 @@ pub const CALLED_WORKFLOW_REQUESTS_MORE_CACHE_ACCESS: RuleCode = RuleCode::new(
     "called-workflow-requests-more-cache-access",
     Severity::Error,
 )
-.rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+.rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const REUSABLE_WORKFLOW_FILE_NOT_FOUND: RuleCode =
     RuleCode::new("reusable-workflow-file-not-found", Severity::Error)
@@ -199,7 +197,8 @@ impl Rule for WorkflowCall {
             &REUSABLE_WORKFLOW_CALL_CYCLE,
             &REUSABLE_WORKFLOW_NESTED_TOO_DEEPLY,
         ],
-    );
+    )
+    .reading_the_load_rejections_that_other_rules_report();
 
     fn check<'project>(
         &self,
@@ -215,33 +214,34 @@ impl Rule for WorkflowCall {
                 uses.span,
                 &subject.deepest_call_chain_to_calling_workflow,
                 format!(
-                    "this call of reusable workflow \"{}\" is nested call {nested_calls} below \
-                     the top-level workflow, and GitHub rejects the top-level workflow when it \
-                     nests more than {MAXIMUM_NESTED_REUSABLE_WORKFLOW_CALLS} calls",
-                    uses.value
+                    "this call is nested call {nested_calls} below the top-level workflow, and \
+                     GitHub rejects more than {MAXIMUM_NESTED_REUSABLE_WORKFLOW_CALLS} nested calls"
                 ),
             );
         }
         let callee = context.callee();
         if let ReusableWorkflowCallee::Callable { document, .. }
         | ReusableWorkflowCallee::LacksWorkflowCallTrigger { document }
-        | ReusableWorkflowCallee::FileHoldsNoWorkflow { document } = callee
+        | ReusableWorkflowCallee::FileHoldsNoWorkflow { document }
+        | ReusableWorkflowCallee::FileFailsToLoad { document } = callee
             && report_yaml_syntax_error_of_called_workflow(report, uses, document)
-        {
-            return;
-        }
-        if let ReusableWorkflowCallee::Callable { document, .. } = callee
-            && report_load_failure_of_called_workflow(report, uses, document, context.project())
         {
             return;
         }
         let (called, trigger, calls_back_into_caller) = match callee {
             ReusableWorkflowCallee::Callable {
+                document,
                 workflow,
                 trigger,
                 calls_back_into_caller,
-                ..
-            } => (workflow, trigger, calls_back_into_caller),
+            } => {
+                report_load_failure_of_called_workflow(context, report, uses, document);
+                (workflow, trigger, calls_back_into_caller)
+            }
+            ReusableWorkflowCallee::FileFailsToLoad { document } => {
+                report_load_failure_of_called_workflow(context, report, uses, document);
+                return;
+            }
             ReusableWorkflowCallee::FileHoldsNoWorkflow { .. } => {
                 report.report(
                     &CALLED_FILE_HOLDS_NO_WORKFLOW,
@@ -374,12 +374,7 @@ fn report_yaml_syntax_error_of_called_workflow(
     uses: &Spanned<String>,
     document: &ProjectDocument,
 ) -> bool {
-    let Some(error) = document
-        .problems()
-        .yaml_syntax_problems
-        .iter()
-        .find(|problem| problem.github_verdict() == GithubYamlVerdict::RejectsTheFile)
-    else {
+    let Some(error) = document.first_yaml_syntax_problem_that_github_rejects() else {
         return false;
     };
     report.report_with_related_locations(
@@ -408,34 +403,8 @@ enum LoadFailure<'project> {
     },
 }
 
-fn span_of_the_first_problem_rejected_at_load(document: &ProjectDocument) -> Option<Span> {
-    let problems = document.problems();
-    let rejected_at_load = Some(GithubRejection::WhenGithubLoadsTheFile);
-    let lowering = problems.lowering_problems.iter().filter_map(|problem| {
-        let reported = lowering_problem(problem, document.kind());
-        let rejection = match reported.reading {
-            Some(GithubReading::Rejected(rejection)) => Some(rejection),
-            Some(GithubReading::AcceptedAndIgnored) => None,
-            None => reported.code.github_rejection,
-        };
-        (rejection == rejected_at_load).then_some(problem.span)
-    });
-    let template = problems.template_problems.iter().filter_map(|problem| {
-        (template_problem(problem).0.github_rejection == rejected_at_load).then_some(problem.span)
-    });
-    lowering.chain(template).min_by_key(|span| span.start())
-}
-
-fn has_a_yaml_syntax_error_that_github_rejects(document: &ProjectDocument) -> bool {
-    document
-        .problems()
-        .yaml_syntax_problems
-        .iter()
-        .any(|problem| problem.github_verdict() == GithubYamlVerdict::RejectsTheFile)
-}
-
 fn load_failure_of<'project>(
-    project: &'project Project,
+    context: &RuleContext<'project, ReusableWorkflowCall>,
     document: &'project ProjectDocument,
     visited: &mut Vec<DocumentId>,
 ) -> Option<LoadFailure<'project>> {
@@ -443,14 +412,10 @@ fn load_failure_of<'project>(
         return None;
     }
     visited.push(document.id());
-    if let Some(span) = span_of_the_first_problem_rejected_at_load(document) {
-        return Some(LoadFailure::ProblemThatGithubRejectsAtLoad {
-            problem: Location {
-                source: document.id().source(),
-                span,
-            },
-        });
+    if let Some(problem) = context.first_load_rejection_that_another_rule_reports_in(document) {
+        return Some(LoadFailure::ProblemThatGithubRejectsAtLoad { problem });
     }
+    let project: &'project Project = context.project();
     project
         .uses_sites()
         .into_iter()
@@ -461,11 +426,13 @@ fn load_failure_of<'project>(
             Some(UsesResolution::LocalWorkflowFileMissing) => true,
             Some(UsesResolution::ReusableWorkflow(nested)) => {
                 project.document(nested).is_some_and(|nested| {
-                    has_a_yaml_syntax_error_that_github_rejects(nested)
+                    nested
+                        .first_yaml_syntax_problem_that_github_rejects()
+                        .is_some()
                         || nested
                             .workflow()
                             .is_none_or(|workflow| workflow_call_configuration(workflow).is_none())
-                        || load_failure_of(project, nested, visited).is_some()
+                        || load_failure_of(context, nested, visited).is_some()
                 })
             }
             Some(UsesResolution::Action(_) | UsesResolution::DependsOnCallerCheckout) | None => {
@@ -481,32 +448,33 @@ fn load_failure_of<'project>(
         })
 }
 
-fn report_load_failure_of_called_workflow(
+fn report_load_failure_of_called_workflow<'project>(
+    context: &RuleContext<'project, ReusableWorkflowCall>,
     report: &mut Reporter,
     uses: &Spanned<String>,
-    document: &ProjectDocument,
-    project: &Project,
-) -> bool {
-    let (related, wording) = match load_failure_of(project, document, &mut Vec::new()) {
-        None => return false,
+    document: &'project ProjectDocument,
+) {
+    let (related, wording) = match load_failure_of(context, document, &mut Vec::new()) {
+        None => return,
         Some(LoadFailure::ProblemThatGithubRejectsAtLoad { problem }) => (
             problem,
-            DiagnosticWording::stating(format!(
-                "reusable workflow \"{}\" has an error that GitHub rejects at load, and GitHub rejects the workflow that calls it",
-                uses.value
-            ))
-            .with_help("check the called workflow file and fix its error"),
+            DiagnosticWording::stating(
+                "the called workflow fails to load, and GitHub rejects the workflow that calls it",
+            )
+            .with_help(format!("fix the error in \"{}\"", uses.value)),
         ),
         Some(LoadFailure::CallOfAWorkflowThatFailsToLoad {
             nested_uses,
             nested_call,
         }) => (
             nested_call,
-            DiagnosticWording::stating(format!(
-                "reusable workflow \"{}\" calls \"{}\", which fails to load, and GitHub rejects the workflow that calls it",
-                uses.value, nested_uses.value
-            ))
-            .with_help("check the called workflow file and fix its call"),
+            DiagnosticWording::stating(
+                "the called workflow calls a workflow that fails to load, and GitHub rejects this workflow",
+            )
+            .with_help(format!(
+                "fix the call of \"{}\" in \"{}\"",
+                nested_uses.value, uses.value
+            )),
         ),
     };
     report.report_with_related_locations(
@@ -515,7 +483,6 @@ fn report_load_failure_of_called_workflow(
         &[related],
         wording,
     );
-    true
 }
 
 /// GitHub fails a call that passes a word or an empty value to a number or boolean input.

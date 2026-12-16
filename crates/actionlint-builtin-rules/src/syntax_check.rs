@@ -134,7 +134,9 @@ pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = rejected_by_github("template-limit
 /// insert of a new key, such as `arch` next to `os`, ran.
 ///
 /// [evaluator]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L191
-pub const INSERTED_KEY_REPEATS_A_KEY: RuleCode = rejected_by_github("inserted-key-repeats-a-key");
+pub const INSERTED_KEY_REPEATS_A_KEY: RuleCode =
+    RuleCode::new("inserted-key-repeats-a-key", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 /// GitHub rejects a workflow file with a mapping or sequence under `${{ insert }}` in a mapping of
 /// strings, and the runner fails the step that uses such an action manifest.
 ///
