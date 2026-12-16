@@ -928,6 +928,48 @@ fn a_call_of_a_workflow_with_a_default_of_another_type_than_its_input_is_not_a_l
     );
 }
 
+/// GitHub loads a called workflow whose boolean input default reads a string input, and fails the
+/// run that calls it before any job runs.
+#[test]
+fn a_call_of_a_workflow_whose_input_default_has_a_result_of_another_type_is_not_a_load_failure() {
+    let caller = ".github/workflows/probe-boolean-input-default-from-a-string-input.yml";
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        caller,
+        include_str!(
+            "../../../../crates/actionlint-conformance-testing/probes/github/2026-12-08-input-default-order/probe-boolean-input-default-from-a-string-input.yml"
+        ),
+    );
+    let called = fixture.workflow(
+        ".github/workflows/probe-boolean-input-default-from-a-string-input-callee.yml",
+        include_str!(
+            "../../../../crates/actionlint-conformance-testing/probes/github/2026-12-08-input-default-order/probe-boolean-input-default-from-a-string-input-callee.yml"
+        ),
+    );
+    fixture.resolve_jobs_to_workflow(
+        "./.github/workflows/probe-boolean-input-default-from-a-string-input-callee.yml",
+        called,
+    );
+    let project = fixture.build();
+    similar_asserts::assert_eq!(
+        actual: (
+            texts(&findings(&project, "expression-type")),
+            caller_findings_with_related_texts(
+                &crate::common::findings_with_related_location_texts(&project, RULE),
+                caller
+            ),
+        ),
+        expected: (
+            vec![(
+                ".github/workflows/probe-boolean-input-default-from-a-string-input-callee.yml",
+                "input-default-result-type",
+                "${{ inputs.text }}"
+            )],
+            vec![],
+        )
+    );
+}
+
 #[test]
 fn a_call_of_a_workflow_that_fails_to_load_still_reports_an_undeclared_input() {
     let mut fixture = ProjectFixture::new();
