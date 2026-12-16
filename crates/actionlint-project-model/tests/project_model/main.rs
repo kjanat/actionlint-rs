@@ -536,9 +536,15 @@ fn a_yaml_problem_drops_the_model_only_in_the_file_kind_whose_reader_rejects_it(
     );
 }
 
-fn problems_and_model_of_workflow(
-    text: &str,
-) -> (Vec<String>, Vec<String>, usize, Option<&'static str>) {
+#[derive(Debug, PartialEq, Eq)]
+struct ProblemTextsAndModel {
+    yaml_syntax_problems: Vec<String>,
+    template_problems: Vec<String>,
+    lowering_problems: Vec<String>,
+    model: Option<&'static str>,
+}
+
+fn problems_and_model_of_workflow(text: &str) -> ProblemTextsAndModel {
     let mut builder = ProjectBuilder::new();
     let id = builder
         .add_document(
@@ -552,21 +558,36 @@ fn problems_and_model_of_workflow(
     let document = project.document(id).unwrap();
     let text_under = |span| document.source().slice(span).unwrap_or_default().to_owned();
     let problems = document.problems();
-    (
-        problems
+    ProblemTextsAndModel {
+        yaml_syntax_problems: problems
             .yaml_syntax_problems
             .iter()
             .map(|problem| text_under(problem.span))
             .collect(),
-        problems
+        template_problems: problems
             .template_problems
             .iter()
-            .filter(|problem| matches!(problem.kind, TemplateProblemKind::RecursiveAlias { .. }))
             .map(|problem| text_under(problem.span))
             .collect(),
-        problems.template_problems.len() + problems.lowering_problems.len(),
-        document.model().map(model_kind),
-    )
+        lowering_problems: problems
+            .lowering_problems
+            .iter()
+            .map(|problem| text_under(problem.span))
+            .collect(),
+        model: document.model().map(model_kind),
+    }
+}
+
+fn only_template_problems(template_problems: &[&str]) -> ProblemTextsAndModel {
+    ProblemTextsAndModel {
+        yaml_syntax_problems: Vec::new(),
+        template_problems: template_problems
+            .iter()
+            .map(|text| (*text).to_owned())
+            .collect(),
+        lowering_problems: Vec::new(),
+        model: None,
+    }
 }
 
 #[test]
@@ -592,8 +613,8 @@ fn a_workflow_with_a_recursive_alias_keeps_the_first_such_alias_and_no_model() {
             problems_and_model_of_workflow(indirect),
         ],
         expected: [
-            (vec![], vec!["*direct".to_owned()], 1, None),
-            (vec![], vec!["*outer".to_owned()], 1, None),
+            only_template_problems(&["*direct"]),
+            only_template_problems(&["*outer"]),
         ]
     );
 }
