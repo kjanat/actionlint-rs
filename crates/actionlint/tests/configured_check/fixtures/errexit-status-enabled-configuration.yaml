@@ -1,0 +1,4 @@
+lint:
+  rules:
+    suspicious:
+      rshellcheck:errexit-status: warn

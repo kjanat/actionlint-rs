@@ -1,20 +1,9 @@
-use actionlint_plugin_sdk::types::ShellDialect;
-use serde_json::Value;
-
-use crate::literal_script_output::{
-    LiteralStandardOutput, StandardOutputRest, literal_standard_output,
+use actionlint_run_script_reading::{
+    ScriptReaderLanguage, WrittenText, literal_standard_output_lines, read_script,
 };
-use crate::workflow_commands::{WorkflowCommandLineProblem, WorkflowCommandReader};
-
-/// The runner's `ActionCommand.TryParseV2` read each line of this capture, and the capture
-/// records whether it parsed a command.
-///
-/// - the capture: [`runner-reference.jsonl`][capture]
-/// - the driver and how to repeat it: [`README.md`][readme]
-///
-/// [capture]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/conformance/scripts/testdata/runner-reference.jsonl
-/// [readme]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/conformance/scripts/README.md
-const RUNNER_COMMAND_PARSES: &str = include_str!("testdata/runner-command-parses.jsonl");
+use actionlint_shell_command_analysis::ShellDialect;
+use actionlint_workflow_command_parsing::WorkflowCommandReader;
+use serde_json::Value;
 
 /// Bash 5.3 ran each script of this capture with the runner's Bash options, and the capture
 /// records its standard output and the number of malformed command lines in it.
@@ -35,54 +24,6 @@ fn records(capture: &str) -> Vec<Value> {
 
 fn text_field<'record>(record: &'record Value, field: &str) -> &'record str {
     record[field].as_str().unwrap()
-}
-
-#[test]
-fn a_line_the_runner_parses_is_no_problem_and_the_malformed_lines_are() {
-    let unclosed = |name: &str| {
-        Some(WorkflowCommandLineProblem::CommandWithoutClosingSeparator {
-            name: name.to_owned(),
-        })
-    };
-    let read: Vec<(String, bool, Option<WorkflowCommandLineProblem>)> =
-        records(RUNNER_COMMAND_PARSES)
-            .iter()
-            .map(|record| {
-                let input = text_field(record, "input");
-                (
-                    input.to_owned(),
-                    record["parsed"].as_bool().unwrap(),
-                    WorkflowCommandReader::default().read_line(input),
-                )
-            })
-            .collect();
-    let expected = [
-        ("::notice:Up to date", false, unclosed("notice")),
-        ("::error:msg", false, unclosed("error")),
-        ("::warning single-colon", false, unclosed("warning")),
-        ("::group unterminated", false, unclosed("group")),
-        (
-            "::notic::msg",
-            false,
-            Some(WorkflowCommandLineProblem::UnknownCommand {
-                name: "notic".to_owned(),
-            }),
-        ),
-        ("::notice::Up to date", true, None),
-        ("::NOTICE::ok", true, None),
-        ("  ::warning file=a,line=2::msg", true, None),
-        ("[System.IO.Path]::GetTempPath()", false, None),
-        ("example ::notic::msg", false, None),
-        ("::debug ignored-property::ok", true, None),
-        ("::add-matcher::matcher.json", true, None),
-    ];
-    similar_asserts::assert_eq!(
-        actual: read,
-        expected: expected
-            .into_iter()
-            .map(|(input, parsed, problem)| (input.to_owned(), parsed, problem))
-            .collect::<Vec<_>>()
-    );
 }
 
 fn recorded_lines(standard_output: &str) -> Vec<String> {
@@ -107,7 +48,7 @@ fn recorded_lines(standard_output: &str) -> Vec<String> {
 }
 
 #[test]
-fn literal_output_is_a_prefix_of_the_recorded_output_and_finds_its_problems() {
+fn the_heuristic_literal_output_is_a_prefix_of_the_recorded_output_and_finds_its_problems() {
     let mut outputs_that_differ_from_the_recording = Vec::new();
     let mut finding_counts_that_differ_from_the_recording = Vec::new();
     let mut fewer_findings_than_recorded = Vec::new();
@@ -115,14 +56,22 @@ fn literal_output_is_a_prefix_of_the_recorded_output_and_finds_its_problems() {
         let name = text_field(&record, "name");
         let recorded = recorded_lines(text_field(&record, "stdout"));
         let recorded_findings = record["findings"].as_u64().unwrap();
-        let LiteralStandardOutput { lines, rest } =
-            literal_standard_output(text_field(&record, "script"), ShellDialect::Bash).unwrap();
-        let modeled: Vec<String> = lines.into_iter().map(|line| line.text).collect();
-        let recorded_part: Vec<String> = match rest {
-            StandardOutputRest::Nothing => recorded.clone(),
-            StandardOutputRest::OutputOutsideTheLiteralForms => {
-                recorded.iter().take(modeled.len()).cloned().collect()
-            }
+        let writes = read_script(
+            text_field(&record, "script"),
+            ScriptReaderLanguage::PosixShell(ShellDialect::Bash),
+        )
+        .standard_output;
+        let stops_at_unknown_output = writes
+            .iter()
+            .any(|write| write.text == WrittenText::Unknown);
+        let modeled: Vec<String> = literal_standard_output_lines(&writes)
+            .into_iter()
+            .map(|line| line.text)
+            .collect();
+        let recorded_part: Vec<String> = if stops_at_unknown_output {
+            recorded.iter().take(modeled.len()).cloned().collect()
+        } else {
+            recorded.clone()
         };
         if recorded_part != modeled {
             outputs_that_differ_from_the_recording.push((
@@ -139,9 +88,10 @@ fn literal_output_is_a_prefix_of_the_recorded_output_and_finds_its_problems() {
                 .count(),
         )
         .unwrap();
-        let counts_agree = match rest {
-            StandardOutputRest::Nothing => findings == recorded_findings,
-            StandardOutputRest::OutputOutsideTheLiteralForms => findings <= recorded_findings,
+        let counts_agree = if stops_at_unknown_output {
+            findings <= recorded_findings
+        } else {
+            findings == recorded_findings
         };
         if !counts_agree {
             finding_counts_that_differ_from_the_recording.push((

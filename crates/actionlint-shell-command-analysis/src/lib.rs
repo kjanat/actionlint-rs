@@ -15,6 +15,6 @@ pub use crate::shell_dialect::ShellDialect;
 pub use crate::shell_invocation::{
     InvalidShellArgument, InvalidShellArguments, ShellArgumentPlatform, ShellCommandOrigin,
     ShellInputOtherThanTheScriptFile, ShellInvocation, UndeterminedShellArguments,
-    UnsupportedShellInvocation, analyze_shell_invocation, sh_family_dialect,
-    shell_interpreter_name,
+    UnsupportedShellInvocation, analyze_shell_invocation, interpreter_reads_the_script_file,
+    sh_family_dialect, shell_interpreter_name,
 };

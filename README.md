@@ -63,24 +63,17 @@ plugins:
       severity: warning # lowest severity: error, warning, info or style
 ```
 
-Findings read `rshellcheck/SC2086`. The plugin also holds these rules for bash
-and sh scripts:
-
-| Rule                                  | Checks                                                           |
-| ------------------------------------- | ---------------------------------------------------------------- |
-| `rshellcheck:invalid-output-file`     | records written to `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_STATE` |
-| `rshellcheck:workflow-command-syntax` | printed workflow commands, such as `::notice::`                  |
-| `rshellcheck:errexit-status`          | a read of `$?` right after a command under errexit               |
+Findings read `rshellcheck/SC2086`. The plugin also holds
+`rshellcheck:errexit-status`, which reports a read of `$?` right after a command
+under errexit in bash and sh scripts.
 
 `exclude` and `severity` apply to ShellCheck codes only.
-`rshellcheck:workflow-command-syntax` and `rshellcheck:errexit-status` are off
-until the configuration turns them on:
+`rshellcheck:errexit-status` is off until the configuration turns it on:
 
 ```yaml
 lint:
   rules:
     suspicious:
-      rshellcheck:workflow-command-syntax: warn
       rshellcheck:errexit-status: warn
 ```
 
@@ -110,6 +103,24 @@ read as one space. Each command may appear once.
 
 When a plugin reads run scripts, scripts that no rule reads get a note, such as
 `"pwsh": not checked (no plugin)` or `"perl {0}": not checked (unknown shell)`.
+
+### Rules on script text
+
+These built-in rules read run scripts in bash, sh, Python, JavaScript and
+TypeScript, and Rust:
+
+| Rule                      | Checks                                                                           | Default |
+| ------------------------- | -------------------------------------------------------------------------------- | ------- |
+| `invalid-output-file`     | records written as literal text to `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_STATE` | on      |
+| `workflow-command-syntax` | printed lines that start like a workflow command, such as `::notice::`           | off     |
+
+They parse each script with a parser for its language. A script in another
+language, or a Python, JavaScript or Rust script that fails to parse, stays
+unchecked and gets a note. A file that also receives text the reader cannot
+work out stays unchecked from that point on.
+The language server renames environment variables in these scripts the same
+way, and refuses a rename where a script reads a variable by a computed name,
+reads the whole environment or evaluates code.
 
 ## Browser
 

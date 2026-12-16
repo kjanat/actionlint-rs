@@ -32,8 +32,8 @@ pub const VALUE_MAY_CHANGE_SCRIPT_SYNTAX: RuleCode = RuleCode::new(
     GithubRunEffect::NoEffectOnTheRun,
 );
 
-pub const SCALAR_OUTSIDE_DATA_ARGUMENT: RuleCode = RuleCode::new(
-    "scalar-outside-data-argument",
+pub const SCALAR_PASTED_INTO_SCRIPT_TEXT: RuleCode = RuleCode::new(
+    "scalar-pasted-into-script-text",
     Severity::Warning,
     GithubRunEffect::NoEffectOnTheRun,
 );
@@ -64,7 +64,7 @@ impl ValueProof {
 enum Verdict {
     Safe,
     MayChangeSyntax,
-    ScalarOutsideDataArgument,
+    ScalarPastedIntoScriptText,
 }
 
 const SHELL_KEYWORDS: [&str; 17] = [
@@ -92,7 +92,7 @@ impl Rule for ScriptInterpolation {
         "Report template values that the runner pastes into script text where they may change its syntax, also inside quotes, because the runner substitutes the value before the shell reads the quotes",
         &[
             &VALUE_MAY_CHANGE_SCRIPT_SYNTAX,
-            &SCALAR_OUTSIDE_DATA_ARGUMENT,
+            &SCALAR_PASTED_INTO_SCRIPT_TEXT,
         ],
     );
 
@@ -137,8 +137,8 @@ impl Rule for ScriptInterpolation {
                 )
                 .with_help("pass it through an environment variable and read the variable as data"),
             ),
-            Verdict::ScalarOutsideDataArgument => report.report(
-                &SCALAR_OUTSIDE_DATA_ARGUMENT,
+            Verdict::ScalarPastedIntoScriptText => report.report(
+                &SCALAR_PASTED_INTO_SCRIPT_TEXT,
                 span,
                 DiagnosticWording::stating(
                     "the runner pastes this number, boolean or null into the script text, where it can form a command word or a redirection",
@@ -644,12 +644,12 @@ impl Judge<'_> {
 
     fn verdict(&self, expression: &Expression, value_type: &ValueType) -> Verdict {
         if *value_type == ValueType::String && self.is_scalar_interpolation(expression) {
-            return Verdict::ScalarOutsideDataArgument;
+            return Verdict::ScalarPastedIntoScriptText;
         }
         match value_type {
             ValueType::Object(_) | ValueType::Array(_) => return Verdict::Safe,
             ValueType::Boolean | ValueType::Number | ValueType::Null => {
-                return Verdict::ScalarOutsideDataArgument;
+                return Verdict::ScalarPastedIntoScriptText;
             }
             ValueType::Any | ValueType::String => {}
         }

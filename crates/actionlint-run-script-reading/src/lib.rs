@@ -1,9 +1,16 @@
 mod run_script_variables;
+mod script_reading;
 mod shell_variable_name;
 
 pub use crate::run_script_variables::{
     ComputedNameUse, ComputedNameUseInScript, RunScriptReadingFailure, RunScriptVariables,
     ShellVariablePlace, ShellVariablePlaceKind, UNCLOSED_OPENING_BRACE_LIMIT,
     read_run_script_variables,
+};
+pub use crate::script_reading::{
+    EnvironmentVariableAccess, EnvironmentVariableMention, RunnerFile, RunnerFileContents,
+    RunnerFileWrite, RunnerFileWriteMode, ScriptReaderLanguage, ScriptReading, StandardOutputLine,
+    StandardOutputWrite, UnlistedEnvironmentRead, UnlistedEnvironmentReadForm, WrittenText,
+    literal_runner_file_contents, literal_standard_output_lines, read_script,
 };
 pub use crate::shell_variable_name::{InvalidShellVariableName, ShellVariableName};
