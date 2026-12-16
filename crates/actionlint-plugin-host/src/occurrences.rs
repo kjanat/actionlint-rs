@@ -1058,26 +1058,62 @@ mod tests {
         builder.record_document_reached_only_through_calls(called);
         let project = builder.build();
         let occurrences = SubjectOccurrences::collect(&project, &CustomShells::default());
-        let occurrence_counts = |document: DocumentId| {
-            [
+        let occurrences_in = |document: DocumentId| -> Vec<String> {
+            let subjects = [
+                PluginRuleSubject::DocumentFile,
+                PluginRuleSubject::Job,
+                PluginRuleSubject::Step,
+            ];
+            let of_subjects = subjects.iter().flat_map(|subject| {
                 occurrences
-                    .in_document(&PluginRuleSubject::DocumentFile, document)
-                    .len(),
-                occurrences
-                    .in_document(&PluginRuleSubject::Job, document)
-                    .len(),
-                occurrences
-                    .in_document(&PluginRuleSubject::Step, document)
-                    .len(),
-                occurrences.run_scripts_in(document).count(),
-            ]
+                    .in_document(subject, document)
+                    .into_iter()
+                    .map(|found| match found.occurrence {
+                        Occurrence::DocumentFile => "document".to_owned(),
+                        Occurrence::Job(job) => format!("job {}", job.id.text),
+                        Occurrence::Step(step) => match &step.execution {
+                            types::StepExecution::RunScript(run) => format!(
+                                "run step {}",
+                                run.script
+                                    .as_ref()
+                                    .map_or("", |script| script.text.as_str())
+                            ),
+                            types::StepExecution::UsesAction(uses) => format!(
+                                "uses step {}",
+                                uses.reference
+                                    .as_ref()
+                                    .map_or("", |reference| reference.text.as_str())
+                            ),
+                            types::StepExecution::Other => "other step".to_owned(),
+                        },
+                        Occurrence::RunScript(script) => format!("run script {}", script.text),
+                    })
+                    .collect::<Vec<_>>()
+            });
+            let run_scripts = occurrences.run_scripts_in(document).map(|script| {
+                format!(
+                    "run script with shell {}",
+                    project
+                        .source(script.shell_location.source)
+                        .and_then(|source| source.slice(script.shell_location.span))
+                        .unwrap_or_default()
+                )
+            });
+            of_subjects.chain(run_scripts).collect()
         };
-        let of_the_requested_workflow = occurrence_counts(requested);
         similar_asserts::assert_eq!(
-            actual: of_the_requested_workflow.map(|count| count > 0),
-            expected: [true, true, true, true]
+            actual: occurrences_in(requested),
+            expected: [
+                "document",
+                "job build",
+                "job call",
+                "run step echo hi",
+                "uses step actions/checkout@v4",
+                "other step",
+                "run script with shell bash",
+            ]
         );
-        similar_asserts::assert_eq!(actual: occurrence_counts(called), expected: [0, 0, 0, 0]);
+        similar_asserts::assert_eq!(actual: occurrences_in(called), expected: Vec::<String>::new());
     }
 
     fn run_scripts_of(workflow: &str) -> Vec<types::RunScript> {
