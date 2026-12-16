@@ -1,0 +1,7 @@
+on: push
+permissions: {}
+jobs:
+  dotted:
+    uses: ./.github/workflows/build.yml
+  dollar:
+    uses: $/.github/workflows/build.yml

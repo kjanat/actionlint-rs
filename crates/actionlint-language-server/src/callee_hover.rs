@@ -49,6 +49,15 @@ pub struct DescribedCallee {
     pub outputs: Vec<DescribedOutput>,
     pub execution: CalleeExecution,
     pub remote_revision: Option<RemoteRevisionOfCallee>,
+    pub reads: Option<ReferenceSource>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReferenceSource {
+    RunnerWorkspace,
+    WorkspaceOfTheCallingJob,
+    RepositoryOfThisWorkflow,
+    RepositoryOfThisAction,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,6 +70,7 @@ pub enum HoverTargetContent {
         callee_title: String,
         input: DescribedInput,
     },
+    ReferenceSource(ReferenceSource),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,6 +159,7 @@ fn described_action(
                 .map(|using| using.value.clone()),
         ),
         remote_revision: None,
+        reads: None,
     }
 }
 
@@ -193,6 +204,7 @@ fn described_workflow(workflow: &Workflow, source: &SourceText, title: String) -
         outputs,
         execution: CalleeExecution::ReusableWorkflow,
         remote_revision: None,
+        reads: None,
     }
 }
 
@@ -267,6 +279,34 @@ fn described_callee(project: &Project, site: &UsesSite<'_>) -> Option<HoverTarge
     Some(HoverTargetContent::ResolvedCallee(Box::new(described)))
 }
 
+/// A step's `uses: ./path` reads the runner workspace. A step's `uses: $/path` and a job's
+/// `uses: ./path` or `uses: $/path` read the repository that declares them, at the same revision.
+fn reference_source(document: &ProjectDocument, site: &UsesSite<'_>) -> Option<ReferenceSource> {
+    let in_action_manifest = document.action_manifest().is_some();
+    match (&site.specification.reference, site.caller) {
+        (UsesReference::Workspace { .. }, UsesCaller::Step(_)) if in_action_manifest => {
+            Some(ReferenceSource::WorkspaceOfTheCallingJob)
+        }
+        (UsesReference::Workspace { .. }, UsesCaller::Step(_)) => {
+            Some(ReferenceSource::RunnerWorkspace)
+        }
+        (UsesReference::SelfRepository { .. }, UsesCaller::Step(_)) if in_action_manifest => {
+            Some(ReferenceSource::RepositoryOfThisAction)
+        }
+        (
+            UsesReference::Workspace { .. } | UsesReference::SelfRepository { .. },
+            UsesCaller::Step(_) | UsesCaller::Job(_),
+        ) => Some(ReferenceSource::RepositoryOfThisWorkflow),
+        (
+            UsesReference::Repository(_)
+            | UsesReference::UnresolvableRepository(_)
+            | UsesReference::ContainerImage { .. }
+            | UsesReference::Unknown(_),
+            _,
+        ) => None,
+    }
+}
+
 fn named_keys<V>(mapping: &TemplatedMapping<V>) -> Vec<(&str, Span)> {
     mapping
         .entries
@@ -280,7 +320,10 @@ fn named_keys<V>(mapping: &TemplatedMapping<V>) -> Vec<(&str, Span)> {
         .collect()
 }
 
-fn with_keys_of_the_caller(document: &ProjectDocument, caller: UsesCaller) -> Vec<(&str, Span)> {
+pub(crate) fn with_keys_of_the_caller(
+    document: &ProjectDocument,
+    caller: UsesCaller,
+) -> Vec<(&str, Span)> {
     let Some(model) = document.model() else {
         return Vec::new();
     };
@@ -334,7 +377,24 @@ pub fn described_uses_locations(project: &Project) -> Vec<DescribedLocation> {
             .filter(|site| site.id.document == document.id())
             .filter(|site| site.specification.alias_use_span.is_none())
         {
-            let Some(content) = described_callee(project, &site) else {
+            let uses_location = Location {
+                source,
+                span: site.specification.text.span,
+            };
+            let mut reads = reference_source(document, &site);
+            let content = described_callee(project, &site).map(|mut content| {
+                if let HoverTargetContent::ResolvedCallee(callee) = &mut content {
+                    callee.reads = reads.take();
+                }
+                content
+            });
+            let source_target = reads.map(|reads| DescribedLocation {
+                location: uses_location,
+                content: HoverTargetContent::ReferenceSource(reads),
+                content_reads: Vec::new(),
+            });
+            let Some(content) = content else {
+                described.extend(source_target);
                 continue;
             };
             if let HoverTargetContent::ResolvedCallee(callee) = &content {
@@ -360,13 +420,11 @@ pub fn described_uses_locations(project: &Project) -> Vec<DescribedLocation> {
                 }
             }
             described.push(DescribedLocation {
-                location: Location {
-                    source,
-                    span: site.specification.text.span,
-                },
+                location: uses_location,
                 content,
                 content_reads: Vec::new(),
             });
+            described.extend(source_target);
         }
     }
     described
@@ -455,7 +513,23 @@ fn callee_blocks(callee: &DescribedCallee) -> Vec<HoverBlock> {
             text("."),
         ]));
     }
+    if let Some(reads) = callee.reads {
+        blocks.push(reference_source_block(reads));
+    }
     blocks
+}
+
+fn reference_source_block(reads: ReferenceSource) -> HoverBlock {
+    paragraph(vec![text(match reads {
+        ReferenceSource::RunnerWorkspace => "Reads the runner workspace.",
+        ReferenceSource::WorkspaceOfTheCallingJob => "Reads the workspace of the calling job.",
+        ReferenceSource::RepositoryOfThisWorkflow => {
+            "Reads the repository of this workflow at the same revision."
+        }
+        ReferenceSource::RepositoryOfThisAction => {
+            "Reads the repository of this action at the same revision."
+        }
+    })])
 }
 
 fn input_blocks(callee_title: &str, input: &DescribedInput) -> Vec<HoverBlock> {
@@ -500,6 +574,7 @@ pub fn hover_target_blocks(content: &HoverTargetContent) -> Vec<HoverBlock> {
             callee_title,
             input,
         } => input_blocks(callee_title, input),
+        HoverTargetContent::ReferenceSource(reads) => vec![reference_source_block(*reads)],
     }
 }
 
@@ -545,6 +620,7 @@ mod tests {
             outputs: Vec::new(),
             execution: CalleeExecution::ActionRuntime(None),
             remote_revision: None,
+            reads: None,
         }));
         similar_asserts::assert_eq!(
             actual: rendered_hover(&hover_target_blocks(&content), HoverTextFormat::PlainText),

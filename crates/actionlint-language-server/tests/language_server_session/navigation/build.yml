@@ -1,0 +1,19 @@
+on:
+  workflow_call:
+    inputs:
+      target:
+        type: string
+    secrets:
+      token:
+        required: false
+    outputs:
+      result:
+        value: ${{ jobs.compile.outputs.binary }}
+permissions: {}
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    outputs:
+      binary: app
+    steps:
+      - run: echo "${{ inputs.target }} ${{ secrets.token }}"
