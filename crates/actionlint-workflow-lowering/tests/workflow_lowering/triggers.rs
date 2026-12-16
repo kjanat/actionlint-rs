@@ -975,10 +975,7 @@ fn a_workflow_call_input_with_a_null_value_is_a_wrong_shape_and_stays_declared()
 /// 49687108743 rejected `on: {workflow_dispatch:, push: {}}` at `workflow_dispatch:`.
 #[test]
 fn a_plain_flow_event_key_before_a_bare_colon_names_an_event_that_ends_in_the_colon() {
-    let fixture = Fixture::new(indoc! {r#"
-        on: {workflow_dispatch:, push: {}, pull_request:}
-        jobs: {}
-    "#});
+    let fixture = Fixture::new(include_str!("fixtures/flow-event-keys-ending-in-colon.yml"));
     let lowered = fixture.workflow();
     similar_asserts::assert_eq!(
         actual: problem_texts(&fixture, &lowered),
@@ -1019,18 +1016,7 @@ fn a_plain_flow_event_key_before_a_bare_colon_names_an_event_that_ends_in_the_co
 /// and run 49687101441 rejected the same input under `workflow_call` at `notatype`.
 #[test]
 fn a_special_event_key_in_another_case_takes_the_configuration_of_other_events() {
-    let fixture = Fixture::new(indoc! {r#"
-        on:
-          Workflow_Call:
-            inputs:
-              x:
-                type: notatype
-          Workflow_Dispatch:
-            inputs:
-              y:
-                type: notatype
-        jobs: {}
-    "#});
+    let fixture = Fixture::new(include_str!("fixtures/mixed-case-special-event-keys.yml"));
     let lowered = fixture.workflow();
     let triggers = lowered.value.unwrap().triggers.unwrap();
     similar_asserts::assert_eq!(
