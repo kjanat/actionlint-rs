@@ -4,23 +4,29 @@ use rshellcheck_core::interface::PositionMap;
 use rshellcheck_core::parser::parse_script_with;
 use rshellcheck_core::{Severity, Shell};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ShellScriptFailsToParse;
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ShellScriptFailsToParse {
+    pub(crate) parser_message: String,
+}
 
 pub(crate) fn parsed_shell_script(
     text: &str,
     shell: Shell,
 ) -> Result<(Token, PositionMap), ShellScriptFailsToParse> {
     let parsed = parse_script_with("", text, true, Some(shell));
-    if parsed
+    let error = parsed
         .notes
         .iter()
-        .any(|note| note.severity == Severity::ErrorC)
-    {
-        return Err(ShellScriptFailsToParse);
+        .find(|note| note.severity == Severity::ErrorC);
+    match (error, parsed.root) {
+        (None, Some(root)) => Ok((root, parsed.positions)),
+        (Some(note), _) => Err(ShellScriptFailsToParse {
+            parser_message: note.message.clone(),
+        }),
+        (None, None) => Err(ShellScriptFailsToParse {
+            parser_message: "the parser returned no script".to_owned(),
+        }),
     }
-    let root = parsed.root.ok_or(ShellScriptFailsToParse)?;
-    Ok((root, parsed.positions))
 }
 
 pub(crate) fn shell_of(dialect: ShellDialect) -> Shell {

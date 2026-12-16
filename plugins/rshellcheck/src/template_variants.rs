@@ -5,6 +5,7 @@ use actionlint_plugin_sdk::types::ScriptTemplate;
 use crate::rshellcheck_run::{
     Finding, RshellcheckRunResult, RshellcheckRunSettings, ScriptReplacement, run_rshellcheck,
 };
+use crate::shell_script_parsing::ShellScriptFailsToParse;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TemplateAssignment {
@@ -30,6 +31,7 @@ pub(crate) struct TemplatedFinding {
 pub(crate) struct RshellcheckRunResultOverTemplateVariants {
     pub findings: Vec<TemplatedFinding>,
     pub dataflow_stop: Option<&'static str>,
+    pub parse_failure: Option<ShellScriptFailsToParse>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,12 +92,15 @@ pub(crate) fn run_rshellcheck_over_template_variants(
         .collect();
     let mut merged: Vec<(Finding, Vec<usize>)> = Vec::new();
     let mut dataflow_stop = None;
+    let mut parse_failures = Vec::new();
     for (index, variant) in variants.iter().enumerate() {
         let RshellcheckRunResult {
             findings,
             dataflow_stop: stop,
+            parse_failure: failure,
         } = run_rshellcheck(&variant.text, run);
         dataflow_stop = dataflow_stop.or(stop);
+        parse_failures.extend(failure);
         for mut finding in findings {
             finding.byte_range =
                 original_range(&finding.byte_range, &variant.substitutions, &templates);
@@ -143,6 +148,11 @@ pub(crate) fn run_rshellcheck_over_template_variants(
     RshellcheckRunResultOverTemplateVariants {
         findings,
         dataflow_stop,
+        parse_failure: if parse_failures.len() == variants.len() {
+            parse_failures.into_iter().next()
+        } else {
+            None
+        },
     }
 }
 

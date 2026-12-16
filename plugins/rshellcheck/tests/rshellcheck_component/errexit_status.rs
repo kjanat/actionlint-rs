@@ -243,7 +243,7 @@ fn scripts_the_rule_cannot_read_are_noted_as_unevaluated() {
                             shell: sh -o pipefail {0}"#}],
             ),
             note(
-                "cannot check a run script that fails to parse",
+                "cannot check a run script that fails to parse: Couldn't parse this double quoted string. Fix to allow more checks",
                 "workflow.yml",
                 &["run: echo \"unterminated"],
             ),

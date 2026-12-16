@@ -1494,9 +1494,52 @@ fn a_quote_that_closes_a_run_value_inside_its_text_is_the_only_finding_of_the_re
     );
 }
 
+type UnevaluatedPlace = (Vec<String>, String);
+
+type RshellcheckFindingsAndUnevaluatedPlaces = (Vec<String>, Vec<UnevaluatedPlace>);
+
+fn rshellcheck_findings_and_unevaluated_places(
+    checked: &CheckedProject,
+) -> RshellcheckFindingsAndUnevaluatedPlaces {
+    let findings = checked
+        .analysis
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| {
+            diagnostic.rule().as_str() == "rshellcheck"
+                || diagnostic.rule().namespace() == Some("rshellcheck")
+        })
+        .map(|diagnostic| format!("{}/{}", diagnostic.rule(), diagnostic.code()))
+        .collect();
+    let places = checked
+        .analysis
+        .completeness
+        .notes()
+        .into_iter()
+        .filter_map(|note| match note {
+            IncompletenessNote::Unevaluated { rules, reason, .. } => Some((
+                rules.iter().map(ToString::to_string).collect(),
+                reason.explanation.to_owned(),
+            )),
+            IncompletenessNote::Reason { .. } => None,
+        })
+        .collect();
+    (findings, places)
+}
+
+const RSHELLCHECK_PARSE_FAILURE: &str = "cannot check a run script that fails to parse: Couldn't parse this double quoted string. Fix to allow more checks";
+const SHELL_READER_PARSE_FAILURE: &str =
+    "cannot check a run script that fails to parse: syntax error: unterminated double quote";
+
+fn unevaluated_by(rules: &[&str], explanation: &str) -> UnevaluatedPlace {
+    (
+        rules.iter().map(|rule| (*rule).to_owned()).collect(),
+        explanation.to_owned(),
+    )
+}
+
 #[test]
-fn a_script_that_fails_to_parse_gets_no_unevaluated_note_of_rshellcheck_beside_its_shown_parse_error()
- {
+fn a_script_that_fails_to_parse_gets_a_tool_warning_and_no_finding_of_rshellcheck() {
     let workflow = include_str!("fixtures/unterminated-quote-in-script-workflow.yml");
     let configurations = [
         ("every rule at its default", "lint: {}\n"),
@@ -1515,69 +1558,74 @@ fn a_script_that_fails_to_parse_gets_no_unevaluated_note_of_rshellcheck_beside_i
             ),
         ),
     ];
-    let actual: Vec<(&str, bool, Vec<Vec<String>>)> = configurations
+    let actual: Vec<(&str, RshellcheckFindingsAndUnevaluatedPlaces)> = configurations
         .iter()
         .map(|(case, configuration)| {
-            let checked = checked_with_rshellcheck(workflow, configuration);
-            let shows_a_parse_error_of_rshellcheck =
-                checked.analysis.diagnostics.iter().any(|diagnostic| {
-                    diagnostic.rule().as_str() == "rshellcheck"
-                        && diagnostic.severity() == Severity::Error
-                });
-            let rules_of_each_note = rules_and_located_texts_of_each_incompleteness_note(&checked)
-                .into_iter()
-                .map(|(rules, skipped, located_texts)| {
-                    similar_asserts::assert_eq!(
-                        actual: (skipped, located_texts),
-                        expected: (
-                            Some("repo/.github/workflows/ci.yml"),
-                            vec![("- ", "run: echo \"unterminated")]
-                        ),
-                    );
-                    rules.into_iter().map(str::to_owned).collect()
-                })
-                .collect();
             (
                 *case,
-                shows_a_parse_error_of_rshellcheck,
-                rules_of_each_note,
+                rshellcheck_findings_and_unevaluated_places(&checked_with_rshellcheck(
+                    workflow,
+                    configuration,
+                )),
             )
         })
         .collect();
-    let rules = |names: &[&str]| vec![names.iter().map(|name| (*name).to_owned()).collect()];
+    let built_in_reader = || unevaluated_by(&["invalid-output-file"], SHELL_READER_PARSE_FAILURE);
     similar_asserts::assert_eq!(
         actual: actual,
         expected: vec![
-            ("every rule at its default", true, Vec::new()),
-            ("rshellcheck disabled", false, Vec::new()),
-            ("rshellcheck lowered to a warning", false, Vec::new()),
+            (
+                "every rule at its default",
+                (
+                    Vec::new(),
+                    vec![
+                        built_in_reader(),
+                        unevaluated_by(&["rshellcheck"], RSHELLCHECK_PARSE_FAILURE),
+                    ]
+                )
+            ),
+            ("rshellcheck disabled", (Vec::new(), vec![built_in_reader()])),
+            (
+                "rshellcheck lowered to a warning",
+                (
+                    Vec::new(),
+                    vec![
+                        built_in_reader(),
+                        unevaluated_by(&["rshellcheck"], RSHELLCHECK_PARSE_FAILURE),
+                    ]
+                )
+            ),
             (
                 "rshellcheck disabled and rshellcheck:errexit-status enabled",
-                false,
-                rules(&["rshellcheck:errexit-status"])
+                (
+                    Vec::new(),
+                    vec![
+                        built_in_reader(),
+                        unevaluated_by(&["rshellcheck:errexit-status"], RSHELLCHECK_PARSE_FAILURE),
+                    ]
+                )
             ),
         ]
     );
 }
 
 #[test]
-fn an_ignored_parse_error_leaves_the_unevaluated_note_of_rshellcheck_on_the_script() {
+fn an_ignore_of_rshellcheck_keeps_the_tool_warning_of_an_unparsable_script() {
     let workflow = include_str!("fixtures/ignored-parse-error-workflow.yml");
     let configuration =
         include_str!("fixtures/rshellcheck-ignored-in-the-workflow-configuration.yaml");
-    let checked = checked_with_rshellcheck(workflow, configuration);
-    let shows_a_parse_error_of_rshellcheck =
-        checked.analysis.diagnostics.iter().any(|diagnostic| {
-            diagnostic.rule().as_str() == "rshellcheck" && diagnostic.severity() == Severity::Error
-        });
-    let rules_of_each_note: Vec<Vec<&str>> =
-        rules_and_located_texts_of_each_incompleteness_note(&checked)
-            .into_iter()
-            .map(|(rules, _, _)| rules)
-            .collect();
     similar_asserts::assert_eq!(
-        actual: (shows_a_parse_error_of_rshellcheck, rules_of_each_note),
-        expected: (false, vec![vec!["rshellcheck:errexit-status"]]),
+        actual: rshellcheck_findings_and_unevaluated_places(&checked_with_rshellcheck(
+            workflow,
+            configuration
+        )),
+        expected: (Vec::new(), vec![
+            unevaluated_by(&["invalid-output-file"], SHELL_READER_PARSE_FAILURE),
+            unevaluated_by(
+                &["rshellcheck", "rshellcheck:errexit-status"],
+                RSHELLCHECK_PARSE_FAILURE
+            ),
+        ]),
     );
 }
 
@@ -1648,10 +1696,6 @@ fn an_ignore_of_an_rshellcheck_rule_on_a_script_that_fails_to_parse_is_no_unused
         workflow,
         include_str!("fixtures/errexit-status-enabled-configuration.yaml"),
     );
-    let shows_a_parse_error_of_rshellcheck =
-        checked.analysis.diagnostics.iter().any(|diagnostic| {
-            diagnostic.rule().as_str() == "rshellcheck" && diagnostic.severity() == Severity::Error
-        });
     let unused_suppressions: Vec<String> = checked
         .analysis
         .diagnostics
@@ -1660,8 +1704,17 @@ fn an_ignore_of_an_rshellcheck_rule_on_a_script_that_fails_to_parse_is_no_unused
         .map(|diagnostic| diagnostic.code().to_string())
         .collect();
     similar_asserts::assert_eq!(
-        actual: (shows_a_parse_error_of_rshellcheck, unused_suppressions),
-        expected: (true, Vec::<String>::new()),
+        actual: (
+            rshellcheck_findings_and_unevaluated_places(&checked),
+            unused_suppressions
+        ),
+        expected: ((Vec::new(), vec![
+            unevaluated_by(&["invalid-output-file"], SHELL_READER_PARSE_FAILURE),
+            unevaluated_by(
+                &["rshellcheck", "rshellcheck:errexit-status"],
+                RSHELLCHECK_PARSE_FAILURE
+            ),
+        ]), Vec::<String>::new()),
     );
 }
 
