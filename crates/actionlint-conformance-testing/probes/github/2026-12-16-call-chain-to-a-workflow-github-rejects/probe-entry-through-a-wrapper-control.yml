@@ -1,0 +1,7 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-entry-through-a-wrapper-control-wrapper.yml
