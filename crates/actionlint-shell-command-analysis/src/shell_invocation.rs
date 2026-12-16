@@ -502,7 +502,6 @@ pub fn analyze_shell_invocation(
             .map(|argument| ArgumentWord {
                 text: (*argument).to_owned(),
                 byte_range: 0..program.len(),
-                written_verbatim: false,
             })
             .collect()
     };
@@ -532,7 +531,6 @@ pub fn analyze_shell_invocation(
 struct ArgumentWord {
     text: String,
     byte_range: Range<usize>,
-    written_verbatim: bool,
 }
 
 impl ArgumentWord {
@@ -540,15 +538,6 @@ impl ArgumentWord {
         Self {
             byte_range: self.byte_range.start + offset..self.byte_range.end + offset,
             ..self
-        }
-    }
-
-    fn byte_range_of_character(&self, byte_index_in_text: usize, character: char) -> Range<usize> {
-        if self.written_verbatim {
-            let start = self.byte_range.start + byte_index_in_text;
-            start..start + character.len_utf8()
-        } else {
-            self.byte_range.clone()
         }
     }
 }
@@ -618,12 +607,9 @@ fn split_arguments(text: &str) -> Vec<ArgumentWord> {
                 }
             }
         }
-        let byte_range = start..byte_offset_of(index);
-        let written_verbatim = text.get(byte_range.clone()) == Some(value.as_str());
         tokens.push(ArgumentWord {
             text: value,
-            byte_range,
-            written_verbatim,
+            byte_range: start..byte_offset_of(index),
         });
     }
     tokens
@@ -719,24 +705,18 @@ fn read_arguments(
         if long_name.is_none() && first_short_option.is_none() {
             first_short_option = Some(argument);
         }
-        let names: Vec<(usize, OptionName)> = match long_name {
-            Some(name) => vec![(2, OptionName::Long(name))],
-            None => argument
-                .char_indices()
-                .skip(1)
-                .map(|(byte_index, letter)| (byte_index, OptionName::Short(letter)))
-                .collect(),
+        let names: Vec<OptionName> = match long_name {
+            Some(name) => vec![OptionName::Long(name)],
+            None => argument.chars().skip(1).map(OptionName::Short).collect(),
         };
-        for (byte_index, name) in names {
+        for name in names {
             let Some(option) = definition
                 .options
                 .iter()
                 .find(|candidate| name.names(candidate))
             else {
                 return match definition.unknown_options {
-                    UnknownOptionPolicy::Invalid => {
-                        unknown_option(definition, word, sign, byte_index, name)
-                    }
+                    UnknownOptionPolicy::Invalid => unknown_option(definition, word, sign, name),
                     UnknownOptionPolicy::Undetermined => ArgumentOutcome::Undetermined(
                         UndeterminedShellArguments::OptionOutsideTheInterpreterTable,
                     ),
@@ -847,11 +827,10 @@ fn unknown_option(
     definition: &InterpreterDefinition,
     word: &ArgumentWord,
     sign: OptionSign,
-    byte_index: usize,
     name: OptionName<'_>,
 ) -> ArgumentOutcome {
     match name {
-        OptionName::Short(letter) => {
+        OptionName::Short(_) => {
             let mut known_letters: Vec<char> = definition
                 .options
                 .iter()
@@ -860,7 +839,7 @@ fn unknown_option(
             known_letters
                 .sort_by_key(|letter| (letter.to_ascii_lowercase(), letter.is_ascii_uppercase()));
             ArgumentOutcome::Invalid {
-                byte_range_in_command: word.byte_range_of_character(byte_index, letter),
+                byte_range_in_command: word.byte_range.clone(),
                 problem: InvalidShellArgument::UnknownShortOption {
                     written: name.written(sign),
                     known_letters,
@@ -1268,9 +1247,9 @@ mod tests {
                     first_short_option: "-e".to_owned(),
                 },
             ),
-            ("bash -z {0}", "z", unknown_short("-z")),
-            ("bash -eqx {0}", "q", unknown_short("-q")),
-            ("bash +z {0}", "z", unknown_short("+z")),
+            ("bash -z {0}", "-z", unknown_short("-z")),
+            ("bash -eqx {0}", "-eqx", unknown_short("-q")),
+            ("bash +z {0}", "+z", unknown_short("+z")),
             ("bash \"-ez\" {0}", "\"-ez\"", unknown_short("-z")),
             (
                 "bash -e -o",
