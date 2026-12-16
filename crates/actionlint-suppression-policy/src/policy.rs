@@ -398,10 +398,11 @@ pub fn apply_policy(
     }
     let mut configured_matches = vec![0_usize; policy.configured_ignores.len()];
     for diagnostic in diagnostics {
-        if !policy
-            .enablement
-            .state_of_code(diagnostic.rule(), diagnostic.code())
-            .is_enabled()
+        if !diagnostic.is_decided_by_an_enforced_policy()
+            && !policy
+                .enablement
+                .state_of_code(diagnostic.rule(), diagnostic.code())
+                .is_enabled()
         {
             continue;
         }
@@ -464,11 +465,17 @@ pub fn apply_policy(
         .diagnostics
         .into_iter()
         .filter_map(|diagnostic| {
+            if diagnostic.is_decided_by_an_enforced_policy() {
+                return Some(diagnostic);
+            }
             match policy
                 .enablement
                 .state_of_code(diagnostic.rule(), diagnostic.code())
             {
                 RuleState::Enabled => Some(diagnostic),
+                RuleState::EnabledWithSeverity(_) if diagnostic.lifecycle().is_some() => {
+                    Some(diagnostic)
+                }
                 RuleState::EnabledWithSeverity(severity) => {
                     Some(diagnostic.with_severity(severity))
                 }
@@ -494,6 +501,9 @@ fn decide(
     directives: &mut [DirectiveUse<'_>],
     configured_matches: &mut [usize],
 ) -> Decision {
+    if diagnostic.is_decided_by_an_enforced_policy() {
+        return Decision::Keep(diagnostic);
+    }
     let rule = diagnostic.rule();
     let reported_check = RuleCheck::OneCode {
         rule: rule.clone(),
