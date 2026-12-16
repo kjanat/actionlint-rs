@@ -684,29 +684,49 @@ fn findings_in_other_files_of_a_go_test_project_keep_their_file() {
             permissions: {}
             jobs:
               call:
-                uses: ./workflows/reusable.yaml
+                uses: ./.github/workflows/reusable.yaml
                 with:
                   undeclared: x
               missing:
-                uses: ./workflows/missing.yaml
+                uses: ./.github/workflows/missing.yaml
+              local:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./action
         "#}
         .to_owned(),
         configuration: None,
     };
     let project = GoTestProject::RepositoryDirectory {
         directory: "fixtures/project".to_owned(),
-        files: vec![GoTestProjectFile {
-            path: "workflows/reusable.yaml".to_owned(),
-            text: indoc! {r#"
-                on: workflow_call
-                jobs:
-                  job:
-                    runs-on: ubuntu-latest
-                    steps:
-                      - run: echo ${{ unknown.value }}
-            "#}
-            .to_owned(),
-        }],
+        files: vec![
+            GoTestProjectFile {
+                path: ".github/workflows/reusable.yaml".to_owned(),
+                text: indoc! {r#"
+                    on: workflow_call
+                    permissions: {}
+                    jobs:
+                      job:
+                        runs-on: ubuntu-latest
+                        steps:
+                          - run: echo
+                "#}
+                .to_owned(),
+            },
+            GoTestProjectFile {
+                path: "action/action.yml".to_owned(),
+                text: indoc! {r#"
+                    name: n
+                    description: d
+                    runs:
+                      using: composite
+                      steps:
+                        - run: echo ${{ unknown.value }}
+                          shell: bash
+                "#}
+                .to_owned(),
+            },
+        ],
     };
     let findings = observe_rust_findings(
         &input("fixtures/project/workflows/test.yaml"),
@@ -720,7 +740,7 @@ fn findings_in_other_files_of_a_go_test_project_keep_their_file() {
             .iter()
             .map(|finding| finding.position.file.as_deref())
             .collect::<BTreeSet<_>>(),
-        expected: BTreeSet::from([None, Some("inputs/fixtures/project/workflows/reusable.yaml")])
+        expected: BTreeSet::from([None, Some("inputs/fixtures/project/action/action.yml")])
     );
     let workflow_call_codes = |findings: &[RustFinding]| {
         findings
