@@ -61,7 +61,7 @@ fn differences_are_multisets_of_positions() {
     let rust = [position(1, "a"), position(3, "c")];
     let differences = finding_differences(&go, &uncoded(&rust));
     similar_asserts::assert_eq!(actual: differences.only_go, expected: [position(1, "a"), position(2, "b")]);
-    similar_asserts::assert_eq!(actual: differences.only_rust, expected: [position(3, "c")]);
+    similar_asserts::assert_eq!(actual: differences.only_rust, expected: uncoded(&[position(3, "c")]));
     similar_asserts::assert_eq!(actual: differences.count(), expected: 3);
     similar_asserts::assert_eq!(
         actual: finding_differences(&rust, &uncoded(&rust)),
@@ -91,13 +91,13 @@ fn a_go_rule_id_pairs_with_the_rule_that_reports_its_check_at_the_same_position(
     );
     similar_asserts::assert_eq!(
         actual: differences.only_rust,
-        expected: [
+        expected: uncoded(&[
             FindingPosition {
                 column: 5,
                 ..position(2, "job-id")
             },
             position(3, "glob")
-        ]
+        ])
     );
 }
 
@@ -112,7 +112,7 @@ fn a_finding_in_another_file_differs_from_one_in_the_input() {
         &uncoded(&[position(1, "a")]),
     );
     similar_asserts::assert_eq!(actual: differences.only_go, expected: [elsewhere]);
-    similar_asserts::assert_eq!(actual: differences.only_rust, expected: [position(1, "a")]);
+    similar_asserts::assert_eq!(actual: differences.only_rust, expected: uncoded(&[position(1, "a")]));
 }
 
 #[test]
@@ -124,7 +124,10 @@ fn a_go_rule_mapped_to_one_code_pairs_only_with_a_rust_finding_of_that_code() {
     ];
     let differences = finding_differences(&go, &rust);
     similar_asserts::assert_eq!(actual: differences.only_go, expected: [position(1, "permissions")]);
-    similar_asserts::assert_eq!(actual: differences.only_rust, expected: [position(1, "syntax-check")]);
+    similar_asserts::assert_eq!(
+        actual: differences.only_rust,
+        expected: [coded(position(1, "syntax-check"), "unknown-key")]
+    );
     let go = [position(1, "id")];
     let rust = [coded(position(1, "step-id"), "any-code-of-the-rule")];
     similar_asserts::assert_eq!(
@@ -162,7 +165,7 @@ fn only_go(positions: &[FindingPosition]) -> FindingDifferences {
 fn only_rust(positions: &[FindingPosition]) -> FindingDifferences {
     FindingDifferences {
         only_go: Vec::new(),
-        only_rust: positions.to_vec(),
+        only_rust: uncoded(positions),
     }
 }
 
@@ -174,7 +177,7 @@ fn the_comparison_finds_unrecorded_stale_and_orphaned_records() {
             input("split"),
             FindingDifferences {
                 only_go: vec![position(1, "a")],
-                only_rust: vec![position(1, "b")],
+                only_rust: uncoded(&[position(1, "b")]),
             },
         ),
         (input("new"), only_go(&[position(4, "d")])),
@@ -293,6 +296,32 @@ fn recorded_differences_are_validated() {
     similar_asserts::assert_eq!(
         actual: parse_recorded_go_differences("{"),
         expected: Err(RecordedGoDifferencesError::MalformedJson { line: 1, column: 1 })
+    );
+}
+
+#[test]
+fn an_only_rust_record_names_the_code_of_its_finding() {
+    let finding =
+        serde_json::json!({ "category": "extra-lint", "rationale": "why", "sources": ["proof"] });
+    let with_code = serde_json::json!({ "line": 1, "column": 1, "rule": "a", "code": "b" });
+    similar_asserts::assert_eq!(
+        actual: parsed(serde_json::json!([{
+            "findings": [finding],
+            "differences": { "input": { "only_rust": [with_code] } }
+        }]))
+        .map(|recorded| recorded.assessment_groups[0].differences[&input("input")].clone()),
+        expected: Ok(FindingDifferences {
+            only_go: Vec::new(),
+            only_rust: vec![coded(position(1, "a"), "b")],
+        })
+    );
+    similar_asserts::assert_eq!(
+        actual: parsed(serde_json::json!([{
+            "findings": [finding],
+            "differences": { "input": { "only_rust": [{ "line": 1, "column": 1, "rule": "a" }] } }
+        }]))
+        .map(drop),
+        expected: Err(RecordedGoDifferencesError::MalformedJson { line: 1, column: 92 })
     );
 }
 

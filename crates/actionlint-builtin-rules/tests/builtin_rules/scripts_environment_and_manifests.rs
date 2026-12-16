@@ -409,6 +409,38 @@ fn null_defaults_get_one_finding_at_the_null_value() {
     );
 }
 
+/// GitHub rejects an unknown key under `defaults.run`, and the unknown-key finding covers it.
+///
+/// ```yaml
+/// defaults:
+///   run:
+///     invalid_key: bash
+/// ```
+///
+/// GitHub said "Unexpected value 'invalid_key'" at the key.
+#[test]
+fn empty_defaults_skips_a_run_mapping_that_holds_an_unknown_key() {
+    let workflow = indoc! {r#"
+        on: push
+        defaults:
+          run:
+            invalid_key: bash
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+    "#};
+    similar_asserts::assert_eq!(
+        actual: texts(&workflow_findings(workflow, "empty-defaults")),
+        expected: []
+    );
+    similar_asserts::assert_eq!(
+        actual: texts(&workflow_findings(workflow, "syntax-check")),
+        expected: [("workflow.yml", "unknown-key", "invalid_key")]
+    );
+}
+
 #[test]
 fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
     let findings = workflow_findings(
@@ -704,6 +736,36 @@ fn an_input_key_one_edit_from_a_documented_input_key_is_reported() {
             "key \"descripton\" of input \"token\" is one edit away from \"description\", which the input lacks, and GitHub Actions ignores \"descripton\"",
             Some("rename it to \"description\""),
         )]
+    );
+}
+
+#[test]
+fn an_extra_key_is_reported_once_either_as_misspelled_or_as_extra() {
+    let manifest = indoc! {r#"
+        name: Example
+        description: Example action
+        autor: Octo
+        links: https://example.com
+        inputs:
+          token:
+            descripton: Token
+            type: string
+        runs:
+          using: composite
+          steps: []
+    "#};
+    similar_asserts::assert_eq!(
+        actual: [
+            texts(&manifest_findings(manifest, "misspelled-action-metadata-key")),
+            texts(&manifest_findings(manifest, "syntax-check")),
+        ]
+        .concat(),
+        expected: [
+            ("action.yml", "key-one-edit-from-documented-key", "autor"),
+            ("action.yml", "key-one-edit-from-documented-key", "descripton"),
+            ("action.yml", "extra-key", "links"),
+            ("action.yml", "extra-key", "type"),
+        ]
     );
 }
 

@@ -55,6 +55,13 @@ pub struct UnknownKey {
     pub position: MappingPosition,
     pub key: Spanned<String>,
     pub value_span: Span,
+    pub resemblance_to_an_absent_documented_key: ResemblanceToAnAbsentDocumentedKey,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ResemblanceToAnAbsentDocumentedKey {
+    NoAbsentDocumentedKeyWithinOneEdit,
+    OneEditFromAnAbsentDocumentedKey { documented_key: &'static str },
 }
 
 #[derive(Debug, Clone, PartialEq)]

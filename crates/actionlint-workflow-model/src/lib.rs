@@ -40,7 +40,8 @@ pub use crate::matrix_domains::{
     matrix_domains_of,
 };
 pub use crate::positions::{
-    AliasUseSite, ComputedKeyEntry, MappingPosition, UnknownKey, UnrecognizedContent,
+    AliasUseSite, ComputedKeyEntry, MappingPosition, ResemblanceToAnAbsentDocumentedKey,
+    UnknownKey, UnrecognizedContent,
 };
 pub use crate::runner_knowledge::{
     RunnerHosting, RunnerKnowledge, RunnerOperatingSystem, RunnerPlatform,

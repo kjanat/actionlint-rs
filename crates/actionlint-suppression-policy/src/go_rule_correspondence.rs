@@ -46,6 +46,13 @@ pub struct GoRuleCorrespondence {
 /// [glob-snapshot]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/glob.go#L82-L99
 pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
     GoRuleCorrespondence {
+        go_rule: "action-metadata-read",
+        checks: &[CorrespondingCheck::OneCode {
+            rule: "missing-local-action",
+            code: "local-actions-mapping-ambiguous-on-windows",
+        }],
+    },
+    GoRuleCorrespondence {
         go_rule: "action-runtime",
         checks: &[CorrespondingCheck::OneCode {
             rule: "syntax-check",
@@ -85,6 +92,12 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
         ],
     },
     GoRuleCorrespondence {
+        go_rule: "errexit-status",
+        checks: &[CorrespondingCheck::WholeRule {
+            rule: "rshellcheck:errexit-status",
+        }],
+    },
+    GoRuleCorrespondence {
         go_rule: "event-payload",
         checks: &[
             CorrespondingCheck::OneCode {
@@ -121,6 +134,10 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
             CorrespondingCheck::OneCode {
                 rule: "concurrency-group",
                 code: "missing-concurrency-group",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "concurrency-group",
+                code: "queue-maximum-with-cancel-in-progress",
             },
             CorrespondingCheck::OneCode {
                 rule: "expression-type",
@@ -184,9 +201,15 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
     },
     GoRuleCorrespondence {
         go_rule: "glob",
-        checks: &[CorrespondingCheck::WholeRule {
-            rule: "snapshot-version-pattern",
-        }],
+        checks: &[
+            CorrespondingCheck::WholeRule {
+                rule: "snapshot-version-pattern",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "syntax-check",
+                code: "empty-string",
+            },
+        ],
     },
     GoRuleCorrespondence {
         go_rule: "id",
@@ -225,13 +248,6 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
         }],
     },
     GoRuleCorrespondence {
-        go_rule: "misspelled-action-metadata-key",
-        checks: &[CorrespondingCheck::OneCode {
-            rule: "syntax-check",
-            code: "extra-key",
-        }],
-    },
-    GoRuleCorrespondence {
         go_rule: "parallel-steps",
         checks: &[CorrespondingCheck::OneCode {
             rule: "syntax-check",
@@ -260,6 +276,10 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
                 code: "composite-output-without-value",
             },
             CorrespondingCheck::OneCode {
+                rule: "concurrency-group",
+                code: "queue-maximum-with-cancel-in-progress",
+            },
+            CorrespondingCheck::OneCode {
                 rule: "container-image",
                 code: "container-without-image",
             },
@@ -282,6 +302,10 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
             CorrespondingCheck::OneCode {
                 rule: "inserted-mapping",
                 code: "empty-key-in-inserted-mapping",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "matrix",
+                code: "empty-matrix-exclude-entry",
             },
             CorrespondingCheck::OneCode {
                 rule: "matrix",

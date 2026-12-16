@@ -278,6 +278,12 @@ fn local_action_pre_hook_reports_own_and_nested_pre_hooks() {
     }
 }
 
+/// The Go fixture `err/no_local_action_found.yaml` expects a finding at each of the three steps of
+/// the first job.
+///
+/// - [`no_local_action_found.out`, lines 1 to 3][go-fixture]
+///
+/// [go-fixture]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/integration/workflow/testdata/err/no_local_action_found.out#L1-L3
 #[test]
 fn missing_local_action_follows_the_workspace_checkout() {
     let mut fixture = ProjectFixture::new();
@@ -326,14 +332,65 @@ fn missing_local_action_follows_the_workspace_checkout() {
                 "local-action-before-checkout",
                 "./missing-action"
             ),
+            (
+                "workflow.yml",
+                "local-action-before-checkout",
+                "./missing-action"
+            ),
             ("workflow.yml", "local-action-not-found", "$/missing-action"),
             ("workflow.yml", "local-action-not-found", "./other-missing"),
             ("action.yml", "local-action-not-found", "$/missing-action"),
         ]
     );
     similar_asserts::assert_eq!(
-        actual: findings[2].message,
+        actual: findings[3].message,
         expected: "\"./other-missing\" names directory \"other-missing\", which has no action.yml, action.yaml or Dockerfile in this repository, and the step runs on a checkout of this repository"
+    );
+}
+
+#[test]
+fn local_actions_keys_that_differ_only_in_case_are_ambiguous_on_a_windows_runner() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              windows:
+                runs-on: windows-latest
+                steps:
+                  - uses: actions/checkout@v4
+                  - uses: ./generated
+                  - uses: ./other
+              linux:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v4
+                  - uses: ./generated
+        "#},
+    );
+    fixture.local_action_source("generated", "one");
+    fixture.local_action_source("Generated", "two");
+    fixture.local_action_source("other", "three");
+    let findings = findings(&fixture.build(), "missing-local-action");
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.code.as_str(),
+                    finding.text.as_str(),
+                    finding.message.as_str(),
+                    finding.help.as_deref(),
+                )
+            })
+            .collect::<Vec<_>>(),
+        expected: [(
+            "local-actions-mapping-ambiguous-on-windows",
+            "./generated",
+            "local-actions maps \"./Generated\", \"./generated\" apart, and a Windows runner reads \"./generated\" as each of them",
+            Some("keep one spelling of the directory in local-actions"),
+        )]
     );
 }
 

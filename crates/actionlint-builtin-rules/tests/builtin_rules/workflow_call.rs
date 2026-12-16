@@ -413,6 +413,82 @@ fn a_workflow_without_a_workflow_call_trigger_is_reported_and_an_unresolved_call
     );
 }
 
+/// GitHub rejects the caller at the line of `uses` for each callee.
+///
+/// ```yaml
+/// jobs:
+///   probe:
+///     uses: ./.github/workflows/probe-workflow-with-yaml-error-callee.yml
+/// ```
+///
+/// GitHub said "error parsing called workflow" with "You have an error in your yaml syntax" for a
+/// callee with an unclosed flow mapping, and with "No event triggers defined in `on`" for an empty
+/// callee.
+#[test]
+fn a_call_of_a_workflow_with_a_yaml_syntax_error_or_of_an_empty_file_is_rejected_at_the_call() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "caller.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              broken:
+                uses: ./broken.yml
+                with:
+                  anything: x
+              empty:
+                uses: ./empty.yml
+        "#},
+    );
+    let broken = fixture.workflow(
+        "broken.yml",
+        indoc! {r#"
+            on:
+              workflow_call:
+            jobs:
+              probe:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo [unclosed
+                    name: {
+        "#},
+    );
+    let empty = fixture.workflow("empty.yml", "");
+    fixture.resolve_jobs_to_workflow("./broken.yml", broken);
+    fixture.resolve_jobs_to_workflow("./empty.yml", empty);
+    let found = crate::common::findings_with_related_location_texts(&fixture.build(), RULE);
+    similar_asserts::assert_eq!(
+        actual: found
+            .iter()
+            .map(|finding| {
+                (
+                    finding.finding.code.as_str(),
+                    finding.finding.text.as_str(),
+                    finding.finding.message.as_str(),
+                    finding.finding.help.as_deref(),
+                    finding.related_location_texts.clone(),
+                )
+            })
+            .collect::<Vec<_>>(),
+        expected: [
+            (
+                "called-workflow-has-yaml-syntax-error",
+                "./broken.yml",
+                "reusable workflow \"./broken.yml\" has a YAML syntax error, and GitHub rejects the workflow that calls it",
+                Some("fix the YAML syntax error in the called workflow"),
+                vec![("broken.yml".to_owned(), "{".to_owned())],
+            ),
+            (
+                "called-file-holds-no-workflow",
+                "./empty.yml",
+                "file \"./empty.yml\" holds no workflow, and GitHub rejects the workflow that calls it",
+                Some("give the called file the on.workflow_call trigger and jobs"),
+                vec![],
+            ),
+        ]
+    );
+}
+
 #[test]
 fn a_null_value_reads_as_empty_for_a_string_input_and_mismatches_a_number_or_boolean_input() {
     let mut fixture = ProjectFixture::new();
