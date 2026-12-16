@@ -28,9 +28,9 @@ pin stands:
 - the YamlDotNet verdicts against the inputs they were recorded on,
 - the number of cases in each reference suite.
 
-The Compatibility workflow runs it on every push to `master`. `mise run check`
-and the CI workflow leave these tests out, so a pull request that moves a pin
-passes CI before its recordings are renewed. The tests of our own parser against
+The Compatibility workflow runs it on every pull request and every push to
+`master`. `mise run check` and the CI workflow leave these tests out. The tests
+of our own parser against
 the reference suites, YamlDotNet and yaml-rust2 stay in `mise run check`.
 
 ## Command line

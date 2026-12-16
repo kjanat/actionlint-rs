@@ -3,7 +3,6 @@ on:
   push:
     branches: [master]
   pull_request:
-    paths: [mise.toml]
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: "compatibility-${{ github.ref }}", cancel-in-progress: true }
