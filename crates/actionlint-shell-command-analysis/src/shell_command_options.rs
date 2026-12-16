@@ -18,7 +18,7 @@ pub struct ShellOptionSetting {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct ShellStartup {
+pub struct ShellCommandOptions {
     settings: Vec<ShellOptionSetting>,
 }
 
@@ -67,7 +67,7 @@ const SET_OPTIONS_WITH_SHORT_FLAGS: &[(&str, char)] = &[
 const SETTINGS_WITH_SEQUENCE_EFFECTS: &[&str] = &["posix", "emacs", "vi", "privileged"];
 const EDITING_MODES: &[&str] = &["emacs", "vi"];
 
-impl ShellStartup {
+impl ShellCommandOptions {
     /// The reduction to initial settings follows `initialSettings` in the Go implementation.
     ///
     /// - [`bash.go`, line 85][initial-settings]
@@ -168,21 +168,13 @@ impl ShellStartup {
     }
 }
 
-pub fn is_shell_variable_name(name: &str) -> bool {
-    let mut characters = name.chars();
-    characters
-        .next()
-        .is_some_and(|first| first == '_' || first.is_ascii_alphabetic())
-        && characters.all(|character| character == '_' || character.is_ascii_alphanumeric())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn set_options_render_on_one_line() {
-        let startup = ShellStartup::from_invocation_settings(&[
+        let shell_command_options = ShellCommandOptions::from_invocation_settings(&[
             ShellOptionSetting {
                 group: ShellOptionGroup::Set,
                 name: "errexit",
@@ -195,32 +187,13 @@ mod tests {
             },
         ]);
         similar_asserts::assert_eq!(
-            actual: startup.command_line().as_deref(),
+            actual: shell_command_options.command_line().as_deref(),
             expected: Some("set -e -o pipefail")
         );
     }
 
     #[test]
-    fn an_empty_startup_has_no_command_line() {
-        similar_asserts::assert_eq!(actual: ShellStartup::default().command_line(), expected: None);
-    }
-
-    #[test]
-    fn shell_variable_names_start_with_a_letter_or_underscore_and_hold_word_characters() {
-        let names: Vec<(&str, bool)> = ["ok", "_under_score9", "1bad", "bad=value", "", "ünicode"]
-            .into_iter()
-            .map(|name| (name, is_shell_variable_name(name)))
-            .collect();
-        similar_asserts::assert_eq!(
-            actual: names,
-            expected: [
-                ("ok", true),
-                ("_under_score9", true),
-                ("1bad", false),
-                ("bad=value", false),
-                ("", false),
-                ("ünicode", false),
-            ]
-        );
+    fn no_shell_command_options_give_no_command_line() {
+        similar_asserts::assert_eq!(actual: ShellCommandOptions::default().command_line(), expected: None);
     }
 }

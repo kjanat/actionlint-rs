@@ -1,5 +1,6 @@
 use actionlint_workflow_model::{
-    RunnerHosting, RunnerKnowledge, RunnerPlatform, Workflow, runner_knowledge_of_job,
+    RunnerHosting, RunnerKnowledge, RunnerPlatform, UndeterminedRunnerPlatform, Workflow,
+    runner_knowledge_of_job,
 };
 use indoc::{formatdoc, indoc};
 
@@ -25,6 +26,9 @@ fn runner_knowledge_of_jobs_without_runner_labels() {
             jobs:
               call:
                 uses: ./.github/workflows/reusable.yml
+              without-runs-on:
+                steps:
+                  - run: echo
               expression:
                 runs-on: ${{ inputs.runner }}
               group-expression:
@@ -47,9 +51,10 @@ fn runner_knowledge_of_jobs_without_runner_labels() {
     similar_asserts::assert_eq!(
         actual: knowledge,
         expected: [
-            RunnerKnowledge::UNDETERMINED,
-            RunnerKnowledge::UNDETERMINED,
-            RunnerKnowledge::UNDETERMINED,
+            RunnerKnowledge::undetermined(UndeterminedRunnerPlatform::JobCallsAReusableWorkflow),
+            RunnerKnowledge::undetermined(UndeterminedRunnerPlatform::JobWithoutRunsOn),
+            RunnerKnowledge::undetermined(UndeterminedRunnerPlatform::RunsOnFromAnExpression),
+            RunnerKnowledge::undetermined(UndeterminedRunnerPlatform::RunsOnFromAnExpression),
             RunnerKnowledge {
                 platform: RunnerPlatform::MacOsOrLinux,
                 hosting: RunnerHosting::SelfHostedOrUndetermined,
@@ -60,21 +65,44 @@ fn runner_knowledge_of_jobs_without_runner_labels() {
 
 #[test]
 fn runner_labels_decide_the_platform_and_conflicting_labels_leave_it_undetermined() {
-    let cases: [(&str, RunnerPlatform); 11] = [
+    let cases: [(&str, RunnerPlatform); 13] = [
         ("xcode-27", RunnerPlatform::MacOsOrLinux),
         ("Xcode-27", RunnerPlatform::MacOsOrLinux),
         ("[self-hosted, linux]", RunnerPlatform::MacOsOrLinux),
         ("[self-hosted, macos, x64]", RunnerPlatform::MacOsOrLinux),
         ("windows-latest", RunnerPlatform::Windows),
         ("buildkite-windows", RunnerPlatform::Windows),
-        ("[ubuntu-latest, windows]", RunnerPlatform::Undetermined),
+        (
+            "[ubuntu-latest, windows]",
+            RunnerPlatform::Undetermined(
+                UndeterminedRunnerPlatform::RunsOnLabelsOfDifferentPlatforms,
+            ),
+        ),
         ("[linux, ubuntu-latest]", RunnerPlatform::MacOsOrLinux),
-        ("${{ matrix.os }}", RunnerPlatform::Undetermined),
+        (
+            "${{ matrix.os }}",
+            RunnerPlatform::Undetermined(UndeterminedRunnerPlatform::RunsOnFromAnExpression),
+        ),
+        (
+            "[self-hosted, '${{ matrix.os }}']",
+            RunnerPlatform::Undetermined(UndeterminedRunnerPlatform::RunsOnFromAnExpression),
+        ),
+        (
+            "self-hosted",
+            RunnerPlatform::Undetermined(
+                UndeterminedRunnerPlatform::RunsOnLabelsWithoutAKnownPlatform,
+            ),
+        ),
         (
             "{group: linux-runners, labels: [linux]}",
             RunnerPlatform::MacOsOrLinux,
         ),
-        ("{group: runners}", RunnerPlatform::Undetermined),
+        (
+            "{group: runners}",
+            RunnerPlatform::Undetermined(
+                UndeterminedRunnerPlatform::RunsOnLabelsWithoutAKnownPlatform,
+            ),
+        ),
     ];
     let platform = |runs_on: &str| {
         let workflow = single_job_workflow(runs_on);

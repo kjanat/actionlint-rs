@@ -11,17 +11,17 @@ publish     = { workspace = true }
 layer = 3
 
 [dependencies]
-actionlint-builtin-rules      = { workspace = true }
-actionlint-diagnostic         = { workspace = true }
-actionlint-glob-matching      = { workspace = true }
-actionlint-rule-api           = { workspace = true }
-actionlint-script-analysis    = { workspace = true }
-actionlint-source-text        = { workspace = true }
-actionlint-suppression-policy = { workspace = true }
-actionlint-yaml-syntax        = { workspace = true }
-jsonc-parser                  = { workspace = true }
-serde_json                    = { workspace = true }
-toml_edit                     = { workspace = true }
+actionlint-builtin-rules          = { workspace = true }
+actionlint-diagnostic             = { workspace = true }
+actionlint-glob-matching          = { workspace = true }
+actionlint-rule-api               = { workspace = true }
+actionlint-shell-command-analysis = { workspace = true }
+actionlint-source-text            = { workspace = true }
+actionlint-suppression-policy     = { workspace = true }
+actionlint-yaml-syntax            = { workspace = true }
+jsonc-parser                      = { workspace = true }
+serde_json                        = { workspace = true }
+toml_edit                         = { workspace = true }
 
 [dev-dependencies]
 indoc                     = { workspace = true }

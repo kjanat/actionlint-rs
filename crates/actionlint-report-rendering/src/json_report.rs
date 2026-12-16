@@ -115,7 +115,7 @@ pub enum JsonIncompletenessNote {
         reason: String,
         locations: Vec<JsonLocation>,
     },
-    RulesSkipped {
+    Unevaluated {
         rules: Vec<String>,
         reason: String,
         locations: Vec<JsonLocation>,
@@ -134,11 +134,11 @@ pub(crate) fn json_incompleteness_note(
                 .map(|location| json_location(project, *location))
                 .collect(),
         },
-        IncompletenessNote::RulesSkipped {
+        IncompletenessNote::Unevaluated {
             rules,
             reason,
             locations,
-        } => JsonIncompletenessNote::RulesSkipped {
+        } => JsonIncompletenessNote::Unevaluated {
             rules: rules.iter().map(ToString::to_string).collect(),
             reason: reason.to_string(),
             locations: locations

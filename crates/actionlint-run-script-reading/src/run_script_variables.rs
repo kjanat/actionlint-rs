@@ -1,0 +1,637 @@
+use std::ops::Range;
+
+use actionlint_expression_syntax::scan_template_expressions;
+use actionlint_shell_command_analysis::ShellDialect;
+use shuck_ast::{
+    Assignment, AssignmentValue, BourneParameterExpansion, Command, CompoundCommand,
+    ConditionalExpr, DeclOperand, NormalizedDeclaration, ParameterExpansionSyntax, Span, Word,
+    WordPart, WordPartNode, normalize_command, static_word_text,
+};
+use shuck_indexer::Indexer;
+use shuck_parser::parser::{ParseStatus, Parser};
+use shuck_semantic::{
+    BindingKind, FlowContext, ScopeId, SemanticBuildOptions, TraversalObserver,
+    build_with_observer_with_options,
+};
+
+use crate::shell_variable_name::ShellVariableName;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ShellVariablePlaceKind {
+    Assignment,
+    /// A word that holds the name without `$`, such as an operand of `unset`, `printenv` or
+    /// `[[ -v ]]`, or a name written with quotes or a line continuation inside it.
+    NameInAnotherForm,
+    Read,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShellVariablePlace {
+    pub name: String,
+    pub byte_range: Range<usize>,
+    pub kind: ShellVariablePlaceKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputedNameUse {
+    IndirectExpansion,
+    /// `${!PREFIX*}` and `${!PREFIX@}` list the names that start with the prefix.
+    NamesWithPrefix(String),
+    CommandReadingVariablesByName(String),
+    /// `declare -p`, `export` without a name and `set` without arguments print variables with
+    /// their names.
+    VariableListing(String),
+    UnsetOfAComputedName,
+    AssignmentToAComputedName(String),
+}
+
+impl ComputedNameUse {
+    pub fn can_name(&self, name: &str) -> bool {
+        match self {
+            Self::NamesWithPrefix(prefix) => name.starts_with(prefix.as_str()),
+            Self::IndirectExpansion
+            | Self::CommandReadingVariablesByName(_)
+            | Self::VariableListing(_)
+            | Self::UnsetOfAComputedName
+            | Self::AssignmentToAComputedName(_) => true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComputedNameUseInScript {
+    pub computed_name_use: ComputedNameUse,
+    pub byte_range: Range<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RunScriptVariables {
+    pub places: Vec<ShellVariablePlace>,
+    pub computed_name_uses: Vec<ComputedNameUseInScript>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunScriptSyntaxError {
+    pub byte_range: Range<usize>,
+}
+
+/// The commands that read variables through names they receive as data.
+///
+/// - `eval`: [Bash Reference Manual, Bourne Shell Builtins][builtins]
+/// - `printenv`, `env`: [GNU Coreutils, printenv][printenv], [env][env]
+/// - `envsubst`: [GNU gettext, envsubst][envsubst]
+///
+/// [builtins]: https://www.gnu.org/software/bash/manual/html_node/Bourne-Shell-Builtins.html
+/// [printenv]: https://www.gnu.org/software/coreutils/manual/html_node/printenv-invocation.html
+/// [env]: https://www.gnu.org/software/coreutils/manual/html_node/env-invocation.html
+/// [envsubst]: https://www.gnu.org/software/gettext/manual/html_node/envsubst-Invocation.html
+const COMMANDS_READING_VARIABLES_BY_NAME: [&str; 4] = ["eval", "printenv", "env", "envsubst"];
+
+/// The Bash builtins outside the declaration builtins that assign the variables their operands
+/// name, with the options of each that take an argument.
+///
+/// - [Bash Reference Manual, Bash Builtin Commands][builtins]
+///
+/// [builtins]: https://www.gnu.org/software/bash/manual/html_node/Bash-Builtins.html
+const COMMANDS_ASSIGNING_NAMED_VARIABLES: [(&str, &str); 5] = [
+    ("read", "adinNptu"),
+    ("getopts", ""),
+    ("mapfile", "dnOsuCc"),
+    ("readarray", "dnOsuCc"),
+    ("printf", "v"),
+];
+
+const TEMPLATE_BYTE_STAND_IN: u8 = b'.';
+
+const LINE_CONTINUATION: &str = "\\\n";
+
+pub fn read_run_script_variables(
+    script: &str,
+    dialect: ShellDialect,
+) -> Result<RunScriptVariables, RunScriptSyntaxError> {
+    let source = script_with_templates_masked(script);
+    let parser_dialect = match dialect {
+        ShellDialect::Bash => shuck_parser::parser::ShellDialect::Bash,
+        ShellDialect::Sh => shuck_parser::parser::ShellDialect::Posix,
+    };
+    let parsed = Parser::with_dialect(&source, parser_dialect).parse();
+    if parsed.status != ParseStatus::Clean {
+        let byte_range = parsed
+            .diagnostics
+            .first()
+            .map_or(0..source.len(), |diagnostic| byte_range(diagnostic.span));
+        return Err(RunScriptSyntaxError { byte_range });
+    }
+    let indexer = Indexer::new(&source, &parsed);
+    let mut commands = CommandReader {
+        source: &source,
+        found: RunScriptVariables::default(),
+    };
+    let model = build_with_observer_with_options(
+        &parsed.file,
+        &source,
+        &indexer,
+        &mut commands,
+        SemanticBuildOptions::default(),
+    );
+    let mut found = commands.found;
+    for reference in model.references() {
+        let name_range = byte_range(reference.name_span);
+        let (name, name_range) =
+            name_joined_across_line_continuations(&source, reference.name.as_str(), name_range);
+        let kind = if source.get(name_range.clone()) == Some(name.as_str()) {
+            ShellVariablePlaceKind::Read
+        } else {
+            ShellVariablePlaceKind::NameInAnotherForm
+        };
+        found.places.push(ShellVariablePlace {
+            name,
+            byte_range: name_range,
+            kind,
+        });
+    }
+    for binding in model.bindings() {
+        if binding.kind == BindingKind::FunctionDefinition {
+            continue;
+        }
+        found.places.push(ShellVariablePlace {
+            name: binding.name.as_str().to_owned(),
+            byte_range: byte_range(binding.span),
+            kind: ShellVariablePlaceKind::Assignment,
+        });
+    }
+    found
+        .places
+        .sort_by_key(|place| (place.byte_range.start, place.byte_range.end, place.kind));
+    found.places.dedup_by(|later, earlier| {
+        later.name == earlier.name && later.byte_range == earlier.byte_range
+    });
+    found
+        .computed_name_uses
+        .sort_by_key(|computed| (computed.byte_range.start, computed.byte_range.end));
+    Ok(found)
+}
+
+fn script_with_templates_masked(script: &str) -> String {
+    let scan = scan_template_expressions(script);
+    let mut bytes = script.as_bytes().to_vec();
+    let mut mask = |range: Range<usize>| {
+        if let Some(template) = bytes.get_mut(range) {
+            template.fill(TEMPLATE_BYTE_STAND_IN);
+        }
+    };
+    for location in &scan.terminated_expressions {
+        mask(location.delimited_span.start().to_usize()..location.delimited_span.end().to_usize());
+    }
+    if let Some(unterminated) = scan.unterminated_expression {
+        mask(unterminated.opening_delimiter_span.start().to_usize()..script.len());
+    }
+    String::from_utf8(bytes).unwrap_or_else(|_| script.to_owned())
+}
+
+/// Bash removes a backslash before a line break before it reads a name, and shuck-parser 0.2.13
+/// ends a `$name` expansion at that backslash.
+///
+/// - [Bash Reference Manual, Escape Character][escape]
+///
+/// [escape]: https://www.gnu.org/software/bash/manual/html_node/Escape-Character.html
+fn name_joined_across_line_continuations(
+    source: &str,
+    name: &str,
+    name_range: Range<usize>,
+) -> (String, Range<usize>) {
+    let mut joined = name.to_owned();
+    let mut end = name_range.end;
+    while let Some(continued) = source
+        .get(end..)
+        .and_then(|rest| rest.strip_prefix(LINE_CONTINUATION))
+    {
+        let part_length = continued
+            .bytes()
+            .take_while(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+            .count();
+        if part_length == 0 {
+            break;
+        }
+        joined.push_str(&continued[..part_length]);
+        end += LINE_CONTINUATION.len() + part_length;
+    }
+    (joined, name_range.start..end)
+}
+
+fn byte_range(span: Span) -> Range<usize> {
+    span.start.offset()..span.end.offset()
+}
+
+fn declaration_range(declaration: &NormalizedDeclaration<'_>) -> Range<usize> {
+    let end =
+        declaration
+            .operands
+            .last()
+            .map_or(declaration.head_span.end, |operand| match operand {
+                DeclOperand::Flag(word) | DeclOperand::Dynamic(word) => word.span.end,
+                DeclOperand::Name(reference) => reference.span.end,
+                DeclOperand::Assignment(assignment) => assignment.span.end,
+            });
+    declaration.head_span.start.offset()..end.offset()
+}
+
+fn name_before_subscript(text: &str) -> &str {
+    text.split_once('[').map_or(text, |(name, _)| name)
+}
+
+fn is_a_variable_name(text: &str) -> bool {
+    ShellVariableName::parse(name_before_subscript(text)).is_ok()
+}
+
+struct CommandReader<'source> {
+    source: &'source str,
+    found: RunScriptVariables,
+}
+
+impl<'a> TraversalObserver<'a> for CommandReader<'_> {
+    fn enter_command(&mut self, command: &Command, _scope: ScopeId, _flow: FlowContext) {
+        self.read_words_of(command);
+        let normalized = normalize_command(command, self.source);
+        let Some(name) = normalized.effective_or_literal_name() else {
+            return;
+        };
+        let command_range = normalized
+            .body_words
+            .first()
+            .zip(normalized.body_words.last())
+            .map_or_else(
+                || byte_range(normalized.body_span),
+                |(first, last)| first.span.start.offset()..last.span.end.offset(),
+            );
+        let command_word_range = normalized
+            .body_word_span()
+            .map_or_else(|| command_range.clone(), byte_range);
+        let arguments = normalized.body_args();
+        for argument in arguments {
+            self.read_word_as_a_name(argument);
+        }
+        if COMMANDS_READING_VARIABLES_BY_NAME.contains(&name) {
+            self.computed(
+                ComputedNameUse::CommandReadingVariablesByName(name.to_owned()),
+                command_word_range,
+            );
+        } else if name == "set" && arguments.is_empty() {
+            self.computed(
+                ComputedNameUse::VariableListing(name.to_owned()),
+                command_word_range,
+            );
+        } else if name == "unset" {
+            self.read_unset(arguments, command_range);
+        } else if let Some((_, options_with_an_argument)) = COMMANDS_ASSIGNING_NAMED_VARIABLES
+            .iter()
+            .find(|(command, _)| *command == name)
+        {
+            self.read_named_assignments(
+                name,
+                options_with_an_argument,
+                arguments,
+                command_range,
+                command_word_range,
+            );
+        }
+        if let Some(declaration) = &normalized.declaration {
+            self.read_declaration(name, declaration);
+        }
+    }
+}
+
+impl CommandReader<'_> {
+    fn computed(&mut self, computed_name_use: ComputedNameUse, byte_range: Range<usize>) {
+        self.found.computed_name_uses.push(ComputedNameUseInScript {
+            computed_name_use,
+            byte_range,
+        });
+    }
+
+    fn place(&mut self, name: &str, byte_range: Range<usize>, kind: ShellVariablePlaceKind) {
+        self.found.places.push(ShellVariablePlace {
+            name: name.to_owned(),
+            byte_range,
+            kind,
+        });
+    }
+
+    fn read_word_as_a_name(&mut self, word: &Word) {
+        let Some(text) = static_word_text(word, self.source) else {
+            return;
+        };
+        let name = text.split_once('=').map_or(text.as_ref(), |(name, _)| {
+            name.strip_suffix('+').unwrap_or(name)
+        });
+        if is_a_variable_name(name) {
+            self.place(
+                name_before_subscript(name),
+                byte_range(word.span),
+                ShellVariablePlaceKind::NameInAnotherForm,
+            );
+        }
+    }
+
+    fn read_conditional(&mut self, expression: &ConditionalExpr) {
+        if let ConditionalExpr::Binary(binary) = expression {
+            self.read_conditional(&binary.left);
+            self.read_conditional(&binary.right);
+        }
+        if let ConditionalExpr::Unary(unary) = expression {
+            self.read_conditional(&unary.expr);
+        }
+        if let ConditionalExpr::Parenthesized(parenthesized) = expression {
+            self.read_conditional(&parenthesized.expr);
+        }
+        if let ConditionalExpr::Word(word) | ConditionalExpr::Regex(word) = expression {
+            self.read_word(word);
+            self.read_word_as_a_name(word);
+        }
+        if let ConditionalExpr::VarRef(reference) = expression {
+            self.place(
+                reference.name.as_str(),
+                byte_range(reference.span),
+                ShellVariablePlaceKind::NameInAnotherForm,
+            );
+        }
+    }
+
+    fn read_unset(&mut self, arguments: &[&Word], command_range: Range<usize>) {
+        let mut options_end = false;
+        let mut unsets_functions = false;
+        for word in arguments {
+            let text = static_word_text(word, self.source);
+            match text.as_deref() {
+                Some("--") if !options_end => options_end = true,
+                Some(option) if !options_end && option.len() > 1 && option.starts_with('-') => {
+                    unsets_functions |= option.contains('f');
+                }
+                Some(operand) => {
+                    options_end = true;
+                    if unsets_functions {
+                        continue;
+                    }
+                    if is_a_variable_name(operand) {
+                        self.place(
+                            name_before_subscript(operand),
+                            byte_range(word.span),
+                            ShellVariablePlaceKind::NameInAnotherForm,
+                        );
+                    } else {
+                        self.computed(ComputedNameUse::UnsetOfAComputedName, command_range.clone());
+                    }
+                }
+                None => {
+                    options_end = true;
+                    if !unsets_functions {
+                        self.computed(ComputedNameUse::UnsetOfAComputedName, command_range.clone());
+                    }
+                }
+            }
+        }
+    }
+
+    fn read_named_assignments(
+        &mut self,
+        command: &str,
+        options_with_an_argument: &str,
+        arguments: &[&Word],
+        command_range: Range<usize>,
+        command_word_range: Range<usize>,
+    ) {
+        let mut assigned: Vec<Option<String>> = Vec::new();
+        let mut operands: Vec<Option<String>> = Vec::new();
+        let mut options_end = false;
+        let mut index = 0;
+        while let Some(word) = arguments.get(index) {
+            index += 1;
+            let text = static_word_text(word, self.source).map(|text| text.into_owned());
+            let option = match text {
+                Some(option) if !options_end && option.len() > 1 && option.starts_with('-') => {
+                    option
+                }
+                text => {
+                    operands.push(text);
+                    options_end = true;
+                    continue;
+                }
+            };
+            if option == "--" {
+                options_end = true;
+                continue;
+            }
+            let letters = &option[1..];
+            let Some((position, letter)) = letters
+                .char_indices()
+                .find(|(_, letter)| options_with_an_argument.contains(*letter))
+            else {
+                continue;
+            };
+            let names_a_variable = matches!((command, letter), ("read", 'a') | ("printf", 'v'));
+            let attached = &letters[position + letter.len_utf8()..];
+            let argument = if attached.is_empty() {
+                let next = arguments
+                    .get(index)
+                    .map(|word| static_word_text(word, self.source).map(|text| text.into_owned()));
+                index += 1;
+                next
+            } else {
+                Some(Some(attached.to_owned()))
+            };
+            if names_a_variable {
+                assigned.extend(argument);
+            }
+        }
+        match command {
+            "getopts" => assigned.extend(operands.into_iter().nth(1)),
+            "mapfile" | "readarray" => assigned.extend(operands.pop()),
+            "read" => assigned.extend(operands),
+            _ => {}
+        }
+        let assigns_a_computed_name = assigned
+            .iter()
+            .any(|name| !name.as_deref().is_some_and(is_a_variable_name));
+        if assigns_a_computed_name {
+            self.computed(
+                ComputedNameUse::AssignmentToAComputedName(command.to_owned()),
+                command_range,
+            );
+        } else if command == "read" && assigned.is_empty() {
+            self.place(
+                "REPLY",
+                command_word_range,
+                ShellVariablePlaceKind::Assignment,
+            );
+        }
+    }
+
+    fn read_declaration(&mut self, command: &str, declaration: &NormalizedDeclaration<'_>) {
+        let mut lists_variables = false;
+        let mut names_a_variable = false;
+        for operand in declaration.operands {
+            let word = match operand {
+                DeclOperand::Flag(word) | DeclOperand::Dynamic(word) => word,
+                DeclOperand::Name(_) | DeclOperand::Assignment(_) => {
+                    names_a_variable = true;
+                    continue;
+                }
+            };
+            match static_word_text(word, self.source).as_deref() {
+                Some(option) if option.starts_with('-') || option.starts_with('+') => {
+                    lists_variables |= option.starts_with('-') && option.contains('p');
+                }
+                Some(operand) => {
+                    names_a_variable = true;
+                    let name = operand
+                        .split_once('=')
+                        .map_or(operand, |(name, _)| name.strip_suffix('+').unwrap_or(name));
+                    if is_a_variable_name(name) {
+                        self.place(
+                            name_before_subscript(name),
+                            byte_range(word.span),
+                            ShellVariablePlaceKind::NameInAnotherForm,
+                        );
+                    } else {
+                        self.computed(
+                            ComputedNameUse::AssignmentToAComputedName(command.to_owned()),
+                            declaration_range(declaration),
+                        );
+                    }
+                }
+                None => {
+                    names_a_variable = true;
+                    self.computed(
+                        ComputedNameUse::AssignmentToAComputedName(command.to_owned()),
+                        declaration_range(declaration),
+                    );
+                }
+            }
+        }
+        if lists_variables || !names_a_variable {
+            self.computed(
+                ComputedNameUse::VariableListing(command.to_owned()),
+                declaration_range(declaration),
+            );
+        }
+    }
+
+    fn read_words_of(&mut self, command: &Command) {
+        if let Command::Simple(simple) = command {
+            self.read_word(&simple.name);
+            for word in &simple.args {
+                self.read_word(word);
+            }
+            self.read_assignments(&simple.assignments);
+        }
+        if let Command::Decl(declaration) = command {
+            for operand in &declaration.operands {
+                if let DeclOperand::Flag(word) | DeclOperand::Dynamic(word) = operand {
+                    self.read_word(word);
+                }
+                if let DeclOperand::Assignment(assignment) = operand {
+                    self.read_assignments(std::slice::from_ref(assignment));
+                }
+            }
+            self.read_assignments(&declaration.assignments);
+        }
+        if let Command::Compound(CompoundCommand::For(for_command)) = command {
+            for word in for_command.words.iter().flatten() {
+                self.read_word(word);
+            }
+        }
+        if let Command::Compound(CompoundCommand::Select(select)) = command {
+            for word in &select.words {
+                self.read_word(word);
+            }
+        }
+        if let Command::Compound(CompoundCommand::Case(case)) = command {
+            self.read_word(&case.word);
+        }
+        if let Command::Compound(CompoundCommand::Conditional(conditional)) = command {
+            self.read_conditional(&conditional.expression);
+        }
+    }
+
+    fn read_assignments(&mut self, assignments: &[Assignment]) {
+        for assignment in assignments {
+            if let AssignmentValue::Scalar(word) = &assignment.value {
+                self.read_word(word);
+            }
+            if let AssignmentValue::Compound(array) = &assignment.value {
+                for element in &array.elements {
+                    self.read_word(&element.value().word);
+                }
+            }
+        }
+    }
+
+    fn read_word(&mut self, word: &Word) {
+        self.read_word_parts(&word.parts);
+    }
+
+    fn read_optional_word(&mut self, word: Option<&Word>) {
+        if let Some(word) = word {
+            self.read_word(word);
+        }
+    }
+
+    fn read_word_parts(&mut self, parts: &[WordPartNode]) {
+        for part in parts {
+            let part_range = byte_range(part.span);
+            if let WordPart::DoubleQuoted { parts, .. } = &part.kind {
+                self.read_word_parts(parts);
+            }
+            if let WordPart::IndirectExpansion {
+                operand_word_ast, ..
+            } = &part.kind
+            {
+                self.computed(ComputedNameUse::IndirectExpansion, part_range.clone());
+                self.read_optional_word(operand_word_ast.as_deref());
+            }
+            if let WordPart::PrefixMatch { prefix, .. } = &part.kind {
+                self.computed(
+                    ComputedNameUse::NamesWithPrefix(prefix.as_str().to_owned()),
+                    part_range.clone(),
+                );
+            }
+            if let WordPart::ParameterExpansion {
+                operand_word_ast, ..
+            } = &part.kind
+            {
+                self.read_optional_word(operand_word_ast.as_deref());
+            }
+            if let WordPart::Parameter(expansion) = &part.kind
+                && let ParameterExpansionSyntax::Bourne(bourne) = &expansion.syntax
+            {
+                self.read_bourne_parameter_expansion(bourne, part_range);
+            }
+        }
+    }
+
+    fn read_bourne_parameter_expansion(
+        &mut self,
+        expansion: &BourneParameterExpansion,
+        part_range: Range<usize>,
+    ) {
+        if let BourneParameterExpansion::Indirect {
+            operand_word_ast, ..
+        } = expansion
+        {
+            self.computed(ComputedNameUse::IndirectExpansion, part_range.clone());
+            self.read_optional_word(operand_word_ast.as_deref());
+        }
+        if let BourneParameterExpansion::PrefixMatch { prefix, .. } = expansion {
+            self.computed(
+                ComputedNameUse::NamesWithPrefix(prefix.as_str().to_owned()),
+                part_range,
+            );
+        }
+        if let BourneParameterExpansion::Operation {
+            operand_word_ast, ..
+        } = expansion
+        {
+            self.read_optional_word(operand_word_ast.as_deref());
+        }
+    }
+}

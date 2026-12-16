@@ -10,25 +10,17 @@ publish     = { workspace = true }
 [package.metadata.actionlint]
 layer = 4
 
-[features]
-shellcheck = [
-  "dep:actionlint-host-interfaces",
-  "dep:actionlint-language-server",
-  "dep:serde_json",
-  "actionlint/shellcheck",
-]
-
 [lib]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 actionlint                 = { workspace = true }
-actionlint-host-interfaces = { workspace = true, optional = true }
-actionlint-language-server = { workspace = true, optional = true }
+actionlint-host-interfaces = { workspace = true }
+actionlint-language-server = { workspace = true }
 indoc                      = { workspace = true }
 js-sys                     = { workspace = true }
 serde                      = { workspace = true }
-serde_json                 = { workspace = true, optional = true }
+serde_json                 = { workspace = true }
 tsify                      = { workspace = true }
 wasm-bindgen               = { workspace = true }
 

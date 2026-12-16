@@ -15,7 +15,7 @@ pub enum AnalysisNote {
         reason: String,
         locations: Vec<lsp_types::Location>,
     },
-    RuleSkipped {
+    Unevaluated {
         rules: Vec<String>,
         reason: String,
         locations: Vec<lsp_types::Location>,
@@ -37,7 +37,7 @@ impl AnalysisNote {
     pub fn worded(&self) -> String {
         match self {
             Self::AnalysisIncomplete { reason, .. } => reason.clone(),
-            Self::RuleSkipped { rules, reason, .. } => {
+            Self::Unevaluated { rules, reason, .. } => {
                 format!("{}{reason}", rule_names_in_a_sentence(rules))
             }
             Self::PluginNotAvailableHere { plugin } => {
@@ -48,7 +48,7 @@ impl AnalysisNote {
 
     pub fn locations(&self) -> &[lsp_types::Location] {
         match self {
-            Self::AnalysisIncomplete { locations, .. } | Self::RuleSkipped { locations, .. } => {
+            Self::AnalysisIncomplete { locations, .. } | Self::Unevaluated { locations, .. } => {
                 locations
             }
             Self::PluginNotAvailableHere { .. } => &[],
@@ -83,11 +83,11 @@ fn note_of_the_analysis(
             reason: reason.to_owned(),
             locations: placed(project, locations, uri_of),
         },
-        IncompletenessNote::RulesSkipped {
+        IncompletenessNote::Unevaluated {
             rules,
             reason,
             locations,
-        } => AnalysisNote::RuleSkipped {
+        } => AnalysisNote::Unevaluated {
             rules: rules.iter().map(ToString::to_string).collect(),
             reason: reason.to_string(),
             locations: placed(project, locations, uri_of),
@@ -128,7 +128,7 @@ mod tests {
     use std::str::FromStr;
 
     use super::*;
-    use actionlint::diagnostic::{Completeness, RuleId, SkippedRuleNote};
+    use actionlint::diagnostic::{Completeness, RuleId, UnevaluatedPlace};
     use actionlint::source_text::{SourceId, Span};
     use serde_json::json;
 
@@ -156,7 +156,7 @@ mod tests {
                 reason: "a reason".to_owned(),
                 locations: Vec::new(),
             },
-            AnalysisNote::RuleSkipped {
+            AnalysisNote::Unevaluated {
                 rules: vec![
                     "invalid-output-file".to_owned(),
                     "workflow-command-syntax".to_owned(),
@@ -173,7 +173,7 @@ mod tests {
             expected: json!([
                 { "kind": "analysis-incomplete", "reason": "a reason", "locations": [] },
                 {
-                    "kind": "rule-skipped",
+                    "kind": "unevaluated",
                     "rules": ["invalid-output-file", "workflow-command-syntax"],
                     "reason": "skips the script",
                     "locations": [{
@@ -197,7 +197,7 @@ mod tests {
     }
 
     #[test]
-    fn a_skipped_rule_note_reads_as_the_completeness_words_it() {
+    fn an_unevaluated_place_reads_as_the_completeness_words_it() {
         let location = Location {
             source: SourceId::new(0),
             span: Span::empty_at(actionlint::source_text::ByteOffset::new(0)),
@@ -214,14 +214,14 @@ mod tests {
             let completeness = rules
                 .iter()
                 .fold(Completeness::complete(), |completeness, rule| {
-                    completeness.with_skipped_rule_note(SkippedRuleNote {
+                    completeness.with_unevaluated_place(UnevaluatedPlace {
                         rule: RuleId::new(rule).unwrap(),
                         explanation: "skips the script".to_owned(),
                         document: "ci.yml".to_owned(),
                         location,
                     })
                 });
-            let note = AnalysisNote::RuleSkipped {
+            let note = AnalysisNote::Unevaluated {
                 rules: rules.iter().map(|rule| (*rule).to_owned()).collect(),
                 reason: "skips the script in ci.yml".to_owned(),
                 locations: Vec::new(),

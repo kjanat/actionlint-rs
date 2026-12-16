@@ -1,45 +1,94 @@
 use actionlint_plugin_sdk::Reporter;
+use std::ops::Range;
+
 use actionlint_plugin_sdk::types::{
-    RunScript, RunnerPlatform, Severity, ShFamilyShell, ShellCommand, ShellDialect,
-    ShellScriptInput, UndeterminedShellArguments,
+    RunScript, RunnerPlatform, Severity, ShFamilyShell, ShellDialect,
+    ShellInputOtherThanTheScriptFile, ShellOption, ShellOptionGroup, ShellScriptInput, Span,
+    UndeterminedShellArguments,
 };
 use rshellcheck_core::Shell;
 
 use crate::options::Options;
-use crate::shellcheck_diagnosis::ShellCheckRun;
+use crate::rshellcheck_run::RshellcheckRunSettings;
 use crate::startup_line::{exported_names, startup_line};
 use crate::template_variants::{
-    ReportedWhen, TemplateAssignment, TemplatedDiagnosis, TemplatedFinding, diagnose_with_templates,
+    ReportedWhen, RshellcheckRunResultOverTemplateVariants, TemplateAssignment, TemplatedFinding,
+    run_rshellcheck_over_template_variants,
 };
 
-pub(crate) fn check_run_script(script: &RunScript, options: &Options, report: &mut Reporter) {
-    let (dialect, shell_options) = match &script.shell.sh_family {
+pub(crate) const UNPARSED_SCRIPT_EXPLANATION: &str =
+    "cannot check a run script that fails to parse";
+
+pub(crate) fn script_file_shell<'script>(
+    script: &'script RunScript,
+    report: &mut Reporter,
+) -> Option<(ShellDialect, &'script [ShellOption])> {
+    let reason = match &script.shell.sh_family {
         Some(ShFamilyShell {
             dialect,
-            input: ShellScriptInput::ScriptFile(shell_options),
-        }) => (dialect, shell_options),
+            input: ShellScriptInput::ScriptFile(shell_command_options),
+        }) => return Some((*dialect, shell_command_options)),
         Some(ShFamilyShell {
             input: ShellScriptInput::InvalidArguments,
             ..
-        }) => return,
+        }) => return None,
         Some(ShFamilyShell {
-            input: ShellScriptInput::OtherInput | ShellScriptInput::UndeterminedArguments(_),
+            input: ShellScriptInput::OtherInput(input),
             ..
-        })
-        | None => {
-            report.skip(script.step, unchecked_command_explanation(&script.shell));
-            return;
-        }
+        }) => other_input_reason(*input),
+        Some(ShFamilyShell {
+            input: ShellScriptInput::UndeterminedArguments(arguments),
+            ..
+        }) => undetermined_arguments_reason(*arguments),
+        None => ", a shell other than bash and sh",
+    };
+    report.unevaluated(
+        script.step,
+        format!(
+            "cannot check the run scripts under shell \"{}\"{reason}",
+            script.shell.command_line
+        ),
+    );
+    None
+}
+
+/// `set -n` (`noexec`) makes the shell read commands without running them, and `set -t`
+/// (`onecmd`) makes it exit after the first command.
+///
+/// - [Bash Reference Manual, The Set Builtin][bash-set]
+///
+/// [bash-set]: https://www.gnu.org/software/bash/manual/html_node/The-Set-Builtin.html
+pub(crate) fn shell_command_options_stop_the_script_commands(
+    shell_command_options: &[ShellOption],
+) -> bool {
+    shell_command_options.iter().any(|option| {
+        option.group == ShellOptionGroup::Set
+            && option.enabled
+            && (option.name == "noexec" || option.name == "onecmd")
+    })
+}
+
+pub(crate) fn script_span(script: &RunScript, byte_range: Range<usize>) -> Span {
+    u32::try_from(byte_range.start)
+        .ok()
+        .zip(u32::try_from(byte_range.end).ok())
+        .and_then(|(start, end)| script.document_span(start, end))
+        .unwrap_or(script.span)
+}
+
+pub(crate) fn check_run_script(script: &RunScript, options: &Options, report: &mut Reporter) {
+    let Some((dialect, shell_command_options)) = script_file_shell(script, report) else {
+        return;
     };
     let exported = match script.platform {
         RunnerPlatform::LinuxOrMacos => exported_names(&script.environment.names),
         RunnerPlatform::Windows | RunnerPlatform::Undetermined => Vec::new(),
     };
-    let startup = startup_line(shell_options, &exported);
-    let diagnosis = diagnose_with_templates(
+    let startup = startup_line(shell_command_options, &exported);
+    let run_result = run_rshellcheck_over_template_variants(
         &script.text,
         &script.templates,
-        &ShellCheckRun {
+        &RshellcheckRunSettings {
             dialect: match dialect {
                 ShellDialect::Bash => Shell::Bash,
                 ShellDialect::Sh => Shell::Sh,
@@ -49,12 +98,16 @@ pub(crate) fn check_run_script(script: &RunScript, options: &Options, report: &m
             minimum_severity: options.minimum_severity,
         },
     );
-    report_diagnosis(script, diagnosis, report);
+    report_rshellcheck_run_result(script, run_result, report);
 }
 
-fn report_diagnosis(script: &RunScript, diagnosis: TemplatedDiagnosis, report: &mut Reporter) {
-    if let Some(internal_error) = diagnosis.dataflow_stop {
-        report.skip(
+fn report_rshellcheck_run_result(
+    script: &RunScript,
+    run_result: RshellcheckRunResultOverTemplateVariants,
+    report: &mut Reporter,
+) {
+    if let Some(internal_error) = run_result.dataflow_stop {
+        report.unevaluated(
             script.step,
             format!(
                 "cannot report dataflow findings for a run script, where ShellCheck stopped its dataflow analysis with \"{internal_error}\""
@@ -64,13 +117,9 @@ fn report_diagnosis(script: &RunScript, diagnosis: TemplatedDiagnosis, report: &
     for TemplatedFinding {
         finding,
         reported_when,
-    } in diagnosis.findings
+    } in run_result.findings
     {
-        let span = u32::try_from(finding.byte_range.start)
-            .ok()
-            .zip(u32::try_from(finding.byte_range.end).ok())
-            .and_then(|(start, end)| script.document_span(start, end))
-            .unwrap_or(script.span);
+        let span = script_span(script, finding.byte_range);
         let description = finding
             .description
             .strip_suffix('.')
@@ -84,35 +133,39 @@ fn report_diagnosis(script: &RunScript, diagnosis: TemplatedDiagnosis, report: &
     }
 }
 
-fn unchecked_command_explanation(command: &ShellCommand) -> String {
-    let shell = &command.command_line;
-    match &command.sh_family {
-        None => format!(
-            "cannot check the run scripts under shell \"{shell}\", a shell other than bash and sh"
-        ),
-        Some(ShFamilyShell {
-            input: ShellScriptInput::UndeterminedArguments(reason),
-            ..
-        }) => match reason {
-            UndeterminedShellArguments::Expression => format!(
-                "cannot check the run scripts under shell \"{shell}\", whose arguments hold an expression"
-            ),
-            UndeterminedShellArguments::SingleQuoteOutsideUnixArgumentRules => format!(
-                "cannot check the run scripts under shell \"{shell}\" outside Linux and macOS runners, where the program decides the meaning of single quotes"
-            ),
-            UndeterminedShellArguments::OptionOutsideTheInterpreterTable => format!(
-                "cannot check the run scripts under shell \"{shell}\", whose options lie outside the known options of that shell"
-            ),
-        },
-        Some(ShFamilyShell {
-            input:
-                ShellScriptInput::OtherInput
-                | ShellScriptInput::InvalidArguments
-                | ShellScriptInput::ScriptFile(_),
-            ..
-        }) => format!(
-            "cannot check the run scripts under shell \"{shell}\", where the shell reads no script file from {{0}}"
-        ),
+fn other_input_reason(input: ShellInputOtherThanTheScriptFile) -> &'static str {
+    match input {
+        ShellInputOtherThanTheScriptFile::ScriptPathAsTheCommandString => {
+            ", where the step passes the script path as the command string"
+        }
+        ShellInputOtherThanTheScriptFile::CommandStringOtherThanTheScriptPath => {
+            ", where the shell runs the command string after -c in place of the script"
+        }
+        ShellInputOtherThanTheScriptFile::StandardInput => {
+            ", where the shell reads its commands from standard input"
+        }
+        ShellInputOtherThanTheScriptFile::ScriptFileOtherThanTheScriptPath => {
+            ", where the shell runs the file named before {0} in place of the script"
+        }
+        ShellInputOtherThanTheScriptFile::NoOperand => ", whose arguments hold no {0}",
+        ShellInputOtherThanTheScriptFile::HelpOrVersionOutput => {
+            ", where --help or --version makes the shell exit before the script"
+        }
+        ShellInputOtherThanTheScriptFile::UnrecognizedInterpreter => {
+            ", a shell other than bash and sh"
+        }
+    }
+}
+
+fn undetermined_arguments_reason(arguments: UndeterminedShellArguments) -> &'static str {
+    match arguments {
+        UndeterminedShellArguments::Expression => ", whose arguments hold an expression",
+        UndeterminedShellArguments::SingleQuoteOutsideUnixArgumentRules => {
+            " outside Linux and macOS runners, where the program decides the meaning of single quotes"
+        }
+        UndeterminedShellArguments::OptionOutsideTheInterpreterTable => {
+            ", whose options lie outside the known options of that shell"
+        }
     }
 }
 
@@ -192,6 +245,8 @@ fn is_invisible_or_unusual(character: char) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use actionlint_plugin_sdk::types::ShellCommand;
+
     use super::*;
 
     #[test]
@@ -230,10 +285,10 @@ mod tests {
     #[test]
     fn a_stopped_dataflow_analysis_is_skipped_and_an_unplaced_finding_lands_on_the_script() {
         use actionlint_plugin_sdk::types::{
-            CheckResult, EnvironmentNames, Report, SkippedAnalysis, Span,
+            CheckResult, EnvironmentNames, Report, Span, UnevaluatedSpan,
         };
 
-        use crate::shellcheck_diagnosis::Finding;
+        use crate::rshellcheck_run::Finding;
 
         let script = RunScript {
             step: Span { start: 0, end: 12 },
@@ -255,9 +310,9 @@ mod tests {
             },
         };
         let mut report = Reporter::default();
-        report_diagnosis(
+        report_rshellcheck_run_result(
             &script,
-            TemplatedDiagnosis {
+            RshellcheckRunResultOverTemplateVariants {
                 findings: vec![TemplatedFinding {
                     finding: Finding {
                         byte_range: 17..22,
@@ -283,7 +338,7 @@ mod tests {
                     help: None,
                     fixes: Vec::new(),
                 }],
-                skipped: vec![SkippedAnalysis {
+                unevaluated: vec![UnevaluatedSpan {
                     span: Span { start: 0, end: 12 },
                     explanation: "cannot report dataflow findings for a run script, where ShellCheck stopped its dataflow analysis with \"Missing root\"".to_owned(),
                 }],

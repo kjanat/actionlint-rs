@@ -1,7 +1,7 @@
 use actionlint_plugin_sdk::bindings::exports::actionlint::plugin::rules::Guest;
 use actionlint_plugin_sdk::types::{
     CheckResult, Document, Fix, FixApplicability, Occurrence, PluginDescription, Report, RuleCode,
-    RuleCodeFamily, RuleDeclaration, RuleSubject, Severity, SkippedAnalysis, Span, TextEdit,
+    RuleCodeFamily, RuleDeclaration, RuleSubject, Severity, Span, TextEdit, UnevaluatedSpan,
 };
 
 struct MisbehavingPlugin;
@@ -223,7 +223,7 @@ impl Guest for MisbehavingPlugin {
             Ok(result) => result,
             Err(failure) => CheckResult {
                 reports: Vec::new(),
-                skipped: Vec::new(),
+                unevaluated: Vec::new(),
                 failure: Some(failure),
             },
         }
@@ -233,7 +233,7 @@ impl Guest for MisbehavingPlugin {
 fn reported(reports: Vec<Report>) -> CheckResult {
     CheckResult {
         reports,
-        skipped: Vec::new(),
+        unevaluated: Vec::new(),
         failure: None,
     }
 }
@@ -293,7 +293,7 @@ fn misbehave(
     if text.contains(REPORT_THEN_FAIL_MARKER) {
         return Ok(CheckResult {
             reports: vec![report_with_code(DECLARED_CODE, whole_document)],
-            skipped: Vec::new(),
+            unevaluated: Vec::new(),
             failure: Some("the plugin stops after one report".to_owned()),
         });
     }
@@ -301,7 +301,7 @@ fn misbehave(
         let offset = |position: usize| u32::try_from(position).map_err(|error| error.to_string());
         return Ok(CheckResult {
             reports: Vec::new(),
-            skipped: vec![SkippedAnalysis {
+            unevaluated: vec![UnevaluatedSpan {
                 span: Span {
                     start: offset(marker_start)?,
                     end: offset(marker_start + SKIP_MARKER.len())?,

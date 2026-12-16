@@ -14,20 +14,23 @@ pub(crate) struct Finding {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Diagnosis {
+pub(crate) struct RshellcheckRunResult {
     pub findings: Vec<Finding>,
     pub dataflow_stop: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ShellCheckRun<'run> {
+pub(crate) struct RshellcheckRunSettings<'run> {
     pub dialect: Shell,
     pub startup_line: Option<&'run str>,
     pub excluded_codes: &'run [i64],
     pub minimum_severity: Severity,
 }
 
-pub(crate) fn diagnose(text: &str, run: &ShellCheckRun<'_>) -> Diagnosis {
+pub(crate) fn run_rshellcheck(
+    text: &str,
+    run: &RshellcheckRunSettings<'_>,
+) -> RshellcheckRunResult {
     let prepared = PreparedScript::new(text, run.startup_line);
     let spec = CheckSpec {
         script: prepared.text.clone(),
@@ -58,7 +61,7 @@ pub(crate) fn diagnose(text: &str, run: &ShellCheckRun<'_>) -> Diagnosis {
             })
         })
         .collect();
-    Diagnosis {
+    RshellcheckRunResult {
         findings,
         dataflow_stop: result
             .dataflow_error
@@ -125,7 +128,7 @@ fn header_length(text: &str) -> usize {
 
 /// ShellCheck counts lines and columns from 1 and advances a tab to the next multiple of 8, as
 /// rshellcheck-core src/interface.rs documents for Position.
-fn byte_offset_of(text: &str, position: &Position) -> Option<usize> {
+pub(crate) fn byte_offset_of(text: &str, position: &Position) -> Option<usize> {
     let line_index = usize::try_from(position.line).ok()?.checked_sub(1)?;
     let target_column = usize::try_from(position.column).ok()?;
     let line_start = if line_index == 0 {
@@ -166,8 +169,8 @@ mod tests {
         }
     }
 
-    fn run(dialect: Shell, startup_line: Option<&str>) -> ShellCheckRun<'_> {
-        ShellCheckRun {
+    fn run(dialect: Shell, startup_line: Option<&str>) -> RshellcheckRunSettings<'_> {
+        RshellcheckRunSettings {
             dialect,
             startup_line,
             excluded_codes: &[],
@@ -179,7 +182,7 @@ mod tests {
         text: &'text str,
         startup_line: Option<&str>,
     ) -> Vec<(i64, &'text str)> {
-        diagnose(text, &run(Shell::Bash, startup_line))
+        run_rshellcheck(text, &run(Shell::Bash, startup_line))
             .findings
             .into_iter()
             .map(|finding| (finding.code, &text[finding.byte_range]))
@@ -204,8 +207,8 @@ mod tests {
     #[test]
     fn findings_carry_the_code_severity_and_byte_range() {
         let text = "echo $1\n";
-        let diagnosis = diagnose(text, &run(Shell::Sh, None));
-        let findings: Vec<_> = diagnosis
+        let run_result = run_rshellcheck(text, &run(Shell::Sh, None));
+        let findings: Vec<_> = run_result
             .findings
             .iter()
             .map(|finding| {
@@ -217,7 +220,7 @@ mod tests {
             })
             .collect();
         similar_asserts::assert_eq!(
-            actual: (findings, diagnosis.dataflow_stop),
+            actual: (findings, run_result.dataflow_stop),
             expected: (vec![("$1", Severity::InfoC, 2086)], None)
         );
     }
@@ -225,9 +228,9 @@ mod tests {
     #[test]
     fn excluded_codes_and_the_minimum_severity_silence_findings_and_dialects_differ() {
         let codes = |dialect, excluded_codes: &[i64], minimum_severity| {
-            diagnose(
+            run_rshellcheck(
                 concat!("[[ -n $x ]]\n", "echo $1\n"),
-                &ShellCheckRun {
+                &RshellcheckRunSettings {
                     dialect,
                     startup_line: None,
                     excluded_codes,

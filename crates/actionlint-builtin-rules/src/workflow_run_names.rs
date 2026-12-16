@@ -63,7 +63,7 @@ impl Rule for WorkflowRunNames {
         let names = match workflow_names(context.project().workflow_name_inventory()) {
             Ok(names) => names,
             Err(reason) => {
-                report.report_skipped_analysis(
+                report.report_unevaluated_place(
                     first.text.span,
                     format!("cannot check the workflow_run patterns, and {reason}"),
                 );

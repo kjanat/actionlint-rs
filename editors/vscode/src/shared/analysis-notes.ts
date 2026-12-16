@@ -27,7 +27,7 @@ export type AnalysisNote =
 		readonly locations: readonly LanguageServerLocation[];
 	}
 	| {
-		readonly kind: 'rule-skipped';
+		readonly kind: 'unevaluated';
 		readonly rules: readonly string[];
 		readonly reason: string;
 		readonly locations: readonly LanguageServerLocation[];
@@ -69,13 +69,13 @@ function parsedNote(value: unknown): AnalysisNote | undefined {
 				? undefined
 				: { kind: 'analysis-incomplete', reason, locations };
 		}
-		case 'rule-skipped': {
+		case 'unevaluated': {
 			const reason = stringField(value, 'reason');
 			const rules = everyParsed(arrayField(value, 'rules') ?? [], parsedRuleName);
 			const locations = parsedLocations(value);
 			return reason === undefined || rules === undefined || locations === undefined
 				? undefined
-				: { kind: 'rule-skipped', rules, reason, locations };
+				: { kind: 'unevaluated', rules, reason, locations };
 		}
 		case 'plugin-not-available-here': {
 			const plugin = stringField(value, 'plugin');
@@ -106,7 +106,7 @@ export function wordedNote(note: AnalysisNote): string {
 	switch (note.kind) {
 		case 'analysis-incomplete':
 			return note.reason;
-		case 'rule-skipped':
+		case 'unevaluated':
 			return `${ruleNamesInASentence(note.rules)}${note.reason}`;
 		case 'plugin-not-available-here':
 			return `plugin ${note.plugin} does not run here`;
@@ -116,7 +116,7 @@ export function wordedNote(note: AnalysisNote): string {
 export function locationsOfNote(note: AnalysisNote): readonly LanguageServerLocation[] {
 	switch (note.kind) {
 		case 'analysis-incomplete':
-		case 'rule-skipped':
+		case 'unevaluated':
 			return note.locations;
 		case 'plugin-not-available-here':
 			return [];

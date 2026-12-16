@@ -21,7 +21,7 @@ dependencies = [
  "actionlint-reference-resolution",
  "actionlint-report-rendering",
  "actionlint-rule-api",
- "actionlint-script-analysis",
+ "actionlint-shell-command-analysis",
  "actionlint-source-text",
  "actionlint-suppression-policy",
  "indoc",
@@ -64,7 +64,7 @@ dependencies = [
  "actionlint-glob-matching",
  "actionlint-project-model",
  "actionlint-rule-api",
- "actionlint-script-analysis",
+ "actionlint-shell-command-analysis",
  "actionlint-source-text",
  "actionlint-suppression-policy",
  "actionlint-template-tree",
@@ -103,7 +103,7 @@ dependencies = [
  "actionlint-diagnostic",
  "actionlint-glob-matching",
  "actionlint-rule-api",
- "actionlint-script-analysis",
+ "actionlint-shell-command-analysis",
  "actionlint-source-text",
  "actionlint-suppression-policy",
  "actionlint-yaml-syntax",
@@ -236,7 +236,8 @@ dependencies = [
  "actionlint-host-interfaces",
  "actionlint-project-discovery",
  "actionlint-reference-resolution",
- "actionlint-script-analysis",
+ "actionlint-run-script-reading",
+ "actionlint-shell-command-analysis",
  "actionlint-typed-project-expressions",
  "actionlint-workflow-model",
  "actionlint-yaml-syntax",
@@ -257,7 +258,8 @@ dependencies = [
  "actionlint-plugin-interface",
  "actionlint-project-model",
  "actionlint-rule-api",
- "actionlint-script-analysis",
+ "actionlint-run-script-template-values",
+ "actionlint-shell-command-analysis",
  "actionlint-source-text",
  "actionlint-workflow-model",
  "indoc",
@@ -290,7 +292,7 @@ dependencies = [
  "actionlint-plugin-host",
  "actionlint-plugin-sdk",
  "actionlint-project-model",
- "actionlint-script-analysis",
+ "actionlint-shell-command-analysis",
  "indoc",
  "rshellcheck-core",
  "serde_json",
@@ -302,6 +304,7 @@ name = "actionlint-plugin-sdk"
 version = "0.0.0"
 dependencies = [
  "actionlint-diagnostic",
+ "actionlint-github-runner-compatibility",
  "actionlint-plugin-interface",
  "similar-asserts",
  "wit-bindgen",
@@ -382,16 +385,34 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-script-analysis"
+name = "actionlint-run-script-reading"
 version = "0.0.0"
 dependencies = [
- "actionlint-diagnostic",
+ "actionlint-expression-syntax",
+ "actionlint-shell-command-analysis",
+ "indoc",
+ "shuck-ast",
+ "shuck-indexer",
+ "shuck-parser",
+ "shuck-semantic",
+ "similar-asserts",
+]
+
+[[package]]
+name = "actionlint-run-script-template-values"
+version = "0.0.0"
+dependencies = [
  "actionlint-expression-syntax",
  "actionlint-expression-types",
  "actionlint-github-runner-compatibility",
- "indoc",
- "rshellcheck-core",
- "serde_json",
+ "similar-asserts",
+]
+
+[[package]]
+name = "actionlint-shell-command-analysis"
+version = "0.0.0"
+dependencies = [
+ "actionlint-diagnostic",
  "similar-asserts",
 ]
 
@@ -662,6 +683,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
+name = "castaway"
+version = "0.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dec551ab6e7578819132c713a93c022a05d60159dc86e7a7050223577484c55a"
+dependencies = [
+ "rustversion",
+]
+
+[[package]]
 name = "cc"
 version = "1.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -706,6 +736,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
 dependencies = [
  "thiserror",
+]
+
+[[package]]
+name = "compact_str"
+version = "0.8.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7fd622ebbb56a5b2ccb651b32b911cdeb2a9b4b11776b2473bf26a26a286244e"
+dependencies = [
+ "castaway",
+ "cfg-if",
+ "itoa",
+ "rustversion",
+ "ryu",
+ "static_assertions",
 ]
 
 [[package]]
@@ -1940,6 +1984,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "ryu"
+version = "1.0.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
+
+[[package]]
 name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2069,6 +2119,51 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
+name = "shuck-ast"
+version = "0.2.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ccc8861ff2cc3995b71c305ae8dc9b6b2c5e56d5aaa0a5b321ba737f46d86a4"
+dependencies = [
+ "compact_str",
+]
+
+[[package]]
+name = "shuck-indexer"
+version = "0.2.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bd616fb7c9d91d6c554d8c6e6d18e7d742df00a4367fb24cb8425a7789d7fa90"
+dependencies = [
+ "shuck-ast",
+ "shuck-parser",
+]
+
+[[package]]
+name = "shuck-parser"
+version = "0.2.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "025fb835e52d96f71e3b54f92d6b613e10d668a116572b6bc4bcf1f63b05e827"
+dependencies = [
+ "memchr",
+ "shuck-ast",
+ "smallvec",
+]
+
+[[package]]
+name = "shuck-semantic"
+version = "0.2.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "62f02bb9fcac91a377d09fcb539717c6faa9edf5513d5a0c52c34fd936adb4ec"
+dependencies = [
+ "bitflags 2.13.2",
+ "compact_str",
+ "rustc-hash",
+ "shuck-ast",
+ "shuck-indexer",
+ "shuck-parser",
+ "smallvec",
+]
+
+[[package]]
 name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2134,6 +2229,12 @@ name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
+
+[[package]]
+name = "static_assertions"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "strsim"

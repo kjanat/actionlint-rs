@@ -7,11 +7,12 @@ use actionlint_project_model::{
 use actionlint_rule_api::{
     CallGraphAndTypedExpressions, RunScript, ScopeOwner, StepSettings, Subject,
 };
-use actionlint_script_analysis::{
+use actionlint_run_script_template_values::template_string_alternatives;
+use actionlint_shell_command_analysis::{
     CustomShells, ScriptLanguage, ShellArgumentPlatform, ShellCommandOrigin, ShellDialect,
-    ShellInvocation, ShellLanguage, ShellOptionGroup, ShellOptionSetting, ShellOptionState,
-    UndeterminedShellArguments, UnsupportedShellInvocation, analyze_shell_invocation,
-    sh_family_dialect, shell_interpreter_name, shell_language, template_string_alternatives,
+    ShellInputOtherThanTheScriptFile, ShellInvocation, ShellLanguage, ShellOptionGroup,
+    ShellOptionSetting, ShellOptionState, UndeterminedShellArguments, UnsupportedShellInvocation,
+    analyze_shell_invocation, sh_family_dialect, shell_interpreter_name, shell_language,
 };
 use actionlint_source_text::{SourceText, Span};
 use actionlint_workflow_model::{
@@ -363,7 +364,7 @@ impl ScriptWithoutShell {
             platform: match settings.runner.platform {
                 RunnerPlatform::MacOsOrLinux => types::RunnerPlatform::LinuxOrMacos,
                 RunnerPlatform::Windows => types::RunnerPlatform::Windows,
-                RunnerPlatform::Undetermined => types::RunnerPlatform::Undetermined,
+                RunnerPlatform::Undetermined(_) => types::RunnerPlatform::Undetermined,
             },
             environment: environment_names(&settings.environment, composite),
         }
@@ -444,7 +445,7 @@ fn shell_outcomes(
 ) -> Vec<ShellOutcome> {
     let argument_platform = match settings.runner.platform {
         RunnerPlatform::MacOsOrLinux => ShellArgumentPlatform::Unix,
-        RunnerPlatform::Windows | RunnerPlatform::Undetermined => {
+        RunnerPlatform::Windows | RunnerPlatform::Undetermined(_) => {
             ShellArgumentPlatform::WindowsOrUndetermined
         }
     };
@@ -503,9 +504,9 @@ fn shell_outcomes(
             shells,
         )],
         EffectiveShell::RunnerDefault {
-            platform: RunnerPlatform::Undetermined,
+            platform: RunnerPlatform::Undetermined(reason),
         } => vec![ShellOutcome::Unchecked(
-            UncheckedScriptReason::RunnerPlatformUnknown,
+            UncheckedScriptReason::RunnerPlatformUnknown { reason },
         )],
         EffectiveShell::JobContainerDefault => vec![command_outcome(
             CONTAINER_DEFAULT_COMMAND,
@@ -726,7 +727,11 @@ fn command_outcome(
                 .map(|dialect| types::ShFamilyShell {
                     dialect: plugin_shell_dialect(dialect),
                     input: types::ShellScriptInput::ScriptFile(
-                        custom.startup_options().iter().map(shell_option).collect(),
+                        custom
+                            .shell_command_options()
+                            .iter()
+                            .map(shell_option)
+                            .collect(),
                     ),
                 }),
         ),
@@ -767,15 +772,43 @@ fn shell_option(setting: &ShellOptionSetting) -> types::ShellOption {
 
 fn script_input(invocation: ShellInvocation) -> types::ShellScriptInput {
     match invocation {
-        ShellInvocation::ReadsRunBlockAsScriptFile { startup, .. } => {
-            types::ShellScriptInput::ScriptFile(
-                startup.settings().iter().map(shell_option).collect(),
-            )
-        }
+        ShellInvocation::ReadsRunBlockAsScriptFile {
+            shell_command_options,
+            ..
+        } => types::ShellScriptInput::ScriptFile(
+            shell_command_options
+                .settings()
+                .iter()
+                .map(shell_option)
+                .collect(),
+        ),
         ShellInvocation::StopsBeforeTheScript(_) => types::ShellScriptInput::InvalidArguments,
-        ShellInvocation::Unsupported(UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile)
-        | ShellInvocation::Unsupported(UnsupportedShellInvocation::UnrecognizedInterpreter) => {
-            types::ShellScriptInput::OtherInput
+        ShellInvocation::Unsupported(
+            UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile(input),
+        ) => types::ShellScriptInput::OtherInput(match input {
+            ShellInputOtherThanTheScriptFile::ScriptPathAsTheCommandString => {
+                types::ShellInputOtherThanTheScriptFile::ScriptPathAsTheCommandString
+            }
+            ShellInputOtherThanTheScriptFile::CommandStringOtherThanTheScriptPath => {
+                types::ShellInputOtherThanTheScriptFile::CommandStringOtherThanTheScriptPath
+            }
+            ShellInputOtherThanTheScriptFile::StandardInput => {
+                types::ShellInputOtherThanTheScriptFile::StandardInput
+            }
+            ShellInputOtherThanTheScriptFile::ScriptFileOtherThanTheScriptPath => {
+                types::ShellInputOtherThanTheScriptFile::ScriptFileOtherThanTheScriptPath
+            }
+            ShellInputOtherThanTheScriptFile::NoOperand => {
+                types::ShellInputOtherThanTheScriptFile::NoOperand
+            }
+            ShellInputOtherThanTheScriptFile::HelpOrVersionOutput => {
+                types::ShellInputOtherThanTheScriptFile::HelpOrVersionOutput
+            }
+        }),
+        ShellInvocation::Unsupported(UnsupportedShellInvocation::UnrecognizedInterpreter) => {
+            types::ShellScriptInput::OtherInput(
+                types::ShellInputOtherThanTheScriptFile::UnrecognizedInterpreter,
+            )
         }
         ShellInvocation::Unsupported(UnsupportedShellInvocation::UndeterminedArguments(reason)) => {
             types::ShellScriptInput::UndeterminedArguments(match reason {
@@ -883,7 +916,7 @@ fn environment_names(
 #[cfg(test)]
 mod tests {
     use actionlint_project_model::{DocumentRole, ProjectBuilder};
-    use actionlint_script_analysis::CustomShell;
+    use actionlint_shell_command_analysis::CustomShell;
 
     use super::*;
 
@@ -1209,7 +1242,7 @@ mod tests {
     }
 
     #[test]
-    fn the_language_and_shell_of_a_script_follow_its_command_origin_and_startup_options() {
+    fn the_language_and_shell_of_a_script_follow_its_command_origin_and_shell_options() {
         let workflow = include_str!("occurrences_fixtures/shells-by-origin-workflow.yml");
         let other = include_str!("occurrences_fixtures/shells-by-runner-workflow.yml");
         let shells = CustomShells::default();
@@ -1231,7 +1264,9 @@ mod tests {
                     "bash",
                     Some(types::ShFamilyShell {
                         dialect: types::ShellDialect::Bash,
-                        input: types::ShellScriptInput::OtherInput,
+                        input: types::ShellScriptInput::OtherInput(
+                            types::ShellInputOtherThanTheScriptFile::ScriptPathAsTheCommandString,
+                        ),
                     })
                 )],
                 vec![checked(
@@ -1275,7 +1310,7 @@ mod tests {
                     platform: types::RunnerPlatform::Windows,
                 }],
                 vec![unchecked(
-                    r#""run": not checked (runner platform unknown)"#,
+                    r#""run": not checked (runs-on names no platform)"#,
                     "run: echo 8"
                 )],
             ]
@@ -1283,17 +1318,16 @@ mod tests {
     }
 
     #[test]
-    fn the_shells_table_gives_a_custom_shell_its_language_and_startup_options() {
+    fn the_shells_table_gives_a_custom_shell_its_language_and_shell_options() {
         let workflow = include_str!("occurrences_fixtures/custom-shells-workflow.yml");
         let language = |name: &str| ScriptLanguage::new(name).unwrap();
         let shells = CustomShells::new(vec![
-            CustomShell::new("nix develop -c bash {0}", language("bash")).with_startup_options(
-                vec![ShellOptionSetting {
+            CustomShell::new("nix develop -c bash {0}", language("bash"))
+                .with_shell_command_options(vec![ShellOptionSetting {
                     group: ShellOptionGroup::Set,
                     name: "errexit",
                     state: ShellOptionState::Enabled,
-                }],
-            ),
+                }]),
             CustomShell::new("actions-shell rust-script {0}", language("rust")),
         ]);
         similar_asserts::assert_eq!(

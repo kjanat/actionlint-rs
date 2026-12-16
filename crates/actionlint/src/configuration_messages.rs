@@ -5,7 +5,7 @@ use actionlint_configuration::{
     ConfigurationProblemKind, ExpectedValue, LocalActionDirectoryDefect, UnsupportedSettingReason,
 };
 use actionlint_diagnostic::DiagnosticWording;
-use actionlint_script_analysis::InvalidScriptLanguage;
+use actionlint_shell_command_analysis::InvalidScriptLanguage;
 
 fn runner_label_pattern_problem(problem: RunnerLabelPatternProblem) -> &'static str {
     match problem {
@@ -285,7 +285,7 @@ fn configuration_problem_statement(kind: &ConfigurationProblemKind) -> String {
         ),
         ConfigurationProblemKind::ShellOptionsOfLanguageWithoutOptions { path, language } => {
             format!(
-                "setting \"{path}\" lists startup options for language \"{language}\", and only bash and sh have them"
+                "setting \"{path}\" lists shell command options for language \"{language}\", and only bash and sh have them"
             )
         }
         ConfigurationProblemKind::UnknownShellOption {

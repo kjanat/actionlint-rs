@@ -4,7 +4,18 @@ use crate::{Job, JobKind, RunsOn, Templated};
 pub enum RunnerPlatform {
     MacOsOrLinux,
     Windows,
-    Undetermined,
+    Undetermined(UndeterminedRunnerPlatform),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UndeterminedRunnerPlatform {
+    JobCallsAReusableWorkflow,
+    JobWithoutRunsOn,
+    RunsOnFromAnExpression,
+    RunsOnLabelsWithoutAKnownPlatform,
+    RunsOnLabelsOfDifferentPlatforms,
+    CompositeActionWithoutAKnownCaller,
+    WorkflowDefaultsForEveryJob,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -20,10 +31,12 @@ pub struct RunnerKnowledge {
 }
 
 impl RunnerKnowledge {
-    pub const UNDETERMINED: Self = Self {
-        platform: RunnerPlatform::Undetermined,
-        hosting: RunnerHosting::SelfHostedOrUndetermined,
-    };
+    pub const fn undetermined(reason: UndeterminedRunnerPlatform) -> Self {
+        Self {
+            platform: RunnerPlatform::Undetermined(reason),
+            hosting: RunnerHosting::SelfHostedOrUndetermined,
+        }
+    }
 }
 
 /// The label tables follow `allGitHubHostedRunnerLabels` and `defaultRunnerOSCompats` in the Go
@@ -72,10 +85,18 @@ const SELF_HOSTED_MAC_OS_OR_LINUX_LABELS: &[&str] = &["linux", "macos"];
 
 pub fn runner_knowledge_of_job(job: &Job) -> RunnerKnowledge {
     let JobKind::StepRunning(step_running) = &job.kind else {
-        return RunnerKnowledge::UNDETERMINED;
+        return RunnerKnowledge::undetermined(
+            UndeterminedRunnerPlatform::JobCallsAReusableWorkflow,
+        );
     };
-    let Some(Templated::Literal(runs_on)) = &step_running.runs_on else {
-        return RunnerKnowledge::UNDETERMINED;
+    let runs_on = match &step_running.runs_on {
+        Some(Templated::Literal(runs_on)) => runs_on,
+        Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
+            return RunnerKnowledge::undetermined(
+                UndeterminedRunnerPlatform::RunsOnFromAnExpression,
+            );
+        }
+        None => return RunnerKnowledge::undetermined(UndeterminedRunnerPlatform::JobWithoutRunsOn),
     };
     match &runs_on.value {
         RunsOn::Labels(labels) => runner_knowledge_of_labels(labels, RunnerGroup::Absent),
@@ -84,7 +105,7 @@ pub fn runner_knowledge_of_job(job: &Job) -> RunnerKnowledge {
                 runner_knowledge_of_labels(&labels.value, RunnerGroup::Present)
             }
             Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
-                RunnerKnowledge::UNDETERMINED
+                RunnerKnowledge::undetermined(UndeterminedRunnerPlatform::RunsOnFromAnExpression)
             }
             None => runner_knowledge_of_labels(&[], RunnerGroup::Present),
         },
@@ -103,16 +124,24 @@ fn runner_knowledge_of_labels(labels: &[Templated<String>], group: RunnerGroup) 
         .filter_map(Templated::literal)
         .map(|label| label.to_ascii_lowercase())
         .collect();
-    let mut platform = RunnerPlatform::Undetermined;
+    let mut platform = None;
     for label in &literal_labels {
-        let label_platform = platform_of_label(label);
-        match (platform, label_platform) {
-            (_, RunnerPlatform::Undetermined) => {}
-            (RunnerPlatform::Undetermined, _) => platform = label_platform,
-            (current, next) if current != next => return RunnerKnowledge::UNDETERMINED,
-            _ => {}
+        match (platform, platform_of_label(label)) {
+            (_, None) => {}
+            (None, Some(label_platform)) => platform = Some(label_platform),
+            (Some(current), Some(next)) if current != next => {
+                return RunnerKnowledge::undetermined(
+                    UndeterminedRunnerPlatform::RunsOnLabelsOfDifferentPlatforms,
+                );
+            }
+            (Some(_), Some(_)) => {}
         }
     }
+    let platform = platform.unwrap_or(if literal_labels.len() == labels.len() {
+        RunnerPlatform::Undetermined(UndeterminedRunnerPlatform::RunsOnLabelsWithoutAKnownPlatform)
+    } else {
+        RunnerPlatform::Undetermined(UndeterminedRunnerPlatform::RunsOnFromAnExpression)
+    });
     let hosting = match (group, literal_labels.as_slice(), labels.len()) {
         (RunnerGroup::Absent, [label], 1)
             if GITHUB_HOSTED_RUNNER_LABELS.contains(&label.as_str()) =>
@@ -124,15 +153,15 @@ fn runner_knowledge_of_labels(labels: &[Templated<String>], group: RunnerGroup) 
     RunnerKnowledge { platform, hosting }
 }
 
-fn platform_of_label(label: &str) -> RunnerPlatform {
+fn platform_of_label(label: &str) -> Option<RunnerPlatform> {
     if label.split('-').any(|segment| segment == "windows") {
-        RunnerPlatform::Windows
+        Some(RunnerPlatform::Windows)
     } else if SELF_HOSTED_MAC_OS_OR_LINUX_LABELS.contains(&label)
         || GITHUB_HOSTED_RUNNER_LABELS.contains(&label)
     {
-        RunnerPlatform::MacOsOrLinux
+        Some(RunnerPlatform::MacOsOrLinux)
     } else {
-        RunnerPlatform::Undetermined
+        None
     }
 }
 

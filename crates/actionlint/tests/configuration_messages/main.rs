@@ -3,7 +3,7 @@ use actionlint::configuration::{
     SettingPath, UnsupportedSettingReason, parse_configuration_file,
 };
 use actionlint::configuration_problem_wording;
-use actionlint::script_analysis::InvalidScriptLanguage;
+use actionlint::shell_command_analysis::InvalidScriptLanguage;
 use actionlint::source_text::{SourceId, SourceText};
 use actionlint_builtin_rules::{RunnerLabelPatternProblem, TimeoutMinutes};
 use indoc::indoc;
@@ -433,7 +433,7 @@ fn every_configuration_problem_has_a_message() {
                 path: SettingPath::root().key("shells").index(0).key("options"),
                 language: "rust".to_owned(),
             },
-            "setting \"shells[0].options\" lists startup options for language \"rust\", and only bash and sh have them",
+            "setting \"shells[0].options\" lists shell command options for language \"rust\", and only bash and sh have them",
             Some("remove the options"),
         ),
         (

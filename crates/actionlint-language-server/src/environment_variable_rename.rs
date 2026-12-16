@@ -14,15 +14,17 @@ use actionlint::source_text::{ByteOffset, SourceText, Span};
 use actionlint_expression_syntax::{Expression, ExpressionKind};
 use actionlint_expression_types::{ContextName, ExpressionSite};
 use actionlint_project_discovery::classify_named_file;
-use actionlint_script_analysis::{
-    ShellReadByComputedName, UndeterminedShellArguments, UnplacedShellUse,
-    UnsupportedShellInvocation, is_shell_variable_name, shell_variable_uses,
+use actionlint_run_script_reading::{
+    ComputedNameUse, ShellVariableName, ShellVariablePlaceKind, read_run_script_variables,
+};
+use actionlint_shell_command_analysis::{
+    ShellInputOtherThanTheScriptFile, UndeterminedShellArguments, UnsupportedShellInvocation,
 };
 use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
 use actionlint_workflow_model::{
     AliasUseSite, Container, EnvironmentVariables, Job, JobKind, RunScriptStep, RunnerPlatform,
     Step, StepExecution, StepRunningJob, StepSequenceOwner, Templated, TemplatedMappingEntry,
-    Workflow, runner_knowledge_of_job,
+    UndeterminedRunnerPlatform, Workflow, runner_knowledge_of_job,
 };
 
 use indoc::formatdoc;
@@ -42,14 +44,6 @@ use crate::position_conversion::LANGUAGE_SERVER_COLUMN_UNIT;
 /// [actions]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/NodeScriptActionHandler.cs#L57
 const PREFIXES_READ_BY_THE_RUNNER_AND_ACTIONS: [&str; 4] =
     ["INPUT_", "GITHUB_", "RUNNER_", "ACTIONS_"];
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ComputedNameRead {
-    IndirectExpansion,
-    UnsetOfAComputedName,
-    CommandReadingVariablesByName(String),
-    VariableListing(String),
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NameRole {
@@ -94,23 +88,18 @@ pub enum RefusalReason {
     ScriptShellStopsBeforeTheScript {
         line: u32,
     },
-    ScriptUseCannotBeLocated {
-        line: u32,
-    },
-    ScriptFailsToParse {
-        line: u32,
-        code: u32,
-        description: String,
-    },
     ScriptComesFromAnExpression {
         line: u32,
     },
     ScriptAssignsTheVariable {
         line: u32,
     },
-    ScriptReadsComputedNames {
+    ScriptUsesComputedNames {
         line: u32,
-        read: ComputedNameRead,
+        computed_name_use: ComputedNameUse,
+    },
+    ScriptHasShellSyntaxErrors {
+        line: u32,
     },
     ScriptNamesTheVariableInAnotherForm {
         line: u32,
@@ -275,7 +264,6 @@ enum MentionKind {
     ShellRead,
     ShellReadInAnotherForm,
     ShellAssignment,
-    ShellUseWithoutAPlace,
     NameWrittenWithYamlEscapes,
 }
 
@@ -295,10 +283,9 @@ struct ScopedObstacle<'project> {
 enum Obstacle {
     ScriptShellIsUnchecked(UncheckedScriptShell),
     ScriptShellStopsBeforeTheScript,
-    ScriptUseCannotBeLocated,
-    ScriptFailsToParse { code: u32, description: String },
     ScriptComesFromAnExpression,
-    ScriptReadsComputedNames(ComputedNameRead),
+    ScriptUsesComputedNames(ComputedNameUse),
+    ScriptHasShellSyntaxErrors,
     ExpressionReadsTheWholeEnvironment,
     ExpressionReadsAComputedKey,
     ExpressionHasSyntaxErrors,
@@ -635,7 +622,9 @@ impl<'project> EnvironmentIndex<'project> {
         let shell = site.effective_shell();
         let platform = match site.owner {
             StepSequenceOwner::Job { job, .. } => runner_knowledge_of_job(job).platform,
-            StepSequenceOwner::CompositeAction { .. } => RunnerPlatform::Undetermined,
+            StepSequenceOwner::CompositeAction { .. } => RunnerPlatform::Undetermined(
+                UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
+            ),
         };
         let dialect = match posix_shell_invocation(shell, platform) {
             ScriptShell::ReadsRunBlockAsScriptFile { dialect, .. } => dialect,
@@ -657,91 +646,48 @@ impl<'project> EnvironmentIndex<'project> {
             }
         };
         let source_span_of = |byte_range: &std::ops::Range<usize>| {
-            let start = ByteOffset::from_usize(byte_range.start)?;
-            let end = ByteOffset::from_usize(byte_range.end)?;
-            script.source_map.source_span_of(Span::new(start, end)?)
+            ByteOffset::from_usize(byte_range.start)
+                .zip(ByteOffset::from_usize(byte_range.end))
+                .and_then(|(start, end)| Span::new(start, end))
+                .and_then(|span| script.source_map.source_span_of(span))
+                .unwrap_or(script_span)
         };
-        let uses = match shell_variable_uses(&script.text, dialect) {
-            Ok(uses) => uses,
-            Err(failure) => {
+        let found = match read_run_script_variables(&script.text, dialect) {
+            Ok(found) => found,
+            Err(syntax_error) => {
                 self.obstacles.push(ScopedObstacle {
                     chain,
-                    span: source_span_of(&failure.byte_range).unwrap_or(script_span),
-                    obstacle: Obstacle::ScriptFailsToParse {
-                        code: failure.code,
-                        description: failure.description,
-                    },
+                    span: source_span_of(&syntax_error.byte_range),
+                    obstacle: Obstacle::ScriptHasShellSyntaxErrors,
                 });
                 return;
             }
         };
-        let groups = [
-            (&uses.reads, MentionKind::ShellRead),
-            (
-                &uses.reads_without_a_name_span,
-                MentionKind::ShellReadInAnotherForm,
-            ),
-            (&uses.assignments, MentionKind::ShellAssignment),
-        ];
-        for (occurrences, kind) in groups {
-            for occurrence in occurrences {
-                let source_span = source_span_of(&occurrence.byte_range).unwrap_or(script_span);
-                let written_as_is = name_span_in_source(self.source, source_span, &occurrence.name)
-                    == Some(source_span);
-                let kind = if kind == MentionKind::ShellRead && !written_as_is {
-                    MentionKind::NameWrittenWithYamlEscapes
-                } else {
-                    kind
-                };
-                self.mentions.push(Mention {
-                    name: occurrence.name.clone(),
-                    span: source_span,
-                    kind,
-                    chain: chain.clone(),
-                });
-            }
-        }
-        for unplaced in uses.unplaced {
-            match unplaced {
-                UnplacedShellUse::Read { name } | UnplacedShellUse::Assignment { name } => {
-                    self.mentions.push(Mention {
-                        name,
-                        span: script_span,
-                        kind: MentionKind::ShellUseWithoutAPlace,
-                        chain: chain.clone(),
-                    });
-                }
-                UnplacedShellUse::ReadByComputedName => self.obstacles.push(ScopedObstacle {
-                    chain: chain.clone(),
-                    span: script_span,
-                    obstacle: Obstacle::ScriptUseCannotBeLocated,
-                }),
-            }
-        }
-        for read in uses.reads_by_computed_name {
-            let (byte_range, read) = match read {
-                ShellReadByComputedName::IndirectExpansion { byte_range } => {
-                    (byte_range, ComputedNameRead::IndirectExpansion)
-                }
-                ShellReadByComputedName::CommandReadingVariablesByName {
-                    command,
-                    byte_range,
-                } => (
-                    byte_range,
-                    ComputedNameRead::CommandReadingVariablesByName(command),
-                ),
-                ShellReadByComputedName::VariableListing {
-                    command,
-                    byte_range,
-                } => (byte_range, ComputedNameRead::VariableListing(command)),
-                ShellReadByComputedName::UnsetOfAComputedName { byte_range } => {
-                    (byte_range, ComputedNameRead::UnsetOfAComputedName)
-                }
-            };
+        for computed in found.computed_name_uses {
             self.obstacles.push(ScopedObstacle {
                 chain: chain.clone(),
-                span: source_span_of(&byte_range).unwrap_or(script_span),
-                obstacle: Obstacle::ScriptReadsComputedNames(read),
+                span: source_span_of(&computed.byte_range),
+                obstacle: Obstacle::ScriptUsesComputedNames(computed.computed_name_use),
+            });
+        }
+        for place in found.places {
+            let source_span = source_span_of(&place.byte_range);
+            let kind = match place.kind {
+                ShellVariablePlaceKind::Read
+                    if name_span_in_source(self.source, source_span, &place.name)
+                        == Some(source_span) =>
+                {
+                    MentionKind::ShellRead
+                }
+                ShellVariablePlaceKind::Read => MentionKind::NameWrittenWithYamlEscapes,
+                ShellVariablePlaceKind::Assignment => MentionKind::ShellAssignment,
+                ShellVariablePlaceKind::NameInAnotherForm => MentionKind::ShellReadInAnotherForm,
+            };
+            self.mentions.push(Mention {
+                name: place.name,
+                span: source_span,
+                kind,
+                chain: chain.clone(),
             });
         }
     }
@@ -970,9 +916,6 @@ impl<'project> EnvironmentIndex<'project> {
                 (false, MentionKind::ShellAssignment) => {
                     return Err(RefusalReason::ScriptAssignsTheVariable { line });
                 }
-                (false, MentionKind::ShellUseWithoutAPlace) => {
-                    return Err(RefusalReason::ScriptUseCannotBeLocated { line });
-                }
                 (false, MentionKind::NameWrittenWithYamlEscapes) => {
                     return Err(RefusalReason::NameWrittenWithYamlEscapes { line });
                 }
@@ -984,6 +927,12 @@ impl<'project> EnvironmentIndex<'project> {
             });
         }
         for scoped in &self.obstacles {
+            if let Obstacle::ScriptUsesComputedNames(computed_name_use) = &scoped.obstacle
+                && !computed_name_use.can_name(name)
+                && !new_name.is_some_and(|new_name| computed_name_use.can_name(new_name))
+            {
+                continue;
+            }
             if self.reached(&scoped.chain, name, target)? {
                 return Err(self.obstacle_reason(scoped));
             }
@@ -1058,21 +1007,18 @@ impl<'project> EnvironmentIndex<'project> {
             Obstacle::ScriptShellStopsBeforeTheScript => {
                 RefusalReason::ScriptShellStopsBeforeTheScript { line }
             }
-            Obstacle::ScriptUseCannotBeLocated => RefusalReason::ScriptUseCannotBeLocated { line },
-            Obstacle::ScriptFailsToParse { code, description } => {
-                RefusalReason::ScriptFailsToParse {
-                    line,
-                    code: *code,
-                    description: description.clone(),
-                }
-            }
             Obstacle::ScriptComesFromAnExpression => {
                 RefusalReason::ScriptComesFromAnExpression { line }
             }
-            Obstacle::ScriptReadsComputedNames(read) => RefusalReason::ScriptReadsComputedNames {
-                line,
-                read: read.clone(),
-            },
+            Obstacle::ScriptUsesComputedNames(computed_name_use) => {
+                RefusalReason::ScriptUsesComputedNames {
+                    line,
+                    computed_name_use: computed_name_use.clone(),
+                }
+            }
+            Obstacle::ScriptHasShellSyntaxErrors => {
+                RefusalReason::ScriptHasShellSyntaxErrors { line }
+            }
             Obstacle::ExpressionReadsTheWholeEnvironment => {
                 RefusalReason::ExpressionReadsTheWholeEnvironment { line }
             }
@@ -1097,11 +1043,12 @@ impl<'project> EnvironmentIndex<'project> {
         if let Some(wording) = invalid_environment_variable_name_wording(new_name) {
             return Err(RefusalReason::InvalidNewName(wording));
         }
-        if !is_shell_variable_name(new_name) {
+        let Ok(new_name) = ShellVariableName::parse(new_name) else {
             return Err(RefusalReason::NewNameIsNoShellVariableName {
                 new_name: new_name.to_owned(),
             });
-        }
+        };
+        let new_name = new_name.as_str();
         if let Some(prefix) = reserved_prefix(new_name) {
             return Err(RefusalReason::NameReadByTheRunner {
                 role: NameRole::NewName,
@@ -1152,15 +1099,63 @@ fn string_literal_read(index: &Expression) -> Option<(String, Span)> {
     Some((name.clone(), inner))
 }
 
+fn shell_input_other_than_the_script_file_reason(
+    input: ShellInputOtherThanTheScriptFile,
+) -> &'static str {
+    match input {
+        ShellInputOtherThanTheScriptFile::ScriptPathAsTheCommandString => {
+            ", where the step passes the script path as the command string"
+        }
+        ShellInputOtherThanTheScriptFile::CommandStringOtherThanTheScriptPath => {
+            ", where the shell runs the command string after -c in place of the script"
+        }
+        ShellInputOtherThanTheScriptFile::StandardInput => {
+            ", where the shell reads its commands from standard input"
+        }
+        ShellInputOtherThanTheScriptFile::ScriptFileOtherThanTheScriptPath => {
+            ", where the shell runs the file named before {0} in place of the script"
+        }
+        ShellInputOtherThanTheScriptFile::NoOperand => ", whose arguments hold no {0}",
+        ShellInputOtherThanTheScriptFile::HelpOrVersionOutput => {
+            ", where --help or --version makes the shell exit before the script"
+        }
+    }
+}
+
+fn undetermined_platform_reason(reason: UndeterminedRunnerPlatform) -> &'static str {
+    match reason {
+        UndeterminedRunnerPlatform::JobCallsAReusableWorkflow => {
+            "and its job calls a reusable workflow"
+        }
+        UndeterminedRunnerPlatform::JobWithoutRunsOn => "and its job has no runs-on",
+        UndeterminedRunnerPlatform::RunsOnFromAnExpression => {
+            "whose platform depends on a runs-on expression"
+        }
+        UndeterminedRunnerPlatform::RunsOnLabelsWithoutAKnownPlatform => {
+            "whose runs-on labels name no known platform"
+        }
+        UndeterminedRunnerPlatform::RunsOnLabelsOfDifferentPlatforms => {
+            "whose runs-on labels name Windows and Linux or macOS"
+        }
+        UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller => {
+            "which the caller of the composite action chooses"
+        }
+        UndeterminedRunnerPlatform::WorkflowDefaultsForEveryJob => {
+            "which differs between the jobs under workflow defaults"
+        }
+    }
+}
+
 fn unchecked_shell_description(shell: &UncheckedScriptShell) -> String {
     match shell {
         UncheckedScriptShell::UnsupportedInvocation { command, reason } => match reason {
             UnsupportedShellInvocation::UnrecognizedInterpreter => {
                 format!("runs in \"{command}\", and the server parses only bash and sh")
             }
-            UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile => {
-                format!("runs under shell \"{command}\", which reads no script file from {{0}}")
-            }
+            UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile(input) => format!(
+                "runs under shell \"{command}\"{}",
+                shell_input_other_than_the_script_file_reason(*input)
+            ),
             UnsupportedShellInvocation::UndeterminedArguments(
                 UndeterminedShellArguments::TemplateExpression,
             ) => format!("runs under shell \"{command}\", whose arguments hold an expression"),
@@ -1181,9 +1176,10 @@ fn unchecked_shell_description(shell: &UncheckedScriptShell) -> String {
         UncheckedScriptShell::RunnerDefaultOnWindows => {
             "runs in the default shell of a Windows runner, PowerShell".to_owned()
         }
-        UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform => {
-            "runs in the default shell of a runner of unknown platform".to_owned()
-        }
+        UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform(reason) => format!(
+            "runs in the default shell of its runner, {}",
+            undetermined_platform_reason(*reason)
+        ),
         UncheckedScriptShell::Undetermined(UndeterminedShell::RunDefaultsWrittenAsExpression) => {
             "runs under run defaults written as an expression".to_owned()
         }
@@ -1291,18 +1287,6 @@ fn refusal_wording(refusal: &RenameRefusal) -> DiagnosticWording {
             ))
             .with_help("fix the shell, then rename again")
         }
-        RefusalReason::ScriptUseCannotBeLocated { line } => DiagnosticWording::stating(format!(
-            "a use of \"{variable}\" in the run script on line {line} could not be located in the script"
-        ))
-        .with_help(by_hand),
-        RefusalReason::ScriptFailsToParse {
-            line,
-            code,
-            description,
-        } => DiagnosticWording::stating(format!(
-            "the run script on line {line} fails to parse, and ShellCheck reports SC{code} \"{description}\""
-        ))
-        .with_help("fix the script, then rename again"),
         RefusalReason::ScriptComesFromAnExpression { line } => DiagnosticWording::stating(
             format!("the run script on line {line} comes from an expression"),
         )
@@ -1311,24 +1295,37 @@ fn refusal_wording(refusal: &RenameRefusal) -> DiagnosticWording {
             "the run script on line {line} assigns or declares \"{variable}\""
         ))
         .with_help(by_hand),
-        RefusalReason::ScriptReadsComputedNames { line, read } => {
-            let read = match read {
-                ComputedNameRead::IndirectExpansion => {
+        RefusalReason::ScriptUsesComputedNames {
+            line,
+            computed_name_use,
+        } => {
+            let computed_name_use = match computed_name_use {
+                ComputedNameUse::IndirectExpansion => {
                     "reads a variable through an indirect expansion".to_owned()
                 }
-                ComputedNameRead::CommandReadingVariablesByName(command) => {
+                ComputedNameUse::CommandReadingVariablesByName(command) => {
                     format!("runs \"{command}\", which reads variables by name")
                 }
-                ComputedNameRead::VariableListing(command) => {
+                ComputedNameUse::VariableListing(command) => {
                     format!("lists variables with \"{command}\"")
                 }
-                ComputedNameRead::UnsetOfAComputedName => {
+                ComputedNameUse::UnsetOfAComputedName => {
                     "unsets a variable whose name is computed".to_owned()
                 }
+                ComputedNameUse::AssignmentToAComputedName(command) => {
+                    format!("assigns a variable whose name is computed with \"{command}\"")
+                }
+                ComputedNameUse::NamesWithPrefix(prefix) => {
+                    format!("lists the variables whose names start with \"{prefix}\"")
+                }
             };
-            DiagnosticWording::stating(format!("the run script on line {line} {read}"))
+            DiagnosticWording::stating(format!("the run script on line {line} {computed_name_use}"))
                 .with_help(by_hand)
         }
+        RefusalReason::ScriptHasShellSyntaxErrors { line } => DiagnosticWording::stating(format!(
+            "the run script on line {line} has shell syntax errors"
+        ))
+        .with_help(fix_then_rename),
         RefusalReason::ScriptNamesTheVariableInAnotherForm { line } => {
             DiagnosticWording::stating(format!(
                 "the run script on line {line} names \"{variable}\" in a form the server cannot rename"
@@ -1374,82 +1371,7 @@ fn refusal_wording(refusal: &RenameRefusal) -> DiagnosticWording {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
-    use indoc::indoc;
-
     use super::*;
-
-    const WORKFLOW: &str = indoc! {r#"
-        on: push
-        permissions: {}
-        jobs:
-          test:
-            runs-on: ubuntu-latest
-            env:
-              HEAD_REF: main
-            steps:
-              - run: echo hi
-    "#};
-
-    fn refusal_after(
-        add: impl for<'project> FnOnce(
-            &mut EnvironmentIndex<'project>,
-            Vec<EnvironmentBlock<'project>>,
-            Span,
-        ),
-    ) -> RenameRefusal {
-        let path = PathBuf::from("/repository/.github/workflows/ci.yml");
-        let project = project_of(&path, WORKFLOW).unwrap();
-        let graph_and_expressions = CallGraphAndTypedExpressions::new(&project);
-        let document = project.documents().first().unwrap();
-        let mut index = EnvironmentIndex::of(document, &graph_and_expressions).unwrap();
-        let site = graph_and_expressions
-            .call_graph()
-            .step_sites()
-            .into_iter()
-            .next()
-            .unwrap();
-        let script_span = site.step.span;
-        add(&mut index, shell_chain(&site), script_span);
-        let cursor = ByteOffset::from_usize(WORKFLOW.find("HEAD_REF").unwrap()).unwrap();
-        let (variable, _, target) = index.target_at(cursor).unwrap().unwrap();
-        let reason = index.edits(&variable, &target, None).unwrap_err();
-        RenameRefusal { variable, reason }
-    }
-
-    fn located_message() -> String {
-        indoc! {r#"
-            a use of "HEAD_REF" in the run script on line 9 could not be located in the script
-
-            help: rename "HEAD_REF" by hand where you know every reader"#}
-        .to_owned()
-    }
-
-    #[test]
-    fn a_script_use_without_a_place_refuses_the_rename() {
-        let refusal = refusal_after(|index, chain, span| {
-            index.mentions.push(Mention {
-                name: "HEAD_REF".to_owned(),
-                span,
-                kind: MentionKind::ShellUseWithoutAPlace,
-                chain,
-            });
-        });
-        similar_asserts::assert_eq!(actual: refusal_message(&refusal), expected: located_message());
-    }
-
-    #[test]
-    fn a_computed_name_read_without_a_place_refuses_the_rename() {
-        let refusal = refusal_after(|index, chain, span| {
-            index.obstacles.push(ScopedObstacle {
-                chain,
-                span,
-                obstacle: Obstacle::ScriptUseCannotBeLocated,
-            });
-        });
-        similar_asserts::assert_eq!(actual: refusal_message(&refusal), expected: located_message());
-    }
 
     #[test]
     fn a_literal_shell_with_an_expression_in_its_arguments_is_named() {

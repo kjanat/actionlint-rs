@@ -2,8 +2,10 @@ use std::ops::Range;
 
 use actionlint_diagnostic::{CloseSpelling, single_close_spelling};
 
+use crate::shell_command_options::{
+    ShellCommandOptions, ShellOptionGroup, ShellOptionSetting, ShellOptionState,
+};
 use crate::shell_dialect::ShellDialect;
-use crate::shell_startup::{ShellOptionGroup, ShellOptionSetting, ShellOptionState, ShellStartup};
 
 const SCRIPT_PATH_PLACEHOLDER: &str = "{0}";
 const TEMPLATE_EXPRESSION_OPENER: &str = "${{";
@@ -24,7 +26,26 @@ pub enum ShellArgumentPlatform {
 pub enum UnsupportedShellInvocation {
     UnrecognizedInterpreter,
     UndeterminedArguments(UndeterminedShellArguments),
-    RunBlockIsNotReadAsScriptFile,
+    RunBlockIsNotReadAsScriptFile(ShellInputOtherThanTheScriptFile),
+}
+
+/// Bash and POSIX sh read their commands from the first operand as a script file, from the
+/// operand after `-c` as a command string, or from standard input after `-s` or without operands.
+/// `--help` and `--version` print and exit.
+///
+/// - [Invoking Bash][bash-invocation]
+/// - [`sh` in POSIX][posix-sh]
+///
+/// [bash-invocation]: https://www.gnu.org/software/bash/manual/html_node/Invoking-Bash.html
+/// [posix-sh]: https://pubs.opengroup.org/onlinepubs/9799919799/utilities/sh.html
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ShellInputOtherThanTheScriptFile {
+    ScriptPathAsTheCommandString,
+    CommandStringOtherThanTheScriptPath,
+    StandardInput,
+    ScriptFileOtherThanTheScriptPath,
+    NoOperand,
+    HelpOrVersionOutput,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -38,7 +59,7 @@ pub enum UndeterminedShellArguments {
 pub enum ShellInvocation {
     ReadsRunBlockAsScriptFile {
         dialect: ShellDialect,
-        startup: ShellStartup,
+        shell_command_options: ShellCommandOptions,
     },
     StopsBeforeTheScript(InvalidShellArguments),
     Unsupported(UnsupportedShellInvocation),
@@ -404,11 +425,11 @@ pub fn analyze_shell_invocation(
     match read_arguments(definition, &arguments) {
         ArgumentOutcome::ScriptFile(settings) => ShellInvocation::ReadsRunBlockAsScriptFile {
             dialect: definition.dialect,
-            startup: ShellStartup::from_invocation_settings(&settings),
+            shell_command_options: ShellCommandOptions::from_invocation_settings(&settings),
         },
-        ArgumentOutcome::OtherInput => {
-            ShellInvocation::Unsupported(UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile)
-        }
+        ArgumentOutcome::OtherInput(input) => ShellInvocation::Unsupported(
+            UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile(input),
+        ),
         ArgumentOutcome::Invalid {
             byte_range_in_command,
             problem,
@@ -534,7 +555,7 @@ enum InputSource {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ArgumentOutcome {
     ScriptFile(Vec<ShellOptionSetting>),
-    OtherInput,
+    OtherInput(ShellInputOtherThanTheScriptFile),
     Invalid {
         byte_range_in_command: Range<usize>,
         problem: InvalidShellArgument,
@@ -577,7 +598,9 @@ fn read_arguments(
         index += 1;
         let argument = word.text.as_str();
         if ends_long_options && (!argument.starts_with("--") || argument == "--") {
-            return ArgumentOutcome::OtherInput;
+            return ArgumentOutcome::OtherInput(
+                ShellInputOtherThanTheScriptFile::HelpOrVersionOutput,
+            );
         }
         if argument.contains(TEMPLATE_EXPRESSION_OPENER) {
             return ArgumentOutcome::Undetermined(UndeterminedShellArguments::TemplateExpression);
@@ -702,7 +725,16 @@ fn read_arguments(
             }
         }
     }
-    ArgumentOutcome::OtherInput
+    ArgumentOutcome::OtherInput(if ends_long_options {
+        ShellInputOtherThanTheScriptFile::HelpOrVersionOutput
+    } else {
+        match input {
+            InputSource::StandardInput => ShellInputOtherThanTheScriptFile::StandardInput,
+            InputSource::ScriptFile | InputSource::CommandText => {
+                ShellInputOtherThanTheScriptFile::NoOperand
+            }
+        }
+    })
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -801,10 +833,20 @@ fn positional_outcome(
     input: InputSource,
     settings: Vec<ShellOptionSetting>,
 ) -> ArgumentOutcome {
-    if is_script_path && input == InputSource::ScriptFile {
-        ArgumentOutcome::ScriptFile(settings)
-    } else {
-        ArgumentOutcome::OtherInput
+    match (input, is_script_path) {
+        (InputSource::ScriptFile, true) => ArgumentOutcome::ScriptFile(settings),
+        (InputSource::ScriptFile, false) => ArgumentOutcome::OtherInput(
+            ShellInputOtherThanTheScriptFile::ScriptFileOtherThanTheScriptPath,
+        ),
+        (InputSource::CommandText, true) => ArgumentOutcome::OtherInput(
+            ShellInputOtherThanTheScriptFile::ScriptPathAsTheCommandString,
+        ),
+        (InputSource::CommandText, false) => ArgumentOutcome::OtherInput(
+            ShellInputOtherThanTheScriptFile::CommandStringOtherThanTheScriptPath,
+        ),
+        (InputSource::StandardInput, _) => {
+            ArgumentOutcome::OtherInput(ShellInputOtherThanTheScriptFile::StandardInput)
+        }
     }
 }
 
@@ -813,17 +855,21 @@ mod tests {
     use super::*;
     use actionlint_diagnostic::SpellingDifference;
 
-    fn startup_of(command: &str, origin: ShellCommandOrigin) -> Option<Option<String>> {
+    fn shell_command_options_of(
+        command: &str,
+        origin: ShellCommandOrigin,
+    ) -> Option<Option<String>> {
         match analyze_shell_invocation(command, origin, ShellArgumentPlatform::Unix) {
-            ShellInvocation::ReadsRunBlockAsScriptFile { startup, .. } => {
-                Some(startup.command_line())
-            }
+            ShellInvocation::ReadsRunBlockAsScriptFile {
+                shell_command_options,
+                ..
+            } => Some(shell_command_options.command_line()),
             ShellInvocation::StopsBeforeTheScript(_) | ShellInvocation::Unsupported(_) => None,
         }
     }
 
-    fn selected_startup(command: &str) -> Option<Option<String>> {
-        startup_of(command, ShellCommandOrigin::Selected)
+    fn selected_shell_command_options(command: &str) -> Option<Option<String>> {
+        shell_command_options_of(command, ShellCommandOrigin::Selected)
     }
 
     fn unsupported(command: &str, platform: ShellArgumentPlatform) -> UnsupportedShellInvocation {
@@ -854,21 +900,21 @@ mod tests {
     }
 
     #[test]
-    fn the_runner_argument_defaults_decide_the_startup_options() {
+    fn the_runner_argument_defaults_decide_the_shell_options() {
         similar_asserts::assert_eq!(
-            actual: startup_of("bash", ShellCommandOrigin::Selected),
+            actual: shell_command_options_of("bash", ShellCommandOrigin::Selected),
             expected: Some(Some("set -e -o pipefail".to_owned()))
         );
         similar_asserts::assert_eq!(
-            actual: startup_of("bash", ShellCommandOrigin::RunnerDefault),
+            actual: shell_command_options_of("bash", ShellCommandOrigin::RunnerDefault),
             expected: Some(Some("set -e".to_owned()))
         );
         similar_asserts::assert_eq!(
-            actual: startup_of("sh", ShellCommandOrigin::Selected),
+            actual: shell_command_options_of("sh", ShellCommandOrigin::Selected),
             expected: Some(Some("set -e".to_owned()))
         );
         similar_asserts::assert_eq!(
-            actual: startup_of("sh", ShellCommandOrigin::RunnerDefault),
+            actual: shell_command_options_of("sh", ShellCommandOrigin::RunnerDefault),
             expected: Some(Some("set -e".to_owned()))
         );
     }
@@ -928,35 +974,35 @@ mod tests {
 
     #[test]
     fn explicit_arguments_replace_the_defaults() {
-        similar_asserts::assert_eq!(actual: selected_startup("bash {0}"), expected: Some(None));
-        similar_asserts::assert_eq!(actual: selected_startup("sh {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(actual: selected_shell_command_options("bash {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(actual: selected_shell_command_options("sh {0}"), expected: Some(None));
         similar_asserts::assert_eq!(
-            actual: selected_startup("bash --noprofile --norc -eo pipefail {0}"),
+            actual: selected_shell_command_options("bash --noprofile --norc -eo pipefail {0}"),
             expected: Some(Some("set -e -o pipefail".to_owned()))
         );
         similar_asserts::assert_eq!(
-            actual: selected_startup("bash -e {0}"),
+            actual: selected_shell_command_options("bash -e {0}"),
             expected: Some(Some("set -e".to_owned()))
         );
         similar_asserts::assert_eq!(
-            actual: selected_startup("sh -eu {0}"),
+            actual: selected_shell_command_options("sh -eu {0}"),
             expected: Some(Some("set -eu".to_owned()))
         );
-        similar_asserts::assert_eq!(actual: selected_startup("bash -- {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(actual: selected_shell_command_options("bash -- {0}"), expected: Some(None));
         similar_asserts::assert_eq!(
-            actual: selected_startup("bash -e -- {0}"),
+            actual: selected_shell_command_options("bash -e -- {0}"),
             expected: Some(Some("set -e".to_owned()))
         );
-        similar_asserts::assert_eq!(actual: selected_startup("bash -i -l -r -D {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(actual: selected_shell_command_options("bash -i -l -r -D {0}"), expected: Some(None));
         similar_asserts::assert_eq!(
-            actual: selected_startup("bash --posix {0}"),
+            actual: selected_shell_command_options("bash --posix {0}"),
             expected: Some(Some("set -o posix".to_owned()))
         );
-        similar_asserts::assert_eq!(actual: selected_startup("bash --rcfile x.rc {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(actual: selected_shell_command_options("bash --rcfile x.rc {0}"), expected: Some(None));
     }
 
     #[test]
-    fn startup_options_follow_bash_initial_state() {
+    fn shell_options_follow_bash_initial_state() {
         let cases = [
             ("bash -euo pipefail +e +o pipefail {0}", Some("set -u")),
             ("bash +B {0}", Some("set +B")),
@@ -991,7 +1037,7 @@ mod tests {
         ];
         for (command, expected) in cases {
             similar_asserts::assert_eq!(
-                actual: selected_startup(command),
+                actual: selected_shell_command_options(command),
                 expected: Some(expected.map(str::to_owned)),
                 "{command}"
             );
@@ -1125,21 +1171,54 @@ mod tests {
         for (command, word, problem) in cases {
             similar_asserts::assert_eq!(actual: invalid(command), expected: (word, problem), "{command}");
         }
-        for command in [
-            "bash --help -z {0}",
-            "bash --version {0}",
-            "bash --help --norc {0}",
-            "bash -e",
-            "bash ",
-            "bash -c {0}",
-            "bash -s {0}",
-            "bash script.sh {0}",
-            "bash -- script.sh",
-            "bash -e 'x' {0}",
+        for (command, input) in [
+            (
+                "bash --help -z {0}",
+                ShellInputOtherThanTheScriptFile::HelpOrVersionOutput,
+            ),
+            (
+                "bash --version {0}",
+                ShellInputOtherThanTheScriptFile::HelpOrVersionOutput,
+            ),
+            (
+                "bash --help --norc {0}",
+                ShellInputOtherThanTheScriptFile::HelpOrVersionOutput,
+            ),
+            (
+                "bash --help",
+                ShellInputOtherThanTheScriptFile::HelpOrVersionOutput,
+            ),
+            ("bash -e", ShellInputOtherThanTheScriptFile::NoOperand),
+            ("bash ", ShellInputOtherThanTheScriptFile::NoOperand),
+            (
+                "bash -c {0}",
+                ShellInputOtherThanTheScriptFile::ScriptPathAsTheCommandString,
+            ),
+            (
+                "bash -c 'echo' {0}",
+                ShellInputOtherThanTheScriptFile::CommandStringOtherThanTheScriptPath,
+            ),
+            (
+                "bash -s {0}",
+                ShellInputOtherThanTheScriptFile::StandardInput,
+            ),
+            ("bash -s", ShellInputOtherThanTheScriptFile::StandardInput),
+            (
+                "bash script.sh {0}",
+                ShellInputOtherThanTheScriptFile::ScriptFileOtherThanTheScriptPath,
+            ),
+            (
+                "bash -- script.sh",
+                ShellInputOtherThanTheScriptFile::ScriptFileOtherThanTheScriptPath,
+            ),
+            (
+                "bash -e 'x' {0}",
+                ShellInputOtherThanTheScriptFile::ScriptFileOtherThanTheScriptPath,
+            ),
         ] {
             similar_asserts::assert_eq!(
                 actual: unsupported(command, ShellArgumentPlatform::Unix),
-                expected: UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile,
+                expected: UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile(input),
                 "{command}"
             );
         }
@@ -1147,9 +1226,9 @@ mod tests {
 
     #[test]
     fn input_options_with_a_plus_sign_do_not_change_the_input() {
-        similar_asserts::assert_eq!(actual: selected_startup("bash +c {0}"), expected: Some(None));
-        similar_asserts::assert_eq!(actual: selected_startup("bash +s {0}"), expected: Some(None));
-        similar_asserts::assert_eq!(actual: selected_startup("bash -e +s -s {0}"), expected: None);
+        similar_asserts::assert_eq!(actual: selected_shell_command_options("bash +c {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(actual: selected_shell_command_options("bash +s {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(actual: selected_shell_command_options("bash -e +s -s {0}"), expected: None);
     }
 
     #[test]

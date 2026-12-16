@@ -1,14 +1,14 @@
 use actionlint_analysis_cancellation::{CancellationCheckpoint, UncancellableAnalysis};
 use actionlint_diagnostic::{
-    Completeness, Diagnostic, IncompleteRuleAnalysis, Location, RuleId, Severity, SkippedRuleNote,
+    Completeness, Diagnostic, IncompleteRuleAnalysis, Location, RuleId, Severity, UnevaluatedPlace,
 };
 use actionlint_project_model::{
     ActionDeclaration, DocumentId, DocumentOrigin, Project, ProjectCallGraph, ProjectDocument,
     ReferenceUnavailability, UnavailableReference, UsesResolution, UsesSiteId,
 };
 use actionlint_rule_api::{
-    CallGraphAndTypedExpressions, Condition, Expression, RuleDefect, RuleSet, SkippedRuleAnalysis,
-    Subject,
+    CallGraphAndTypedExpressions, Condition, Expression, RuleDefect, RuleSet, Subject,
+    UnevaluatedRulePlace,
 };
 use actionlint_typed_project_expressions::{
     TypedProjectExpressions, unavailable_references_behind_output_reads,
@@ -112,9 +112,9 @@ pub fn analyze_until_cancelled<C: CancellationCheckpoint>(
     let completeness = incomplete_rule_analyses
         .into_iter()
         .fold(completeness, Completeness::with_incomplete_rule_analysis);
-    let completeness = skipped_analysis_reasons(project, &run.skipped_analyses)
+    let completeness = unevaluated_places_of_rules(project, &run.unevaluated_places)
         .into_iter()
-        .fold(completeness, Completeness::with_skipped_rule_note);
+        .fold(completeness, Completeness::with_unevaluated_place);
     Ok(AnalysisReport::new(completeness)
         .with_diagnostics(diagnostics)
         .with_rule_defects(run.defects))
@@ -277,10 +277,10 @@ fn unparsed_dependency_reasons(project: &Project) -> Vec<Completeness> {
         .collect()
 }
 
-fn skipped_analysis_reasons(
+fn unevaluated_places_of_rules(
     project: &Project,
-    skipped: &[SkippedRuleAnalysis],
-) -> Vec<SkippedRuleNote> {
+    skipped: &[UnevaluatedRulePlace],
+) -> Vec<UnevaluatedPlace> {
     skipped
         .iter()
         .filter_map(|skipped| {
@@ -289,7 +289,7 @@ fn skipped_analysis_reasons(
                 .iter()
                 .find(|document| document.source().id() == skipped.location.source)?;
             match document.origin() {
-                DocumentOrigin::ProjectFile => Some(SkippedRuleNote {
+                DocumentOrigin::ProjectFile => Some(UnevaluatedPlace {
                     rule: skipped.rule.clone(),
                     explanation: skipped.explanation.clone(),
                     document: document.source().name().to_owned(),

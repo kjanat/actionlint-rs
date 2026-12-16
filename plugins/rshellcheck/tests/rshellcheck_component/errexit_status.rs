@@ -1,11 +1,11 @@
 use indoc::{formatdoc, indoc};
 
-use crate::common::{
-    OwnedFindingTexts, OwnedFindingTextsAndSkippedRuleNotes, ProjectFixture, findings, owned_texts,
-    skipped_rule_note_parts, skipped_rule_notes_naming_rule, workflow_findings,
+use crate::{
+    OwnedFindingTexts, ProjectFixture, SkippedNote, note, owned_texts, rule_findings,
+    rule_workflow_findings, unevaluated_places_naming_rule,
 };
 
-const RULE: &str = "errexit-status";
+const RULE: &str = "rshellcheck:errexit-status";
 
 const MAKE_THEN_READ: &str = indoc! {r#"
     make
@@ -13,12 +13,12 @@ const MAKE_THEN_READ: &str = indoc! {r#"
 "#};
 
 #[test]
-fn a_status_read_after_a_command_under_errexit_is_reported_from_the_go_fixture() {
-    let findings = workflow_findings(
+fn an_exit_status_parameter_read_after_a_command_under_errexit_is_reported_from_the_go_fixture() {
+    let findings = rule_workflow_findings(
+        RULE,
         include_str!(
             "../../../../tests/fixtures/go-codes/errexit-status/status-read-after-errexit-command.yml"
         ),
-        RULE,
     );
     similar_asserts::assert_eq!(
         actual: findings
@@ -53,10 +53,10 @@ fn reads_under_shell(shell: &str, script: &str) -> OwnedFindingTexts {
               - shell: {shell}
                 run: |
         {indented}"#};
-    owned_texts(&workflow_findings(&workflow, RULE))
+    owned_texts(&rule_workflow_findings(RULE, &workflow))
 }
 
-fn status_read(document: &str) -> OwnedFindingTexts {
+fn exit_status_parameter_read(document: &str) -> OwnedFindingTexts {
     vec![(
         document.to_owned(),
         "status-read-after-errexit-command".to_owned(),
@@ -98,7 +98,7 @@ fn a_read_after_a_command_under_errexit_is_reported() {
         .collect();
     let expected: Vec<(&str, OwnedFindingTexts)> = shells
         .iter()
-        .map(|shell| (*shell, status_read("workflow.yml")))
+        .map(|shell| (*shell, exit_status_parameter_read("workflow.yml")))
         .collect();
     similar_asserts::assert_eq!(actual: actual, expected: expected);
 }
@@ -110,8 +110,8 @@ fn the_shell_from_job_defaults_workflow_defaults_the_runner_or_a_composite_step_
         fixture.workflow("workflow.yml", workflow);
         let project = fixture.build();
         (
-            owned_texts(&findings(&project, RULE)),
-            skipped_rule_notes_naming_rule(&project, RULE),
+            owned_texts(&rule_findings(RULE, &project)),
+            unevaluated_places_naming_rule(&project, RULE),
         )
     };
     let composite_case = {
@@ -132,11 +132,11 @@ fn the_shell_from_job_defaults_workflow_defaults_the_runner_or_a_composite_step_
         );
         let project = fixture.build();
         (
-            owned_texts(&findings(&project, RULE)),
-            skipped_rule_notes_naming_rule(&project, RULE),
+            owned_texts(&rule_findings(RULE, &project)),
+            unevaluated_places_naming_rule(&project, RULE),
         )
     };
-    let actual: Vec<(&str, OwnedFindingTextsAndSkippedRuleNotes)> = vec![
+    let actual: Vec<(&str, (OwnedFindingTexts, Vec<SkippedNote>))> = vec![
         (
             "job defaults shell sh",
             workflow_case(indoc! {r#"
@@ -197,40 +197,27 @@ fn the_shell_from_job_defaults_workflow_defaults_the_runner_or_a_composite_step_
         ),
         ("composite step shell bash", composite_case),
     ];
-    let expected: Vec<(&str, OwnedFindingTextsAndSkippedRuleNotes)> = vec![
+    let expected: Vec<(&str, (OwnedFindingTexts, Vec<SkippedNote>))> = vec![
         (
             "job defaults shell sh",
-            (status_read("workflow.yml"), Vec::new()),
+            (exit_status_parameter_read("workflow.yml"), Vec::new()),
         ),
         ("workflow defaults shell bash {0}", (Vec::new(), Vec::new())),
         (
             "linux runner default",
-            (status_read("workflow.yml"), Vec::new()),
+            (exit_status_parameter_read("workflow.yml"), Vec::new()),
         ),
-        (
-            "windows runner default",
-            (
-                Vec::new(),
-                vec![skipped_rule_note_parts(
-                    "cannot check the run scripts without a shell on Windows runners, which run them in PowerShell",
-                    "workflow.yml",
-                    &[indoc! {r#"
-                        run: |
-                                  make
-                                  echo "$?""#}],
-                )],
-            ),
-        ),
+        ("windows runner default", (Vec::new(), Vec::new())),
         (
             "composite step shell bash",
-            (status_read("action.yml"), Vec::new()),
+            (exit_status_parameter_read("action.yml"), Vec::new()),
         ),
     ];
     similar_asserts::assert_eq!(actual: actual, expected: expected);
 }
 
 #[test]
-fn scripts_the_rule_cannot_read_are_noted_as_skipped() {
+fn scripts_the_rule_cannot_read_are_noted_as_unevaluated() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
@@ -240,22 +227,22 @@ fn scripts_the_rule_cannot_read_are_noted_as_skipped() {
               test:
                 runs-on: ubuntu-latest
                 steps:
-                  - run: make; Write-Output $?
-                    shell: pwsh
+                  - run: make; echo $?
+                    shell: sh -o pipefail {0}
                   - run: echo "unterminated
         "#},
     );
     similar_asserts::assert_eq!(
-        actual: skipped_rule_notes_naming_rule(&fixture.build(), RULE),
+        actual: unevaluated_places_naming_rule(&fixture.build(), RULE),
         expected: vec![
-            skipped_rule_note_parts(
-                "cannot check the run scripts under shell \"pwsh\", a shell other than bash and sh",
+            note(
+                "cannot check the run scripts under shell \"sh -o pipefail {0}\", whose options lie outside the known options of that shell",
                 "workflow.yml",
                 &[indoc! {r#"
-                    run: make; Write-Output $?
-                            shell: pwsh"#}],
+                    run: make; echo $?
+                            shell: sh -o pipefail {0}"#}],
             ),
-            skipped_rule_note_parts(
+            note(
                 "cannot check a run script that fails to parse",
                 "workflow.yml",
                 &["run: echo \"unterminated"],

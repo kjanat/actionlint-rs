@@ -281,7 +281,7 @@ impl<'p, S: Subject> RuleContext<'p, S> {
 - `Reporter` takes a declared `RuleCode`, or a declared `RuleCodeFamily` with
   the code text and the severity. A report with an undeclared code becomes a
   `RuleDefect` in the analysis report.
-- A rule that cannot analyse part of its subject reports a skipped analysis: a
+- A rule that cannot analyse part of its subject reports an unevaluated place: a
   span and the rule's explanation. The check prints each explanation once per
   project file as an incompleteness note, and the suppression policy treats a
   suppression of that rule in the enclosing step or job as used.
@@ -342,13 +342,18 @@ and forbidden suppressions.
 
 ## Scripts
 
-`actionlint-script-analysis` defines `ScriptCommentAndWriteReader`: it reads the
-comments of a script and its writes to stdout, stderr and files, with the origin
-of each written part. It analyzes the shell invocation of a step and reads shell
-scripts for the built-in rules.
+`actionlint-shell-command-analysis` reads the `shell:` command of a step: its
+language, and for a command such as `bash -e {0}` its interpreter and options.
+It holds no shell grammar. `actionlint-run-script-template-values` lists the
+constant values of a `${{ }}` template in a script.
 
-A script linter, such as ShellCheck, Ruff or Shuck, is a plugin on the
-`run-script` subject. The host owns the rule, the diagnostic and the
+`actionlint-run-script-reading` parses a bash or sh script once with the shuck
+crates. It lists the places where the script reads or sets a variable and the
+uses of names the script computes. The language server converts those lists to
+rename edits and refusals.
+
+A rule that parses a script, such as ShellCheck, Ruff or Shuck, is a plugin on
+the `run-script` subject. The host owns the rule, the diagnostic and the
 suppression.
 
 ## Plugins
@@ -435,7 +440,9 @@ rules in `mise run lint`, and CI runs it.
 | 2     | `actionlint-rule-api`                    | `Rule`, `Subject`, `RuleContext`, `Reporter`                          |
 | 2     | `actionlint-builtin-rules`               | the rules                                                             |
 | 2     | `actionlint-suppression-policy`          | inline directives, configured ignores, thresholds                     |
-| 2     | `actionlint-script-analysis`             | shell invocations, shell script readers, script comments and writes   |
+| 2     | `actionlint-shell-command-analysis`      | the language, interpreter, arguments and options of a shell command   |
+| 2     | `actionlint-run-script-template-values`  | constant values of a template in a run script                         |
+| 2     | `actionlint-run-script-reading`          | variable places and computed name uses of a bash or sh run script     |
 | 2     | `actionlint-analysis-engine`             | `analyze(&Project, &Settings, &ScriptProviders) -> AnalysisReport`    |
 | 3     | `actionlint-host-interfaces`             | `FileSystem`, `GitRepository`, `HttpClient`, `ProcessRunner`, `Clock` |
 | 3     | `actionlint-project-discovery`           | finds documents and assigns roles                                     |
@@ -534,9 +541,8 @@ Each step ends when its exit condition holds in CI.
   a rule named like its plugin. A plugin failure makes the analysis incomplete
   and exits 2.
 - **ShellCheck:** the plugin `plugins/rshellcheck`, under GPL-3.0-or-later.
-  Nothing outside `plugins/rshellcheck` depends on it. The built-in rules that
-  read shell scripts link `rshellcheck-core` through the cargo feature
-  `shellcheck`.
+  Nothing outside `plugins/rshellcheck` depends on `rshellcheck-core`. The rules
+  that parse bash and sh scripts live in that plugin.
 - **Rule enablement:** policy over the rule set in
   `actionlint-suppression-policy`. The rule runs, and the policy decides what
   the report shows.

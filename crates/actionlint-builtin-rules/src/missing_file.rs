@@ -71,7 +71,7 @@ impl Rule for MissingFile {
                 RepositoryPathPresence::Present => {}
                 RepositoryPathPresence::Unknown(unknown) => {
                     let named = format!("runs.{key} \"{}\"", file.path);
-                    report.report_skipped_analysis(
+                    report.report_unevaluated_place(
                         file.span,
                         match unknown {
                             UnknownRepositoryPathPresence::NotInspected => format!(

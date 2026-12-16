@@ -11,7 +11,7 @@ use actionlint::builtin_rules::{
 };
 use actionlint::configuration::ResolvedLintSettings;
 use actionlint::diagnostic::{IncompletenessNote, RuleId, Severity};
-use actionlint::script_analysis::ScriptLanguage;
+use actionlint::shell_command_analysis::ScriptLanguage;
 use actionlint::source_text::{ByteOffset, SourceId, Span};
 use actionlint::{
     AnalysisCancellationRequester, AnalysisCancelled, CONFIGURATION_VARIABLE, CheckEnvironment,
@@ -716,7 +716,7 @@ fn invalid_repository_settings_are_configuration_errors() {
                   build:
                     runs-on: gpu-1
                     steps:
-                      - run: echo
+                      - run: ./build.sh
             "#},
         )
         .with_file(
@@ -766,12 +766,9 @@ fn invalid_repository_settings_are_configuration_errors() {
     similar_asserts::assert_eq!(
         actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
         expected: [(
-            vec!["invalid-output-file"],
-            Some((
-                "cannot check the run scripts without a shell on runners of unknown platform",
-                "repo/.github/workflows/ci.yml"
-            )),
-            vec![("- ", "run: echo")]
+            vec!["executable-bit"],
+            Some("repo/.github/workflows/ci.yml"),
+            vec![("- run: ", "./build.sh")]
         )],
     );
 }
@@ -1161,7 +1158,7 @@ fn a_shell_built_from_matrix_keys_takes_the_values_of_one_combination_at_a_time(
         .into_iter()
         .filter_map(|note| match note {
             IncompletenessNote::Reason { reason, .. } => Some(reason.to_owned()),
-            IncompletenessNote::RulesSkipped { .. } => None,
+            IncompletenessNote::Unevaluated { .. } => None,
         })
         .filter(|reason| reason.contains("not checked"))
         .collect();
@@ -1208,7 +1205,7 @@ fn without_known_combinations_a_shell_takes_matrix_values_only_when_one_key_vari
                         .collect(),
                 ))
             }
-            IncompletenessNote::Reason { .. } | IncompletenessNote::RulesSkipped { .. } => None,
+            IncompletenessNote::Reason { .. } | IncompletenessNote::Unevaluated { .. } => None,
         })
         .collect();
     let two_keys = "${{ matrix.program }} ${{ matrix.flags }} {0}";
@@ -1281,7 +1278,7 @@ fn a_default_shell_set_at_run_time_is_noted_once_and_leaves_a_directive_on_a_che
             IncompletenessNote::Reason { reason, locations } if reason.contains("not checked") => {
                 Some(locations.len())
             }
-            IncompletenessNote::Reason { .. } | IncompletenessNote::RulesSkipped { .. } => None,
+            IncompletenessNote::Reason { .. } | IncompletenessNote::Unevaluated { .. } => None,
         })
         .collect();
     similar_asserts::assert_eq!(actual: shell_notes, expected: [1]);
@@ -1379,7 +1376,7 @@ fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_note
                     })
                     .collect(),
             )),
-            IncompletenessNote::RulesSkipped { .. } => None,
+            IncompletenessNote::Unevaluated { .. } => None,
         })
         .collect();
     similar_asserts::assert_eq!(

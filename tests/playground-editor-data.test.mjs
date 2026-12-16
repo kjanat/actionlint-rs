@@ -133,7 +133,7 @@ test('the summary names the remote lookups only while some run', () => {
 
 test('notes read as text', () => {
 	assert.equal(noteText({ kind: 'analysis-incomplete', reason: 'r' }), 'r');
-	const skipped = rules => ({ kind: 'rule-skipped', rules, reason: 'skips the run scripts under shell "fish"' });
+	const skipped = rules => ({ kind: 'unevaluated', rules, reason: 'skips the run scripts under shell "fish"' });
 	assert.equal(noteText(skipped(['errexit-status'])), 'rule errexit-status skips the run scripts under shell "fish"');
 	assert.equal(
 		noteText(skipped(['errexit-status', 'invalid-output-file'])),
@@ -154,7 +154,7 @@ test('the places of a note become information markers of their files', () => {
 	const place = (uri, line) => ({ uri, range: range(line, 6, line, 13) });
 	const notes = [
 		{
-			kind: 'rule-skipped',
+			kind: 'unevaluated',
 			rules: ['invalid-output-file'],
 			reason: 'cannot check the run scripts under shell "pwsh"',
 			locations: [place(workflowUri, 7), place(workflowUri, 9)],

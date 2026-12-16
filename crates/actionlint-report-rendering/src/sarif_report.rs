@@ -205,7 +205,7 @@ pub(crate) fn render_sarif_report(
                 .map(|note| {
                     let (rules, locations) = match note {
                         IncompletenessNote::Reason { locations, .. } => (None, locations),
-                        IncompletenessNote::RulesSkipped {
+                        IncompletenessNote::Unevaluated {
                             rules, locations, ..
                         } => (Some(rules), locations),
                     };

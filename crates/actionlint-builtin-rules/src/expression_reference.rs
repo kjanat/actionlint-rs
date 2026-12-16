@@ -236,7 +236,7 @@ impl ExpressionReference {
         ) {
             RepositoryNameCheck::Checked(unlisted) => unlisted,
             RepositoryNameCheck::UnlistedNamesInADeploymentEnvironmentJob => {
-                report.report_skipped_analysis(
+                report.report_unevaluated_place(
                     subject.expression.delimited_span,
                     "cannot check the vars and secrets names of a job with a deployment environment, whose own variables and secrets the configuration does not list",
                 );
@@ -272,7 +272,7 @@ fn report_unchecked_event_properties(subject: &ExpressionOccurrence<'_>, report:
         .iter()
         .filter_map(|untyped| untyped_event_payload_explanation(untyped, activity_types_of))
     {
-        report.report_skipped_analysis(source_span(subject.expression, read.span), explanation);
+        report.report_unevaluated_place(source_span(subject.expression, read.span), explanation);
     }
 }
 

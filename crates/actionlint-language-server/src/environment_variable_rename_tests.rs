@@ -98,7 +98,32 @@ fn renaming_at_the_declaration_or_at_a_script_read_renames_the_key_and_every_rea
 }
 
 #[test]
-fn single_quotes_comments_and_quoted_here_documents_stay() {
+fn a_listing_of_names_by_prefix_refuses_only_a_rename_from_or_to_that_prefix() {
+    let text = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            env:
+              HEAD_REF: main
+            steps:
+              - run: |
+                  echo "${!BASE_*}" "$HEAD_REF"
+    "#};
+    let refused = |answer: RenameAnswer| matches!(answer, RenameAnswer::Refused(_));
+    similar_asserts::assert_eq!(
+        actual: renamed(text, "      HEAD_", "BRANCH"),
+        expected: RenameAnswer::Renamed(text.replace("HEAD_REF", "BRANCH"))
+    );
+    similar_asserts::assert_eq!(
+        actual: refused(renamed(text, "      HEAD_", "BASE_REF")),
+        expected: true
+    );
+}
+
+#[test]
+fn single_quotes_comments_and_quoted_here_documents_keep_their_text() {
     let text = indoc! {r#"
         on: push
         permissions: {}
@@ -114,12 +139,14 @@ fn single_quotes_comments_and_quoted_here_documents_stay() {
                   cat <<'EOF'
                   $HEAD_REF
                   EOF
-                  jq -n '$ENV.HEAD_REF'
                   echo "$HEAD_REF"
     "#};
     similar_asserts::assert_eq!(
         actual: renamed(text, "      HEAD_", "BRANCH"),
-        expected: with_occurrences_renamed(text, "HEAD_REF", &[0, 5], "BRANCH")
+        expected: RenameAnswer::Renamed(
+            text.replace("HEAD_REF: main", "BRANCH: main")
+                .replace(r#"echo "$HEAD_REF""#, r#"echo "$BRANCH""#)
+        )
     );
 }
 
@@ -608,7 +635,57 @@ fn refusal_cases() -> Vec<RefusalCase> {
                       - shell: bash -c {0}
                         run: echo hi
             "#},
-            "the run script on line 10 runs under shell \"bash -c {0}\", which reads no script file from {0}",
+            "the run script on line 10 runs under shell \"bash -c {0}\", where the step passes the script path as the command string",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - shell: bash -c 'echo' {0}
+                        run: echo hi
+            "#},
+            "the run script on line 10 runs under shell \"bash -c 'echo' {0}\", where the shell runs the command string after -c in place of the script",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - shell: bash -s {0}
+                        run: echo hi
+            "#},
+            "the run script on line 10 runs under shell \"bash -s {0}\", where the shell reads its commands from standard input",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - shell: bash x.sh {0}
+                        run: echo hi
+            "#},
+            "the run script on line 10 runs under shell \"bash x.sh {0}\", where the shell runs the file named before {0} in place of the script",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - shell: bash -e
+                        run: echo hi
+            "#},
+            "the run script on line 10 runs under shell \"bash -e\", whose arguments hold no {0}",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - shell: bash --help {0}
+                        run: echo hi
+            "#},
+            "the run script on line 10 runs under shell \"bash --help {0}\", where --help or --version makes the shell exit before the script",
         ),
         script_case(
             indoc! {r#"
@@ -646,16 +723,6 @@ fn refusal_cases() -> Vec<RefusalCase> {
                     env:
                       HEAD_REF: a
                     steps:
-                      - run: |
-                          unset "$name"
-            "#},
-            "the run script on line 10 unsets a variable whose name is computed",
-        ),
-        script_case(
-            indoc! {r#"
-                    env:
-                      HEAD_REF: a
-                    steps:
                       - shell: ${{ vars.SHELL }}
                         run: echo hi
             "#},
@@ -687,7 +754,27 @@ fn refusal_cases() -> Vec<RefusalCase> {
                       HEAD_REF: a
                     steps:
                       - run: |
-                          echo "${!name}"
+                          printenv HEAD_REF
+            "#},
+            "the run script on line 10 names \"HEAD_REF\" in a form the server cannot rename",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: |
+                          [[ -v HEAD_REF ]]
+            "#},
+            "the run script on line 10 names \"HEAD_REF\" in a form the server cannot rename",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: |
+                          name="${PREFIX}REF"; echo "${!name}"
             "#},
             "the run script on line 10 reads a variable through an indirect expansion",
         ),
@@ -697,9 +784,9 @@ fn refusal_cases() -> Vec<RefusalCase> {
                       HEAD_REF: a
                     steps:
                       - run: |
-                          printenv HEAD_REF
+                          env | sort
             "#},
-            "the run script on line 10 runs \"printenv\", which reads variables by name",
+            "the run script on line 10 runs \"env\", which reads variables by name",
         ),
         script_case(
             indoc! {r#"
@@ -717,8 +804,57 @@ fn refusal_cases() -> Vec<RefusalCase> {
                       HEAD_REF: a
                     steps:
                       - run: |
-                          [[ -v HEAD_REF ]]
+                          unset "$name"
             "#},
+            "the run script on line 10 unsets a variable whose name is computed",
+        ),
+        RefusalCase::new(
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: |
+                          if then
+            "#}
+            .to_owned(),
+            "      HEAD_",
+            "the run script on line 10 has shell syntax errors",
+            "fix it, then rename again",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: |
+                          read -r "$key" <<< changed
+            "#},
+            "the run script on line 10 assigns a variable whose name is computed with \"read\"",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: |
+                          echo "${!HEAD_*}"
+            "#},
+            "the run script on line 10 lists the variables whose names start with \"HEAD_\"",
+        ),
+        script_case(
+            concat!(
+                "env:\n",
+                "  HEAD_REF: a\n",
+                "steps:\n",
+                "  - run: |\n",
+                "      echo $HEA\\\n",
+                "      D_REF\n",
+            ),
             "the run script on line 10 names \"HEAD_REF\" in a form the server cannot rename",
         ),
         script_case(
@@ -741,18 +877,6 @@ fn refusal_cases() -> Vec<RefusalCase> {
             "      HEAD_",
             "the run script on line 10 runs under a shell whose arguments stop it before it reads the script",
             "fix the shell, then rename again",
-        ),
-        RefusalCase::new(
-            job(indoc! {r#"
-                    env:
-                      HEAD_REF: a
-                    steps:
-                      - run: |
-                          echo "$HEAD_REF
-            "#}),
-            "      HEAD_",
-            "the run script on line 10 fails to parse, and ShellCheck reports SC1073 \"Couldn't parse this double quoted string. Fix to allow more checks.\"",
-            "fix the script, then rename again",
         ),
         RefusalCase::new(
             job(indoc! {r#"
@@ -919,7 +1043,57 @@ fn shells_of_windows_and_unknown_runners_refuse_the_rename() {
             "#}
             .to_owned(),
             "      HEAD_",
-            "the run script on line 9 runs in the default shell of a runner of unknown platform",
+            "the run script on line 9 runs in the default shell of its runner, whose platform depends on a runs-on expression",
+            BY_HAND,
+        ),
+        RefusalCase::new(
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  test:
+                    runs-on: my-runner
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: echo hi
+            "#}
+            .to_owned(),
+            "      HEAD_",
+            "the run script on line 9 runs in the default shell of its runner, whose runs-on labels name no known platform",
+            BY_HAND,
+        ),
+        RefusalCase::new(
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  test:
+                    runs-on: [ubuntu-latest, windows-latest]
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: echo hi
+            "#}
+            .to_owned(),
+            "      HEAD_",
+            "the run script on line 9 runs in the default shell of its runner, whose runs-on labels name Windows and Linux or macOS",
+            BY_HAND,
+        ),
+        RefusalCase::new(
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  test:
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: echo hi
+            "#}
+            .to_owned(),
+            "      HEAD_",
+            "the run script on line 8 runs in the default shell of its runner, and its job has no runs-on",
             BY_HAND,
         ),
     ];

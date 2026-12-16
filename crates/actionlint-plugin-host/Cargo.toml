@@ -11,17 +11,18 @@ publish     = { workspace = true }
 layer = 3
 
 [dependencies]
-actionlint-diagnostic        = { workspace = true }
-actionlint-expression-syntax = { workspace = true }
-actionlint-plugin-interface  = { workspace = true }
-actionlint-project-model     = { workspace = true }
-actionlint-rule-api          = { workspace = true }
-actionlint-script-analysis   = { workspace = true }
-actionlint-source-text       = { workspace = true }
-actionlint-workflow-model    = { workspace = true }
-sha2                         = { workspace = true }
-wasmtime                     = { workspace = true, features = ["cache"] }
-wasmtime-wasi                = { workspace = true }
+actionlint-diagnostic                 = { workspace = true }
+actionlint-expression-syntax          = { workspace = true }
+actionlint-plugin-interface           = { workspace = true }
+actionlint-project-model              = { workspace = true }
+actionlint-rule-api                   = { workspace = true }
+actionlint-run-script-template-values = { workspace = true }
+actionlint-shell-command-analysis     = { workspace = true }
+actionlint-source-text                = { workspace = true }
+actionlint-workflow-model             = { workspace = true }
+sha2                                  = { workspace = true }
+wasmtime                              = { workspace = true, features = ["cache"] }
+wasmtime-wasi                         = { workspace = true }
 
 [dev-dependencies]
 indoc                     = { workspace = true }

@@ -22,14 +22,14 @@ impl Rule for ReportsAndSkipsEveryStep {
         report: &mut Reporter,
     ) {
         report.report(&OBSERVED, subject.span, "step");
-        report.report_skipped_analysis(subject.span, "cannot check the step");
+        report.report_unevaluated_place(subject.span, "cannot check the step");
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct PolicyResult {
     findings: Vec<(String, String)>,
-    skipped_rule_notes: Vec<(Vec<String>, String, String, Vec<String>)>,
+    unevaluated_places: Vec<(Vec<String>, String, String, Vec<String>)>,
 }
 
 fn checked_with(project: &Project, state: RuleState) -> PolicyResult {
@@ -62,11 +62,11 @@ fn checked_with(project: &Project, state: RuleState) -> PolicyResult {
                 )
             })
             .collect(),
-        skipped_rule_notes: completeness
+        unevaluated_places: completeness
             .notes()
             .into_iter()
             .map(|note| match note {
-                IncompletenessNote::RulesSkipped {
+                IncompletenessNote::Unevaluated {
                     rules,
                     reason,
                     locations,
@@ -92,7 +92,7 @@ fn checked_with(project: &Project, state: RuleState) -> PolicyResult {
 }
 
 #[test]
-fn a_disabled_rule_leaves_no_finding_and_no_skipped_rule_note() {
+fn a_disabled_rule_leaves_no_finding_and_no_unevaluated_place() {
     let mut builder = ProjectBuilder::new();
     add_workflow(
         &mut builder,
@@ -119,7 +119,7 @@ fn a_disabled_rule_leaves_no_finding_and_no_skipped_rule_note() {
                 "enabled",
                 PolicyResult {
                     findings: vec![("reports-and-skips".to_owned(), "run: echo".to_owned())],
-                    skipped_rule_notes: vec![(
+                    unevaluated_places: vec![(
                         vec!["reports-and-skips".to_owned()],
                         "cannot check the step".to_owned(),
                         "ci.yml".to_owned(),
@@ -131,7 +131,7 @@ fn a_disabled_rule_leaves_no_finding_and_no_skipped_rule_note() {
                 "disabled",
                 PolicyResult {
                     findings: Vec::new(),
-                    skipped_rule_notes: Vec::new(),
+                    unevaluated_places: Vec::new(),
                 },
             ),
         ]
