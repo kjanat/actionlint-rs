@@ -3713,7 +3713,9 @@ const GO_DIFFERENCES_POSITIONS: ProbeDirectory = ProbeDirectory::new(
 .with_files_outside_the_workflows_directory(GO_DIFFERENCES_FILES_OUTSIDE_THE_WORKFLOWS_DIRECTORY);
 
 /// GitHub reads the configuration of `workflow_call` only under the exact key, and reads a flow
-/// key with a colon and no value as an event name with the colon.
+/// key with a colon and no value as an event name with the colon. GitHub rejects a file whose
+/// aliases expand to more than 50000 YAML events with "Maximum YAML nodes exceeded" and no
+/// position.
 ///
 /// ```yaml
 /// on:
@@ -3738,6 +3740,11 @@ const EVENT_KEY_MEASUREMENTS: ProbeDirectory = ProbeDirectory::new(
             GithubVerdict::RejectedAtLoad,
         )
         .with_required_findings(&[(Severity::Error, "syntax-check/unknown-event")]),
+        ProbeFile::new(
+            "probe-yaml-excessive-aliasing.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/template-limit-exceeded")]),
     ],
 );
 
