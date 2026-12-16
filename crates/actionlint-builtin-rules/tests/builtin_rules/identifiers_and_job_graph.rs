@@ -276,8 +276,9 @@ fn needs_cycles_from_the_language_service_fixture() {
     );
 }
 
+/// GitHub run 49587786289 rejected a workflow with a cycle of `needs` at each `needs` value on it.
 #[test]
-fn a_job_waiting_on_a_cycle_never_starts() {
+fn a_need_on_a_job_that_waits_on_a_cycle_or_an_unknown_job_stands_without_a_finding() {
     let findings = workflow_findings(
         indoc! {r#"
             on: push
@@ -315,7 +316,6 @@ fn a_job_waiting_on_a_cycle_never_starts() {
             ("workflow.yml", "needs-dependency-cycle", "looping"),
             ("workflow.yml", "needs-dependency-cycle", "Looping"),
             ("workflow.yml", "needs-unknown-job", "missing-parent"),
-            ("workflow.yml", "needs-job-that-never-starts", "blocked"),
         ]
     );
 }

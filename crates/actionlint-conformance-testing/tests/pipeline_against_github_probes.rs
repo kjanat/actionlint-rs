@@ -2605,7 +2605,7 @@ const NEEDS_MATRIX_AND_ENTRY_JOB: ProbeDirectory = ProbeDirectory::new(
             "probe-needs-job-that-never-starts-after-unknown-job.yml",
             GithubVerdict::RejectedAtLoad,
         )
-        .with_required_findings(&[(Severity::Error, "job-needs/needs-job-that-never-starts")]),
+        .with_required_findings(&[(Severity::Error, "job-needs/needs-unknown-job")]),
         ProbeFile::new("probe-needs-unknown-job.yml", GithubVerdict::RejectedAtLoad)
             .with_required_findings(&[(Severity::Error, "job-needs/needs-unknown-job")]),
         ProbeFile::new(

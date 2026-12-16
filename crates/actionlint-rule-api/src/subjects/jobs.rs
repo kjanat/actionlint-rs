@@ -1,7 +1,7 @@
 use actionlint_workflow_model::{
     Container, Job as JobDeclaration, JobKind, JobNeeds as JobNeedsDeclaration,
     RunnerOperatingSystem, RunsOn as RunsOnDeclaration, Spanned, Strategy, Templated,
-    TemplatedMappingEntry, UnsatisfiedNeed, job_graph_of, runner_operating_system_of_job,
+    TemplatedMappingEntry, RejectedNeed, job_graph_of, runner_operating_system_of_job,
 };
 
 use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
@@ -23,7 +23,7 @@ pub struct ContainerOrService;
 pub struct JobNeedsView<'project> {
     pub job: &'project JobDeclaration,
     pub needs: &'project JobNeedsDeclaration,
-    pub unsatisfied: Vec<UnsatisfiedNeed<'project>>,
+    pub rejected: Vec<RejectedNeed<'project>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -96,7 +96,7 @@ impl Subject for JobNeeds {
                     JobNeedsView {
                         job,
                         needs,
-                        unsatisfied: graph.unsatisfied_needs_of(job),
+                        rejected: graph.rejected_needs_of(job),
                     },
                     job_scope(document, workflow, job),
                 ));
