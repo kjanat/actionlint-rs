@@ -12,10 +12,28 @@ env: { "${{ insert }}": "${{ fromjson(vars.CI || '{}') }}" }
 jobs:
   compare:
     runs-on: ubuntu-26.04
+    env: { "${{ insert }}": "${{ secrets }}" }
     steps:
       - uses: actions/checkout@v7
       - uses: kjanat/mise-action@v6
-        with: { bootstrap: true, bootstrap_args: "--yes --only tools,repos" }
+        with: { bootstrap: true, bootstrap_args: "--yes --only tools,repos", cache_save_post: true }
       - uses: Swatinem/rust-cache@v2
+      - name: Locate the pnpm store and the Playwright version
+        id: node-caches
+        run: |
+          echo "pnpm-store=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+          node -e "const m = /'@playwright\/browser-chromium@([^']+)':/.exec(require('fs').readFileSync('pnpm-lock.yaml', 'utf8')); console.log('playwright=' + m[1])" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.node-caches.outputs.pnpm-store }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.node-caches.outputs.playwright }}
+      - run: mise deps
+      - name: Name the commit of kjanat/actionlint master
+        run: echo "GO_ACTIONLINT_MASTER_COMMIT=$(git-remote-refs get kjanat/actionlint master --branch)" >> "$GITHUB_ENV"
       - name: Compare with the Go implementation and check each recording
-        run: mise run test:compatibility
+        run: turbo run test:compatibility

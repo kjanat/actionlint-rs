@@ -6,3 +6,4 @@
 /pkg/
 /crates/*/tools/*/bin/
 /crates/*/tools/*/obj/
+/.turbo/

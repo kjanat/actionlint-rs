@@ -5,10 +5,10 @@ on:
     branches: [master]
     paths:
       - crates/**
+      - examples/index.html
       - examples/playground*
-      - scripts/build-site.mjs
-      - scripts/build-wasm.mjs
-      - tests/site.test.mjs
+      - scripts/*
+      - turbo.json
       - vite.config.mjs
       - tests/wasm.test.mjs
       - tests/playground*.test.mjs
@@ -27,20 +27,29 @@ jobs:
   build:
     runs-on: ubuntu-26.04
     concurrency: { group: pages-build, cancel-in-progress: true }
+    env: { "${{ insert }}": "${{ secrets }}" }
     steps:
       - uses: actions/checkout@v7
       - uses: kjanat/mise-action@v6
-        with: { experimental: true }
+        with: { experimental: true, cache_save_post: true }
       - uses: Swatinem/rust-cache@v2
+      - name: Locate the pnpm store and the Playwright version
+        id: node-caches
+        run: |
+          echo "pnpm-store=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+          node -e "const m = /'@playwright\/browser-chromium@([^']+)':/.exec(require('fs').readFileSync('pnpm-lock.yaml', 'utf8')); console.log('playwright=' + m[1])" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.node-caches.outputs.pnpm-store }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.node-caches.outputs.playwright }}
       - run: mise deps
-      - name: Build playground and Rust API documentation
-        run: pnpm run site
-      - name: Build actionlint
-        run: cargo build --bin actionlint --target-dir target
-      - name: Format code
-        run: kprint fmt --no-gitignore pkg
-      - name: Verify browser package and site artifact
-        run: run -sK test:wasm test:playground test:site test:browser
+      - name: Build and verify browser package and site artifact
+        run: turbo run build:site test:wasm test:playground test:browser
       - uses: actions/upload-pages-artifact@v5
 
   deploy:

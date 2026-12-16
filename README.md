@@ -176,8 +176,8 @@ scripts, so the built package is distributed under GPL-3.0-or-later. A build of
 rules and `LanguageServer` out and stays under the MIT license. The package runs
 no plugin, so it reports no ShellCheck finding.
 
-`pnpm run playground` starts the Vite development server for the playground at
-<http://localhost:5173/playground.html>. Run `pnpm run build:wasm` before it to
+`pnpm exec vite` starts the Vite development server for the playground at
+<http://localhost:5173/>. Run `pnpm run build:wasm` before it to
 create `pkg/`. The playground is an editor with a file explorer, tabs, a
 problems panel, quick fixes, hovers and rename (F2). It runs `LanguageServer` in
 a Web Worker (`examples/playground-language-server-worker.mjs`), and
@@ -188,11 +188,18 @@ workflows.
 
 ## GitHub Pages
 
-`pnpm run site` builds `pkg/` and the Rust API documentation, bundles the
+`turbo run build:site` builds `pkg/` and the Rust API documentation, bundles the
 playground with Vite (`vite.config.mjs`) and creates `_site/` with the
 playground at its root, its content-hashed files under `assets/` and the Rust
 API documentation under `api/`. The Pages workflow builds, tests and deploys it
 on pushes to `master`.
+
+Turborepo runs the three steps as the tasks `build:wasm`,
+`build:rust-api-documentation` and `build:site` in `turbo.json`, and restores
+the output of a step whose inputs are unchanged from its cache. The `mise`
+tasks `check`, `test`, `test:js` and `lint` run their `turbo.json` tasks,
+and the CI and Pages workflows call `turbo run` with the Vercel Remote Cache.
+Vercel builds the site from `vercel.json`.
 
 ## Compare with the Go implementation
 

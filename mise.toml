@@ -2,19 +2,21 @@
 #:tombi toml-version = "v1.1.0"
 
 [tools]  # tombi: format.rules.table-keys-order = "ascending"
-envctl       = "latest"
-kprint       = "latest"
-node         = "26"
-pnpm         = "12.29.0"
-rumdl        = "latest"
-runner-run   = "latest"
-rust         = {
+envctl                = "latest"
+kprint                = { version = "latest", minimum_release_age = "0s" }
+node                  = "26"
+"npm:git-remote-refs" = { version = "latest", minimum_release_age = "0s" }
+pnpm                  = "12.29.0"
+rumdl                 = "latest"
+runner-run            = "latest"
+rust                  = {
   version    = "nightly",
   components = ["rustfmt", "clippy"],
   targets    = ["wasm32-unknown-unknown", "wasm32-wasip2"],
 }
-tombi        = "latest"
-wasm-bindgen = "0.2.130"
+tombi                 = "latest"
+turbo                 = "latest"
+wasm-bindgen          = "0.2.130"
 
 [tool_alias]  # tombi: format.rules.table-keys-order = "ascending"
 envctl       = "github:kjanat/envctl"
@@ -26,7 +28,11 @@ wasm-bindgen = "github:wasm-bindgen/wasm-bindgen"
 actionlint = { command = "npx", args = ["-y", "--allow-remote=all", "https://pkg.pr.new/@kjanat/actionlint@master"] }
 
 [env]
-_.path = ["{{config_root}}/node_modules/.bin"]
+_.path                                 = ["{{config_root}}/node_modules/.bin"]
+HOST_OPERATING_SYSTEM_AND_ARCHITECTURE = "{{ os() }}-{{ arch() }}"
+KPRINT_VERSION                         = { value = "{{ tools['kprint'].version }}", tools = true }
+RUSTDOCFLAGS                           = "-D warnings"
+WASM_BINDGEN_VERSION                   = { value = "{{ tools['wasm-bindgen'].version }}", tools = true }
 
 [bootstrap.repos]  # tombi: format.rules.table-keys-order = "ascending"
 "upstream/actionlint"               = {
@@ -59,69 +65,19 @@ _.path = ["{{config_root}}/node_modules/.bin"]
 pnpm.auto = true
 
 [tasks]  # tombi: format.rules.table-keys-order = "ascending"
-check  = { run = [{ task = "test:js" }, { task = "test" }, { task = "lint" }] }
-format = { alias = ["fmt", "f"], run = "kprint fmt" }
-
-[tasks.lint]
-run = [
-  "kprint check",
-  "cargo clippy --workspace --all-targets --features actionlint-webassembly-bindings/shellcheck -- -D warnings",
-  "pnpm run check:layers",
-  "node scripts/check-readable-string-literals.mjs",
-  "node scripts/check-binary-under-test-use.mjs",
-  "node scripts/check-fields-repeated-as-empty.mjs",
-  "node scripts/check-banned-words.mjs",
-  "cargo clippy -p actionlint-webassembly-bindings --lib --target wasm32-unknown-unknown -- -D warnings",
-  "cargo clippy -p actionlint -p actionlint-host-interfaces -p actionlint-project-discovery -p actionlint-reference-resolution -p actionlint-configuration -p actionlint-plugin-registry -p actionlint-language-server --lib --target wasm32-unknown-unknown -- -D warnings",
-]
-
-[tasks.plugins]
-run = "cargo build --release --target wasm32-wasip2 -p actionlint-plugin-rshellcheck -p actionlint-example-step-name-required-plugin -p actionlint-example-misbehaving-plugin"
-
-[tasks."record:event-payloads"]
-run = "cargo run -p actionlint-conformance-testing --example record_event_payload_table"
-
-[tasks."record:go-findings"]
-run = "node scripts/record-go-findings.mjs"
-
-[tasks."record:loose-mappings"]
-run = "cargo run -p actionlint-conformance-testing --example record_loose_mapping_definitions"
-
-[tasks.test]
-depends = ["plugins"]
-run     = "cargo test --workspace --features actionlint-webassembly-bindings/shellcheck"
-
-[tasks."test:compatibility"]
-depends = ["record:go-findings"]
-run     = [
-  "cargo test -p actionlint-conformance-testing --test comparison_against_go_findings --test reference_conformance --test yaml_parser_against_yamldotnet --test event_payload_table --test go_diagnostic_inventory --test loose_mapping_definitions --test expression_site_availability --test language_services_expression_cases -- --ignored",
-  "cargo test -p actionlint-workflow-lowering --test workflow_lowering -- --ignored",
-]
-
-[tasks."test:js"]
-run = [
-  "cargo build --bin actionlint",
-  "pnpm run site",
-  "kprint fmt --no-gitignore pkg",
-  "pnpm run test:wasm",
-  "pnpm run test:playground",
-  "pnpm run test:site",
-  "pnpm run test:browser",
-  "pnpm run test:harness",
-  "pnpm run test:layers",
-  "pnpm run test:renovate",
-  "pnpm --filter ./editors/vscode run test:unit",
-]
-
-[tasks."test:vscode"]
-depends = ["wasm"]
-run     = [
-  "cargo build --bin actionlint",
-  "pnpm --filter ./editors/vscode run typecheck",
-  "pnpm --filter ./editors/vscode run test:unit",
-  "pnpm --filter ./editors/vscode run test:web-host",
-  "xvfb-run -a pnpm --filter ./editors/vscode run test:node-host",
-]
-
-[tasks.wasm]
-run = ["pnpm run build:wasm", "kprint fmt --no-gitignore pkg"]
+check                   = { run = "turbo run check" }
+format                  = { alias = ["fmt", "f"], run = "kprint fmt" }
+lint                    = { run = "turbo run lint" }
+plugins                 = { run = "turbo run build:plugins" }
+"record:event-payloads" = { run = "turbo run record:event-payloads" }
+"record:go-findings"    = {
+  run = 'GO_ACTIONLINT_MASTER_COMMIT="$(git-remote-refs get kjanat/actionlint master --branch)" turbo run record:go-findings'
+}
+"record:loose-mappings" = { run = "turbo run record:loose-mappings" }
+test                    = { run = "turbo run test" }
+"test:compatibility"    = {
+  run = 'GO_ACTIONLINT_MASTER_COMMIT="$(git-remote-refs get kjanat/actionlint master --branch)" turbo run test:compatibility'
+}
+"test:js"               = { run = "turbo run test:js" }
+"test:vscode"           = { run = "xvfb-run -a turbo run test:vscode" }
+wasm                    = { run = "turbo run format:wasm-package" }

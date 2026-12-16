@@ -13,10 +13,25 @@ jobs:
     runs-on: ubuntu-26.04
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      "${{ insert }}": "${{ secrets }}"
     steps:
       - uses: actions/checkout@v7
       - uses: kjanat/mise-action@v6
-        with: { bootstrap: true, bootstrap_args: "--yes --only tools,repos" }
+        with: { bootstrap: true, bootstrap_args: "--yes --only tools,repos", cache_save_post: true }
       - uses: Swatinem/rust-cache@v2
+      - name: Locate the pnpm store and the Playwright version
+        id: node-caches
+        run: |
+          echo "pnpm-store=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+          node -e "const m = /'@playwright\/browser-chromium@([^']+)':/.exec(require('fs').readFileSync('pnpm-lock.yaml', 'utf8')); console.log('playwright=' + m[1])" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.node-caches.outputs.pnpm-store }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.node-caches.outputs.playwright }}
       - run: mise deps
-      - run: mise run check
+      - run: turbo run check --continue
