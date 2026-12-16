@@ -16,6 +16,7 @@ use shuck_semantic::{
 };
 
 use crate::shell_variable_name::ShellVariableName;
+use crate::template_places::{DataArgumentWord, data_argument_words};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ShellVariablePlaceKind {
@@ -207,7 +208,7 @@ const COMMANDS_RUNNING_THEIR_OPERAND: [CommandRunningItsOperand; 6] = [
     },
 ];
 
-const TEMPLATE_BYTE_STAND_IN: u8 = b'.';
+pub(crate) const TEMPLATE_BYTE_STAND_IN: u8 = b'.';
 
 const LINE_CONTINUATION: &str = "\\\n";
 
@@ -219,6 +220,7 @@ pub(crate) struct ParsedShellScript {
     pub(crate) parsed: ParseResult,
     pub(crate) variables: RunScriptVariables,
     pub(crate) function_names: BTreeSet<String>,
+    pub(crate) data_arguments: Vec<DataArgumentWord>,
 }
 
 pub fn read_run_script_variables(
@@ -282,6 +284,7 @@ fn parse_masked_script(
         source: &source,
         found: RunScriptVariables::default(),
         here_documents_without_their_closing_line: Vec::new(),
+        data_arguments: Vec::new(),
     };
     let model = build_with_observer_with_options(
         &parsed.file,
@@ -291,6 +294,7 @@ fn parse_masked_script(
         SemanticBuildOptions::default(),
     );
     let unclosed = commands.here_documents_without_their_closing_line;
+    let data_arguments = commands.data_arguments;
     if delimiter_continuations == DelimiterContinuations::JoinOnce
         && let Some(joined) = source_with_delimiter_continuations_joined(&source, &unclosed)
     {
@@ -356,6 +360,7 @@ fn parse_masked_script(
         parsed,
         variables: found,
         function_names,
+        data_arguments,
     })
 }
 
@@ -649,6 +654,7 @@ struct CommandReader<'source> {
     source: &'source str,
     found: RunScriptVariables,
     here_documents_without_their_closing_line: Vec<HereDocumentWithoutItsClosingLine>,
+    data_arguments: Vec<DataArgumentWord>,
 }
 
 struct HereDocumentWithoutItsClosingLine {
@@ -682,6 +688,10 @@ impl<'a> TraversalObserver<'a> for CommandReader<'_> {
 
     fn enter_command(&mut self, command: &Command, _scope: ScopeId, _flow: FlowContext) {
         self.read_words_of(command);
+        if let Command::Simple(simple) = command {
+            self.data_arguments
+                .extend(data_argument_words(simple, self.source));
+        }
         let normalized = normalize_command(command, self.source);
         let Some(name) = normalized.effective_or_literal_name() else {
             return;
