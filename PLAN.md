@@ -238,7 +238,9 @@ A project workflow file that resolution loads for a call, and that no requested
 path names, reports the findings that the call causes, such as an operation
 that the cache mode of the caller forbids. The engine runs the rules a second
 time with each such workflow invoked as when its file is checked alone, and
-drops the findings both runs report. `workflow-call` reports at the `uses` of
+withholds the findings both runs report. The suppression policy counts a
+withheld finding as a match of its directives and configured ignores, and
+reports no directive of such a file. `workflow-call` reports at the `uses` of
 the caller a called file that GitHub fails to load. An action manifest that a
 step reaches keeps its findings.
 
