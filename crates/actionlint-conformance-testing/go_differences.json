@@ -22,12 +22,6 @@
 					],
 					"only_rust": [
 						{
-							"line": 4,
-							"column": 3,
-							"rule": "empty-job",
-							"code": "job-without-steps"
-						},
-						{
 							"line": 10,
 							"column": 44,
 							"rule": "syntax-check",
@@ -37,12 +31,6 @@
 				},
 				"bounded/go-codes/syntax-check/yaml.yml": {
 					"only_rust": [
-						{
-							"line": 4,
-							"column": 3,
-							"rule": "empty-job",
-							"code": "job-without-steps"
-						},
 						{
 							"line": 5,
 							"column": 14,
@@ -80,12 +68,6 @@
 						{
 							"line": 4,
 							"column": 3,
-							"rule": "empty-job",
-							"code": "job-without-steps"
-						},
-						{
-							"line": 4,
-							"column": 3,
 							"rule": "missing-permissions",
 							"code": "job-without-permissions"
 						},
@@ -118,16 +100,6 @@
 							"column": 12,
 							"rule": "syntax-check",
 							"code": "wrong-value-shape"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/err/empty_on.yaml": {
-					"only_rust": [
-						{
-							"line": 4,
-							"column": 3,
-							"rule": "missing-permissions",
-							"code": "job-without-permissions"
 						}
 					]
 				},
@@ -219,14 +191,6 @@
 							"column": 3,
 							"rule": "events"
 						}
-					],
-					"only_rust": [
-						{
-							"line": 5,
-							"column": 12,
-							"rule": "syntax-check",
-							"code": "wrong-value-shape"
-						}
 					]
 				}
 			}
@@ -258,12 +222,6 @@
 						}
 					],
 					"only_rust": [
-						{
-							"line": 28,
-							"column": 3,
-							"rule": "empty-defaults",
-							"code": "defaults-without-setting"
-						},
 						{
 							"line": 29,
 							"column": 3,
@@ -305,12 +263,6 @@
 							"column": 7,
 							"rule": "syntax-check",
 							"code": "duplicate-key"
-						},
-						{
-							"line": 47,
-							"column": 7,
-							"rule": "empty-defaults",
-							"code": "defaults-without-setting"
 						},
 						{
 							"line": 48,
@@ -473,37 +425,6 @@
 							"column": 13,
 							"rule": "syntax-check",
 							"code": "missing-one-of-keys"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "same-finding-different-rule-or-position",
-					"rationale": "Both report queue: max together with cancel-in-progress: true, which GitHub rejected in run 48078557610. This implementation reports it in concurrency-group at the cancel-in-progress value; Go reports it under syntax-check at the queue value.",
-					"sources": [
-						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-concurrency-queue-max-with-cancel-in-progress.yml",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/concurrency_queue.out:2"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/concurrency_queue.yaml": {
-					"only_go": [
-						{
-							"line": 13,
-							"column": 14,
-							"rule": "syntax-check"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 12,
-							"column": 27,
-							"rule": "concurrency-group",
-							"code": "queue-maximum-with-cancel-in-progress"
 						}
 					]
 				}
@@ -992,36 +913,6 @@
 			"findings": [
 				{
 					"category": "reference-gap",
-					"rationale": "The schema of the language service allows github, inputs, vars, needs, strategy and matrix in snapshot.if. This implementation reports env and runner there; Go accepts them.",
-					"sources": [
-						"upstream/actions-languageservices/workflow-parser/src/workflow-v1.0.json",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/context_availability.yaml"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/context_availability.yaml": {
-					"only_rust": [
-						{
-							"line": 228,
-							"column": 15,
-							"rule": "context-availability",
-							"code": "unavailable-context"
-						},
-						{
-							"line": 228,
-							"column": 35,
-							"rule": "context-availability",
-							"code": "unavailable-context"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "reference-gap",
 					"rationale": "Go rejects empty image_version names and versions and an empty matrix include or exclude next to a vector. GitHub loaded image_version with names: [] and versions: [] in run 48080443627, and include: [] with exclude: [] next to a vector in run 48080443649.",
 					"sources": [
 						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-image-version-empty-names-and-versions.yml",
@@ -1086,42 +977,6 @@
 							"column": 4,
 							"rule": "syntax-check",
 							"code": "empty-string"
-						},
-						{
-							"line": 1,
-							"column": 4,
-							"rule": "syntax-check",
-							"code": "unknown-event"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "same-finding-different-rule-or-position",
-					"rationale": "Both report schedule: [], which GitHub rejected in run 48080438051. This implementation reports it in events at the schedule trigger; Go reports it under syntax-check at the empty list.",
-					"sources": [
-						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-empty-schedule-sequence.yml"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/empty_sequence_or_string.yaml": {
-					"only_go": [
-						{
-							"line": 2,
-							"column": 13,
-							"rule": "syntax-check"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 2,
-							"column": 3,
-							"rule": "events",
-							"code": "schedule-without-entries"
 						}
 					]
 				}
@@ -1660,19 +1515,19 @@
 					]
 				},
 				"internal/development/tests/integration/workflow/testdata/err/variables_type_check.yaml": {
+					"only_go": [
+						{
+							"line": 8,
+							"column": 24,
+							"rule": "expression-type"
+						}
+					],
 					"only_rust": [
 						{
 							"line": 8,
 							"column": 33,
 							"rule": "expression-type",
 							"code": "operand-type"
-						}
-					],
-					"only_go": [
-						{
-							"line": 8,
-							"column": 24,
-							"rule": "expression-type"
 						}
 					]
 				},
@@ -3065,10 +2920,10 @@
 							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 7,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
 							"line": 8,
@@ -3129,10 +2984,10 @@
 							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 9,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3176,34 +3031,34 @@
 							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 10,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 11,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 14,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 15,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 17,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3232,10 +3087,10 @@
 							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 8,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3258,46 +3113,46 @@
 							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 13,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 18,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 23,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 28,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 30,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 32,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 34,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3370,16 +3225,16 @@
 							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 8,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 9,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3392,40 +3247,40 @@
 							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 8,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 9,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 10,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 11,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 12,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 14,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3448,16 +3303,16 @@
 							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 8,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 9,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3470,58 +3325,58 @@
 							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 8,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 9,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 10,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 11,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 12,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 13,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 14,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 15,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 16,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3534,34 +3389,34 @@
 							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 8,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 9,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 10,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 11,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						},
 						{
-							"code": "local-action-before-checkout",
-							"column": 15,
 							"line": 12,
-							"rule": "missing-local-action"
+							"column": 15,
+							"rule": "missing-local-action",
+							"code": "local-action-before-checkout"
 						}
 					]
 				},
@@ -3605,19 +3460,6 @@
 							"line": 41,
 							"column": 15,
 							"rule": "parallel-steps"
-						},
-						{
-							"line": 42,
-							"column": 9,
-							"rule": "syntax-check"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 41,
-							"column": 9,
-							"rule": "syntax-check",
-							"code": "ambiguous-step-kind"
 						}
 					]
 				}
@@ -3728,30 +3570,6 @@
 							"line": 1,
 							"column": 6,
 							"rule": "syntax-check"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "same-finding-different-rule-or-position",
-					"rationale": "Both report a schedule time zone outside the IANA database at the same position. GitHub rejected Not/A/Timezone in run 48074538802. This implementation reports it in cron-schedule; Go reports it under events.",
-					"sources": [
-						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-values/probe-schedule-with-unknown-timezone.yml",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/schedule_invalid_timezone.out:1"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/schedule_invalid_timezone.yaml": {
-					"only_rust": [
-						{
-							"line": 10,
-							"column": 17,
-							"rule": "cron-schedule",
-							"code": "unknown-time-zone"
 						}
 					]
 				}
@@ -3877,8 +3695,8 @@
 					],
 					"only_rust": [
 						{
-							"line": 5,
-							"column": 7,
+							"line": 4,
+							"column": 5,
 							"rule": "events",
 							"code": "too-many-workflow-dispatch-inputs"
 						}
@@ -5005,8 +4823,8 @@
 					],
 					"only_rust": [
 						{
-							"line": 4,
-							"column": 7,
+							"line": 3,
+							"column": 5,
 							"rule": "events",
 							"code": "too-many-workflow-dispatch-inputs"
 						}
@@ -5405,15 +5223,6 @@
 				}
 			],
 			"differences": {
-				"bounded/go-codes/expression-syntax/invalid-syntax-invalid-float-literal.yml": {
-					"only_go": [
-						{
-							"line": 9,
-							"column": 22,
-							"rule": "expression-syntax"
-						}
-					]
-				},
 				"bounded/go-codes/expression-syntax/invalid-syntax-invalid-integer-literal.yml": {
 					"only_go": [
 						{
@@ -5603,39 +5412,9 @@
 					"only_rust": [
 						{
 							"line": 3,
-							"column": 5,
+							"column": 16,
 							"rule": "glob",
 							"code": "no-including-filter-pattern"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "same-finding-different-rule-or-position",
-					"rationale": "Both report the defect of each listed fixture of the Go rule inline-suppression. The two implementations report it at different positions of the same construct or under different rules. The row of go_diagnostic_inventory.json that a fixture is named after names in rust the rule and code of this implementation.",
-					"sources": [
-						"crates/actionlint-conformance-testing/go_diagnostic_inventory.json"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/inline-suppression/text-after-closing-bracket.yml": {
-					"only_go": [
-						{
-							"line": 7,
-							"column": 44,
-							"rule": "inline-suppression"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 7,
-							"column": 24,
-							"rule": "inline-suppression",
-							"code": "invalid-suppression-directive"
 						}
 					]
 				}
@@ -5789,85 +5568,6 @@
 				}
 			],
 			"differences": {
-				"bounded/go-codes/syntax-check/alias-alias-name-with-plus.yml": {
-					"only_go": [
-						{
-							"line": 7,
-							"column": 14,
-							"rule": "syntax-check"
-						},
-						{
-							"line": 8,
-							"column": 14,
-							"rule": "syntax-check"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 7,
-							"column": 16,
-							"rule": "syntax-check",
-							"code": "unsupported-anchor-name-character"
-						},
-						{
-							"line": 8,
-							"column": 16,
-							"rule": "syntax-check",
-							"code": "unsupported-anchor-name-character"
-						}
-					]
-				},
-				"bounded/go-codes/syntax-check/alias-anchor-name-with-plus.yml": {
-					"only_go": [
-						{
-							"line": 7,
-							"column": 14,
-							"rule": "syntax-check"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 7,
-							"column": 16,
-							"rule": "syntax-check",
-							"code": "unsupported-anchor-name-character"
-						}
-					]
-				},
-				"bounded/go-codes/syntax-check/conflicting-keys-queue-max-cancel-in-progress.yml": {
-					"only_go": [
-						{
-							"line": 5,
-							"column": 10,
-							"rule": "syntax-check"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 6,
-							"column": 23,
-							"rule": "concurrency-group",
-							"code": "queue-maximum-with-cancel-in-progress"
-						}
-					]
-				},
-				"bounded/go-codes/syntax-check/conflicting-keys-wait-and-wait-all.yml": {
-					"only_go": [
-						{
-							"line": 11,
-							"column": 9,
-							"rule": "syntax-check"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 10,
-							"column": 9,
-							"rule": "syntax-check",
-							"code": "ambiguous-step-kind"
-						}
-					]
-				},
 				"bounded/go-codes/syntax-check/input-duplicated-null/action.yml": {
 					"only_go": [
 						{
@@ -6811,6 +6511,148 @@
 							"column": 15,
 							"rule": "workspace-relative-uses",
 							"code": "workspace-path-without-a-known-checkout"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report the expression syntax error. This implementation reports it at the token where the expression parser stopped, and Go reports it a few columns later in the same expression. GitHub rejected the probe at load.",
+					"sources": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-15-go-differences/probe-expression-syntax-error-position.yml"
+					]
+				}
+			],
+			"differences": {
+				"bounded/expression-syntax.yml": {
+					"only_go": [
+						{
+							"line": 9,
+							"column": 37,
+							"rule": "expression-syntax"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 9,
+							"column": 34,
+							"rule": "expression-syntax",
+							"code": "invalid-syntax"
+						}
+					]
+				},
+				"bounded/go-codes/expression-syntax/expression-syntax-condition/action.yml": {
+					"only_go": [
+						{
+							"line": 8,
+							"column": 24,
+							"rule": "expression-syntax"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 8,
+							"column": 22,
+							"rule": "expression-syntax",
+							"code": "invalid-syntax"
+						}
+					]
+				},
+				"bounded/go-codes/expression-syntax/invalid-syntax-missing-operand.yml": {
+					"only_go": [
+						{
+							"line": 9,
+							"column": 36,
+							"rule": "expression-syntax"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 9,
+							"column": 33,
+							"rule": "expression-syntax",
+							"code": "invalid-syntax"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/expr_check_in_container.yaml": {
+					"only_go": [
+						{
+							"line": 8,
+							"column": 23,
+							"rule": "expression-syntax"
+						},
+						{
+							"line": 10,
+							"column": 25,
+							"rule": "expression-syntax"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 8,
+							"column": 20,
+							"rule": "expression-syntax",
+							"code": "invalid-syntax"
+						},
+						{
+							"line": 10,
+							"column": 22,
+							"rule": "expression-syntax",
+							"code": "invalid-syntax"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/expression_syntax_error.yaml": {
+					"only_go": [
+						{
+							"line": 11,
+							"column": 65,
+							"rule": "expression-syntax"
+						},
+						{
+							"line": 13,
+							"column": 38,
+							"rule": "expression-syntax"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 11,
+							"column": 63,
+							"rule": "expression-syntax",
+							"code": "invalid-syntax"
+						},
+						{
+							"line": 13,
+							"column": 36,
+							"rule": "expression-syntax",
+							"code": "invalid-syntax"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "intended-difference",
+					"rationale": "Go reports defaults without run under syntax-check. GitHub run 49587897319 ran a workflow with defaults: {}, and this implementation reports nothing there.",
+					"sources": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-15-go-differences/probe-workflow-defaults-empty-mapping.yml"
+					]
+				}
+			],
+			"differences": {
+				"bounded/go-codes/syntax-check/missing-key-defaults-without-run.yml": {
+					"only_go": [
+						{
+							"line": 3,
+							"column": 11,
+							"rule": "syntax-check"
 						}
 					]
 				}
