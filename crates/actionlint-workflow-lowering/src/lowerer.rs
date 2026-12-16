@@ -102,6 +102,21 @@ impl Lowerer {
         self.problems.push(LoweringProblem { span, kind });
     }
 
+    pub(crate) fn value_the_runner_never_reads<T>(
+        &mut self,
+        read: impl FnOnce(&mut Self) -> Option<T>,
+    ) -> Option<T> {
+        let reported_before = self.problems.len();
+        let value = read(self);
+        for problem in self.problems.iter_mut().skip(reported_before) {
+            if let LoweringProblemKind::WrongValueShape { expected, found } = problem.kind {
+                problem.kind =
+                    LoweringProblemKind::WrongShapeOfAValueTheRunnerNeverReads { expected, found };
+            }
+        }
+        value
+    }
+
     /// A shape reader receives an expression only where the schema allows none, and the template
     /// reader rejects an expression there.
     ///
