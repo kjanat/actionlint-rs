@@ -23,10 +23,13 @@ impl Fixture {
     }
 
     pub fn workflow(&self) -> Lowered<Workflow> {
-        lower_workflow(&read_template_tree(
-            &self.stream.documents[0],
-            WORKFLOW_DIALECT.template_nesting_depth_limit.value,
-        ))
+        lower_workflow(
+            &read_template_tree(
+                &self.stream.documents[0],
+                WORKFLOW_DIALECT.template_nesting_depth_limit.value,
+            ),
+            &self.stream.syntax_problems,
+        )
     }
 
     pub fn manifest(&self) -> Lowered<ActionManifest> {

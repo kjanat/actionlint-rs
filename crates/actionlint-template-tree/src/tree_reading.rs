@@ -54,6 +54,7 @@ pub fn read_template_tree(
         open_anchors: Vec::new(),
         event_count: STREAM_AND_DOCUMENT_FRAMING_EVENTS,
         event_limit: LimitState::WithinLimit,
+        alias_written_in_the_document: None,
         depth: 0,
         nesting_depth_limit,
         depth_limit: LimitState::WithinLimit,
@@ -96,6 +97,7 @@ struct TreeReader<'yaml> {
     open_anchors: Vec<AnchorDefinitionId>,
     event_count: usize,
     event_limit: LimitState,
+    alias_written_in_the_document: Option<&'yaml Node>,
     depth: usize,
     nesting_depth_limit: usize,
     depth_limit: LimitState,
@@ -157,6 +159,10 @@ impl<'yaml> TreeReader<'yaml> {
             return unavailable(UnavailableReason::RecursiveAlias);
         }
         self.open_anchors.push(definition);
+        let written_in_the_document = self.alias_written_in_the_document.is_none();
+        if written_in_the_document {
+            self.alias_written_in_the_document = Some(alias_node);
+        }
         let node = self.read_node(
             target,
             Some(AliasUse {
@@ -165,6 +171,9 @@ impl<'yaml> TreeReader<'yaml> {
             }),
             position,
         );
+        if written_in_the_document {
+            self.alias_written_in_the_document = None;
+        }
         self.open_anchors.pop();
         node
     }
@@ -295,7 +304,9 @@ impl<'yaml> TreeReader<'yaml> {
         if self.event_count > RUNNER_YAML_EVENT_LIMIT {
             self.event_limit = LimitState::Exceeded;
             self.problems.push(TemplateProblem {
-                span: usage_span(node, alias_use),
+                span: self
+                    .alias_written_in_the_document
+                    .map_or_else(|| usage_span(node, alias_use), |alias| alias.span),
                 kind: TemplateProblemKind::RunnerYamlEventLimitExceeded {
                     limit: RUNNER_YAML_EVENT_LIMIT,
                 },

@@ -970,3 +970,67 @@ fn a_workflow_call_input_with_a_null_value_is_a_wrong_shape_and_stays_declared()
         .collect();
     similar_asserts::assert_eq!(actual: inputs, expected: [("empty_input", true)]);
 }
+
+/// GitHub run 49687104971 rejected `on: {push: {}, pull_request:}` at `pull_request:`, and run
+/// 49687108743 rejected `on: {workflow_dispatch:, push: {}}` at `workflow_dispatch:`.
+#[test]
+fn a_plain_flow_event_key_before_a_bare_colon_names_an_event_that_ends_in_the_colon() {
+    let fixture = Fixture::new(include_str!("fixtures/flow-event-keys-ending-in-colon.yml"));
+    let lowered = fixture.workflow();
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
+            (
+                "workflow_dispatch:",
+                LoweringProblemKind::UnknownEvent {
+                    name: "workflow_dispatch:".to_owned()
+                }
+            ),
+            (
+                "pull_request:",
+                LoweringProblemKind::UnknownEvent {
+                    name: "pull_request:".to_owned()
+                }
+            ),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: [
+            events(&triggers_of("on: {push: {}, pull_request: }")),
+            events(&triggers_of("on: {push: {}, \"pull_request\":}")),
+            events(&triggers_of(indoc! {r#"
+                on:
+                  push: {}
+                  pull_request:
+            "#})),
+        ],
+        expected: [
+            known(&[TriggerEvent::Push, TriggerEvent::PullRequest]),
+            known(&[TriggerEvent::Push, TriggerEvent::PullRequest]),
+            known(&[TriggerEvent::Push, TriggerEvent::PullRequest]),
+        ]
+    );
+}
+
+/// GitHub run 49687092990 ran a workflow with `Workflow_Call` and an input of `type: notatype`,
+/// and run 49687101441 rejected the same input under `workflow_call` at `notatype`.
+#[test]
+fn a_special_event_key_in_another_case_takes_the_configuration_of_other_events() {
+    let fixture = Fixture::new(include_str!("fixtures/mixed-case-special-event-keys.yml"));
+    let lowered = fixture.workflow();
+    let triggers = lowered.value.unwrap().triggers.unwrap();
+    similar_asserts::assert_eq!(
+        actual: (
+            events(&triggers),
+            triggers
+                .triggers
+                .iter()
+                .map(|trigger| matches!(trigger.configuration, TriggerConfiguration::Webhook(_)))
+                .collect::<Vec<_>>(),
+        ),
+        expected: (
+            known(&[TriggerEvent::WorkflowCall, TriggerEvent::WorkflowDispatch]),
+            vec![true, true],
+        )
+    );
+}

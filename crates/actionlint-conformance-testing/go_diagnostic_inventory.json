@@ -5488,7 +5488,7 @@
 				"syntax-check/template-limit-exceeded"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/yaml-excessive-aliasing.yml",
-			"note": "source lies in the go-yaml module; Go stops at the alias where its alias ratio trips, Rust at the alias where the runner's event limit is passed, and Rust also reports empty-job 4:3 because it drops the job's remaining keys after the limit; codec admission (alias_projection.go:67) applies the same limit after the parse already passed it, so it adds no reachable message"
+			"note": "source lies in the go-yaml module; Go stops at the alias where its alias ratio trips, Rust at the alias written in the file whose expansion passes the runner's event limit; codec admission (alias_projection.go:67) applies the same limit after the parse already passed it, so it adds no reachable message"
 		},
 		{
 			"rule": "syntax-check",
