@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use actionlint::diagnostic::{EvaluationPoint, Severity};
+use actionlint::diagnostic::{EvaluationPoint, GithubRejection, Severity};
 use actionlint::project_model::{ActionDeclaration, Project, UsesResolution};
 use actionlint::source_text::SourceId;
 use actionlint::{
@@ -142,7 +142,8 @@ impl ProbeDirectory {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum RunVerdict {
-    FailsAtLoadOrStartup,
+    FailsAtLoad,
+    FailsAtStartup,
     FailsWhenItsStepOrJobIsReached,
     Runs,
 }
@@ -267,6 +268,7 @@ fn documents_each_run_reads(project: &Project) -> BTreeMap<SourceId, BTreeSet<So
 struct ReportedFinding {
     severity: Severity,
     code: String,
+    github_rejection: Option<GithubRejection>,
     evaluation_point: Option<EvaluationPoint>,
 }
 
@@ -369,6 +371,7 @@ fn findings_by_probe_file(
                     .insert(ReportedFinding {
                         severity: diagnostic.severity(),
                         code: format!("{}/{}", diagnostic.rule(), diagnostic.code()),
+                        github_rejection: diagnostic.github_rejection(),
                         evaluation_point: evaluation_point_of(&checked.project, diagnostic),
                     });
             }
@@ -379,7 +382,12 @@ fn findings_by_probe_file(
 
 fn run_verdict_of_a_finding(finding: &ReportedFinding) -> RunVerdict {
     match finding.evaluation_point {
-        Some(EvaluationPoint::WorkflowLoad) => RunVerdict::FailsAtLoadOrStartup,
+        Some(EvaluationPoint::WorkflowLoad) => match finding.github_rejection {
+            Some(GithubRejection::WhenGithubLoadsTheFile) => RunVerdict::FailsAtLoad,
+            Some(GithubRejection::WhereGithubEvaluatesThePlace) | None => {
+                RunVerdict::FailsAtStartup
+            }
+        },
         Some(
             EvaluationPoint::ActionLoadAtTheUsingStep
             | EvaluationPoint::JobSetUp
@@ -400,9 +408,10 @@ fn run_verdict_of_the_pipeline(reported: &BTreeSet<ReportedFinding>) -> RunVerdi
 
 fn run_verdict_of_github(verdict: GithubVerdict) -> RunVerdict {
     match verdict {
-        GithubVerdict::RejectedAtLoad
-        | GithubVerdict::RunFailedAtStartup
-        | GithubVerdict::RunFailedBeforeAnyJobRan => RunVerdict::FailsAtLoadOrStartup,
+        GithubVerdict::RejectedAtLoad => RunVerdict::FailsAtLoad,
+        GithubVerdict::RunFailedAtStartup | GithubVerdict::RunFailedBeforeAnyJobRan => {
+            RunVerdict::FailsAtStartup
+        }
         GithubVerdict::JobFailedBeforeItsSteps
         | GithubVerdict::StepFailed
         | GithubVerdict::RanAndSkippedTheFailingStepOrJob => {
