@@ -3712,12 +3712,14 @@ const GO_DIFFERENCES_POSITIONS: ProbeDirectory = ProbeDirectory::new(
 )
 .with_files_outside_the_workflows_directory(GO_DIFFERENCES_FILES_OUTSIDE_THE_WORKFLOWS_DIRECTORY);
 
-/// GitHub reads the configuration of `workflow_call` only under the exact key.
+/// GitHub reads the configuration of `workflow_call` only under the exact key, and reads a flow
+/// key with a colon and no value as an event name with the colon.
 ///
 /// ```yaml
 /// on:
 ///   Workflow_Call:          # the run ran
 ///     inputs: {x: {type: notatype}}
+/// on: {push: {}, pull_request:}  # GitHub rejected the file at 2:38
 /// ```
 const EVENT_KEY_MEASUREMENTS: ProbeDirectory = ProbeDirectory::new(
     "2026-12-16-g1-g99",
@@ -3726,6 +3728,16 @@ const EVENT_KEY_MEASUREMENTS: ProbeDirectory = ProbeDirectory::new(
         ProbeFile::new("probe-g1-upper-notatype.yml", GithubVerdict::Ran),
         ProbeFile::new("probe-g1-lower-valid.yml", GithubVerdict::Ran),
         ProbeFile::new("probe-g1-lower-notatype.yml", GithubVerdict::RejectedAtLoad),
+        ProbeFile::new(
+            "probe-g99-flow-pull-request-colon.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-event")]),
+        ProbeFile::new(
+            "probe-g99-flow-dispatch-first.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-event")]),
     ],
 );
 

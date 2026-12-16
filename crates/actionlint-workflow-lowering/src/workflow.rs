@@ -1,5 +1,6 @@
 use actionlint_template_tree::TemplateDocument;
 use actionlint_workflow_model::{MappingPosition, Workflow};
+use actionlint_yaml_syntax::{YamlSyntaxProblem, YamlSyntaxProblemKind};
 
 use crate::alias_use_sites::alias_uses_of;
 use crate::dialects::{WORKFLOW_DIALECT, check_anchors_and_aliases};
@@ -7,8 +8,16 @@ use crate::loose_mapping_definitions::LooseMappingDefinition;
 use crate::lowerer::{Emptiness, Expressions, Lowerer};
 use crate::problems::Lowered;
 
-pub fn lower_workflow(template: &TemplateDocument<'_>) -> Lowered<Workflow> {
+pub fn lower_workflow(
+    template: &TemplateDocument<'_>,
+    yaml_syntax_problems: &[YamlSyntaxProblem],
+) -> Lowered<Workflow> {
     let mut lowerer = Lowerer::new(&WORKFLOW_DIALECT);
+    lowerer.colons_inside_flow_plain_scalars = yaml_syntax_problems
+        .iter()
+        .filter(|problem| problem.kind == YamlSyntaxProblemKind::ColonInsideFlowPlainScalar)
+        .map(|problem| problem.span.start())
+        .collect();
     check_anchors_and_aliases(
         &WORKFLOW_DIALECT,
         template.yaml_document,

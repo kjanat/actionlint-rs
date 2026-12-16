@@ -15,10 +15,13 @@ use actionlint_yaml_syntax::parse_yaml;
 fn lowered_workflow(text: &str) -> Workflow {
     let source = SourceText::new(SourceId::new(0), "workflow.yml", text).unwrap();
     let stream = parse_yaml(&source);
-    lower_workflow(&read_template_tree(
-        &stream.documents[0],
-        WORKFLOW_DIALECT.template_nesting_depth_limit.value,
-    ))
+    lower_workflow(
+        &read_template_tree(
+            &stream.documents[0],
+            WORKFLOW_DIALECT.template_nesting_depth_limit.value,
+        ),
+        &stream.syntax_problems,
+    )
     .value
     .unwrap()
 }

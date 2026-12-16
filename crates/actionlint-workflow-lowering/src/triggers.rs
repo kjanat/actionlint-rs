@@ -2,7 +2,7 @@ use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_glob_matching::{
     FilterPattern, FilterPatternKind, FilterPatternProblemKind, parse_filter_pattern,
 };
-use actionlint_source_text::Span;
+use actionlint_source_text::{ByteOffset, Span};
 use actionlint_template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
 use actionlint_workflow_model::{
     ACTIVITY_TYPE_NAMES, ActivityTypeEntry, ActivityTypes, DeclarationSection, MappingPosition,
@@ -80,6 +80,23 @@ fn trigger_event_named(name: String) -> TriggerEventName {
         })
 }
 
+/// The workflow service reads a plain key of a flow mapping that a `:` and a flow indicator
+/// follow as a name that ends in `:`. GitHub run 49687104971 rejected
+/// `on: {push: {}, pull_request:}` at `pull_request:` as an unknown event.
+fn workflow_service_reading_of_event_key(
+    colons_inside_flow_plain_scalars: &[ByteOffset],
+    key: Spanned<String>,
+) -> Spanned<String> {
+    let colon = key.span.end();
+    match Span::new(key.span.start(), ByteOffset::new(colon.to_u32() + 1)) {
+        Some(span) if colons_inside_flow_plain_scalars.contains(&colon) => Spanned {
+            value: format!("{}:", key.value),
+            span,
+        },
+        Some(_) | None => key,
+    }
+}
+
 fn is_null(node: &TemplateNode<'_>) -> bool {
     matches!(
         &node.kind,
@@ -108,7 +125,10 @@ impl Lowerer {
                 .literal_entries
                 .into_iter()
                 .map(|entry| {
-                    let key = entry.key;
+                    let key = workflow_service_reading_of_event_key(
+                        &self.colons_inside_flow_plain_scalars,
+                        entry.key,
+                    );
                     let event = self.trigger_event(key.value.clone(), key.span);
                     Trigger {
                         span: key.span.cover(entry.value.span),
