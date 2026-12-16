@@ -606,7 +606,7 @@ fn parse_and_lower(
     ProjectDocument::new(source, kind, role, origin, model, problems, layout)
 }
 
-/// GitHub reads the first document of a workflow file up to its root node and ignores the rest.
+/// GitHub reads the first document of a workflow file and ignores the later ones.
 ///
 /// ```yaml
 /// jobs:
@@ -623,8 +623,8 @@ fn yaml_syntax_problems_that_github_reads(
     stream: &YamlStream,
     kind: DocumentKind,
 ) -> Vec<YamlSyntaxProblem> {
-    let end_of_the_read_text = match (kind, stream.documents.first()) {
-        (DocumentKind::Workflow, Some(first)) => first.root.span.end(),
+    let start_of_the_second_document = match (kind, stream.documents.get(1)) {
+        (DocumentKind::Workflow, Some(second)) => second.span.start(),
         (DocumentKind::Workflow, None) | (DocumentKind::ActionManifest, _) => {
             return stream.syntax_problems.clone();
         }
@@ -632,7 +632,7 @@ fn yaml_syntax_problems_that_github_reads(
     stream
         .syntax_problems
         .iter()
-        .filter(|problem| problem.span.start() < end_of_the_read_text)
+        .filter(|problem| problem.span.start() < start_of_the_second_document)
         .cloned()
         .collect()
 }
