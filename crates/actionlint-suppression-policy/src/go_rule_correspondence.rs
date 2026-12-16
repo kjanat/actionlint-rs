@@ -171,6 +171,10 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
                 rule: "syntax-check",
                 code: "wrong-value-shape",
             },
+            CorrespondingCheck::OneCode {
+                rule: "workflow-call",
+                code: "input-value-does-not-match-input-type",
+            },
         ],
     },
     GoRuleCorrespondence {
@@ -241,6 +245,13 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
                 code: "empty-docker-image-tag",
             },
         ],
+    },
+    GoRuleCorrespondence {
+        go_rule: "invalid-dockerfile",
+        checks: &[CorrespondingCheck::OneCode {
+            rule: "syntax-check",
+            code: "container-image-without-docker-prefix",
+        }],
     },
     GoRuleCorrespondence {
         go_rule: "job-needs",

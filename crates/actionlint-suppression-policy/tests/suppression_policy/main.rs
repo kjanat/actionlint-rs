@@ -1556,6 +1556,7 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
             "expression-syntax",
             "glob",
             "invalid-action-reference",
+            "invalid-dockerfile",
             "parallel-steps",
             "permissions",
             "shell-name",
