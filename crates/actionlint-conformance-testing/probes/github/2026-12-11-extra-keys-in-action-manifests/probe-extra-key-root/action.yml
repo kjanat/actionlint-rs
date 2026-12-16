@@ -1,0 +1,9 @@
+name: Probe extra key at the root
+description: Print one line
+links:
+  documentation: https://example.com
+runs:
+  using: composite
+  steps:
+    - run: echo reached
+      shell: bash

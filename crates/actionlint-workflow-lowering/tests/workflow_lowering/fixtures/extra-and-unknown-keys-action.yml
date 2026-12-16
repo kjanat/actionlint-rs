@@ -1,0 +1,21 @@
+name: n
+description: d
+links: x
+branding:
+  shade: dark
+inputs:
+  level:
+    type: string
+outputs:
+  result:
+    value: done
+    type: string
+runs:
+  using: composite
+  timeout: 5
+  steps:
+    - run: echo
+      shell: bash
+      note: extra
+    - uses: ./inner
+      note: extra

@@ -247,7 +247,7 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
         go_rule: "misspelled-action-metadata-key",
         checks: &[CorrespondingCheck::OneCode {
             rule: "syntax-check",
-            code: "ignored-unknown-key",
+            code: "extra-key",
         }],
     },
     GoRuleCorrespondence {
