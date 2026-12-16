@@ -1,0 +1,7 @@
+on: {push: {branches: ['probe/**']}, push:}
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo

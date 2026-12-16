@@ -170,6 +170,16 @@ impl Lowerer {
         mapping: &'tree TemplateMapping<'yaml>,
         expressions: Expressions,
     ) -> ClassifiedMapping<'tree, 'yaml> {
+        self.classify_mapping_with_keys_read_as(span, mapping, expressions, |key| key)
+    }
+
+    pub(crate) fn classify_mapping_with_keys_read_as<'tree, 'yaml>(
+        &mut self,
+        span: Span,
+        mapping: &'tree TemplateMapping<'yaml>,
+        expressions: Expressions,
+        read_key: impl Fn(Spanned<String>) -> Spanned<String>,
+    ) -> ClassifiedMapping<'tree, 'yaml> {
         let comparison = self.dialect.key_case.value.duplicate_detection;
         let mut classified = ClassifiedMapping {
             span,
@@ -186,6 +196,7 @@ impl Lowerer {
                     },
                 ),
                 KeyClass::Literal(key) => {
+                    let key = read_key(key);
                     let first = classified
                         .literal_entries
                         .iter()
