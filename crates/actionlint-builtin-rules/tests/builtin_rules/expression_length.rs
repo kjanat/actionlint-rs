@@ -141,3 +141,43 @@ fn expression_length_reports_workflow_and_manifest_expressions() {
         .collect();
     similar_asserts::assert_eq!(actual: documents, expected: ["workflow.yml", "action.yml"]);
 }
+
+#[test]
+fn expression_length_measures_a_job_and_a_step_condition() {
+    let conditions_of_length = |length: usize| {
+        let literal = "a".repeat(length - "format('')".len());
+        formatdoc!(
+            r#"
+                on: push
+                jobs:
+                  test:
+                    if: format('{literal}')
+                    runs-on: ubuntu-latest
+                    steps:
+                      - if: ${{{{ format('{literal}') }}}}
+                        run: echo
+            "#
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            length_findings(&conditions_of_length(21000)),
+            length_findings(&conditions_of_length(21001)),
+        ],
+        expected: [
+            vec![],
+            vec![
+                (
+                    "expression-exceeds-maximum-length".to_owned(),
+                    "the expression is 21001 characters long, and the runner rejects expressions longer than 21000".to_owned(),
+                    None
+                ),
+                (
+                    "expression-exceeds-maximum-length".to_owned(),
+                    "the expression is 21001 characters long, and the runner rejects expressions longer than 21000".to_owned(),
+                    None
+                ),
+            ],
+        ]
+    );
+}
