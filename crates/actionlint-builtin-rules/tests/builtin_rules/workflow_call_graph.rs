@@ -3,7 +3,7 @@ use actionlint_project_model::{
 };
 use indoc::{formatdoc, indoc};
 
-use crate::common::{Finding, ProjectFixture, findings};
+use crate::common::{Finding, ProjectFixture, findings, findings_with_related_location_texts};
 use crate::findings_reported_through_calls::{
     CallLocation, call_in_job, findings_reported_through_calls, places_and_calls,
 };
@@ -89,8 +89,7 @@ fn a_call_of_a_missing_local_workflow_is_reported_at_its_uses() {
     similar_asserts::assert_eq!(actual: findings[0].help, expected: None);
 }
 
-#[test]
-fn two_workflows_that_call_each_other_form_a_cycle() {
+fn project_with_a_caller_of_two_workflows_that_call_each_other() -> Project {
     let mut fixture = ProjectFixture::new();
     let first = fixture.workflow(
         ".github/workflows/first.yml",
@@ -124,7 +123,15 @@ fn two_workflows_that_call_each_other_form_a_cycle() {
     );
     fixture.resolve_jobs_to_workflow("./.github/workflows/first.yml", first);
     fixture.resolve_jobs_to_workflow("./.github/workflows/second.yml", second);
-    let findings = findings_reported_through_calls(&fixture.build(), RULE);
+    fixture.build()
+}
+
+#[test]
+fn two_workflows_that_call_each_other_form_a_cycle() {
+    let findings = findings_reported_through_calls(
+        &project_with_a_caller_of_two_workflows_that_call_each_other(),
+        RULE,
+    );
     similar_asserts::assert_eq!(
         actual: places_and_calls(&findings),
         expected: [
@@ -140,6 +147,12 @@ fn two_workflows_that_call_each_other_form_a_cycle() {
                 "./.github/workflows/first.yml",
                 vec![],
             ),
+            (
+                ".github/workflows/ci.yml",
+                "called-workflow-fails-to-load",
+                "./.github/workflows/first.yml",
+                vec![],
+            ),
         ]
     );
     similar_asserts::assert_eq!(
@@ -147,6 +160,120 @@ fn two_workflows_that_call_each_other_form_a_cycle() {
         expected: "reusable workflow \"./.github/workflows/second.yml\" leads back to this workflow, and GitHub rejects a loop of workflow calls"
     );
     similar_asserts::assert_eq!(actual: findings[0].help, expected: None);
+}
+
+#[test]
+fn a_call_of_a_workflow_in_a_loop_of_workflow_calls_fails_to_load_at_the_call() {
+    let found = findings_with_related_location_texts(
+        &project_with_a_caller_of_two_workflows_that_call_each_other(),
+        RULE,
+    );
+    similar_asserts::assert_eq!(
+        actual: found
+            .iter()
+            .filter(|finding| finding.finding.document == ".github/workflows/ci.yml")
+            .map(|finding| {
+                (
+                    finding.finding.text.as_str(),
+                    finding.finding.message.as_str(),
+                    finding.finding.help.as_deref(),
+                    finding.related_location_texts.clone(),
+                )
+            })
+            .collect::<Vec<_>>(),
+        expected: [(
+            "./.github/workflows/first.yml",
+            "the called workflow calls a workflow that fails to load, and GitHub rejects this workflow",
+            Some(
+                "fix the call of \"./.github/workflows/second.yml\" in \"./.github/workflows/first.yml\""
+            ),
+            vec![(
+                ".github/workflows/first.yml".to_owned(),
+                "./.github/workflows/second.yml".to_owned()
+            )],
+        )]
+    );
+}
+
+#[test]
+fn a_call_reports_a_failure_behind_a_workflow_that_two_of_its_callees_call_and_that_loads() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        ".github/workflows/ci.yml",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              call:
+                uses: ./.github/workflows/both.yml
+        "#},
+    );
+    let both = fixture.workflow(
+        ".github/workflows/both.yml",
+        indoc! {r#"
+            on: workflow_call
+            permissions: {}
+            jobs:
+              first:
+                uses: ./.github/workflows/first.yml
+              second:
+                uses: ./.github/workflows/second.yml
+        "#},
+    );
+    let first = fixture.workflow(
+        ".github/workflows/first.yml",
+        indoc! {r#"
+            on: workflow_call
+            permissions: {}
+            jobs:
+              shared:
+                uses: ./.github/workflows/shared.yml
+        "#},
+    );
+    let second = fixture.workflow(
+        ".github/workflows/second.yml",
+        indoc! {r#"
+            on: workflow_call
+            permissions: {}
+            jobs:
+              shared:
+                uses: ./.github/workflows/shared.yml
+              missing:
+                uses: ./.github/workflows/missing.yml
+        "#},
+    );
+    let shared = fixture.workflow(
+        ".github/workflows/shared.yml",
+        indoc! {r#"
+            on: workflow_call
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo build
+        "#},
+    );
+    fixture.resolve_jobs_to_workflow("./.github/workflows/both.yml", both);
+    fixture.resolve_jobs_to_workflow("./.github/workflows/first.yml", first);
+    fixture.resolve_jobs_to_workflow("./.github/workflows/second.yml", second);
+    fixture.resolve_jobs_to_workflow("./.github/workflows/shared.yml", shared);
+    fixture.resolve_jobs_to_missing_workflow_file("./.github/workflows/missing.yml");
+    let found = findings_with_related_location_texts(&fixture.build(), RULE);
+    similar_asserts::assert_eq!(
+        actual: found
+            .iter()
+            .filter(|finding| finding.finding.document == ".github/workflows/ci.yml")
+            .map(|finding| (finding.finding.code.as_str(), finding.related_location_texts.clone()))
+            .collect::<Vec<_>>(),
+        expected: [(
+            "called-workflow-fails-to-load",
+            vec![(
+                ".github/workflows/both.yml".to_owned(),
+                "./.github/workflows/second.yml".to_owned()
+            )],
+        )]
+    );
 }
 
 #[test]
@@ -265,7 +392,7 @@ fn the_call_past_ten_nested_reusable_workflow_calls_is_reported_through_its_chai
     let findings = findings_reported_through_calls(&chain_of_workflows(12), RULE);
     similar_asserts::assert_eq!(
         actual: findings[0].statement,
-        expected: "this call of reusable workflow \"./.github/workflows/level12.yml\" is nested call 11 below the top-level workflow, and GitHub rejects the top-level workflow when it nests more than 10 calls"
+        expected: "this call is nested call 11 below the top-level workflow, and GitHub rejects more than 10 nested calls"
     );
     similar_asserts::assert_eq!(actual: findings[0].help, expected: None);
 }

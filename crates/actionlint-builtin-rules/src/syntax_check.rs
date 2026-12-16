@@ -12,7 +12,7 @@ use actionlint_workflow_lowering::{
     ValueDomain,
 };
 use actionlint_workflow_model::{TRIGGER_EVENT_NAMES, TriggerEventName, UnknownUsesReason};
-use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle, YamlSyntaxProblemKind};
+use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
 
 use crate::mapping_position_names::mapping_position_name;
 use crate::permissions::is_permissions_problem;
@@ -134,7 +134,9 @@ pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = rejected_by_github("template-limit
 /// insert of a new key, such as `arch` next to `os`, ran.
 ///
 /// [evaluator]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L191
-pub const INSERTED_KEY_REPEATS_A_KEY: RuleCode = rejected_by_github("inserted-key-repeats-a-key");
+pub const INSERTED_KEY_REPEATS_A_KEY: RuleCode =
+    RuleCode::new("inserted-key-repeats-a-key", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 /// GitHub rejects a workflow file with a mapping or sequence under `${{ insert }}` in a mapping of
 /// strings, and the runner fails the step that uses such an action manifest.
 ///
@@ -266,19 +268,11 @@ impl Rule for SyntaxCheck {
             let (code, message) = template_problem(problem);
             report.report(code, problem.span, message);
         }
-        let unterminated_flow_collection_starts: Vec<ByteOffset> = problems
-            .yaml_syntax_problems
+        for problem in problems
+            .lowering_problems
             .iter()
-            .filter(|problem| problem.kind == YamlSyntaxProblemKind::UnterminatedFlowCollection)
-            .map(|problem| problem.span.start())
-            .collect();
-        for problem in problems.lowering_problems.iter().filter(|problem| {
-            !is_permissions_problem(problem)
-                && !is_a_wrong_shape_of_an_unterminated_flow_collection(
-                    problem,
-                    &unterminated_flow_collection_starts,
-                )
-        }) {
+            .filter(|problem| !is_permissions_problem(problem))
+        {
             let reported = match (&problem.kind, subject.origin()) {
                 (
                     LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry,
@@ -316,14 +310,6 @@ impl Rule for SyntaxCheck {
             }
         }
     }
-}
-
-fn is_a_wrong_shape_of_an_unterminated_flow_collection(
-    problem: &LoweringProblem,
-    unterminated_flow_collection_starts: &[ByteOffset],
-) -> bool {
-    matches!(problem.kind, LoweringProblemKind::WrongValueShape { .. })
-        && unterminated_flow_collection_starts.contains(&problem.span.start())
 }
 
 fn lowering_problem_fix(
@@ -424,6 +410,7 @@ fn lowering_problem_fix(
         | LoweringProblemKind::MissingOneOfKeys { .. }
         | LoweringProblemKind::AmbiguousStepKind { .. }
         | LoweringProblemKind::WrongValueShape { .. }
+        | LoweringProblemKind::WrongShapeOfAValueTheRunnerNeverReads { .. }
         | LoweringProblemKind::EmptyString
         | LoweringProblemKind::ExpressionNotAllowed { .. }
         | LoweringProblemKind::DuplicateKey { .. }
@@ -554,6 +541,7 @@ pub(crate) fn lowering_problem(
         | LoweringProblemKind::MissingOneOfKeys { .. }
         | LoweringProblemKind::AmbiguousStepKind { .. }
         | LoweringProblemKind::WrongValueShape { .. }
+        | LoweringProblemKind::WrongShapeOfAValueTheRunnerNeverReads { .. }
         | LoweringProblemKind::EmptyString
         | LoweringProblemKind::ExpressionNotAllowed { .. }
         | LoweringProblemKind::DuplicateKey { .. }
@@ -578,6 +566,14 @@ pub(crate) fn lowering_problem(
         reading,
         wording,
     }
+}
+
+fn expected_shape_names(expected: &[ExpectedShape]) -> String {
+    expected
+        .iter()
+        .map(|shape| expected_shape_name(*shape))
+        .collect::<Vec<_>>()
+        .join(" or ")
 }
 
 fn lowering_problem_statement(
@@ -641,13 +637,20 @@ fn lowering_problem_statement(
             format!(
                 "value is {}, and {} is expected here",
                 found_shape_name(*found),
-                expected
-                    .iter()
-                    .map(|shape| expected_shape_name(*shape))
-                    .collect::<Vec<_>>()
-                    .join(" or ")
+                expected_shape_names(expected)
             ),
         ),
+        LoweringProblemKind::WrongShapeOfAValueTheRunnerNeverReads { expected, found } => {
+            return (
+                &WRONG_VALUE_SHAPE,
+                Some(GithubReading::AcceptedAndIgnored),
+                format!(
+                    "value is {}, {} is expected here, and the runner never reads this value",
+                    found_shape_name(*found),
+                    expected_shape_names(expected)
+                ),
+            );
+        }
         LoweringProblemKind::EmptyString => (
             &EMPTY_STRING,
             "value is an empty string, and this key needs text".to_owned(),

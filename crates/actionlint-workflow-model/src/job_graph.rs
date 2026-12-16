@@ -5,17 +5,16 @@ use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use crate::{Job, Spanned, Workflow};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum UnsatisfiedNeedReason {
+pub enum RejectedNeedReason {
     DependencyCycle,
-    NeededJobNeverStarts,
     UnknownJob,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct UnsatisfiedNeed<'project> {
+pub struct RejectedNeed<'project> {
     pub job: &'project Job,
     pub need: &'project Spanned<String>,
-    pub reason: UnsatisfiedNeedReason,
+    pub reason: RejectedNeedReason,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -27,14 +26,14 @@ pub enum JobGraphEntry {
 #[derive(Debug, Clone, PartialEq)]
 pub struct JobGraph<'project> {
     pub entry: JobGraphEntry,
-    pub unsatisfied_needs: Vec<UnsatisfiedNeed<'project>>,
+    pub rejected_needs: Vec<RejectedNeed<'project>>,
 }
 
 impl<'project> JobGraph<'project> {
-    pub fn unsatisfied_needs_of(&self, job: &Job) -> Vec<UnsatisfiedNeed<'project>> {
-        self.unsatisfied_needs
+    pub fn rejected_needs_of(&self, job: &Job) -> Vec<RejectedNeed<'project>> {
+        self.rejected_needs
             .iter()
-            .filter(|unsatisfied| std::ptr::eq(unsatisfied.job, job))
+            .filter(|rejected| std::ptr::eq(rejected.job, job))
             .copied()
             .collect()
     }
@@ -81,19 +80,21 @@ pub fn job_graph_of(workflow: &Workflow) -> JobGraph<'_> {
             }
         }
     }
-    let unsatisfied_needs = pending
+    let rejected_needs = pending
         .iter()
         .flat_map(|pending_job| {
-            pending_job.needs.iter().map(|need| UnsatisfiedNeed {
-                job: pending_job.job,
-                need,
-                reason: unsatisfied_need_reason(&pending, &need.value),
+            pending_job.needs.iter().filter_map(|need| {
+                Some(RejectedNeed {
+                    job: pending_job.job,
+                    need,
+                    reason: rejected_need_reason(&pending, &need.value)?,
+                })
             })
         })
         .collect();
     JobGraph {
         entry,
-        unsatisfied_needs,
+        rejected_needs,
     }
 }
 
@@ -106,16 +107,16 @@ fn pending_job_named<'graph, 'project>(
         .find(|pending_job| equals_ordinal_ignore_case(&pending_job.job.id.value, id))
 }
 
-fn unsatisfied_need_reason(pending: &[PendingJob<'_>], needed: &str) -> UnsatisfiedNeedReason {
+fn rejected_need_reason(pending: &[PendingJob<'_>], needed: &str) -> Option<RejectedNeedReason> {
     let Some(start) = pending_job_named(pending, needed) else {
-        return UnsatisfiedNeedReason::UnknownJob;
+        return Some(RejectedNeedReason::UnknownJob);
     };
     let mut visited: Vec<&str> = Vec::new();
     let mut frontier: Vec<&PendingJob<'_>> = vec![start];
     while let Some(current) = frontier.pop() {
         for need in &current.needs {
             if equals_ordinal_ignore_case(&need.value, needed) {
-                return UnsatisfiedNeedReason::DependencyCycle;
+                return Some(RejectedNeedReason::DependencyCycle);
             }
             let seen = visited
                 .iter()
@@ -126,5 +127,5 @@ fn unsatisfied_need_reason(pending: &[PendingJob<'_>], needed: &str) -> Unsatisf
             }
         }
     }
-    UnsatisfiedNeedReason::NeededJobNeverStarts
+    None
 }

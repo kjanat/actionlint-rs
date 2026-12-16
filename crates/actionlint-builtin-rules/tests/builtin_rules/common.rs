@@ -148,6 +148,24 @@ impl ProjectFixture {
         }
     }
 
+    pub fn resolve_jobs_to_missing_workflow_file(&mut self, uses: &str) {
+        let locations: Vec<_> = self
+            .builder
+            .uses_sites()
+            .into_iter()
+            .filter(|site| {
+                site.specification.text.value == uses && matches!(site.caller, UsesCaller::Job(_))
+            })
+            .map(|site| site.id)
+            .collect();
+        assert!(!locations.is_empty(), "no job uses site {uses}");
+        for location in locations {
+            self.builder
+                .resolve_uses(location, UsesResolution::LocalWorkflowFileMissing)
+                .unwrap();
+        }
+    }
+
     pub fn record_nothing_found(&mut self, uses: &str) {
         self.record_unavailable(uses, &ReferenceUnavailability::NothingFoundAtReference);
     }

@@ -5,16 +5,19 @@ use std::fmt;
 use actionlint_diagnostic::{Completeness, Location};
 use actionlint_github_runner_compatibility::{CalendarDate, RunnerInventory};
 use actionlint_source_text::{ByteOffset, SourceId, SourceText, SourceTextTooLarge, Span};
-use actionlint_template_tree::read_template_tree;
+use actionlint_template_tree::{TemplateProblem, TemplateProblemKind, read_template_tree};
 use actionlint_workflow_lowering::{
     DocumentKind, LoweringProblem, file_dialect, lower_action_manifest, lower_workflow,
 };
 use actionlint_workflow_model::{ActionManifest, Document};
-use actionlint_yaml_syntax::{Node, NodeKind, OmissionReason, parse_yaml};
+use actionlint_yaml_syntax::{
+    Node, NodeKind, OmissionReason, YamlStream, YamlSyntaxProblem, parse_yaml,
+};
 
 use crate::actions::{Action, ActionDeclaration, ActionId};
 use crate::documents::{
     DocumentId, DocumentLayout, DocumentOrigin, DocumentProblems, DocumentRole, ProjectDocument,
+    first_yaml_problem_that_github_rejects,
 };
 use crate::repository_files::{
     RepositoryFileMode, RepositoryFileModes, RepositoryFileScope, RepositoryPathPresence,
@@ -172,6 +175,20 @@ impl Project {
     pub fn is_reached_only_through_calls(&self, document: DocumentId) -> bool {
         self.documents_reached_only_through_calls
             .contains(&document)
+    }
+
+    /// The project workflow files that resolution loaded for a call and that no requested path
+    /// names.
+    pub fn workflows_reached_only_through_calls(&self) -> BTreeSet<DocumentId> {
+        self.documents
+            .iter()
+            .filter(|document| {
+                document.kind() == DocumentKind::Workflow
+                    && document.origin() == DocumentOrigin::ProjectFile
+                    && self.is_reached_only_through_calls(document.id())
+            })
+            .map(ProjectDocument::id)
+            .collect()
     }
 
     /// The parsed `action.yml` of an action.
@@ -518,8 +535,9 @@ fn parse_and_lower(
     origin: DocumentOrigin,
 ) -> ProjectDocument {
     let stream = parse_yaml(&source);
+    let read_syntax_problems = yaml_syntax_problems_that_github_reads(&stream, kind);
     let mut problems = DocumentProblems {
-        yaml_syntax_problems: stream.syntax_problems.clone(),
+        yaml_syntax_problems: read_syntax_problems.clone(),
         template_problems: Vec::new(),
         lowering_problems: Vec::new(),
         completeness: stream
@@ -536,6 +554,14 @@ fn parse_and_lower(
             })
             .fold(Completeness::complete(), Completeness::combined_with),
     };
+    if let Some(rejected) = first_yaml_problem_that_github_rejects(&read_syntax_problems, kind) {
+        problems.yaml_syntax_problems = vec![rejected.clone()];
+        let layout = DocumentLayout {
+            comments: stream.comments.clone(),
+            multi_line_scalars: Vec::new(),
+        };
+        return ProjectDocument::new(source, kind, role, origin, None, problems, layout);
+    }
     let Some(yaml_document) = stream.documents.first() else {
         problems.lowering_problems = vec![LoweringProblem::source_without_yaml_document()];
         let layout = DocumentLayout {
@@ -555,6 +581,13 @@ fn parse_and_lower(
         file_dialect(kind).template_nesting_depth_limit.value,
     );
     problems.template_problems = template.problems.clone();
+    if kind == DocumentKind::Workflow
+        && let Some(recursive) = first_recursive_alias(&template.problems)
+    {
+        problems.yaml_syntax_problems = Vec::new();
+        problems.template_problems = vec![recursive.clone()];
+        return ProjectDocument::new(source, kind, role, origin, None, problems, layout);
+    }
     let model = match kind {
         DocumentKind::Workflow => {
             let lowered = lower_workflow(&template, &stream.syntax_problems);
@@ -571,6 +604,46 @@ fn parse_and_lower(
         .lowering_problems
         .extend(LoweringProblem::additional_yaml_documents(&stream, kind));
     ProjectDocument::new(source, kind, role, origin, model, problems, layout)
+}
+
+/// GitHub reads the first document of a workflow file and ignores the later ones.
+///
+/// ```yaml
+/// jobs:
+///   probe:
+///     runs-on: ubuntu-slim
+///     steps:
+///       - run: echo ok
+/// ---
+/// foo: [unclosed
+/// ```
+///
+/// The run started. GitHub rejected the same `foo: [unclosed` inside the first document at load.
+fn yaml_syntax_problems_that_github_reads(
+    stream: &YamlStream,
+    kind: DocumentKind,
+) -> Vec<YamlSyntaxProblem> {
+    let start_of_the_second_document = match (kind, stream.documents.get(1)) {
+        (DocumentKind::Workflow, Some(second)) => second.span.start(),
+        (DocumentKind::Workflow, None) | (DocumentKind::ActionManifest, _) => {
+            return stream.syntax_problems.clone();
+        }
+    };
+    stream
+        .syntax_problems
+        .iter()
+        .filter(|problem| problem.span.start() < start_of_the_second_document)
+        .cloned()
+        .collect()
+}
+
+/// YamlDotNet defines an anchor when its node ends, so an alias inside that node names an anchor
+/// that does not exist yet, and the reader stops there with its first error.
+fn first_recursive_alias(problems: &[TemplateProblem]) -> Option<&TemplateProblem> {
+    problems
+        .iter()
+        .filter(|problem| matches!(problem.kind, TemplateProblemKind::RecursiveAlias { .. }))
+        .min_by_key(|problem| problem.span.start())
 }
 
 fn collect_multi_line_scalars(source: &SourceText, node: &Node, spans: &mut Vec<Span>) {

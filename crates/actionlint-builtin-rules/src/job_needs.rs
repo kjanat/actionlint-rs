@@ -2,7 +2,7 @@ use actionlint_diagnostic::{GithubRejection, Severity};
 use actionlint_rule_api::{
     JobNeeds, JobNeedsView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::UnsatisfiedNeedReason;
+use actionlint_workflow_model::RejectedNeedReason;
 
 use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
 
@@ -15,21 +15,13 @@ pub const NEEDS_DEPENDENCY_CYCLE: RuleCode =
     RuleCode::new("needs-dependency-cycle", Severity::Error)
         .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const NEEDS_JOB_THAT_NEVER_STARTS: RuleCode =
-    RuleCode::new("needs-job-that-never-starts", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
-
 impl Rule for JobNeedsCheck {
     type Subject = JobNeeds;
 
     const METADATA: RuleMetadata = RuleMetadata::new(
         "job-needs",
         "Report needs on unknown jobs and on jobs that a dependency cycle keeps from starting",
-        &[
-            &NEEDS_UNKNOWN_JOB,
-            &NEEDS_DEPENDENCY_CYCLE,
-            &NEEDS_JOB_THAT_NEVER_STARTS,
-        ],
+        &[&NEEDS_UNKNOWN_JOB, &NEEDS_DEPENDENCY_CYCLE],
     );
 
     fn check<'project>(
@@ -59,39 +51,32 @@ impl Rule for JobNeedsCheck {
                     .collect()
             })
             .unwrap_or_default();
-        for unsatisfied in &subject.unsatisfied {
-            let need = &unsatisfied.need.value;
-            let (code, message) = match unsatisfied.reason {
-                UnsatisfiedNeedReason::UnknownJob => (
+        for rejected in &subject.rejected {
+            let need = &rejected.need.value;
+            let (code, message) = match rejected.reason {
+                RejectedNeedReason::UnknownJob => (
                     &NEEDS_UNKNOWN_JOB,
                     format!(
                         "job \"{job}\" needs job \"{need}\", and the workflow has no job with that id"
                     ),
                 ),
-                UnsatisfiedNeedReason::DependencyCycle => (
+                RejectedNeedReason::DependencyCycle => (
                     &NEEDS_DEPENDENCY_CYCLE,
                     format!(
                         "job \"{job}\" needs job \"{need}\", and \"{need}\" depends on itself through needs, so neither job starts"
                     ),
                 ),
-                UnsatisfiedNeedReason::NeededJobNeverStarts => (
-                    &NEEDS_JOB_THAT_NEVER_STARTS,
-                    format!(
-                        "job \"{job}\" needs job \"{need}\", and \"{need}\" never starts because it waits on a dependency cycle or an unknown job"
-                    ),
-                ),
             };
-            let rename = match unsatisfied.reason {
-                UnsatisfiedNeedReason::UnknownJob => close_spelling_rename(
+            let rename = match rejected.reason {
+                RejectedNeedReason::UnknownJob => close_spelling_rename(
                     context,
-                    unsatisfied.need.span,
+                    rejected.need.span,
                     need,
                     job_ids_not_needed_yet.iter().copied(),
                 ),
-                UnsatisfiedNeedReason::DependencyCycle
-                | UnsatisfiedNeedReason::NeededJobNeverStarts => None,
+                RejectedNeedReason::DependencyCycle => None,
             };
-            report_with_fix_when_available(report, code, unsatisfied.need.span, message, rename);
+            report_with_fix_when_available(report, code, rejected.need.span, message, rename);
         }
     }
 }

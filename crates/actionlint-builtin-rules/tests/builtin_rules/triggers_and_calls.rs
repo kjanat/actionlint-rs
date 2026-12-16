@@ -606,13 +606,9 @@ fn workflow_call_input_defaults_that_read_unset_inputs_or_yield_the_wrong_type()
     similar_asserts::assert_eq!(
         actual: texts(&unset),
         expected: [
-            ("workflow.yml", "default-reads-unset-input", "inputs.input2"),
-            ("workflow.yml", "default-reads-unset-input", "inputs.input3"),
-            (
-                "workflow.yml",
-                "default-reads-unset-input",
-                "inputs['INPUT9']"
-            ),
+            ("workflow.yml", "default-reads-unset-input", "input2"),
+            ("workflow.yml", "default-reads-unset-input", "input3"),
+            ("workflow.yml", "default-reads-unset-input", "'INPUT9'"),
         ]
     );
     similar_asserts::assert_eq!(

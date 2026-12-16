@@ -68,16 +68,14 @@ impl<'text> Lexer<'text> {
         } else {
             0
         };
-        let mut lexer = Self {
+        Self {
             text,
             position,
             token_start: position,
             termination,
             first_error: None,
             previous_token: None,
-        };
-        lexer.report_nul_character_in_lookahead();
-        lexer
+        }
     }
 
     pub(crate) fn take_first_error(&mut self) -> Option<SyntaxError> {
@@ -140,6 +138,13 @@ impl<'text> Lexer<'text> {
             b'.' => self.lex_single_character(TokenKind::Dot),
             b'*' => self.lex_single_character(TokenKind::Star),
             b',' => self.lex_single_character(TokenKind::Comma),
+            0 => {
+                self.record_error(
+                    SyntaxErrorKind::NulCharacter,
+                    byte_span(self.position, self.position + 1),
+                );
+                self.failed_token()
+            }
             _ => self.unexpected_character(|found| {
                 SyntaxErrorKind::UnexpectedCharacterInExpression { found }
             }),
@@ -158,7 +163,6 @@ impl<'text> Lexer<'text> {
 
     fn advance(&mut self, byte_count: usize) {
         self.position += byte_count;
-        self.report_nul_character_in_lookahead();
     }
 
     fn eat(&mut self) -> Option<u8> {
@@ -167,13 +171,27 @@ impl<'text> Lexer<'text> {
         self.peek()
     }
 
-    fn report_nul_character_in_lookahead(&mut self) {
-        if self.peek() == Some(0) {
-            self.record_error(
-                SyntaxErrorKind::NulCharacter,
-                byte_span(self.position, self.position + 1),
-            );
-        }
+    /// The runner ends a keyword, a number and an unexpected token at these characters.
+    ///
+    /// - [`LexicalAnalyzer.cs`, lines 296 to 316][token-boundary]
+    ///
+    /// [token-boundary]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Tokens/LexicalAnalyzer.cs#L296-L316
+    fn is_token_boundary(&self, character: char) -> bool {
+        character.is_whitespace()
+            || matches!(
+                character,
+                '(' | '[' | ')' | ']' | ',' | '.' | '!' | '>' | '<' | '=' | '&' | '|'
+            )
+            || (character == '}' && self.termination == ExpressionTermination::ClosingBraces)
+    }
+
+    fn end_of_unexpected_token(&self) -> usize {
+        let rest = self.text.get(self.position..).unwrap_or_default();
+        let length = rest
+            .char_indices()
+            .find(|(_, character)| self.is_token_boundary(*character))
+            .map_or(rest.len(), |(index, _)| index);
+        self.position + length
     }
 
     fn record_error(&mut self, kind: SyntaxErrorKind, span: Span) {
@@ -196,14 +214,22 @@ impl<'text> Lexer<'text> {
         }
     }
 
+    /// The runner reads an operator character without its second character, and a `}`, together
+    /// with the text up to the next token boundary as one unexpected token, and it reports the
+    /// start of that token.
+    ///
+    /// - the operator: [`LexicalAnalyzer.cs`, lines 285 to 293][unexpected-operator]
+    /// - the position: [`ParseException.cs`, line 57][parse-exception-position]
+    ///
+    /// [unexpected-operator]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Tokens/LexicalAnalyzer.cs#L285-L293
+    /// [parse-exception-position]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/ParseException.cs#L57
     fn unexpected_input(&mut self, error: fn(UnexpectedInput) -> SyntaxErrorKind) -> Token {
-        let (found, width) = match self.peek_character() {
-            Some(character) => (UnexpectedInput::Character(character), character.len_utf8()),
-            None => (UnexpectedInput::EndOfInput, 0),
-        };
+        let found = self
+            .peek_character()
+            .map_or(UnexpectedInput::EndOfInput, UnexpectedInput::Character);
         self.record_error(
             error(found),
-            byte_span(self.position, self.position + width),
+            byte_span(self.token_start, self.end_of_unexpected_token()),
         );
         self.failed_token()
     }
@@ -217,12 +243,33 @@ impl<'text> Lexer<'text> {
         self.failed_token()
     }
 
+    /// The runner reads a keyword up to the next token boundary, and a keyword with another
+    /// character than a letter, a digit, `_` or `-` is one unexpected token.
+    ///
+    /// - [`LexicalAnalyzer.cs`, lines 142 to 155 and 206 to 210][keyword-token]
+    ///
+    /// [keyword-token]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Tokens/LexicalAnalyzer.cs#L142-L210
     fn lex_identifier(&mut self) -> Token {
         while matches!(
             self.eat(),
             Some(b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'-')
         ) {}
-        self.finish(TokenKind::Identifier)
+        let illegal_character = self
+            .peek_character()
+            .filter(|character| *character != '}' && !self.is_token_boundary(*character));
+        let Some(found) = illegal_character else {
+            return self.finish(TokenKind::Identifier);
+        };
+        let kind = if found == '\0' {
+            SyntaxErrorKind::NulCharacter
+        } else {
+            SyntaxErrorKind::IllegalCharacterInName { found }
+        };
+        self.record_error(
+            kind,
+            byte_span(self.token_start, self.end_of_unexpected_token()),
+        );
+        self.failed_token()
     }
 
     /// A number may start with `.` after these tokens.
@@ -259,13 +306,7 @@ impl<'text> Lexer<'text> {
     fn lex_number(&mut self) -> Token {
         self.eat();
         while let Some(character) = self.peek_character() {
-            let ends_token = character.is_whitespace()
-                || matches!(
-                    character,
-                    '(' | '[' | ')' | ']' | ',' | '!' | '>' | '<' | '=' | '&' | '|'
-                )
-                || (character == '}' && self.termination == ExpressionTermination::ClosingBraces);
-            if ends_token {
+            if character != '.' && self.is_token_boundary(character) {
                 break;
             }
             self.advance(character.len_utf8());
@@ -297,6 +338,11 @@ impl<'text> Lexer<'text> {
         }
     }
 
+    /// The runner reads every character up to the closing quote into a string, U+0000 included.
+    ///
+    /// - [`LexicalAnalyzer.cs`, lines 213 to 247][string-token]
+    ///
+    /// [string-token]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Tokens/LexicalAnalyzer.cs#L213-L247
     fn lex_string(&mut self) -> Token {
         loop {
             match self.eat() {
@@ -324,6 +370,12 @@ impl<'text> Lexer<'text> {
             });
         }
         self.advance(1);
+        if self.peek() == Some(0) {
+            self.record_error(
+                SyntaxErrorKind::NulCharacter,
+                byte_span(self.position, self.position + 1),
+            );
+        }
         if self.termination == ExpressionTermination::EndOfText {
             self.record_error(
                 SyntaxErrorKind::ClosingBracesBeforeEndOfText,

@@ -152,7 +152,11 @@ pub struct StepSequence<'p> {
   only crates that create a `DocumentRole`.
 - A project file has the role its path gives, whether discovery or resolution
   loads it. `ActionReferencedByUses` and `ReusableWorkflowReferencedByUses` mark
-  a remote file and a called workflow outside `.github/workflows`.
+  a remote file.
+- A local job call resolves when its path names a `.yml` or `.yaml` file
+  directly in `.github/workflows`. Any other local path stays unresolved, and
+  `reusable-workflow-path` reports the call. GitHub runs 49587866553 and
+  49590188473 rejected a workflow file with such a call.
 - The project holds each file once. A resolution is keyed by `UsesSiteId`: the
   declaring document, the span of the `uses:` value and the invocation kind. A
   step and a job that read one anchored `uses:` resolve separately.
@@ -230,6 +234,16 @@ remote diagnostic for that call. The policy reports every other remote
 diagnostic without blocking. A remote document that fails to parse makes the
 analysis incomplete at each call that names it.
 
+A project workflow file that resolution loads for a call, and that no requested
+path names, reports the findings that the call causes, such as an operation
+that the cache mode of the caller forbids. The engine runs the rules a second
+time with each such workflow invoked as when its file is checked alone, and
+withholds the findings both runs report. The suppression policy counts a
+withheld finding as a match of its directives and configured ignores, and
+reports no directive of such a file. `workflow-call` reports at the `uses` of
+the caller a called file that GitHub fails to load. An action manifest that a
+step reaches keeps its findings.
+
 ## Rules
 
 ```rust
@@ -303,6 +317,10 @@ impl<'p, S: Subject> RuleContext<'p, S> {
   through `needs`.
 - `callee()` exists for call-site subjects and gives the resolved action or
   reusable workflow.
+- A `ReusableWorkflowCall` rule whose metadata reads the load rejections that
+  other rules report runs after every other rule. It reads the first finding
+  that GitHub rejects at load in a called file through
+  `first_load_rejection_that_another_rule_reports_in()`.
 - A rule that behaves differently per owner matches on `scope().owner`.
 - Every rule owns the code that produces its diagnostics.
 

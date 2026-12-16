@@ -1,4 +1,5 @@
 use indoc::{formatdoc, indoc};
+mod directives_of_workflows_reached_only_through_calls;
 mod enforced_lifecycle_findings;
 mod go_selectors;
 mod remote_call_chains;
@@ -270,32 +271,6 @@ fn directives_suppress_in_an_action_manifest() {
             by_directive("step-id", "invalid-step-id", "1st"),
             by_directive("step-id", "invalid-step-id", "2nd"),
         ]
-    );
-}
-
-#[test]
-fn findings_inside_text_that_yaml_misreads_after_a_closing_quote_are_dropped() {
-    let project = manifest_project(indoc! {r#"
-            name: n
-            description: d
-            inputs:
-              autofix:
-                description: a
-            runs:
-              using: composite
-              steps:
-                - run: '"${DIR}/fmt" --diff ${{ case(inputs.autofix == 'true', ' --excludes .github', '') }}'
-                  shell: bash
-        "#});
-    let outcome = outcome(&project, &SuppressionPolicy::default());
-    let findings: Vec<(String, String, String)> = outcome
-        .diagnostics
-        .iter()
-        .map(|diagnostic| finding(&project, diagnostic))
-        .collect();
-    similar_asserts::assert_eq!(
-        actual: findings,
-        expected: [triple("syntax-check", "quote-closes-scalar-inside-its-text", "'")]
     );
 }
 
@@ -1556,6 +1531,7 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
             "expression-syntax",
             "glob",
             "invalid-action-reference",
+            "invalid-dockerfile",
             "parallel-steps",
             "permissions",
             "shell-name",

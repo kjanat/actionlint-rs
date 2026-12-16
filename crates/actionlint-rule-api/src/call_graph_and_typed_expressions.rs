@@ -1,4 +1,6 @@
-use actionlint_project_model::{Project, ProjectCallGraph};
+use std::collections::BTreeSet;
+
+use actionlint_project_model::{DocumentId, Project, ProjectCallGraph};
 use actionlint_typed_project_expressions::TypedProjectExpressions;
 
 pub struct CallGraphAndTypedExpressions<'project> {
@@ -10,6 +12,21 @@ impl<'project> CallGraphAndTypedExpressions<'project> {
     pub fn new(project: &'project Project) -> Self {
         Self {
             call_graph: ProjectCallGraph::new(project),
+            expressions: TypedProjectExpressions::new(project),
+        }
+    }
+
+    /// The call graph and the expressions of a project in which each of these workflows is invoked
+    /// as it is when its file is checked alone.
+    pub fn with_workflows_checked_alone(
+        project: &'project Project,
+        workflows_checked_alone: BTreeSet<DocumentId>,
+    ) -> Self {
+        Self {
+            call_graph: ProjectCallGraph::with_workflows_checked_alone(
+                project,
+                workflows_checked_alone,
+            ),
             expressions: TypedProjectExpressions::new(project),
         }
     }

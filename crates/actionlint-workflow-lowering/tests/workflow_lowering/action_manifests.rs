@@ -187,6 +187,49 @@ fn an_unknown_branding_color_lowers_without_a_problem() {
     );
 }
 
+/// The runner schema `action_yaml.json` gives an action input `loose-value-type: any`, and
+/// `ConvertInputs` in `ActionManifestManager.cs` reads `default` and `deprecationMessage` only.
+#[test]
+fn a_wrong_shape_under_an_action_input_is_marked_where_the_runner_never_reads_the_value() {
+    let fixture = Fixture::new(indoc! {r#"
+        inputs:
+          token:
+            description: [text]
+            required: yes
+            deprecationMessage: [gone]
+        runs:
+          using: node24
+          main: index.js
+    "#});
+    let lowered = fixture.manifest();
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
+            (
+                "[text]",
+                LoweringProblemKind::WrongShapeOfAValueTheRunnerNeverReads {
+                    expected: &[ExpectedShape::String],
+                    found: FoundShape::Sequence,
+                }
+            ),
+            (
+                "yes",
+                LoweringProblemKind::WrongShapeOfAValueTheRunnerNeverReads {
+                    expected: &[ExpectedShape::Boolean],
+                    found: FoundShape::String,
+                }
+            ),
+            (
+                "[gone]",
+                LoweringProblemKind::WrongValueShape {
+                    expected: &[ExpectedShape::String],
+                    found: FoundShape::Sequence,
+                }
+            ),
+        ]
+    );
+}
+
 #[test]
 fn plugin_runs_and_unsupported_runtimes() {
     let (_, manifest) = manifest_without_problems(indoc! {r#"

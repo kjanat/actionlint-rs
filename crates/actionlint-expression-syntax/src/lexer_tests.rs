@@ -355,7 +355,7 @@ fn go_test_lex_expression_error() {
             UnexpectedInputInClosingBraces {
                 found: Character('_'),
             },
-            ("'in {string} it {{is}} ok'}", "_"),
+            ("'in {string} it {{is}} ok'", "}_"),
         ),
         (
             "invalid char after =",
@@ -363,7 +363,7 @@ fn go_test_lex_expression_error() {
             UnexpectedInputInEqualityOperator {
                 found: Character('3'),
             },
-            ("=", "3"),
+            ("", "=3"),
         ),
         (
             "invalid char after &",
@@ -371,7 +371,7 @@ fn go_test_lex_expression_error() {
             UnexpectedInputInAndOperator {
                 found: Character('3'),
             },
-            ("&", "3"),
+            ("", "&3"),
         ),
         (
             "invalid char after |",
@@ -379,7 +379,7 @@ fn go_test_lex_expression_error() {
             UnexpectedInputInOrOperator {
                 found: Character('3'),
             },
-            ("|", "3"),
+            ("", "|3"),
         ),
         (
             "unexpected EOF while lexing int",
@@ -397,25 +397,25 @@ fn go_test_lex_expression_error() {
             "unexpected EOF while lexing end marker",
             "}",
             UnexpectedInputInClosingBraces { found: EndOfInput },
-            ("}", ""),
+            ("", "}"),
         ),
         (
             "unexpected EOF while lexing == operator",
             "=",
             UnexpectedInputInEqualityOperator { found: EndOfInput },
-            ("=", ""),
+            ("", "="),
         ),
         (
             "unexpected EOF while lexing && operator",
             "&",
             UnexpectedInputInAndOperator { found: EndOfInput },
-            ("&", ""),
+            ("", "&"),
         ),
         (
             "unexpected EOF while lexing || operator",
             "|",
             UnexpectedInputInOrOperator { found: EndOfInput },
-            ("|", ""),
+            ("", "|"),
         ),
         ("empty string", "", UnexpectedEndOfInput, ("", "")),
         (
@@ -615,7 +615,7 @@ fn go_test_lex_token_positions() {
 }
 
 #[test]
-fn error_spans_cover_the_offending_character_or_are_empty_at_the_end() {
+fn the_error_span_of_a_character_that_starts_no_token_covers_that_character() {
     let error = lex_like_go("é == λ").error.unwrap();
     similar_asserts::assert_eq!(
         actual: error.kind,
@@ -625,17 +625,119 @@ fn error_spans_cover_the_offending_character_or_are_empty_at_the_end() {
         actual: (error.span.start().to_usize(), error.span.end().to_usize()),
         expected: (0, 2)
     );
-    let error = lex_like_go("1 == 2 &").error.unwrap();
-    similar_asserts::assert_eq!(
-        actual: error.kind,
-        expected: SyntaxErrorKind::UnexpectedInputInAndOperator {
-            found: UnexpectedInput::EndOfInput
-        }
-    );
-    similar_asserts::assert_eq!(
-        actual: (error.span.start().to_usize(), error.span.end().to_usize()),
-        expected: (8, 8),
-    );
+}
+
+/// The runner reads `&`, `|` or `=` without its second character, and a `}`, with the text up to
+/// the next token boundary as one unexpected token: `LexicalAnalyzer.cs`, `ReadOperator` and
+/// `ReadKeywordToken`.
+#[test]
+fn an_incomplete_operator_is_an_error_from_its_first_character_to_the_next_token_boundary() {
+    use SyntaxErrorKind::*;
+    use UnexpectedInput::{Character, EndOfInput};
+    let end_of_text = ExpressionTermination::EndOfText;
+    let closing_braces = ExpressionTermination::ClosingBraces;
+    let cases = [
+        (
+            "github.sha & github.ref",
+            end_of_text,
+            UnexpectedInputInAndOperator {
+                found: Character(' '),
+            },
+            ("github.sha ", "&"),
+        ),
+        (
+            "github.sha | github.ref",
+            end_of_text,
+            UnexpectedInputInOrOperator {
+                found: Character(' '),
+            },
+            ("github.sha ", "|"),
+        ),
+        (
+            "github.sha = github.ref",
+            end_of_text,
+            UnexpectedInputInEqualityOperator {
+                found: Character(' '),
+            },
+            ("github.sha ", "="),
+        ),
+        (
+            "a &b1.c",
+            end_of_text,
+            UnexpectedInputInAndOperator {
+                found: Character('b'),
+            },
+            ("a ", "&b1"),
+        ),
+        (
+            "1 == 2 &",
+            end_of_text,
+            UnexpectedInputInAndOperator { found: EndOfInput },
+            ("1 == 2 ", "&"),
+        ),
+        (
+            "a =b}}",
+            closing_braces,
+            UnexpectedInputInEqualityOperator {
+                found: Character('b'),
+            },
+            ("a ", "=b"),
+        ),
+        (
+            "github.sha }x }}",
+            closing_braces,
+            UnexpectedInputInClosingBraces {
+                found: Character('x'),
+            },
+            ("github.sha ", "}x"),
+        ),
+    ];
+    for (input, termination, kind, text_before_and_under_the_span) in cases {
+        let error = lex_until_end_of_expression(input, termination)
+            .error
+            .unwrap();
+        let (start, end) = (error.span.start().to_usize(), error.span.end().to_usize());
+        similar_asserts::assert_eq!(
+            actual: (error.kind, (&input[..start], &input[start..end])),
+            expected: (kind, text_before_and_under_the_span),
+            "{input}"
+        );
+    }
+}
+
+/// The runner reads a keyword up to the next token boundary, and a keyword that holds another
+/// character than a letter, a digit, `_` or `-` is one unexpected token: `LexicalAnalyzer.cs`,
+/// `ReadKeywordToken`.
+#[test]
+fn a_name_with_an_illegal_character_is_an_error_from_the_start_of_the_name() {
+    use SyntaxErrorKind::*;
+    let cases = [
+        ("github.sha\0 == 1", NulCharacter, ("github.", "sha\0")),
+        (
+            "github.sha$x.y",
+            IllegalCharacterInName { found: '$' },
+            ("github.", "sha$x"),
+        ),
+        (
+            "a == b*",
+            IllegalCharacterInName { found: '*' },
+            ("a == ", "b*"),
+        ),
+        (
+            "nameé",
+            IllegalCharacterInName { found: 'é' },
+            ("", "nameé"),
+        ),
+    ];
+    for (input, kind, text_before_and_under_the_span) in cases {
+        let error = lex_expression(input).error.unwrap();
+        let (start, end) = (error.span.start().to_usize(), error.span.end().to_usize());
+        similar_asserts::assert_eq!(
+            actual: (error.kind, (&input[..start], &input[start..end])),
+            expected: (kind, text_before_and_under_the_span),
+            "{input:?}"
+        );
+    }
 }
 
 #[test]
@@ -674,16 +776,23 @@ fn a_leading_byte_order_mark_is_skipped_like_go_text_scanner() {
 }
 
 #[test]
-fn a_nul_character_is_reported_once_the_scanner_looks_ahead_at_it() {
-    let error = lex_like_go("\0").error.unwrap();
-    similar_asserts::assert_eq!(actual: error.kind, expected: SyntaxErrorKind::NulCharacter);
-    similar_asserts::assert_eq!(
-        actual: (error.span.start().to_usize(), error.span.end().to_usize()),
-        expected: (0, 1)
-    );
-    let error = lex_like_go("true }}\0").error.unwrap();
-    similar_asserts::assert_eq!(actual: error.kind, expected: SyntaxErrorKind::NulCharacter);
-    similar_asserts::assert_eq!(actual: error.span.start().to_usize(), expected: 7);
+fn a_nul_character_outside_a_name_is_reported_at_the_character() {
+    for (input, span_start, span_end) in [("\0", 0, 1), ("a == \0", 5, 6), ("true }}\0", 7, 8)] {
+        let error = lex_like_go(input).error.unwrap();
+        similar_asserts::assert_eq!(
+            actual: (error.kind, error.span.start().to_usize(), error.span.end().to_usize()),
+            expected: (SyntaxErrorKind::NulCharacter, span_start, span_end),
+            "{input:?}"
+        );
+    }
+}
+
+#[test]
+fn a_nul_character_inside_a_string_literal_is_part_of_the_string() {
+    let text = "a == 'b\0'";
+    let lexed = lex_expression(text);
+    similar_asserts::assert_eq!(actual: lexed.error, expected: None);
+    similar_asserts::assert_eq!(actual: token_texts(text, &lexed), expected: ["a", "==", "'b\0'", ""]);
 }
 
 #[test]

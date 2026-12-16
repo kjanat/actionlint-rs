@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use actionlint::diagnostic::{EvaluationPoint, Severity};
+use actionlint::diagnostic::{EvaluationPoint, GithubRejection, Severity};
 use actionlint::project_model::{ActionDeclaration, Project, UsesResolution};
 use actionlint::source_text::SourceId;
 use actionlint::{
@@ -142,7 +142,8 @@ impl ProbeDirectory {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum RunVerdict {
-    FailsAtLoadOrStartup,
+    FailsAtLoad,
+    FailsAtStartup,
     FailsWhenItsStepOrJobIsReached,
     Runs,
 }
@@ -267,6 +268,7 @@ fn documents_each_run_reads(project: &Project) -> BTreeMap<SourceId, BTreeSet<So
 struct ReportedFinding {
     severity: Severity,
     code: String,
+    github_rejection: Option<GithubRejection>,
     evaluation_point: Option<EvaluationPoint>,
 }
 
@@ -369,6 +371,7 @@ fn findings_by_probe_file(
                     .insert(ReportedFinding {
                         severity: diagnostic.severity(),
                         code: format!("{}/{}", diagnostic.rule(), diagnostic.code()),
+                        github_rejection: diagnostic.github_rejection(),
                         evaluation_point: evaluation_point_of(&checked.project, diagnostic),
                     });
             }
@@ -379,7 +382,12 @@ fn findings_by_probe_file(
 
 fn run_verdict_of_a_finding(finding: &ReportedFinding) -> RunVerdict {
     match finding.evaluation_point {
-        Some(EvaluationPoint::WorkflowLoad) => RunVerdict::FailsAtLoadOrStartup,
+        Some(EvaluationPoint::WorkflowLoad) => match finding.github_rejection {
+            Some(GithubRejection::WhenGithubLoadsTheFile) => RunVerdict::FailsAtLoad,
+            Some(GithubRejection::WhereGithubEvaluatesThePlace) | None => {
+                RunVerdict::FailsAtStartup
+            }
+        },
         Some(
             EvaluationPoint::ActionLoadAtTheUsingStep
             | EvaluationPoint::JobSetUp
@@ -400,9 +408,10 @@ fn run_verdict_of_the_pipeline(reported: &BTreeSet<ReportedFinding>) -> RunVerdi
 
 fn run_verdict_of_github(verdict: GithubVerdict) -> RunVerdict {
     match verdict {
-        GithubVerdict::RejectedAtLoad
-        | GithubVerdict::RunFailedAtStartup
-        | GithubVerdict::RunFailedBeforeAnyJobRan => RunVerdict::FailsAtLoadOrStartup,
+        GithubVerdict::RejectedAtLoad => RunVerdict::FailsAtLoad,
+        GithubVerdict::RunFailedAtStartup | GithubVerdict::RunFailedBeforeAnyJobRan => {
+            RunVerdict::FailsAtStartup
+        }
         GithubVerdict::JobFailedBeforeItsSteps
         | GithubVerdict::StepFailed
         | GithubVerdict::RanAndSkippedTheFailingStepOrJob => {
@@ -1441,6 +1450,60 @@ const YAML_SECOND_DOCUMENT: ProbeDirectory = ProbeDirectory::new(
         "probe-second-document-after-workflow.yml",
         GithubVerdict::Ran,
     )],
+);
+
+/// GitHub reads the first document of a workflow file and ignores the later ones.
+///
+/// ```yaml
+/// jobs:
+///   probe:
+///     runs-on: ubuntu-slim
+///     steps:
+///       - run: echo ok
+/// ---
+/// foo: [unclosed  # the run started; inside the first document GitHub rejected the file at load
+/// ```
+const YAML_ERROR_IN_A_LATER_DOCUMENT: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-16-yaml-error-in-a-later-document",
+    &[
+        ProbeFile::new(
+            "probe-yaml-error-in-the-second-document.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-yaml-error-in-the-first-document.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/unterminated-flow-collection")]),
+    ],
+);
+
+/// GitHub rejects a workflow that calls a workflow with an expression that another rule rejects at
+/// load.
+///
+/// ```yaml
+/// on:
+///   workflow_call:
+///     outputs:
+///       version:
+///         value: ${{ outputs.version }}  # the caller failed at load; jobs.test.outputs ran
+/// ```
+const CALL_OF_A_WORKFLOW_ANOTHER_RULE_REJECTS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-16-call-of-a-workflow-another-rule-rejects",
+    &[
+        ProbeFile::new(
+            "probe-callee-output-from-an-unknown-context.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "workflow-call/called-workflow-fails-to-load",
+        )]),
+        ProbeFile::new(
+            "probe-callee-output-from-the-jobs-context.yml",
+            GithubVerdict::Ran,
+        ),
+    ],
 );
 
 const YAML_SERVICE_PARSER: ProbeDirectory = ProbeDirectory::new(
@@ -2605,7 +2668,7 @@ const NEEDS_MATRIX_AND_ENTRY_JOB: ProbeDirectory = ProbeDirectory::new(
             "probe-needs-job-that-never-starts-after-unknown-job.yml",
             GithubVerdict::RejectedAtLoad,
         )
-        .with_required_findings(&[(Severity::Error, "job-needs/needs-job-that-never-starts")]),
+        .with_required_findings(&[(Severity::Error, "job-needs/needs-unknown-job")]),
         ProbeFile::new("probe-needs-unknown-job.yml", GithubVerdict::RejectedAtLoad)
             .with_required_findings(&[(Severity::Error, "job-needs/needs-unknown-job")]),
         ProbeFile::new(
@@ -3748,7 +3811,76 @@ const EVENT_KEY_MEASUREMENTS: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 79] = [
+/// GitHub reads a plain flow key that a `:` and a flow indicator follow as a name that ends in
+/// `:`, and compares that name with the other keys of the mapping.
+///
+/// ```yaml
+/// on: {push: {}, push:}     # run 49801510444: only "Unexpected value 'push:'"
+/// on: {push:, push: {}}     # run 49801504373: rejected
+/// on: {"push:": {}, push:}  # run 49801507783: unexpected 'push:', 'push:' is already defined
+/// ```
+const FLOW_EVENT_KEYS_WITH_A_COLON: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-16-flow-event-keys-with-a-colon",
+    &[
+        ProbeFile::new("probe-push-control.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-push-then-push-with-a-colon.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-event")])
+        .with_findings_github_contradicts(&[(Severity::Error, "syntax-check/duplicate-key")]),
+        ProbeFile::new(
+            "probe-push-with-a-colon-then-push.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-event")])
+        .with_findings_github_contradicts(&[(Severity::Error, "syntax-check/duplicate-key")]),
+        ProbeFile::new(
+            "probe-quoted-push-with-a-colon-then-push-with-a-colon.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[
+            (Severity::Error, "syntax-check/unknown-event"),
+            (Severity::Error, "syntax-check/duplicate-key"),
+        ]),
+    ],
+);
+
+/// GitHub rejects a workflow whose call path reaches a workflow that it rejects at load.
+///
+/// ```yaml
+/// bogus: 1                                # behind a wrapper: run 49801519527 rejected the entry
+/// on: {workflow_call: {}, pull_request:}  # run 49801519262 rejected the caller
+/// ```
+///
+/// The entry that calls a valid callee through a wrapper ran: run 49801519941.
+const CALL_CHAIN_TO_A_WORKFLOW_GITHUB_REJECTS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-16-call-chain-to-a-workflow-github-rejects",
+    &[
+        ProbeFile::new(
+            "probe-entry-through-a-wrapper-to-an-unknown-root-key.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "workflow-call/called-workflow-fails-to-load",
+        )]),
+        ProbeFile::new(
+            "probe-call-of-a-workflow-with-a-flow-event-key-with-a-colon.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "workflow-call/called-workflow-fails-to-load",
+        )]),
+        ProbeFile::new(
+            "probe-entry-through-a-wrapper-control.yml",
+            GithubVerdict::Ran,
+        ),
+    ],
+);
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 83] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -3828,6 +3960,10 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 79] = [
     &GO_DIFFERENCES_LINTS,
     &GO_DIFFERENCES_POSITIONS,
     &EVENT_KEY_MEASUREMENTS,
+    &YAML_ERROR_IN_A_LATER_DOCUMENT,
+    &CALL_OF_A_WORKFLOW_ANOTHER_RULE_REJECTS,
+    &FLOW_EVENT_KEYS_WITH_A_COLON,
+    &CALL_CHAIN_TO_A_WORKFLOW_GITHUB_REJECTS,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4012,6 +4148,26 @@ fn the_pipeline_rejects_the_expression_syntax_github_rejected_in_yaml() {
 #[test]
 fn the_pipeline_loads_a_workflow_with_a_second_yaml_document_as_github_did() {
     assert_the_pipeline_agrees_with_github(&YAML_SECOND_DOCUMENT);
+}
+
+#[test]
+fn the_pipeline_loads_a_workflow_with_a_yaml_error_after_its_first_document_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&YAML_ERROR_IN_A_LATER_DOCUMENT);
+}
+
+#[test]
+fn the_pipeline_rejects_a_call_of_a_workflow_that_another_rule_rejects_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&CALL_OF_A_WORKFLOW_ANOTHER_RULE_REJECTS);
+}
+
+#[test]
+fn the_pipeline_compares_flow_event_keys_with_their_colon_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&FLOW_EVENT_KEYS_WITH_A_COLON);
+}
+
+#[test]
+fn the_pipeline_rejects_a_call_path_to_a_workflow_github_rejects_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&CALL_CHAIN_TO_A_WORKFLOW_GITHUB_REJECTS);
 }
 
 #[test]

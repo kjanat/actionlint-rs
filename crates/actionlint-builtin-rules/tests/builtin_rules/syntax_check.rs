@@ -1,6 +1,6 @@
 use crate::common::{
     Finding, applied_fix, applied_manifest_fixes, applied_workflow_fixes, manifest_findings,
-    workflow_findings,
+    rule_code_and_text_of_every_workflow_finding, workflow_findings,
 };
 use actionlint_diagnostic::{FixApplicability, GithubRejection};
 use actionlint_project_model::DocumentKind;
@@ -639,6 +639,31 @@ fn an_extra_key_of_the_root_an_input_or_branding_is_information_and_elsewhere_fa
                 "\"name\", \"id\", \"if\", \"uses\", \"continue-on-error\", \"with\", \"env\""
             ),
         ]
+    );
+}
+
+/// GitHub run 49587896510 rejected a workflow file with "You have an error in your yaml syntax on
+/// line 9" and named no later line.
+#[test]
+fn a_workflow_with_a_yaml_syntax_error_reports_that_error_and_no_other_finding() {
+    let found = rule_code_and_text_of_every_workflow_finding(indoc! {r#"
+        on: push
+        jobs:
+          empty:
+            runs-on: [ubuntu-latest
+          broken:
+            runs-on: ubuntu-latest
+            steps:
+              - run: foo:
+              - run: echo ${{ github.nope }}
+    "#});
+    similar_asserts::assert_eq!(
+        actual: found,
+        expected: [(
+            "syntax-check".to_owned(),
+            "unterminated-flow-collection".to_owned(),
+            "[".to_owned()
+        )]
     );
 }
 

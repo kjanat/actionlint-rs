@@ -372,6 +372,24 @@ pub fn apply_policy(
     completeness: &Completeness,
     policy: &SuppressionPolicy,
 ) -> Result<PolicyOutcome, InvalidIdentifier> {
+    apply_policy_counting_findings_withheld_from_the_report(
+        project,
+        rules,
+        diagnostics,
+        Vec::new(),
+        completeness,
+        policy,
+    )
+}
+
+pub fn apply_policy_counting_findings_withheld_from_the_report(
+    project: &Project,
+    rules: &[RuleDeclaration],
+    diagnostics: Vec<Diagnostic>,
+    withheld_findings: Vec<Diagnostic>,
+    completeness: &Completeness,
+    policy: &SuppressionPolicy,
+) -> Result<PolicyOutcome, InvalidIdentifier> {
     let identifiers = PolicyIdentifiers::new()?;
     let mut outcome = PolicyOutcome::default();
     let mut directives: Vec<DirectiveUse<'_>> = Vec::new();
@@ -381,6 +399,14 @@ pub fn apply_policy(
         .filter(|document| document.origin() == DocumentOrigin::ProjectFile)
     {
         let found = directives_of(document, rules);
+        if project.is_reached_only_through_calls(document.id()) {
+            directives.extend(found.directives.into_iter().map(|directive| DirectiveUse {
+                document,
+                matches_per_selector: vec![0; directive.selectors.len()],
+                directive,
+            }));
+            continue;
+        }
         for invalid in found.invalid {
             outcome.diagnostics.push(Diagnostic::new(
                 identifiers.inline_suppression.clone(),
@@ -397,21 +423,24 @@ pub fn apply_policy(
         }));
     }
     let mut configured_matches = vec![0_usize; policy.configured_ignores.len()];
-    for diagnostic in diagnostics {
-        if !diagnostic.is_decided_by_an_enforced_policy()
-            && !policy
+    let is_decided = |diagnostic: &Diagnostic| {
+        diagnostic.is_decided_by_an_enforced_policy()
+            || policy
                 .enablement
                 .state_of_code(diagnostic.rule(), diagnostic.code())
                 .is_enabled()
-        {
-            continue;
-        }
-        let origin = diagnostic.origin();
-        let follows_a_misread_quote = project.documents().iter().any(|document| {
-            document.source().id() == origin.source
-                && document.lies_in_text_misread_after_a_closing_quote(origin.span)
-        });
-        if follows_a_misread_quote {
+    };
+    for withheld in withheld_findings.into_iter().filter(is_decided) {
+        decide(
+            project,
+            withheld,
+            policy,
+            &mut directives,
+            &mut configured_matches,
+        );
+    }
+    for diagnostic in diagnostics {
+        if !is_decided(&diagnostic) {
             continue;
         }
         match decide(
@@ -443,7 +472,10 @@ pub fn apply_policy(
             }),
         }
     }
-    for directive_use in &directives {
+    for directive_use in directives
+        .iter()
+        .filter(|directive_use| !project.is_reached_only_through_calls(directive_use.document.id()))
+    {
         report_directive_use(
             directive_use,
             policy,

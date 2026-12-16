@@ -30,7 +30,7 @@ pub use crate::execution_settings::{
 };
 pub use crate::inherited_environment::InheritedEnvironment;
 pub use crate::job_graph::{
-    JobGraph, JobGraphEntry, UnsatisfiedNeed, UnsatisfiedNeedReason, job_graph_of,
+    JobGraph, JobGraphEntry, RejectedNeed, RejectedNeedReason, job_graph_of,
 };
 pub use crate::jobs::{
     CalledWorkflowSecrets, Job, JobKind, JobNeeds, JobOutputs, Jobs, ReusableWorkflowCallJob,

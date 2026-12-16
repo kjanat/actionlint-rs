@@ -1,0 +1,343 @@
+[
+	{
+		"go_rule": "action-metadata-read",
+		"checks": [
+			{
+				"rule": "missing-local-action",
+				"code": "local-actions-mapping-ambiguous-on-windows"
+			}
+		]
+	},
+	{
+		"go_rule": "action-runtime",
+		"checks": [
+			{
+				"rule": "syntax-check",
+				"code": "disallowed-value"
+			}
+		]
+	},
+	{
+		"go_rule": "container-runner",
+		"checks": [
+			{
+				"rule": "container-action-runner"
+			}
+		]
+	},
+	{
+		"go_rule": "context-availability",
+		"checks": [
+			{
+				"rule": "expression-reference",
+				"code": "unknown-variable"
+			},
+			{
+				"rule": "syntax-check",
+				"code": "expression-not-allowed"
+			}
+		]
+	},
+	{
+		"go_rule": "empty-triggers",
+		"checks": [
+			{
+				"rule": "syntax-check",
+				"code": "empty-string"
+			},
+			{
+				"rule": "syntax-check",
+				"code": "unknown-event"
+			}
+		]
+	},
+	{
+		"go_rule": "errexit-status",
+		"checks": [
+			{
+				"rule": "rshellcheck:errexit-status"
+			}
+		]
+	},
+	{
+		"go_rule": "event-payload",
+		"checks": [
+			{
+				"rule": "expression-reference",
+				"code": "undocumented-event-property"
+			},
+			{
+				"rule": "expression-reference",
+				"code": "unknown-property"
+			}
+		]
+	},
+	{
+		"go_rule": "events",
+		"checks": [
+			{
+				"rule": "cron-schedule"
+			},
+			{
+				"rule": "workflow-call-interface"
+			},
+			{
+				"rule": "workflow-dispatch-input"
+			},
+			{
+				"rule": "syntax-check",
+				"code": "unknown-event"
+			}
+		]
+	},
+	{
+		"go_rule": "expression",
+		"checks": [
+			{
+				"rule": "concurrency-group",
+				"code": "missing-concurrency-group"
+			},
+			{
+				"rule": "concurrency-group",
+				"code": "queue-maximum-with-cancel-in-progress"
+			},
+			{
+				"rule": "expression-type",
+				"code": "result-type"
+			},
+			{
+				"rule": "expression-type",
+				"code": "input-default-result-type"
+			},
+			{
+				"rule": "inserted-mapping",
+				"code": "empty-key-in-inserted-mapping"
+			},
+			{
+				"rule": "object-rendered-as-text"
+			},
+			{
+				"rule": "runner-label",
+				"code": "empty-runner-label-list"
+			},
+			{
+				"rule": "syntax-check",
+				"code": "disallowed-value"
+			},
+			{
+				"rule": "syntax-check",
+				"code": "expression-not-allowed"
+			},
+			{
+				"rule": "syntax-check",
+				"code": "wrong-value-shape"
+			},
+			{
+				"rule": "workflow-call",
+				"code": "input-value-does-not-match-input-type"
+			}
+		]
+	},
+	{
+		"go_rule": "expression-call",
+		"checks": [
+			{
+				"rule": "context-availability",
+				"code": "unavailable-function"
+			},
+			{
+				"rule": "expression-reference",
+				"code": "unknown-function"
+			}
+		]
+	},
+	{
+		"go_rule": "expression-reference",
+		"checks": [
+			{
+				"rule": "workflow-call-interface",
+				"code": "default-reads-unset-input"
+			}
+		]
+	},
+	{
+		"go_rule": "expression-syntax",
+		"checks": [
+			{
+				"rule": "syntax-check",
+				"code": "invalid-template"
+			}
+		]
+	},
+	{
+		"go_rule": "glob",
+		"checks": [
+			{
+				"rule": "snapshot-version-pattern"
+			},
+			{
+				"rule": "syntax-check",
+				"code": "empty-string"
+			}
+		]
+	},
+	{
+		"go_rule": "id",
+		"checks": [
+			{
+				"rule": "action-input-id"
+			},
+			{
+				"rule": "action-output-id"
+			},
+			{
+				"rule": "job-id"
+			},
+			{
+				"rule": "step-id"
+			}
+		]
+	},
+	{
+		"go_rule": "invalid-action-reference",
+		"checks": [
+			{
+				"rule": "syntax-check",
+				"code": "invalid-uses-reference"
+			},
+			{
+				"rule": "uses-reference",
+				"code": "character-not-allowed-in-docker-image"
+			},
+			{
+				"rule": "uses-reference",
+				"code": "empty-docker-image-tag"
+			}
+		]
+	},
+	{
+		"go_rule": "invalid-dockerfile",
+		"checks": [
+			{
+				"rule": "syntax-check",
+				"code": "container-image-without-docker-prefix"
+			}
+		]
+	},
+	{
+		"go_rule": "job-needs",
+		"checks": [
+			{
+				"rule": "workflow-entry-job"
+			}
+		]
+	},
+	{
+		"go_rule": "parallel-steps",
+		"checks": [
+			{
+				"rule": "syntax-check",
+				"code": "ambiguous-step-kind"
+			}
+		]
+	},
+	{
+		"go_rule": "permissions",
+		"checks": [
+			{
+				"rule": "syntax-check",
+				"code": "disallowed-value"
+			}
+		]
+	},
+	{
+		"go_rule": "shell-name",
+		"checks": [
+			{
+				"rule": "syntax-check",
+				"code": "missing-required-key"
+			}
+		]
+	},
+	{
+		"go_rule": "syntax-check",
+		"checks": [
+			{
+				"rule": "composite-action-output-value",
+				"code": "composite-output-without-value"
+			},
+			{
+				"rule": "concurrency-group",
+				"code": "queue-maximum-with-cancel-in-progress"
+			},
+			{
+				"rule": "container-image",
+				"code": "container-without-image"
+			},
+			{
+				"rule": "credentials",
+				"code": "incomplete-registry-credentials"
+			},
+			{
+				"rule": "empty-defaults",
+				"code": "defaults-without-setting"
+			},
+			{
+				"rule": "events",
+				"code": "schedule-without-entries"
+			},
+			{
+				"rule": "expression-type",
+				"code": "result-type"
+			},
+			{
+				"rule": "inserted-mapping",
+				"code": "empty-key-in-inserted-mapping"
+			},
+			{
+				"rule": "matrix",
+				"code": "empty-matrix-exclude-entry"
+			},
+			{
+				"rule": "matrix",
+				"code": "empty-matrix-vector"
+			},
+			{
+				"rule": "numeric-values",
+				"code": "max-parallel-out-of-range"
+			},
+			{
+				"rule": "parallel-steps",
+				"code": "wait-all-set-to-false"
+			},
+			{
+				"rule": "runner-label",
+				"code": "empty-runner-label-list"
+			}
+		]
+	},
+	{
+		"go_rule": "unused-suppression",
+		"checks": [
+			{
+				"rule": "inline-suppression"
+			}
+		]
+	},
+	{
+		"go_rule": "workflow-call",
+		"checks": [
+			{
+				"rule": "reusable-workflow-path"
+			},
+			{
+				"rule": "syntax-check",
+				"code": "invalid-uses-reference"
+			},
+			{
+				"rule": "uses-reference",
+				"code": "step-uses-names-a-workflow-file"
+			}
+		]
+	}
+]

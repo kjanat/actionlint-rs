@@ -202,7 +202,7 @@ fn the_go_fixtures_for_repository_variables_and_secrets_report_each_unlisted_nam
                 repository_variables: names_declared_as(&[]),
                 ..BuiltinRuleInputs::default()
             },
-            ("unknown-configuration-variable", "vars.FOO"),
+            ("unknown-configuration-variable", "FOO"),
         ),
         (
             include_str!(
@@ -212,7 +212,7 @@ fn the_go_fixtures_for_repository_variables_and_secrets_report_each_unlisted_nam
                 repository_variables: names_declared_as(&["FOO"]),
                 ..BuiltinRuleInputs::default()
             },
-            ("unknown-configuration-variable", "vars.BAR"),
+            ("unknown-configuration-variable", "BAR"),
         ),
         (
             include_str!(
@@ -222,7 +222,7 @@ fn the_go_fixtures_for_repository_variables_and_secrets_report_each_unlisted_nam
                 repository_secrets: names_declared_as(&[]),
                 ..BuiltinRuleInputs::default()
             },
-            ("unknown-secret", "secrets.FOO"),
+            ("unknown-secret", "FOO"),
         ),
         (
             include_str!(
@@ -232,7 +232,7 @@ fn the_go_fixtures_for_repository_variables_and_secrets_report_each_unlisted_nam
                 repository_secrets: names_declared_as(&["FOO"]),
                 ..BuiltinRuleInputs::default()
             },
-            ("unknown-secret", "secrets.BAR"),
+            ("unknown-secret", "BAR"),
         ),
     ];
     for (workflow, inputs, expected) in cases {
@@ -336,8 +336,8 @@ fn listed_builtin_declared_and_environment_names_are_not_reported() {
             empty_lists(),
         ),
         expected: [
-            unknown("unknown-configuration-variable", "vars['BAR']"),
-            unknown("unknown-secret", "secrets['BAR']"),
+            unknown("unknown-configuration-variable", "'BAR'"),
+            unknown("unknown-secret", "'BAR'"),
         ]
     );
     similar_asserts::assert_eq!(
@@ -371,7 +371,7 @@ fn listed_builtin_declared_and_environment_names_are_not_reported() {
             "#},
             empty_lists(),
         ),
-        expected: [unknown("unknown-secret", "secrets.BAR")]
+        expected: [unknown("unknown-secret", "BAR")]
     );
     similar_asserts::assert_eq!(
         actual: reported(
@@ -450,7 +450,7 @@ fn an_unlisted_secret_in_a_script_is_reported_only_as_an_unknown_secret() {
             .collect::<Vec<_>>(),
         expected: [
             ("secret-interpolation", "secrets.LISTED"),
-            ("unknown-secret", "secrets.UNLISTED"),
+            ("unknown-secret", "UNLISTED"),
         ]
     );
 }

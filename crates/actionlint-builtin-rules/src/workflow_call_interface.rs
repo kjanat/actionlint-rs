@@ -4,6 +4,7 @@ use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowCallInterface,
 };
+use actionlint_source_text::Span;
 use actionlint_workflow_model::{
     EmbeddedExpression, InterpolatedSegment, ScalarValue, Templated, WorkflowCallConfiguration,
     WorkflowCallInput, WorkflowCallInputType,
@@ -13,7 +14,7 @@ pub struct WorkflowCallInterfaceCheck;
 
 pub const DEFAULT_DOES_NOT_MATCH_INPUT_TYPE: RuleCode =
     RuleCode::new("default-does-not-match-input-type", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const DEFAULT_OF_REQUIRED_INPUT: RuleCode =
     RuleCode::new("default-of-required-input", Severity::Warning);
@@ -155,7 +156,7 @@ fn report_reads_of_unset_inputs(
     };
     for expression in embedded {
         for node in expression.expression.self_and_descendants_in_preorder() {
-            let Some(name) = input_reference(node) else {
+            let Some((name, name_span)) = input_reference(node) else {
                 continue;
             };
             let reads = if equals_ordinal_ignore_case(name, &input.name.value) {
@@ -174,7 +175,7 @@ fn report_reads_of_unset_inputs(
             report.report(
                 &DEFAULT_READS_UNSET_INPUT,
                 expression
-                    .source_span_of(node.span)
+                    .source_span_of(name_span)
                     .unwrap_or(expression.delimited_span),
                 format!(
                     "the default of input \"{}\" reads {reads}, and GitHub gives an empty value there",
@@ -185,16 +186,16 @@ fn report_reads_of_unset_inputs(
     }
 }
 
-fn input_reference(expression: &Expression) -> Option<&str> {
-    let (receiver, name) = match &expression.kind {
+fn input_reference(expression: &Expression) -> Option<(&str, Span)> {
+    let (receiver, name, name_span) = match &expression.kind {
         ExpressionKind::PropertyDereference { receiver, property } => {
-            (receiver, property.spelling.as_str())
+            (receiver, property.spelling.as_str(), property.span)
         }
         ExpressionKind::IndexAccess { operand, index } => {
             let ExpressionKind::StringLiteral(name) = &index.kind else {
                 return None;
             };
-            (operand, name.as_str())
+            (operand, name.as_str(), index.span)
         }
         ExpressionKind::NullLiteral
         | ExpressionKind::BooleanLiteral(_)
@@ -213,5 +214,5 @@ fn input_reference(expression: &Expression) -> Option<&str> {
     let ExpressionKind::ContextAccess(context) = &receiver.kind else {
         return None;
     };
-    (context.case_insensitive_name() == "inputs").then_some(name)
+    (context.case_insensitive_name() == "inputs").then_some((name, name_span))
 }

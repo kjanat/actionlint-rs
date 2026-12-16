@@ -642,6 +642,8 @@ fn references_inside_remote_documents_resolve_against_their_declaring_revision()
                     uses: ./.github/workflows/inner.yml
                   outside:
                     uses: ./../outside.yml
+                  elsewhere:
+                    uses: ./reusable/elsewhere.yml
                   steps:
                     runs-on: ubuntu-latest
                     steps:
@@ -650,6 +652,13 @@ fn references_inside_remote_documents_resolve_against_their_declaring_revision()
         )
         .with_file(
             &location("octo", "flows", "v1", ".github/workflows/inner.yml"),
+            indoc! {r#"
+                on: workflow_call
+                jobs: {}
+            "#},
+        )
+        .with_file(
+            &location("octo", "flows", "v1", "reusable/elsewhere.yml"),
             indoc! {r#"
                 on: workflow_call
                 jobs: {}
@@ -719,6 +728,7 @@ fn references_inside_remote_documents_resolve_against_their_declaring_revision()
                 )
             ),
             ("./../outside.yml".to_owned(), Outcome::Unresolved),
+            ("./reusable/elsewhere.yml".to_owned(), Outcome::Unresolved),
         ]
     );
     let fetched_suite = remote

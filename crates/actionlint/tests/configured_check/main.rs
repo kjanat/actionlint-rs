@@ -42,9 +42,11 @@ use actionlint_host_interfaces::{
 };
 use actionlint_suppression_policy::{RuleEnablement, SuppressionPermission};
 
+mod call_path_to_a_workflow_github_rejects;
 #[path = "../shared_support/located_text.rs"]
 mod located_text;
 mod manifest_findings_through_calls;
+mod workflow_call_cycle_below_a_requested_caller;
 
 use located_text::{
     rules_and_located_texts_of_each_incompleteness_note,
@@ -1530,7 +1532,7 @@ fn checked_with_rshellcheck(workflow: &str, configuration: &str) -> CheckedProje
 }
 
 #[test]
-fn a_quote_that_closes_a_run_value_inside_its_text_is_the_only_finding_of_the_rest_of_the_line() {
+fn the_first_quote_that_closes_a_run_value_inside_its_text_is_the_only_finding_of_the_file() {
     let workflow = indoc! {r#"
         on: push
         permissions: {}
@@ -1571,7 +1573,7 @@ fn a_quote_that_closes_a_run_value_inside_its_text_is_the_only_finding_of_the_re
             findings,
             checked.analysis.completeness.incomplete_rule_analyses().to_vec()
         ),
-        expected: (vec![cause("'"), cause("\"")], Vec::new()),
+        expected: (vec![cause("'")], Vec::new()),
     );
 }
 

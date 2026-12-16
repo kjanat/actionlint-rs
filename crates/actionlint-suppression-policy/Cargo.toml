@@ -27,5 +27,8 @@ actionlint-builtin-rules   = { workspace = true }
 indoc                      = { workspace = true }
 similar-asserts.workspace  = true
 
+[build-dependencies]
+serde_json = { workspace = true }
+
 [lints]
 workspace = true
