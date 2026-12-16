@@ -109,7 +109,9 @@ mod yaml_syntax_problem_wording;
 mod yaml_syntax_problem_wording_tests;
 
 use actionlint_diagnostic::DiagnosticWording;
-use actionlint_github_runner_compatibility::{LifecyclePolicy, WorkflowService};
+use actionlint_github_runner_compatibility::{
+    LifecyclePolicy, LifecycleRuleLevel, WorkflowService,
+};
 use actionlint_glob_matching::FilterPatternProblemKind;
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleSet};
 use actionlint_shell_command_analysis::CustomShells;
@@ -370,6 +372,8 @@ pub struct BuiltinRuleInputs {
     pub repository_service: WorkflowService,
     pub lifecycle_policies: Vec<LifecyclePolicy>,
     pub enforced_lifecycle_policies: Vec<LifecyclePolicy>,
+    pub runner_support_level: LifecycleRuleLevel,
+    pub runtime_lifecycle_level: LifecycleRuleLevel,
     pub custom_shells: CustomShells,
 }
 
@@ -427,11 +431,13 @@ pub fn builtin_rule_set_with_inputs(
             repository_service: inputs.repository_service.clone(),
             lifecycle_policies: inputs.lifecycle_policies.clone(),
             enforced_lifecycle_policies: inputs.enforced_lifecycle_policies.clone(),
+            level: inputs.runner_support_level,
         })?
         .with_rule(RuntimeLifecycle {
             repository_service: inputs.repository_service.clone(),
             lifecycle_policies: inputs.lifecycle_policies.clone(),
             enforced_lifecycle_policies: inputs.enforced_lifecycle_policies.clone(),
+            level: inputs.runtime_lifecycle_level,
         })?
         .with_rule(ConcurrencyGroup)?
         .with_rule(Events)?

@@ -238,12 +238,12 @@ fn an_enforced_policy_flag_reports_a_supported_runtime_and_a_missing_policy_stop
             vec![finding(
                 ".github/workflows/ci.yml",
                 "runtime-lifecycle/support-ends",
-                "warning"
+                "error"
             )],
             vec![finding(
                 ".github/workflows/ci.yml",
                 "runtime-lifecycle/support-ends",
-                "warning"
+                "error"
             )],
             Some("CHECK_FAILED".to_owned()),
             Some("CHECK_FAILED".to_owned()),

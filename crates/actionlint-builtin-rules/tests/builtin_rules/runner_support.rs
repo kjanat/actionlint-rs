@@ -1,12 +1,14 @@
-use actionlint_analysis_engine::analyze;
+use actionlint_analysis_engine::{AnalysisReport, analyze};
 use actionlint_builtin_rules::{BuiltinRuleInputs, builtin_rule_set_with_inputs};
+use actionlint_diagnostic::Severity;
 use actionlint_github_runner_compatibility::{
     CalendarDate, InventoryFreshness, InventoryRunner, LifecycleEventKind, LifecycleNotification,
-    LifecyclePolicy, LifecycleSubject, NotificationSeverity, NotificationStart, RunnerCapability,
-    RunnerHostingKind, RunnerInventory, RunnerOperatingSystemKind, RunnerSupportCatalog,
-    RunnerSupportPolicy, ServiceScope, SupportChange, SupportState, WorkflowService,
+    LifecyclePolicy, LifecycleRuleLevel, LifecycleSubject, NotificationSeverity, NotificationStart,
+    RunnerCapability, RunnerHostingKind, RunnerInventory, RunnerOperatingSystemKind,
+    RunnerSupportCatalog, RunnerSupportPolicy, ServiceScope, SupportChange, SupportState,
+    WorkflowService,
 };
-use actionlint_project_model::RunnerProvider;
+use actionlint_project_model::{Project, RunnerProvider};
 use indoc::indoc;
 
 use crate::common::ProjectFixture;
@@ -78,6 +80,16 @@ impl<'workflow> Assessment<'workflow> {
         }
     }
 
+    fn at_level(self, level: LifecycleRuleLevel) -> Self {
+        Self {
+            inputs: BuiltinRuleInputs {
+                runner_support_level: level,
+                ..self.inputs
+            },
+            ..self
+        }
+    }
+
     fn with_inventory(self, inventory: RunnerInventory) -> Self {
         Self {
             provider: RunnerProvider::RunnerInventory(inventory),
@@ -85,7 +97,17 @@ impl<'workflow> Assessment<'workflow> {
         }
     }
 
-    fn findings(self, rule: &str) -> Vec<RuleFinding> {
+    fn severities(self, rule: &str) -> Vec<Severity> {
+        let (_, report) = self.analysis();
+        report
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.rule().as_str() == rule)
+            .map(|diagnostic| diagnostic.severity())
+            .collect()
+    }
+
+    fn analysis(self) -> (Project, AnalysisReport) {
         let mut fixture = ProjectFixture::new();
         fixture.workflow("workflow.yml", self.workflow);
         if let Some(date) = self.date {
@@ -97,6 +119,11 @@ impl<'workflow> Assessment<'workflow> {
             &project,
             &builtin_rule_set_with_inputs(self.inputs).unwrap(),
         );
+        (project, report)
+    }
+
+    fn findings(self, rule: &str) -> Vec<RuleFinding> {
+        let (project, report) = self.analysis();
         report
             .diagnostics
             .iter()
@@ -278,6 +305,48 @@ fn an_enforced_lifecycle_policy_reports_an_upcoming_retirement_once_its_notice_s
             )],
             Vec::new(),
         )
+    );
+}
+
+#[test]
+fn the_configured_level_fixes_the_severity_of_a_policy_finding_and_an_enforced_policy_raises_it() {
+    let upcoming = || {
+        Assessment::of(include_str!(
+            "../../../../tests/fixtures/go-codes/runner-support/self-hosted-arm32-support-will-end.yml"
+        ))
+        .on_github_com()
+        .on("2026-09-01")
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            upcoming()
+                .notifying_before(90, LifecycleEventKind::SupportEnds)
+                .severities("runner-support"),
+            upcoming()
+                .notifying_before(90, LifecycleEventKind::SupportEnds)
+                .at_level(LifecycleRuleLevel::Fixed(NotificationSeverity::Error))
+                .severities("runner-support"),
+            upcoming()
+                .notifying_before(90, LifecycleEventKind::SupportEnds)
+                .at_level(LifecycleRuleLevel::Off)
+                .severities("runner-support"),
+            upcoming()
+                .notifying_before(90, LifecycleEventKind::SupportEnds)
+                .enforcing_a_notice_before(90, LifecycleEventKind::SupportEnds)
+                .at_level(LifecycleRuleLevel::Fixed(NotificationSeverity::Information))
+                .severities("runner-support"),
+            upcoming()
+                .enforcing_a_notice_before(90, LifecycleEventKind::SupportEnds)
+                .at_level(LifecycleRuleLevel::Off)
+                .severities("runner-support"),
+        ],
+        expected: [
+            vec![Severity::Warning],
+            vec![Severity::Error],
+            Vec::new(),
+            vec![Severity::Warning],
+            vec![Severity::Warning],
+        ]
     );
 }
 

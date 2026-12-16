@@ -436,9 +436,10 @@ pub fn assess_lifecycle_proof(
 
 /// The configured level of the rule that reports a lifecycle event. `warn`, `info` and `error`
 /// fix the severity. `on` and `default` leave it to the policies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LifecycleRuleLevel {
     Off,
+    #[default]
     Default,
     Fixed(NotificationSeverity),
 }

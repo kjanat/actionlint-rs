@@ -9,13 +9,14 @@ use actionlint_rule_api::{
 };
 use actionlint_workflow_model::{ActionHost, Templated, TemplatedMappingEntry, UsesReference};
 
-use crate::lifecycle_report::lifecycle_report_of;
+use crate::lifecycle_report::{lifecycle_report_of, severity_of};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RuntimeLifecycle {
     pub repository_service: WorkflowService,
     pub lifecycle_policies: Vec<LifecyclePolicy>,
     pub enforced_lifecycle_policies: Vec<LifecyclePolicy>,
+    pub level: LifecycleRuleLevel,
 }
 
 pub const RUNTIME_SUPPORT_ENDS: RuleCode = RuleCode::new("support-ends", Severity::Warning);
@@ -94,12 +95,14 @@ impl Rule for RuntimeLifecycle {
                 project: &self.lifecycle_policies,
                 enforced: &self.enforced_lifecycle_policies,
             },
-            LifecycleRuleLevel::Default,
+            self.level,
         );
         let policies = match decision {
             LifecycleFindingDecision::Hidden => return,
             LifecycleFindingDecision::ReportedAtTheSeverityOfItsCode => None,
-            LifecycleFindingDecision::Reported { policies, .. } => Some(policies),
+            LifecycleFindingDecision::Reported {
+                severity, policies, ..
+            } => Some((severity_of(severity), policies)),
         };
         let major = lifecycle.release.major;
         let (code, statement, help) = match lifecycle.phase {
@@ -131,10 +134,11 @@ impl Rule for RuntimeLifecycle {
         let wording = DiagnosticWording::stating(statement)
             .with_help(format!("{help}, see {NODE_RELEASE_SCHEDULE_URL}"));
         match policies {
-            Some(policies) => report.report_with_lifecycle(
+            Some((severity, policies)) => report.report_with_lifecycle(
                 code,
                 version.span,
                 lifecycle_report_of(&lifecycle.event, &policies),
+                severity,
                 wording,
             ),
             None => report.report(code, version.span, wording),

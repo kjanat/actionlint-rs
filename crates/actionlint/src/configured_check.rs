@@ -5,7 +5,10 @@ use std::time::Duration;
 
 use actionlint_analysis_cancellation::AnalysisCancellation;
 use actionlint_analysis_engine::AnalysisReport;
-use actionlint_builtin_rules::{BuiltinRuleInputs, builtin_rule_set_with_inputs};
+use actionlint_builtin_rules::{
+    BuiltinRuleInputs, RunnerSupport, RuntimeLifecycle, builtin_rule_set,
+    builtin_rule_set_with_inputs,
+};
 use actionlint_configuration::{
     CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat, ConfigurationProblem,
     ConfigurationProblemSeverity, FileSelection, LocalActionSource, NO_PLUGIN_OPTIONS,
@@ -14,7 +17,8 @@ use actionlint_configuration::{
 };
 use actionlint_diagnostic::{Completeness, Diagnostic, DiagnosticCode, Location, RuleId, Severity};
 use actionlint_github_runner_compatibility::{
-    CalendarDate, LifecyclePolicy, RunnerInventory, WorkflowService,
+    CalendarDate, LifecyclePolicy, LifecycleRuleLevel, NotificationSeverity, RunnerInventory,
+    WorkflowService,
 };
 use actionlint_host_interfaces::{
     EntryKindAfterFollowingLinks, FileSystem, FileSystemError, GitRepository, RemoteRepositoryFiles,
@@ -30,11 +34,12 @@ use actionlint_reference_resolution::{
     DEFAULT_NAMED_REFERENCE_FRESHNESS, NamedReferenceFreshness, NetworkAccess,
     RemoteFileCachePolicy,
 };
-use actionlint_rule_api::RuleDeclaration;
+use actionlint_rule_api::{Rule, RuleDeclaration};
 use actionlint_shell_command_analysis::CustomShells;
 use actionlint_source_text::{ColumnUnit, SourceId, SourceText, Span};
 use actionlint_suppression_policy::{
-    RemoteFindingVisibility, RepositoryRootInSourceNames, RuleEnablement, SuppressionPolicy,
+    RemoteFindingVisibility, RepositoryRootInSourceNames, RuleEnablement, RuleState,
+    SuppressionPolicy,
 };
 use actionlint_workflow_model::JobKind;
 
@@ -236,15 +241,23 @@ impl EffectiveSettings {
         }
     }
 
-    pub fn builtin_rule_inputs(&self) -> BuiltinRuleInputs {
+    pub fn builtin_rule_inputs(
+        &self,
+        enablement: &RuleEnablement,
+    ) -> Result<BuiltinRuleInputs, CheckError> {
+        let runner_support_level = lifecycle_rule_level(enablement, RunnerSupport::METADATA.id)?;
+        let runtime_lifecycle_level =
+            lifecycle_rule_level(enablement, RuntimeLifecycle::METADATA.id)?;
         let Some(loaded) = &self.configuration else {
-            return BuiltinRuleInputs {
+            return Ok(BuiltinRuleInputs {
                 enforced_lifecycle_policies: self.enforced_lifecycle_policies.clone(),
+                runner_support_level,
+                runtime_lifecycle_level,
                 ..BuiltinRuleInputs::default()
-            };
+            });
         };
         let configuration = &loaded.parsed.configuration;
-        BuiltinRuleInputs {
+        Ok(BuiltinRuleInputs {
             repository_runner_labels: configuration.repository.runner_labels.clone(),
             repository_variables: configuration.repository.variables.clone(),
             repository_secrets: configuration.repository.secrets.clone(),
@@ -293,8 +306,10 @@ impl EffectiveSettings {
                     | None => None,
                 })
                 .unwrap_or_default(),
+            runner_support_level,
+            runtime_lifecycle_level,
             custom_shells: configuration.custom_shells(),
-        }
+        })
     }
 
     pub fn custom_shells(&self) -> CustomShells {
@@ -839,6 +854,22 @@ pub fn check_paths_with_configuration(
     )
 }
 
+fn lifecycle_rule_level(
+    enablement: &RuleEnablement,
+    rule: &'static str,
+) -> Result<LifecycleRuleLevel, CheckError> {
+    let rule = RuleId::new(rule).map_err(CheckError::InvalidPolicyIdentifier)?;
+    Ok(match enablement.state_of(&rule) {
+        RuleState::Enabled => LifecycleRuleLevel::Default,
+        RuleState::EnabledWithSeverity(severity) => LifecycleRuleLevel::Fixed(match severity {
+            Severity::Information => NotificationSeverity::Information,
+            Severity::Warning => NotificationSeverity::Warning,
+            Severity::Error => NotificationSeverity::Error,
+        }),
+        RuleState::Disabled => LifecycleRuleLevel::Off,
+    })
+}
+
 pub fn check_paths_with_configuration_until_cancelled(
     environment: &CheckEnvironment<'_>,
     paths: &[PathBuf],
@@ -854,12 +885,9 @@ pub fn check_paths_with_configuration_until_cancelled(
             environment.platform_cache_directory.clone(),
         )
         .map_err(CheckError::Configuration)?;
-        let mut rule_inputs = settings.builtin_rule_inputs();
-        if let Some(service) = &command_line.runner_host_inputs.service {
-            rule_inputs.repository_service = service.clone();
-        }
-        let rules =
-            builtin_rule_set_with_inputs(rule_inputs).map_err(CheckError::InvalidBuiltinRules)?;
+        let builtin_declarations = builtin_rule_set()
+            .map_err(CheckError::InvalidBuiltinRules)?
+            .declarations();
         let selection = settings.file_selection();
         let mut project: DiscoveredProject = discover_requested_paths(
             environment.file_system,
@@ -914,10 +942,16 @@ pub fn check_paths_with_configuration_until_cancelled(
                 CheckPlugins::unavailable(&plugin_references)
             }
         };
-        let mut declarations = rules.declarations();
+        let mut declarations = builtin_declarations;
         declarations.extend(plugins.declarations());
         let source = configuration_source.unwrap_or(SourceId::new(0));
         let lint = resolved_lint_settings(&settings, source, &declarations)?;
+        let mut rule_inputs = settings.builtin_rule_inputs(&lint.enablement)?;
+        if let Some(service) = &command_line.runner_host_inputs.service {
+            rule_inputs.repository_service = service.clone();
+        }
+        let rules =
+            builtin_rule_set_with_inputs(rule_inputs).map_err(CheckError::InvalidBuiltinRules)?;
         let mut problems: Vec<ConfigurationProblem> = settings
             .configuration
             .as_ref()

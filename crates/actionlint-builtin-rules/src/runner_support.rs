@@ -7,7 +7,7 @@ use actionlint_github_runner_compatibility::{
 };
 use actionlint_project_model::RunnerProvider;
 
-use crate::lifecycle_report::lifecycle_report_of;
+use crate::lifecycle_report::{lifecycle_report_of, severity_of};
 use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
 };
@@ -22,6 +22,7 @@ pub struct RunnerSupport {
     pub repository_service: WorkflowService,
     pub lifecycle_policies: Vec<LifecyclePolicy>,
     pub enforced_lifecycle_policies: Vec<LifecyclePolicy>,
+    pub level: LifecycleRuleLevel,
 }
 
 pub const RUNNER_DEPRECATED: RuleCode = RuleCode::new("deprecated", Severity::Warning);
@@ -82,12 +83,14 @@ impl Rule for RunnerSupport {
                         project: &self.lifecycle_policies,
                         enforced: &self.enforced_lifecycle_policies,
                     },
-                    LifecycleRuleLevel::Default,
+                    self.level,
                 );
                 let policies = match decision {
                     LifecycleFindingDecision::Hidden => continue,
                     LifecycleFindingDecision::ReportedAtTheSeverityOfItsCode => None,
-                    LifecycleFindingDecision::Reported { policies, .. } => Some(policies),
+                    LifecycleFindingDecision::Reported {
+                        severity, policies, ..
+                    } => Some((severity_of(severity), policies)),
                 };
                 let code = code_of(&problem);
                 let statement = statement_of(&problem);
@@ -100,10 +103,11 @@ impl Rule for RunnerSupport {
                 let wording = DiagnosticWording::stating(statement.clone())
                     .with_help(format!("see {}", problem.policy.url));
                 match policies {
-                    Some(policies) => report.report_with_lifecycle(
+                    Some((severity, policies)) => report.report_with_lifecycle(
                         code,
                         span,
                         lifecycle_report_of(&problem.proof.event, &policies),
+                        severity,
                         wording,
                     ),
                     None => report.report(code, span, wording),
