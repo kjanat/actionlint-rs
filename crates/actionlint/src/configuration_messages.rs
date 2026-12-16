@@ -128,6 +128,9 @@ fn configuration_problem_help(kind: &ConfigurationProblemKind) -> Option<String>
         ConfigurationProblemKind::DuplicateShellCommand { .. } => {
             Some("keep one entry".to_owned())
         }
+        ConfigurationProblemKind::CodeSettingOfADisabledRule { rule, .. } => {
+            Some(format!("set \"{rule}\" to \"on\" as well"))
+        }
         ConfigurationProblemKind::InvalidJsonSyntax { .. }
         | ConfigurationProblemKind::InvalidTomlSyntax { .. }
         | ConfigurationProblemKind::UnresolvableYamlAlias { .. }
@@ -269,6 +272,9 @@ fn configuration_problem_statement(kind: &ConfigurationProblemKind) -> String {
             format!(
                 "setting \"{path}\" names code \"{code}\", which rule \"{rule}\" does not declare"
             )
+        }
+        ConfigurationProblemKind::CodeSettingOfADisabledRule { path, rule, code } => {
+            format!("setting \"{path}\" turns on code \"{code}\" of the disabled rule \"{rule}\"")
         }
         ConfigurationProblemKind::InvalidScriptLanguage {
             path,

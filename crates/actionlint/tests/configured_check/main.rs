@@ -1400,6 +1400,255 @@ fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_note
     );
 }
 
+fn rshellcheck_plugin_component() -> PathBuf {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("../wasm32-wasip2/release/actionlint_plugin_rshellcheck.wasm");
+    assert!(
+        path.is_file(),
+        "{}: `mise run plugins` builds the plugin components",
+        path.display()
+    );
+    path
+}
+
+fn checked_with_rshellcheck(workflow: &str, configuration: &str) -> CheckedProject {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file("repo/.github/workflows/ci.yml", workflow)
+        .with_file("repo/.github/actionlint.yaml", configuration);
+    let environment = CheckEnvironment {
+        plugins: PluginSupport::RunComponents(PluginRuntime::new(
+            PluginLimits::default(),
+            CompiledComponentStorage::ProcessMemoryAndUserCacheDirectory {
+                directory: Path::new(env!("CARGO_TARGET_TMPDIR")).join("rshellcheck-compiled-code"),
+            },
+        )),
+        ..environment(
+            &file_system,
+            &no_remote_files,
+            Some(PathBuf::from("platform-cache")),
+        )
+    };
+    check_paths_with_configuration(
+        &environment,
+        &[PathBuf::from("repo")],
+        &CommandLineSettings {
+            plugin_components: vec![rshellcheck_plugin_component()],
+            ..CommandLineSettings::default()
+        },
+    )
+    .unwrap()
+    .remove(0)
+}
+
+#[test]
+fn a_script_that_fails_to_parse_gets_no_unevaluated_note_of_rshellcheck_beside_its_shown_parse_error()
+ {
+    let workflow = include_str!("fixtures/unterminated-quote-in-script-workflow.yml");
+    let configurations = [
+        ("every rule at its default", "lint: {}\n"),
+        (
+            "rshellcheck disabled",
+            include_str!("fixtures/rshellcheck-disabled-configuration.yaml"),
+        ),
+        (
+            "rshellcheck lowered to a warning",
+            include_str!("fixtures/rshellcheck-lowered-to-a-warning-configuration.yaml"),
+        ),
+        (
+            "rshellcheck disabled and rshellcheck:errexit-status enabled",
+            include_str!(
+                "fixtures/rshellcheck-disabled-and-errexit-status-enabled-configuration.yaml"
+            ),
+        ),
+    ];
+    let actual: Vec<(&str, bool, Vec<Vec<String>>)> = configurations
+        .iter()
+        .map(|(case, configuration)| {
+            let checked = checked_with_rshellcheck(workflow, configuration);
+            let shows_a_parse_error_of_rshellcheck =
+                checked.analysis.diagnostics.iter().any(|diagnostic| {
+                    diagnostic.rule().as_str() == "rshellcheck"
+                        && diagnostic.severity() == Severity::Error
+                });
+            let rules_of_each_note = rules_and_located_texts_of_each_incompleteness_note(&checked)
+                .into_iter()
+                .map(|(rules, skipped, located_texts)| {
+                    similar_asserts::assert_eq!(
+                        actual: (skipped, located_texts),
+                        expected: (
+                            Some("repo/.github/workflows/ci.yml"),
+                            vec![("- ", "run: echo \"unterminated")]
+                        ),
+                    );
+                    rules.into_iter().map(str::to_owned).collect()
+                })
+                .collect();
+            (
+                *case,
+                shows_a_parse_error_of_rshellcheck,
+                rules_of_each_note,
+            )
+        })
+        .collect();
+    let rules = |names: &[&str]| vec![names.iter().map(|name| (*name).to_owned()).collect()];
+    similar_asserts::assert_eq!(
+        actual: actual,
+        expected: vec![
+            ("every rule at its default", true, Vec::new()),
+            ("rshellcheck disabled", false, rules(&["rshellcheck:invalid-output-file"])),
+            (
+                "rshellcheck lowered to a warning",
+                false,
+                rules(&["rshellcheck:invalid-output-file"])
+            ),
+            (
+                "rshellcheck disabled and rshellcheck:errexit-status enabled",
+                false,
+                rules(&["rshellcheck:errexit-status", "rshellcheck:invalid-output-file"])
+            ),
+        ]
+    );
+}
+
+#[test]
+fn an_ignored_parse_error_leaves_the_unevaluated_note_of_rshellcheck_on_the_script() {
+    let workflow = include_str!("fixtures/ignored-parse-error-workflow.yml");
+    let configuration =
+        include_str!("fixtures/rshellcheck-ignored-in-the-workflow-configuration.yaml");
+    let checked = checked_with_rshellcheck(workflow, configuration);
+    let shows_a_parse_error_of_rshellcheck =
+        checked.analysis.diagnostics.iter().any(|diagnostic| {
+            diagnostic.rule().as_str() == "rshellcheck" && diagnostic.severity() == Severity::Error
+        });
+    let rules_of_each_note: Vec<Vec<&str>> =
+        rules_and_located_texts_of_each_incompleteness_note(&checked)
+            .into_iter()
+            .map(|(rules, _, _)| rules)
+            .collect();
+    similar_asserts::assert_eq!(
+        actual: (shows_a_parse_error_of_rshellcheck, rules_of_each_note),
+        expected: (false, vec![vec!["rshellcheck:invalid-output-file"]]),
+    );
+}
+
+#[test]
+fn an_ignored_shell_name_error_leaves_the_unchecked_script_note_on_the_shell() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            include_str!("fixtures/unknown-shell-name-workflow.yml"),
+        )
+        .with_file(
+            "repo/.github/actionlint.yaml",
+            include_str!("fixtures/shell-name-ignored-in-the-workflow-configuration.yaml"),
+        );
+    let checked = check(
+        &file_system,
+        &CommandLineSettings {
+            plugin_components: vec![misbehaving_plugin_component()],
+            ..CommandLineSettings::default()
+        },
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: checked[0].analysis.completeness.reasons_for_incompleteness(),
+        expected: [UncheckedScriptReason::UnknownShell {
+            command: "bsh".to_owned(),
+        }
+        .to_string()],
+    );
+}
+
+#[test]
+fn an_ignored_shell_name_error_leaves_no_script_note_while_every_script_rule_is_off() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            include_str!(
+                "fixtures/unknown-shell-name-under-script-rules-that-are-off-workflow.yml"
+            ),
+        )
+        .with_file(
+            "repo/.github/actionlint.yaml",
+            include_str!(
+                "fixtures/shell-name-ignored-and-every-script-rule-disabled-configuration.yaml"
+            ),
+        );
+    let checked = check(
+        &file_system,
+        &CommandLineSettings {
+            plugin_components: vec![misbehaving_plugin_component()],
+            ..CommandLineSettings::default()
+        },
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: checked[0].analysis.completeness.reasons_for_incompleteness(),
+        expected: Vec::<String>::new(),
+    );
+}
+
+#[test]
+fn an_ignore_of_an_rshellcheck_rule_on_a_script_that_fails_to_parse_is_no_unused_suppression() {
+    let workflow =
+        include_str!("fixtures/rshellcheck-rule-ignore-on-an-unparsable-script-workflow.yml");
+    let checked = checked_with_rshellcheck(workflow, "lint: {}\n");
+    let shows_a_parse_error_of_rshellcheck =
+        checked.analysis.diagnostics.iter().any(|diagnostic| {
+            diagnostic.rule().as_str() == "rshellcheck" && diagnostic.severity() == Severity::Error
+        });
+    let unused_suppressions: Vec<String> = checked
+        .analysis
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == "unused-suppression")
+        .map(|diagnostic| diagnostic.code().to_string())
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: (shows_a_parse_error_of_rshellcheck, unused_suppressions),
+        expected: (true, Vec::<String>::new()),
+    );
+}
+
+#[test]
+fn errexit_status_and_workflow_command_syntax_of_rshellcheck_stay_silent_until_the_configuration_enables_them()
+ {
+    let workflow = include_str!("fixtures/errexit-status-and-workflow-command-syntax-workflow.yml");
+    let opt_in_codes = |configuration: &str| -> Vec<(String, String)> {
+        checked_with_rshellcheck(workflow, configuration)
+            .analysis
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.rule().namespace() == Some("rshellcheck"))
+            .map(|diagnostic| (diagnostic.rule().to_string(), diagnostic.code().to_string()))
+            .collect()
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            opt_in_codes("lint: {}\n"),
+            opt_in_codes(include_str!(
+                "fixtures/errexit-status-and-workflow-command-syntax-enabled-configuration.yaml"
+            )),
+        ],
+        expected: [
+            Vec::new(),
+            vec![
+                (
+                    "rshellcheck:workflow-command-syntax".to_owned(),
+                    "unknown-workflow-command".to_owned()
+                ),
+                (
+                    "rshellcheck:errexit-status".to_owned(),
+                    "status-read-after-errexit-command".to_owned()
+                ),
+            ],
+        ]
+    );
+}
+
 fn fixture_findings(workflow: &str, configuration: &str) -> Vec<Finding> {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
