@@ -1,5 +1,5 @@
-use actionlint_analysis_engine::analyze;
-use actionlint_diagnostic::Severity;
+use actionlint_analysis_engine::{AnalysisReport, analyze};
+use actionlint_diagnostic::{Diagnostic, Severity};
 use actionlint_project_model::{
     DocumentKind, DocumentRole, PermissionGrant, Project, ProjectBuilder, ProjectDocument,
     UsesResolution, UsesSiteId,
@@ -128,14 +128,24 @@ fn project_with_a_called_workflow(called_workflow: CalledWorkflow) -> Project {
     builder.build()
 }
 
-fn documents_and_codes(project: &Project) -> Vec<(String, String, Vec<String>)> {
+fn analysis_of(project: &Project) -> AnalysisReport {
     let rules = RuleSet::new()
         .with_rule(ReportsEachDocumentWithoutReadingItsCallers)
         .unwrap()
         .with_rule(ReportsEachCallAndThePermissionsItsCallerDeclares)
         .unwrap();
     analyze(project, &rules)
-        .diagnostics
+}
+
+fn documents_and_codes(project: &Project) -> Vec<(String, String, Vec<String>)> {
+    documents_and_codes_of(project, &analysis_of(project).diagnostics)
+}
+
+fn documents_and_codes_of(
+    project: &Project,
+    diagnostics: &[Diagnostic],
+) -> Vec<(String, String, Vec<String>)> {
+    diagnostics
         .iter()
         .map(|diagnostic| {
             (
@@ -190,6 +200,21 @@ fn a_workflow_reached_only_through_a_call_reports_only_what_the_call_causes() {
                 "caller-declares-permissions",
                 &[CALL_OF_CALLED]
             ),
+        ]
+    );
+}
+
+#[test]
+fn a_workflow_reached_only_through_a_call_withholds_what_a_check_of_its_file_reports_by_itself() {
+    let project = project_with_a_called_workflow(CalledWorkflow::ReachedOnlyThroughTheCall);
+    similar_asserts::assert_eq!(
+        actual: documents_and_codes_of(
+            &project,
+            &analysis_of(&project).findings_withheld_until_the_called_workflow_is_checked
+        ),
+        expected: [
+            finding(".github/workflows/called.yml", "document-seen", &[CALL_OF_CALLED]),
+            finding(".github/workflows/called.yml", "call-seen", &[CALL_OF_CALLED]),
         ]
     );
 }
