@@ -1,0 +1,8 @@
+name: Local
+description: Local action
+runs:
+  using: composite
+  steps:
+    - run: echo
+      shell: bash
+  unknown: value
