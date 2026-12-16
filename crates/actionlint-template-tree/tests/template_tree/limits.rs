@@ -83,7 +83,14 @@ fn alias_expansion_blow_up_stops_at_the_event_limit() {
             limit: RUNNER_YAML_EVENT_LIMIT
         }
     );
-    similar_asserts::assert_eq!(actual: fixture.slice(tree.problems[0].span), expected: "*a");
+    let line_of_e = text.find("e: &e").unwrap();
+    similar_asserts::assert_eq!(
+        actual: (
+            &text[line_of_e..tree.problems[0].span.start().to_usize()],
+            fixture.slice(tree.problems[0].span)
+        ),
+        expected: ("e: &e [*d, *d, ", "*d")
+    );
     let tail = tree.root.as_mapping().unwrap().entries.last().unwrap();
     for node in [&tail.key, &tail.value] {
         similar_asserts::assert_eq!(actual: fixture.slice(node.span), expected: fixture.slice(node.yaml.span));
