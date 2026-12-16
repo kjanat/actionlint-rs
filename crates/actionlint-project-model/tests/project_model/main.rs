@@ -598,6 +598,44 @@ fn a_workflow_with_a_recursive_alias_keeps_the_first_such_alias_and_no_model() {
     );
 }
 
+/// GitHub reads the first document of a workflow file up to its root node and ignores the rest:
+/// probe `2026-12-16-yaml-error-in-a-later-document`.
+#[test]
+fn a_yaml_error_after_the_first_document_of_a_workflow_leaves_its_problems_and_model() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+        ---
+        foo: [unclosed
+    "#};
+    let error_in_the_first_document = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+        foo: [unclosed
+    "#};
+    similar_asserts::assert_eq!(
+        actual: [
+            yaml_problems_and_model_of(DocumentKind::Workflow, workflow),
+            yaml_problems_and_model_of(DocumentKind::Workflow, error_in_the_first_document),
+        ],
+        expected: [
+            (vec![], Some("workflow file")),
+            (
+                vec![(YamlSyntaxProblemKind::UnterminatedFlowCollection, "[".to_owned())],
+                None
+            ),
+        ]
+    );
+}
+
 #[test]
 fn a_document_beyond_a_limit_of_this_linter_keeps_its_model_up_to_the_limit() {
     let deeply_nested = formatdoc!(

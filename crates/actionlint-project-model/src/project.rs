@@ -10,7 +10,9 @@ use actionlint_workflow_lowering::{
     DocumentKind, LoweringProblem, file_dialect, lower_action_manifest, lower_workflow,
 };
 use actionlint_workflow_model::{ActionManifest, Document};
-use actionlint_yaml_syntax::{Node, NodeKind, OmissionReason, parse_yaml};
+use actionlint_yaml_syntax::{
+    Node, NodeKind, OmissionReason, YamlStream, YamlSyntaxProblem, parse_yaml,
+};
 
 use crate::actions::{Action, ActionDeclaration, ActionId};
 use crate::documents::{
@@ -533,8 +535,9 @@ fn parse_and_lower(
     origin: DocumentOrigin,
 ) -> ProjectDocument {
     let stream = parse_yaml(&source);
+    let read_syntax_problems = yaml_syntax_problems_that_github_reads(&stream, kind);
     let mut problems = DocumentProblems {
-        yaml_syntax_problems: stream.syntax_problems.clone(),
+        yaml_syntax_problems: read_syntax_problems.clone(),
         template_problems: Vec::new(),
         lowering_problems: Vec::new(),
         completeness: stream
@@ -551,7 +554,7 @@ fn parse_and_lower(
             })
             .fold(Completeness::complete(), Completeness::combined_with),
     };
-    if let Some(rejected) = first_yaml_problem_that_github_rejects(&stream.syntax_problems, kind) {
+    if let Some(rejected) = first_yaml_problem_that_github_rejects(&read_syntax_problems, kind) {
         problems.yaml_syntax_problems = vec![rejected.clone()];
         let layout = DocumentLayout {
             comments: stream.comments.clone(),
@@ -601,6 +604,37 @@ fn parse_and_lower(
         .lowering_problems
         .extend(LoweringProblem::additional_yaml_documents(&stream, kind));
     ProjectDocument::new(source, kind, role, origin, model, problems, layout)
+}
+
+/// GitHub reads the first document of a workflow file up to its root node and ignores the rest.
+///
+/// ```yaml
+/// jobs:
+///   probe:
+///     runs-on: ubuntu-slim
+///     steps:
+///       - run: echo ok
+/// ---
+/// foo: [unclosed
+/// ```
+///
+/// The run started. GitHub rejected the same `foo: [unclosed` inside the first document at load.
+fn yaml_syntax_problems_that_github_reads(
+    stream: &YamlStream,
+    kind: DocumentKind,
+) -> Vec<YamlSyntaxProblem> {
+    let end_of_the_read_text = match (kind, stream.documents.first()) {
+        (DocumentKind::Workflow, Some(first)) => first.root.span.end(),
+        (DocumentKind::Workflow, None) | (DocumentKind::ActionManifest, _) => {
+            return stream.syntax_problems.clone();
+        }
+    };
+    stream
+        .syntax_problems
+        .iter()
+        .filter(|problem| problem.span.start() < end_of_the_read_text)
+        .cloned()
+        .collect()
 }
 
 /// YamlDotNet defines an anchor when its node ends, so an alias inside that node names an anchor

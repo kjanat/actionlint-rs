@@ -1443,6 +1443,32 @@ const YAML_SECOND_DOCUMENT: ProbeDirectory = ProbeDirectory::new(
     )],
 );
 
+/// GitHub reads the first document of a workflow file up to its root node and ignores the rest.
+///
+/// ```yaml
+/// jobs:
+///   probe:
+///     runs-on: ubuntu-slim
+///     steps:
+///       - run: echo ok
+/// ---
+/// foo: [unclosed  # the run started; inside the first document GitHub rejected the file at load
+/// ```
+const YAML_ERROR_IN_A_LATER_DOCUMENT: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-16-yaml-error-in-a-later-document",
+    &[
+        ProbeFile::new(
+            "probe-yaml-error-in-the-second-document.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-yaml-error-in-the-first-document.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/unterminated-flow-collection")]),
+    ],
+);
+
 const YAML_SERVICE_PARSER: ProbeDirectory = ProbeDirectory::new(
     "2026-12-08-yaml-service-parser",
     &[
@@ -3748,7 +3774,7 @@ const EVENT_KEY_MEASUREMENTS: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 79] = [
+const PROBE_DIRECTORIES: [&ProbeDirectory; 80] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -3828,6 +3854,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 79] = [
     &GO_DIFFERENCES_LINTS,
     &GO_DIFFERENCES_POSITIONS,
     &EVENT_KEY_MEASUREMENTS,
+    &YAML_ERROR_IN_A_LATER_DOCUMENT,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4012,6 +4039,11 @@ fn the_pipeline_rejects_the_expression_syntax_github_rejected_in_yaml() {
 #[test]
 fn the_pipeline_loads_a_workflow_with_a_second_yaml_document_as_github_did() {
     assert_the_pipeline_agrees_with_github(&YAML_SECOND_DOCUMENT);
+}
+
+#[test]
+fn the_pipeline_loads_a_workflow_with_a_yaml_error_after_its_first_document_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&YAML_ERROR_IN_A_LATER_DOCUMENT);
 }
 
 #[test]
