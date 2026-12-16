@@ -1,16 +1,12 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunScript, RunScriptView,
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunScript, RunScriptView,
 };
 use actionlint_workflow_model::Templated;
 
 pub struct EmptyRun;
 
-pub const EMPTY_RUN_SCRIPT: RuleCode = RuleCode::new(
-    "empty-run-script",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const EMPTY_RUN_SCRIPT: RuleCode = RuleCode::new("empty-run-script", Severity::Warning);
 
 impl Rule for EmptyRun {
     type Subject = RunScript;

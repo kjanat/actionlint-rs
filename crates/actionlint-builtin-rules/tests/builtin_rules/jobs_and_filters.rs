@@ -323,12 +323,12 @@ fn container_image_reports_job_containers_and_services() {
         expected: [
             (
                 "workflow.yml",
-                "job-container-mapping-without-image-key",
+                "container-without-image",
                 "options: someoption"
             ),
             (
                 "workflow.yml",
-                "service-container-without-image",
+                "container-without-image",
                 "options: someoption"
             ),
         ]
@@ -385,7 +385,7 @@ fn container_image_reports_an_empty_image_after_the_docker_prefix() {
                 "empty-image-after-docker-prefix",
                 "docker://"
             ),
-            ("workflow.yml", "service-container-without-image", "''"),
+            ("workflow.yml", "container-without-image", "''"),
             (
                 "workflow.yml",
                 "empty-image-after-docker-prefix",
@@ -809,11 +809,11 @@ fn an_empty_service_image_and_an_empty_concurrency_are_each_reported_once_by_the
     let cases = [
         (
             service("''"),
-            vec![("container-image", "service-container-without-image")],
+            vec![("container-image", "container-without-image")],
         ),
         (
             service("{image: ''}"),
-            vec![("container-image", "service-container-without-image")],
+            vec![("container-image", "container-without-image")],
         ),
         (
             indoc! {r#"

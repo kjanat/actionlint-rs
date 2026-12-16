@@ -1,8 +1,6 @@
 import { codeOf, monacoRangeOf, severityNameOf } from './playground-language-client.mjs';
 
 const SEVERITY_ORDER = ['error', 'warning', 'information'];
-/** The number of `monaco.MarkerSeverity.Info`. */
-const INFORMATION_MARKER_SEVERITY = 2;
 
 export function problemsOf(diagnosticsByUri, pathOfUri) {
 	return [...diagnosticsByUri]
@@ -52,25 +50,6 @@ function ruleNamesInASentence(rules) {
 	return rules.length === 1
 		? `rule ${rules[0]}`
 		: `rules ${rules.slice(0, -1).join(', ')} and ${rules.at(-1)}`;
-}
-
-export function noteMarkersByUri(notes) {
-	const markers = new Map();
-	for (const note of notes) {
-		for (const location of note.locations ?? []) {
-			markers.set(location.uri, [
-				...(markers.get(location.uri) ?? []),
-				{
-					...monacoRangeOf(location.range),
-					severity: INFORMATION_MARKER_SEVERITY,
-					message: noteText(note),
-					code: 'analysis-incomplete',
-					source: 'actionlint',
-				},
-			]);
-		}
-	}
-	return markers;
 }
 
 export function noteText(note) {

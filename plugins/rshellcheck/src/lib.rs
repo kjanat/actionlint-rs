@@ -8,7 +8,7 @@ mod shell_script_parsing;
 mod startup_line;
 mod template_variants;
 
-use actionlint_plugin_sdk::types::{GithubRunEffect, RunScript};
+use actionlint_plugin_sdk::types::RunScript;
 use actionlint_plugin_sdk::{
     CheckInput, Plugin, PluginRules, Reporter, Rule, RuleCodeFamily, RuleMetadata,
 };
@@ -19,10 +19,7 @@ use crate::run_script_check::check_run_script;
 
 const PLUGIN_NAME: &str = "rshellcheck";
 
-const SHELLCHECK_CODES: RuleCodeFamily = RuleCodeFamily {
-    prefix: "SC",
-    effect_on_github_run: Some(GithubRunEffect::NoEffectOnTheRun),
-};
+const SHELLCHECK_CODES: RuleCodeFamily = RuleCodeFamily { prefix: "SC" };
 
 struct ShellCheckRunScripts;
 
@@ -168,6 +165,35 @@ mod tests {
                 unevaluated: Vec::new(),
                 failure: None,
             }
+        );
+    }
+
+    #[test]
+    fn a_script_that_fails_to_parse_gets_no_finding_and_is_unevaluated_with_the_parser_message() {
+        let result = check(
+            "{}",
+            script(
+                "echo \"unterminated",
+                bash(script_file()),
+                RunnerPlatform::LinuxOrMacos,
+            ),
+        );
+        similar_asserts::assert_eq!(
+            actual: (
+                codes(&result),
+                result
+                    .unevaluated
+                    .iter()
+                    .map(|unevaluated| (unevaluated.span, unevaluated.explanation.as_str()))
+                    .collect::<Vec<_>>(),
+            ),
+            expected: (
+                Vec::<&str>::new(),
+                vec![(
+                    STEP,
+                    "cannot check a run script that fails to parse: Couldn't parse this double quoted string. Fix to allow more checks"
+                )]
+            )
         );
     }
 

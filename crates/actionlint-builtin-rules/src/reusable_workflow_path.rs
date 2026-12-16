@@ -1,29 +1,25 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, ReusableWorkflowCall, ReusableWorkflowCallView, Rule, RuleCode,
-    RuleContext, RuleMetadata,
+    Reporter, ReusableWorkflowCall, ReusableWorkflowCallView, Rule, RuleCode, RuleContext,
+    RuleMetadata,
 };
 use actionlint_workflow_model::UsesReference;
 
 pub struct ReusableWorkflowPath;
 
-pub const REUSABLE_WORKFLOW_NOT_A_YAML_FILE: RuleCode = RuleCode::new(
-    "reusable-workflow-not-a-yaml-file",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const REUSABLE_WORKFLOW_NOT_A_YAML_FILE: RuleCode =
+    RuleCode::new("reusable-workflow-not-a-yaml-file", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY: RuleCode = RuleCode::new(
     "reusable-workflow-outside-workflows-directory",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+)
+.rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const JOB_USES_NAMES_NO_WORKFLOW: RuleCode = RuleCode::new(
-    "job-uses-names-no-workflow",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const JOB_USES_NAMES_NO_WORKFLOW: RuleCode =
+    RuleCode::new("job-uses-names-no-workflow", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 const WORKFLOW_CALL_FORMS: &str = "write owner/repo/.github/workflows/FILE.yml@REF, or \
                                    ./.github/workflows/FILE.yml for a workflow of this repository";

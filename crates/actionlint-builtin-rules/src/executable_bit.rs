@@ -1,12 +1,11 @@
 use crate::script_shell::{ScriptShell, UncheckedScriptShell, shell_invocation_of};
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_project_model::{
     EffectiveWorkingDirectory, RepositoryFileMode, RepositoryFileModes,
     UnavailableRepositoryFileModes, UndeterminedShell, WorkspaceCheckout,
 };
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
-    StepSettings,
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView, StepSettings,
 };
 use actionlint_shell_command_analysis::{
     ShellOptionGroup, ShellOptionState, UnsupportedShellInvocation,
@@ -16,11 +15,9 @@ use actionlint_workflow_model::{RunnerPlatform, Templated, UndeterminedRunnerPla
 
 pub struct ExecutableBit;
 
-pub const SCRIPT_WITHOUT_EXECUTABLE_BIT: RuleCode = RuleCode::new(
-    "script-without-executable-bit",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const SCRIPT_WITHOUT_EXECUTABLE_BIT: RuleCode =
+    RuleCode::new("script-without-executable-bit", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 impl Rule for ExecutableBit {
     type Subject = RunStep;

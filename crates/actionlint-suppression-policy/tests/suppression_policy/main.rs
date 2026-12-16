@@ -15,7 +15,7 @@ use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, ProjectBuilder, ReferenceUnavailability,
     UnavailableReference,
 };
-use actionlint_rule_api::{DeclaredCodeFamily, GithubRunEffect, RuleDeclaration};
+use actionlint_rule_api::{DeclaredCodeFamily, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_suppression_policy::{
     ConfiguredIgnore, ForbiddenRules, ForbiddenSuppressionReporting, GO_RULE_CORRESPONDENCES,
@@ -932,6 +932,70 @@ fn severity_overrides_apply_to_rule_and_policy_diagnostics() {
     );
 }
 
+#[test]
+fn a_configured_code_level_takes_precedence_over_the_github_verdict_and_the_code_default() {
+    let project = workflow_project(indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            timeout-minutes: ${{ github.sha }}
+            steps:
+              - run: echo test
+                timeout-minutes: ${{ github.ref }}
+              - uses: ./inner
+    "#});
+    let rules = ["expression-type", "workspace-relative-uses"];
+    let severities = |policy: &SuppressionPolicy| -> Vec<(String, String, Severity)> {
+        of_rules(&outcome(&project, policy).diagnostics, &rules)
+            .map(|diagnostic| {
+                let (_, code, text) = finding(&project, diagnostic);
+                (code, text, diagnostic.severity())
+            })
+            .collect()
+    };
+    let severity_of =
+        |code: &str, text: &str, severity: Severity| (code.to_owned(), text.to_owned(), severity);
+    similar_asserts::assert_eq!(
+        actual: severities(&SuppressionPolicy::default()),
+        expected: [
+            severity_of("result-type", "${{ github.sha }}", Severity::Error),
+            severity_of("result-type", "${{ github.ref }}", Severity::Warning),
+            severity_of(
+                "workspace-path-without-a-known-checkout",
+                "./inner",
+                Severity::Information
+            ),
+        ]
+    );
+    let configured = SuppressionPolicy {
+        enablement: RuleEnablement::every_rule_enabled()
+            .with_code_state(
+                RuleId::new("expression-type").unwrap(),
+                DiagnosticCode::new("result-type").unwrap(),
+                RuleState::EnabledWithSeverity(Severity::Information),
+            )
+            .with_code_state(
+                RuleId::new("workspace-relative-uses").unwrap(),
+                DiagnosticCode::new("workspace-path-without-a-known-checkout").unwrap(),
+                RuleState::EnabledWithSeverity(Severity::Error),
+            ),
+        ..SuppressionPolicy::default()
+    };
+    similar_asserts::assert_eq!(
+        actual: severities(&configured),
+        expected: [
+            severity_of("result-type", "${{ github.sha }}", Severity::Information),
+            severity_of("result-type", "${{ github.ref }}", Severity::Information),
+            severity_of(
+                "workspace-path-without-a-known-checkout",
+                "./inner",
+                Severity::Error
+            ),
+        ]
+    );
+}
+
 const FAMILY_RULE: &str = "rshellcheck";
 
 fn family_rule_declaration() -> RuleDeclaration {
@@ -942,7 +1006,6 @@ fn family_rule_declaration() -> RuleDeclaration {
         Vec::new(),
         vec![DeclaredCodeFamily {
             prefix: "SC".to_owned(),
-            effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
         }],
     )
     .unwrap()

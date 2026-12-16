@@ -1,9 +1,7 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_project_model::steps_of_sequence_owner;
-use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner, Step,
-};
+use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner, Step};
 use actionlint_workflow_model::Step as StepDeclaration;
 
 use crate::identifier_validation::{
@@ -12,23 +10,15 @@ use crate::identifier_validation::{
 
 pub struct StepId;
 
-pub const INVALID_STEP_ID: RuleCode = RuleCode::new(
-    "invalid-step-id",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const INVALID_STEP_ID: RuleCode = RuleCode::new("invalid-step-id", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const RESERVED_STEP_ID_PREFIX: RuleCode = RuleCode::new(
-    "reserved-step-id-prefix",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const RESERVED_STEP_ID_PREFIX: RuleCode =
+    RuleCode::new("reserved-step-id-prefix", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const DUPLICATE_STEP_ID: RuleCode = RuleCode::new(
-    "duplicate-step-id",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const DUPLICATE_STEP_ID: RuleCode = RuleCode::new("duplicate-step-id", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for StepId {
     type Subject = Step;

@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, ReusableWorkflowCall, ReusableWorkflowCallView, Rule, RuleCode,
-    RuleContext, RuleMetadata, ScopeOwner,
+    Reporter, ReusableWorkflowCall, ReusableWorkflowCallView, Rule, RuleCode, RuleContext,
+    RuleMetadata, ScopeOwner,
 };
 use actionlint_workflow_model::UsesReference;
 
@@ -13,7 +13,6 @@ pub struct CacheCallUnrestricted;
 pub const REUSABLE_WORKFLOW_CALL_WITHOUT_CACHE_MODE: RuleCode = RuleCode::new(
     "reusable-workflow-call-without-cache-mode",
     Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
 );
 
 impl Rule for CacheCallUnrestricted {

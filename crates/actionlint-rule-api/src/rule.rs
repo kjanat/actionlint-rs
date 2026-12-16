@@ -1,46 +1,18 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{GithubRejection, ReportedText, Severity};
 
 use crate::context::RuleContext;
 use crate::reporter::Reporter;
 use crate::subject::{Subject, SubjectView};
 
-/// What a finding of a code does to a run on GitHub.
+/// What GitHub does with the text under one finding of a code that GitHub rejects in one place
+/// and ignores in another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum GithubRunEffect {
-    /// GitHub rejects the workflow file at load, or the run fails at startup before any job.
-    RunFailsAtLoadOrStartup,
-    /// The step or job fails when the run reaches it.
-    StepOrJobFailsWhenReached,
-    /// The step that uses an action fails while the runner loads the action manifest, whatever
-    /// the condition of the inner step that holds the problem.
-    StepFailsWhenTheRunnerLoadsTheAction,
-    /// The job fails while the runner sets it up, before its first step, whatever the condition
-    /// of the step that holds the problem.
-    JobFailsWhileTheRunnerSetsItUp,
-    /// The run succeeds, and the step or job does nothing.
-    RunSucceedsWhileTheStepOrJobDoesNothing,
-    NoEffectOnTheRun,
-}
-
-impl GithubRunEffect {
-    pub fn fails_the_run(self) -> bool {
-        match self {
-            Self::RunFailsAtLoadOrStartup
-            | Self::StepOrJobFailsWhenReached
-            | Self::StepFailsWhenTheRunnerLoadsTheAction
-            | Self::JobFailsWhileTheRunnerSetsItUp => true,
-            Self::RunSucceedsWhileTheStepOrJobDoesNothing | Self::NoEffectOnTheRun => false,
-        }
-    }
-}
-
-/// What the text under a finding of a code is to the reader of the finding.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum ReportedText {
-    /// GitHub or the linter ignores the text, or nothing uses it. An editor fades it.
-    WithoutEffect,
-    /// The text uses a deprecated feature. An editor strikes it through.
-    Deprecated,
+pub enum GithubReading {
+    /// GitHub rejects the text. The finding is an error.
+    Rejected(GithubRejection),
+    /// GitHub accepts the text and ignores it. The finding is a warning, and an editor fades the
+    /// text.
+    AcceptedAndIgnored,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -49,20 +21,25 @@ pub struct RuleCode {
     pub name: &'static str,
     pub default_severity: Severity,
     pub reported_text: Option<ReportedText>,
-    pub effect_on_github_run: GithubRunEffect,
+    pub github_rejection: Option<GithubRejection>,
 }
 
 impl RuleCode {
-    pub const fn new(
-        name: &'static str,
-        default_severity: Severity,
-        effect_on_github_run: GithubRunEffect,
-    ) -> Self {
+    /// A code whose text GitHub accepts.
+    pub const fn new(name: &'static str, default_severity: Severity) -> Self {
         Self {
             name,
             default_severity,
-            effect_on_github_run,
             reported_text: None,
+            github_rejection: None,
+        }
+    }
+
+    /// GitHub rejects the text under a finding of this code.
+    pub const fn rejected_by_github(self, rejection: GithubRejection) -> Self {
+        Self {
+            github_rejection: Some(rejection),
+            ..self
         }
     }
 
@@ -87,7 +64,6 @@ impl RuleCode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RuleCodeFamily {
     pub prefix: &'static str,
-    pub effect_on_github_run: GithubRunEffect,
 }
 
 impl RuleCodeFamily {

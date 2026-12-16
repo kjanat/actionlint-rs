@@ -1,10 +1,10 @@
-use actionlint_plugin_sdk::types::{GithubRunEffect, RunScript, Severity};
+use actionlint_plugin_sdk::types::{RunScript, Severity};
 use actionlint_plugin_sdk::{
     CheckInput, DiagnosticWording, Reporter, Rule, RuleCode, RuleMetadata,
 };
 
 use crate::exit_status_parameter_reads_under_errexit::exit_status_parameter_reads_after_errexit_commands;
-use crate::run_script_check::{UNPARSED_SCRIPT_EXPLANATION, script_file_shell, script_span};
+use crate::run_script_check::{script_file_shell, script_span, unparsed_script_explanation};
 
 pub(crate) struct ErrexitStatus;
 
@@ -14,8 +14,7 @@ pub(crate) struct ErrexitStatus;
 ///
 /// [runner-shell-arguments]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandlerHelpers.cs#L18-L19
 const STATUS_READ_AFTER_ERREXIT_COMMAND: RuleCode =
-    RuleCode::new("status-read-after-errexit-command", Severity::Warning)
-        .with_effect_on_github_run(GithubRunEffect::NoEffectOnTheRun);
+    RuleCode::new("status-read-after-errexit-command", Severity::Warning);
 
 impl Rule for ErrexitStatus {
     type Subject = actionlint_plugin_sdk::RunScript;
@@ -46,8 +45,8 @@ impl Rule for ErrexitStatus {
             shell_command_options,
         ) {
             Ok(reads) => reads,
-            Err(_) => {
-                report.unevaluated(script.step, UNPARSED_SCRIPT_EXPLANATION);
+            Err(failure) => {
+                report.unevaluated(script.step, unparsed_script_explanation(&failure));
                 return Ok(());
             }
         };

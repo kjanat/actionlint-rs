@@ -5,17 +5,12 @@ use actionlint_project_model::{
     UnavailableReference, UsesSiteId,
 };
 use actionlint_rule_api::{
-    DocumentFile, Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    RuleSet,
+    DocumentFile, Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RuleSet,
 };
 use actionlint_typed_project_expressions::ExpressionOccurrence;
 use indoc::indoc;
 
-const NEVER_REPORTED: RuleCode = RuleCode::new(
-    "never-reported",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+const NEVER_REPORTED: RuleCode = RuleCode::new("never-reported", Severity::Error);
 
 struct ChecksEachExpression;
 

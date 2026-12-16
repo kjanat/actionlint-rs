@@ -1,12 +1,12 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_expression_types::ValueType;
 use actionlint_github_runner_compatibility::{
     compare_ordinal_ignore_case, equals_ordinal_ignore_case,
 };
 use actionlint_project_model::{CacheModeGrant, CallableInterface, PermissionGrant, UsesLocation};
 use actionlint_rule_api::{
-    GithubRunEffect, JobCacheMode, Reporter, ReusableWorkflowCall, ReusableWorkflowCallView,
-    ReusableWorkflowCallee, Rule, RuleCode, RuleContext, RuleMetadata,
+    JobCacheMode, Reporter, ReusableWorkflowCall, ReusableWorkflowCallView, ReusableWorkflowCallee,
+    Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
 use actionlint_typed_project_expressions::ExpressionInputValue;
@@ -37,41 +37,29 @@ pub struct WorkflowCall;
 /// [undeclared-input]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/job/inputs.ts#L36
 /// [missing-secret]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/job/secrets.ts#L30
 /// [undeclared-secret]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/job/secrets.ts#L39
-pub const REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED: RuleCode = RuleCode::new(
-    "required-input-not-supplied",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED: RuleCode =
+    RuleCode::new("required-input-not-supplied", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const INPUT_NOT_DECLARED_BY_WORKFLOW: RuleCode = RuleCode::new(
-    "input-not-declared-by-workflow",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const INPUT_NOT_DECLARED_BY_WORKFLOW: RuleCode =
+    RuleCode::new("input-not-declared-by-workflow", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode::new(
-    "input-value-does-not-match-input-type",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE: RuleCode =
+    RuleCode::new("input-value-does-not-match-input-type", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const REQUIRED_SECRET_NOT_SUPPLIED: RuleCode = RuleCode::new(
-    "required-secret-not-supplied",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const REQUIRED_SECRET_NOT_SUPPLIED: RuleCode =
+    RuleCode::new("required-secret-not-supplied", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const SECRET_NOT_DECLARED_BY_WORKFLOW: RuleCode = RuleCode::new(
-    "secret-not-declared-by-workflow",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const SECRET_NOT_DECLARED_BY_WORKFLOW: RuleCode =
+    RuleCode::new("secret-not-declared-by-workflow", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS: RuleCode = RuleCode::new(
-    "called-workflow-requests-more-permissions",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS: RuleCode =
+    RuleCode::new("called-workflow-requests-more-permissions", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 /// GitHub fails the run at startup when a called job asks for more cache access than the caller
 /// grants, also through a nested call, such as a `cache-mode: read` caller that calls a job with
@@ -79,35 +67,29 @@ pub const CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS: RuleCode = RuleCode::new(
 pub const CALLED_WORKFLOW_REQUESTS_MORE_CACHE_ACCESS: RuleCode = RuleCode::new(
     "called-workflow-requests-more-cache-access",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+)
+.rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const REUSABLE_WORKFLOW_FILE_NOT_FOUND: RuleCode = RuleCode::new(
-    "reusable-workflow-file-not-found",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const REUSABLE_WORKFLOW_FILE_NOT_FOUND: RuleCode =
+    RuleCode::new("reusable-workflow-file-not-found", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER: RuleCode = RuleCode::new(
     "called-workflow-lacks-workflow-call-trigger",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+)
+.rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const REUSABLE_WORKFLOW_CALL_CYCLE: RuleCode = RuleCode::new(
-    "reusable-workflow-call-cycle",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const REUSABLE_WORKFLOW_CALL_CYCLE: RuleCode =
+    RuleCode::new("reusable-workflow-call-cycle", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 /// A top-level workflow can nest ten calls, and GitHub rejects the eleventh at load.
 pub const MAXIMUM_NESTED_REUSABLE_WORKFLOW_CALLS: usize = 10;
 
-pub const REUSABLE_WORKFLOW_NESTED_TOO_DEEPLY: RuleCode = RuleCode::new(
-    "reusable-workflow-nested-too-deeply",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const REUSABLE_WORKFLOW_NESTED_TOO_DEEPLY: RuleCode =
+    RuleCode::new("reusable-workflow-nested-too-deeply", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ParameterKind {

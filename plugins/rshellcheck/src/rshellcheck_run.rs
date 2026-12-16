@@ -3,6 +3,8 @@ use std::ops::Range;
 use rshellcheck_core::cfg::InternalError;
 use rshellcheck_core::{CheckSpec, Position, Replacement, Severity, Shell, check_script};
 
+use crate::shell_script_parsing::{ShellScriptFailsToParse, parsed_shell_script};
+
 const TAB_STOP_WIDTH: usize = 8;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +35,7 @@ impl Finding {
 pub(crate) struct RshellcheckRunResult {
     pub findings: Vec<Finding>,
     pub dataflow_stop: Option<&'static str>,
+    pub parse_failure: Option<ShellScriptFailsToParse>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +51,7 @@ pub(crate) fn run_rshellcheck(
     run: &RshellcheckRunSettings<'_>,
 ) -> RshellcheckRunResult {
     let prepared = PreparedScript::new(text, run.startup_line);
+    let parse_failure = parsed_shell_script(&prepared.text, run.dialect).err();
     let spec = CheckSpec {
         script: prepared.text.clone(),
         excluded_warnings: run.excluded_codes.to_vec(),
@@ -85,6 +89,7 @@ pub(crate) fn run_rshellcheck(
         dataflow_stop: result
             .dataflow_error
             .map(|InternalError(internal_error)| internal_error),
+        parse_failure,
     }
 }
 
@@ -273,8 +278,8 @@ mod tests {
             })
             .collect();
         similar_asserts::assert_eq!(
-            actual: (findings, run_result.dataflow_stop),
-            expected: (vec![("$1", Severity::InfoC, 2086)], None)
+            actual: (findings, run_result.dataflow_stop, run_result.parse_failure),
+            expected: (vec![("$1", Severity::InfoC, 2086)], None, None)
         );
     }
 

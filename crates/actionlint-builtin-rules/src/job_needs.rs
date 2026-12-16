@@ -1,6 +1,6 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{GithubRejection, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, JobNeeds, JobNeedsView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    JobNeeds, JobNeedsView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_workflow_model::UnsatisfiedNeedReason;
 
@@ -8,23 +8,16 @@ use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_avail
 
 pub struct JobNeedsCheck;
 
-pub const NEEDS_UNKNOWN_JOB: RuleCode = RuleCode::new(
-    "needs-unknown-job",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const NEEDS_UNKNOWN_JOB: RuleCode = RuleCode::new("needs-unknown-job", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const NEEDS_DEPENDENCY_CYCLE: RuleCode = RuleCode::new(
-    "needs-dependency-cycle",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const NEEDS_DEPENDENCY_CYCLE: RuleCode =
+    RuleCode::new("needs-dependency-cycle", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const NEEDS_JOB_THAT_NEVER_STARTS: RuleCode = RuleCode::new(
-    "needs-job-that-never-starts",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const NEEDS_JOB_THAT_NEVER_STARTS: RuleCode =
+    RuleCode::new("needs-job-that-never-starts", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for JobNeedsCheck {
     type Subject = JobNeeds;

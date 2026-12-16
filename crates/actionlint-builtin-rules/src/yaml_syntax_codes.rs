@@ -1,28 +1,20 @@
-use actionlint_diagnostic::Severity;
-use actionlint_rule_api::{GithubRunEffect, RuleCode};
+use actionlint_diagnostic::{GithubRejection, Severity};
+use actionlint_rule_api::RuleCode;
 
 const fn rejected_by_github(name: &'static str) -> RuleCode {
-    RuleCode::new(
-        name,
-        Severity::Error,
-        GithubRunEffect::RunFailsAtLoadOrStartup,
-    )
+    RuleCode::new(name, Severity::Error).rejected_by_github(GithubRejection::WhenGithubLoadsTheFile)
 }
 
 const fn fails_the_step_that_uses_the_action(name: &'static str) -> RuleCode {
-    RuleCode::new(
-        name,
-        Severity::Error,
-        GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
-    )
+    RuleCode::new(name, Severity::Error).rejected_by_github(GithubRejection::WhenGithubLoadsTheFile)
 }
 
 const fn stops_the_linter(name: &'static str) -> RuleCode {
-    RuleCode::new(name, Severity::Error, GithubRunEffect::NoEffectOnTheRun)
+    RuleCode::new(name, Severity::Error)
 }
 
 const fn accepted_by_github(name: &'static str, default_severity: Severity) -> RuleCode {
-    RuleCode::new(name, default_severity, GithubRunEffect::NoEffectOnTheRun)
+    RuleCode::new(name, default_severity)
 }
 
 pub const UNTERMINATED_QUOTED_SCALAR: RuleCode = rejected_by_github("unterminated-quoted-scalar");

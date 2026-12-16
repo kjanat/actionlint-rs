@@ -1,7 +1,5 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_api::{
-    ActionExecution, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_api::{ActionExecution, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{
     ActionExecution as ExecutionDeclaration, ActionRuns, Condition, Spanned,
@@ -9,17 +7,9 @@ use actionlint_workflow_model::{
 
 pub struct ActionLifecycleCondition;
 
-pub const PRE_IF_WITHOUT_PRE: RuleCode = RuleCode::new(
-    "pre-if-without-pre",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const PRE_IF_WITHOUT_PRE: RuleCode = RuleCode::new("pre-if-without-pre", Severity::Warning);
 
-pub const POST_IF_WITHOUT_POST: RuleCode = RuleCode::new(
-    "post-if-without-post",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const POST_IF_WITHOUT_POST: RuleCode = RuleCode::new("post-if-without-post", Severity::Warning);
 
 impl Rule for ActionLifecycleCondition {
     type Subject = ActionExecution;

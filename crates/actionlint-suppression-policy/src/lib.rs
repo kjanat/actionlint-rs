@@ -22,4 +22,5 @@ pub use crate::policy::{
     SUPPRESSION_POLICY_RULE_CODES, SuppressedDiagnostic, SuppressionPermission, SuppressionPolicy,
     SuppressionSource, UNUSED_CONFIGURED_IGNORE, UNUSED_SUPPRESSION_RULE,
     UNUSED_SUPPRESSION_SELECTOR, UnusedConfiguredIgnoreReporting, apply_policy,
+    evaluation_point_of,
 };

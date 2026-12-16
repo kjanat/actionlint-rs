@@ -1,17 +1,18 @@
 use std::collections::BTreeMap;
 
 use actionlint_diagnostic::{
-    Blocking, Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, Fix, FixApplicability,
-    IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId, Severity, TextEdit,
+    Blocking, Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, EvaluationPoint, Fix,
+    FixApplicability, IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId, Severity,
+    TextEdit,
 };
 use actionlint_glob_matching::{
     FilterPattern, FilterPatternKind, FilterPatternProblems, parse_filter_pattern,
 };
 use actionlint_project_model::{
-    DocumentId, DocumentKind, DocumentOrigin, Project, ProjectDocument, step_sequences_of,
+    DocumentOrigin, Project, ProjectDocument, evaluation_point, step_sequences_of,
     steps_in_sequence,
 };
-use actionlint_rule_api::{GithubRunEffect, RuleCode, RuleDeclaration, RuleDefaultState};
+use actionlint_rule_api::{RuleCode, RuleDeclaration, RuleDefaultState};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{Document, JobKind, StepExecution, Templated};
 
@@ -28,28 +29,15 @@ pub const INLINE_SUPPRESSION_RULE: &str = "inline-suppression";
 pub const UNUSED_SUPPRESSION_RULE: &str = "unused-suppression";
 pub const FORBIDDEN_SUPPRESSION_RULE: &str = "forbidden-suppression";
 
-pub const INVALID_SUPPRESSION_DIRECTIVE: RuleCode = RuleCode::new(
-    "invalid-suppression-directive",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
-pub const UNUSED_SUPPRESSION_SELECTOR: RuleCode = RuleCode::new(
-    "unused-suppression-selector",
-    Severity::Information,
-    GithubRunEffect::NoEffectOnTheRun,
-)
-.reporting_text_without_effect();
-pub const UNUSED_CONFIGURED_IGNORE: RuleCode = RuleCode::new(
-    "unused-configured-ignore",
-    Severity::Information,
-    GithubRunEffect::NoEffectOnTheRun,
-)
-.reporting_text_without_effect();
-pub const FORBIDDEN_SUPPRESSION: RuleCode = RuleCode::new(
-    "forbidden-suppression",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const INVALID_SUPPRESSION_DIRECTIVE: RuleCode =
+    RuleCode::new("invalid-suppression-directive", Severity::Error);
+pub const UNUSED_SUPPRESSION_SELECTOR: RuleCode =
+    RuleCode::new("unused-suppression-selector", Severity::Information)
+        .reporting_text_without_effect();
+pub const UNUSED_CONFIGURED_IGNORE: RuleCode =
+    RuleCode::new("unused-configured-ignore", Severity::Information)
+        .reporting_text_without_effect();
+pub const FORBIDDEN_SUPPRESSION: RuleCode = RuleCode::new("forbidden-suppression", Severity::Error);
 
 pub const SUPPRESSION_POLICY_RULE_CODES: [(&str, &RuleCode); 4] = [
     (INLINE_SUPPRESSION_RULE, &INVALID_SUPPRESSION_DIRECTIVE),
@@ -403,13 +391,14 @@ pub fn apply_policy(
             Decision::Keep(diagnostic) => {
                 if policy.remote_findings == RemoteFindingVisibility::OnlyFindingsThatFailTheRun
                     && remote_origin(project, &diagnostic).is_some()
-                    && !effect_of(rules, &diagnostic).fails_the_run()
+                    && diagnostic.github_rejection().is_none()
+                    && diagnostic.rule().namespace().is_none()
                 {
                     outcome.hidden_remote_findings += 1;
                 } else {
                     outcome
                         .diagnostics
-                        .push(with_dependency_blocking(project, rules, diagnostic));
+                        .push(with_dependency_blocking(project, diagnostic));
                 }
             }
             Decision::Suppress {
@@ -734,7 +723,8 @@ fn report_directive_use(
                     selector.text()
                 ))
                 .with_help("remove it"),
-            );
+            )
+            .with_reported_text(UNUSED_SUPPRESSION_SELECTOR.reported_text);
             let fix = if every_selector_unused {
                 removal.take()
             } else {
@@ -916,18 +906,21 @@ fn report_configured_ignore(
     let reportable = policy.unused_configured_ignores
         == UnusedConfiguredIgnoreReporting::ReportUnusedConfiguredIgnores;
     if matches == 0 && reportable && selects_an_enabled_rule(policy, &ignore.selector) {
-        diagnostics.push(Diagnostic::new(
-            identifiers.unused_suppression.clone(),
-            identifiers.unused_configured_ignore.clone(),
-            UNUSED_CONFIGURED_IGNORE.default_severity,
-            ignore.declared_at,
-            DiagnosticWording::stating(format!(
-                "ignore of {} for {} matches no diagnostic",
-                ignore.selector.text(),
-                ignore.location.describe()
-            ))
-            .with_help("remove it"),
-        ));
+        diagnostics.push(
+            Diagnostic::new(
+                identifiers.unused_suppression.clone(),
+                identifiers.unused_configured_ignore.clone(),
+                UNUSED_CONFIGURED_IGNORE.default_severity,
+                ignore.declared_at,
+                DiagnosticWording::stating(format!(
+                    "ignore of {} for {} matches no diagnostic",
+                    ignore.selector.text(),
+                    ignore.location.describe()
+                ))
+                .with_help("remove it"),
+            )
+            .with_reported_text(UNUSED_CONFIGURED_IGNORE.reported_text),
+        );
     }
 }
 
@@ -990,57 +983,57 @@ impl PolicyIdentifiers {
 /// - [`docs/config.md`, lines 285 to 286][findings-in-dependencies]
 ///
 /// [findings-in-dependencies]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L285-L286
-fn remote_origin(project: &Project, diagnostic: &Diagnostic) -> Option<(DocumentId, DocumentKind)> {
+fn remote_origin<'project>(
+    project: &'project Project,
+    diagnostic: &Diagnostic,
+) -> Option<&'project ProjectDocument> {
     project
         .documents()
         .iter()
         .find(|document| document.source().id() == diagnostic.origin().source)
         .filter(|document| document.origin() == DocumentOrigin::RemoteRepositoryFile)
-        .map(|document| (document.id(), document.kind()))
 }
 
-fn effect_of(rules: &[RuleDeclaration], diagnostic: &Diagnostic) -> GithubRunEffect {
-    rules
-        .iter()
-        .find(|declaration| declaration.id() == diagnostic.rule())
-        .and_then(|declaration| declaration.code_declaration(diagnostic.code().as_str()))
-        .map_or(GithubRunEffect::NoEffectOnTheRun, |declared| {
-            declared.effect_on_github_run()
-        })
+/// Where GitHub reads the place of a finding that it rejects, or `None` when GitHub accepts the
+/// text under the finding.
+pub fn evaluation_point_of(project: &Project, diagnostic: &Diagnostic) -> Option<EvaluationPoint> {
+    let rejection = diagnostic.github_rejection()?;
+    let document = document_of(project, diagnostic.origin())?;
+    Some(evaluation_point(
+        document,
+        diagnostic.origin().span,
+        rejection,
+    ))
 }
 
-fn with_dependency_blocking(
-    project: &Project,
-    rules: &[RuleDeclaration],
-    diagnostic: Diagnostic,
-) -> Diagnostic {
-    let Some((origin, origin_kind)) = remote_origin(project, &diagnostic) else {
+fn with_dependency_blocking(project: &Project, diagnostic: Diagnostic) -> Diagnostic {
+    let Some(origin) = remote_origin(project, &diagnostic) else {
         return diagnostic;
     };
-    let effect = effect_of(rules, &diagnostic);
+    let Some(point) = evaluation_point_of(project, &diagnostic) else {
+        return diagnostic.with_blocking(Blocking::ReportedWithoutBlocking);
+    };
     let established = diagnostic.reported_through().iter().any(|call| {
-        call_chain_outcome(project, *call, origin)
-            .map(|outcome| match effect {
-                GithubRunEffect::StepOrJobFailsWhenReached => outcome_through_the_origin_step(
+        call_chain_outcome(project, *call, origin.id())
+            .map(|outcome| {
+                let guards = match point {
+                    EvaluationPoint::WorkflowLoad | EvaluationPoint::ActionLoadAtTheUsingStep => {
+                        return outcome;
+                    }
+                    EvaluationPoint::JobSetUp | EvaluationPoint::StepEnvironmentOrCondition => {
+                        OriginGuards::JobOnly
+                    }
+                    EvaluationPoint::StepRun => OriginGuards::StepAndJob,
+                };
+                outcome_through_the_origin_step(
                     project,
                     outcome,
-                    origin,
+                    origin.id(),
                     diagnostic.origin(),
-                    OriginGuards::StepAndJob,
-                ),
-                GithubRunEffect::JobFailsWhileTheRunnerSetsItUp => outcome_through_the_origin_step(
-                    project,
-                    outcome,
-                    origin,
-                    diagnostic.origin(),
-                    OriginGuards::JobOnly,
-                ),
-                GithubRunEffect::RunFailsAtLoadOrStartup
-                | GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
-                | GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing
-                | GithubRunEffect::NoEffectOnTheRun => outcome,
+                    guards,
+                )
             })
-            .is_some_and(|outcome| caller_establishes_the_failure(effect, origin_kind, outcome))
+            .is_some_and(|outcome| caller_establishes_the_failure(point, outcome))
     });
     if established {
         diagnostic

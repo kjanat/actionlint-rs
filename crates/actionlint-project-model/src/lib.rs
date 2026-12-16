@@ -1,6 +1,7 @@
 mod actions;
 mod call_graph;
 mod documents;
+mod evaluation_points;
 mod project;
 mod project_call_graph;
 mod repository_files;
@@ -21,6 +22,7 @@ pub use crate::documents::{
     DocumentId, DocumentLayout, DocumentOrigin, DocumentProblems, DocumentRole, JobReference,
     ProjectDocument, StepReference,
 };
+pub use crate::evaluation_points::evaluation_point;
 pub use crate::project::{Project, ProjectBuilder, ProjectBuilderError};
 pub use crate::project_call_graph::{ProjectCallGraph, StepSequenceInvocation};
 pub use crate::repository_files::{

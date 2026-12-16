@@ -6,9 +6,7 @@ use actionlint_expression_types::{
     BuiltinFunction, ConstantValue, ExpressionAnalysis, ValueType, evaluate_constant,
 };
 use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
-use actionlint_rule_api::{
-    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_typed_project_expressions::{ExpressionMeaning, ExpressionOccurrence};
 
 use crate::expression_rule_support::{source_span, subexpressions};
@@ -23,17 +21,11 @@ use crate::suspicious_expression_support::{
 /// [coercion-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L85
 pub struct Coercion;
 
-pub const COMPARISON_RELIES_ON_COERCION: RuleCode = RuleCode::new(
-    "comparison-relies-on-coercion",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const COMPARISON_RELIES_ON_COERCION: RuleCode =
+    RuleCode::new("comparison-relies-on-coercion", Severity::Warning);
 
-pub const ARGUMENT_CONVERTED_TO_STRING: RuleCode = RuleCode::new(
-    "argument-converted-to-string",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const ARGUMENT_CONVERTED_TO_STRING: RuleCode =
+    RuleCode::new("argument-converted-to-string", Severity::Warning);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum EvaluationDemand {

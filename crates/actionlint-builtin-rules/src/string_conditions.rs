@@ -1,9 +1,7 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_syntax::Expression as ExpressionTree;
 use actionlint_expression_types::{ExpressionAnalysis, ValueType};
-use actionlint_rule_api::{
-    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_typed_project_expressions::{
     ExpressionMeaning, ExpressionOccurrence, ExpressionPlacement,
 };
@@ -20,11 +18,8 @@ use crate::suspicious_expression_support::{
 /// [string-conditions-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1177
 pub struct StringConditions;
 
-pub const BARE_STRING_CONDITION: RuleCode = RuleCode::new(
-    "bare-string-condition",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const BARE_STRING_CONDITION: RuleCode =
+    RuleCode::new("bare-string-condition", Severity::Warning);
 
 /// Webhook payloads hold these text fields even where no event schema types them.
 ///

@@ -4,8 +4,8 @@ use actionlint_project_model::{
     StepPosition, WorkspaceCheckout, checks_out_project_repository_unmodified, steps_in_sequence,
 };
 use actionlint_rule_api::{
-    GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata, UsesStep, UsesStepView,
+    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep,
+    UsesStepView,
 };
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{
@@ -32,17 +32,10 @@ pub struct WorkspaceRelativeUses;
 /// - [`ActionManager.cs`, lines 855 to 866][composite-self-repository]
 ///
 /// [composite-self-repository]: https://github.com/actions/runner/blob/4f3a1023d8715cf4e18d94a16429ba99901182ac/src/Runner.Worker/ActionManager.cs#L855-L866
-pub const WORKSPACE_PATH_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
-    "workspace-path-in-action-manifest",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
-
-pub const WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT: RuleCode = RuleCode::new(
-    "workspace-path-without-a-known-checkout",
-    Severity::Information,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+///
+/// A finding on a workflow step is information, and a finding on a composite step a warning.
+pub const WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT: RuleCode =
+    RuleCode::new("workspace-path-without-a-known-checkout", Severity::Warning);
 
 impl Rule for WorkspaceRelativeUses {
     type Subject = UsesStep;
@@ -50,10 +43,7 @@ impl Rule for WorkspaceRelativeUses {
     const METADATA: RuleMetadata = RuleMetadata::new(
         "workspace-relative-uses",
         "Report local action references that read the workspace instead of the repository",
-        &[
-            &WORKSPACE_PATH_IN_ACTION_MANIFEST,
-            &WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT,
-        ],
+        &[&WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT],
     );
 
     fn check<'project>(
@@ -79,7 +69,7 @@ impl Rule for WorkspaceRelativeUses {
         if context.scope().document.action_manifest().is_some() {
             report_with_fix_when_available(
                 report,
-                &WORKSPACE_PATH_IN_ACTION_MANIFEST,
+                &WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT,
                 uses.text.span,
                 DiagnosticWording::stating(format!(
                     "\"{written}\" reads the workspace of the calling job, which holds what the caller checked out"
@@ -129,10 +119,10 @@ impl Rule for WorkspaceRelativeUses {
         if preceding.workspace != WorkspaceCheckout::NothingCheckedOut
             && !an_earlier_step_checks_out_the_repository
         {
-            report_with_fix_when_available(
-                report,
+            report.report_with_severity(
                 &WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT,
                 uses.text.span,
+                Severity::Information,
                 DiagnosticWording::stating(format!(
                     "\"{written}\" reads the runner workspace, and no earlier step is known to check out this repository there"
                 ))

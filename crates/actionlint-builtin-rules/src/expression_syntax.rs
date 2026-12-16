@@ -1,11 +1,9 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_expression_syntax::{
     RUNNER_EXPRESSION_LENGTH_LIMIT, SyntaxError, SyntaxErrorKind, TokenKind, UnexpectedInput,
     runner_expression_length, runner_position_in_expression,
 };
-use actionlint_rule_api::{
-    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_typed_project_expressions::ExpressionOccurrence;
 use actionlint_workflow_model::{InterpolatedSegment, InterpolatedText};
 
@@ -13,17 +11,12 @@ use crate::expression_rule_support::{character_name, source_span};
 
 pub struct ExpressionSyntax;
 
-pub const INVALID_EXPRESSION_SYNTAX: RuleCode = RuleCode::new(
-    "invalid-syntax",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const INVALID_EXPRESSION_SYNTAX: RuleCode = RuleCode::new("invalid-syntax", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const EXPRESSION_EXCEEDS_MAXIMUM_LENGTH: RuleCode = RuleCode::new(
-    "expression-exceeds-maximum-length",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const EXPRESSION_EXCEEDS_MAXIMUM_LENGTH: RuleCode =
+    RuleCode::new("expression-exceeds-maximum-length", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for ExpressionSyntax {
     type Subject = Expression;

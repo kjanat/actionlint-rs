@@ -1,11 +1,10 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
+use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
 use actionlint_expression_types::{
     ArgumentCountRange, ExpressionProblemKind, JsonArgumentDefect, MaximumArgumentCount,
 };
 use actionlint_github_runner_compatibility::LooseJsonSyntaxErrorReason;
 use actionlint_rule_api::{
-    Expression, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
 use actionlint_typed_project_expressions::ExpressionOccurrence;
@@ -15,48 +14,26 @@ use crate::source_text_edits::{editable_source_text, report_with_fix_when_availa
 
 pub struct ExpressionCall;
 
-pub const FUNCTION_NAME_WITHOUT_CALL: RuleCode = RuleCode::new(
-    "missing-call",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const FUNCTION_NAME_WITHOUT_CALL: RuleCode = RuleCode::new("missing-call", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const WRONG_ARGUMENT_COUNT: RuleCode = RuleCode::new(
-    "argument-count",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const WRONG_ARGUMENT_COUNT: RuleCode = RuleCode::new("argument-count", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const FORMAT_STRING_DEFECT: RuleCode = RuleCode::new(
-    "format-placeholder",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const FORMAT_STRING_DEFECT: RuleCode = RuleCode::new("format-placeholder", Severity::Error)
+    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
-pub const UNREFERENCED_FORMAT_ARGUMENT: RuleCode = RuleCode::new(
-    "unused-format-argument",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-)
-.reporting_text_without_effect();
+pub const UNREFERENCED_FORMAT_ARGUMENT: RuleCode =
+    RuleCode::new("unused-format-argument", Severity::Warning).reporting_text_without_effect();
 
-pub const INVALID_JSON_ARGUMENT: RuleCode = RuleCode::new(
-    "invalid-json",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const INVALID_JSON_ARGUMENT: RuleCode = RuleCode::new("invalid-json", Severity::Error)
+    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
-pub const JSON_MEMBER_COLLISION: RuleCode = RuleCode::new(
-    "json-member-collision",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const JSON_MEMBER_COLLISION: RuleCode =
+    RuleCode::new("json-member-collision", Severity::Warning);
 
-pub const PERMISSIVE_JSON_ARGUMENT: RuleCode = RuleCode::new(
-    "permissive-json",
-    Severity::Information,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const PERMISSIVE_JSON_ARGUMENT: RuleCode =
+    RuleCode::new("permissive-json", Severity::Information);
 
 impl Rule for ExpressionCall {
     type Subject = Expression;

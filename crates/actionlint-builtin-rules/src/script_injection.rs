@@ -1,8 +1,6 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_types::{ExpressionSite, TaintSource, tainted_values_in_rendered_text};
-use actionlint_rule_api::{
-    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
 use actionlint_workflow_model::{StepExecution, Templated, TemplatedMappingEntry};
 
@@ -10,17 +8,10 @@ use crate::expression_rule_support::{quoted_list, source_span};
 
 pub struct ScriptInjection;
 
-pub const UNTRUSTED_INTERPOLATION: RuleCode = RuleCode::new(
-    "untrusted-interpolation",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const UNTRUSTED_INTERPOLATION: RuleCode =
+    RuleCode::new("untrusted-interpolation", Severity::Error);
 
-pub const SECRET_INTERPOLATION: RuleCode = RuleCode::new(
-    "secret-interpolation",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const SECRET_INTERPOLATION: RuleCode = RuleCode::new("secret-interpolation", Severity::Error);
 
 pub(crate) const GITHUB_SCRIPT_ACTION_PREFIX: &str = "actions/github-script@";
 

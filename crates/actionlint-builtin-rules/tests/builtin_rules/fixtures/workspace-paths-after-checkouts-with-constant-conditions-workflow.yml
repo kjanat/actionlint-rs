@@ -1,0 +1,26 @@
+on: push
+jobs:
+  explicit-success:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v6
+        if: success()
+      - uses: ./after-explicit-success
+  truthy-constant:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v6
+        if: ${{ 1 }}
+      - uses: ./after-truthy-constant
+  falsy-constant:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v6
+        if: ${{ 0 }}
+      - uses: ./after-falsy-constant
+  runtime-condition:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v6
+        if: github.event_name == 'push'
+      - uses: ./after-runtime-condition

@@ -4,7 +4,7 @@ uses names the repository by its github\.com URL\, and GitHub Actions reads only
 
 write \"octo\/setup\@0123456789abcdef0123456789abcdef01234567\"
 
-On GitHub\: the step or job fails when reached\.
+On GitHub\: the runner fails the job while it sets it up\.
 
 Quick fix\: Write \"octo\/setup\@0123456789abcdef0123456789abcdef01234567\"
 

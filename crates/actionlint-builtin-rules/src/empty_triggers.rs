@@ -1,17 +1,13 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile,
-};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
+use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile};
 use actionlint_workflow_model::Workflow;
 
 pub struct EmptyTriggers;
 
 /// GitHub run 49587809541 rejected `on: {}` at load: "No event triggers defined in `on`".
-pub const WORKFLOW_WITHOUT_TRIGGERS: RuleCode = RuleCode::new(
-    "workflow-without-triggers",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const WORKFLOW_WITHOUT_TRIGGERS: RuleCode =
+    RuleCode::new("workflow-without-triggers", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for EmptyTriggers {
     type Subject = WorkflowFile;

@@ -1,10 +1,9 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_glob_matching::{
     FilterPatternPolarity, FilterPatternProblemKind, GitReferenceNameViolation,
 };
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, TriggerFilter,
-    TriggerFilterView,
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, TriggerFilter, TriggerFilterView,
 };
 use actionlint_workflow_model::{ParsedFilterPattern, TriggerFilterKind};
 
@@ -12,25 +11,17 @@ use crate::syntax_check::code_point;
 
 pub struct Glob;
 
-pub const INVALID_FILTER_PATTERN: RuleCode = RuleCode::new(
-    "invalid-filter-pattern",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const INVALID_FILTER_PATTERN: RuleCode =
+    RuleCode::new("invalid-filter-pattern", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 /// GitHub runs a workflow with each of these patterns. The probes are in
 /// `probes/github/2026-12-08-run-effects`.
-pub const FILTER_PATTERN_THAT_MATCHES_NOTHING: RuleCode = RuleCode::new(
-    "filter-pattern-that-matches-nothing",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const FILTER_PATTERN_THAT_MATCHES_NOTHING: RuleCode =
+    RuleCode::new("filter-pattern-that-matches-nothing", Severity::Warning);
 
-pub const NO_INCLUDING_FILTER_PATTERN: RuleCode = RuleCode::new(
-    "no-including-filter-pattern",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const NO_INCLUDING_FILTER_PATTERN: RuleCode =
+    RuleCode::new("no-including-filter-pattern", Severity::Error);
 
 impl Rule for Glob {
     type Subject = TriggerFilter;

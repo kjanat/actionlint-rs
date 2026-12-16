@@ -4,7 +4,7 @@ startsWith() tests whether the string literal "refs/tags/" starts with the secon
 
 to test the second argument for the prefix "refs/tags/", swap the arguments
 
-On GitHub: the run is unaffected.
+On GitHub: GitHub accepts this text.
 
 Quick fix that needs review: Swap the arguments of startsWith()
 

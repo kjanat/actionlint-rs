@@ -1,25 +1,17 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_expression_types::{ExpressionProblemKind, ExpressionSite};
-use actionlint_rule_api::{
-    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_typed_project_expressions::ExpressionOccurrence;
 
 use crate::expression_rule_support::{analyzed_problems, context_list, quoted_list, source_span};
 
 pub struct ContextAvailability;
 
-pub const CONTEXT_NOT_AVAILABLE: RuleCode = RuleCode::new(
-    "unavailable-context",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const CONTEXT_NOT_AVAILABLE: RuleCode = RuleCode::new("unavailable-context", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const FUNCTION_NOT_AVAILABLE: RuleCode = RuleCode::new(
-    "unavailable-function",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const FUNCTION_NOT_AVAILABLE: RuleCode = RuleCode::new("unavailable-function", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for ContextAvailability {
     type Subject = Expression;

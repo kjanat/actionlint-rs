@@ -11,14 +11,22 @@ use rshellcheck_core::Shell;
 use crate::options::Options;
 use crate::rshellcheck_run::RshellcheckRunSettings;
 use crate::script_fixes::shellcheck_fix;
+use crate::shell_script_parsing::ShellScriptFailsToParse;
 use crate::startup_line::{exported_names, startup_line};
 use crate::template_variants::{
     ReportedWhen, RshellcheckRunResultOverTemplateVariants, TemplateAssignment, TemplatedFinding,
     run_rshellcheck_over_template_variants,
 };
 
-pub(crate) const UNPARSED_SCRIPT_EXPLANATION: &str =
-    "cannot check a run script that fails to parse";
+pub(crate) fn unparsed_script_explanation(failure: &ShellScriptFailsToParse) -> String {
+    format!(
+        "cannot check a run script that fails to parse: {}",
+        failure
+            .parser_message
+            .strip_suffix('.')
+            .unwrap_or(&failure.parser_message)
+    )
+}
 
 pub(crate) fn script_file_shell<'script>(
     script: &'script RunScript,
@@ -113,6 +121,10 @@ fn report_rshellcheck_run_result(
     run_result: RshellcheckRunResultOverTemplateVariants,
     report: &mut Reporter,
 ) {
+    if let Some(failure) = &run_result.parse_failure {
+        report.unevaluated(script.step, unparsed_script_explanation(failure));
+        return;
+    }
     if let Some(internal_error) = run_result.dataflow_stop {
         report.unevaluated(
             script.step,
@@ -344,6 +356,7 @@ mod tests {
                     reported_when: ReportedWhen::Always,
                 }],
                 dataflow_stop: Some("Missing root"),
+                parse_failure: None,
             },
             &mut report,
         );

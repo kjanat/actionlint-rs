@@ -100,7 +100,6 @@ fn script_rule(id: &str, description: &str, languages: &[&str]) -> RuleDeclarati
         codes: vec![RuleCode {
             name: SCRIPT_CODE.to_owned(),
             default_severity: Severity::Information,
-            effect_on_github_run: None,
         }],
         code_families: Vec::new(),
         default_state: RuleDefaultState::EnabledByDefault,
@@ -164,7 +163,6 @@ impl Guest for MisbehavingPlugin {
                     codes: vec![RuleCode {
                         name: DECLARED_CODE.to_owned(),
                         default_severity: Severity::Error,
-                        effect_on_github_run: None,
                     }],
                     code_families: Vec::new(),
                     default_state: RuleDefaultState::EnabledByDefault,
@@ -176,7 +174,6 @@ impl Guest for MisbehavingPlugin {
                     codes: vec![RuleCode {
                         name: MARKED_JOB_CODE.to_owned(),
                         default_severity: Severity::Warning,
-                        effect_on_github_run: None,
                     }],
                     code_families: Vec::new(),
                     default_state: RuleDefaultState::EnabledByDefault,
@@ -188,7 +185,6 @@ impl Guest for MisbehavingPlugin {
                     codes: vec![RuleCode {
                         name: OPTIONS_CODE.to_owned(),
                         default_severity: Severity::Information,
-                        effect_on_github_run: None,
                     }],
                     code_families: Vec::new(),
                     default_state: RuleDefaultState::EnabledByDefault,
@@ -201,7 +197,6 @@ impl Guest for MisbehavingPlugin {
                     codes: Vec::new(),
                     code_families: vec![RuleCodeFamily {
                         prefix: WRAPPED_TOOL_CODE_PREFIX.to_owned(),
-                        effect_on_github_run: None,
                     }],
                     default_state: RuleDefaultState::EnabledByDefault,
                 },

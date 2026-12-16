@@ -760,7 +760,7 @@ fn a_checkout_leaves_the_project_repository_unmodified_only_when_it_surely_compl
  {
     let unmodified = WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository;
     let undetermined = WorkspaceCheckout::Undetermined;
-    let cases: [(&str, &str, &str, WorkspaceCheckout); 20] = [
+    let cases: [(&str, &str, &str, WorkspaceCheckout); 23] = [
         (
             "self-hosted runner",
             "[self-hosted, linux]",
@@ -828,6 +828,34 @@ fn a_checkout_leaves_the_project_repository_unmodified_only_when_it_surely_compl
                 - uses: actions/checkout@v6
                   if: true"#},
             unmodified,
+        ),
+        (
+            "explicit success condition",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                  if: success()"#},
+            unmodified,
+        ),
+        (
+            "default inputs written as constant expressions",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                  with:
+                    ref: ${{ null }}
+                    path: ${{ format('') }}
+                    clean: ${{ true }}"#},
+            unmodified,
+        ),
+        (
+            "branch written as a constant expression",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                  with:
+                    ref: ${{ format('{0}', 'main') }}"#},
+            undetermined,
         ),
         (
             "continue-on-error true",

@@ -181,7 +181,7 @@ pub struct BrowserLanguageServer {
 impl BrowserLanguageServer {
     pub fn new() -> Result<Self, BrowserLanguageServerError> {
         Ok(Self {
-            session: LanguageServerSession::new(None)?,
+            session: LanguageServerSession::new(None),
             notes_of_the_host: Vec::new(),
             scheduled_analysis: None,
             retrieved: Rc::default(),

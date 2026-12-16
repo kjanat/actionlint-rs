@@ -1,11 +1,11 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_expression_types::{
     BuiltinFunction, ConstantValue, ExpressionProblemKind, ExpressionSite, ParameterType,
     ValueType, evaluate_constant,
 };
 use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
-    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    Expression, GithubReading, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_typed_project_expressions::{
     ExpressionMeaning, ExpressionOccurrence, FilledValueDefinition,
@@ -16,55 +16,19 @@ use crate::expression_rule_support::{analyzed_problems, source_span};
 
 pub struct ExpressionType;
 
-pub const ARGUMENT_TYPE_MISMATCH: RuleCode = RuleCode::new(
-    "argument-type",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const ARGUMENT_TYPE_MISMATCH: RuleCode = RuleCode::new("argument-type", Severity::Error);
 
-pub const ARGUMENT_CONTENT_UNUSED: RuleCode = RuleCode::new(
-    "argument-content-unused",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-)
-.reporting_text_without_effect();
+pub const ARGUMENT_CONTENT_UNUSED: RuleCode =
+    RuleCode::new("argument-content-unused", Severity::Warning).reporting_text_without_effect();
 
-pub const OPERAND_TYPE_MISMATCH: RuleCode = RuleCode::new(
-    "operand-type",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const OPERAND_TYPE_MISMATCH: RuleCode = RuleCode::new("operand-type", Severity::Error);
 
-pub const RESULT_TYPE_IN_RUN_STARTUP_FIELD: RuleCode = RuleCode::new(
-    "result-type-in-run-startup-field",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const RESULT_TYPE_MISMATCH: RuleCode = RuleCode::new("result-type", Severity::Error)
+    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
-pub const RESULT_TYPE_IN_JOB_FIELD: RuleCode = RuleCode::new(
-    "result-type-in-job-field",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
-
-pub const RESULT_TYPE_IN_STEP_FIELD: RuleCode = RuleCode::new(
-    "result-type-in-step-field",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
-
-pub const RESULT_TYPE_IN_STEP_SETTING_THE_RUNNER_IGNORES: RuleCode = RuleCode::new(
-    "result-type-in-step-setting-the-runner-ignores",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-)
-.reporting_text_without_effect();
-
-pub const INPUT_DEFAULT_RESULT_TYPE_MISMATCH: RuleCode = RuleCode::new(
-    "input-default-result-type",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const INPUT_DEFAULT_RESULT_TYPE_MISMATCH: RuleCode =
+    RuleCode::new("input-default-result-type", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for ExpressionType {
     type Subject = Expression;
@@ -76,10 +40,7 @@ impl Rule for ExpressionType {
             &ARGUMENT_TYPE_MISMATCH,
             &ARGUMENT_CONTENT_UNUSED,
             &OPERAND_TYPE_MISMATCH,
-            &RESULT_TYPE_IN_RUN_STARTUP_FIELD,
-            &RESULT_TYPE_IN_JOB_FIELD,
-            &RESULT_TYPE_IN_STEP_FIELD,
-            &RESULT_TYPE_IN_STEP_SETTING_THE_RUNNER_IGNORES,
+            &RESULT_TYPE_MISMATCH,
             &INPUT_DEFAULT_RESULT_TYPE_MISMATCH,
         ],
     );
@@ -250,13 +211,13 @@ enum FieldReading {
 }
 
 impl FieldReading {
-    fn code(self) -> &'static RuleCode {
+    fn github_reading(self) -> GithubReading {
         match self {
-            Self::AtRunStartup => &RESULT_TYPE_IN_RUN_STARTUP_FIELD,
-            Self::ForTheJob => &RESULT_TYPE_IN_JOB_FIELD,
-            Self::ForTheStep => &RESULT_TYPE_IN_STEP_FIELD,
+            Self::AtRunStartup | Self::ForTheJob | Self::ForTheStep => {
+                GithubReading::Rejected(GithubRejection::WhereGithubEvaluatesThePlace)
+            }
             Self::StepTimeoutTheRunnerIgnores | Self::StepContinueOnErrorTheRunnerIgnores => {
-                &RESULT_TYPE_IN_STEP_SETTING_THE_RUNNER_IGNORES
+                GithubReading::AcceptedAndIgnored
             }
         }
     }
@@ -485,9 +446,10 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
         },
     };
     let reading = field_reading(subject.site);
-    report.report(
-        reading.code(),
+    report.report_github_reading(
+        &RESULT_TYPE_MISMATCH,
         subject.expression.delimited_span,
+        reading.github_reading(),
         DiagnosticWording::stating(format!(
             "this ${{{{ }}}} {}, and {}",
             wrong.problem,

@@ -24,6 +24,40 @@ pub enum Blocking {
     ReportedWithoutBlocking,
 }
 
+/// When GitHub rejects the text under a finding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum GithubRejection {
+    /// GitHub rejects the text when it loads the file that holds it: the workflow service for a
+    /// workflow file, and the runner for an action manifest.
+    WhenGithubLoadsTheFile,
+    /// GitHub rejects the value when it evaluates the place that holds it.
+    WhereGithubEvaluatesThePlace,
+}
+
+/// Where GitHub reads the place of a finding that it rejects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum EvaluationPoint {
+    /// GitHub rejects the workflow file, or fails the run at startup before any job.
+    WorkflowLoad,
+    /// The runner loads the action manifest and fails the step that uses the action.
+    ActionLoadAtTheUsingStep,
+    /// The runner sets up the job and fails it before its first step.
+    JobSetUp,
+    /// The runner evaluates the `env` or `if` of a step and fails the step.
+    StepEnvironmentOrCondition,
+    /// The runner runs the step and fails it.
+    StepRun,
+}
+
+/// What the text under a finding is to its reader.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ReportedText {
+    /// GitHub or the linter ignores the text, or nothing uses it. An editor fades it.
+    WithoutEffect,
+    /// The text uses a deprecated feature. An editor strikes it through.
+    Deprecated,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvalidIdentifier {
     pub kind: &'static str,
@@ -290,6 +324,8 @@ pub struct Diagnostic {
     related_locations: Vec<Location>,
     fixes: Vec<Fix>,
     blocking: Blocking,
+    github_rejection: Option<GithubRejection>,
+    reported_text: Option<ReportedText>,
 }
 
 impl Diagnostic {
@@ -310,7 +346,28 @@ impl Diagnostic {
             related_locations: Vec::new(),
             fixes: Vec::new(),
             blocking: Blocking::BlocksTheCheck,
+            github_rejection: None,
+            reported_text: None,
         }
+    }
+
+    pub fn with_github_rejection(mut self, github_rejection: Option<GithubRejection>) -> Self {
+        self.github_rejection = github_rejection;
+        self
+    }
+
+    /// When GitHub rejects the text under this finding. `None` means GitHub accepts it.
+    pub fn github_rejection(&self) -> Option<GithubRejection> {
+        self.github_rejection
+    }
+
+    pub fn with_reported_text(mut self, reported_text: Option<ReportedText>) -> Self {
+        self.reported_text = reported_text;
+        self
+    }
+
+    pub fn reported_text(&self) -> Option<ReportedText> {
+        self.reported_text
     }
 
     pub fn with_reported_through(mut self, location: Location) -> Self {
@@ -838,6 +895,39 @@ mod tests {
         let reported = lowered.with_blocking(Blocking::ReportedWithoutBlocking);
         similar_asserts::assert_eq!(actual: reported.blocking(), expected: Blocking::ReportedWithoutBlocking);
         similar_asserts::assert_eq!(actual: reported.severity(), expected: Severity::Information);
+    }
+
+    #[test]
+    fn a_diagnostic_keeps_the_github_rejection_and_the_reported_text_of_its_finding() {
+        let accepted = Diagnostic::new(
+            RuleId::new("syntax-check").unwrap(),
+            DiagnosticCode::new("unknown-key").unwrap(),
+            Severity::Warning,
+            location(0, 3, 9),
+            "unknown key",
+        );
+        similar_asserts::assert_eq!(
+            actual: (accepted.github_rejection(), accepted.reported_text()),
+            expected: (None, None)
+        );
+        let rejected = accepted
+            .clone()
+            .with_github_rejection(Some(GithubRejection::WhenGithubLoadsTheFile));
+        let ignored = accepted.with_reported_text(Some(ReportedText::WithoutEffect));
+        similar_asserts::assert_eq!(
+            actual: (
+                rejected.github_rejection(),
+                rejected.reported_text(),
+                ignored.github_rejection(),
+                ignored.reported_text(),
+            ),
+            expected: (
+                Some(GithubRejection::WhenGithubLoadsTheFile),
+                None,
+                None,
+                Some(ReportedText::WithoutEffect),
+            )
+        );
     }
 
     #[test]

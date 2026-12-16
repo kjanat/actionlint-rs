@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use actionlint_analysis_cancellation::{AnalysisCancellationRequester, AnalysisCancelled};
 use actionlint_diagnostic::{
-    DiagnosticCode, FixApplicability, IncompleteRuleAnalysis, InvalidFix, InvalidIdentifier,
-    Location, RuleId, Severity,
+    DiagnosticCode, FixApplicability, GithubRejection, IncompleteRuleAnalysis, InvalidFix,
+    InvalidIdentifier, Location, ReportedText, RuleId, Severity,
 };
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, Project, ProjectBuilder,
@@ -13,24 +13,17 @@ use actionlint_project_model::{
 };
 use actionlint_rule_api::{
     CallGraphAndTypedExpressions, CodeDeclaration, DeclaredCode, DeclaredCodeFamily, DocumentFile,
-    GithubRunEffect, InvalidRuleDeclaration, NotACallSite, NothingInherited, NothingPrecedes,
+    GithubReading, InvalidRuleDeclaration, NotACallSite, NothingInherited, NothingPrecedes,
     ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleCodeFamily, RuleContext,
     RuleDeclaration, RuleDefect, RuleMetadata, RuleSet, SUBJECTS, ScopeOwner, Step, UsesStep,
     UsesStepView, subject_description,
 };
 use indoc::indoc;
 
-const FIRST: RuleCode = RuleCode::new(
-    "first-code",
-    Severity::Warning,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+const FIRST: RuleCode = RuleCode::new("first-code", Severity::Warning)
+    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
-const UNDECLARED: RuleCode = RuleCode::new(
-    "undeclared-code",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+const UNDECLARED: RuleCode = RuleCode::new("undeclared-code", Severity::Error);
 
 struct ReportsEveryFile;
 
@@ -80,8 +73,7 @@ macro_rules! declared_rule {
     };
 }
 
-const BAD_CODE: RuleCode =
-    RuleCode::new("-bad", Severity::Error, GithubRunEffect::NoEffectOnTheRun);
+const BAD_CODE: RuleCode = RuleCode::new("-bad", Severity::Error);
 
 declared_rule!(InvalidId, "Invalid", &[]);
 declared_rule!(InvalidCode, "invalid-code", &[&BAD_CODE]);
@@ -107,14 +99,12 @@ fn a_rule_runs_on_every_occurrence_of_its_subject() {
     similar_asserts::assert_eq!(actual: declaration.id().as_str(), expected: "reports-every-file");
     similar_asserts::assert_eq!(actual: declaration.description(), expected: "test rule");
     similar_asserts::assert_eq!(actual: declaration.subject(), expected: "DocumentFile");
-    similar_asserts::assert_eq!(
-            actual: declaration.codes(),
-            expected: [DeclaredCode::new(
-    DiagnosticCode::new("first-code").unwrap(),
-    Severity::Warning,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-    )]
-        );
+    let mut first_code = DeclaredCode::new(
+        DiagnosticCode::new("first-code").unwrap(),
+        Severity::Warning,
+    );
+    first_code.github_rejection = Some(GithubRejection::WhereGithubEvaluatesThePlace);
+    similar_asserts::assert_eq!(actual: declaration.codes(), expected: [first_code]);
     similar_asserts::assert_eq!(
         actual: declaration.code_declaration("first-code"),
         expected: declaration.codes().first().map(CodeDeclaration::Fixed)
@@ -199,11 +189,7 @@ fn rule_sets_reject_invalid_declarations() {
 #[test]
 fn a_rule_declaration_built_at_run_time_rejects_a_code_declared_twice() {
     let id = RuleId::new("built-at-run-time").unwrap();
-    let code = DeclaredCode::new(
-        DiagnosticCode::new("only-code").unwrap(),
-        Severity::Error,
-        GithubRunEffect::RunFailsAtLoadOrStartup,
-    );
+    let code = DeclaredCode::new(DiagnosticCode::new("only-code").unwrap(), Severity::Error);
     let declaration = RuleDeclaration::new(
         id.clone(),
         "described",
@@ -230,15 +216,9 @@ fn a_rule_declaration_built_at_run_time_rejects_a_code_declared_twice() {
     );
 }
 
-const SHELLCHECK_LIKE_CODES: RuleCodeFamily = RuleCodeFamily {
-    prefix: "SC",
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+const SHELLCHECK_LIKE_CODES: RuleCodeFamily = RuleCodeFamily { prefix: "SC" };
 
-const UNPREFIXED_CODES: RuleCodeFamily = RuleCodeFamily {
-    prefix: "",
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+const UNPREFIXED_CODES: RuleCodeFamily = RuleCodeFamily { prefix: "" };
 
 #[test]
 fn a_code_belongs_to_a_family_when_it_is_the_prefix_then_capital_letters_then_digits() {
@@ -271,16 +251,13 @@ fn a_code_belongs_to_a_family_when_it_is_the_prefix_then_capital_letters_then_di
 fn declared_family(prefix: &str) -> DeclaredCodeFamily {
     DeclaredCodeFamily {
         prefix: prefix.to_owned(),
-        effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
     }
 }
 
 #[test]
-fn a_rule_declaration_finds_a_code_of_its_family_with_the_effect_of_the_family() {
-    let effect = GithubRunEffect::StepOrJobFailsWhenReached;
+fn a_rule_declaration_finds_a_code_of_its_family() {
     let family = DeclaredCodeFamily {
         prefix: "SC".to_owned(),
-        effect_on_github_run: effect,
     };
     let declaration = RuleDeclaration::new(
         RuleId::new("wraps-a-tool").unwrap(),
@@ -297,10 +274,6 @@ fn a_rule_declaration_finds_a_code_of_its_family_with_the_effect_of_the_family()
             family: &family,
             code: DiagnosticCode::new("SC2086").unwrap(),
         })
-    );
-    similar_asserts::assert_eq!(
-        actual: found.map(|declared| declared.effect_on_github_run()),
-        expected: Some(effect)
     );
     similar_asserts::assert_eq!(actual: declaration.code_declaration("SC20x5"), expected: None);
     similar_asserts::assert_eq!(actual: declaration.code_families(), expected: [family]);
@@ -326,13 +299,7 @@ fn a_rule_declaration_rejects_an_invalid_prefix_overlapping_families_and_a_fixed
             "RunStep",
             codes
                 .iter()
-                .map(|code| {
-                    DeclaredCode::new(
-                        DiagnosticCode::new(code).unwrap(),
-                        Severity::Error,
-                        GithubRunEffect::NoEffectOnTheRun,
-                    )
-                })
+                .map(|code| DeclaredCode::new(DiagnosticCode::new(code).unwrap(), Severity::Error))
                 .collect(),
             prefixes
                 .iter()
@@ -520,19 +487,219 @@ fn a_rule_reports_a_code_of_its_family_with_the_given_severity_and_a_non_member_
     );
 }
 
+const REJECTED_AT_LOAD_OR_IGNORED: RuleCode = RuleCode::new("rejected-or-ignored", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+
+const FADED_WARNING: RuleCode =
+    RuleCode::new("faded-warning", Severity::Warning).reporting_text_without_effect();
+
+struct ReportsEachGithubReading;
+
+impl Rule for ReportsEachGithubReading {
+    type Subject = DocumentFile;
+
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "reports-each-github-reading",
+        "test rule",
+        &[&REJECTED_AT_LOAD_OR_IGNORED, &FADED_WARNING],
+    );
+
+    fn check<'project>(
+        &self,
+        subject: &&'project ProjectDocument,
+        _context: &RuleContext<'project, DocumentFile>,
+        report: &mut Reporter,
+    ) {
+        let span = subject.source().full_span();
+        report.report(&REJECTED_AT_LOAD_OR_IGNORED, span, "declared");
+        report.report_github_reading(
+            &REJECTED_AT_LOAD_OR_IGNORED,
+            span,
+            GithubReading::Rejected(GithubRejection::WhereGithubEvaluatesThePlace),
+            "rejected where evaluated",
+        );
+        report.report_github_reading(
+            &REJECTED_AT_LOAD_OR_IGNORED,
+            span,
+            GithubReading::AcceptedAndIgnored,
+            "ignored",
+        );
+        report.report(&FADED_WARNING, span, "faded");
+        report.report_github_reading(
+            &FADED_WARNING,
+            span,
+            GithubReading::Rejected(GithubRejection::WhenGithubLoadsTheFile),
+            "rejected at load",
+        );
+    }
+}
+
 #[test]
-fn only_an_effect_that_fails_the_step_job_or_run_fails_the_run() {
+fn a_finding_takes_the_verdict_of_its_code_unless_its_github_reading_overrides_it() {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            "workflow.yml",
+            "{}\n",
+            DocumentKind::Workflow,
+            DocumentRole::DeclaredByCaller(DocumentKind::Workflow),
+        )
+        .unwrap();
+    let project = builder.build();
+    let rules = RuleSet::new().with_rule(ReportsEachGithubReading).unwrap();
+    let run = rules.run(&CallGraphAndTypedExpressions::new(&project));
+    let verdicts: Vec<(
+        &str,
+        Severity,
+        Option<GithubRejection>,
+        Option<ReportedText>,
+    )> = run
+        .diagnostics
+        .iter()
+        .map(|diagnostic| {
+            (
+                diagnostic.message(),
+                diagnostic.severity(),
+                diagnostic.github_rejection(),
+                diagnostic.reported_text(),
+            )
+        })
+        .collect();
     similar_asserts::assert_eq!(
-        actual: [
-            GithubRunEffect::RunFailsAtLoadOrStartup,
-            GithubRunEffect::StepOrJobFailsWhenReached,
-            GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
-            GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
-            GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
-            GithubRunEffect::NoEffectOnTheRun,
+        actual: verdicts,
+        expected: [
+            (
+                "declared",
+                Severity::Error,
+                Some(GithubRejection::WhenGithubLoadsTheFile),
+                None,
+            ),
+            (
+                "rejected where evaluated",
+                Severity::Error,
+                Some(GithubRejection::WhereGithubEvaluatesThePlace),
+                None,
+            ),
+            (
+                "ignored",
+                Severity::Warning,
+                None,
+                Some(ReportedText::WithoutEffect),
+            ),
+            (
+                "faded",
+                Severity::Warning,
+                None,
+                Some(ReportedText::WithoutEffect),
+            ),
+            (
+                "rejected at load",
+                Severity::Error,
+                Some(GithubRejection::WhenGithubLoadsTheFile),
+                None,
+            ),
         ]
-        .map(GithubRunEffect::fails_the_run),
-        expected: [true, true, true, true, false, false]
+    );
+}
+
+struct ReportsWithItsOwnSeverity;
+
+impl Rule for ReportsWithItsOwnSeverity {
+    type Subject = DocumentFile;
+
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "reports-with-its-own-severity",
+        "test rule",
+        &[&REJECTED_AT_LOAD_OR_IGNORED, &FADED_WARNING],
+    );
+
+    fn check<'project>(
+        &self,
+        subject: &&'project ProjectDocument,
+        _context: &RuleContext<'project, DocumentFile>,
+        report: &mut Reporter,
+    ) {
+        let span = subject.source().full_span();
+        report.report_with_severity(
+            &REJECTED_AT_LOAD_OR_IGNORED,
+            span,
+            Severity::Warning,
+            "warning without a fix",
+            None,
+        );
+        report.report_with_severity(
+            &FADED_WARNING,
+            span,
+            Severity::Information,
+            "information with a fix",
+            Some(ProposedFix {
+                title: "Replace".to_owned(),
+                applicability: FixApplicability::Safe,
+                edits: vec![ProposedEdit {
+                    span,
+                    replacement: "[]\n".to_owned(),
+                }],
+            }),
+        );
+    }
+}
+
+#[test]
+fn a_finding_with_its_own_severity_keeps_the_verdict_and_the_fix_of_its_code() {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            "workflow.yml",
+            "{}\n",
+            DocumentKind::Workflow,
+            DocumentRole::DeclaredByCaller(DocumentKind::Workflow),
+        )
+        .unwrap();
+    let project = builder.build();
+    let rules = RuleSet::new().with_rule(ReportsWithItsOwnSeverity).unwrap();
+    let run = rules.run(&CallGraphAndTypedExpressions::new(&project));
+    let verdicts: Vec<(
+        &str,
+        Severity,
+        Option<GithubRejection>,
+        Option<ReportedText>,
+    )> = run
+        .diagnostics
+        .iter()
+        .map(|diagnostic| {
+            (
+                diagnostic.message(),
+                diagnostic.severity(),
+                diagnostic.github_rejection(),
+                diagnostic.reported_text(),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: verdicts,
+        expected: [
+            (
+                "warning without a fix",
+                Severity::Warning,
+                Some(GithubRejection::WhenGithubLoadsTheFile),
+                None,
+            ),
+            (
+                "information with a fix",
+                Severity::Information,
+                None,
+                Some(ReportedText::WithoutEffect),
+            ),
+        ]
+    );
+    let fix_titles: Vec<Vec<&str>> = run
+        .diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.fixes().iter().map(|fix| fix.title()).collect())
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: fix_titles,
+        expected: [Vec::new(), vec!["Replace"]]
     );
 }
 
@@ -731,11 +898,7 @@ fn a_rule_that_reads_an_unavailable_callee_records_an_incomplete_analysis_at_the
     similar_asserts::assert_eq!(actual: source.slice(location.span), expected: Some("actions/checkout@v4"));
 }
 
-const AT_EVERY_STEP: RuleCode = RuleCode::new(
-    "at-every-step",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+const AT_EVERY_STEP: RuleCode = RuleCode::new("at-every-step", Severity::Warning);
 
 struct ReportsEveryStepAfterReadingItsRunner;
 
@@ -875,11 +1038,7 @@ fn a_finding_in_a_shared_composite_action_lists_the_calls_only_when_the_rule_rea
     );
 }
 
-const CHECKED: RuleCode = RuleCode::new(
-    "checked",
-    Severity::Information,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+const CHECKED: RuleCode = RuleCode::new("checked", Severity::Information);
 
 struct CountsCheckedDocuments {
     checked_documents: Arc<AtomicUsize>,
@@ -1009,11 +1168,7 @@ fn a_request_in_the_last_subject_of_a_rule_stops_the_run_before_the_next_rule() 
     );
 }
 
-const MARKED_TEXT: RuleCode = RuleCode::new(
-    "marked-text",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+const MARKED_TEXT: RuleCode = RuleCode::new("marked-text", Severity::Warning);
 
 macro_rules! rule_that_reports_marked_texts_from_every_occurrence_of {
     ($rule:ident, $subject:ty, $id:expr) => {

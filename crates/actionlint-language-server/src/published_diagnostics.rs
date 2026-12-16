@@ -1,12 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use actionlint::CheckedProject;
-use actionlint::diagnostic::{Diagnostic, Fix, FixApplicability, Location, Severity};
+use actionlint::diagnostic::{
+    Blocking, Diagnostic, EvaluationPoint, Fix, FixApplicability, Location, ReportedText, Severity,
+};
 use actionlint::project_model::{
     ActionDeclaration, DocumentOrigin, Project, ProjectDocument, UsesResolution,
 };
 use actionlint::source_text::SourceId;
+use actionlint::{CheckedProject, evaluation_point_of};
 use actionlint_workflow_model::UsesReference;
 use indoc::formatdoc;
 use lsp_types::{
@@ -62,12 +64,22 @@ pub enum FixPreference {
     NeedsReview,
 }
 
+/// Where GitHub fails on a finding, and whether every call that reaches it establishes the
+/// failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FindingGithubVerdict {
+    pub evaluation_point: Option<EvaluationPoint>,
+    pub blocking: Blocking,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct PublishedDiagnostic {
     pub rule: String,
     pub code: String,
     pub statement: String,
     pub help: Option<String>,
+    pub reported_text: Option<ReportedText>,
+    pub github_verdict: FindingGithubVerdict,
     pub diagnostic: lsp_types::Diagnostic,
     pub fixes: Vec<PublishedFix>,
     pub origin_text: String,
@@ -540,6 +552,11 @@ fn published_diagnostic(
             code,
             statement: diagnostic.message().to_owned(),
             help: diagnostic.help().map(str::to_owned),
+            reported_text: diagnostic.reported_text(),
+            github_verdict: FindingGithubVerdict {
+                evaluation_point: evaluation_point_of(project, diagnostic),
+                blocking: diagnostic.blocking(),
+            },
             diagnostic: lsp_diagnostic,
             fixes,
             origin_text: origin.text,
@@ -772,6 +789,11 @@ mod tests {
                     code: "invalid-job-id".to_owned(),
                     statement: "job id is invalid".to_owned(),
                     help: None,
+                    reported_text: None,
+                    github_verdict: crate::published_diagnostics::FindingGithubVerdict {
+                        evaluation_point: None,
+                        blocking: actionlint::diagnostic::Blocking::BlocksTheCheck,
+                    },
                     diagnostic: lsp_types::Diagnostic {
                         range: range(0, 1),
                         severity: Some(DiagnosticSeverity::INFORMATION),
