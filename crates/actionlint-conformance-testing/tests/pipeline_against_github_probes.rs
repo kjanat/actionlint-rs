@@ -1443,7 +1443,7 @@ const YAML_SECOND_DOCUMENT: ProbeDirectory = ProbeDirectory::new(
     )],
 );
 
-/// GitHub reads the first document of a workflow file up to its root node and ignores the rest.
+/// GitHub reads the first document of a workflow file and ignores the later ones.
 ///
 /// ```yaml
 /// jobs:
