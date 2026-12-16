@@ -417,6 +417,15 @@ impl Diagnostic {
         self.lifecycle.as_deref()
     }
 
+    pub fn is_decided_by_an_enforced_policy(&self) -> bool {
+        self.lifecycle().is_some_and(|lifecycle| {
+            lifecycle
+                .policies
+                .iter()
+                .any(|policy| policy.enforcement == LifecyclePolicyEnforcement::Required)
+        })
+    }
+
     pub fn with_reported_through(mut self, location: Location) -> Self {
         self.reported_through.push(location);
         self
