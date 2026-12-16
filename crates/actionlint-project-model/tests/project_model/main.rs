@@ -536,6 +536,68 @@ fn a_yaml_problem_drops_the_model_only_in_the_file_kind_whose_reader_rejects_it(
     );
 }
 
+fn problems_and_model_of_workflow(
+    text: &str,
+) -> (Vec<String>, Vec<String>, usize, Option<&'static str>) {
+    let mut builder = ProjectBuilder::new();
+    let id = builder
+        .add_document(
+            "file.yml",
+            text,
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let project = builder.build();
+    let document = project.document(id).unwrap();
+    let text_under = |span| document.source().slice(span).unwrap_or_default().to_owned();
+    let problems = document.problems();
+    (
+        problems
+            .yaml_syntax_problems
+            .iter()
+            .map(|problem| text_under(problem.span))
+            .collect(),
+        problems
+            .template_problems
+            .iter()
+            .filter(|problem| matches!(problem.kind, TemplateProblemKind::RecursiveAlias { .. }))
+            .map(|problem| text_under(problem.span))
+            .collect(),
+        problems.template_problems.len() + problems.lowering_problems.len(),
+        document.model().map(model_kind),
+    )
+}
+
+#[test]
+fn a_workflow_with_a_recursive_alias_keeps_the_first_such_alias_and_no_model() {
+    let direct = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            env: &direct [*direct, *direct]
+            unknown: &unused 1
+    "#};
+    let indirect = indoc! {r#"
+        on: push
+        jobs:
+          test: &outer
+            env:
+              inner: [*outer]
+            unknown: *outer
+    "#};
+    similar_asserts::assert_eq!(
+        actual: [
+            problems_and_model_of_workflow(direct),
+            problems_and_model_of_workflow(indirect),
+        ],
+        expected: [
+            (vec![], vec!["*direct".to_owned()], 1, None),
+            (vec![], vec!["*outer".to_owned()], 1, None),
+        ]
+    );
+}
+
 #[test]
 fn a_document_beyond_a_limit_of_this_linter_keeps_its_model_up_to_the_limit() {
     let deeply_nested = formatdoc!(

@@ -5,7 +5,7 @@ use std::fmt;
 use actionlint_diagnostic::{Completeness, Location};
 use actionlint_github_runner_compatibility::{CalendarDate, RunnerInventory};
 use actionlint_source_text::{ByteOffset, SourceId, SourceText, SourceTextTooLarge, Span};
-use actionlint_template_tree::read_template_tree;
+use actionlint_template_tree::{TemplateProblem, TemplateProblemKind, read_template_tree};
 use actionlint_workflow_lowering::{
     DocumentKind, LoweringProblem, file_dialect, lower_action_manifest, lower_workflow,
 };
@@ -580,6 +580,13 @@ fn parse_and_lower(
         file_dialect(kind).template_nesting_depth_limit.value,
     );
     problems.template_problems = template.problems.clone();
+    if kind == DocumentKind::Workflow
+        && let Some(recursive) = first_recursive_alias(&template.problems)
+    {
+        problems.yaml_syntax_problems = Vec::new();
+        problems.template_problems = vec![recursive.clone()];
+        return ProjectDocument::new(source, kind, role, origin, None, problems, layout);
+    }
     let model = match kind {
         DocumentKind::Workflow => {
             let lowered = lower_workflow(&template, &stream.syntax_problems);
@@ -630,6 +637,15 @@ fn first_yaml_problem_that_github_rejects(
                 _,
             ) => false,
         })
+        .min_by_key(|problem| problem.span.start())
+}
+
+/// YamlDotNet defines an anchor when its node ends, so an alias inside that node names an anchor
+/// that does not exist yet, and the reader stops there with its first error.
+fn first_recursive_alias(problems: &[TemplateProblem]) -> Option<&TemplateProblem> {
+    problems
+        .iter()
+        .filter(|problem| matches!(problem.kind, TemplateProblemKind::RecursiveAlias { .. }))
         .min_by_key(|problem| problem.span.start())
 }
 
