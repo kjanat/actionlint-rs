@@ -141,12 +141,14 @@ impl Lowerer {
         Some(ActionInput {
             span: fields.span,
             id,
-            description: fields
-                .value("description")
-                .and_then(|value| self.plain_text(value, Emptiness::Allowed)),
-            required: fields
-                .value("required")
-                .and_then(|value| self.plain(value, Self::boolean)),
+            description: fields.value("description").and_then(|value| {
+                self.value_the_runner_never_reads(|lowerer| {
+                    lowerer.plain_text(value, Emptiness::Allowed)
+                })
+            }),
+            required: fields.value("required").and_then(|value| {
+                self.value_the_runner_never_reads(|lowerer| lowerer.plain(value, Self::boolean))
+            }),
             default: fields.value("default").and_then(|value| {
                 self.templated_text(value, Expressions::Allowed, Emptiness::Allowed)
             }),

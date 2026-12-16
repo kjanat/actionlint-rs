@@ -322,8 +322,11 @@ fn is_a_wrong_shape_of_an_unterminated_flow_collection(
     problem: &LoweringProblem,
     unterminated_flow_collection_starts: &[ByteOffset],
 ) -> bool {
-    matches!(problem.kind, LoweringProblemKind::WrongValueShape { .. })
-        && unterminated_flow_collection_starts.contains(&problem.span.start())
+    matches!(
+        problem.kind,
+        LoweringProblemKind::WrongValueShape { .. }
+            | LoweringProblemKind::WrongShapeOfAValueTheRunnerNeverReads { .. }
+    ) && unterminated_flow_collection_starts.contains(&problem.span.start())
 }
 
 fn lowering_problem_fix(
@@ -424,6 +427,7 @@ fn lowering_problem_fix(
         | LoweringProblemKind::MissingOneOfKeys { .. }
         | LoweringProblemKind::AmbiguousStepKind { .. }
         | LoweringProblemKind::WrongValueShape { .. }
+        | LoweringProblemKind::WrongShapeOfAValueTheRunnerNeverReads { .. }
         | LoweringProblemKind::EmptyString
         | LoweringProblemKind::ExpressionNotAllowed { .. }
         | LoweringProblemKind::DuplicateKey { .. }
@@ -554,6 +558,7 @@ pub(crate) fn lowering_problem(
         | LoweringProblemKind::MissingOneOfKeys { .. }
         | LoweringProblemKind::AmbiguousStepKind { .. }
         | LoweringProblemKind::WrongValueShape { .. }
+        | LoweringProblemKind::WrongShapeOfAValueTheRunnerNeverReads { .. }
         | LoweringProblemKind::EmptyString
         | LoweringProblemKind::ExpressionNotAllowed { .. }
         | LoweringProblemKind::DuplicateKey { .. }
@@ -578,6 +583,14 @@ pub(crate) fn lowering_problem(
         reading,
         wording,
     }
+}
+
+fn expected_shape_names(expected: &[ExpectedShape]) -> String {
+    expected
+        .iter()
+        .map(|shape| expected_shape_name(*shape))
+        .collect::<Vec<_>>()
+        .join(" or ")
 }
 
 fn lowering_problem_statement(
@@ -641,13 +654,20 @@ fn lowering_problem_statement(
             format!(
                 "value is {}, and {} is expected here",
                 found_shape_name(*found),
-                expected
-                    .iter()
-                    .map(|shape| expected_shape_name(*shape))
-                    .collect::<Vec<_>>()
-                    .join(" or ")
+                expected_shape_names(expected)
             ),
         ),
+        LoweringProblemKind::WrongShapeOfAValueTheRunnerNeverReads { expected, found } => {
+            return (
+                &WRONG_VALUE_SHAPE,
+                Some(GithubReading::AcceptedAndIgnored),
+                format!(
+                    "value is {}, {} is expected here, and the runner never reads this value",
+                    found_shape_name(*found),
+                    expected_shape_names(expected)
+                ),
+            );
+        }
         LoweringProblemKind::EmptyString => (
             &EMPTY_STRING,
             "value is an empty string, and this key needs text".to_owned(),

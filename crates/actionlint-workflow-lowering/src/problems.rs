@@ -73,6 +73,18 @@ pub enum LoweringProblemKind {
         expected: &'static [ExpectedShape],
         found: FoundShape,
     },
+    /// The runner schema gives an action input `loose-value-type: any`, and the runner reads the
+    /// `default` and the `deprecationMessage` of an input and no other value of it.
+    ///
+    /// - the schema: `input` in [`action_yaml.json`][input-schema]
+    /// - the reader: [`ActionManifestManager.cs`, lines 532 to 549][convert-inputs]
+    ///
+    /// [input-schema]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/action_yaml.json
+    /// [convert-inputs]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManifestManager.cs#L532-L549
+    WrongShapeOfAValueTheRunnerNeverReads {
+        expected: &'static [ExpectedShape],
+        found: FoundShape,
+    },
     EmptyString,
     ExpressionNotAllowed {
         usage: ExpressionUsage,
