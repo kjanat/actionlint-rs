@@ -23,6 +23,10 @@ export const RUST_CONFIGURATION = '{}\n';
  */
 export const INPUT_CONFIGURATION_FILE_NAME = 'actionlint.yaml';
 export const GO_ASSESSMENT_DATE = '2026-12-08';
+export const GO_RULE_CORRESPONDENCES_FILE = join(
+	root,
+	'crates/actionlint-suppression-policy/go_rule_correspondences.json',
+);
 
 export function runProcess(command, args, options = {}) {
 	const started = performance.now();
@@ -58,7 +62,7 @@ function sharedDiagnostic(filepath, line, column, kind, message, help = undefine
 
 function byPosition(left, right) {
 	return left.filepath.localeCompare(right.filepath) || left.line - right.line || left.column - right.column
-		|| left.kind.localeCompare(right.kind);
+		|| left.kind.localeCompare(right.kind) || (left.code ?? '').localeCompare(right.code ?? '');
 }
 
 export function parseOutput(result, implementation) {
@@ -87,16 +91,18 @@ export function parseOutput(result, implementation) {
 				throw new Error('Expected the check report with diagnostics and complete');
 			}
 			parsed.complete = document.complete;
-			parsed.diagnostics = document.diagnostics.map((diagnostic) =>
-				sharedDiagnostic(
+			parsed.diagnostics = document.diagnostics.map((diagnostic) => {
+				const shared = sharedDiagnostic(
 					diagnostic?.location?.file,
 					diagnostic?.location?.start?.line,
 					diagnostic?.location?.start?.column,
 					diagnostic?.rule,
 					diagnostic?.message,
 					diagnostic?.help,
-				)
-			);
+				);
+				if (typeof diagnostic.code !== 'string') throw new Error('Invalid diagnostic field types');
+				return { ...shared, code: diagnostic.code };
+			});
 		}
 		parsed.diagnostics.sort(byPosition);
 	} catch (error) {
@@ -131,10 +137,42 @@ function withoutMatches(diagnostics, others) {
 	});
 }
 
+let goRuleCorrespondences = null;
+
+export function readGoRuleCorrespondences() {
+	goRuleCorrespondences ??= new Map(
+		JSON.parse(readFileSync(GO_RULE_CORRESPONDENCES_FILE, 'utf8')).map(({ go_rule, checks }) => [go_rule, checks]),
+	);
+	return goRuleCorrespondences;
+}
+
+/** `reports_the_go_rule` in `finding_differences.rs` pairs a Go finding with a Rust finding the same way. */
+function reportsTheGoRule(go, rust) {
+	return go.filepath === rust.filepath && go.line === rust.line && go.column === rust.column
+		&& (readGoRuleCorrespondences().get(go.kind) ?? []).some((check) =>
+			check.rule === rust.kind && (check.code === undefined || check.code === rust.code)
+		);
+}
+
+function withoutCorrespondingPairs(onlyGo, onlyRust) {
+	const remainingRust = [...onlyRust];
+	const remainingGo = onlyGo.filter((go) => {
+		const index = remainingRust.findIndex((rust) => reportsTheGoRule(go, rust));
+		if (index < 0) return true;
+		remainingRust.splice(index, 1);
+		return false;
+	});
+	return { onlyGo: remainingGo, onlyRust: remainingRust };
+}
+
 export function compareResults(go, rust) {
 	const validOutputs = !go.outputError && !rust.outputError;
-	const onlyGo = validOutputs ? withoutMatches(go.diagnostics, rust.diagnostics) : [];
-	const onlyRust = validOutputs ? withoutMatches(rust.diagnostics, go.diagnostics) : [];
+	const { onlyGo, onlyRust } = validOutputs
+		? withoutCorrespondingPairs(
+			withoutMatches(go.diagnostics, rust.diagnostics),
+			withoutMatches(rust.diagnostics, go.diagnostics),
+		)
+		: { onlyGo: [], onlyRust: [] };
 	const reasons = [];
 	if (go.outputError) reasons.push(`Go output error: ${go.outputError}`);
 	if (rust.outputError) reasons.push(`Rust output error: ${rust.outputError}`);
@@ -536,6 +574,7 @@ export function main(argv = process.argv.slice(2)) {
 		scope: [
 			'Go reads each input from standard input under its logical name. actionlint check reads the same text from a file of that name in the same working directory.',
 			'File, line, column and kind are compared as multisets. The kind is the Go rule name and the Rust rule id. Messages are not compared: this implementation writes its own.',
+			'A Go finding without a Rust finding of its kind pairs with a Rust finding at its position whose rule, or rule and code, go_rule_correspondences.json lists for the Go rule.',
 			'Exit statuses are not compared: actionlint check exits 0 when it reports only warnings.',
 			'The reference runs with --no-tools, and actionlint check loads no plugin, so neither runs ShellCheck.',
 			`Both run offline with an empty cache, so remote actions and reusable workflows stay unresolved. The reference assesses lifecycle and runner support as of ${GO_ASSESSMENT_DATE}.`,

@@ -235,6 +235,10 @@ cargo run -p actionlint-conformance-testing --example go_comparison_differences
 node scripts/compare.mjs --corpus --strict # writes reports/latest/
 ```
 
+Both commands pair a Go finding with the check that
+`crates/actionlint-suppression-policy/go_rule_correspondences.json` lists for
+its Go rule at the same position.
+
 ## License
 
 [MIT](LICENSE). `plugins/rshellcheck` is
