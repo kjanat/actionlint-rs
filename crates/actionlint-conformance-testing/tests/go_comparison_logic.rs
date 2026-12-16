@@ -12,7 +12,8 @@ use actionlint::{
 use actionlint_conformance_testing::go_comparison::{
     BOUNDED_FIXTURE_MANIFEST, CodedFindingPosition, ComparisonInputIdentifier, ComparisonPlugins,
     EnforcedPolicyFixture, FindingDifferences, FindingPosition, FixtureGoArgumentError,
-    GoTestProject, GoTestProjectFile, InputTexts, REFERENCE_CHECKOUT_DIRECTORY,
+    GoTestProject, GoTestProjectFile, INPUT_CONFIGURATION_FILE_NAME, InputTexts,
+    REFERENCE_CHECKOUT_DIRECTORY,
     REFERENCE_CORPUS_DIRECTORY, RUST_CONFIGURATION_WITHOUT_SETTINGS, RecordedGoCheckFlags,
     RecordedGoFinding, RecordedGoFindings, RecordedGoFindingsError, RecordedGoInput,
     RustCheckInputs, RustFinding, RustFindingsError, comparison_input_identifiers,
@@ -763,6 +764,67 @@ fn findings_in_other_files_of_a_go_test_project_keep_their_file() {
     similar_asserts::assert_eq!(
         actual: workflow_call_codes(&alone),
         expected: Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_finding_in_the_configuration_file_of_an_input_pairs_with_the_recorded_one() {
+    let texts = InputTexts {
+        source: indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo test
+        "#}
+        .to_owned(),
+        configuration: Some(
+            indoc! {r#"
+                lint:
+                  rules:
+                    conventions:
+                      forbidden-suppression:
+                        level: on
+                        options:
+                          report: suppression
+                ignores:
+                  - rule: missing-permissions
+                    job: test
+            "#}
+            .to_owned(),
+        ),
+    };
+    let findings = observe_rust_findings(
+        &input("bounded/workflow.yml"),
+        &texts,
+        &GoTestProject::InputAlone,
+        &RustCheckInputs::default(),
+    )
+    .unwrap();
+    let in_the_configuration_file: Vec<CodedFindingPosition> = findings
+        .iter()
+        .filter(|finding| finding.position.file.is_some())
+        .map(|finding| coded(finding.position.clone(), &finding.code))
+        .collect();
+    let recorded = RecordedGoFinding {
+        file: Some(INPUT_CONFIGURATION_FILE_NAME.to_owned()),
+        line: 9,
+        column: 5,
+        rule: "forbidden-suppression".to_owned(),
+        code: None,
+        message: "configured suppression is disallowed".to_owned(),
+    };
+    similar_asserts::assert_eq!(
+        actual: in_the_configuration_file
+            .iter()
+            .map(|finding| (finding.position.file.as_deref(), finding.position.rule.as_str()))
+            .collect::<Vec<_>>(),
+        expected: [(Some(INPUT_CONFIGURATION_FILE_NAME), "forbidden-suppression")]
+    );
+    similar_asserts::assert_eq!(
+        actual: finding_differences(&[recorded.position()], &in_the_configuration_file),
+        expected: FindingDifferences::default()
     );
 }
 
