@@ -970,3 +970,37 @@ fn a_workflow_call_input_with_a_null_value_is_a_wrong_shape_and_stays_declared()
         .collect();
     similar_asserts::assert_eq!(actual: inputs, expected: [("empty_input", true)]);
 }
+
+/// GitHub run 49687092990 ran a workflow with `Workflow_Call` and an input of `type: notatype`,
+/// and run 49687101441 rejected the same input under `workflow_call` at `notatype`.
+#[test]
+fn a_special_event_key_in_another_case_takes_the_configuration_of_other_events() {
+    let fixture = Fixture::new(indoc! {r#"
+        on:
+          Workflow_Call:
+            inputs:
+              x:
+                type: notatype
+          Workflow_Dispatch:
+            inputs:
+              y:
+                type: notatype
+        jobs: {}
+    "#});
+    let lowered = fixture.workflow();
+    let triggers = lowered.value.unwrap().triggers.unwrap();
+    similar_asserts::assert_eq!(
+        actual: (
+            events(&triggers),
+            triggers
+                .triggers
+                .iter()
+                .map(|trigger| matches!(trigger.configuration, TriggerConfiguration::Webhook(_)))
+                .collect::<Vec<_>>(),
+        ),
+        expected: (
+            known(&[TriggerEvent::WorkflowCall, TriggerEvent::WorkflowDispatch]),
+            vec![true, true],
+        )
+    );
+}

@@ -1,0 +1,14 @@
+name: g1-upper-notatype
+on:
+  push:
+    branches: ['probe/**']
+  Workflow_Call:
+    inputs:
+      x:
+        type: notatype
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "event=${{ github.event_name }}"

@@ -3712,7 +3712,24 @@ const GO_DIFFERENCES_POSITIONS: ProbeDirectory = ProbeDirectory::new(
 )
 .with_files_outside_the_workflows_directory(GO_DIFFERENCES_FILES_OUTSIDE_THE_WORKFLOWS_DIRECTORY);
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 78] = [
+/// GitHub reads the configuration of `workflow_call` only under the exact key.
+///
+/// ```yaml
+/// on:
+///   Workflow_Call:          # the run ran
+///     inputs: {x: {type: notatype}}
+/// ```
+const EVENT_KEY_MEASUREMENTS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-16-g1-g99",
+    &[
+        ProbeFile::new("probe-g1-upper-valid.yml", GithubVerdict::Ran),
+        ProbeFile::new("probe-g1-upper-notatype.yml", GithubVerdict::Ran),
+        ProbeFile::new("probe-g1-lower-valid.yml", GithubVerdict::Ran),
+        ProbeFile::new("probe-g1-lower-notatype.yml", GithubVerdict::RejectedAtLoad),
+    ],
+);
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 79] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -3791,6 +3808,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 78] = [
     &GO_DIFFERENCES_GAPS,
     &GO_DIFFERENCES_LINTS,
     &GO_DIFFERENCES_POSITIONS,
+    &EVENT_KEY_MEASUREMENTS,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4230,4 +4248,9 @@ fn the_pipeline_agrees_with_github_on_the_lints_where_go_and_rust_differ() {
 #[test]
 fn the_pipeline_agrees_with_github_where_go_and_rust_report_a_finding_at_another_place() {
     assert_the_pipeline_agrees_with_github(&GO_DIFFERENCES_POSITIONS);
+}
+
+#[test]
+fn the_pipeline_agrees_with_github_on_event_keys() {
+    assert_the_pipeline_agrees_with_github(&EVENT_KEY_MEASUREMENTS);
 }
