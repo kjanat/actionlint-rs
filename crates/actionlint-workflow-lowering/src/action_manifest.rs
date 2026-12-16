@@ -1,8 +1,9 @@
 use actionlint_template_tree::{TemplateDocument, TemplateNode};
 use actionlint_workflow_model::{
     ActionExecution, ActionInput, ActionManifest, ActionOutput, ActionOutputValue, ActionRuns,
-    Branding, BrandingColor, CompositeExecution, ContainerExecution, ContainerImageSource,
-    JavaScriptExecution, MappingPosition, NodeRuntime, PluginExecution, Spanned,
+    BRANDING_COLOR_NAMES, Branding, BrandingColorName, CompositeExecution, ContainerExecution,
+    ContainerImageSource, JavaScriptExecution, MappingPosition, NodeRuntime, PluginExecution,
+    Spanned,
 };
 
 use crate::alias_use_sites::alias_uses_of;
@@ -20,30 +21,6 @@ const ACTION_RUNTIMES: &[&str] = &[
     "node16",
     "node20",
     "node24",
-];
-
-const BRANDING_COLORS: [(&str, BrandingColor); 9] = [
-    ("white", BrandingColor::White),
-    ("black", BrandingColor::Black),
-    ("yellow", BrandingColor::Yellow),
-    ("blue", BrandingColor::Blue),
-    ("green", BrandingColor::Green),
-    ("orange", BrandingColor::Orange),
-    ("red", BrandingColor::Red),
-    ("purple", BrandingColor::Purple),
-    ("gray-dark", BrandingColor::GrayDark),
-];
-
-const BRANDING_COLOR_NAMES: &[&str] = &[
-    "white",
-    "black",
-    "yellow",
-    "blue",
-    "green",
-    "orange",
-    "red",
-    "purple",
-    "gray-dark",
 ];
 
 pub fn lower_action_manifest(template: &TemplateDocument<'_>) -> Lowered<ActionManifest> {
@@ -336,12 +313,17 @@ impl Lowerer {
                 .value("icon")
                 .and_then(|value| self.plain_text(value, Emptiness::Forbidden)),
             color: fields.value("color").and_then(|value| {
-                self.plain_choice(
-                    value,
-                    ValueDomain::BrandingColor,
-                    &BRANDING_COLORS,
-                    BRANDING_COLOR_NAMES,
-                )
+                let text = self.plain_text(value, Emptiness::Allowed)?;
+                let color = BRANDING_COLOR_NAMES
+                    .iter()
+                    .find(|(_, name)| *name == text.value)
+                    .map_or(BrandingColorName::Unrecognized(text.value), |(color, _)| {
+                        BrandingColorName::Known(*color)
+                    });
+                Some(Spanned {
+                    value: color,
+                    span: text.span,
+                })
             }),
         })
     }

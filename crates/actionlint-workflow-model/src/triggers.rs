@@ -228,7 +228,7 @@ pub enum TriggerConfiguration {
     Unconfigured,
     Unreadable,
     Webhook(WebhookTriggerConfiguration),
-    Schedule(Vec<ScheduleEntry>),
+    Schedule(ScheduleEntries),
     WorkflowCall(WorkflowCallConfiguration),
     WorkflowDispatch(WorkflowDispatchConfiguration),
     RepositoryDispatch(RepositoryDispatchConfiguration),
@@ -270,6 +270,7 @@ pub enum TriggerFilterKind {
 pub struct TriggerFilter {
     pub span: Span,
     pub kind: Spanned<TriggerFilterKind>,
+    pub patterns_span: Span,
     pub patterns: Vec<TriggerFilterPattern>,
 }
 
@@ -286,6 +287,12 @@ pub enum ParsedFilterPattern {
         problems: Vec<Spanned<FilterPatternProblemKind>>,
     },
     NotParsed,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScheduleEntries {
+    pub span: Span,
+    pub entries: Vec<ScheduleEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -339,7 +346,13 @@ pub struct WorkflowCallOutput {
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorkflowDispatchConfiguration {
     pub span: Span,
-    pub inputs: Option<WorkflowDispatchInputs>,
+    pub inputs: Option<WorkflowDispatchInputsEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct WorkflowDispatchInputsEntry {
+    pub key_span: Span,
+    pub inputs: WorkflowDispatchInputs,
 }
 
 #[derive(Debug, Clone, PartialEq)]

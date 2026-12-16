@@ -16,8 +16,8 @@ mod uses_reference;
 
 pub use crate::action_manifest::{
     ActionExecution, ActionInput, ActionManifest, ActionOutput, ActionOutputValue, ActionRuns,
-    Branding, BrandingColor, CompositeExecution, ContainerExecution, ContainerImageSource,
-    JavaScriptExecution, NodeRuntime, PluginExecution,
+    BRANDING_COLOR_NAMES, Branding, BrandingColor, BrandingColorName, CompositeExecution,
+    ContainerExecution, ContainerImageSource, JavaScriptExecution, NodeRuntime, PluginExecution,
 };
 pub use crate::document::{Document, StepSequence, StepSequenceItems, StepSequenceOwner, Workflow};
 pub use crate::execution_settings::{
@@ -62,13 +62,13 @@ pub use crate::text_source_map::{
 };
 pub use crate::triggers::{
     ACTIVITY_TYPE_NAMES, ActivityType, ActivityTypeEntry, ActivityTypes, ParsedFilterPattern,
-    RepositoryDispatchConfiguration, ScheduleEntry, TRIGGER_EVENT_NAMES, Trigger,
+    RepositoryDispatchConfiguration, ScheduleEntries, ScheduleEntry, TRIGGER_EVENT_NAMES, Trigger,
     TriggerConfiguration, TriggerEvent, TriggerEventName, TriggerFilter, TriggerFilterKind,
     TriggerFilterPattern, TriggerForm, Triggers, WebhookTriggerConfiguration,
     WorkflowCallConfiguration, WorkflowCallInput, WorkflowCallInputType, WorkflowCallOutput,
     WorkflowCallSecret, WorkflowDispatchConfiguration, WorkflowDispatchInput,
     WorkflowDispatchInputDefinition, WorkflowDispatchInputProperties, WorkflowDispatchInputType,
-    WorkflowDispatchInputs,
+    WorkflowDispatchInputs, WorkflowDispatchInputsEntry,
 };
 pub use crate::uses_reference::{
     ActionHost, HostScheme, RepositoryReference, RepositoryReferenceDefect, UnknownUsesReason,

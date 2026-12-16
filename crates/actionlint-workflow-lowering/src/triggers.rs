@@ -6,13 +6,13 @@ use actionlint_source_text::Span;
 use actionlint_template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
 use actionlint_workflow_model::{
     ACTIVITY_TYPE_NAMES, ActivityTypeEntry, ActivityTypes, DeclarationSection, MappingPosition,
-    ParsedFilterPattern, RepositoryDispatchConfiguration, ScalarValue, ScheduleEntry, Spanned,
-    TRIGGER_EVENT_NAMES, Trigger, TriggerConfiguration, TriggerEvent, TriggerEventName,
-    TriggerFilter, TriggerFilterKind, TriggerFilterPattern, TriggerForm, Triggers,
-    WebhookTriggerConfiguration, WorkflowCallConfiguration, WorkflowCallInput,
+    ParsedFilterPattern, RepositoryDispatchConfiguration, ScalarValue, ScheduleEntries,
+    ScheduleEntry, Spanned, TRIGGER_EVENT_NAMES, Trigger, TriggerConfiguration, TriggerEvent,
+    TriggerEventName, TriggerFilter, TriggerFilterKind, TriggerFilterPattern, TriggerForm,
+    Triggers, WebhookTriggerConfiguration, WorkflowCallConfiguration, WorkflowCallInput,
     WorkflowCallInputType, WorkflowCallOutput, WorkflowCallSecret, WorkflowDispatchConfiguration,
     WorkflowDispatchInput, WorkflowDispatchInputDefinition, WorkflowDispatchInputProperties,
-    WorkflowDispatchInputType, WorkflowDispatchInputs,
+    WorkflowDispatchInputType, WorkflowDispatchInputs, WorkflowDispatchInputsEntry,
 };
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
@@ -108,10 +108,14 @@ impl Lowerer {
                 .literal_entries
                 .into_iter()
                 .map(|entry| {
-                    let event = self.trigger_event(entry.key.value, entry.key.span);
+                    let event = self.trigger_event(entry.key.value.clone(), entry.key.span);
                     Trigger {
                         span: entry.key.span.cover(entry.value.span),
-                        configuration: self.trigger_configuration(&event, entry.value),
+                        configuration: self.trigger_configuration(
+                            &event,
+                            &entry.key.value,
+                            entry.value,
+                        ),
                         event: Spanned {
                             value: event,
                             span: entry.key.span,
@@ -132,12 +136,16 @@ impl Lowerer {
                     .items
                     .iter()
                     .filter_map(|item| self.plain_text(item, Emptiness::Forbidden))
+                    .filter(|name| !name.value.is_empty())
                     .collect(),
             ),
-            None => (
-                TriggerForm::SingleEvent,
-                vec![self.plain_text(node, Emptiness::Forbidden)?],
-            ),
+            None => {
+                let name = self.plain_text(node, Emptiness::Forbidden)?;
+                if name.value.is_empty() {
+                    return None;
+                }
+                (TriggerForm::SingleEvent, vec![name])
+            }
         };
         let triggers = names
             .into_iter()
@@ -157,15 +165,23 @@ impl Lowerer {
         })
     }
 
+    /// GitHub reads only the key `schedule` as a schedule. Under the key `SCHEDULE` a null value
+    /// loads, and a sequence of cron entries fails the file at load.
     fn trigger_configuration(
         &mut self,
         event: &TriggerEventName,
+        key: &str,
         node: &TemplateNode<'_>,
     ) -> TriggerConfiguration {
         let configuration = match event {
-            TriggerEventName::Known(TriggerEvent::Schedule) => self
-                .sequence(node, Self::schedule_entry)
-                .map(TriggerConfiguration::Schedule),
+            TriggerEventName::Known(TriggerEvent::Schedule) if key == "schedule" => {
+                self.sequence(node, Self::schedule_entry).map(|entries| {
+                    TriggerConfiguration::Schedule(ScheduleEntries {
+                        span: node.span,
+                        entries,
+                    })
+                })
+            }
             TriggerEventName::Known(_) | TriggerEventName::Unrecognized(_) if is_null(node) => {
                 return TriggerConfiguration::Unconfigured;
             }
@@ -261,6 +277,7 @@ impl Lowerer {
                 value: filter,
                 span: key_span,
             },
+            patterns_span: node.span,
             patterns,
         }
     }
@@ -431,9 +448,12 @@ impl Lowerer {
         let fields = self.fields(node, MappingPosition::WorkflowDispatchTrigger, forbidden)?;
         Some(WorkflowDispatchConfiguration {
             span: fields.span,
-            inputs: fields.value("inputs").and_then(|value| {
+            inputs: fields.entry("inputs").and_then(|(key_span, value)| {
                 if is_null(value) {
-                    return Some(WorkflowDispatchInputs::Null { span: value.span });
+                    return Some(WorkflowDispatchInputsEntry {
+                        key_span,
+                        inputs: WorkflowDispatchInputs::Null { span: value.span },
+                    });
                 }
                 self.declaration_section(value, |lowerer, name, node| {
                     if is_null(node) {
@@ -483,7 +503,10 @@ impl Lowerer {
                         definition: WorkflowDispatchInputDefinition::Mapping(properties),
                     })
                 })
-                .map(WorkflowDispatchInputs::Declared)
+                .map(|section| WorkflowDispatchInputsEntry {
+                    key_span,
+                    inputs: WorkflowDispatchInputs::Declared(section),
+                })
             }),
         })
     }

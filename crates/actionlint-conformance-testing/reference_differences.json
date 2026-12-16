@@ -1270,6 +1270,30 @@
 					"rust_verdict": "accepted"
 				}
 			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "The language service fixture accepts a filter together with its -ignore filter under one event. GitHub runs 49587890887 and 49587853305 rejected branches with branches-ignore in both orders at load, and run 49587879696 rejected paths with paths-ignore under pull_request_review.",
+					"sources": [
+						"fixture:languageservices/workflow-parser/testdata/reader/events-mapping-all.yml",
+						"source:crates/actionlint-conformance-testing/probes/github/2026-12-15-go-differences/probe-branches-ignore-after-branches.yml",
+						"source:crates/actionlint-conformance-testing/probes/github/2026-12-15-go-differences/probe-branches-ignore-before-branches.yml",
+						"source:crates/actionlint-conformance-testing/probes/github/2026-12-15-go-differences/probe-paths-and-paths-ignore-under-pull-request-review.yml"
+					]
+				}
+			],
+			"cases": {
+				"languageservices/workflow-parser/testdata/reader/events-mapping-all.yml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"builtin-rule/events/filter-with-its-ignore-filter"
+						]
+					}
+				}
+			}
 		}
 	]
 }

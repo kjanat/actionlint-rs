@@ -439,9 +439,10 @@ fn schedule_entries_are_lowered() {
                 - cron: '0 0 * * *'
                   timezone: Europe/Amsterdam
                 - cron: '*/5 * * * *'"#});
-    let TriggerConfiguration::Schedule(entries) = &triggers.triggers[0].configuration else {
+    let TriggerConfiguration::Schedule(schedule) = &triggers.triggers[0].configuration else {
         panic!()
     };
+    let entries = &schedule.entries;
     similar_asserts::assert_eq!(actual: entries[0].cron.as_ref().unwrap().value, expected: "0 0 * * *");
     similar_asserts::assert_eq!(
         actual: entries[0].timezone.as_ref().unwrap().value,
@@ -469,6 +470,71 @@ fn schedule_entries_are_lowered() {
     similar_asserts::assert_eq!(
         actual: lowered.value.unwrap().triggers.unwrap().triggers[0].configuration,
         expected: TriggerConfiguration::Unreadable
+    );
+}
+
+#[test]
+fn an_empty_event_name_is_one_empty_string_problem_and_names_no_trigger() {
+    let fixture = Fixture::new(indoc! {r#"
+        on:
+        jobs: {}
+    "#});
+    let lowered = fixture.workflow();
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [("", LoweringProblemKind::EmptyString)]
+    );
+    similar_asserts::assert_eq!(actual: lowered.value.unwrap().triggers, expected: None);
+    let fixture = Fixture::new(indoc! {r#"
+        on: ['', push]
+        jobs: {}
+    "#});
+    let lowered = fixture.workflow();
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [("''", LoweringProblemKind::EmptyString)]
+    );
+    similar_asserts::assert_eq!(
+        actual: events(lowered.value.unwrap().triggers.as_ref().unwrap()),
+        expected: known(&[TriggerEvent::Push])
+    );
+}
+
+/// GitHub run 49587897310 ran a workflow with `SCHEDULE:` and a null value. Run 49587893730
+/// rejected `SCHEDULE:` with a sequence of cron entries at load: "A sequence was not expected".
+#[test]
+fn a_schedule_key_in_another_case_takes_the_configuration_of_other_events() {
+    let fixture = Fixture::new(indoc! {r#"
+        on:
+          SCHEDULE:
+        jobs: {}
+    "#});
+    let lowered = fixture.workflow();
+    similar_asserts::assert_eq!(actual: problem_texts(&fixture, &lowered), expected: []);
+    let triggers = lowered.value.unwrap().triggers.unwrap();
+    similar_asserts::assert_eq!(
+        actual: (events(&triggers), triggers.triggers[0].configuration.clone()),
+        expected: (
+            known(&[TriggerEvent::Schedule]),
+            TriggerConfiguration::Unconfigured
+        )
+    );
+    let fixture = Fixture::new(indoc! {r#"
+        on:
+          SCHEDULE:
+            - cron: '0 0 1 1 *'
+        jobs: {}
+    "#});
+    let lowered = fixture.workflow();
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [(
+            "- cron: '0 0 1 1 *'",
+            LoweringProblemKind::WrongValueShape {
+                expected: &[ExpectedShape::Mapping],
+                found: FoundShape::Sequence,
+            }
+        )]
     );
 }
 
@@ -644,7 +710,9 @@ fn workflow_call_problems() {
 fn declared_dispatch_inputs(
     dispatch: &actionlint_workflow_model::WorkflowDispatchConfiguration,
 ) -> &actionlint_workflow_model::DeclarationSection<WorkflowDispatchInput> {
-    let Some(WorkflowDispatchInputs::Declared(inputs)) = &dispatch.inputs else {
+    let Some(WorkflowDispatchInputs::Declared(inputs)) =
+        dispatch.inputs.as_ref().map(|entry| &entry.inputs)
+    else {
         panic!("{dispatch:?}")
     };
     inputs
@@ -676,10 +744,16 @@ fn null_workflow_dispatch_inputs_and_null_input_definitions_are_accepted() {
     let lowered = fixture.workflow();
     assert!(lowered.problems.is_empty(), "{:?}", lowered.problems);
     let triggers = lowered.value.unwrap().triggers.unwrap();
-    let Some(WorkflowDispatchInputs::Null { span }) = dispatch_of(&triggers).inputs else {
+    let Some(entry) = &dispatch_of(&triggers).inputs else {
         panic!("{triggers:?}")
     };
-    similar_asserts::assert_eq!(actual: fixture.slice(span), expected: "");
+    let WorkflowDispatchInputs::Null { span } = entry.inputs else {
+        panic!("{triggers:?}")
+    };
+    similar_asserts::assert_eq!(
+        actual: (fixture.slice(entry.key_span), fixture.slice(span)),
+        expected: ("inputs", "")
+    );
 
     let triggers = triggers_of(indoc! {r#"
             on:

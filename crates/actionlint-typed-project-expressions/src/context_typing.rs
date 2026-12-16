@@ -238,7 +238,8 @@ fn workflow_github_type(workflow: &Workflow) -> ValueType {
         .flat_map(|triggers| &triggers.triggers)
     {
         if let TriggerConfiguration::WorkflowDispatch(dispatch) = &trigger.configuration
-            && let Some(WorkflowDispatchInputs::Declared(section)) = &dispatch.inputs
+            && let Some(WorkflowDispatchInputs::Declared(section)) =
+                dispatch.inputs.as_ref().map(|entry| &entry.inputs)
         {
             dispatch_inputs = Some(section.declarations.iter().fold(
                 dispatch_inputs.unwrap_or_else(ObjectType::strict),
@@ -275,7 +276,9 @@ fn workflow_inputs_type(workflow: &Workflow) -> ValueType {
                 }
             }
             TriggerConfiguration::WorkflowDispatch(dispatch) => {
-                let Some(WorkflowDispatchInputs::Declared(section)) = &dispatch.inputs else {
+                let Some(WorkflowDispatchInputs::Declared(section)) =
+                    dispatch.inputs.as_ref().map(|entry| &entry.inputs)
+                else {
                     continue;
                 };
                 for input in &section.declarations {

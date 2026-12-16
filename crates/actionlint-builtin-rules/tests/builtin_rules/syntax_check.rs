@@ -466,7 +466,7 @@ fn a_disallowed_value_with_one_close_allowed_value_is_renamed_to_it() {
     );
     similar_asserts::assert_eq!(
         actual: codes_and_texts(&manifest_findings(&manifest("node22"), RULE)),
-        expected: [("disallowed-value", "node22")]
+        expected: [("disallowed-value-in-action-manifest", "node22")]
     );
     similar_asserts::assert_eq!(actual: applied_manifest_fixes(&manifest("node22"), RULE), expected: []);
 }

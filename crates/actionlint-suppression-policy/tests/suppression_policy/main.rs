@@ -320,6 +320,34 @@ fn unused_directives_are_reported_in_a_manifest() {
 }
 
 #[test]
+fn text_after_the_closing_bracket_is_reported_at_that_text_and_other_defects_at_the_comment() {
+    let project = workflow_project(&formatdoc!(
+        r#"
+            on: push
+            jobs:
+              a: # ignore[job-id]  reviewed later -- why
+            {CLEAN_JOB}  b: # ignore[job-id
+            {CLEAN_JOB}"#
+    ));
+    let outcome = outcome(&project, &SuppressionPolicy::default());
+    similar_asserts::assert_eq!(
+        actual: reported(&project, &outcome, &["inline-suppression"]),
+        expected: [
+            triple(
+                "inline-suppression",
+                "invalid-suppression-directive",
+                "reviewed later"
+            ),
+            triple(
+                "inline-suppression",
+                "invalid-suppression-directive",
+                "# ignore[job-id"
+            ),
+        ]
+    );
+}
+
+#[test]
 fn invalid_directives_are_reported() {
     let project = workflow_project(&formatdoc!(
         r#"
@@ -1431,7 +1459,6 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
     similar_asserts::assert_eq!(
         actual: go_rule_ids_selecting("syntax-check"),
         expected: [
-            "action-branding",
             "action-runtime",
             "context-availability",
             "empty-triggers",
@@ -1550,7 +1577,7 @@ fn a_go_rule_id_that_names_a_rule_here_also_selects_the_rules_its_checks_moved_t
     similar_asserts::assert_eq!(
         actual: reported(&project, &outcome, &rules),
         expected: [
-            triple("events", "schedule-without-entries", "schedule: []"),
+            triple("events", "schedule-without-entries", "[]"),
             triple(
                 "unused-suppression",
                 "unused-suppression-selector",

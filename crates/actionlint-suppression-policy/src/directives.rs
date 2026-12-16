@@ -112,6 +112,7 @@ pub enum DirectiveDefect {
     UnclosedBracket,
     TextAfterBracket {
         text: String,
+        span: Span,
     },
     UnknownCommand {
         command: String,
@@ -140,6 +141,23 @@ pub enum DirectiveDefect {
 pub struct InvalidDirective {
     pub comment: Span,
     pub defect: DirectiveDefect,
+}
+
+impl InvalidDirective {
+    pub fn defect_span(&self) -> Span {
+        match &self.defect {
+            DirectiveDefect::TextAfterBracket { span, .. } => *span,
+            DirectiveDefect::EmptyReason
+            | DirectiveDefect::UnclosedBracket
+            | DirectiveDefect::UnknownCommand { .. }
+            | DirectiveDefect::SameLineFormAloneOnLine { .. }
+            | DirectiveDefect::NextLineFormAfterContent { .. }
+            | DirectiveDefect::NextLineFormBeforeNoDeclaration { .. }
+            | DirectiveDefect::NoSelector
+            | DirectiveDefect::UnknownRule { .. }
+            | DirectiveDefect::UnknownCode { .. } => self.comment,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -256,26 +274,31 @@ fn parse_directive(
     if reason == Some("") {
         return Err(DirectiveDefect::EmptyReason);
     }
-    let (command, selectors, selectors_offset) =
-        if let Some(inside) = declaration.strip_prefix(BRACKET_PREFIX) {
-            let Some((content, after)) = inside.split_once(']') else {
-                return Err(DirectiveDefect::UnclosedBracket);
-            };
-            if content.contains('[') {
-                return Err(DirectiveDefect::UnclosedBracket);
-            }
-            if !after.trim().is_empty() {
-                return Err(DirectiveDefect::TextAfterBracket {
-                    text: after.trim().to_owned(),
-                });
-            }
-            (BARE_COMMAND, content, BRACKET_PREFIX.len())
-        } else {
-            match declaration.split_once([' ', '\t']) {
-                Some((command, selectors)) => (command, selectors, command.len() + 1),
-                None => (declaration, "", declaration.len()),
-            }
+    let (command, selectors, selectors_offset) = if let Some(inside) =
+        declaration.strip_prefix(BRACKET_PREFIX)
+    {
+        let Some((content, after)) = inside.split_once(']') else {
+            return Err(DirectiveDefect::UnclosedBracket);
         };
+        if content.contains('[') {
+            return Err(DirectiveDefect::UnclosedBracket);
+        }
+        let trailing = after.trim();
+        if !trailing.is_empty() {
+            let offset =
+                BRACKET_PREFIX.len() + content.len() + 1 + after.len() - after.trim_start().len();
+            return Err(DirectiveDefect::TextAfterBracket {
+                text: trailing.to_owned(),
+                span: span_of_bytes(text_start + offset, trailing.len()).unwrap_or(comment.span),
+            });
+        }
+        (BARE_COMMAND, content, BRACKET_PREFIX.len())
+    } else {
+        match declaration.split_once([' ', '\t']) {
+            Some((command, selectors)) => (command, selectors, command.len() + 1),
+            None => (declaration, "", declaration.len()),
+        }
+    };
     let placement = if SAME_LINE_COMMANDS.contains(&command) {
         DirectivePlacement::SameLine
     } else if NEXT_LINE_COMMANDS.contains(&command) {

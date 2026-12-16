@@ -466,7 +466,7 @@ fn a_string_literal_expression_reads_as_the_text_it_holds() {
         ),
         expected: [finding(
             "queue-maximum-with-cancel-in-progress",
-            "true",
+            "${{ 'max' }}",
             "concurrency sets queue: max together with cancel-in-progress: true, and GitHub Actions rejects the two together",
             None,
         )]

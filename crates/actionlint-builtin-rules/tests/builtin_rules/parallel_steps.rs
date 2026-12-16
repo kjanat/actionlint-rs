@@ -251,7 +251,7 @@ fn expression_rules_check_wait_and_cancel_targets_like_a_step_name() {
     "#};
     let property_name_missing = (
         "invalid-syntax".to_owned(),
-        "\".\" must be followed by a property name or \"*\", found the end of the expression"
+        "at expression position 7, \".\" must be followed by a property name or \"*\", found the end of the expression"
             .to_owned(),
     );
     similar_asserts::assert_eq!(

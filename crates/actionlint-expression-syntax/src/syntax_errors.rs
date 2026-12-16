@@ -20,6 +20,23 @@ pub fn runner_expression_length(expression_text: &str) -> usize {
     expression_text.trim().encode_utf16().count()
 }
 
+/// The position that GitHub names in a parse error: the UTF-16 code unit at `offset` in the
+/// expression without its surrounding whitespace, counted from 1.
+///
+/// - trimming the expression: [`TemplateReader.cs`, line 637][expression-trim]
+/// - the position: [`ParseException.cs`, line 57][parse-exception-position]
+///
+/// [expression-trim]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L637
+/// [parse-exception-position]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Sdk/DTExpressions2/Expressions2/ParseException.cs#L57
+pub fn runner_position_in_expression(expression_text: &str, offset: usize) -> usize {
+    let start = expression_text.len() - expression_text.trim_start().len();
+    let end = start + expression_text.trim().len();
+    let before = expression_text
+        .get(start..offset.clamp(start, end))
+        .unwrap_or_default();
+    before.encode_utf16().count() + 1
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum UnexpectedInput {
     Character(char),
@@ -42,6 +59,7 @@ pub enum SyntaxErrorKind {
     UnexpectedEndOfInput,
     UnexpectedCharacterInExpression { found: char },
     UnrecognizedNumber,
+    NumberOutsideTheDoubleRange,
     UnterminatedStringLiteral,
     UnexpectedInputInClosingBraces { found: UnexpectedInput },
     UnexpectedInputInEqualityOperator { found: UnexpectedInput },
@@ -72,6 +90,7 @@ impl SyntaxErrorKind {
             Self::NulCharacter
             | Self::UnexpectedEndOfInput
             | Self::UnrecognizedNumber
+            | Self::NumberOutsideTheDoubleRange
             | Self::UnexpectedTokenInsteadOfOperand { .. }
             | Self::UnexpectedTokenAfterDot { .. }
             | Self::UnexpectedTokenInsteadOfClosingBracket { .. }
@@ -106,6 +125,7 @@ impl SyntaxErrorKind {
             | Self::UnexpectedEndOfInput
             | Self::UnexpectedCharacterInExpression { .. }
             | Self::UnrecognizedNumber
+            | Self::NumberOutsideTheDoubleRange
             | Self::UnterminatedStringLiteral
             | Self::UnexpectedInputInClosingBraces { .. }
             | Self::UnexpectedInputInEqualityOperator { .. }

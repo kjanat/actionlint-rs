@@ -263,6 +263,69 @@ fn empty_job_reports_jobs_without_steps() {
 }
 
 #[test]
+fn empty_job_skips_a_job_whose_steps_a_yaml_syntax_error_swallowed() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: [ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
+        "empty-job",
+    );
+    similar_asserts::assert_eq!(actual: texts(&findings), expected: []);
+}
+
+#[test]
+fn empty_job_skips_a_job_that_the_runner_event_limit_cut_off_before_its_steps() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                strategy:
+                  matrix:
+                    include:
+                      - a: &a [x, x, x, x, x, x, x, x, x, x]
+                        b: &b [*a, *a, *a, *a, *a, *a, *a, *a, *a, *a]
+                        c: &c [*b, *b, *b, *b, *b, *b, *b, *b, *b, *b]
+                        d: &d [*c, *c, *c, *c, *c, *c, *c, *c, *c, *c]
+                        e: &e [*d, *d, *d, *d, *d, *d, *d, *d, *d, *d]
+                        f: [*e, *e, *e, *e, *e, *e, *e, *e, *e, *e]
+                steps:
+                  - run: echo
+        "#},
+        "empty-job",
+    );
+    similar_asserts::assert_eq!(actual: texts(&findings), expected: []);
+}
+
+#[test]
+fn empty_job_reports_a_job_without_steps_next_to_a_job_with_a_yaml_syntax_error() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: push
+            jobs:
+              empty:
+                runs-on: ubuntu-latest
+              broken:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: foo:
+        "#},
+        "empty-job",
+    );
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [("workflow.yml", "job-without-steps", "empty")]
+    );
+}
+
+/// GitHub run 49587809541 rejected `on: {}` at load: "No event triggers defined in `on`".
+#[test]
 fn empty_triggers_reports_an_on_section_without_events() {
     let findings = workflow_findings(
         indoc! {r#"
@@ -279,10 +342,18 @@ fn empty_triggers_reports_an_on_section_without_events() {
         actual: texts(&findings),
         expected: [("workflow.yml", "workflow-without-triggers", "{}")]
     );
+    similar_asserts::assert_eq!(
+        actual: (findings[0].message.as_str(), findings[0].help.as_deref()),
+        expected: (
+            "on defines no event trigger, and GitHub rejects the workflow file",
+            Some("name an event under on, such as push or workflow_dispatch"),
+        )
+    );
 }
 
+/// GitHub run 49587897319 ran a workflow with `defaults: {}`.
 #[test]
-fn empty_defaults_reports_workflow_and_job_defaults() {
+fn empty_defaults_reports_a_run_mapping_without_setting_and_skips_defaults_without_run() {
     let findings = workflow_findings(
         indoc! {r#"
             on: push
@@ -301,15 +372,40 @@ fn empty_defaults_reports_workflow_and_job_defaults() {
                     shell: bash
                 steps:
                   - run: echo
+              null-defaults:
+                runs-on: ubuntu-latest
+                defaults:
+                steps:
+                  - run: echo
         "#},
         "empty-defaults",
     );
     similar_asserts::assert_eq!(
         actual: texts(&findings),
-        expected: [
-            ("workflow.yml", "defaults-without-setting", "run: {}"),
-            ("workflow.yml", "defaults-without-setting", "{}"),
-        ]
+        expected: [("workflow.yml", "defaults-without-setting", "run: {}")]
+    );
+}
+
+/// GitHub run 49587860052 rejected `defaults:` with a null value at the null value.
+#[test]
+fn null_defaults_get_one_finding_at_the_null_value() {
+    similar_asserts::assert_eq!(
+        actual: crate::common::rule_code_and_text_of_every_workflow_finding(indoc! {r#"
+            on: push
+            permissions: {}
+            defaults:
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                timeout-minutes: 5
+                steps:
+                  - run: echo
+        "#}),
+        expected: [(
+            "syntax-check".to_owned(),
+            "wrong-value-shape".to_owned(),
+            String::new()
+        )]
     );
 }
 
@@ -637,12 +733,48 @@ fn an_unknown_branding_icon_with_one_close_icon_is_renamed_to_it() {
     );
 }
 
+/// GitHub run 49587897731 ran a step that uses an action with `branding.color: pink`.
+#[test]
+fn an_unknown_branding_color_is_a_warning_that_the_marketplace_shows_no_color() {
+    let input = indoc! {r#"
+        name: n
+        description: d
+        runs:
+          using: node24
+          main: index.js
+        branding:
+          icon: activity
+          color: pink
+    "#};
+    let findings = manifest_findings(input, "action-branding");
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [("action.yml", "unknown-branding-color", "pink")]
+    );
+    similar_asserts::assert_eq!(
+        actual: (findings[0].message.as_str(), findings[0].help.as_deref()),
+        expected: (
+            "branding color \"pink\" is not a color of GitHub Marketplace, so the Marketplace shows no color",
+            Some("the colors are \"white\", \"black\", \"yellow\", \"blue\", \"green\", \"orange\", \"red\", \"purple\", \"gray-dark\""),
+        )
+    );
+    similar_asserts::assert_eq!(actual: texts(&manifest_findings(input, "syntax-check")), expected: []);
+}
+
 #[test]
 fn an_unknown_branding_icon_between_two_equally_close_icons_gets_no_rename() {
     let input = manifest_with_branding_icon("look");
+    let findings = manifest_findings(&input, "action-branding");
     similar_asserts::assert_eq!(
-        actual: texts(&manifest_findings(&input, "action-branding")),
+        actual: texts(&findings),
         expected: [("action.yml", "unknown-branding-icon", "look")]
+    );
+    similar_asserts::assert_eq!(
+        actual: (findings[0].message.as_str(), findings[0].help.as_deref()),
+        expected: (
+            "branding icon \"look\" is not an icon of GitHub Marketplace, so the Marketplace shows no icon",
+            Some("see https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#brandingicon"),
+        )
     );
     similar_asserts::assert_eq!(actual: applied_manifest_fixes(&input, "action-branding"), expected: []);
 }
