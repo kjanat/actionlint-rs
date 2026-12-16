@@ -108,17 +108,14 @@ impl Lowerer {
                 .literal_entries
                 .into_iter()
                 .map(|entry| {
-                    let event = self.trigger_event(entry.key.value.clone(), entry.key.span);
+                    let key = entry.key;
+                    let event = self.trigger_event(key.value.clone(), key.span);
                     Trigger {
-                        span: entry.key.span.cover(entry.value.span),
-                        configuration: self.trigger_configuration(
-                            &event,
-                            &entry.key.value,
-                            entry.value,
-                        ),
+                        span: key.span.cover(entry.value.span),
+                        configuration: self.trigger_configuration(&event, &key.value, entry.value),
                         event: Spanned {
                             value: event,
-                            span: entry.key.span,
+                            span: key.span,
                         },
                     }
                 })
@@ -165,16 +162,21 @@ impl Lowerer {
         })
     }
 
-    /// GitHub reads only the key `schedule` as a schedule. Under the key `SCHEDULE` a null value
-    /// loads, and a sequence of cron entries fails the file at load.
+    /// The workflow schema types the configuration of an event only under its exact key, and
+    /// takes null or a mapping under any other spelling. Under the key `SCHEDULE` a null value
+    /// loads, and a sequence of cron entries fails the file at load. Under `Workflow_Call` an
+    /// input of `type: notatype` loads and runs.
     fn trigger_configuration(
         &mut self,
         event: &TriggerEventName,
         key: &str,
         node: &TemplateNode<'_>,
     ) -> TriggerConfiguration {
+        let exact_key = TRIGGER_EVENT_NAMES
+            .iter()
+            .any(|(known, name)| TriggerEventName::Known(*known) == *event && *name == key);
         let configuration = match event {
-            TriggerEventName::Known(TriggerEvent::Schedule) if key == "schedule" => {
+            TriggerEventName::Known(TriggerEvent::Schedule) if exact_key => {
                 self.sequence(node, Self::schedule_entry).map(|entries| {
                     TriggerConfiguration::Schedule(ScheduleEntries {
                         span: node.span,
@@ -185,13 +187,13 @@ impl Lowerer {
             TriggerEventName::Known(_) | TriggerEventName::Unrecognized(_) if is_null(node) => {
                 return TriggerConfiguration::Unconfigured;
             }
-            TriggerEventName::Known(TriggerEvent::WorkflowCall) => self
+            TriggerEventName::Known(TriggerEvent::WorkflowCall) if exact_key => self
                 .workflow_call(node)
                 .map(TriggerConfiguration::WorkflowCall),
-            TriggerEventName::Known(TriggerEvent::WorkflowDispatch) => self
+            TriggerEventName::Known(TriggerEvent::WorkflowDispatch) if exact_key => self
                 .workflow_dispatch(node)
                 .map(TriggerConfiguration::WorkflowDispatch),
-            TriggerEventName::Known(TriggerEvent::RepositoryDispatch) => self
+            TriggerEventName::Known(TriggerEvent::RepositoryDispatch) if exact_key => self
                 .repository_dispatch(node)
                 .map(TriggerConfiguration::RepositoryDispatch),
             TriggerEventName::Known(_) | TriggerEventName::Unrecognized(_) => self.webhook(node),
