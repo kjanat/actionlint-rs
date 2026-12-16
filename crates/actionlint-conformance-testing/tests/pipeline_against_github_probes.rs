@@ -3846,7 +3846,41 @@ const FLOW_EVENT_KEYS_WITH_A_COLON: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 82] = [
+/// GitHub rejects a workflow whose call path reaches a workflow that it rejects at load.
+///
+/// ```yaml
+/// bogus: 1                                # behind a wrapper: run 49801519527 rejected the entry
+/// on: {workflow_call: {}, pull_request:}  # run 49801519262 rejected the caller
+/// ```
+///
+/// The entry that calls a valid callee through a wrapper ran: run 49801519941.
+const CALL_CHAIN_TO_A_WORKFLOW_GITHUB_REJECTS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-16-call-chain-to-a-workflow-github-rejects",
+    &[
+        ProbeFile::new(
+            "probe-entry-through-a-wrapper-to-an-unknown-root-key.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "workflow-call/called-workflow-fails-to-load",
+        )]),
+        ProbeFile::new(
+            "probe-call-of-a-workflow-with-a-flow-event-key-with-a-colon.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "workflow-call/called-workflow-fails-to-load",
+        )]),
+        ProbeFile::new(
+            "probe-entry-through-a-wrapper-control.yml",
+            GithubVerdict::Ran,
+        ),
+    ],
+);
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 83] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -3929,6 +3963,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 82] = [
     &YAML_ERROR_IN_A_LATER_DOCUMENT,
     &CALL_OF_A_WORKFLOW_ANOTHER_RULE_REJECTS,
     &FLOW_EVENT_KEYS_WITH_A_COLON,
+    &CALL_CHAIN_TO_A_WORKFLOW_GITHUB_REJECTS,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4128,6 +4163,11 @@ fn the_pipeline_rejects_a_call_of_a_workflow_that_another_rule_rejects_as_github
 #[test]
 fn the_pipeline_compares_flow_event_keys_with_their_colon_as_github_did() {
     assert_the_pipeline_agrees_with_github(&FLOW_EVENT_KEYS_WITH_A_COLON);
+}
+
+#[test]
+fn the_pipeline_rejects_a_call_path_to_a_workflow_github_rejects_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&CALL_CHAIN_TO_A_WORKFLOW_GITHUB_REJECTS);
 }
 
 #[test]
