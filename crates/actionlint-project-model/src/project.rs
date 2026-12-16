@@ -42,6 +42,7 @@ pub struct Project {
     workflow_name_inventory: WorkflowNameInventory,
     assessment_date: Option<CalendarDate>,
     runner_provider: RunnerProvider,
+    documents_reached_only_through_calls: BTreeSet<DocumentId>,
 }
 
 /// The source that tells which runners a `runs-on` selects, as the runner providers of the Go
@@ -166,6 +167,11 @@ impl Project {
 
     pub fn runner_provider(&self) -> &RunnerProvider {
         &self.runner_provider
+    }
+
+    pub fn is_reached_only_through_calls(&self, document: DocumentId) -> bool {
+        self.documents_reached_only_through_calls
+            .contains(&document)
     }
 
     /// The parsed `action.yml` of an action.
@@ -378,6 +384,12 @@ impl ProjectBuilder {
 
     pub fn record_runner_provider(&mut self, provider: RunnerProvider) {
         self.project.runner_provider = provider;
+    }
+
+    pub fn record_document_reached_only_through_calls(&mut self, document: DocumentId) {
+        self.project
+            .documents_reached_only_through_calls
+            .insert(document);
     }
 
     pub fn record_repository_file_scope(&mut self, scope: RepositoryFileScope) {

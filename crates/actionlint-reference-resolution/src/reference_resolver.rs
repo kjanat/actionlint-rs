@@ -413,6 +413,9 @@ impl ReferenceResolver<'_> {
                     DocumentRole::ActionManifestByFileName,
                 )
                 .map_err(|error| self.project_error(&path, error))?;
+            self.project
+                .builder_mut()
+                .record_document_reached_only_through_calls(manifest);
             return Ok(Ok(ActionDeclaration::ManifestFile { manifest }));
         }
         for name in DOCKERFILE_NAMES {
