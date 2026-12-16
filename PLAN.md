@@ -152,7 +152,11 @@ pub struct StepSequence<'p> {
   only crates that create a `DocumentRole`.
 - A project file has the role its path gives, whether discovery or resolution
   loads it. `ActionReferencedByUses` and `ReusableWorkflowReferencedByUses` mark
-  a remote file and a called workflow outside `.github/workflows`.
+  a remote file.
+- A local job call resolves when its path names a `.yml` or `.yaml` file
+  directly in `.github/workflows`. Any other local path stays unresolved, and
+  `reusable-workflow-path` reports the call. GitHub runs 49587866553 and
+  49590188473 rejected a workflow file with such a call.
 - The project holds each file once. A resolution is keyed by `UsesSiteId`: the
   declaring document, the span of the `uses:` value and the invocation kind. A
   step and a job that read one anchored `uses:` resolve separately.
