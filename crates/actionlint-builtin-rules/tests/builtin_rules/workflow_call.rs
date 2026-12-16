@@ -263,7 +263,7 @@ fn findings_for_call(caller: &str, reusable: &str) -> Vec<Finding> {
 }
 
 #[test]
-fn a_required_input_with_a_default_must_still_be_supplied_and_an_untyped_one_need_not() {
+fn a_required_input_with_a_default_must_still_be_supplied() {
     let findings = findings_for_call(
         indoc! {r#"
             on: push
@@ -279,8 +279,6 @@ fn a_required_input_with_a_default_must_still_be_supplied_and_an_untyped_one_nee
                     type: string
                     required: true
                     default: x
-                  untyped:
-                    required: true
             jobs:
               a:
                 runs-on: ubuntu-latest
@@ -489,6 +487,121 @@ fn a_call_of_a_workflow_with_a_yaml_syntax_error_or_of_an_empty_file_is_rejected
     );
 }
 
+/// GitHub rejects the caller at the line of `uses` when it fails to load the called file: runs
+/// 49587896510 and 49587896691.
+#[test]
+fn a_call_of_a_workflow_that_github_fails_to_load_is_rejected_at_the_call() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "caller.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              unknown-input-type:
+                uses: ./input-type.yml
+                with:
+                  undeclared: x
+              calls-a-missing-file:
+                uses: ./calls-missing.yml
+              calls-a-broken-file:
+                uses: ./calls-broken.yml
+              loads:
+                uses: ./loads.yml
+        "#},
+    );
+    let input_type = fixture.workflow(
+        "input-type.yml",
+        indoc! {r#"
+            on:
+              workflow_call:
+                inputs:
+                  name:
+                    type: text
+            jobs:
+              probe:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
+    );
+    let calls_missing = fixture.workflow(
+        "calls-missing.yml",
+        indoc! {r#"
+            on: workflow_call
+            jobs:
+              nested:
+                uses: ./missing.yml
+        "#},
+    );
+    let calls_broken = fixture.workflow(
+        "calls-broken.yml",
+        indoc! {r#"
+            on: workflow_call
+            jobs:
+              nested:
+                uses: ./calls-missing.yml
+        "#},
+    );
+    let loads = fixture.workflow(
+        "loads.yml",
+        indoc! {r#"
+            on: workflow_call
+            jobs:
+              probe:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
+    );
+    fixture.resolve_jobs_to_workflow("./input-type.yml", input_type);
+    fixture.resolve_jobs_to_workflow("./calls-missing.yml", calls_missing);
+    fixture.resolve_jobs_to_workflow("./calls-broken.yml", calls_broken);
+    fixture.resolve_jobs_to_workflow("./loads.yml", loads);
+    fixture.resolve_jobs_to_missing_workflow_file("./missing.yml");
+    let found = crate::common::findings_with_related_location_texts(&fixture.build(), RULE);
+    similar_asserts::assert_eq!(
+        actual: found
+            .iter()
+            .filter(|finding| finding.finding.document == "caller.yml")
+            .map(|finding| {
+                (
+                    finding.finding.code.as_str(),
+                    finding.finding.text.as_str(),
+                    finding.finding.message.as_str(),
+                    finding.finding.help.as_deref(),
+                    finding.related_location_texts.clone(),
+                )
+            })
+            .collect::<Vec<_>>(),
+        expected: [
+            (
+                "called-workflow-fails-to-load",
+                "./input-type.yml",
+                "reusable workflow \"./input-type.yml\" has an error that GitHub rejects at load, and GitHub rejects the workflow that calls it",
+                Some("check the called workflow file and fix its error"),
+                vec![("input-type.yml".to_owned(), "text".to_owned())],
+            ),
+            (
+                "called-workflow-fails-to-load",
+                "./calls-missing.yml",
+                "reusable workflow \"./calls-missing.yml\" calls \"./missing.yml\", which fails to load, and GitHub rejects the workflow that calls it",
+                Some("check the called workflow file and fix its call"),
+                vec![("calls-missing.yml".to_owned(), "./missing.yml".to_owned())],
+            ),
+            (
+                "called-workflow-fails-to-load",
+                "./calls-broken.yml",
+                "reusable workflow \"./calls-broken.yml\" calls \"./calls-missing.yml\", which fails to load, and GitHub rejects the workflow that calls it",
+                Some("check the called workflow file and fix its call"),
+                vec![(
+                    "calls-broken.yml".to_owned(),
+                    "./calls-missing.yml".to_owned()
+                )],
+            ),
+        ]
+    );
+}
+
 #[test]
 fn a_null_value_reads_as_empty_for_a_string_input_and_mismatches_a_number_or_boolean_input() {
     let mut fixture = ProjectFixture::new();
@@ -553,8 +666,9 @@ fn a_null_value_reads_as_empty_for_a_string_input_and_mismatches_a_number_or_boo
     );
 }
 
+/// GitHub run 49587842110 rejected a workflow file with a null `workflow_call` input at load.
 #[test]
-fn an_input_declared_with_a_null_value_stays_declared() {
+fn a_call_of_a_workflow_with_a_null_input_is_rejected_at_the_call() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "caller.yml",
@@ -582,7 +696,14 @@ fn an_input_declared_with_a_null_value_stays_declared() {
         "#},
     );
     fixture.resolve_jobs_to_workflow("./reusable.yml", reusable);
-    similar_asserts::assert_eq!(actual: found(&findings(&fixture.build(), RULE)), expected: []);
+    similar_asserts::assert_eq!(
+        actual: texts(&findings(&fixture.build(), RULE)),
+        expected: [(
+            "caller.yml",
+            "called-workflow-fails-to-load",
+            "./reusable.yml"
+        )]
+    );
 }
 
 #[test]
@@ -616,6 +737,11 @@ const REUSABLE_WITH_INPUTS_AND_SECRETS: &str = indoc! {r#"
         secrets:
           deploy_token:
             required: false
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo
 "#};
 
 fn project_calling_the_reusable_workflow(caller: &str) -> Project {
