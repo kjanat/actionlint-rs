@@ -3815,9 +3815,9 @@ const EVENT_KEY_MEASUREMENTS: ProbeDirectory = ProbeDirectory::new(
 /// `:`, and compares that name with the other keys of the mapping.
 ///
 /// ```yaml
-/// on: {push: {}, push:}          # run 49801510444: only "Unexpected value 'push:'"
-/// on: {push:, push: {}}          # run 49801504373: rejected
-/// on: {"push:": {}, push:}       # run 49801507783: unexpected 'push:', then 'push:' is already defined
+/// on: {push: {}, push:}     # run 49801510444: only "Unexpected value 'push:'"
+/// on: {push:, push: {}}     # run 49801504373: rejected
+/// on: {"push:": {}, push:}  # run 49801507783: unexpected 'push:', 'push:' is already defined
 /// ```
 const FLOW_EVENT_KEYS_WITH_A_COLON: ProbeDirectory = ProbeDirectory::new(
     "2026-12-16-flow-event-keys-with-a-colon",
