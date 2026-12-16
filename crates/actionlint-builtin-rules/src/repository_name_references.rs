@@ -44,7 +44,11 @@ pub(crate) fn unlisted_repository_names(
     let unlisted = subexpressions(&occurrence.expression.expression)
         .into_iter()
         .filter_map(|expression| {
-            let (receiver, name) = repository_name_read(expression)?;
+            let RepositoryNameRead {
+                receiver,
+                name,
+                name_span,
+            } = repository_name_read(expression)?;
             let ExpressionKind::ContextAccess(context) = &receiver.kind else {
                 return None;
             };
@@ -74,7 +78,7 @@ pub(crate) fn unlisted_repository_names(
             }
             Some(UnlistedRepositoryName {
                 kind,
-                source_span: source_span(occurrence.expression, expression.span),
+                source_span: source_span(occurrence.expression, name_span),
                 wording: unlisted_name_wording(kind, name, listed),
             })
         })
@@ -85,13 +89,25 @@ pub(crate) fn unlisted_repository_names(
     RepositoryNameCheck::Checked(unlisted)
 }
 
-fn repository_name_read(expression: &SyntaxExpression) -> Option<(&SyntaxExpression, &str)> {
+struct RepositoryNameRead<'expression> {
+    receiver: &'expression SyntaxExpression,
+    name: &'expression str,
+    name_span: Span,
+}
+
+fn repository_name_read(expression: &SyntaxExpression) -> Option<RepositoryNameRead<'_>> {
     match &expression.kind {
-        ExpressionKind::PropertyDereference { receiver, property } => {
-            Some((receiver, property.spelling.as_str()))
-        }
+        ExpressionKind::PropertyDereference { receiver, property } => Some(RepositoryNameRead {
+            receiver,
+            name: property.spelling.as_str(),
+            name_span: property.span,
+        }),
         ExpressionKind::IndexAccess { operand, index } => match &index.kind {
-            ExpressionKind::StringLiteral(name) => Some((operand, name.as_str())),
+            ExpressionKind::StringLiteral(name) => Some(RepositoryNameRead {
+                receiver: operand,
+                name: name.as_str(),
+                name_span: index.span,
+            }),
             ExpressionKind::NullLiteral
             | ExpressionKind::BooleanLiteral(_)
             | ExpressionKind::IntegerLiteral(_)
