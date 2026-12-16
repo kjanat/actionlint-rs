@@ -166,6 +166,10 @@ fn syntax_error_message(error: &SyntaxError) -> String {
             "the character {} cannot start a token of an expression",
             character_name(*found)
         ),
+        SyntaxErrorKind::IllegalCharacterInName { found } => format!(
+            "this name holds the character {}, and a name holds letters, digits, \"_\" and \"-\"",
+            character_name(*found)
+        ),
         SyntaxErrorKind::UnrecognizedNumber => "the runner cannot read this as a number".to_owned(),
         SyntaxErrorKind::NumberOutsideTheDoubleRange => {
             "the number lies outside the range of a double, and GitHub rejects it".to_owned()

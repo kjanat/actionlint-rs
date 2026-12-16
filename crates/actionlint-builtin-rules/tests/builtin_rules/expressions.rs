@@ -107,6 +107,26 @@ fn expression_syntax_reports_a_number_beyond_the_double_range_at_its_position() 
 }
 
 #[test]
+fn expression_syntax_reports_an_incomplete_operator_and_an_illegal_name_at_the_runner_token() {
+    let found =
+        job_step_and_composite_step_findings("github.sha & 1", "github.sha$x", "expression-syntax");
+    similar_asserts::assert_eq!(
+        actual: texts(&found),
+        expected: [
+            ("workflow.yml", "invalid-syntax", "&"),
+            ("action.yml", "invalid-syntax", "sha$x"),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: found.iter().map(|finding| finding.message.as_str()).collect::<Vec<_>>(),
+        expected: [
+            "at expression position 12, \"&\" must be followed by \"&\", found U+0020",
+            "at expression position 8, this name holds the character \"$\", and a name holds letters, digits, \"_\" and \"-\"",
+        ]
+    );
+}
+
+#[test]
 fn expression_reference_reports_on_job_steps_and_composite_steps() {
     let expression =
         "unknown_context.x || github.nope || nope() || vars.GITHUB_TOKEN || vars['bad-name']";
