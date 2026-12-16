@@ -10,7 +10,10 @@ use actionlint_workflow_lowering::{
     DocumentKind, LoweringProblem, file_dialect, lower_action_manifest, lower_workflow,
 };
 use actionlint_workflow_model::{ActionManifest, Document};
-use actionlint_yaml_syntax::{Node, NodeKind, OmissionReason, parse_yaml};
+use actionlint_yaml_syntax::{
+    GithubYamlVerdict, Node, NodeKind, OmissionReason, YamlSyntaxProblem, YamlSyntaxProblemKind,
+    parse_yaml,
+};
 
 use crate::actions::{Action, ActionDeclaration, ActionId};
 use crate::documents::{
@@ -536,6 +539,14 @@ fn parse_and_lower(
             })
             .fold(Completeness::complete(), Completeness::combined_with),
     };
+    if let Some(rejected) = first_yaml_problem_that_github_rejects(&stream.syntax_problems, kind) {
+        problems.yaml_syntax_problems = vec![rejected.clone()];
+        let layout = DocumentLayout {
+            comments: stream.comments.clone(),
+            multi_line_scalars: Vec::new(),
+        };
+        return ProjectDocument::new(source, kind, role, origin, None, problems, layout);
+    }
     let Some(yaml_document) = stream.documents.first() else {
         problems.lowering_problems = vec![LoweringProblem::source_without_yaml_document()];
         let layout = DocumentLayout {
@@ -571,6 +582,41 @@ fn parse_and_lower(
         .lowering_problems
         .extend(LoweringProblem::additional_yaml_documents(&stream, kind));
     ProjectDocument::new(source, kind, role, origin, model, problems, layout)
+}
+
+/// GitHub stops at the first YAML syntax error of a workflow file. Run 49587896510 rejected a
+/// file with "You have an error in your yaml syntax on line 9" and named no later line. The
+/// runner reads an action manifest with YamlDotNet, which stops at its first error too.
+///
+/// The nesting depth limit and the node count limit belong to this linter, and the tree up to
+/// such a limit is the tree that GitHub reads.
+fn first_yaml_problem_that_github_rejects(
+    problems: &[YamlSyntaxProblem],
+    kind: DocumentKind,
+) -> Option<&YamlSyntaxProblem> {
+    problems
+        .iter()
+        .filter(|problem| {
+            !matches!(
+                problem.kind,
+                YamlSyntaxProblemKind::NestingDepthLimitExceeded { .. }
+                    | YamlSyntaxProblemKind::NodeCountLimitExceeded { .. }
+            )
+        })
+        .filter(|problem| match (problem.github_verdict(), kind) {
+            (GithubYamlVerdict::RejectsTheFile, _)
+            | (
+                GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts,
+                DocumentKind::ActionManifest,
+            ) => true,
+            (GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts, DocumentKind::Workflow)
+            | (
+                GithubYamlVerdict::AcceptsAgainstTheYamlSpecification
+                | GithubYamlVerdict::AcceptsLikeTheYamlSpecification,
+                _,
+            ) => false,
+        })
+        .min_by_key(|problem| problem.span.start())
 }
 
 fn collect_multi_line_scalars(source: &SourceText, node: &Node, spans: &mut Vec<Span>) {

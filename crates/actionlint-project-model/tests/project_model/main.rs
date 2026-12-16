@@ -13,6 +13,7 @@ use actionlint_source_text::{SourceId, SourceText};
 use actionlint_template_tree::TemplateProblemKind;
 use actionlint_workflow_lowering::LoweringProblem;
 use actionlint_workflow_model::{Document, UsesOccurrenceIndex};
+use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 use indoc::indoc;
 
 const WORKFLOW: &str = indoc! {r#"
@@ -429,6 +430,135 @@ fn a_source_without_a_yaml_document_has_no_model_and_one_lowering_problem() {
     );
 }
 
+fn yaml_problems_and_model_of(
+    kind: DocumentKind,
+    text: &str,
+) -> (Vec<(YamlSyntaxProblemKind, String)>, Option<&'static str>) {
+    let mut builder = ProjectBuilder::new();
+    let id = builder
+        .add_document("file.yml", text, kind, DocumentRole::DeclaredByCaller(kind))
+        .unwrap();
+    let project = builder.build();
+    let document = project.document(id).unwrap();
+    let problems = document
+        .problems()
+        .yaml_syntax_problems
+        .iter()
+        .map(|problem| {
+            (
+                problem.kind.clone(),
+                document
+                    .source()
+                    .slice(problem.span)
+                    .unwrap_or_default()
+                    .to_owned(),
+            )
+        })
+        .collect();
+    (problems, document.model().map(model_kind))
+}
+
+/// GitHub run 49587896510 rejected a workflow file with "You have an error in your yaml syntax on
+/// line 9" and named no later line.
+#[test]
+fn a_document_whose_yaml_github_rejects_keeps_the_first_rejected_problem_and_no_model() {
+    let mut builder = ProjectBuilder::new();
+    let broken = builder
+        .add_document(
+            "broken.yml",
+            indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: &runner ubuntu-latest
+                    steps: [
+                      - run: echo
+                      - uses: ./local
+                    unknown: ${{
+            "#},
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let project = builder.build();
+    let document = project.document(broken).unwrap();
+    let problems = document.problems();
+    similar_asserts::assert_eq!(
+        actual: problems
+            .yaml_syntax_problems
+            .iter()
+            .map(|problem| (
+                problem.kind.clone(),
+                document.source().slice(problem.span).unwrap_or_default()
+            ))
+            .collect::<Vec<_>>(),
+        expected: [(YamlSyntaxProblemKind::UnterminatedFlowCollection, "[")]
+    );
+    similar_asserts::assert_eq!(actual: problems.template_problems.clone(), expected: []);
+    similar_asserts::assert_eq!(actual: problems.lowering_problems.clone(), expected: []);
+    similar_asserts::assert_eq!(actual: document.model().map(model_kind), expected: None);
+    let site_ids: Vec<UsesSiteId> = project.uses_sites().iter().map(|site| site.id).collect();
+    similar_asserts::assert_eq!(actual: site_ids, expected: []);
+}
+
+/// The workflow service accepts `:` inside a plain scalar in a flow collection, and the runner's
+/// YamlDotNet rejects it in an action manifest.
+#[test]
+fn a_yaml_problem_drops_the_model_only_in_the_file_kind_whose_reader_rejects_it() {
+    let colon_in_flow_scalar = indoc! {r#"
+        name: n
+        description: d
+        on: push
+        jobs: {}
+        branding: {icon: a:b}
+        runs:
+          using: composite
+          steps: []
+    "#};
+    let unused_anchor = indoc! {r#"
+        on: push
+        jobs: &unused {}
+    "#};
+    similar_asserts::assert_eq!(
+        actual: [
+            yaml_problems_and_model_of(DocumentKind::Workflow, colon_in_flow_scalar).1,
+            yaml_problems_and_model_of(DocumentKind::ActionManifest, colon_in_flow_scalar).1,
+            yaml_problems_and_model_of(DocumentKind::Workflow, unused_anchor).1,
+        ],
+        expected: [Some("workflow file"), None, Some("workflow file")]
+    );
+    similar_asserts::assert_eq!(
+        actual: yaml_problems_and_model_of(DocumentKind::ActionManifest, colon_in_flow_scalar).0,
+        expected: [(
+            YamlSyntaxProblemKind::ColonInsideFlowPlainScalar,
+            ":".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn a_document_beyond_a_limit_of_this_linter_keeps_its_model_up_to_the_limit() {
+    let deeply_nested = format!(
+        "on: push\nenv: {}1{}\n",
+        "[".repeat(300),
+        "]".repeat(300)
+    );
+    let (problems, model) = yaml_problems_and_model_of(DocumentKind::Workflow, &deeply_nested);
+    similar_asserts::assert_eq!(
+        actual: (
+            problems
+                .into_iter()
+                .map(|(kind, _)| kind)
+                .collect::<Vec<_>>(),
+            model
+        ),
+        expected: (
+            vec![YamlSyntaxProblemKind::NestingDepthLimitExceeded { limit: 256 }],
+            Some("workflow file")
+        )
+    );
+}
+
 #[test]
 fn the_builder_rejects_unknown_references() {
     let mut builder = ProjectBuilder::new();
@@ -698,7 +828,9 @@ fn execution_files_are_javascript_entry_points_and_local_dockerfiles() {
         actual: execution_files_of(indoc! {r#"
                 name: n
                 description: d
-                runs: {using: docker, image: docker://alpine}
+                runs:
+                  using: docker
+                  image: docker://alpine
             "#}),
         expected: []
     );
