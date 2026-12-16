@@ -875,6 +875,14 @@ fn a_local_call_loads_a_file_with_the_role_of_its_path_and_no_file_outside_the_w
         ]
     );
     similar_asserts::assert_eq!(actual: unavailable(&project), expected: []);
+    similar_asserts::assert_eq!(
+        actual: project
+            .workflows_reached_only_through_calls()
+            .into_iter()
+            .map(|workflow| project.document(workflow).unwrap().source().name())
+            .collect::<Vec<_>>(),
+        expected: ["repo/.github/workflows/called.yml"]
+    );
 }
 
 #[test]

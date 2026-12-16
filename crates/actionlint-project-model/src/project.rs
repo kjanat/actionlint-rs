@@ -177,6 +177,20 @@ impl Project {
             .contains(&document)
     }
 
+    /// The project workflow files that resolution loaded for a call and that no requested path
+    /// names.
+    pub fn workflows_reached_only_through_calls(&self) -> BTreeSet<DocumentId> {
+        self.documents
+            .iter()
+            .filter(|document| {
+                document.kind() == DocumentKind::Workflow
+                    && document.origin() == DocumentOrigin::ProjectFile
+                    && self.is_reached_only_through_calls(document.id())
+            })
+            .map(ProjectDocument::id)
+            .collect()
+    }
+
     /// The parsed `action.yml` of an action.
     ///
     /// `None` for an action without `action.yml` (a bare `Dockerfile` or a `docker://` image)

@@ -8,7 +8,7 @@ use actionlint_project_model::{
 };
 use actionlint_rule_api::{
     CallGraphAndTypedExpressions, Condition, Expression, RuleDefect, RuleSet, Subject,
-    UnevaluatedRulePlace,
+    UnevaluatedRulePlace, is_the_same_finding,
 };
 use actionlint_typed_project_expressions::{
     TypedProjectExpressions, unavailable_references_behind_output_reads,
@@ -68,8 +68,13 @@ pub fn analyze_until_cancelled<C: CancellationCheckpoint>(
         project,
         rules,
     ));
-    let mut diagnostics: Vec<Diagnostic> = run
-        .diagnostics
+    let findings = findings_that_checking_each_called_workflow_alone_leaves_out(
+        project,
+        rules,
+        cancellation,
+        run.diagnostics,
+    )?;
+    let mut diagnostics: Vec<Diagnostic> = findings
         .into_iter()
         .map(|diagnostic| {
             with_calls_into_dependency(graph_and_expressions.call_graph(), diagnostic)
@@ -118,6 +123,43 @@ pub fn analyze_until_cancelled<C: CancellationCheckpoint>(
     Ok(AnalysisReport::new(completeness)
         .with_diagnostics(diagnostics)
         .with_rule_defects(run.defects))
+}
+
+/// A workflow file that only a call reaches reports its own findings when its file is checked.
+/// At the caller it reports the findings that the call causes, such as an operation that the
+/// cache mode of the caller forbids.
+fn findings_that_checking_each_called_workflow_alone_leaves_out<C: CancellationCheckpoint>(
+    project: &Project,
+    rules: &RuleSet,
+    cancellation: &C,
+    diagnostics: Vec<Diagnostic>,
+) -> Result<Vec<Diagnostic>, C::Cancelled> {
+    let called_workflows = project.workflows_reached_only_through_calls();
+    if called_workflows.is_empty() {
+        return Ok(diagnostics);
+    }
+    let lies_in_a_called_workflow = |diagnostic: &Diagnostic| {
+        called_workflows
+            .iter()
+            .any(|workflow| workflow.source() == diagnostic.origin().source)
+    };
+    let checked_alone =
+        CallGraphAndTypedExpressions::with_workflows_checked_alone(project, called_workflows.clone());
+    let reported_when_checked_alone: Vec<Diagnostic> = rules
+        .run_until_cancelled(&checked_alone, cancellation)?
+        .diagnostics
+        .into_iter()
+        .filter(lies_in_a_called_workflow)
+        .collect();
+    Ok(diagnostics
+        .into_iter()
+        .filter(|diagnostic| {
+            !lies_in_a_called_workflow(diagnostic)
+                || !reported_when_checked_alone
+                    .iter()
+                    .any(|alone| is_the_same_finding(alone, diagnostic))
+        })
+        .collect())
 }
 
 fn expression_rules_reading_unavailable_outputs(
