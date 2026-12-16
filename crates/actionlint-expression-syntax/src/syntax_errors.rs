@@ -58,6 +58,7 @@ pub enum SyntaxErrorKind {
     NulCharacter,
     UnexpectedEndOfInput,
     UnexpectedCharacterInExpression { found: char },
+    IllegalCharacterInName { found: char },
     UnrecognizedNumber,
     NumberOutsideTheDoubleRange,
     UnterminatedStringLiteral,
@@ -89,6 +90,7 @@ impl SyntaxErrorKind {
             Self::UnexpectedInputInOrOperator { .. } => Some(ExpectedCharacters::VerticalBar),
             Self::NulCharacter
             | Self::UnexpectedEndOfInput
+            | Self::IllegalCharacterInName { .. }
             | Self::UnrecognizedNumber
             | Self::NumberOutsideTheDoubleRange
             | Self::UnexpectedTokenInsteadOfOperand { .. }
@@ -124,6 +126,7 @@ impl SyntaxErrorKind {
             Self::NulCharacter
             | Self::UnexpectedEndOfInput
             | Self::UnexpectedCharacterInExpression { .. }
+            | Self::IllegalCharacterInName { .. }
             | Self::UnrecognizedNumber
             | Self::NumberOutsideTheDoubleRange
             | Self::UnterminatedStringLiteral
