@@ -4055,7 +4055,32 @@ const CASE_BRANCH_EVALUATION: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 90] = [
+/// GitHub loaded each file and failed its run at startup with "`snapshot` is not supported for
+/// personal repositories.": runs 50133171182, 50133173682 and 50134008124.
+///
+/// ```yaml
+/// snapshot:
+///   image-name: ${{ github.event_name }}
+/// ```
+const SNAPSHOT_IMAGE_NAME_EXPRESSION: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-snapshot-image-name-expression",
+    &[
+        ProbeFile::new(
+            "probe-snapshot-image-name-literal-control.yml",
+            GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
+        ),
+        ProbeFile::new(
+            "probe-snapshot-image-name-expression.yml",
+            GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
+        ),
+        ProbeFile::new(
+            "probe-snapshot-image-name-context-expression.yml",
+            GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
+        ),
+    ],
+);
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 91] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -4146,6 +4171,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 90] = [
     &WAIT_STEP_IF,
     &SHORT_CIRCUIT_RUN_TIME_FAILURE,
     &CASE_BRANCH_EVALUATION,
+    &SNAPSHOT_IMAGE_NAME_EXPRESSION,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4385,6 +4411,11 @@ fn the_pipeline_skips_a_failing_call_in_an_operand_the_runner_never_evaluates_as
 #[test]
 fn the_pipeline_skips_a_failing_call_in_an_unchosen_case_branch_as_github_did() {
     assert_the_pipeline_agrees_with_github(&CASE_BRANCH_EVALUATION);
+}
+
+#[test]
+fn the_pipeline_loads_an_expression_in_a_snapshot_image_name_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&SNAPSHOT_IMAGE_NAME_EXPRESSION);
 }
 
 #[test]

@@ -168,7 +168,7 @@ pub enum Snapshot {
     ImageName(Spanned<String>),
     Configured {
         span: Span,
-        image_name: Option<Spanned<String>>,
+        image_name: Option<Templated<String>>,
         condition: Option<Condition>,
         version: Option<SnapshotVersion>,
     },

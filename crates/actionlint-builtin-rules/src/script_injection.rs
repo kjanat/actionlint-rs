@@ -136,6 +136,7 @@ pub(crate) fn script_placement(subject: &ExpressionOccurrence<'_>) -> ScriptPlac
         | ExpressionSite::JobConcurrency
         | ExpressionSite::JobOutputValue
         | ExpressionSite::JobDefaultsRun
+        | ExpressionSite::JobSnapshotImageName
         | ExpressionSite::JobSnapshotCondition
         | ExpressionSite::ReusableWorkflowCallInput
         | ExpressionSite::ReusableWorkflowCallSecret
