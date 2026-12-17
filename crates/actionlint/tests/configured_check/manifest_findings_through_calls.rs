@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use actionlint::{CommandLineSettings, InMemoryFileSystem, check_paths_with_configuration};
+use indoc::indoc;
 
 use super::{environment, no_remote_files};
 
@@ -109,6 +110,60 @@ fn a_configured_ignore_of_the_calling_file_or_job_suppresses_a_finding_of_a_mani
             Vec::new(),
             vec![finding(MANIFEST, "syntax-check/unknown-key")],
             vec![finding(MANIFEST, "syntax-check/unknown-key")],
+        ]
+    );
+}
+
+#[test]
+fn an_inline_directive_on_the_reported_line_of_a_manifest_suppresses_its_finding_in_every_check() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            WORKFLOW,
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: $/action
+            "#},
+        )
+        .with_file(
+            MANIFEST,
+            indoc! {r#"
+                name: action
+                description: test
+                runs:
+                  using: composite # actionlint:ignore syntax-check -- covered
+            "#},
+        );
+    similar_asserts::assert_eq!(
+        actual: [
+            findings_of_inputs(&file_system, &[MANIFEST]),
+            findings_of_inputs(&file_system, &[WORKFLOW]),
+            findings_of_inputs(&file_system, &[WORKFLOW, MANIFEST]),
+        ],
+        expected: [Vec::new(), Vec::new(), Vec::new()]
+    );
+    let without_the_directive = file_system.with_file(
+        MANIFEST,
+        indoc! {r#"
+            name: action
+            description: test
+            runs:
+              using: composite
+        "#},
+    );
+    similar_asserts::assert_eq!(
+        actual: [
+            findings_of_inputs(&without_the_directive, &[MANIFEST]),
+            findings_of_inputs(&without_the_directive, &[WORKFLOW]),
+        ],
+        expected: [
+            vec![finding(MANIFEST, "syntax-check/missing-required-key")],
+            vec![finding(MANIFEST, "syntax-check/missing-required-key")],
         ]
     );
 }
