@@ -170,6 +170,33 @@ fn a_checkout_of_another_repository_at_the_root_after_this_repository_is_no_know
 }
 
 #[test]
+fn a_checkout_of_another_repository_into_another_directory_keeps_the_root_checkout_known() {
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
+            indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: actions/checkout@v6
+                      - uses: actions/checkout@v6
+                        with:
+                          repository: other/tools
+                          path: vendor-tools
+                      - uses: ./local
+                      - uses: ./vendor-tools/action
+            "#},
+            RULE
+        )
+        .iter()
+        .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+        .collect::<Vec<_>>(),
+        expected: [("workspace-path-without-a-known-checkout", "./vendor-tools/action")]
+    );
+}
+
+#[test]
 fn a_checkout_under_success_or_a_truthy_constant_is_a_known_checkout() {
     similar_asserts::assert_eq!(
         actual: workflow_findings(
