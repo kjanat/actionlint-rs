@@ -1387,3 +1387,114 @@ fn a_workflow_past_the_yaml_event_limit_has_only_the_limit_finding() {
         )]
     );
 }
+
+/// The runner loads the manifest of a `$/` or remote action when it sets up the job, before any
+/// step `if` runs, and the manifest of a `./` action when the step runs.
+///
+/// - [`ActionManager.cs`, lines 272 to 280][prepare-actions]
+///
+/// [prepare-actions]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/ActionManager.cs#L272-L280
+#[test]
+fn a_manifest_load_failure_of_a_self_or_remote_action_stays_under_a_skipped_step() {
+    let manifest = indoc! {r#"
+        name: n
+        description: d
+        runs:
+          using: node99
+          main: index.js
+    "#};
+    let file_system = InMemoryFileSystem::new()
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  skipped-steps:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: actions/checkout@v6
+                      - if: false
+                        uses: $/self-action
+                      - if: false
+                        uses: octo/remote@v1
+                      - if: false
+                        uses: ./workspace-action
+                  skipped-job:
+                    if: false
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: $/action-of-a-skipped-job
+            "#},
+        )
+        .with_file("repo/self-action/action.yml", manifest)
+        .with_file("repo/workspace-action/action.yml", manifest)
+        .with_file("repo/action-of-a-skipped-job/action.yml", manifest);
+    let remote = InMemoryRemoteRepositoryFiles::new()
+        .with_file(
+            &remote_location("octo", "remote", "v1", "action.yml"),
+            manifest,
+        )
+        .with_file(
+            &remote_location("actions", "checkout", "v6", "action.yml"),
+            indoc! {r#"
+                name: checkout
+                description: d
+                runs:
+                  using: node24
+                  main: index.js
+            "#},
+        );
+    let checked = check_paths(
+        &file_system,
+        &OutsideGit,
+        &remote,
+        &[PathBuf::from("repo/.github/workflows/ci.yml")],
+    )
+    .unwrap();
+    let mut kept: Vec<(String, String)> = checked
+        .iter()
+        .flat_map(|checked| {
+            checked
+                .analysis
+                .diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic.code().as_str() == "disallowed-value")
+                .map(|diagnostic| {
+                    (
+                        checked
+                            .project
+                            .source(diagnostic.origin().source)
+                            .unwrap()
+                            .name()
+                            .to_owned(),
+                        diagnostic
+                            .reported_through()
+                            .iter()
+                            .map(|call| {
+                                checked
+                                    .project
+                                    .source(call.source)
+                                    .unwrap()
+                                    .slice(call.span)
+                                    .unwrap()
+                                    .to_owned()
+                            })
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                    )
+                })
+        })
+        .collect();
+    kept.sort();
+    similar_asserts::assert_eq!(
+        actual: kept,
+        expected: [
+            (
+                "github.com/octo/remote/action.yml@v1".to_owned(),
+                "octo/remote@v1".to_owned()
+            ),
+            ("repo/self-action/action.yml".to_owned(), "$/self-action".to_owned()),
+        ]
+    );
+}

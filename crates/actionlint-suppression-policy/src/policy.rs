@@ -1118,11 +1118,14 @@ fn without_what_a_constant_false_condition_skips(
     project: &Project,
     diagnostic: Diagnostic,
 ) -> Option<Diagnostic> {
-    let origin_guards = match evaluation_point_of(project, &diagnostic) {
-        None | Some(EvaluationPoint::WorkflowLoad) => return Some(diagnostic),
-        Some(EvaluationPoint::ActionLoadAtTheUsingStep) => None,
-        Some(EvaluationPoint::StepRun) => Some(OriginGuards::StepAndJob),
-        Some(EvaluationPoint::JobSetUp | EvaluationPoint::StepEnvironmentOrCondition) => {
+    let Some(point) = evaluation_point_of(project, &diagnostic) else {
+        return Some(diagnostic);
+    };
+    let origin_guards = match point {
+        EvaluationPoint::WorkflowLoad => return Some(diagnostic),
+        EvaluationPoint::ActionLoadAtTheUsingStep => None,
+        EvaluationPoint::StepRun => Some(OriginGuards::StepAndJob),
+        EvaluationPoint::JobSetUp | EvaluationPoint::StepEnvironmentOrCondition => {
             Some(OriginGuards::JobOnly)
         }
     };
@@ -1149,7 +1152,9 @@ fn without_what_a_constant_false_condition_skips(
         .reported_through()
         .iter()
         .copied()
-        .filter(|call| call_chain_outcome(project, *call, document.id()).is_some_and(skipped))
+        .filter(|call| {
+            call_chain_outcome(project, *call, document.id(), point).is_some_and(skipped)
+        })
         .collect();
     if !skipped_calls.is_empty() && skipped_calls.len() == diagnostic.reported_through().len() {
         return None;
@@ -1165,7 +1170,7 @@ fn with_dependency_blocking(project: &Project, diagnostic: Diagnostic) -> Diagno
         return diagnostic.with_blocking(Blocking::ReportedWithoutBlocking);
     };
     let established = diagnostic.reported_through().iter().any(|call| {
-        call_chain_outcome(project, *call, origin.id())
+        call_chain_outcome(project, *call, origin.id(), point)
             .map(|outcome| {
                 let guards = match point {
                     EvaluationPoint::WorkflowLoad | EvaluationPoint::ActionLoadAtTheUsingStep => {
