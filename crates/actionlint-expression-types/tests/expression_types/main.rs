@@ -627,12 +627,20 @@ fn operand_types_that_always_give_null_are_problems() {
 /// [runner-index]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs#L164-L213
 #[test]
 fn an_array_or_object_index_gives_null_without_a_problem() {
-    for text in [
-        "fromJSON(github.ref)[fromJSON('{}')]",
-        "fromJSON('[1]')[fromJSON('[0]')]",
-        "env[matrix.names]",
+    for (text, expected) in [
+        ("fromJSON(github.ref)[fromJSON('{}')]", ValueType::Any),
+        ("fromJSON('[1]')[fromJSON('[0]')]", ValueType::Null),
+        ("env[matrix.names]", ValueType::Null),
+        (
+            "matrix.shapes.*[fromJSON('{}')]",
+            ValueType::filtered_array_of(
+                ObjectType::strict()
+                    .with_property("Size", ValueType::Number)
+                    .into_value_type(),
+            ),
+        ),
     ] {
-        similar_asserts::assert_eq!(actual: analyze(text).1, expected: [], "{text}");
+        similar_asserts::assert_eq!(actual: analyze(text), expected: (expected, Vec::new()), "{text}");
     }
 }
 
