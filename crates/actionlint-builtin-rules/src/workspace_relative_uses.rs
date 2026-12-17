@@ -1,11 +1,12 @@
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_project_model::{
-    StepPosition, WorkspaceCheckout, checks_out_project_repository_unmodified, steps_in_sequence,
+    ReferenceUnavailability, StepPosition, UnavailableReference, WorkspaceCheckout,
+    checks_out_project_repository_unmodified, steps_in_sequence,
 };
 use actionlint_rule_api::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep,
-    UsesStepView,
+    ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
+    UsesStep, UsesStepView,
 };
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{
@@ -126,9 +127,13 @@ impl Rule for WorkspaceRelativeUses {
                 DiagnosticWording::stating(format!(
                     "\"{written}\" reads the runner workspace, and no earlier step is known to check out this repository there"
                 ))
-                .with_help(format!(
-                    "write \"{self_repository_reference}\" to run the action from this repository at the revision of the run"
-                )),
+                .with_help(if repository_holds_no_action_there(context) {
+                    "write \"$/\" and the directory of the action in this repository".to_owned()
+                } else {
+                    format!(
+                        "write \"{self_repository_reference}\" to run the action from this repository at the revision of the run"
+                    )
+                }),
                 self_repository_fix(context, uses, FixApplicability::NeedsReview),
             );
         }
@@ -156,12 +161,25 @@ fn waited_for(background_step: &Step, later_steps: &[&Step]) -> bool {
     })
 }
 
+pub(crate) fn repository_holds_no_action_there(context: &RuleContext<'_, UsesStep>) -> bool {
+    matches!(
+        context.callee(),
+        Resolution::Unavailable(UnavailableReference {
+            reason: ReferenceUnavailability::NothingFoundAtReference,
+            ..
+        })
+    )
+}
+
 /// A fix that turns the `.` of a verbatim `./path` into `$`.
 pub(crate) fn self_repository_fix(
     context: &RuleContext<'_, UsesStep>,
     uses: &UsesSpecification,
     applicability: FixApplicability,
 ) -> Option<ProposedFix> {
+    if repository_holds_no_action_there(context) {
+        return None;
+    }
     let span = uses.verbatim_text_span?;
     let written = editable_source_text(context, span)?;
     let rest = written.strip_prefix("./")?;

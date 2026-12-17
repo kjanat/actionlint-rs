@@ -1,8 +1,9 @@
 use crate::common::{
-    ProjectFixture, applied_fix, applied_manifest_fixes, applied_workflow_fixes, findings,
-    manifest_findings, workflow_findings,
+    Finding, ProjectFixture, applied_fix, applied_fixes, applied_manifest_fixes,
+    applied_workflow_fixes, findings, manifest_findings, workflow_findings,
 };
 use actionlint_diagnostic::FixApplicability;
+use indoc::indoc;
 
 const RULE: &str = "workspace-relative-uses";
 
@@ -191,5 +192,116 @@ fn a_background_checkout_counts_only_after_a_wait_for_it() {
             ("workspace-path-without-a-known-checkout", "./unwaited"),
             ("workspace-path-without-a-known-checkout", "./after-another-wait"),
         ]
+    );
+}
+
+#[test]
+fn a_workspace_path_under_a_checkout_directory_offers_no_fix_when_the_repository_lacks_the_path() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v6
+                with: {path: src}
+              - uses: ./src/local
+    "#};
+    let project_with_text = |text: &str| {
+        let mut fixture = ProjectFixture::new();
+        fixture.workflow("workflow.yml", text);
+        fixture.record_nothing_found("./src/local");
+        fixture.build()
+    };
+    similar_asserts::assert_eq!(
+        actual: findings(&project_with_text(workflow), RULE)
+            .iter()
+            .map(|finding| (finding.text.as_str(), finding.help.as_deref()))
+            .collect::<Vec<_>>(),
+        expected: [(
+            "./src/local",
+            Some("write \"$/\" and the directory of the action in this repository"),
+        )]
+    );
+    similar_asserts::assert_eq!(
+        actual: applied_fixes("workflow.yml", workflow, project_with_text, RULE),
+        expected: []
+    );
+}
+
+fn texts_of(findings: &[Finding]) -> Vec<&str> {
+    findings
+        .iter()
+        .map(|finding| finding.text.as_str())
+        .collect()
+}
+
+#[test]
+fn a_workspace_path_shared_with_another_field_through_an_anchor_offers_no_fix() {
+    let uses_reads_the_anchor = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: self-hosted
+            steps:
+              - run: echo ok
+                working-directory: &src ./local
+              - uses: *src
+    "#};
+    let uses_holds_the_anchor = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: self-hosted
+            steps:
+              - uses: &src ./local
+              - run: echo ok
+                working-directory: *src
+    "#};
+    similar_asserts::assert_eq!(
+        actual: [
+            texts_of(&workflow_findings(uses_reads_the_anchor, RULE)),
+            texts_of(&workflow_findings(uses_holds_the_anchor, RULE)),
+        ],
+        expected: [vec!["&src ./local"], vec!["&src ./local"]]
+    );
+    similar_asserts::assert_eq!(
+        actual: [
+            applied_workflow_fixes(uses_reads_the_anchor, RULE),
+            applied_workflow_fixes(uses_holds_the_anchor, RULE),
+        ],
+        expected: [Vec::new(), Vec::new()]
+    );
+}
+
+#[test]
+fn a_workspace_path_before_any_checkout_offers_no_fix_when_the_repository_lacks_the_path() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: ./gone
+    "#};
+    let project_with_text = |text: &str| {
+        let mut fixture = ProjectFixture::new();
+        fixture.workflow("workflow.yml", text);
+        fixture.record_nothing_found("./gone");
+        fixture.build()
+    };
+    similar_asserts::assert_eq!(
+        actual: findings(&project_with_text(workflow), "missing-local-action")
+            .iter()
+            .map(|finding| (finding.code.as_str(), finding.help.as_deref()))
+            .collect::<Vec<_>>(),
+        expected: [(
+            "local-action-before-checkout",
+            Some("check out the repository first"),
+        )]
+    );
+    similar_asserts::assert_eq!(
+        actual: applied_fixes("workflow.yml", workflow, project_with_text, "missing-local-action"),
+        expected: []
     );
 }
