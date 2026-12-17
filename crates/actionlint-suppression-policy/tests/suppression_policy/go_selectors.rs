@@ -51,6 +51,38 @@ fn a_directive_naming_a_go_rule_and_code_selects_the_checks_the_go_code_covers()
     );
 }
 
+/// The Go implementation reports a missing or malformed `format()` placeholder as
+/// `expression-call/format-placeholder` and an argument that no placeholder reads as
+/// `expression-call/unused-format-argument`: kjanat/actionlint commit ab45ed0ea.
+#[test]
+fn a_directive_naming_a_go_format_code_suppresses_only_the_rust_code_of_that_name() {
+    let project = workflow_project(indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ${{ format('{1}', 'a') }} # ignore expression-call/format-placeholder
+              - run: echo ${{ format('{0}', 'a', 'b') }} # ignore expression-call/format-placeholder
+              - run: echo ${{ format('{0}', 'a', 'c') }} # ignore expression-call/unused-format-argument
+    "#});
+    let outcome = outcome(&project, &SuppressionPolicy::default());
+    let rules = ["expression-call"];
+    similar_asserts::assert_eq!(
+        actual: (
+            reported(&project, &outcome, &rules),
+            suppressed(&project, &outcome, &rules),
+        ),
+        expected: (
+            vec![triple("expression-call", "unused-format-argument", "'b'")],
+            vec![
+                by_directive("expression-call", "format-placeholder", "format"),
+                by_directive("expression-call", "unused-format-argument", "'c'"),
+            ],
+        )
+    );
+}
+
 #[test]
 fn a_bare_word_that_names_a_code_selects_that_code_in_any_rule() {
     let project = workflow_project(SECRET_IN_A_SCRIPT);
