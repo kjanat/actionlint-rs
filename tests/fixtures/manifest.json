@@ -112,6 +112,7 @@
     { "file": "go-codes/expression-call/format-placeholder-unsupported-specifier.yml", "focus": ["go-diagnostic-inventory", "expression-call"] },
     { "file": "go-codes/expression-call/format-placeholder-unused-argument.yml", "focus": ["go-diagnostic-inventory", "expression-call"] },
     { "file": "go-codes/expression-call/format-placeholder/action.yml", "focus": ["go-diagnostic-inventory", "expression-call"] },
+    { "file": "go-codes/expression-call/unused-format-argument/action.yml", "focus": ["expression-call"] },
     { "file": "go-codes/expression-call/invalid-json-output-value/action.yml", "focus": ["go-diagnostic-inventory", "expression-call"] },
     { "file": "go-codes/expression-call/invalid-json.yml", "focus": ["go-diagnostic-inventory", "expression-call"] },
     { "file": "go-codes/expression-call/invalid-json/action.yml", "focus": ["go-diagnostic-inventory", "expression-call"] },
