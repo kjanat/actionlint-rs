@@ -348,6 +348,38 @@ fn missing_local_action_follows_the_workspace_checkout() {
     );
 }
 
+/// A job of a called workflow starts on its own runner with an empty workspace.
+#[test]
+fn a_workspace_path_before_any_checkout_fails_in_a_workflow_that_others_can_call() {
+    let codes = |triggers: &str| {
+        let mut fixture = ProjectFixture::new();
+        fixture.workflow(
+            "workflow.yml",
+            &formatdoc! {r#"
+                on: {triggers}
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: ./local
+            "#},
+        );
+        fixture.record_nothing_found("./local");
+        findings(&fixture.build(), "missing-local-action")
+            .into_iter()
+            .map(|finding| finding.code)
+            .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: [codes("push"), codes("[push, workflow_call]"), codes("workflow_call")],
+        expected: [
+            vec!["local-action-before-checkout".to_owned()],
+            vec!["local-action-before-checkout".to_owned()],
+            vec!["local-action-before-checkout".to_owned()],
+        ]
+    );
+}
+
 #[test]
 fn local_actions_keys_that_differ_only_in_case_are_ambiguous_on_a_windows_runner() {
     let mut fixture = ProjectFixture::new();

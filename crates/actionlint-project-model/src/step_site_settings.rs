@@ -4,8 +4,8 @@ use actionlint_workflow_model::{
     ActionHost, Container, Defaults, EnvironmentVariables, InheritedEnvironment, Job, JobKind,
     RunDefaults, RunnerHosting, RunnerPlatform, StaticCondition, Step, StepExecution,
     StepRunningJob, StepSequenceItem, StepSequenceItems, StepSequenceOwner, Templated,
-    TemplatedMappingEntry, TriggerEvent, TriggerEventName, UsesActionStep, UsesReference, Workflow,
-    runner_knowledge_of_job, static_condition,
+    TemplatedMappingEntry, UsesActionStep, UsesReference, runner_knowledge_of_job,
+    static_condition,
 };
 
 use crate::project_call_graph::StepSequenceInvocation;
@@ -281,17 +281,12 @@ impl<'project> StepSite<'project> {
     }
 }
 
-pub(crate) fn initial_workspace_of_job(workflow: &Workflow, job: &Job) -> WorkspaceCheckout {
+pub(crate) fn initial_workspace_of_job(job: &Job) -> WorkspaceCheckout {
     let JobKind::StepRunning(step_running) = &job.kind else {
         return WorkspaceCheckout::Undetermined;
     };
-    let called_by_other_workflows = workflow
-        .triggers
-        .iter()
-        .flat_map(|triggers| &triggers.triggers)
-        .any(|trigger| trigger.event.value == TriggerEventName::Known(TriggerEvent::WorkflowCall));
     let hosted = runner_knowledge_of_job(job).hosting == RunnerHosting::GitHubHosted;
-    if called_by_other_workflows || !hosted || runs_in_containers(step_running) {
+    if !hosted || runs_in_containers(step_running) {
         WorkspaceCheckout::Undetermined
     } else {
         WorkspaceCheckout::NothingCheckedOut

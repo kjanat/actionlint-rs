@@ -374,7 +374,7 @@ fn job_invocation<'project>(
                 .chain(job_environment)
                 .collect(),
         },
-        workspace_at_start: initial_workspace_of_job(workflow, job),
+        workspace_at_start: initial_workspace_of_job(job),
         called_through: Vec::new(),
     }
 }
