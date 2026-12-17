@@ -1,6 +1,5 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{ActionExecution, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
-use actionlint_source_text::Span;
 use actionlint_workflow_model::{
     ActionExecution as ExecutionDeclaration, ActionRuns, Condition, Spanned,
 };
@@ -96,18 +95,10 @@ fn report_condition_without_script(
     };
     report.report(
         code,
-        condition_span(condition),
+        condition.span(),
         DiagnosticWording::stating(format!(
             "the runner evaluates {stage_name}-if only for {script_name}, and runs has no {script_key}"
         ))
         .with_help(format!("add runs.{script_key}, or remove runs.{stage_name}-if")),
     );
-}
-
-fn condition_span(condition: &Condition) -> Span {
-    match condition {
-        Condition::Implicit(expression) => expression.delimited_span,
-        Condition::Templated(templated) => templated.span(),
-        Condition::Empty { span } => *span,
-    }
 }

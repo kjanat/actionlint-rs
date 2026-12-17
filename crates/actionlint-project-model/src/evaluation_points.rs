@@ -72,8 +72,7 @@ fn evaluation_point_in_step(step: &Step, span: Span) -> EvaluationPoint {
         | StepExecution::Ambiguous(_)
         | StepExecution::Undetermined => (None, None, None),
     };
-    let in_condition =
-        condition.is_some_and(|condition| condition_span(condition).contains_span(span));
+    let in_condition = condition.is_some_and(|condition| condition.span().contains_span(span));
     let in_environment =
         environment.is_some_and(|environment| environment.span().contains_span(span));
     if in_condition || in_environment {
@@ -127,7 +126,7 @@ fn evaluation_point_in_workflow(workflow: &Workflow, span: Span) -> EvaluationPo
 
 fn evaluation_point_in_job(job: &Job, span: Span) -> EvaluationPoint {
     let mut set_up_by_the_runner = vec![
-        job.condition.as_ref().map(condition_span),
+        job.condition.as_ref().map(Condition::span),
         job.name.as_ref().map(Templated::span),
     ];
     if let JobKind::StepRunning(step_running) = &job.kind {
@@ -170,15 +169,7 @@ fn deployment_environment_url_span(environment: &Templated<DeploymentEnvironment
 
 fn snapshot_condition_span(snapshot: &Snapshot) -> Option<Span> {
     match snapshot {
-        Snapshot::Configured { condition, .. } => condition.as_ref().map(condition_span),
+        Snapshot::Configured { condition, .. } => condition.as_ref().map(Condition::span),
         Snapshot::ImageName(_) => None,
-    }
-}
-
-fn condition_span(condition: &Condition) -> Span {
-    match condition {
-        Condition::Implicit(expression) => expression.delimited_span,
-        Condition::Templated(templated) => templated.span(),
-        Condition::Empty { span } => *span,
     }
 }

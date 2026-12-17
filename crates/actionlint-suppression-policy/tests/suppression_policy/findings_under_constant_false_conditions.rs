@@ -1,9 +1,13 @@
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::builtin_rule_set;
-use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::{
+    Completeness, Diagnostic, DiagnosticCode, GithubRejection, Location, RuleId, Severity,
+};
 use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, ProjectBuilder, UsesResolution,
 };
+use actionlint_rule_api::{DeclaredCode, RuleDeclaration};
+use actionlint_source_text::{ByteOffset, Span};
 use actionlint_suppression_policy::{SuppressionPolicy, apply_policy};
 use indoc::indoc;
 
@@ -127,5 +131,110 @@ fn a_finding_of_a_skipped_step_or_job_is_dropped_and_one_at_startup_stays() {
                 "many".to_owned()
             ),
         ]
+    );
+}
+
+const GUARDED_PLACES: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      skipped:
+        if: ${{ 'skipped-job-condition' && false }}
+        runs-on: ubuntu-latest
+        env:
+          VALUE: skipped-job-env
+        steps:
+          - if: ${{ 'step-condition-in-skipped-job' && false }}
+            run: echo
+      running:
+        runs-on: ubuntu-latest
+        steps:
+          - if: ${{ 'skipped-step-condition' && false }}
+            env:
+              VALUE: skipped-step-env
+            run: echo skipped-step-script
+"#};
+
+fn place_finding(project: &Project, text: &str) -> Diagnostic {
+    let document = project.documents()[0].source();
+    let start = GUARDED_PLACES.find(text).unwrap();
+    Diagnostic::new(
+        RuleId::new("place-check").unwrap(),
+        DiagnosticCode::new("place-failure").unwrap(),
+        Severity::Error,
+        Location {
+            source: document.id(),
+            span: Span::new(
+                ByteOffset::from_usize(start).unwrap(),
+                ByteOffset::from_usize(start + text.len()).unwrap(),
+            )
+            .unwrap(),
+        },
+        "place failure",
+    )
+    .with_github_rejection(Some(GithubRejection::WhereGithubEvaluatesThePlace))
+}
+
+/// GitHub evaluates the `if` of a job or step to decide whether it runs, so a failure in that
+/// `if` happens whatever the `if` yields. The runner evaluates the `env` of a step before its
+/// `if`. A constant-false job `if` skips the job's `env` and its steps, and a constant-false step
+/// `if` skips the step's script.
+#[test]
+fn a_failure_in_the_if_of_a_skipped_job_or_step_stays_and_what_the_if_skips_is_dropped() {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            ".github/workflows/ci.yml",
+            GUARDED_PLACES,
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let project = builder.build();
+    let places = [
+        "skipped-job-condition",
+        "skipped-job-env",
+        "step-condition-in-skipped-job",
+        "skipped-step-condition",
+        "skipped-step-env",
+        "echo skipped-step-script",
+    ];
+    let declaration = RuleDeclaration::new(
+        RuleId::new("place-check").unwrap(),
+        "test rule",
+        "DocumentFile",
+        vec![DeclaredCode::new(
+            DiagnosticCode::new("place-failure").unwrap(),
+            Severity::Error,
+        )],
+        Vec::new(),
+    )
+    .unwrap();
+    let outcome = apply_policy(
+        &project,
+        &[declaration],
+        places
+            .iter()
+            .map(|place| place_finding(&project, place))
+            .collect(),
+        &Completeness::complete(),
+        &SuppressionPolicy::default(),
+    )
+    .unwrap();
+    let kept: Vec<&str> = outcome
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == "place-check")
+        .map(|diagnostic| {
+            project
+                .source(diagnostic.origin().source)
+                .unwrap()
+                .slice(diagnostic.origin().span)
+                .unwrap()
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: kept,
+        expected: ["skipped-job-condition", "skipped-step-condition", "skipped-step-env"]
     );
 }
