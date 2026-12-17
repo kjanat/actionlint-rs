@@ -1013,6 +1013,65 @@ fn a_call_of_a_workflow_that_fails_to_load_still_reports_an_undeclared_input() {
     );
 }
 
+/// GitHub run 50150877100 started a call with 400 nines for a `number` input, and the called job
+/// never ran a step.
+#[test]
+fn a_plain_number_past_the_range_of_a_double_for_a_number_input_hangs_the_called_job() {
+    let nines = "9".repeat(400);
+    let caller = formatdoc! {r#"
+        on: push
+        jobs:
+          call:
+            uses: ./reusable.yml
+            with:
+              large: {nines}
+              negative: -{nines}
+              infinity: .inf
+              largest: 1.7976931348623157e308
+    "#};
+    let findings = findings_for_call(
+        &caller,
+        indoc! {r#"
+            on:
+              workflow_call:
+                inputs:
+                  large:
+                    type: number
+                  negative:
+                    type: number
+                  infinity:
+                    type: number
+                  largest:
+                    type: number
+            jobs:
+              a:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
+    );
+    let negative = format!("-{nines}");
+    similar_asserts::assert_eq!(
+        actual: found(&findings),
+        expected: [
+            (
+                "caller.yml",
+                "number-input-value-past-the-range-of-a-double",
+                nines.as_str(),
+                "input \"large\" of reusable workflow \"./reusable.yml\" gets a number past the range of a double, and the called job never runs a step",
+                Some("pass a number between -1.7976931348623157e308 and 1.7976931348623157e308")
+            ),
+            (
+                "caller.yml",
+                "number-input-value-past-the-range-of-a-double",
+                negative.as_str(),
+                "input \"negative\" of reusable workflow \"./reusable.yml\" gets a number past the range of a double, and the called job never runs a step",
+                Some("pass a number between -1.7976931348623157e308 and 1.7976931348623157e308")
+            ),
+        ]
+    );
+}
+
 #[test]
 fn a_null_value_reads_as_empty_for_a_string_input_and_mismatches_a_number_or_boolean_input() {
     let mut fixture = ProjectFixture::new();
