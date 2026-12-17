@@ -1293,3 +1293,62 @@ fn a_check_of_the_entry_alone_reports_an_invalid_remote_path_behind_a_local_call
         expected: (Vec::new(), Vec::new())
     );
 }
+
+#[test]
+fn a_remote_callee_that_calls_a_local_workflow_outside_the_workflows_directory_fetches_no_further()
+{
+    let file_system = InMemoryFileSystem::new().with_file(
+        "repo/.github/workflows/entry.yml",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              call:
+                uses: octo/flows/.github/workflows/callee.yml@v1
+        "#},
+    );
+    let callee = remote_location("octo", "flows", "v1", ".github/workflows/callee.yml");
+    let remote = InMemoryRemoteRepositoryFiles::new().with_file(
+        &callee,
+        indoc! {r#"
+            on: workflow_call
+            permissions: {}
+            jobs:
+              outside:
+                uses: ./outside.yml
+        "#},
+    );
+    let checked = check_paths(
+        &file_system,
+        &OutsideGit,
+        &remote,
+        &[PathBuf::from("repo/.github/workflows/entry.yml")],
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: findings(&checked)
+            .into_iter()
+            .filter(|(_, rule, _)| rule == "workflow-call" || rule == "reusable-workflow-path")
+            .collect::<Vec<_>>(),
+        expected: [
+            finding(
+                "repo/.github/workflows/entry.yml",
+                "workflow-call",
+                "called-workflow-fails-to-load"
+            ),
+            finding(
+                "github.com/octo/flows/.github/workflows/callee.yml@v1",
+                "reusable-workflow-path",
+                "reusable-workflow-outside-workflows-directory"
+            ),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: remote
+            .fetches()
+            .into_iter()
+            .map(|location| location.path)
+            .collect::<Vec<_>>(),
+        expected: [".github/workflows/callee.yml"]
+    );
+}
