@@ -696,3 +696,52 @@ fn an_unterminated_flow_collection_gets_one_finding_at_its_bracket() {
         ]
     );
 }
+
+/// GitHub loads a matrix whose `${{ insert }}` repeats the axis `os`, before or after the literal
+/// axis, and fails the run at startup.
+#[test]
+fn an_inserted_key_that_repeats_a_literal_key_is_reported_in_either_order() {
+    let inserted_after = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                os: [a]
+                ${{ insert }}:
+                  os: [b]
+            steps:
+              - run: echo
+    "#};
+    let inserted_before = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                ${{ insert }}:
+                  os: [b]
+                os: [a]
+            steps:
+              - run: echo
+    "#};
+    let finding = |text: &str| {
+        workflow_findings(text, RULE)
+            .into_iter()
+            .map(|finding| (finding.code, finding.text, finding.message))
+            .collect::<Vec<_>>()
+    };
+    let repeated_os = || {
+        vec![(
+            "inserted-key-repeats-a-key".to_owned(),
+            "os".to_owned(),
+            "inserted key \"os\" is also a key of the mapping it is inserted into, and GitHub fails the run at startup".to_owned(),
+        )]
+    };
+    similar_asserts::assert_eq!(
+        actual: [finding(inserted_after), finding(inserted_before)],
+        expected: [repeated_os(), repeated_os()]
+    );
+}
