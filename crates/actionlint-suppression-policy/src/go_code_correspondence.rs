@@ -169,11 +169,6 @@ pub const GO_CODE_CORRESPONDENCES: &[GoCodeCorrespondence] = &[
         ],
     ),
     go_code(
-        "expression-call",
-        "format-placeholder",
-        &[one_code("expression-call", "unused-format-argument")],
-    ),
-    go_code(
         "expression-reference",
         "expression-reference",
         &[one_code("expression-reference", "unknown-variable")],
