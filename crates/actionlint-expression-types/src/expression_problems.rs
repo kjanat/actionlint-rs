@@ -104,9 +104,6 @@ pub enum ExpressionProblemKind {
     IndexAccessOnNonCollection {
         found: ValueType,
     },
-    CompositeIndex {
-        found: ValueType,
-    },
     ObjectFilterOnPrimitive {
         found: ValueType,
     },

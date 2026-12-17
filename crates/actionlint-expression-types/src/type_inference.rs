@@ -248,10 +248,6 @@ impl Inference<'_, '_> {
         span: Span,
     ) -> ValueType {
         if matches!(index_type, ValueType::Array(_) | ValueType::Object(_)) {
-            self.report(
-                ExpressionProblemKind::CompositeIndex { found: index_type },
-                index.span,
-            );
             return ValueType::Any;
         }
         if let ExpressionKind::StringLiteral(key) = &index.kind {

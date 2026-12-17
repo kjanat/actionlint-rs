@@ -602,12 +602,6 @@ fn operand_types_that_always_give_null_are_problems() {
             },
         ),
         (
-            "env[matrix.names]",
-            ExpressionProblemKind::CompositeIndex {
-                found: ValueType::array_of(ValueType::String),
-            },
-        ),
-        (
             "github.ref.*",
             ExpressionProblemKind::ObjectFilterOnPrimitive {
                 found: ValueType::String,
@@ -624,6 +618,22 @@ fn operand_types_that_always_give_null_are_problems() {
         similar_asserts::assert_eq!(actual: analyze(text).1, expected: [expected], "{text}");
     }
     similar_asserts::assert_eq!(actual: analyze("matrix.names['0']").1, expected: []);
+}
+
+/// An array or object index selects no element, and the runner gives null.
+///
+/// - [`Index.cs`, lines 164 to 213][runner-index]
+///
+/// [runner-index]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs#L164-L213
+#[test]
+fn an_array_or_object_index_gives_null_without_a_problem() {
+    for text in [
+        "fromJSON(github.ref)[fromJSON('{}')]",
+        "fromJSON('[1]')[fromJSON('[0]')]",
+        "env[matrix.names]",
+    ] {
+        similar_asserts::assert_eq!(actual: analyze(text).1, expected: [], "{text}");
+    }
 }
 
 #[test]

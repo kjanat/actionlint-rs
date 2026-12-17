@@ -102,13 +102,6 @@ impl Rule for ExpressionType {
                     )
                     .into(),
                 ),
-                ExpressionProblemKind::CompositeIndex { found } => (
-                    &OPERAND_TYPE_MISMATCH,
-                    format!(
-                        "an index of type {found} selects no element, so the result is always null"
-                    )
-                    .into(),
-                ),
                 ExpressionProblemKind::ObjectFilterOnPrimitive { found } => (
                     &OPERAND_TYPE_MISMATCH,
                     format!(
