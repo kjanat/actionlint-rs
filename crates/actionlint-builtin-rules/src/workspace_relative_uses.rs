@@ -1,16 +1,15 @@
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_project_model::{
-    CheckoutBeforeStep, ReferenceUnavailability, StepPosition, UnavailableReference,
-    WorkspaceCheckout, checkout_before_step, checks_out_project_repository_unmodified,
-    completes_before_later_steps, steps_in_sequence,
+    CheckoutBeforeStep, ReferenceUnavailability, UnavailableReference, WorkspaceCheckout,
+    checkout_before_step,
 };
 use actionlint_rule_api::{
     ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
     ScopeOwner, UsesStep, UsesStepView,
 };
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{StepExecution, UsesReference, UsesSpecification};
+use actionlint_workflow_model::{UsesReference, UsesSpecification};
 
 pub struct WorkspaceRelativeUses;
 
@@ -81,37 +80,20 @@ impl Rule for WorkspaceRelativeUses {
             return;
         }
         let preceding = context.preceding();
-        let earlier = match preceding.position {
-            StepPosition::Sequential { earlier } => earlier,
-            StepPosition::InsideParallelGroup { earlier_than_group } => earlier_than_group,
-        };
-        let earlier_steps = steps_in_sequence(earlier);
-        let an_earlier_step_checks_out_the_repository =
-            earlier_steps
-                .iter()
-                .enumerate()
-                .any(|(position, step)| match &step.execution {
-                    StepExecution::UsesAction(uses_step) => {
-                        completes_before_later_steps(step, &earlier_steps[position + 1..])
-                            && checks_out_project_repository_unmodified(uses_step)
-                    }
-                    StepExecution::RunScript(_)
-                    | StepExecution::WaitForBackgroundSteps(_)
-                    | StepExecution::WaitForAllBackgroundSteps(_)
-                    | StepExecution::CancelBackgroundStep(_)
-                    | StepExecution::Ambiguous(_)
-                    | StepExecution::Undetermined => false,
-                });
-        if preceding.workspace == WorkspaceCheckout::NothingCheckedOut
-            || an_earlier_step_checks_out_the_repository
-        {
-            return;
-        }
         let checkout_before = if let ScopeOwner::Steps(owner) = context.scope().owner {
             checkout_before_step(owner, preceding.position)
         } else {
             CheckoutBeforeStep::Undetermined
         };
+        let the_last_checkout_puts_the_repository_at_the_root = matches!(
+            &checkout_before,
+            CheckoutBeforeStep::ProjectRepository { directory } if directory.is_empty()
+        );
+        if preceding.workspace == WorkspaceCheckout::NothingCheckedOut
+            || the_last_checkout_puts_the_repository_at_the_root
+        {
+            return;
+        }
         let checkout_directory = match checkout_before {
             CheckoutBeforeStep::ProjectRepository { directory } if !directory.is_empty() => {
                 Some(directory)
