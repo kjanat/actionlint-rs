@@ -1352,3 +1352,38 @@ fn a_remote_callee_that_calls_a_local_workflow_outside_the_workflows_directory_f
         expected: [".github/workflows/callee.yml"]
     );
 }
+
+/// GitHub rejects a file whose YAML events pass the runner limit and reads nothing past it.
+#[test]
+fn a_workflow_past_the_yaml_event_limit_has_only_the_limit_finding() {
+    let pairs: String = (0..25_100)
+        .map(|index| format!("  K{index}: v\n"))
+        .collect();
+    let workflow = formatdoc! {r#"
+        on: push
+        permissions: {{}}
+        env:
+        {pairs}jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+    "#};
+    let file_system =
+        InMemoryFileSystem::new().with_file("repo/.github/workflows/large.yml", &workflow);
+    let checked = check_paths(
+        &file_system,
+        &OutsideGit,
+        &InMemoryRemoteRepositoryFiles::new(),
+        &[PathBuf::from("repo/.github/workflows/large.yml")],
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: findings(&checked),
+        expected: [finding(
+            "repo/.github/workflows/large.yml",
+            "syntax-check",
+            "template-limit-exceeded"
+        )]
+    );
+}

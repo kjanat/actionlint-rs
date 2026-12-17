@@ -588,6 +588,11 @@ fn parse_and_lower(
         problems.template_problems = vec![recursive.clone()];
         return ProjectDocument::new(source, kind, role, origin, None, problems, layout);
     }
+    if let Some(limit) = runner_yaml_event_limit_problem(&template.problems) {
+        problems.yaml_syntax_problems = Vec::new();
+        problems.template_problems = vec![limit.clone()];
+        return ProjectDocument::new(source, kind, role, origin, None, problems, layout);
+    }
     let model = match kind {
         DocumentKind::Workflow => {
             let lowered = lower_workflow(&template, &stream.syntax_problems);
@@ -639,6 +644,16 @@ fn yaml_syntax_problems_that_github_reads(
 
 /// YamlDotNet defines an anchor when its node ends, so an alias inside that node names an anchor
 /// that does not exist yet, and the reader stops there with its first error.
+/// GitHub rejects a file whose YAML events pass the runner limit and reads nothing past it.
+fn runner_yaml_event_limit_problem(problems: &[TemplateProblem]) -> Option<&TemplateProblem> {
+    problems.iter().find(|problem| {
+        matches!(
+            problem.kind,
+            TemplateProblemKind::RunnerYamlEventLimitExceeded { .. }
+        )
+    })
+}
+
 fn first_recursive_alias(problems: &[TemplateProblem]) -> Option<&TemplateProblem> {
     problems
         .iter()
