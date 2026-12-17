@@ -192,7 +192,7 @@ fn context_availability_reports_on_job_steps_and_composite_steps() {
 
 #[test]
 fn expression_call_reports_on_job_steps_and_composite_steps() {
-    let expression = "contains('a') || format('{1}', 'a') || format('{0}', 'a', 'b') || fromJSON('{') || fromJSON('{\"a\": 1, \"A\": 2}') || success || case(true, 1, false, 2) || format('{', 1) || format('{0:x}', 1) || fromJSON('[1,]')";
+    let expression = "contains('a') && format('{1}', 'a') && format('{0}', 'a', 'b') && fromJSON('{') && fromJSON('{\"a\": 1, \"A\": 2}') && success && case(true, 1, false, 2) && format('{', 1) && format('{0:x}', 1) && fromJSON('[1,]')";
     let found = job_step_and_composite_step_findings(expression, expression, "expression-call");
     for document in ["action.yml", "workflow.yml"] {
         let actual: Vec<(&str, &str)> = texts(&found)
@@ -589,4 +589,40 @@ fn event_properties_without_a_catalogue_gap_leave_no_note() {
             "{text}"
         );
     }
+}
+
+/// The runner stops at the first falsy operand of `&&` and the first truthy operand of `||`:
+/// runs 49976527338, 49976527299 and 49976527321.
+#[test]
+fn a_failing_call_in_an_operand_the_runner_never_evaluates_is_no_finding() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - if: ${{ false && fromJSON('skipped-after-false') }}
+                    run: echo
+                  - if: ${{ true || fromJSON('skipped-after-true') }}
+                    run: echo
+                  - if: ${{ fromJSON('evaluated-first') && false }}
+                    run: echo
+                  - if: ${{ github.event_name == 'push' && fromJSON('evaluated-after-runtime') }}
+                    run: echo
+                  - run: echo ${{ false && format('{1}', 'a') || fromJSON('evaluated-after-group') }}
+        "#},
+        "expression-call",
+    );
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+            .collect::<Vec<_>>(),
+        expected: [
+            ("invalid-json", "'evaluated-first'"),
+            ("invalid-json", "'evaluated-after-runtime'"),
+            ("invalid-json", "'evaluated-after-group'"),
+        ]
+    );
 }

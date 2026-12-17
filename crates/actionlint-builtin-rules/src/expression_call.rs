@@ -9,7 +9,9 @@ use actionlint_rule_api::{
 use actionlint_source_text::Span;
 use actionlint_typed_project_expressions::ExpressionOccurrence;
 
-use crate::expression_rule_support::{analyzed_problems, character_name, source_span};
+use crate::expression_rule_support::{
+    analyzed_problems, character_name, operand_spans_the_runner_never_evaluates, source_span,
+};
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 
 pub struct ExpressionCall;
@@ -58,6 +60,8 @@ impl Rule for ExpressionCall {
         context: &RuleContext<'project, Expression>,
         report: &mut Reporter,
     ) {
+        let never_evaluated =
+            operand_spans_the_runner_never_evaluates(&subject.expression.expression);
         for problem in analyzed_problems(subject) {
             let span = source_span(subject.expression, problem.span);
             let mut fix = None;
@@ -173,6 +177,15 @@ impl Rule for ExpressionCall {
                 | ExpressionProblemKind::CompositeIndex { .. }
                 | ExpressionProblemKind::ObjectFilterOnPrimitive { .. } => continue,
             };
+            let fails_only_when_evaluated =
+                code.github_rejection == Some(GithubRejection::WhereGithubEvaluatesThePlace);
+            if fails_only_when_evaluated
+                && never_evaluated
+                    .iter()
+                    .any(|operand| operand.contains_span(problem.span))
+            {
+                continue;
+            }
             report_with_fix_when_available(report, code, span, message, fix);
         }
     }

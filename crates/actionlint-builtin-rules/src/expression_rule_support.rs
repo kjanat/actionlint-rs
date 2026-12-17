@@ -1,5 +1,8 @@
 use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
-use actionlint_expression_types::{ContextName, ExpressionProblem};
+use actionlint_expression_types::{
+    ConstantValue, ContextName, ExpressionProblem, evaluate_constant,
+};
+use actionlint_github_runner_compatibility::is_truthy;
 use actionlint_source_text::Span;
 use actionlint_typed_project_expressions::{ExpressionMeaning, ExpressionOccurrence};
 use actionlint_workflow_model::EmbeddedExpression;
@@ -111,4 +114,44 @@ pub(crate) fn evaluated_subexpressions(expression: &Expression) -> Vec<&Expressi
         pending.extend(children.into_iter().rev());
     }
     visited
+}
+
+/// The runner stops at the first operand of `&&` that is falsy and at the first operand of `||`
+/// that is truthy, and evaluates none of the operands after it.
+///
+/// ```yaml
+/// if: ${{ false && fromJSON('bad') }}  # run 49976527338 skipped the step
+/// if: ${{ true || fromJSON('bad') }}   # run 49976527299 ran the step
+/// if: ${{ fromJSON('bad') && false }}  # run 49976527321 failed the step in fromJSON
+/// ```
+pub(crate) fn operand_spans_the_runner_never_evaluates(expression: &Expression) -> Vec<Span> {
+    let mut never_evaluated = Vec::new();
+    collect_operands_the_runner_never_evaluates(expression, &mut never_evaluated);
+    never_evaluated
+}
+
+fn collect_operands_the_runner_never_evaluates(
+    expression: &Expression,
+    never_evaluated: &mut Vec<Span>,
+) {
+    let ExpressionKind::LogicalChain { operator, operands } = &expression.kind else {
+        for child in expression.children() {
+            collect_operands_the_runner_never_evaluates(child, never_evaluated);
+        }
+        return;
+    };
+    for (position, operand) in operands.iter().enumerate() {
+        collect_operands_the_runner_never_evaluates(operand, never_evaluated);
+        let stops_the_chain = match evaluate_constant(operand) {
+            ConstantValue::Known(value) => match operator {
+                LogicalOperator::And => !is_truthy(&value),
+                LogicalOperator::Or => is_truthy(&value),
+            },
+            ConstantValue::DependsOnRuntime => false,
+        };
+        if stops_the_chain {
+            never_evaluated.extend(operands[position + 1..].iter().map(|later| later.span));
+            return;
+        }
+    }
 }

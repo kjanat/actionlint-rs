@@ -4007,7 +4007,31 @@ const WAIT_STEP_IF: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 88] = [
+/// The runner stops at the first falsy operand of `&&` and the first truthy operand of `||`.
+///
+/// ```yaml
+/// if: ${{ false && fromJSON('bad') }}  # run 49976527338 skipped the step
+/// if: ${{ true || fromJSON('bad') }}   # run 49976527299 ran the step
+/// if: ${{ fromJSON('bad') && false }}  # run 49976527321 failed the step in fromJSON
+/// if: ${{ false }}                     # run 49976527326 skipped the step
+/// ```
+const SHORT_CIRCUIT_RUN_TIME_FAILURE: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-short-circuit-run-time-failure",
+    &[
+        ProbeFile::new("probe-false-control.yml", GithubVerdict::Ran),
+        ProbeFile::new("probe-false-and-failing-call.yml", GithubVerdict::Ran)
+            .with_findings_github_contradicts(&[(Severity::Error, "expression-call/invalid-json")]),
+        ProbeFile::new("probe-true-or-failing-call.yml", GithubVerdict::Ran)
+            .with_findings_github_contradicts(&[(Severity::Error, "expression-call/invalid-json")]),
+        ProbeFile::new(
+            "probe-failing-call-and-false.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[(Severity::Error, "expression-call/invalid-json")]),
+    ],
+);
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 89] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -4096,6 +4120,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 88] = [
     &CANCEL_ID_CASE,
     &PARALLEL_CHILD_TARGET,
     &WAIT_STEP_IF,
+    &SHORT_CIRCUIT_RUN_TIME_FAILURE,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4325,6 +4350,11 @@ fn the_pipeline_loads_a_wait_or_cancel_of_a_parallel_group_child_as_github_did()
 #[test]
 fn the_pipeline_rejects_an_if_on_a_wait_or_cancel_step_as_github_did() {
     assert_the_pipeline_agrees_with_github(&WAIT_STEP_IF);
+}
+
+#[test]
+fn the_pipeline_skips_a_failing_call_in_an_operand_the_runner_never_evaluates_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&SHORT_CIRCUIT_RUN_TIME_FAILURE);
 }
 
 #[test]
