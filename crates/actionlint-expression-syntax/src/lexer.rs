@@ -298,7 +298,8 @@ impl<'text> Lexer<'text> {
         }
     }
 
-    /// The number token ends at a token boundary other than `.`.
+    /// The number token ends at a token boundary other than `.`. GitHub reads an infinity only in
+    /// the spelling `Infinity`, and rejected `-infinity` at load in run 50148306002.
     ///
     /// - [`LexicalAnalyzer.cs`, lines 121 to 128][number-token]
     ///
@@ -316,7 +317,10 @@ impl<'text> Lexer<'text> {
             .get(self.token_start..self.position)
             .unwrap_or_default();
         let value = parse_runner_number(text);
-        if value.is_nan() {
+        let infinity_in_another_case = value.is_infinite()
+            && !text.bytes().any(|byte| byte.is_ascii_digit())
+            && !matches!(text, "Infinity" | "-Infinity" | "+Infinity");
+        if value.is_nan() || infinity_in_another_case {
             self.record_error(
                 SyntaxErrorKind::UnrecognizedNumber,
                 byte_span(self.token_start, self.position),
