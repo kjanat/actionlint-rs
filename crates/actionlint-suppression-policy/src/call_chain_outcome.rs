@@ -258,8 +258,9 @@ pub enum OriginGuards {
 /// there without applying its `continue-on-error`. An error while it evaluates the `if` fails the
 /// step the same way. Only the job guards a finding whose evaluation point is a step `env` or `if`.
 /// The runner evaluates the `if` of a job whatever it yields, so nothing guards a finding in it.
-/// A finding outside every job, such as one in the workflow `env`, fails the run when any job of
-/// the workflow that runs steps runs. A job that calls a reusable workflow passes it no `env`.
+/// A finding in the workflow `env` or `defaults` fails the run when any job of the workflow that
+/// runs steps runs. A job that calls a reusable workflow passes it no `env`. No condition guards a
+/// finding at any other place outside every job.
 ///
 /// - [`StepsRunner.cs`, lines 113 to 135][steps-runner]
 /// - [`StepsRunner.cs`, lines 217 to 242][steps-runner-condition]
@@ -327,6 +328,16 @@ pub fn outcome_through_the_origin_step(
     let Document::WorkflowFile(workflow) = model else {
         return chain;
     };
+    let read_by_the_jobs_that_run_steps = [
+        workflow.environment_variables.as_ref().map(Templated::span),
+        workflow.defaults.as_ref().map(|defaults| defaults.span),
+    ]
+    .into_iter()
+    .flatten()
+    .any(|place| place.contains_span(origin.span));
+    if !read_by_the_jobs_that_run_steps {
+        return chain;
+    }
     workflow
         .jobs
         .iter()
