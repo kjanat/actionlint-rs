@@ -597,7 +597,7 @@ fn event_properties_without_a_catalogue_gap_leave_no_note() {
 fn a_failing_call_in_an_operand_the_runner_never_evaluates_is_no_finding() {
     let findings = workflow_findings(
         indoc! {r#"
-            on: push
+            on: [push, pull_request]
             jobs:
               test:
                 runs-on: ubuntu-latest
@@ -633,7 +633,7 @@ fn a_failing_call_in_an_operand_the_runner_never_evaluates_is_no_finding() {
 fn a_failing_call_in_a_case_branch_that_a_constant_predicate_leaves_unchosen_is_no_finding() {
     let findings = workflow_findings(
         indoc! {r#"
-            on: push
+            on: [push, pull_request]
             jobs:
               test:
                 runs-on: ubuntu-latest
@@ -658,6 +658,76 @@ fn a_failing_call_in_a_case_branch_that_a_constant_predicate_leaves_unchosen_is_
             ("invalid-json", "'evaluated-predicate'"),
             ("invalid-json", "'runtime-value'"),
             ("invalid-json", "'runtime-default'"),
+        ]
+    );
+}
+
+#[test]
+fn a_failing_call_after_an_event_name_test_that_every_trigger_decides_is_no_finding() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - if: ${{ github.event_name == 'push' || fromJSON('skipped-after-the-only-event') }}
+                    run: echo
+                  - if: ${{ github.event_name == 'PUSH' || fromJSON('skipped-after-the-event-in-capitals') }}
+                    run: echo
+                  - if: ${{ github.event_name != 'push' && fromJSON('skipped-after-another-event') }}
+                    run: echo
+                  - if: ${{ case(github.event_name == 'issues', fromJSON('unchosen-for-another-event'), 'b') }}
+                    run: echo
+                  - if: ${{ github.event_name == 'push' && fromJSON('evaluated-after-the-only-event') }}
+                    run: echo
+        "#},
+        "expression-call",
+    );
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+            .collect::<Vec<_>>(),
+        expected: [("invalid-json", "'evaluated-after-the-only-event'")]
+    );
+}
+
+#[test]
+fn an_event_name_test_that_a_trigger_or_a_caller_can_change_keeps_the_failing_call_after_it() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: [push, issues]
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - if: ${{ github.event_name == 'push' || fromJSON('evaluated-for-issues') }}
+                    run: echo
+        "#},
+        "expression-call",
+    );
+    let findings_in_a_called_workflow = workflow_findings(
+        indoc! {r#"
+            on: [push, workflow_call]
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - if: ${{ github.event_name == 'push' || fromJSON('evaluated-for-the-caller-event') }}
+                    run: echo
+        "#},
+        "expression-call",
+    );
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .chain(&findings_in_a_called_workflow)
+            .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+            .collect::<Vec<_>>(),
+        expected: [
+            ("invalid-json", "'evaluated-for-issues'"),
+            ("invalid-json", "'evaluated-for-the-caller-event'"),
         ]
     );
 }
