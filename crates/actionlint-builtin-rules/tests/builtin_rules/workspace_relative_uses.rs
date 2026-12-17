@@ -305,3 +305,30 @@ fn a_workspace_path_before_any_checkout_offers_no_fix_when_the_repository_lacks_
         expected: []
     );
 }
+
+/// The workflow parser compares a `wait` target with the step IDs as written: `knownStepIds.has`
+/// in [`steps.ts`, line 309][wait-target].
+///
+/// [wait-target]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/steps.ts#L309
+#[test]
+fn a_wait_in_another_case_than_the_checkout_id_waits_for_no_checkout_in_either_rule() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - id: checkout
+                uses: actions/checkout@v6
+                background: true
+              - wait: CHECKOUT
+              - uses: ./local
+    "#};
+    similar_asserts::assert_eq!(
+        actual: [
+            texts_of(&workflow_findings(workflow, "parallel-steps")),
+            texts_of(&workflow_findings(workflow, RULE)),
+        ],
+        expected: [vec!["CHECKOUT"], vec!["./local"]]
+    );
+}
