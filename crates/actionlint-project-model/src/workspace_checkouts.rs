@@ -1,5 +1,5 @@
 use actionlint_workflow_model::{
-    StaticCondition, Step, StepExecution, Templated, static_condition,
+    StaticCondition, Step, StepExecution, StepSequenceOwner, Templated, static_condition,
 };
 
 use crate::step_site_settings::{StepCheckout, step_checkout};
@@ -18,7 +18,17 @@ pub enum CheckoutBeforeStep {
     Undetermined,
 }
 
-pub fn checkout_before_step(position: StepPosition<'_>) -> CheckoutBeforeStep {
+/// A checkout step under a constant-false `if`, its own or the job's, never runs, and the checkout
+/// before it decides what the workspace holds.
+pub fn checkout_before_step(
+    owner: StepSequenceOwner<'_>,
+    position: StepPosition<'_>,
+) -> CheckoutBeforeStep {
+    if let StepSequenceOwner::Job { job, .. } = owner
+        && static_condition(job.condition.as_ref()) == StaticCondition::ConstantFalse
+    {
+        return CheckoutBeforeStep::NoCheckoutStep;
+    }
     let earlier = match position {
         StepPosition::Sequential { earlier } => earlier,
         StepPosition::InsideParallelGroup { earlier_than_group } => earlier_than_group,
@@ -32,6 +42,9 @@ pub fn checkout_before_step(position: StepPosition<'_>) -> CheckoutBeforeStep {
             let StepExecution::UsesAction(uses_step) = &step.execution else {
                 return None;
             };
+            if static_condition(uses_step.condition.as_ref()) == StaticCondition::ConstantFalse {
+                return None;
+            }
             match step_checkout(uses_step) {
                 StepCheckout::NoCheckoutAction => None,
                 StepCheckout::ProjectRepository { path }
