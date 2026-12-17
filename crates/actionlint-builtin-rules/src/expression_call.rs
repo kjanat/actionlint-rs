@@ -184,7 +184,6 @@ impl Rule for ExpressionCall {
                 | ExpressionProblemKind::PropertyAccessOnNonObject { .. }
                 | ExpressionProblemKind::PropertyFilterOnNonObjectElements { .. }
                 | ExpressionProblemKind::IndexAccessOnNonCollection { .. }
-                | ExpressionProblemKind::CompositeIndex { .. }
                 | ExpressionProblemKind::ObjectFilterOnPrimitive { .. } => continue,
             };
             let fails_only_when_evaluated =

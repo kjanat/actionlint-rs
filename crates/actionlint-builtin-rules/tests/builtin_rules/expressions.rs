@@ -283,7 +283,6 @@ fn expression_type_reports_on_job_steps_and_composite_steps() {
                 ("operand-type", "foo"),
                 ("argument-type", "1"),
                 ("operand-type", "github.ref[0]"),
-                ("operand-type", "github.event"),
                 ("operand-type", "github.ref.*"),
                 ("operand-type", "size"),
             ],
