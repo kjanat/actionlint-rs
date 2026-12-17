@@ -21,6 +21,7 @@ pub enum CheckoutBeforeStep {
 
 /// The latest checkout whose destination holds `workspace_path` decides what lies there. A
 /// checkout into another directory leaves `workspace_path` as the checkouts before it left it.
+/// When only checkouts into other directories run, what lies at `workspace_path` is undetermined.
 ///
 /// A checkout step under a constant-false `if`, its own or the job's, never runs.
 pub fn checkout_before_step(
@@ -38,39 +39,41 @@ pub fn checkout_before_step(
         StepPosition::InsideParallelGroup { earlier_than_group } => earlier_than_group,
     };
     let earlier_steps = steps_in_sequence(earlier);
-    earlier_steps
-        .iter()
-        .enumerate()
-        .rev()
-        .find_map(|(position, step)| {
-            let StepExecution::UsesAction(uses_step) = &step.execution else {
-                return None;
-            };
-            if static_condition(uses_step.condition.as_ref()) == StaticCondition::ConstantFalse {
-                return None;
-            }
-            let (destination, project_repository) = match step_checkout(uses_step) {
-                StepCheckout::NoCheckoutAction => return None,
-                StepCheckout::ProjectRepository { path } => (Some(path), true),
-                StepCheckout::OtherOrUndetermined { path } => (path, false),
-            };
-            let Some(directory) = destination
-                .as_deref()
-                .and_then(checkout_directory_in_the_workspace)
-            else {
-                return Some(CheckoutBeforeStep::Undetermined);
-            };
-            if !directory_holds(&directory, workspace_path) {
-                return None;
-            }
-            let completes = completes_before_later_steps(step, &earlier_steps[position + 1..]);
-            Some(if project_repository && completes {
-                CheckoutBeforeStep::ProjectRepository { directory }
-            } else {
-                CheckoutBeforeStep::Undetermined
-            })
-        })
-        .unwrap_or(CheckoutBeforeStep::NoCheckoutStep)
+    let mut a_checkout_step_runs = false;
+    for (position, step) in earlier_steps.iter().enumerate().rev() {
+        let StepExecution::UsesAction(uses_step) = &step.execution else {
+            continue;
+        };
+        if static_condition(uses_step.condition.as_ref()) == StaticCondition::ConstantFalse {
+            continue;
+        }
+        let (destination, project_repository) = match step_checkout(uses_step) {
+            StepCheckout::NoCheckoutAction => continue,
+            StepCheckout::ProjectRepository { path } => (Some(path), true),
+            StepCheckout::OtherOrUndetermined { path } => (path, false),
+        };
+        a_checkout_step_runs = true;
+        let Some(directory) = destination
+            .as_deref()
+            .and_then(checkout_directory_in_the_workspace)
+        else {
+            return CheckoutBeforeStep::Undetermined;
+        };
+        if !directory_holds(&directory, workspace_path) {
+            continue;
+        }
+        let completes = completes_before_later_steps(step, &earlier_steps[position + 1..]);
+        return if project_repository && completes {
+            CheckoutBeforeStep::ProjectRepository { directory }
+        } else {
+            CheckoutBeforeStep::Undetermined
+        };
+    }
+    if a_checkout_step_runs {
+        CheckoutBeforeStep::Undetermined
+    } else {
+        CheckoutBeforeStep::NoCheckoutStep
+    }
 }
 
 fn directory_holds(directory: &str, workspace_path: &str) -> bool {
