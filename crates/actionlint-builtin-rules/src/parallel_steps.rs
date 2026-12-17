@@ -131,7 +131,40 @@ fn check_sequence(
                     });
                 }
             }
-            StepSequenceItem::Parallel(group) => check_group(group, report),
+            StepSequenceItem::Parallel(group) => {
+                check_group(group, report);
+                push_children_of_group(group, &mut earlier);
+            }
+        }
+    }
+}
+
+/// A step after a parallel group runs once every child has finished.
+///
+/// ```yaml
+/// - parallel:
+///     - id: inner
+///       run: sleep 10
+/// - wait: inner
+/// ```
+///
+/// GitHub ran `wait: inner` after the group, and it returned at once: run 49962079822. `cancel:
+/// inner` cancelled nothing: run 49962079790.
+fn push_children_of_group<'model>(
+    group: &'model ParallelGroup,
+    earlier: &mut Vec<EarlierStep<'model>>,
+) {
+    for child in &group.steps {
+        match child {
+            StepSequenceItem::Step(step) => {
+                if let Some(id) = &step.id {
+                    earlier.push(EarlierStep {
+                        id: &id.value,
+                        execution: Execution::InSequence,
+                    });
+                }
+            }
+            StepSequenceItem::Parallel(nested) => push_children_of_group(nested, earlier),
         }
     }
 }

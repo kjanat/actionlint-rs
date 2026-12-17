@@ -38,7 +38,7 @@ fn parallel_steps_reports_the_go_reference_fixture() {
                     parallel:
                                   - run: echo nested"#}
             ),
-            ("reference-to-unknown-step", "parallel-child"),
+            ("reference-to-step-not-in-background", "parallel-child"),
         ])
     );
 }
@@ -353,5 +353,32 @@ fn a_wait_target_in_another_case_than_a_step_id_waits_for_nothing_and_github_loa
                 None,
             ),
         ]
+    );
+}
+
+/// GitHub ran `wait: inner` and `cancel: inner` after a parallel group whose child has
+/// `id: inner`, and neither did anything: runs 49962079822 and 49962079790.
+#[test]
+fn a_wait_or_cancel_of_a_parallel_group_child_refers_to_a_step_not_in_the_background() {
+    similar_asserts::assert_eq!(
+        actual: parallel_findings(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - parallel:
+                      - id: inner
+                        run: sleep 10
+                      - run: echo sibling
+                  - wait: inner
+                  - cancel: INNER
+                  - wait: elsewhere
+        "#}),
+        expected: owned(&[
+            ("reference-to-step-not-in-background", "inner"),
+            ("reference-to-step-not-in-background", "INNER"),
+            ("reference-to-unknown-step", "elsewhere"),
+        ])
     );
 }
