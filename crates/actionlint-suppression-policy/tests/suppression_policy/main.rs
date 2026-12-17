@@ -1,6 +1,7 @@
 use indoc::{formatdoc, indoc};
 mod directives_of_workflows_reached_only_through_calls;
 mod enforced_lifecycle_findings;
+mod findings_under_constant_false_conditions;
 mod go_selectors;
 mod remote_call_chains;
 mod remote_call_site_directives;

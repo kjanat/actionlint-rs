@@ -19,7 +19,7 @@ use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{Document, JobKind, StepExecution, Templated};
 
 use crate::call_chain_outcome::{
-    OriginGuards, call_chain_outcome, caller_establishes_the_failure,
+    CallChainOutcome, OriginGuards, call_chain_outcome, caller_establishes_the_failure,
     outcome_through_the_origin_step,
 };
 use crate::directives::{
@@ -430,7 +430,11 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
                 .state_of_code(diagnostic.rule(), diagnostic.code())
                 .is_enabled()
     };
-    for withheld in withheld_findings.into_iter().filter(is_decided) {
+    for withheld in withheld_findings
+        .into_iter()
+        .filter(is_decided)
+        .filter_map(|withheld| without_what_a_constant_false_condition_skips(project, withheld))
+    {
         decide(
             project,
             withheld,
@@ -443,6 +447,10 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
         if !is_decided(&diagnostic) {
             continue;
         }
+        let Some(diagnostic) = without_what_a_constant_false_condition_skips(project, diagnostic)
+        else {
+            continue;
+        };
         match decide(
             project,
             diagnostic,
@@ -1101,6 +1109,52 @@ pub fn evaluation_point_of(project: &Project, diagnostic: &Diagnostic) -> Option
         diagnostic.origin().span,
         rejection,
     ))
+}
+
+/// GitHub skips a step or job whose `if` is constant false, and the run succeeds. A finding that
+/// fails such a step or job when it runs never happens, also one that every call reaches only
+/// through such a step or job. A finding at workflow load still does.
+fn without_what_a_constant_false_condition_skips(
+    project: &Project,
+    diagnostic: Diagnostic,
+) -> Option<Diagnostic> {
+    let origin_guards = match evaluation_point_of(project, &diagnostic) {
+        None | Some(EvaluationPoint::WorkflowLoad) => return Some(diagnostic),
+        Some(EvaluationPoint::ActionLoadAtTheUsingStep) => None,
+        Some(EvaluationPoint::StepRun) => Some(OriginGuards::StepAndJob),
+        Some(EvaluationPoint::JobSetUp | EvaluationPoint::StepEnvironmentOrCondition) => {
+            Some(OriginGuards::JobOnly)
+        }
+    };
+    let Some(document) = document_of(project, diagnostic.origin()) else {
+        return Some(diagnostic);
+    };
+    let skipped = |chain: CallChainOutcome| {
+        let outcome = match origin_guards {
+            Some(guards) => outcome_through_the_origin_step(
+                project,
+                chain,
+                document.id(),
+                diagnostic.origin(),
+                guards,
+            ),
+            None => chain,
+        };
+        outcome == CallChainOutcome::CallSkippedByConstantCondition
+    };
+    if skipped(CallChainOutcome::EveryCallInTheChainRuns) {
+        return None;
+    }
+    let skipped_calls: Vec<Location> = diagnostic
+        .reported_through()
+        .iter()
+        .copied()
+        .filter(|call| call_chain_outcome(project, *call, document.id()).is_some_and(skipped))
+        .collect();
+    if !skipped_calls.is_empty() && skipped_calls.len() == diagnostic.reported_through().len() {
+        return None;
+    }
+    Some(diagnostic.without_reported_through(&skipped_calls))
 }
 
 fn with_dependency_blocking(project: &Project, diagnostic: Diagnostic) -> Diagnostic {

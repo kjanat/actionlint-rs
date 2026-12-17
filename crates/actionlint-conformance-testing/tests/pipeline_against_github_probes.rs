@@ -354,10 +354,10 @@ fn findings_by_probe_file(
     for checked in &checked {
         let documents_each_run_reads = documents_each_run_reads(&checked.project);
         for diagnostic in &checked.analysis.diagnostics {
-            let sources: BTreeSet<SourceId> = std::iter::once(diagnostic.origin())
-                .chain(diagnostic.reported_through().iter().copied())
-                .map(|location| location.source)
-                .collect();
+            let sources: BTreeSet<SourceId> = match diagnostic.reported_through() {
+                [] => BTreeSet::from([diagnostic.origin().source]),
+                calls => calls.iter().map(|call| call.source).collect(),
+            };
             let files: BTreeSet<&str> = documents_each_run_reads
                 .iter()
                 .filter(|(_, reached)| !reached.is_disjoint(&sources))
@@ -412,12 +412,11 @@ fn run_verdict_of_github(verdict: GithubVerdict) -> RunVerdict {
         GithubVerdict::RunFailedAtStartup | GithubVerdict::RunFailedBeforeAnyJobRan => {
             RunVerdict::FailsAtStartup
         }
-        GithubVerdict::JobFailedBeforeItsSteps
-        | GithubVerdict::StepFailed
-        | GithubVerdict::RanAndSkippedTheFailingStepOrJob => {
+        GithubVerdict::JobFailedBeforeItsSteps | GithubVerdict::StepFailed => {
             RunVerdict::FailsWhenItsStepOrJobIsReached
         }
-        GithubVerdict::RunCancelledWhileItsJobWaitedForARunner
+        GithubVerdict::RanAndSkippedTheFailingStepOrJob
+        | GithubVerdict::RunCancelledWhileItsJobWaitedForARunner
         | GithubVerdict::RunCancelledWhileItsJobNeverStarted
         | GithubVerdict::LoadedAndSkippedItsOnlyJob
         | GithubVerdict::Ran
@@ -953,7 +952,7 @@ const RUN_EFFECTS_CONTAINER: ProbeDirectory = ProbeDirectory::new(
             "probe-docker-action-call-in-skipped-job.yml",
             GithubVerdict::RanAndSkippedTheFailingStepOrJob,
         )
-        .with_required_findings(&[(
+        .with_findings_github_contradicts(&[(
             Severity::Error,
             "container-action-runner/container-action-on-runner-without-linux",
         )]),
@@ -961,7 +960,7 @@ const RUN_EFFECTS_CONTAINER: ProbeDirectory = ProbeDirectory::new(
             "probe-docker-action-call-in-skipped-step.yml",
             GithubVerdict::RanAndSkippedTheFailingStepOrJob,
         )
-        .with_required_findings(&[(
+        .with_findings_github_contradicts(&[(
             Severity::Error,
             "container-action-runner/container-action-on-runner-without-linux",
         )]),
