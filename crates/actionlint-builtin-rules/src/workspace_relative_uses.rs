@@ -94,27 +94,30 @@ impl Rule for WorkspaceRelativeUses {
         {
             return;
         }
-        let (help, fix) = if repository_holds_no_action_there(context) {
-            (
-                "write \"$/\" and the directory of the action in this repository".to_owned(),
+        let statement = DiagnosticWording::stating(format!(
+            "\"{written}\" reads the runner workspace, and no earlier step is known to check out this repository there"
+        ));
+        let (wording, fix) = match checkout_before {
+            CheckoutBeforeStep::NoCheckoutStep if repository_holds_no_action_there(context) => (
+                statement
+                    .with_help("write \"$/\" and the directory of the action in this repository"),
                 None,
-            )
-        } else {
-            (
-                format!(
+            ),
+            CheckoutBeforeStep::NoCheckoutStep => (
+                statement.with_help(format!(
                     "write \"{self_repository_reference}\" to run the action from this repository at the revision of the run"
-                ),
+                )),
                 self_repository_fix(context, uses, FixApplicability::NeedsReview),
-            )
+            ),
+            CheckoutBeforeStep::ProjectRepository { .. } | CheckoutBeforeStep::Undetermined => {
+                (statement, None)
+            }
         };
         report.report_with_severity(
             &WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT,
             uses.text.span,
             Severity::Information,
-            DiagnosticWording::stating(format!(
-                "\"{written}\" reads the runner workspace, and no earlier step is known to check out this repository there"
-            ))
-            .with_help(help),
+            wording,
             fix,
         );
     }
