@@ -660,6 +660,42 @@ fn a_failing_call_in_a_case_branch_that_a_constant_predicate_leaves_unchosen_is_
     );
 }
 
+/// The runner evaluates the value of a strategy `${{ insert }}` when it loads the job.
+#[test]
+fn the_expression_of_a_strategy_insert_is_checked() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            strategy:
+              ${{ insert }}: ${{ fromJSON('inserted') }}
+              matrix:
+                os: [linux]
+            steps:
+              - run: echo
+          other:
+            runs-on: ubuntu-latest
+            strategy:
+              ${{ insert }}: ${{ noSuchFunction() }}
+            steps:
+              - run: echo
+    "#};
+    let codes = |rule| {
+        workflow_findings(workflow, rule)
+            .into_iter()
+            .map(|finding| (finding.code, finding.text))
+            .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: [codes("expression-call"), codes("expression-reference")],
+        expected: [
+            vec![("invalid-json".to_owned(), "'inserted'".to_owned())],
+            vec![("unknown-function".to_owned(), "noSuchFunction".to_owned())],
+        ]
+    );
+}
+
 /// An index on a scalar gives null, and the runner evaluates no index there.
 ///
 /// - [`Index.cs`, lines 55 to 62][scalar-receiver]

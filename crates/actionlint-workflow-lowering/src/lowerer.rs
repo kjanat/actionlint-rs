@@ -29,6 +29,7 @@ pub(crate) enum Emptiness {
 pub(crate) struct Fields<'tree, 'yaml> {
     pub(crate) span: Span,
     pub(crate) values: Vec<(&'static str, Span, &'tree TemplateNode<'yaml>)>,
+    pub(crate) inserted_values: Vec<RawValue>,
 }
 
 impl<'tree, 'yaml> Fields<'tree, 'yaml> {
