@@ -1035,3 +1035,41 @@ fn a_workspace_path_resolves_past_a_checkout_that_a_constant_false_condition_ski
         ]
     );
 }
+
+/// The children of a `parallel` group run at the same time, so the order in YAML does not say which
+/// checkout into `src` finishes last.
+#[test]
+fn a_workspace_path_that_two_checkouts_of_one_parallel_group_hold_is_unresolved() {
+    let src_local = |resolved| vec![("./src/local".to_owned(), resolved)];
+    similar_asserts::assert_eq!(
+        actual: [
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - parallel:
+                          - {uses: actions/checkout@v6, with: {repository: octo/tools, path: src}}
+                          - {uses: actions/checkout@v6, with: {path: src}}
+                      - uses: ./src/local
+            "#},
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - parallel:
+                          - {uses: actions/checkout@v6, with: {repository: octo/tools, path: tools}}
+                          - {uses: actions/checkout@v6, with: {path: src}}
+                      - uses: ./src/local
+            "#},
+        ]
+        .map(resolution_of_src_local_in),
+        expected: [
+            src_local(Resolved::Unresolved),
+            src_local(manifest("local", "repo/local/action.yml")),
+        ]
+    );
+}

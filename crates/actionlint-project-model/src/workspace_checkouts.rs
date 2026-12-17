@@ -1,5 +1,7 @@
+use actionlint_source_text::Span;
 use actionlint_workflow_model::{
-    StaticCondition, Step, StepExecution, StepSequenceOwner, Templated, static_condition,
+    StaticCondition, Step, StepExecution, StepSequenceItem, StepSequenceItems, StepSequenceOwner,
+    Templated, static_condition,
 };
 
 use crate::step_site_settings::{StepCheckout, step_checkout};
@@ -22,6 +24,8 @@ pub enum CheckoutBeforeStep {
 /// The latest checkout whose destination holds `workspace_path` decides what lies there. A
 /// checkout into another directory leaves `workspace_path` as the checkouts before it left it.
 /// When only checkouts into other directories run, what lies at `workspace_path` is undetermined.
+/// The children of a `parallel` group run at the same time, so two checkouts of one group that
+/// hold `workspace_path` leave it undetermined.
 ///
 /// A checkout step under a constant-false `if`, its own or the job's, never runs.
 pub fn checkout_before_step(
@@ -39,40 +43,100 @@ pub fn checkout_before_step(
         StepPosition::InsideParallelGroup { earlier_than_group } => earlier_than_group,
     };
     let earlier_steps = steps_in_sequence(earlier);
-    let mut a_checkout_step_runs = false;
-    for (position, step) in earlier_steps.iter().enumerate().rev() {
-        let StepExecution::UsesAction(uses_step) = &step.execution else {
-            continue;
-        };
-        if static_condition(uses_step.condition.as_ref()) == StaticCondition::ConstantFalse {
-            continue;
-        }
-        let (destination, project_repository) = match step_checkout(uses_step) {
-            StepCheckout::NoCheckoutAction => continue,
-            StepCheckout::ProjectRepository { path } => (Some(path), true),
-            StepCheckout::OtherOrUndetermined { path } => (path, false),
-        };
-        a_checkout_step_runs = true;
-        let Some(directory) = destination
+    let parallel_groups = parallel_group_of_each_step(earlier);
+    let checkouts: Vec<Option<RunningCheckout>> = earlier_steps
+        .iter()
+        .map(|step| running_checkout(step))
+        .collect();
+    let holds_the_path = |checkout: &RunningCheckout| {
+        checkout
+            .directory
             .as_deref()
-            .and_then(checkout_directory_in_the_workspace)
-        else {
-            return CheckoutBeforeStep::Undetermined;
-        };
-        if !directory_holds(&directory, workspace_path) {
-            continue;
-        }
-        let completes = completes_before_later_steps(step, &earlier_steps[position + 1..]);
-        return if project_repository && completes {
-            CheckoutBeforeStep::ProjectRepository { directory }
-        } else {
+            .is_none_or(|directory| directory_holds(directory, workspace_path))
+    };
+    let latest_holding = checkouts
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(position, checkout)| {
+            checkout
+                .as_ref()
+                .filter(|checkout| holds_the_path(checkout))
+                .map(|checkout| (position, checkout))
+        });
+    let Some((position, checkout)) = latest_holding else {
+        return if checkouts.iter().any(Option::is_some) {
             CheckoutBeforeStep::Undetermined
+        } else {
+            CheckoutBeforeStep::NoCheckoutStep
         };
+    };
+    let races_another_checkout_of_its_group = parallel_groups[position].is_some_and(|group| {
+        checkouts.iter().enumerate().any(|(other, checkout)| {
+            other != position
+                && parallel_groups[other] == Some(group)
+                && checkout.as_ref().is_some_and(holds_the_path)
+        })
+    });
+    let completes =
+        completes_before_later_steps(earlier_steps[position], &earlier_steps[position + 1..]);
+    match &checkout.directory {
+        Some(directory)
+            if checkout.project_repository && completes && !races_another_checkout_of_its_group =>
+        {
+            CheckoutBeforeStep::ProjectRepository {
+                directory: directory.clone(),
+            }
+        }
+        Some(_) | None => CheckoutBeforeStep::Undetermined,
     }
-    if a_checkout_step_runs {
-        CheckoutBeforeStep::Undetermined
-    } else {
-        CheckoutBeforeStep::NoCheckoutStep
+}
+
+/// A checkout step that runs, with its directory in the workspace when its `path` is constant.
+struct RunningCheckout {
+    directory: Option<String>,
+    project_repository: bool,
+}
+
+fn running_checkout(step: &Step) -> Option<RunningCheckout> {
+    let StepExecution::UsesAction(uses_step) = &step.execution else {
+        return None;
+    };
+    if static_condition(uses_step.condition.as_ref()) == StaticCondition::ConstantFalse {
+        return None;
+    }
+    let (destination, project_repository) = match step_checkout(uses_step) {
+        StepCheckout::NoCheckoutAction => return None,
+        StepCheckout::ProjectRepository { path } => (Some(path), true),
+        StepCheckout::OtherOrUndetermined { path } => (path, false),
+    };
+    Some(RunningCheckout {
+        directory: destination
+            .as_deref()
+            .and_then(checkout_directory_in_the_workspace),
+        project_repository,
+    })
+}
+
+/// The span of the outermost `parallel` group of each step, in the order of `steps_in_sequence`.
+fn parallel_group_of_each_step(items: StepSequenceItems<'_>) -> Vec<Option<Span>> {
+    fn collect(items: &[StepSequenceItem], group: Option<Span>, groups: &mut Vec<Option<Span>>) {
+        for item in items {
+            match item {
+                StepSequenceItem::Step(_) => groups.push(group),
+                StepSequenceItem::Parallel(parallel) => {
+                    collect(&parallel.steps, group.or(Some(parallel.span)), groups);
+                }
+            }
+        }
+    }
+    match items {
+        StepSequenceItems::StepsOnly(steps) => vec![None; steps.len()],
+        StepSequenceItems::WithParallelGroups(items) => {
+            let mut groups = Vec::new();
+            collect(items, None, &mut groups);
+            groups
+        }
     }
 }
 
