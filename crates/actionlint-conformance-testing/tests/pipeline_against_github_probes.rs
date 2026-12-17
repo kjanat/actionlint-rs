@@ -4031,7 +4031,31 @@ const SHORT_CIRCUIT_RUN_TIME_FAILURE: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 89] = [
+/// `case()` evaluates its predicates in order, and only the chosen value.
+///
+/// ```yaml
+/// if: ${{ case(true, 'a', fromJSON('bad')) == 'a' }}   # run 49977279261 ran the step
+/// if: ${{ case(false, fromJSON('bad'), 'b') == 'b' }}  # run 49977279374 ran the step
+/// if: ${{ case(fromJSON('bad'), 'a', 'b') == 'a' }}    # run 49977280446 failed the step
+/// if: ${{ case(true, 'a', 'b') == 'a' }}               # run 49977279456 ran the step
+/// ```
+const CASE_BRANCH_EVALUATION: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-case-branch-evaluation",
+    &[
+        ProbeFile::new("probe-case-control.yml", GithubVerdict::Ran),
+        ProbeFile::new("probe-case-unchosen-default.yml", GithubVerdict::Ran)
+            .with_findings_github_contradicts(&[(Severity::Error, "expression-call/invalid-json")]),
+        ProbeFile::new("probe-case-unchosen-value.yml", GithubVerdict::Ran)
+            .with_findings_github_contradicts(&[(Severity::Error, "expression-call/invalid-json")]),
+        ProbeFile::new(
+            "probe-case-failing-predicate.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[(Severity::Error, "expression-call/invalid-json")]),
+    ],
+);
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 90] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -4121,6 +4145,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 89] = [
     &PARALLEL_CHILD_TARGET,
     &WAIT_STEP_IF,
     &SHORT_CIRCUIT_RUN_TIME_FAILURE,
+    &CASE_BRANCH_EVALUATION,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4355,6 +4380,11 @@ fn the_pipeline_rejects_an_if_on_a_wait_or_cancel_step_as_github_did() {
 #[test]
 fn the_pipeline_skips_a_failing_call_in_an_operand_the_runner_never_evaluates_as_github_did() {
     assert_the_pipeline_agrees_with_github(&SHORT_CIRCUIT_RUN_TIME_FAILURE);
+}
+
+#[test]
+fn the_pipeline_skips_a_failing_call_in_an_unchosen_case_branch_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&CASE_BRANCH_EVALUATION);
 }
 
 #[test]
