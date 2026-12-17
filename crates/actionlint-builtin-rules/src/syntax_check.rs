@@ -672,7 +672,7 @@ fn lowering_problem_statement(
         LoweringProblemKind::InsertedKeyRepeatsAKey { key, .. } => (
             &INSERTED_KEY_REPEATS_A_KEY,
             format!(
-                "inserted key \"{key}\" appears earlier in the mapping it is inserted into, and GitHub fails the run at startup"
+                "inserted key \"{key}\" is also a key of the mapping it is inserted into, and GitHub fails the run at startup"
             ),
         ),
         LoweringProblemKind::DisallowedValue {
