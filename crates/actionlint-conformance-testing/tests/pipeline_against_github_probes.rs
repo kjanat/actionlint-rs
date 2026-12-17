@@ -3948,7 +3948,42 @@ const CANCEL_ID_CASE: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 86] = [
+/// GitHub loads a `wait` or `cancel` that names a child of an earlier parallel group, and the step
+/// does nothing. Run 49962079822 ran `wait: inner` after the group had ended, and it returned at
+/// once. Run 49962079790 ran `cancel: inner`, and the child ran its `sleep 10` to success. The
+/// control is run 49962079891.
+const PARALLEL_CHILD_TARGET: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-parallel-child-target",
+    &[
+        ProbeFile::new("probe-parallel-group-control.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-wait-for-a-parallel-group-child.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(
+            Severity::Warning,
+            "parallel-steps/reference-to-step-not-in-background",
+        )])
+        .with_findings_github_contradicts(&[(
+            Severity::Error,
+            "parallel-steps/reference-to-unknown-step",
+        )]),
+        ProbeFile::new(
+            "probe-cancel-for-a-parallel-group-child.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(
+            Severity::Warning,
+            "parallel-steps/reference-to-step-not-in-background",
+        )])
+        .with_findings_github_contradicts(&[(
+            Severity::Error,
+            "parallel-steps/reference-to-unknown-step",
+        )]),
+    ],
+);
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 87] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -4035,6 +4070,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 86] = [
     &STRATEGY_INSERT_MAX_PARALLEL,
     &WAIT_ID_CASE,
     &CANCEL_ID_CASE,
+    &PARALLEL_CHILD_TARGET,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4254,6 +4290,11 @@ fn the_pipeline_loads_a_wait_in_another_case_than_the_step_id_as_github_did() {
 #[test]
 fn the_pipeline_loads_a_cancel_in_another_case_than_the_step_id_as_github_did() {
     assert_the_pipeline_agrees_with_github(&CANCEL_ID_CASE);
+}
+
+#[test]
+fn the_pipeline_loads_a_wait_or_cancel_of_a_parallel_group_child_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&PARALLEL_CHILD_TARGET);
 }
 
 #[test]
