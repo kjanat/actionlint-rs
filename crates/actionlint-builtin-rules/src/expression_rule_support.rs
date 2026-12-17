@@ -3,9 +3,14 @@ use actionlint_expression_types::{
     BuiltinFunction, ConstantValue, ContextName, ExpressionProblem, evaluate_constant,
 };
 use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
+use actionlint_project_model::StepSite;
 use actionlint_source_text::Span;
-use actionlint_typed_project_expressions::{ExpressionMeaning, ExpressionOccurrence};
-use actionlint_workflow_model::EmbeddedExpression;
+use actionlint_typed_project_expressions::{
+    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner, declared_event_names,
+};
+use actionlint_workflow_model::{
+    EmbeddedExpression, StepSequenceOwner, TriggerEventName, Workflow,
+};
 
 pub(crate) fn source_span(expression: &EmbeddedExpression, span_in_expression: Span) -> Span {
     expression
@@ -124,14 +129,87 @@ pub(crate) fn evaluated_subexpressions(expression: &Expression) -> Vec<&Expressi
 /// if: ${{ true || fromJSON('bad') }}   # run 49976527299 ran the step
 /// if: ${{ fromJSON('bad') && false }}  # run 49976527321 failed the step in fromJSON
 /// ```
-pub(crate) fn operand_spans_the_runner_never_evaluates(expression: &Expression) -> Vec<Span> {
+pub(crate) fn operand_spans_the_runner_never_evaluates(
+    expression: &Expression,
+    possible_event_names: PossibleEventNames<'_>,
+) -> Vec<Span> {
     let mut never_evaluated = Vec::new();
-    collect_operands_the_runner_never_evaluates(expression, &mut never_evaluated);
+    collect_operands_the_runner_never_evaluates(
+        expression,
+        possible_event_names,
+        &mut never_evaluated,
+    );
     never_evaluated
+}
+
+pub(crate) fn owning_workflow(owner: ExpressionOwner<'_>) -> Option<&Workflow> {
+    match owner {
+        ExpressionOwner::Workflow { workflow }
+        | ExpressionOwner::Job { workflow, .. }
+        | ExpressionOwner::Step(StepSite {
+            owner: StepSequenceOwner::Job { workflow, .. },
+            ..
+        }) => Some(workflow),
+        ExpressionOwner::Step(StepSite {
+            owner: StepSequenceOwner::CompositeAction { .. },
+            ..
+        })
+        | ExpressionOwner::ActionManifest { .. } => None,
+    }
+}
+
+/// The values `github.event_name` can hold in a run of the workflow that declares an expression.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum PossibleEventNames<'names> {
+    Any,
+    OneOf(&'names [&'static str]),
+}
+
+/// A workflow with the `workflow_call` trigger runs with the event name of its caller.
+///
+/// - [`projection.go`, lines 64 to 68][caller-event]
+///
+/// [caller-event]: https://github.com/kjanat/actionlint/blob/3645905b51cca660d80b73cef1aa06de9b4ad43e/internal/model/contexts/events/projection.go#L64-L68
+pub(crate) fn event_names_a_run_of_the_workflow_can_have(
+    workflow: Option<&Workflow>,
+) -> Option<Vec<&'static str>> {
+    let triggers = &workflow?.triggers.as_ref()?.triggers;
+    let every_event_is_known = triggers
+        .iter()
+        .all(|trigger| matches!(trigger.event.value, TriggerEventName::Known(_)));
+    let names = declared_event_names(workflow?);
+    (every_event_is_known && !names.is_empty() && !names.contains(&"workflow_call"))
+        .then_some(names)
+}
+
+fn value_in_every_run(
+    expression: &Expression,
+    possible_event_names: PossibleEventNames<'_>,
+) -> Option<LooseJsonValue> {
+    if let ConstantValue::Known(value) = evaluate_constant(expression) {
+        return Some(value);
+    }
+    let PossibleEventNames::OneOf(event_names) = possible_event_names else {
+        return None;
+    };
+    let mut values = event_names.iter().map(|event_name| {
+        match evaluate_constant(&substituted(expression, &|path| match path {
+            ["github", "event_name"] => Some((*event_name).to_owned()),
+            [..] => None,
+        })) {
+            ConstantValue::Known(value) => Some(value),
+            ConstantValue::DependsOnRuntime => None,
+        }
+    });
+    let first = values.next()??;
+    values
+        .all(|value| value.as_ref() == Some(&first))
+        .then_some(first)
 }
 
 fn collect_operands_the_runner_never_evaluates(
     expression: &Expression,
+    possible_event_names: PossibleEventNames<'_>,
     never_evaluated: &mut Vec<Span>,
 ) {
     if let ExpressionKind::FunctionCall {
@@ -140,24 +218,30 @@ fn collect_operands_the_runner_never_evaluates(
     } = &expression.kind
         && BuiltinFunction::from_spelling(&function.spelling) == Some(BuiltinFunction::Case)
     {
-        collect_case_branches_the_runner_never_evaluates(arguments, never_evaluated);
+        collect_case_branches_the_runner_never_evaluates(
+            arguments,
+            possible_event_names,
+            never_evaluated,
+        );
         return;
     }
     let ExpressionKind::LogicalChain { operator, operands } = &expression.kind else {
         for child in expression.children() {
-            collect_operands_the_runner_never_evaluates(child, never_evaluated);
+            collect_operands_the_runner_never_evaluates(
+                child,
+                possible_event_names,
+                never_evaluated,
+            );
         }
         return;
     };
     for (position, operand) in operands.iter().enumerate() {
-        collect_operands_the_runner_never_evaluates(operand, never_evaluated);
-        let stops_the_chain = match evaluate_constant(operand) {
-            ConstantValue::Known(value) => match operator {
+        collect_operands_the_runner_never_evaluates(operand, possible_event_names, never_evaluated);
+        let stops_the_chain =
+            value_in_every_run(operand, possible_event_names).is_some_and(|value| match operator {
                 LogicalOperator::And => !is_truthy(&value),
                 LogicalOperator::Or => is_truthy(&value),
-            },
-            ConstantValue::DependsOnRuntime => false,
-        };
+            });
         if stops_the_chain {
             never_evaluated.extend(operands[position + 1..].iter().map(|later| later.span));
             return;
@@ -175,14 +259,23 @@ fn collect_operands_the_runner_never_evaluates(
 /// ```
 fn collect_case_branches_the_runner_never_evaluates(
     arguments: &[Expression],
+    possible_event_names: PossibleEventNames<'_>,
     never_evaluated: &mut Vec<Span>,
 ) {
     let (pairs, default) = arguments.as_chunks::<2>();
     for [predicate, value] in pairs {
-        collect_operands_the_runner_never_evaluates(predicate, never_evaluated);
-        match evaluate_constant(predicate) {
-            ConstantValue::Known(LooseJsonValue::Boolean(true)) => {
-                collect_operands_the_runner_never_evaluates(value, never_evaluated);
+        collect_operands_the_runner_never_evaluates(
+            predicate,
+            possible_event_names,
+            never_evaluated,
+        );
+        match value_in_every_run(predicate, possible_event_names) {
+            Some(LooseJsonValue::Boolean(true)) => {
+                collect_operands_the_runner_never_evaluates(
+                    value,
+                    possible_event_names,
+                    never_evaluated,
+                );
                 let chosen_end = value.span.end();
                 never_evaluated.extend(
                     arguments
@@ -192,15 +285,115 @@ fn collect_case_branches_the_runner_never_evaluates(
                 );
                 return;
             }
-            ConstantValue::Known(LooseJsonValue::Boolean(false)) => {
-                never_evaluated.push(value.span)
-            }
-            ConstantValue::Known(_) | ConstantValue::DependsOnRuntime => {
-                collect_operands_the_runner_never_evaluates(value, never_evaluated);
+            Some(LooseJsonValue::Boolean(false)) => never_evaluated.push(value.span),
+            Some(_) | None => {
+                collect_operands_the_runner_never_evaluates(
+                    value,
+                    possible_event_names,
+                    never_evaluated,
+                );
             }
         }
     }
     for default in default {
-        collect_operands_the_runner_never_evaluates(default, never_evaluated);
+        collect_operands_the_runner_never_evaluates(default, possible_event_names, never_evaluated);
+    }
+}
+
+pub(crate) fn reference_path(expression: &Expression) -> Option<Vec<String>> {
+    match &expression.kind {
+        ExpressionKind::ContextAccess(context) => Some(vec![context.case_insensitive_name()]),
+        ExpressionKind::PropertyDereference { receiver, property } => {
+            let mut path = reference_path(receiver)?;
+            path.push(property.case_insensitive_name());
+            Some(path)
+        }
+        ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::IndexAccess { .. }
+        | ExpressionKind::ObjectFilter { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::LogicalChain { .. }
+        | ExpressionKind::Grouping { .. }
+        | ExpressionKind::MissingAfterSyntaxError => None,
+    }
+}
+
+pub(crate) fn substituted(
+    expression: &Expression,
+    lookup: &dyn Fn(&[&str]) -> Option<String>,
+) -> Expression {
+    if let Some(path) = reference_path(expression) {
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        if let Some(text) = lookup(&path) {
+            return Expression {
+                span: expression.span,
+                kind: ExpressionKind::StringLiteral(text),
+            };
+        }
+    }
+    let boxed = |inner: &Expression| Box::new(substituted(inner, lookup));
+    let kind = match &expression.kind {
+        ExpressionKind::PropertyDereference { receiver, property } => {
+            ExpressionKind::PropertyDereference {
+                receiver: boxed(receiver),
+                property: property.clone(),
+            }
+        }
+        ExpressionKind::IndexAccess { operand, index } => ExpressionKind::IndexAccess {
+            operand: boxed(operand),
+            index: boxed(index),
+        },
+        ExpressionKind::ObjectFilter { receiver } => ExpressionKind::ObjectFilter {
+            receiver: boxed(receiver),
+        },
+        ExpressionKind::FunctionCall {
+            function,
+            arguments,
+        } => ExpressionKind::FunctionCall {
+            function: function.clone(),
+            arguments: arguments
+                .iter()
+                .map(|argument| substituted(argument, lookup))
+                .collect(),
+        },
+        ExpressionKind::LogicalNot { operand } => ExpressionKind::LogicalNot {
+            operand: boxed(operand),
+        },
+        ExpressionKind::Comparison {
+            operator,
+            left,
+            right,
+        } => ExpressionKind::Comparison {
+            operator: *operator,
+            left: boxed(left),
+            right: boxed(right),
+        },
+        ExpressionKind::LogicalChain { operator, operands } => ExpressionKind::LogicalChain {
+            operator: *operator,
+            operands: operands
+                .iter()
+                .map(|operand| substituted(operand, lookup))
+                .collect(),
+        },
+        ExpressionKind::Grouping { inner } => ExpressionKind::Grouping {
+            inner: boxed(inner),
+        },
+        kind @ (ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::ContextAccess(_)
+        | ExpressionKind::MissingAfterSyntaxError) => kind.clone(),
+    };
+    Expression {
+        span: expression.span,
+        kind,
     }
 }
