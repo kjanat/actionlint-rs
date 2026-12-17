@@ -123,6 +123,8 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - GitHub rejects `snapshot.version` with a pattern syntax defect, such as `v[0-`.
 - `snapshot.image-name` takes an expression, such as `${{ github.event_name }}`.
 - GitHub reads an infinity literal only as `Infinity`, and rejects `-infinity` at load.
+- `NaN` equals no value, itself included. `if: ${{ NaN }}` skips the step, and `timeout-minutes: ${{ NaN }}` runs the job.
+- A job or step runs with a plain `timeout-minutes` number past the range of a double, such as 400 nines.
 - GitHub keeps the first 10 errors, 10 warnings and 10 notices of a step and 50 annotations of a job, and drops the others without a message.
 - GitHub stores an annotation over several lines without its columns and shows every annotation under the last line of its span. The diff view keeps the line breaks and leading spaces of a message. The file view shows no annotations.
 - An expression result of the wrong type in `strategy`, `runs-on`, `environment`, `concurrency.group` or a job `timeout-minutes` or `continue-on-error` fails the run at startup with no job.
