@@ -101,9 +101,6 @@ pub enum ExpressionProblemKind {
         property: String,
         element: ValueType,
     },
-    IndexAccessOnNonCollection {
-        found: ValueType,
-    },
     ObjectFilterOnPrimitive {
         found: ValueType,
     },

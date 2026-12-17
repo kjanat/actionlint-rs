@@ -1,6 +1,7 @@
 use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_expression_types::{
-    BuiltinFunction, ConstantValue, ContextName, ExpressionProblem, evaluate_constant,
+    BuiltinFunction, ConstantValue, ContextName, ExpressionAnalysis, ExpressionProblem, ValueType,
+    evaluate_constant,
 };
 use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
 use actionlint_project_model::StepSite;
@@ -131,14 +132,10 @@ pub(crate) fn evaluated_subexpressions(expression: &Expression) -> Vec<&Expressi
 /// ```
 pub(crate) fn operand_spans_the_runner_never_evaluates(
     expression: &Expression,
-    possible_event_names: PossibleEventNames<'_>,
+    known: EventNamesAndSubexpressionTypes<'_>,
 ) -> Vec<Span> {
     let mut never_evaluated = Vec::new();
-    collect_operands_the_runner_never_evaluates(
-        expression,
-        possible_event_names,
-        &mut never_evaluated,
-    );
+    collect_operands_the_runner_never_evaluates(expression, known, &mut never_evaluated);
     never_evaluated
 }
 
@@ -156,6 +153,13 @@ pub(crate) fn owning_workflow(owner: ExpressionOwner<'_>) -> Option<&Workflow> {
         })
         | ExpressionOwner::ActionManifest { .. } => None,
     }
+}
+
+/// The event names a run can have and the types of the subexpressions of an expression.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct EventNamesAndSubexpressionTypes<'known> {
+    pub(crate) possible_event_names: PossibleEventNames<'known>,
+    pub(crate) analysis: Option<&'known ExpressionAnalysis>,
 }
 
 /// The values `github.event_name` can hold in a run of the workflow that declares an expression.
@@ -184,12 +188,12 @@ pub(crate) fn event_names_a_run_of_the_workflow_can_have(
 
 fn value_in_every_run(
     expression: &Expression,
-    possible_event_names: PossibleEventNames<'_>,
+    known: EventNamesAndSubexpressionTypes<'_>,
 ) -> Option<LooseJsonValue> {
     if let ConstantValue::Known(value) = evaluate_constant(expression) {
         return Some(value);
     }
-    let PossibleEventNames::OneOf(event_names) = possible_event_names else {
+    let PossibleEventNames::OneOf(event_names) = known.possible_event_names else {
         return None;
     };
     let mut values = event_names.iter().map(|event_name| {
@@ -207,38 +211,60 @@ fn value_in_every_run(
         .then_some(first)
 }
 
+/// The runner gives null for an index on a scalar and evaluates no index there.
+///
+/// - [`Index.cs`, lines 55 to 62][scalar-receiver]
+///
+/// [scalar-receiver]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs#L55-L62
+fn holds_a_scalar_in_every_run(
+    expression: &Expression,
+    known: EventNamesAndSubexpressionTypes<'_>,
+) -> bool {
+    if value_in_every_run(expression, known).is_some_and(|value| !value.is_composite()) {
+        return true;
+    }
+    known
+        .analysis
+        .and_then(|analysis| analysis.type_of_subexpression(expression))
+        .is_some_and(|value_type| {
+            matches!(
+                value_type,
+                ValueType::Null | ValueType::Boolean | ValueType::Number | ValueType::String
+            )
+        })
+}
+
 fn collect_operands_the_runner_never_evaluates(
     expression: &Expression,
-    possible_event_names: PossibleEventNames<'_>,
+    known: EventNamesAndSubexpressionTypes<'_>,
     never_evaluated: &mut Vec<Span>,
 ) {
+    if let ExpressionKind::IndexAccess { operand, index } = &expression.kind
+        && holds_a_scalar_in_every_run(operand, known)
+    {
+        collect_operands_the_runner_never_evaluates(operand, known, never_evaluated);
+        never_evaluated.push(index.span);
+        return;
+    }
     if let ExpressionKind::FunctionCall {
         function,
         arguments,
     } = &expression.kind
         && BuiltinFunction::from_spelling(&function.spelling) == Some(BuiltinFunction::Case)
     {
-        collect_case_branches_the_runner_never_evaluates(
-            arguments,
-            possible_event_names,
-            never_evaluated,
-        );
+        collect_case_branches_the_runner_never_evaluates(arguments, known, never_evaluated);
         return;
     }
     let ExpressionKind::LogicalChain { operator, operands } = &expression.kind else {
         for child in expression.children() {
-            collect_operands_the_runner_never_evaluates(
-                child,
-                possible_event_names,
-                never_evaluated,
-            );
+            collect_operands_the_runner_never_evaluates(child, known, never_evaluated);
         }
         return;
     };
     for (position, operand) in operands.iter().enumerate() {
-        collect_operands_the_runner_never_evaluates(operand, possible_event_names, never_evaluated);
+        collect_operands_the_runner_never_evaluates(operand, known, never_evaluated);
         let stops_the_chain =
-            value_in_every_run(operand, possible_event_names).is_some_and(|value| match operator {
+            value_in_every_run(operand, known).is_some_and(|value| match operator {
                 LogicalOperator::And => !is_truthy(&value),
                 LogicalOperator::Or => is_truthy(&value),
             });
@@ -259,23 +285,15 @@ fn collect_operands_the_runner_never_evaluates(
 /// ```
 fn collect_case_branches_the_runner_never_evaluates(
     arguments: &[Expression],
-    possible_event_names: PossibleEventNames<'_>,
+    known: EventNamesAndSubexpressionTypes<'_>,
     never_evaluated: &mut Vec<Span>,
 ) {
     let (pairs, default) = arguments.as_chunks::<2>();
     for [predicate, value] in pairs {
-        collect_operands_the_runner_never_evaluates(
-            predicate,
-            possible_event_names,
-            never_evaluated,
-        );
-        match value_in_every_run(predicate, possible_event_names) {
+        collect_operands_the_runner_never_evaluates(predicate, known, never_evaluated);
+        match value_in_every_run(predicate, known) {
             Some(LooseJsonValue::Boolean(true)) => {
-                collect_operands_the_runner_never_evaluates(
-                    value,
-                    possible_event_names,
-                    never_evaluated,
-                );
+                collect_operands_the_runner_never_evaluates(value, known, never_evaluated);
                 let chosen_end = value.span.end();
                 never_evaluated.extend(
                     arguments
@@ -287,16 +305,12 @@ fn collect_case_branches_the_runner_never_evaluates(
             }
             Some(LooseJsonValue::Boolean(false)) => never_evaluated.push(value.span),
             Some(_) | None => {
-                collect_operands_the_runner_never_evaluates(
-                    value,
-                    possible_event_names,
-                    never_evaluated,
-                );
+                collect_operands_the_runner_never_evaluates(value, known, never_evaluated);
             }
         }
     }
     for default in default {
-        collect_operands_the_runner_never_evaluates(default, possible_event_names, never_evaluated);
+        collect_operands_the_runner_never_evaluates(default, known, never_evaluated);
     }
 }
 

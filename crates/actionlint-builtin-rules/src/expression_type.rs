@@ -95,13 +95,6 @@ impl Rule for ExpressionType {
                     )
                     .into(),
                 ),
-                ExpressionProblemKind::IndexAccessOnNonCollection { found } => (
-                    &OPERAND_TYPE_MISMATCH,
-                    format!(
-                        "a value of type {found} is indexed, but only arrays and objects have elements, so the result is always null"
-                    )
-                    .into(),
-                ),
                 ExpressionProblemKind::ObjectFilterOnPrimitive { found } => (
                     &OPERAND_TYPE_MISMATCH,
                     format!(

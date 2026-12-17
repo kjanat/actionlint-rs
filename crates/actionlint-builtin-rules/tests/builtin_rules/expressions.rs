@@ -282,7 +282,6 @@ fn expression_type_reports_on_job_steps_and_composite_steps() {
                 ("argument-content-unused", "github.event"),
                 ("operand-type", "foo"),
                 ("argument-type", "1"),
-                ("operand-type", "github.ref[0]"),
                 ("operand-type", "github.ref.*"),
                 ("operand-type", "size"),
             ],
@@ -657,6 +656,41 @@ fn a_failing_call_in_a_case_branch_that_a_constant_predicate_leaves_unchosen_is_
             ("invalid-json", "'evaluated-predicate'"),
             ("invalid-json", "'runtime-value'"),
             ("invalid-json", "'runtime-default'"),
+        ]
+    );
+}
+
+/// An index on a scalar gives null, and the runner evaluates no index there.
+///
+/// - [`Index.cs`, lines 55 to 62][scalar-receiver]
+///
+/// [scalar-receiver]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs#L55-L62
+#[test]
+fn an_index_on_a_scalar_is_no_finding_and_its_index_never_runs() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ${{ fromJSON('false')[fromJSON('skipped-on-a-boolean')] }}
+              - run: echo ${{ github.ref[fromJSON('skipped-on-a-string')] }}
+              - run: echo ${{ fromJSON('[1]')[fromJSON('evaluated-on-an-array')] }}
+    "#};
+    let codes = |rule| {
+        workflow_findings(workflow, rule)
+            .into_iter()
+            .map(|finding| (finding.code, finding.text))
+            .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: [codes("expression-type"), codes("expression-call")],
+        expected: [
+            Vec::new(),
+            vec![(
+                "invalid-json".to_owned(),
+                "'evaluated-on-an-array'".to_owned()
+            )],
         ]
     );
 }

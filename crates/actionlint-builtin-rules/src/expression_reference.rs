@@ -184,7 +184,6 @@ impl Rule for ExpressionReference {
                 | ExpressionProblemKind::ArgumentTypeMismatch { .. }
                 | ExpressionProblemKind::PropertyAccessOnNonObject { .. }
                 | ExpressionProblemKind::PropertyFilterOnNonObjectElements { .. }
-                | ExpressionProblemKind::IndexAccessOnNonCollection { .. }
                 | ExpressionProblemKind::ObjectFilterOnPrimitive { .. } => continue,
             };
             report_with_fix_when_available(report, code, span, message, fix);
@@ -282,7 +281,6 @@ fn is_reported_as_a_reference(kind: &ExpressionProblemKind) -> bool {
         | ExpressionProblemKind::ArgumentTypeMismatch { .. }
         | ExpressionProblemKind::PropertyAccessOnNonObject { .. }
         | ExpressionProblemKind::PropertyFilterOnNonObjectElements { .. }
-        | ExpressionProblemKind::IndexAccessOnNonCollection { .. }
         | ExpressionProblemKind::ObjectFilterOnPrimitive { .. } => false,
     }
 }

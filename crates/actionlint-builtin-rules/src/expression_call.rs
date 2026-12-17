@@ -7,10 +7,10 @@ use actionlint_rule_api::{
     Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
-use actionlint_typed_project_expressions::ExpressionOccurrence;
+use actionlint_typed_project_expressions::{ExpressionMeaning, ExpressionOccurrence};
 
 use crate::expression_rule_support::{
-    PossibleEventNames, analyzed_problems, character_name,
+    EventNamesAndSubexpressionTypes, PossibleEventNames, analyzed_problems, character_name,
     event_names_a_run_of_the_workflow_can_have, operand_spans_the_runner_never_evaluates,
     owning_workflow, source_span,
 };
@@ -68,9 +68,16 @@ impl Rule for ExpressionCall {
             Some(names) => PossibleEventNames::OneOf(names),
             None => PossibleEventNames::Any,
         };
+        let analysis = match &subject.meaning {
+            ExpressionMeaning::Analyzed(analysis) => Some(analysis),
+            ExpressionMeaning::NotAnalyzedBecauseOfSyntaxErrors => None,
+        };
         let never_evaluated = operand_spans_the_runner_never_evaluates(
             &subject.expression.expression,
-            possible_event_names,
+            EventNamesAndSubexpressionTypes {
+                possible_event_names,
+                analysis,
+            },
         );
         for problem in analyzed_problems(subject) {
             let span = source_span(subject.expression, problem.span);
@@ -183,7 +190,6 @@ impl Rule for ExpressionCall {
                 | ExpressionProblemKind::ArgumentTypeMismatch { .. }
                 | ExpressionProblemKind::PropertyAccessOnNonObject { .. }
                 | ExpressionProblemKind::PropertyFilterOnNonObjectElements { .. }
-                | ExpressionProblemKind::IndexAccessOnNonCollection { .. }
                 | ExpressionProblemKind::ObjectFilterOnPrimitive { .. } => continue,
             };
             let fails_only_when_evaluated =

@@ -108,7 +108,7 @@ impl Inference<'_, '_> {
             ExpressionKind::IndexAccess { operand, index } => {
                 let operand_type = self.infer(operand);
                 let index_type = self.infer(index);
-                self.infer_index(operand, operand_type, index, index_type, expression.span)
+                self.infer_index(operand, operand_type, index, index_type)
             }
             ExpressionKind::ObjectFilter { receiver } => {
                 let receiver_type = self.infer(receiver);
@@ -245,7 +245,6 @@ impl Inference<'_, '_> {
         operand_type: ValueType,
         index: &Expression,
         index_type: ValueType,
-        span: Span,
     ) -> ValueType {
         if matches!(index_type, ValueType::Array(_) | ValueType::Object(_)) {
             match &operand_type {
@@ -278,15 +277,8 @@ impl Inference<'_, '_> {
                 };
                 self.object_member(&object, key, index.span)
             }
-            found @ (ValueType::Null
-            | ValueType::Boolean
-            | ValueType::Number
-            | ValueType::String) => {
-                self.report(
-                    ExpressionProblemKind::IndexAccessOnNonCollection { found },
-                    span,
-                );
-                ValueType::Any
+            ValueType::Null | ValueType::Boolean | ValueType::Number | ValueType::String => {
+                ValueType::Null
             }
         }
     }
