@@ -436,7 +436,7 @@ pub fn step_checkout(uses_step: &UsesActionStep) -> StepCheckout {
     StepCheckout::ProjectRepository { path }
 }
 
-pub fn checks_out_project_repository_unmodified(uses_step: &UsesActionStep) -> bool {
+pub(crate) fn checks_out_project_repository_unmodified(uses_step: &UsesActionStep) -> bool {
     matches!(step_checkout(uses_step), StepCheckout::ProjectRepository { path } if path.is_empty())
 }
 

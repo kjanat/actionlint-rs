@@ -34,7 +34,7 @@ pub use crate::repository_files::{
 pub use crate::step_sequences::{step_sequences_of, steps_in_sequence};
 pub use crate::step_site_settings::{
     EffectiveShell, EffectiveWorkingDirectory, SettingOrigin, StepCheckout, UndeterminedShell,
-    WorkspaceCheckout, checks_out_project_repository_unmodified, step_checkout,
+    WorkspaceCheckout, step_checkout,
 };
 pub use crate::step_sites::{
     StepPosition, StepSite, step_site_at, step_sites_of, steps_of_sequence_owner,
@@ -49,7 +49,5 @@ pub use crate::workflow_names::{
     DeclaredWorkflowName, WorkflowNameCoverage, WorkflowNameDeclaration, WorkflowNameEntry,
     WorkflowNameInventory,
 };
-pub use crate::workspace_checkouts::{
-    CheckoutBeforeStep, checkout_before_step, completes_before_later_steps,
-};
+pub use crate::workspace_checkouts::{CheckoutBeforeStep, checkout_before_step};
 pub use actionlint_workflow_lowering::DocumentKind;

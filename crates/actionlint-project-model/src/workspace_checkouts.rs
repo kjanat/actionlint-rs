@@ -68,7 +68,7 @@ pub fn checkout_before_step(
 /// A step completes before the steps after it when it runs under an absent or constant-true
 /// condition, fails the job on an error, and runs in sequence or in the background with a later
 /// `wait` for it.
-pub fn completes_before_later_steps(step: &Step, later_steps: &[&Step]) -> bool {
+fn completes_before_later_steps(step: &Step, later_steps: &[&Step]) -> bool {
     let (condition, background) = match &step.execution {
         StepExecution::UsesAction(uses) => (uses.condition.as_ref(), uses.background.as_ref()),
         StepExecution::RunScript(run) => (run.condition.as_ref(), run.background.as_ref()),
