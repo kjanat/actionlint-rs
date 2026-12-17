@@ -54,6 +54,20 @@ pub const INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE: RuleCode =
     RuleCode::new("input-value-does-not-match-input-type", Severity::Error)
         .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
+/// GitHub starts a call whose `number` input gets a plain number past the range of a double, and
+/// the called job takes a runner and never runs a step.
+///
+/// ```yaml
+/// with:
+///   n: 999…  # 400 nines
+/// ```
+///
+/// Run 50150877100 cancelled the called job at the time limit of its runner.
+pub const NUMBER_INPUT_VALUE_PAST_THE_RANGE_OF_A_DOUBLE: RuleCode = RuleCode::new(
+    "number-input-value-past-the-range-of-a-double",
+    Severity::Error,
+);
+
 pub const REQUIRED_SECRET_NOT_SUPPLIED: RuleCode =
     RuleCode::new("required-secret-not-supplied", Severity::Error)
         .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
@@ -187,6 +201,7 @@ impl Rule for WorkflowCall {
             &REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED,
             &INPUT_NOT_DECLARED_BY_WORKFLOW,
             &INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE,
+            &NUMBER_INPUT_VALUE_PAST_THE_RANGE_OF_A_DOUBLE,
             &REQUIRED_SECRET_NOT_SUPPLIED,
             &SECRET_NOT_DECLARED_BY_WORKFLOW,
             &CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS,
@@ -320,7 +335,13 @@ impl Rule for WorkflowCall {
             }
         }
         let interface = trigger.interface();
-        check_input_types(report, uses, &interface, subject.call.inputs.as_ref());
+        check_input_types(
+            context,
+            report,
+            uses,
+            &interface,
+            subject.call.inputs.as_ref(),
+        );
         check_expression_input_types(
             context,
             report,
@@ -554,6 +575,7 @@ fn report_load_failure_of_called_workflow<'project>(
 /// Each of these values failed the run at startup, and so did `verbose: 'foo!'` and an empty
 /// `timeout:` or `verbose:`. `label: null`, `label: ~` and an empty `label:` ran.
 fn check_input_types(
+    context: &RuleContext<'_, ReusableWorkflowCall>,
     report: &mut Reporter,
     uses: &Spanned<String>,
     interface: &CallableInterface<'_>,
@@ -586,6 +608,29 @@ fn check_input_types(
                     expected_value_of_input_type(input_type),
                     uses.value
                 ),
+            );
+        } else if let ScalarValue::Number(number) = value.value
+            && number.is_infinite()
+            && context
+                .scope()
+                .document
+                .source()
+                .slice(value.span)
+                .is_some_and(|text| text.bytes().any(|byte| byte.is_ascii_digit()))
+        {
+            report.report(
+                &NUMBER_INPUT_VALUE_PAST_THE_RANGE_OF_A_DOUBLE,
+                value.span,
+                DiagnosticWording::stating(format!(
+                    "input \"{}\" of reusable workflow \"{}\" gets a number past the range of a \
+                     double, and the called job never runs a step",
+                    name.value, uses.value
+                ))
+                .with_help(format!(
+                    "pass a number between {:e} and {:e}",
+                    f64::MIN,
+                    f64::MAX
+                )),
             );
         }
     }

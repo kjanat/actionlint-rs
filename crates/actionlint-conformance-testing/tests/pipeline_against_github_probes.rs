@@ -4141,7 +4141,30 @@ const TIMEOUT_OVERFLOW: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 94] = [
+/// GitHub starts a call whose `number` input gets a plain number past the range of a double, and
+/// the called job never runs a step.
+///
+/// ```yaml
+/// with:
+///   n: 5  # run 50150877359 ran the called job
+///   n: 999…  # 400 nines, run 50150877100: the called job got a runner and was cancelled at 15m
+/// ```
+const NUMBER_INPUT_OVERFLOW: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-number-input-overflow",
+    &[
+        ProbeFile::new("probe-number-input-control.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-number-input-overflow.yml",
+            GithubVerdict::RunCancelledWhileItsJobNeverStarted,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "workflow-call/number-input-value-past-the-range-of-a-double",
+        )]),
+    ],
+);
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 95] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -4236,6 +4259,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 94] = [
     &INFINITY_LITERAL_CASE,
     &NAN_LITERAL,
     &TIMEOUT_OVERFLOW,
+    &NUMBER_INPUT_OVERFLOW,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4490,6 +4514,11 @@ fn the_pipeline_reads_a_nan_literal_as_github_did() {
 #[test]
 fn the_pipeline_runs_a_timeout_past_the_range_of_a_double_as_github_did() {
     assert_the_pipeline_agrees_with_github(&TIMEOUT_OVERFLOW);
+}
+
+#[test]
+fn the_pipeline_starts_a_call_with_a_number_input_past_the_range_of_a_double_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&NUMBER_INPUT_OVERFLOW);
 }
 
 #[test]

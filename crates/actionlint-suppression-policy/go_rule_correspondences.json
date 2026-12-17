@@ -135,6 +135,10 @@
 			{
 				"rule": "workflow-call",
 				"code": "input-value-does-not-match-input-type"
+			},
+			{
+				"rule": "workflow-call",
+				"code": "number-input-value-past-the-range-of-a-double"
 			}
 		]
 	},
