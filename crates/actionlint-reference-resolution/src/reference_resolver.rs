@@ -16,10 +16,13 @@ use actionlint_host_interfaces::{
 use actionlint_project_discovery::{DiscoveredProject, classify_discovered_file};
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionId, ActionIdentity, CachedAnswerAfterRefetchFailure,
-    DocumentId, DocumentKind, DocumentRole, Project, ProjectBuilderError, ReferenceUnavailability,
-    RepositoryFileScope, UnavailableReference, UsesCaller, UsesResolution, UsesSiteId,
+    CheckoutBeforeStep, DocumentId, DocumentKind, DocumentRole, Project, ProjectBuilderError,
+    ReferenceUnavailability, RepositoryFileScope, StepReference, UnavailableReference, UsesCaller,
+    UsesResolution, UsesSiteId, checkout_before_step, step_site_at,
 };
-use actionlint_workflow_model::{ActionHost, RepositoryReference, UsesReference};
+use actionlint_workflow_model::{
+    ActionHost, RepositoryReference, StepSequenceOwner, UsesReference,
+};
 
 const ACTION_MANIFEST_NAMES: [&str; 2] = ["action.yml", "action.yaml"];
 /// The runner looks for these names in this order.
@@ -167,16 +170,25 @@ impl ReferenceResolver<'_> {
             (UsesReference::Workspace { .. }, UsesCaller::Step(_), Some(_)) => {
                 Ok(Some(UsesResolution::DependsOnCallerCheckout))
             }
-            (
-                UsesReference::Workspace { path } | UsesReference::SelfRepository { path },
-                UsesCaller::Step(_),
-                None,
-            ) => match repository_path(path) {
-                Some(directory) => self
-                    .action_in(self.mapped_source(directory))?
-                    .map(|action| Some(UsesResolution::Action(action))),
-                None => Err(ReferenceUnavailability::PathLeavesTheRepository),
-            },
+            (UsesReference::Workspace { path }, UsesCaller::Step(step), None) => {
+                match self.workspace_path_in_the_repository(site.id.document, step, path) {
+                    WorkspacePath::InTheRepository(directory) => self
+                        .action_in(self.mapped_source(directory))?
+                        .map(|action| Some(UsesResolution::Action(action))),
+                    WorkspacePath::LeavesTheRepository => {
+                        Err(ReferenceUnavailability::PathLeavesTheRepository)
+                    }
+                    WorkspacePath::Undetermined => Ok(None),
+                }
+            }
+            (UsesReference::SelfRepository { path }, UsesCaller::Step(_), None) => {
+                match repository_path(path) {
+                    Some(directory) => self
+                        .action_in(self.mapped_source(directory))?
+                        .map(|action| Some(UsesResolution::Action(action))),
+                    None => Err(ReferenceUnavailability::PathLeavesTheRepository),
+                }
+            }
             (UsesReference::SelfRepository { path }, UsesCaller::Step(_), Some(revision)) => {
                 match repository_path(path) {
                     Some(directory) => self
@@ -301,6 +313,51 @@ impl ReferenceResolver<'_> {
                 ReferenceUnavailability::NothingFoundAtReference
             }
             RepositoryFileScope::SuppliedFilesOnly => ReferenceUnavailability::OutsideSuppliedFiles,
+        }
+    }
+
+    /// A checkout of this repository with `path: src` puts the repository into `src` of the
+    /// workspace.
+    fn workspace_path_in_the_repository(
+        &self,
+        document: DocumentId,
+        step: StepReference,
+        path: &str,
+    ) -> WorkspacePath {
+        let Some(directory) = repository_path(path) else {
+            return WorkspacePath::LeavesTheRepository;
+        };
+        let Some(site) = self
+            .project
+            .builder()
+            .document(document)
+            .and_then(|document| step_site_at(document, step.step_span))
+        else {
+            return WorkspacePath::InTheRepository(directory);
+        };
+        if let StepSequenceOwner::CompositeAction { .. } = site.owner {
+            return WorkspacePath::InTheRepository(directory);
+        }
+        match checkout_before_step(site.position) {
+            CheckoutBeforeStep::NoCheckoutStep => WorkspacePath::InTheRepository(directory),
+            CheckoutBeforeStep::ProjectRepository {
+                directory: checkout,
+            } if checkout.is_empty() => WorkspacePath::InTheRepository(directory),
+            CheckoutBeforeStep::ProjectRepository {
+                directory: checkout,
+            } => {
+                if directory == checkout {
+                    WorkspacePath::InTheRepository(String::new())
+                } else {
+                    directory
+                        .strip_prefix(&checkout)
+                        .and_then(|rest| rest.strip_prefix('/'))
+                        .map_or(WorkspacePath::Undetermined, |rest| {
+                            WorkspacePath::InTheRepository(rest.to_owned())
+                        })
+                }
+            }
+            CheckoutBeforeStep::Undetermined => WorkspacePath::Undetermined,
         }
     }
 
@@ -848,6 +905,12 @@ fn repository_path(reference_path: &str) -> Option<String> {
         }
     }
     Some(segments.join("/"))
+}
+
+enum WorkspacePath {
+    InTheRepository(String),
+    LeavesTheRepository,
+    Undetermined,
 }
 
 enum DirectorySpellingInRepository {

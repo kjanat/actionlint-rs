@@ -1,18 +1,16 @@
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_project_model::{
-    ReferenceUnavailability, StepCheckout, StepPosition, UnavailableReference, WorkspaceCheckout,
-    checks_out_project_repository_unmodified, step_checkout, steps_in_sequence,
+    CheckoutBeforeStep, ReferenceUnavailability, StepPosition, UnavailableReference,
+    WorkspaceCheckout, checkout_before_step, checks_out_project_repository_unmodified,
+    completes_before_later_steps, steps_in_sequence,
 };
 use actionlint_rule_api::{
     ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
     UsesStep, UsesStepView,
 };
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{
-    StaticCondition, Step, StepExecution, Templated, UsesActionStep, UsesReference,
-    UsesSpecification, static_condition,
-};
+use actionlint_workflow_model::{StepExecution, UsesReference, UsesSpecification};
 
 pub struct WorkspaceRelativeUses;
 
@@ -88,30 +86,13 @@ impl Rule for WorkspaceRelativeUses {
             StepPosition::InsideParallelGroup { earlier_than_group } => earlier_than_group,
         };
         let earlier_steps = steps_in_sequence(earlier);
-        let completes_before_this_step =
-            |position: usize, step: &Step, uses_step: &UsesActionStep| {
-                let runs_and_completes = matches!(
-                    static_condition(uses_step.condition.as_ref()),
-                    StaticCondition::Absent | StaticCondition::ConstantTrue
-                ) && step
-                    .continue_on_error
-                    .as_ref()
-                    .is_none_or(|continue_on_error| continue_on_error.literal() == Some(&false));
-                let waited = match &uses_step.background {
-                    Some(background) if background.value => {
-                        waited_for(step, &earlier_steps[position + 1..])
-                    }
-                    Some(_) | None => true,
-                };
-                runs_and_completes && waited
-            };
         let an_earlier_step_checks_out_the_repository =
             earlier_steps
                 .iter()
                 .enumerate()
                 .any(|(position, step)| match &step.execution {
                     StepExecution::UsesAction(uses_step) => {
-                        completes_before_this_step(position, step, uses_step)
+                        completes_before_later_steps(step, &earlier_steps[position + 1..])
                             && checks_out_project_repository_unmodified(uses_step)
                     }
                     StepExecution::RunScript(_)
@@ -126,30 +107,14 @@ impl Rule for WorkspaceRelativeUses {
         {
             return;
         }
-        let checkout_directory = earlier_steps
-            .iter()
-            .enumerate()
-            .rev()
-            .find_map(|(position, step)| match &step.execution {
-                StepExecution::UsesAction(uses_step) => match step_checkout(uses_step) {
-                    StepCheckout::NoCheckoutAction => None,
-                    StepCheckout::ProjectRepository { path }
-                        if completes_before_this_step(position, step, uses_step) =>
-                    {
-                        Some(checkout_directory_in_the_workspace(&path))
-                    }
-                    StepCheckout::ProjectRepository { .. } | StepCheckout::OtherOrUndetermined => {
-                        Some(None)
-                    }
-                },
-                StepExecution::RunScript(_)
-                | StepExecution::WaitForBackgroundSteps(_)
-                | StepExecution::WaitForAllBackgroundSteps(_)
-                | StepExecution::CancelBackgroundStep(_)
-                | StepExecution::Ambiguous(_)
-                | StepExecution::Undetermined => None,
-            })
-            .flatten();
+        let checkout_directory = match checkout_before_step(preceding.position) {
+            CheckoutBeforeStep::ProjectRepository { directory } if !directory.is_empty() => {
+                Some(directory)
+            }
+            CheckoutBeforeStep::ProjectRepository { .. }
+            | CheckoutBeforeStep::NoCheckoutStep
+            | CheckoutBeforeStep::Undetermined => None,
+        };
         let path_in_the_repository = checkout_directory.as_deref().and_then(|checkout| {
             written
                 .strip_prefix("./")?
@@ -189,21 +154,6 @@ impl Rule for WorkspaceRelativeUses {
     }
 }
 
-/// The directory below the workspace root that a constant checkout `path` names.
-fn checkout_directory_in_the_workspace(path: &str) -> Option<String> {
-    if path.starts_with('/') || path.contains(['\\', '$', '~', ':']) {
-        return None;
-    }
-    let segments: Vec<&str> = path
-        .split('/')
-        .filter(|segment| !segment.is_empty() && *segment != ".")
-        .collect();
-    if segments.is_empty() || segments.contains(&"..") {
-        return None;
-    }
-    Some(segments.join("/"))
-}
-
 /// A fix that turns `./<checkout directory>` of a verbatim `./<checkout directory>/<path>`
 /// into `$`.
 fn checkout_directory_fix(
@@ -226,27 +176,6 @@ fn checkout_directory_fix(
             span: directory,
             replacement: "$".to_owned(),
         }],
-    })
-}
-
-/// `wait-all` waits for every earlier background step, and `wait` for the ones it names.
-fn waited_for(background_step: &Step, later_steps: &[&Step]) -> bool {
-    later_steps.iter().any(|later| match &later.execution {
-        StepExecution::WaitForAllBackgroundSteps(_) => true,
-        StepExecution::WaitForBackgroundSteps(wait) => {
-            let Some(Templated::Literal(step_ids)) = &wait.step_ids else {
-                return false;
-            };
-            background_step
-                .id
-                .as_ref()
-                .is_some_and(|id| step_ids.value.iter().any(|waited| waited.value == id.value))
-        }
-        StepExecution::RunScript(_)
-        | StepExecution::UsesAction(_)
-        | StepExecution::CancelBackgroundStep(_)
-        | StepExecution::Ambiguous(_)
-        | StepExecution::Undetermined => false,
     })
 }
 

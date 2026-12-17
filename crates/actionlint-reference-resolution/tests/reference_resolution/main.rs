@@ -1,4 +1,4 @@
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 mod anchored_uses_shared_by_a_step_and_a_job;
 mod remote_file_cache;
 mod remote_references;
@@ -913,4 +913,69 @@ fn a_cancellation_request_stops_resolution_before_the_next_uses_site() {
         expected: Err(ResolutionError::Cancelled(AnalysisCancelled))
     );
     similar_asserts::assert_eq!(actual: remote.resolutions(), expected: []);
+}
+
+fn resolution_of_src_local_after(checkout: &str) -> Vec<(String, Resolved)> {
+    let local = indoc! {r#"
+        name: local
+        runs:
+          using: node24
+          main: index.js
+    "#};
+    let file_system = InMemoryFileSystem::new()
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            formatdoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - {checkout}
+                      - uses: ./src/local
+            "#},
+        )
+        .with_file("repo/local/action.yml", local)
+        .with_file("repo/src/local/action.yml", local);
+    let discovered = discover_named_workflow(&file_system, Path::new("repo")).unwrap();
+    let project = resolve_references(
+        discovered,
+        &file_system,
+        &InMemoryRemoteRepositoryFiles::new(),
+    )
+    .unwrap();
+    resolutions(&project)
+        .into_iter()
+        .filter(|(text, _)| text == "./src/local")
+        .collect()
+}
+
+/// `actions/checkout` with `path: src` puts this repository into `src` of the workspace. After a
+/// checkout of another repository or of a ref, the workspace holds files of another revision.
+#[test]
+fn a_workspace_path_resolves_through_the_directory_of_the_checkout_of_this_repository_before_it() {
+    let src_local = |resolved| vec![("./src/local".to_owned(), resolved)];
+    similar_asserts::assert_eq!(
+        actual: [
+            "uses: actions/checkout@v6",
+            "{uses: actions/checkout@v6, with: {path: src}}",
+            "{uses: actions/checkout@v6, with: {path: ./src/}}",
+            "{uses: actions/checkout@v6, with: {path: other}}",
+            "{uses: actions/checkout@v6, with: {path: src, repository: octo/other}}",
+            "{uses: actions/checkout@v6, with: {path: src, ref: v1}}",
+            "{uses: actions/checkout@v6, with: {path: '${{ github.sha }}'}}",
+            "{if: github.event_name == 'push', uses: actions/checkout@v6, with: {path: src}}",
+        ]
+        .map(resolution_of_src_local_after),
+        expected: [
+            src_local(manifest("src/local", "repo/src/local/action.yml")),
+            src_local(manifest("local", "repo/local/action.yml")),
+            src_local(manifest("local", "repo/local/action.yml")),
+            src_local(Resolved::Unresolved),
+            src_local(Resolved::Unresolved),
+            src_local(Resolved::Unresolved),
+            src_local(Resolved::Unresolved),
+            src_local(Resolved::Unresolved),
+        ]
+    );
 }
