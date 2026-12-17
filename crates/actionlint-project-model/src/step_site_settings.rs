@@ -374,7 +374,11 @@ pub enum StepCheckout {
     ProjectRepository {
         path: String,
     },
-    OtherOrUndetermined,
+    /// Another repository, another revision or inputs without a constant value, in the directory
+    /// that `path` names when the `path` input is constant.
+    OtherOrUndetermined {
+        path: Option<String>,
+    },
 }
 
 /// The accepted inputs follow `ExecutableChecker.checkout` in the Go implementation.
@@ -405,35 +409,33 @@ pub fn step_checkout(uses_step: &UsesActionStep) -> StepCheckout {
         };
     };
     let Templated::Literal(inputs) = inputs else {
-        return StepCheckout::OtherOrUndetermined;
+        return StepCheckout::OtherOrUndetermined { path: None };
     };
-    let mut path = String::new();
+    let mut path = Some(String::new());
+    let mut project_repository = true;
     for entry in &inputs.value.entries {
         let TemplatedMappingEntry::Named { name, value } = entry else {
-            return StepCheckout::OtherOrUndetermined;
+            return StepCheckout::OtherOrUndetermined { path: None };
         };
         let name = name.value.to_ascii_lowercase();
         let text = constant_input_text(value);
         let text = text.as_deref().map(str::trim);
-        let default = match name.as_str() {
-            "repository" | "ref" | "sparse-checkout" | "github-server-url" => text == Some(""),
-            "path" => match text {
-                Some(text) => {
-                    text.clone_into(&mut path);
-                    true
-                }
-                None => false,
-            },
-            "clean" => {
-                text.is_some_and(|text| text.is_empty() || text.eq_ignore_ascii_case("true"))
+        match name.as_str() {
+            "repository" | "ref" | "sparse-checkout" | "github-server-url" => {
+                project_repository &= text == Some("");
             }
-            _ => true,
-        };
-        if !default {
-            return StepCheckout::OtherOrUndetermined;
+            "path" => path = text.map(str::to_owned),
+            "clean" => {
+                project_repository &=
+                    text.is_some_and(|text| text.is_empty() || text.eq_ignore_ascii_case("true"));
+            }
+            _ => {}
         }
     }
-    StepCheckout::ProjectRepository { path }
+    match path {
+        Some(path) if project_repository => StepCheckout::ProjectRepository { path },
+        path => StepCheckout::OtherOrUndetermined { path },
+    }
 }
 
 pub(crate) fn checks_out_project_repository_unmodified(uses_step: &UsesActionStep) -> bool {

@@ -6,7 +6,8 @@ use crate::step_site_settings::{StepCheckout, step_checkout};
 use crate::step_sites::StepPosition;
 use crate::steps_in_sequence;
 
-/// What the last `actions/checkout` before a step leaves in the workspace.
+/// What the latest `actions/checkout` before a step whose destination holds a workspace path
+/// leaves there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CheckoutBeforeStep {
     NoCheckoutStep,
@@ -18,11 +19,14 @@ pub enum CheckoutBeforeStep {
     Undetermined,
 }
 
-/// A checkout step under a constant-false `if`, its own or the job's, never runs, and the checkout
-/// before it decides what the workspace holds.
+/// The latest checkout whose destination holds `workspace_path` decides what lies there. A
+/// checkout into another directory leaves `workspace_path` as the checkouts before it left it.
+///
+/// A checkout step under a constant-false `if`, its own or the job's, never runs.
 pub fn checkout_before_step(
     owner: StepSequenceOwner<'_>,
     position: StepPosition<'_>,
+    workspace_path: &str,
 ) -> CheckoutBeforeStep {
     if let StepSequenceOwner::Job { job, .. } = owner
         && static_condition(job.condition.as_ref()) == StaticCondition::ConstantFalse
@@ -45,24 +49,35 @@ pub fn checkout_before_step(
             if static_condition(uses_step.condition.as_ref()) == StaticCondition::ConstantFalse {
                 return None;
             }
-            match step_checkout(uses_step) {
-                StepCheckout::NoCheckoutAction => None,
-                StepCheckout::ProjectRepository { path }
-                    if completes_before_later_steps(step, &earlier_steps[position + 1..]) =>
-                {
-                    Some(
-                        checkout_directory_in_the_workspace(&path)
-                            .map_or(CheckoutBeforeStep::Undetermined, |directory| {
-                                CheckoutBeforeStep::ProjectRepository { directory }
-                            }),
-                    )
-                }
-                StepCheckout::ProjectRepository { .. } | StepCheckout::OtherOrUndetermined => {
-                    Some(CheckoutBeforeStep::Undetermined)
-                }
+            let (destination, project_repository) = match step_checkout(uses_step) {
+                StepCheckout::NoCheckoutAction => return None,
+                StepCheckout::ProjectRepository { path } => (Some(path), true),
+                StepCheckout::OtherOrUndetermined { path } => (path, false),
+            };
+            let Some(directory) = destination
+                .as_deref()
+                .and_then(checkout_directory_in_the_workspace)
+            else {
+                return Some(CheckoutBeforeStep::Undetermined);
+            };
+            if !directory_holds(&directory, workspace_path) {
+                return None;
             }
+            let completes = completes_before_later_steps(step, &earlier_steps[position + 1..]);
+            Some(if project_repository && completes {
+                CheckoutBeforeStep::ProjectRepository { directory }
+            } else {
+                CheckoutBeforeStep::Undetermined
+            })
         })
         .unwrap_or(CheckoutBeforeStep::NoCheckoutStep)
+}
+
+fn directory_holds(directory: &str, workspace_path: &str) -> bool {
+    directory.is_empty()
+        || workspace_path
+            .strip_prefix(directory)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 /// A step completes before the steps after it when it runs under an absent or constant-true
