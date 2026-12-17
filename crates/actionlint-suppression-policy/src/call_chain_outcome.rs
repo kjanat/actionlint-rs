@@ -234,6 +234,7 @@ pub enum OriginGuards {
 /// The runner evaluates the `env` of a step before its `if` and fails the step on an error
 /// there without applying its `continue-on-error`. An error while it evaluates the `if` fails the
 /// step the same way. Only the job guards a finding whose evaluation point is a step `env` or `if`.
+/// The runner evaluates the `if` of a job whatever it yields, so nothing guards a finding in it.
 /// A finding outside every job, such as one in the workflow `env`, fails the run when any job of
 /// the workflow that runs steps runs. A job that calls a reusable workflow passes it no `env`.
 ///
@@ -290,7 +291,11 @@ pub fn outcome_through_the_origin_step(
             .map(|job| CallConditions {
                 step_condition: None,
                 step_continue_on_error: None,
-                job: Some(job),
+                job: (!job
+                    .condition
+                    .as_ref()
+                    .is_some_and(|condition| condition.span().contains_span(origin.span)))
+                .then_some(job),
             })
     };
     if let Some(conditions) = holding_step.or_else(holding_job) {

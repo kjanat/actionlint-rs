@@ -145,3 +145,13 @@ pub enum Condition {
     Templated(Templated<String>),
     Empty { span: Span },
 }
+
+impl Condition {
+    pub fn span(&self) -> Span {
+        match self {
+            Self::Implicit(expression) => expression.delimited_span,
+            Self::Templated(templated) => templated.span(),
+            Self::Empty { span } => *span,
+        }
+    }
+}
