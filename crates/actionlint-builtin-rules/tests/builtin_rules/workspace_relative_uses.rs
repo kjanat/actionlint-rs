@@ -290,16 +290,8 @@ fn help_and_fixed_text_of(workflow: &str) -> (Option<String>, Vec<String>) {
 }
 
 #[test]
-fn a_workspace_path_under_the_directory_of_a_checkout_of_this_repository_maps_to_the_repository() {
-    let mapped = || {
-        (
-            Some(
-                "write \"$/local\" to run the action from this repository at the revision of the run"
-                    .to_owned(),
-            ),
-            vec!["- uses: $/local".to_owned()],
-        )
-    };
+fn a_workspace_path_under_the_directory_of_a_checkout_of_this_repository_is_no_finding() {
+    let covered = || (None, Vec::new());
     let unmapped = || {
         (
             Some("write \"$/\" and the directory of the action in this repository".to_owned()),
@@ -329,15 +321,15 @@ fn a_workspace_path_under_the_directory_of_a_checkout_of_this_repository_maps_to
             )
         }),
         expected: [
-            mapped(),
-            mapped(),
+            covered(),
+            covered(),
             unmapped(),
             unmapped(),
             unmapped(),
             unmapped(),
             unmapped(),
             unmapped(),
-            mapped(),
+            covered(),
         ]
     );
 }
