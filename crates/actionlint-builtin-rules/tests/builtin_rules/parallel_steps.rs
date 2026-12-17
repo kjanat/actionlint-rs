@@ -309,3 +309,49 @@ fn a_wait_target_equally_close_to_two_background_steps_gets_no_rename() {
     );
     similar_asserts::assert_eq!(actual: applied_workflow_fixes(&text, "parallel-steps"), expected: []);
 }
+
+/// GitHub ran `wait: CHECKOUT` after `id: checkout`, and the wait returned at once: run
+/// 49961001182. A target that matches no step ID in any case stays an unknown step.
+#[test]
+fn a_wait_target_in_another_case_than_a_step_id_waits_for_nothing_and_github_loads_it() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - id: checkout
+                    run: sleep 5
+                    background: true
+                  - wait: CHECKOUT
+                  - wait: elsewhere
+        "#},
+        "parallel-steps",
+    );
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (
+                finding.code.as_str(),
+                finding.text.as_str(),
+                finding.message.as_str(),
+                finding.help.as_deref()
+            ))
+            .collect::<Vec<_>>(),
+        expected: [
+            (
+                "reference-to-step-not-in-background",
+                "CHECKOUT",
+                "wait refers to \"CHECKOUT\", and the runner compares step IDs with their case, so it finds no background step to wait",
+                Some("write \"checkout\""),
+            ),
+            (
+                "reference-to-unknown-step",
+                "elsewhere",
+                "wait refers to \"elsewhere\", and no earlier step of this step list has that ID, so GitHub Actions rejects the workflow",
+                None,
+            ),
+        ]
+    );
+}
