@@ -951,9 +951,9 @@ fn resolution_of_src_local_in(workflow: &str) -> Vec<(String, Resolved)> {
         .collect()
 }
 
-/// `actions/checkout` with `path: src` puts this repository into `src` of the workspace, and a
-/// checkout into `other` leaves `src` untouched. After a checkout of another repository or of a
-/// ref into `src`, `src` holds files of another revision.
+/// `actions/checkout` with `path: src` puts this repository into `src` of the workspace. After a
+/// checkout into `other` alone, nothing is known to lie in `src`. After a checkout of another
+/// repository or of a ref into `src`, `src` holds files of another revision.
 #[test]
 fn a_workspace_path_resolves_through_the_directory_of_the_checkout_of_this_repository_before_it() {
     let src_local = |resolved| vec![("./src/local".to_owned(), resolved)];
@@ -973,7 +973,7 @@ fn a_workspace_path_resolves_through_the_directory_of_the_checkout_of_this_repos
             src_local(manifest("src/local", "repo/src/local/action.yml")),
             src_local(manifest("local", "repo/local/action.yml")),
             src_local(manifest("local", "repo/local/action.yml")),
-            src_local(manifest("src/local", "repo/src/local/action.yml")),
+            src_local(Resolved::Unresolved),
             src_local(Resolved::Unresolved),
             src_local(Resolved::Unresolved),
             src_local(Resolved::Unresolved),
