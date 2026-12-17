@@ -856,6 +856,26 @@ fn an_index_folds_with_the_runner_index_conversion() {
             "fromJSON('[false, true]')['0x1']",
             LooseJsonValue::Boolean(true),
         ),
+        (
+            "fromJSON('[false, true]')['1']",
+            LooseJsonValue::Boolean(true),
+        ),
+        (
+            "fromJSON('[false, true]')[1.5]",
+            LooseJsonValue::Boolean(true),
+        ),
+        (
+            "fromJSON('[false, true]')[' 1 ']",
+            LooseJsonValue::Boolean(true),
+        ),
+        (
+            "fromJSON('[false, true]')[true]",
+            LooseJsonValue::Boolean(true),
+        ),
+        (
+            "fromJSON('[false, true]')[null]",
+            LooseJsonValue::Boolean(false),
+        ),
         ("fromJSON('[false]')[1]", LooseJsonValue::Null),
         ("fromJSON('[false]')[-1]", LooseJsonValue::Null),
         ("fromJSON('[false]')['x']", LooseJsonValue::Null),
