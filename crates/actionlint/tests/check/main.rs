@@ -1244,3 +1244,52 @@ fn a_trapping_plugin_gives_the_plugin_failures_verdict() {
         expected: CheckVerdict::PluginFailures,
     );
 }
+
+#[test]
+fn a_check_of_the_entry_alone_reports_an_invalid_remote_path_behind_a_local_call_without_fetching()
+{
+    let file_system = InMemoryFileSystem::new()
+        .with_file(
+            "repo/.github/workflows/entry.yml",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  call:
+                    uses: ./.github/workflows/first.yml
+            "#},
+        )
+        .with_file(
+            "repo/.github/workflows/first.yml",
+            indoc! {r#"
+                on: workflow_call
+                permissions: {}
+                jobs:
+                  build:
+                    uses: owner/repo/workflows/build.yml@v1
+            "#},
+        );
+    let remote = InMemoryRemoteRepositoryFiles::new();
+    let checked = check_paths(
+        &file_system,
+        &OutsideGit,
+        &remote,
+        &[PathBuf::from("repo/.github/workflows/entry.yml")],
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: findings(&checked)
+            .into_iter()
+            .filter(|(_, rule, _)| rule.starts_with("workflow-call") || rule.starts_with("reusable-workflow-path"))
+            .collect::<Vec<_>>(),
+        expected: [finding(
+            "repo/.github/workflows/entry.yml",
+            "workflow-call",
+            "called-workflow-fails-to-load"
+        )]
+    );
+    similar_asserts::assert_eq!(
+        actual: (remote.resolutions(), remote.fetches()),
+        expected: (Vec::new(), Vec::new())
+    );
+}

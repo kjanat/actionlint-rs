@@ -231,13 +231,13 @@ impl ReferenceResolver<'_> {
                     Ok(Some(RemoteActionDirectory {
                         revision,
                         directory,
-                    })) => self
+                    })) if workflow_file_that_a_local_call_reaches(&directory).is_some() => self
                         .remote_workflow(RemoteFileLocation {
                             revision,
                             path: directory,
                         })?
                         .map(|workflow| Some(UsesResolution::ReusableWorkflow(workflow))),
-                    Ok(None) => Ok(None),
+                    Ok(Some(_) | None) => Ok(None),
                     Err(unavailability) => Err(unavailability),
                 }
             }
