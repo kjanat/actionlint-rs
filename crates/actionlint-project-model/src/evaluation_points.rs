@@ -15,8 +15,8 @@ use crate::step_sequences::{step_sequences_of, steps_in_sequence};
 /// `runs-on`, `strategy`, `timeout-minutes`, `continue-on-error`, `environment`, `concurrency` and
 /// the inputs and secrets of a called workflow. The runner reads the job `if`, `name`, `env`,
 /// `defaults`, `container`, `services`, `outputs` and `environment.url` when it sets up the job.
-/// It downloads the actions of the job before the first step, and evaluates the `env` of a step
-/// before its `if`.
+/// It downloads the actions of the job, `$/` actions included, before the first step, and
+/// evaluates the `env` of a step before its `if`.
 ///
 /// - [`StepsRunner.cs`, lines 113 to 135][steps-runner]
 /// - [`ActionManager.cs`, line 1544][local-action]
@@ -83,10 +83,9 @@ fn evaluation_point_in_step(step: &Step, span: Span) -> EvaluationPoint {
         .is_some_and(|uses| match &uses.reference {
             UsesReference::Repository(_)
             | UsesReference::UnresolvableRepository(_)
-            | UsesReference::ContainerImage { .. } => true,
-            UsesReference::Workspace { .. }
             | UsesReference::SelfRepository { .. }
-            | UsesReference::Unknown(_) => false,
+            | UsesReference::ContainerImage { .. } => true,
+            UsesReference::Workspace { .. } | UsesReference::Unknown(_) => false,
         });
     if downloaded_action {
         EvaluationPoint::JobSetUp

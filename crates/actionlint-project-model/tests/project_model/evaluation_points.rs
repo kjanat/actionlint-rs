@@ -30,6 +30,7 @@ const WORKFLOW: &str = indoc! {r#"
           - uses: octo/download@v1
           - uses: docker://alpine:download
           - uses: ./local-action
+          - uses: $/self-action
       call:
         uses: octo/flows/.github/workflows/called.yml@v1
         with:
@@ -111,6 +112,7 @@ fn a_rejection_where_github_evaluates_the_place_has_the_evaluation_point_of_its_
             in_workflow("octo/download@v1"),
             in_workflow("docker://alpine:download"),
             in_workflow("./local-action"),
+            in_workflow("$/self-action"),
             in_workflow("called-input"),
             in_manifest("input-default"),
             in_manifest("inner-condition"),
@@ -133,6 +135,7 @@ fn a_rejection_where_github_evaluates_the_place_has_the_evaluation_point_of_its_
             expected("octo/download@v1", EvaluationPoint::JobSetUp),
             expected("docker://alpine:download", EvaluationPoint::JobSetUp),
             expected("./local-action", EvaluationPoint::StepRun),
+            expected("$/self-action", EvaluationPoint::JobSetUp),
             expected("called-input", EvaluationPoint::WorkflowLoad),
             expected("input-default", EvaluationPoint::StepRun),
             expected("inner-condition", EvaluationPoint::StepEnvironmentOrCondition),

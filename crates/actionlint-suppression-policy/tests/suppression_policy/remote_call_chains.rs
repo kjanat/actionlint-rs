@@ -403,7 +403,12 @@ fn each_call_chain_has_the_outcome_its_conditions_give() {
         .map(|(job, call)| {
             (
                 job.as_str(),
-                call_chain_outcome(&calling.project, *call, calling.origin_of(job)),
+                call_chain_outcome(
+                    &calling.project,
+                    *call,
+                    calling.origin_of(job),
+                    EvaluationPoint::StepRun,
+                ),
             )
         })
         .collect();
@@ -457,13 +462,16 @@ fn a_remote_failure_reached_by_a_step_blocks_only_through_a_call_that_always_run
     );
 }
 
+/// The runner loads the manifest of a remote action when it sets up the job, before any step `if`
+/// runs, so only the conditions of the job decide whether its load failure happens.
 #[test]
-fn a_remote_workflow_load_failure_blocks_through_every_call_and_an_action_one_through_running_calls()
- {
+fn a_remote_workflow_load_failure_blocks_through_every_call_and_an_action_one_through_running_jobs()
+{
     let calling = calling_project();
     let jobs = [
         "skipped-reusable-workflow-call",
         "ordinary",
+        "skipped-job",
         "skipped-step",
         "tolerated-job",
         "runtime-condition",
@@ -478,7 +486,8 @@ fn a_remote_workflow_load_failure_blocks_through_every_call_and_an_action_one_th
         expected: [
             blocks("skipped-reusable-workflow-call"),
             blocks("ordinary"),
-            skipped("skipped-step"),
+            skipped("skipped-job"),
+            blocks("skipped-step"),
             reports("tolerated-job"),
             reports("runtime-condition"),
             blocks("through-outer"),
