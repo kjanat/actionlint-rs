@@ -116,6 +116,23 @@ fn script_injection_reports_secrets_in_script_text() {
     );
 }
 
+/// An array or object index selects no secret, and the runner gives null.
+#[test]
+fn a_secret_selected_by_an_object_index_is_no_secret_interpolation() {
+    similar_asserts::assert_eq!(
+        actual: injection_texts(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo "${{ secrets[github] }}"
+                  - run: echo "${{ secrets[env.NAME] }}"
+        "#}),
+        expected: owned(&[("secret-interpolation", "secrets[env.NAME]")])
+    );
+}
+
 #[test]
 fn a_secret_in_a_composite_action_is_reported_only_as_an_unavailable_context() {
     let mut fixture = ProjectFixture::new();
