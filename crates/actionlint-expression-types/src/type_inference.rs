@@ -248,7 +248,17 @@ impl Inference<'_, '_> {
         span: Span,
     ) -> ValueType {
         if matches!(index_type, ValueType::Array(_) | ValueType::Object(_)) {
-            return ValueType::Any;
+            match &operand_type {
+                ValueType::Array(array) if array.origin() == ArrayOrigin::ObjectFilter => {
+                    return ValueType::filtered_array_of(array.element().clone());
+                }
+                ValueType::Array(_) | ValueType::Object(_) => return ValueType::Null,
+                ValueType::Any
+                | ValueType::Null
+                | ValueType::Boolean
+                | ValueType::Number
+                | ValueType::String => {}
+            }
         }
         if let ExpressionKind::StringLiteral(key) = &index.kind {
             self.check_configuration_variable_name(operand, key, index.span);
