@@ -832,6 +832,57 @@ fn constants_fold_with_runner_coercions() {
     }
 }
 
+/// An array index converts to a number, rounds down, and selects nothing below 0 or past the end.
+/// An object index is a primitive converted to a string, and a key matches without case.
+///
+/// - [`Index.cs`, lines 148 to 285][runner-index]
+///
+/// [runner-index]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs#L148-L285
+#[test]
+fn an_index_folds_with_the_runner_index_conversion() {
+    for (text, expected) in [
+        ("fromJSON('[false]')[0]", LooseJsonValue::Boolean(false)),
+        ("fromJSON('[false]')['0']", LooseJsonValue::Boolean(false)),
+        ("fromJSON('[false]')[0.5]", LooseJsonValue::Boolean(false)),
+        (
+            "fromJSON('[false, true]')['0x1']",
+            LooseJsonValue::Boolean(true),
+        ),
+        ("fromJSON('[false]')[1]", LooseJsonValue::Null),
+        ("fromJSON('[false]')[-1]", LooseJsonValue::Null),
+        ("fromJSON('[false]')['x']", LooseJsonValue::Null),
+        ("fromJSON('[false]')[fromJSON('{}')]", LooseJsonValue::Null),
+        (
+            "fromJSON('{\"Key\": 1}')['KEY']",
+            LooseJsonValue::Number(1.0),
+        ),
+        ("fromJSON('{\"1\": 2}')[1]", LooseJsonValue::Number(2.0)),
+        ("fromJSON('{\"a\": 1}')['b']", LooseJsonValue::Null),
+        (
+            "fromJSON('{\"a\": 1}')[fromJSON('[]')]",
+            LooseJsonValue::Null,
+        ),
+        ("'text'[0]", LooseJsonValue::Null),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: evaluate_constant(&parse_expression(text).expression),
+            expected: ConstantValue::Known(expected),
+            "{text}"
+        );
+    }
+    for text in [
+        "fromJSON('{\"a\": 1, \"A\": 2}')['a']",
+        "fromJSON('{\"1.5\": 1}')[1.5]",
+        "fromJSON('[false]')[github.ref]",
+    ] {
+        similar_asserts::assert_eq!(
+            actual: evaluate_constant(&parse_expression(text).expression),
+            expected: ConstantValue::DependsOnRuntime,
+            "{text}"
+        );
+    }
+}
+
 #[test]
 fn analyses_keep_the_type_of_every_subexpression() {
     let parsed = parse_expression("toJSON(github.ref == 'x') && (matrix.names)");

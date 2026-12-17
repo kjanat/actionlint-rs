@@ -3,8 +3,9 @@ use actionlint_expression_syntax::{
 };
 use actionlint_github_runner_compatibility::{
     ComparisonOperator as RunnerComparisonOperator, ConditionComparison, LooseJsonValue,
-    StringConversion, compare_condition_values, convert_to_function_string, convert_to_join_string,
-    convert_to_predicate_string, is_truthy, ordinal_ignore_case_key, read_loose_json,
+    StringConversion, coerce_to_number, compare_condition_values, convert_to_function_string,
+    convert_to_join_string, convert_to_predicate_string, is_truthy, ordinal_ignore_case_key,
+    read_loose_json,
 };
 
 use crate::builtin_functions::BuiltinFunction;
@@ -63,12 +64,57 @@ pub fn evaluate_constant(expression: &Expression) -> ConstantValue {
             Some(builtin) => evaluate_function(builtin, arguments),
             None => ConstantValue::DependsOnRuntime,
         },
+        ExpressionKind::IndexAccess { operand, index } => {
+            let (ConstantValue::Known(collection), ConstantValue::Known(index)) =
+                (evaluate_constant(operand), evaluate_constant(index))
+            else {
+                return ConstantValue::DependsOnRuntime;
+            };
+            select_element(&collection, &index)
+                .map_or(ConstantValue::DependsOnRuntime, ConstantValue::Known)
+        }
         ExpressionKind::ContextAccess(_)
         | ExpressionKind::PropertyDereference { .. }
-        | ExpressionKind::IndexAccess { .. }
         | ExpressionKind::ObjectFilter { .. }
         | ExpressionKind::MissingAfterSyntaxError => ConstantValue::DependsOnRuntime,
     }
+}
+
+/// An array index converts to a number and rounds down. An object index is a primitive converted
+/// to a string, and a key matches without case. Every other index selects null.
+///
+/// - [`Index.cs`, lines 148 to 285][runner-index]
+///
+/// [runner-index]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs#L148-L285
+fn select_element(collection: &LooseJsonValue, index: &LooseJsonValue) -> Option<LooseJsonValue> {
+    let selected = match collection {
+        LooseJsonValue::Array(items) => {
+            let position = coerce_to_number(index).floor();
+            if position.is_nan() || position < 0.0 || position > f64::from(i32::MAX) {
+                None
+            } else {
+                items.get(position as usize)
+            }
+        }
+        LooseJsonValue::Object(members) if !index.is_composite() => {
+            let key = ordinal_ignore_case_key(&determined(convert_to_predicate_string(index))?);
+            let mut matching = members
+                .iter()
+                .filter(|(name, _)| ordinal_ignore_case_key(name) == key)
+                .map(|(_, value)| value);
+            let first = matching.next();
+            if matching.next().is_some() {
+                return None;
+            }
+            first
+        }
+        LooseJsonValue::Object(_)
+        | LooseJsonValue::Null
+        | LooseJsonValue::Boolean(_)
+        | LooseJsonValue::Number(_)
+        | LooseJsonValue::String(_) => None,
+    };
+    Some(selected.cloned().unwrap_or(LooseJsonValue::Null))
 }
 
 fn known_arguments(arguments: &[Expression]) -> Option<Vec<LooseJsonValue>> {

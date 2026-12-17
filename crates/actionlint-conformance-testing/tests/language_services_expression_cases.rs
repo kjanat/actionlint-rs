@@ -220,10 +220,10 @@ fn language_service_expression_cases_parse_and_fold_like_the_reference() {
 
 #[test]
 #[ignore = "mise run test:compatibility counts the expression cases of upstream/actions-languageservices"]
-fn the_pinned_language_services_hold_1020_expression_cases_and_644_fold_to_constants() {
+fn the_pinned_language_services_hold_1020_expression_cases_and_646_fold_to_constants() {
     let comparison = comparison_with_the_reference();
     similar_asserts::assert_eq!(
         actual: (comparison.case_count, comparison.folded_count),
-        expected: (1020, 644),
+        expected: (1020, 646),
     );
 }
