@@ -66,7 +66,7 @@ fn a_workspace_path_in_a_workflow_is_information_with_a_fix_to_review_when_no_ch
             (
                 "workspace-path-without-a-known-checkout",
                 "\"./local\" reads the runner workspace, and no earlier step is known to check out this repository there",
-                Some("write \"$/local\" to run the action from this repository at the revision of the run"),
+                None,
             ),
         ]
     );
@@ -75,10 +75,7 @@ fn a_workspace_path_in_a_workflow_is_information_with_a_fix_to_review_when_no_ch
             .into_iter()
             .map(|applied| (applied.title, applied.applicability))
             .collect::<Vec<_>>(),
-        expected: [
-            ("Write \"$/local\"".to_owned(), FixApplicability::NeedsReview),
-            ("Write \"$/local\"".to_owned(), FixApplicability::NeedsReview),
-        ]
+        expected: [("Write \"$/local\"".to_owned(), FixApplicability::NeedsReview)]
     );
 }
 
@@ -247,7 +244,9 @@ fn a_background_checkout_counts_only_after_a_wait_for_it() {
     );
 }
 
-fn help_and_fixed_text_after_the_checkouts(checkouts: &[&str]) -> (Option<String>, Vec<String>) {
+type FindingCountHelpAndFixedText = (usize, Option<String>, Vec<String>);
+
+fn help_and_fixed_text_after_the_checkouts(checkouts: &[&str]) -> FindingCountHelpAndFixedText {
     let checkouts: String = checkouts
         .iter()
         .map(|checkout| format!("      - {checkout}\n"))
@@ -262,7 +261,7 @@ fn help_and_fixed_text_after_the_checkouts(checkouts: &[&str]) -> (Option<String
     "#})
 }
 
-fn help_and_fixed_text_of(workflow: &str) -> (Option<String>, Vec<String>) {
+fn help_and_fixed_text_of(workflow: &str) -> FindingCountHelpAndFixedText {
     let project_with_text = |text: &str| {
         let mut fixture = ProjectFixture::new();
         fixture.workflow("workflow.yml", text);
@@ -271,9 +270,9 @@ fn help_and_fixed_text_of(workflow: &str) -> (Option<String>, Vec<String>) {
         }
         fixture.build()
     };
-    let help = findings(&project_with_text(workflow), RULE)
-        .into_iter()
-        .find_map(|finding| finding.help);
+    let found = findings(&project_with_text(workflow), RULE);
+    let count = found.len();
+    let help = found.into_iter().find_map(|finding| finding.help);
     let fixed = applied_fixes("workflow.yml", workflow, project_with_text, RULE)
         .into_iter()
         .map(|applied| {
@@ -286,18 +285,13 @@ fn help_and_fixed_text_of(workflow: &str) -> (Option<String>, Vec<String>) {
                 .to_owned()
         })
         .collect();
-    (help, fixed)
+    (count, help, fixed)
 }
 
 #[test]
 fn a_workspace_path_under_the_directory_of_a_checkout_of_this_repository_is_no_finding() {
-    let covered = || (None, Vec::new());
-    let unmapped = || {
-        (
-            Some("write \"$/\" and the directory of the action in this repository".to_owned()),
-            Vec::new(),
-        )
-    };
+    let covered = || (0, None, Vec::new());
+    let undetermined = || (1, None, Vec::new());
     let checkout_into =
         |path: &str| format!("{{uses: actions/checkout@v6, with: {{path: {path}}}}}");
     similar_asserts::assert_eq!(
@@ -323,12 +317,12 @@ fn a_workspace_path_under_the_directory_of_a_checkout_of_this_repository_is_no_f
         expected: [
             covered(),
             covered(),
-            unmapped(),
-            unmapped(),
-            unmapped(),
-            unmapped(),
-            unmapped(),
-            unmapped(),
+            undetermined(),
+            undetermined(),
+            undetermined(),
+            undetermined(),
+            undetermined(),
+            undetermined(),
             covered(),
         ]
     );
@@ -348,6 +342,7 @@ fn a_checkout_in_a_job_under_a_constant_false_condition_maps_no_workspace_path()
                   - uses: ./src/local
         "#}),
         expected: (
+            1,
             Some("write \"$/\" and the directory of the action in this repository".to_owned()),
             Vec::new(),
         )
