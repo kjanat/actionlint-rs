@@ -626,3 +626,38 @@ fn a_failing_call_in_an_operand_the_runner_never_evaluates_is_no_finding() {
         ]
     );
 }
+
+/// `case()` evaluates its predicates in order, and only the chosen value: runs 49977279261,
+/// 49977279374 and 49977280446.
+#[test]
+fn a_failing_call_in_a_case_branch_that_a_constant_predicate_leaves_unchosen_is_no_finding() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - if: ${{ case(true, 'a', fromJSON('unchosen-default')) == 'a' }}
+                    run: echo
+                  - if: ${{ case(false, fromJSON('unchosen-value'), true, 'b', fromJSON('after-chosen')) == 'b' }}
+                    run: echo
+                  - if: ${{ case(fromJSON('evaluated-predicate'), 'a', 'b') == 'a' }}
+                    run: echo
+                  - if: ${{ case(github.event_name == 'push', fromJSON('runtime-value'), fromJSON('runtime-default')) }}
+                    run: echo
+        "#},
+        "expression-call",
+    );
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+            .collect::<Vec<_>>(),
+        expected: [
+            ("invalid-json", "'evaluated-predicate'"),
+            ("invalid-json", "'runtime-value'"),
+            ("invalid-json", "'runtime-default'"),
+        ]
+    );
+}

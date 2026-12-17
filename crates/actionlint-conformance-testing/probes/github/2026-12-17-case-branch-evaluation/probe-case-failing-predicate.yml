@@ -1,0 +1,11 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - if: ${{ case(fromJSON('bad'), 'a', 'b') == 'a' }}
+        run: echo conditional step ran
+      - run: echo next step ran

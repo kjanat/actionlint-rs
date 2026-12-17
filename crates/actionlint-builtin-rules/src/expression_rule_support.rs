@@ -1,8 +1,8 @@
 use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_expression_types::{
-    ConstantValue, ContextName, ExpressionProblem, evaluate_constant,
+    BuiltinFunction, ConstantValue, ContextName, ExpressionProblem, evaluate_constant,
 };
-use actionlint_github_runner_compatibility::is_truthy;
+use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
 use actionlint_source_text::Span;
 use actionlint_typed_project_expressions::{ExpressionMeaning, ExpressionOccurrence};
 use actionlint_workflow_model::EmbeddedExpression;
@@ -134,6 +134,15 @@ fn collect_operands_the_runner_never_evaluates(
     expression: &Expression,
     never_evaluated: &mut Vec<Span>,
 ) {
+    if let ExpressionKind::FunctionCall {
+        function,
+        arguments,
+    } = &expression.kind
+        && BuiltinFunction::from_spelling(&function.spelling) == Some(BuiltinFunction::Case)
+    {
+        collect_case_branches_the_runner_never_evaluates(arguments, never_evaluated);
+        return;
+    }
     let ExpressionKind::LogicalChain { operator, operands } = &expression.kind else {
         for child in expression.children() {
             collect_operands_the_runner_never_evaluates(child, never_evaluated);
@@ -153,5 +162,45 @@ fn collect_operands_the_runner_never_evaluates(
             never_evaluated.extend(operands[position + 1..].iter().map(|later| later.span));
             return;
         }
+    }
+}
+
+/// `case()` evaluates its predicates in order, and only the value after the first true predicate,
+/// or the default when none is true.
+///
+/// ```yaml
+/// if: ${{ case(true, 'a', fromJSON('bad')) == 'a' }}   # run 49977279261 ran the step
+/// if: ${{ case(false, fromJSON('bad'), 'b') == 'b' }}  # run 49977279374 ran the step
+/// if: ${{ case(fromJSON('bad'), 'a', 'b') == 'a' }}    # run 49977280446 failed the step
+/// ```
+fn collect_case_branches_the_runner_never_evaluates(
+    arguments: &[Expression],
+    never_evaluated: &mut Vec<Span>,
+) {
+    let (pairs, default) = arguments.as_chunks::<2>();
+    for [predicate, value] in pairs {
+        collect_operands_the_runner_never_evaluates(predicate, never_evaluated);
+        match evaluate_constant(predicate) {
+            ConstantValue::Known(LooseJsonValue::Boolean(true)) => {
+                collect_operands_the_runner_never_evaluates(value, never_evaluated);
+                let chosen_end = value.span.end();
+                never_evaluated.extend(
+                    arguments
+                        .iter()
+                        .filter(|later| later.span.start() >= chosen_end)
+                        .map(|later| later.span),
+                );
+                return;
+            }
+            ConstantValue::Known(LooseJsonValue::Boolean(false)) => {
+                never_evaluated.push(value.span)
+            }
+            ConstantValue::Known(_) | ConstantValue::DependsOnRuntime => {
+                collect_operands_the_runner_never_evaluates(value, never_evaluated);
+            }
+        }
+    }
+    for default in default {
+        collect_operands_the_runner_never_evaluates(default, never_evaluated);
     }
 }
