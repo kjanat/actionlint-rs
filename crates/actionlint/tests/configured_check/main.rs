@@ -43,6 +43,7 @@ use actionlint_host_interfaces::{
 use actionlint_suppression_policy::{RuleEnablement, SuppressionPermission};
 
 mod call_path_to_a_workflow_github_rejects;
+mod checkout_directory_fix;
 #[path = "../shared_support/located_text.rs"]
 mod located_text;
 mod manifest_findings_through_calls;

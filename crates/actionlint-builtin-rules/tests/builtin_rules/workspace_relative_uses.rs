@@ -3,7 +3,7 @@ use crate::common::{
     applied_workflow_fixes, findings, manifest_findings, workflow_findings,
 };
 use actionlint_diagnostic::FixApplicability;
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 
 const RULE: &str = "workspace-relative-uses";
 
@@ -195,37 +195,90 @@ fn a_background_checkout_counts_only_after_a_wait_for_it() {
     );
 }
 
-#[test]
-fn a_workspace_path_under_a_checkout_directory_offers_no_fix_when_the_repository_lacks_the_path() {
-    let workflow = indoc! {r#"
+fn help_and_fixed_text_after_the_checkouts(checkouts: &[&str]) -> (Option<String>, Vec<String>) {
+    let checkouts: String = checkouts
+        .iter()
+        .map(|checkout| format!("      - {checkout}\n"))
+        .collect();
+    let workflow = formatdoc! {r#"
         on: push
         jobs:
           test:
             runs-on: ubuntu-latest
             steps:
-              - uses: actions/checkout@v6
-                with: {path: src}
-              - uses: ./src/local
+        {checkouts}      - uses: ./src/local
     "#};
     let project_with_text = |text: &str| {
         let mut fixture = ProjectFixture::new();
         fixture.workflow("workflow.yml", text);
-        fixture.record_nothing_found("./src/local");
+        if text.contains("./src/local") {
+            fixture.record_nothing_found("./src/local");
+        }
         fixture.build()
     };
+    let help = findings(&project_with_text(&workflow), RULE)
+        .into_iter()
+        .find_map(|finding| finding.help);
+    let fixed = applied_fixes("workflow.yml", &workflow, project_with_text, RULE)
+        .into_iter()
+        .map(|applied| {
+            applied
+                .fixed_text
+                .lines()
+                .last()
+                .unwrap_or_default()
+                .trim()
+                .to_owned()
+        })
+        .collect();
+    (help, fixed)
+}
+
+#[test]
+fn a_workspace_path_under_the_directory_of_a_checkout_of_this_repository_maps_to_the_repository() {
+    let mapped = || {
+        (
+            Some(
+                "write \"$/local\" to run the action from this repository at the revision of the run"
+                    .to_owned(),
+            ),
+            vec!["- uses: $/local".to_owned()],
+        )
+    };
+    let unmapped = || {
+        (
+            Some("write \"$/\" and the directory of the action in this repository".to_owned()),
+            Vec::new(),
+        )
+    };
+    let checkout_into =
+        |path: &str| format!("{{uses: actions/checkout@v6, with: {{path: {path}}}}}");
     similar_asserts::assert_eq!(
-        actual: findings(&project_with_text(workflow), RULE)
-            .iter()
-            .map(|finding| (finding.text.as_str(), finding.help.as_deref()))
-            .collect::<Vec<_>>(),
-        expected: [(
-            "./src/local",
-            Some("write \"$/\" and the directory of the action in this repository"),
-        )]
-    );
-    similar_asserts::assert_eq!(
-        actual: applied_fixes("workflow.yml", workflow, project_with_text, RULE),
-        expected: []
+        actual: [
+            vec![checkout_into("src")],
+            vec![checkout_into("./src/")],
+            vec![checkout_into("src, repository: other/repository")],
+            vec![checkout_into("src, ref: v1")],
+            vec![checkout_into("'${{ github.sha }}'")],
+            vec![checkout_into("../src")],
+            vec![format!("{{if: github.event_name == 'push', {}", &checkout_into("src")[1..])],
+            vec![checkout_into("src"), checkout_into("src, repository: other/repository")],
+        ]
+        .map(|checkouts| {
+            help_and_fixed_text_after_the_checkouts(
+                &checkouts.iter().map(String::as_str).collect::<Vec<_>>(),
+            )
+        }),
+        expected: [
+            mapped(),
+            mapped(),
+            unmapped(),
+            unmapped(),
+            unmapped(),
+            unmapped(),
+            unmapped(),
+            unmapped(),
+        ]
     );
 }
 

@@ -365,16 +365,28 @@ fn continue_on_error_is_off(step: &Step) -> bool {
     }
 }
 
+/// What a step that uses `actions/checkout` puts into the workspace.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StepCheckout {
+    NoCheckoutAction,
+    /// The repository of the project at the revision of the run, in the directory that the
+    /// constant `path` input names, or at the workspace root when `path` is absent or empty.
+    ProjectRepository {
+        path: String,
+    },
+    OtherOrUndetermined,
+}
+
 /// The accepted inputs follow `ExecutableChecker.checkout` in the Go implementation.
 ///
 /// - [`executable-bit-execution.go`, line 192][checkout]
 ///
 /// [checkout]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/executable-bit-execution.go#L192
-pub fn checks_out_project_repository_unmodified(uses_step: &UsesActionStep) -> bool {
+pub fn step_checkout(uses_step: &UsesActionStep) -> StepCheckout {
     let Some(UsesReference::Repository(reference)) =
         uses_step.uses.as_ref().map(|uses| &uses.reference)
     else {
-        return false;
+        return StepCheckout::NoCheckoutAction;
     };
     let is_checkout_action = reference.host == ActionHost::DefaultHost
         && reference.owner.eq_ignore_ascii_case("actions")
@@ -385,33 +397,47 @@ pub fn checks_out_project_repository_unmodified(uses_step: &UsesActionStep) -> b
             .as_deref()
             .is_some_and(|git_ref| !git_ref.is_empty());
     if !is_checkout_action {
-        return false;
+        return StepCheckout::NoCheckoutAction;
     }
     let Some(inputs) = &uses_step.inputs else {
-        return true;
+        return StepCheckout::ProjectRepository {
+            path: String::new(),
+        };
     };
     let Templated::Literal(inputs) = inputs else {
-        return false;
+        return StepCheckout::OtherOrUndetermined;
     };
-    inputs.value.entries.iter().all(|entry| match entry {
-        TemplatedMappingEntry::Named { name, value } => {
-            let name = name.value.to_ascii_lowercase();
-            let text = constant_input_text(value);
-            let text = text.as_deref().map(str::trim);
-            match name.as_str() {
-                "repository" | "ref" | "sparse-checkout" | "github-server-url" | "path" => {
-                    text == Some("")
+    let mut path = String::new();
+    for entry in &inputs.value.entries {
+        let TemplatedMappingEntry::Named { name, value } = entry else {
+            return StepCheckout::OtherOrUndetermined;
+        };
+        let name = name.value.to_ascii_lowercase();
+        let text = constant_input_text(value);
+        let text = text.as_deref().map(str::trim);
+        let default = match name.as_str() {
+            "repository" | "ref" | "sparse-checkout" | "github-server-url" => text == Some(""),
+            "path" => match text {
+                Some(text) => {
+                    text.clone_into(&mut path);
+                    true
                 }
-                "clean" => {
-                    text.is_some_and(|text| text.is_empty() || text.eq_ignore_ascii_case("true"))
-                }
-                _ => true,
+                None => false,
+            },
+            "clean" => {
+                text.is_some_and(|text| text.is_empty() || text.eq_ignore_ascii_case("true"))
             }
+            _ => true,
+        };
+        if !default {
+            return StepCheckout::OtherOrUndetermined;
         }
-        TemplatedMappingEntry::ComputedName { .. } | TemplatedMappingEntry::Inserted { .. } => {
-            false
-        }
-    })
+    }
+    StepCheckout::ProjectRepository { path }
+}
+
+pub fn checks_out_project_repository_unmodified(uses_step: &UsesActionStep) -> bool {
+    matches!(step_checkout(uses_step), StepCheckout::ProjectRepository { path } if path.is_empty())
 }
 
 /// An input value written as text, or as one expression with a constant result.
