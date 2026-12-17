@@ -3983,7 +3983,31 @@ const PARALLEL_CHILD_TARGET: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 87] = [
+/// GitHub rejects `if` on a `wait`, `wait-all` or `cancel` step at load with "Unexpected value
+/// 'if'": runs 49972622037, 49972620468 and 49972623494. The control, run 49972625179, ran.
+const WAIT_STEP_IF: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-wait-step-if",
+    &[
+        ProbeFile::new("probe-wait-step-control.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-wait-step-with-if-false.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-key")]),
+        ProbeFile::new(
+            "probe-wait-all-step-with-if-false.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-key")]),
+        ProbeFile::new(
+            "probe-cancel-step-with-if-false.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-key")]),
+    ],
+);
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 88] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -4071,6 +4095,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 87] = [
     &WAIT_ID_CASE,
     &CANCEL_ID_CASE,
     &PARALLEL_CHILD_TARGET,
+    &WAIT_STEP_IF,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4295,6 +4320,11 @@ fn the_pipeline_loads_a_cancel_in_another_case_than_the_step_id_as_github_did() 
 #[test]
 fn the_pipeline_loads_a_wait_or_cancel_of_a_parallel_group_child_as_github_did() {
     assert_the_pipeline_agrees_with_github(&PARALLEL_CHILD_TARGET);
+}
+
+#[test]
+fn the_pipeline_rejects_an_if_on_a_wait_or_cancel_step_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&WAIT_STEP_IF);
 }
 
 #[test]
