@@ -4080,7 +4080,25 @@ const SNAPSHOT_IMAGE_NAME_EXPRESSION: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 91] = [
+/// GitHub reads an infinity literal only in the spelling `Infinity`.
+///
+/// ```yaml
+/// if: ${{ -Infinity < 0 }}  # run 50148310969 ran the step
+/// if: ${{ -infinity < 0 }}  # run 50148306002: "Unexpected symbol: '-infinity'" at load
+/// ```
+const INFINITY_LITERAL_CASE: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-infinity-literal-case",
+    &[
+        ProbeFile::new("probe-signed-infinity-control.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-signed-infinity-lower-case.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "expression-syntax/invalid-syntax")]),
+    ],
+);
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 92] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -4172,6 +4190,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 91] = [
     &SHORT_CIRCUIT_RUN_TIME_FAILURE,
     &CASE_BRANCH_EVALUATION,
     &SNAPSHOT_IMAGE_NAME_EXPRESSION,
+    &INFINITY_LITERAL_CASE,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4411,6 +4430,11 @@ fn the_pipeline_skips_a_failing_call_in_an_operand_the_runner_never_evaluates_as
 #[test]
 fn the_pipeline_skips_a_failing_call_in_an_unchosen_case_branch_as_github_did() {
     assert_the_pipeline_agrees_with_github(&CASE_BRANCH_EVALUATION);
+}
+
+#[test]
+fn the_pipeline_rejects_an_infinity_literal_in_another_case_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&INFINITY_LITERAL_CASE);
 }
 
 #[test]

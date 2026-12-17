@@ -588,6 +588,9 @@ fn numbers_the_runner_rejects_are_one_unrecognized_number_error() {
         ("0o8", 0, 3),
         ("a == 1x", 5, 7),
         ("f(0o8, 1)", 2, 5),
+        ("-infinity", 0, 9),
+        ("-INFINITY", 0, 9),
+        ("+infinity", 0, 9),
     ] {
         let error = lex_expression(input).error.unwrap();
         similar_asserts::assert_eq!(actual: error.kind, expected: SyntaxErrorKind::UnrecognizedNumber, "{input}");
