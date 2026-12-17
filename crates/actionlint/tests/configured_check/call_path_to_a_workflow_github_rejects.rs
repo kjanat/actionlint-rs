@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use actionlint::{CommandLineSettings, InMemoryFileSystem, check_paths_with_configuration};
+use indoc::indoc;
 
 use super::{environment, no_remote_files};
 
@@ -15,9 +16,13 @@ fn repository_of(files: &[(&str, &str)]) -> InMemoryFileSystem {
 
 fn workflow_call_codes_of_the_entry(files: &[(&str, &str)]) -> Vec<String> {
     let (entry, _) = files[0];
+    workflow_call_codes_of(&repository_of(files), entry)
+}
+
+fn workflow_call_codes_of(file_system: &InMemoryFileSystem, entry: &str) -> Vec<String> {
     let checked = check_paths_with_configuration(
         &environment(
-            &repository_of(files),
+            file_system,
             &no_remote_files,
             Some(PathBuf::from("platform-cache")),
         ),
@@ -85,5 +90,80 @@ fn a_check_of_the_entry_alone_reports_a_workflow_github_rejects_anywhere_on_its_
             vec!["called-workflow-fails-to-load".to_owned()],
             Vec::new(),
         ]
+    );
+}
+
+/// GitHub ran a strategy with an inserted `max-parallel`: run 48331006818 of
+/// kjanat/action-ref-lab. A matrix whose `${{ insert }}` repeats an axis loads, and the run fails
+/// at startup.
+#[test]
+fn a_check_of_the_caller_alone_loads_a_callee_with_an_inserted_strategy_key_or_a_repeated_axis() {
+    let caller = (
+        "caller.yml",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              call:
+                uses: ./.github/workflows/callee.yml
+        "#},
+    );
+    let callee_with_matrix = |matrix: &'static str| ("callee.yml", matrix);
+    similar_asserts::assert_eq!(
+        actual: [
+            workflow_call_codes_of_the_entry(&[
+                caller,
+                callee_with_matrix(indoc! {r#"
+                    on: workflow_call
+                    permissions: {}
+                    jobs:
+                      test:
+                        runs-on: ubuntu-slim
+                        strategy:
+                          fail-fast: true
+                          ${{ insert }}:
+                            max-parallel: 2
+                          matrix:
+                            os: [literal]
+                        steps:
+                          - run: echo
+                "#}),
+            ]),
+            workflow_call_codes_of_the_entry(&[
+                caller,
+                callee_with_matrix(indoc! {r#"
+                    on: workflow_call
+                    permissions: {}
+                    jobs:
+                      test:
+                        runs-on: ubuntu-slim
+                        strategy:
+                          matrix:
+                            os: [a]
+                            ${{ insert }}:
+                              os: [b]
+                        steps:
+                          - run: echo
+                "#}),
+            ]),
+            workflow_call_codes_of_the_entry(&[
+                caller,
+                callee_with_matrix(indoc! {r#"
+                    on: workflow_call
+                    permissions: {}
+                    jobs:
+                      test:
+                        runs-on: ubuntu-slim
+                        strategy:
+                          matrix:
+                            ${{ insert }}:
+                              os: [b]
+                            os: [a]
+                        steps:
+                          - run: echo
+                "#}),
+            ]),
+        ],
+        expected: [Vec::<String>::new(), Vec::new(), Vec::new()]
     );
 }

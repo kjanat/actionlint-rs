@@ -3880,7 +3880,26 @@ const CALL_CHAIN_TO_A_WORKFLOW_GITHUB_REJECTS: ProbeDirectory = ProbeDirectory::
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 83] = [
+/// GitHub ran a workflow that inserts `max-parallel` into `strategy`: run 48331006818 of
+/// kjanat/action-ref-lab at commit b6b5ad2ec5a3bcf9afb2426f7f8531035c0daf18.
+///
+/// ```yaml
+/// strategy:
+///   fail-fast: true
+///   ${{ insert }}:
+///     max-parallel: 2
+///   matrix:
+///     os: [literal]
+/// ```
+const STRATEGY_INSERT_MAX_PARALLEL: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-strategy-insert-max-parallel",
+    &[ProbeFile::new(
+        "probe-strategy-insert-max-parallel.yml",
+        GithubVerdict::Ran,
+    )],
+);
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 84] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -3964,6 +3983,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 83] = [
     &CALL_OF_A_WORKFLOW_ANOTHER_RULE_REJECTS,
     &FLOW_EVENT_KEYS_WITH_A_COLON,
     &CALL_CHAIN_TO_A_WORKFLOW_GITHUB_REJECTS,
+    &STRATEGY_INSERT_MAX_PARALLEL,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4168,6 +4188,11 @@ fn the_pipeline_compares_flow_event_keys_with_their_colon_as_github_did() {
 #[test]
 fn the_pipeline_rejects_a_call_path_to_a_workflow_github_rejects_as_github_did() {
     assert_the_pipeline_agrees_with_github(&CALL_CHAIN_TO_A_WORKFLOW_GITHUB_REJECTS);
+}
+
+#[test]
+fn the_pipeline_runs_a_strategy_with_an_inserted_max_parallel_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&STRATEGY_INSERT_MAX_PARALLEL);
 }
 
 #[test]
