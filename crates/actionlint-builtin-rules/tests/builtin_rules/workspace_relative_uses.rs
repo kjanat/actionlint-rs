@@ -200,14 +200,17 @@ fn help_and_fixed_text_after_the_checkouts(checkouts: &[&str]) -> (Option<String
         .iter()
         .map(|checkout| format!("      - {checkout}\n"))
         .collect();
-    let workflow = formatdoc! {r#"
+    help_and_fixed_text_of(&formatdoc! {r#"
         on: push
         jobs:
           test:
             runs-on: ubuntu-latest
             steps:
         {checkouts}      - uses: ./src/local
-    "#};
+    "#})
+}
+
+fn help_and_fixed_text_of(workflow: &str) -> (Option<String>, Vec<String>) {
     let project_with_text = |text: &str| {
         let mut fixture = ProjectFixture::new();
         fixture.workflow("workflow.yml", text);
@@ -216,10 +219,10 @@ fn help_and_fixed_text_after_the_checkouts(checkouts: &[&str]) -> (Option<String
         }
         fixture.build()
     };
-    let help = findings(&project_with_text(&workflow), RULE)
+    let help = findings(&project_with_text(workflow), RULE)
         .into_iter()
         .find_map(|finding| finding.help);
-    let fixed = applied_fixes("workflow.yml", &workflow, project_with_text, RULE)
+    let fixed = applied_fixes("workflow.yml", workflow, project_with_text, RULE)
         .into_iter()
         .map(|applied| {
             applied
@@ -263,6 +266,10 @@ fn a_workspace_path_under_the_directory_of_a_checkout_of_this_repository_maps_to
             vec![checkout_into("../src")],
             vec![format!("{{if: github.event_name == 'push', {}", &checkout_into("src")[1..])],
             vec![checkout_into("src"), checkout_into("src, repository: other/repository")],
+            vec![
+                checkout_into("src"),
+                format!("{{if: false, {}", &checkout_into("other")[1..]),
+            ],
         ]
         .map(|checkouts| {
             help_and_fixed_text_after_the_checkouts(
@@ -278,7 +285,28 @@ fn a_workspace_path_under_the_directory_of_a_checkout_of_this_repository_maps_to
             unmapped(),
             unmapped(),
             unmapped(),
+            mapped(),
         ]
+    );
+}
+
+#[test]
+fn a_checkout_in_a_job_under_a_constant_false_condition_maps_no_workspace_path() {
+    similar_asserts::assert_eq!(
+        actual: help_and_fixed_text_of(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                if: false
+                runs-on: ubuntu-latest
+                steps:
+                  - {uses: actions/checkout@v6, with: {path: src}}
+                  - uses: ./src/local
+        "#}),
+        expected: (
+            Some("write \"$/\" and the directory of the action in this repository".to_owned()),
+            Vec::new(),
+        )
     );
 }
 

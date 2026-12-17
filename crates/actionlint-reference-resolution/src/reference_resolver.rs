@@ -338,7 +338,7 @@ impl ReferenceResolver<'_> {
         if let StepSequenceOwner::CompositeAction { .. } = site.owner {
             return WorkspacePath::InTheRepository(directory);
         }
-        match checkout_before_step(site.position) {
+        match checkout_before_step(site.owner, site.position) {
             CheckoutBeforeStep::NoCheckoutStep => WorkspacePath::InTheRepository(directory),
             CheckoutBeforeStep::ProjectRepository {
                 directory: checkout,

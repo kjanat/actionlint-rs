@@ -916,6 +916,18 @@ fn a_cancellation_request_stops_resolution_before_the_next_uses_site() {
 }
 
 fn resolution_of_src_local_after(checkout: &str) -> Vec<(String, Resolved)> {
+    resolution_of_src_local_in(&formatdoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - {checkout}
+              - uses: ./src/local
+    "#})
+}
+
+fn resolution_of_src_local_in(workflow: &str) -> Vec<(String, Resolved)> {
     let local = indoc! {r#"
         name: local
         runs:
@@ -923,18 +935,7 @@ fn resolution_of_src_local_after(checkout: &str) -> Vec<(String, Resolved)> {
           main: index.js
     "#};
     let file_system = InMemoryFileSystem::new()
-        .with_file(
-            "repo/.github/workflows/ci.yml",
-            formatdoc! {r#"
-                on: push
-                jobs:
-                  build:
-                    runs-on: ubuntu-latest
-                    steps:
-                      - {checkout}
-                      - uses: ./src/local
-            "#},
-        )
+        .with_file("repo/.github/workflows/ci.yml", workflow)
         .with_file("repo/local/action.yml", local)
         .with_file("repo/src/local/action.yml", local);
     let discovered = discover_named_workflow(&file_system, Path::new("repo")).unwrap();
@@ -976,6 +977,42 @@ fn a_workspace_path_resolves_through_the_directory_of_the_checkout_of_this_repos
             src_local(Resolved::Unresolved),
             src_local(Resolved::Unresolved),
             src_local(Resolved::Unresolved),
+        ]
+    );
+}
+
+/// A checkout step under a constant-false `if` never runs, and the checkout before it decides
+/// where this repository lies in the workspace.
+#[test]
+fn a_workspace_path_resolves_past_a_checkout_that_a_constant_false_condition_skips() {
+    let src_local = |resolved| vec![("./src/local".to_owned(), resolved)];
+    similar_asserts::assert_eq!(
+        actual: [
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - {uses: actions/checkout@v6, with: {path: src}}
+                      - {if: false, uses: actions/checkout@v6, with: {path: other}}
+                      - uses: ./src/local
+            "#},
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    if: false
+                    runs-on: ubuntu-latest
+                    steps:
+                      - {uses: actions/checkout@v6, with: {path: src}}
+                      - uses: ./src/local
+            "#},
+        ]
+        .map(resolution_of_src_local_in),
+        expected: [
+            src_local(manifest("local", "repo/local/action.yml")),
+            src_local(manifest("src/local", "repo/src/local/action.yml")),
         ]
     );
 }

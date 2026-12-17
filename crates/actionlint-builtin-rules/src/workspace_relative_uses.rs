@@ -7,7 +7,7 @@ use actionlint_project_model::{
 };
 use actionlint_rule_api::{
     ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
-    UsesStep, UsesStepView,
+    ScopeOwner, UsesStep, UsesStepView,
 };
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{StepExecution, UsesReference, UsesSpecification};
@@ -107,7 +107,12 @@ impl Rule for WorkspaceRelativeUses {
         {
             return;
         }
-        let checkout_directory = match checkout_before_step(preceding.position) {
+        let checkout_before = if let ScopeOwner::Steps(owner) = context.scope().owner {
+            checkout_before_step(owner, preceding.position)
+        } else {
+            CheckoutBeforeStep::Undetermined
+        };
+        let checkout_directory = match checkout_before {
             CheckoutBeforeStep::ProjectRepository { directory } if !directory.is_empty() => {
                 Some(directory)
             }
