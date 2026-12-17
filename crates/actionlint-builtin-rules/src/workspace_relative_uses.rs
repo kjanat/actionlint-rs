@@ -85,48 +85,27 @@ impl Rule for WorkspaceRelativeUses {
         } else {
             CheckoutBeforeStep::Undetermined
         };
-        let the_last_checkout_puts_the_repository_at_the_root = matches!(
-            &checkout_before,
-            CheckoutBeforeStep::ProjectRepository { directory } if directory.is_empty()
+        let a_checkout_of_this_repository_holds_the_path = matches!(
+            checkout_before,
+            CheckoutBeforeStep::ProjectRepository { .. }
         );
         if preceding.workspace == WorkspaceCheckout::NothingCheckedOut
-            || the_last_checkout_puts_the_repository_at_the_root
+            || a_checkout_of_this_repository_holds_the_path
         {
             return;
         }
-        let checkout_directory = match checkout_before {
-            CheckoutBeforeStep::ProjectRepository { directory } if !directory.is_empty() => {
-                Some(directory)
-            }
-            CheckoutBeforeStep::ProjectRepository { .. }
-            | CheckoutBeforeStep::NoCheckoutStep
-            | CheckoutBeforeStep::Undetermined => None,
-        };
-        let path_in_the_repository = checkout_directory.as_deref().and_then(|checkout| {
-            written
-                .strip_prefix("./")?
-                .strip_prefix(checkout)?
-                .strip_prefix('/')
-                .filter(|rest| !rest.is_empty())
-                .map(|rest| (checkout, rest))
-        });
-        let (help, fix) = match path_in_the_repository {
-            Some((checkout, rest)) => (
-                format!(
-                    "write \"$/{rest}\" to run the action from this repository at the revision of the run"
-                ),
-                checkout_directory_fix(context, uses, checkout, rest),
-            ),
-            None if repository_holds_no_action_there(context) => (
+        let (help, fix) = if repository_holds_no_action_there(context) {
+            (
                 "write \"$/\" and the directory of the action in this repository".to_owned(),
                 None,
-            ),
-            None => (
+            )
+        } else {
+            (
                 format!(
                     "write \"{self_repository_reference}\" to run the action from this repository at the revision of the run"
                 ),
                 self_repository_fix(context, uses, FixApplicability::NeedsReview),
-            ),
+            )
         };
         report.report_with_severity(
             &WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT,
@@ -139,31 +118,6 @@ impl Rule for WorkspaceRelativeUses {
             fix,
         );
     }
-}
-
-/// A fix that turns `./<checkout directory>` of a verbatim `./<checkout directory>/<path>`
-/// into `$`.
-fn checkout_directory_fix(
-    context: &RuleContext<'_, UsesStep>,
-    uses: &UsesSpecification,
-    checkout: &str,
-    rest: &str,
-) -> Option<ProposedFix> {
-    let span = uses.verbatim_text_span?;
-    let written = editable_source_text(context, span)?;
-    if written != uses.text.value {
-        return None;
-    }
-    let end = span.start().to_u32() + u32::try_from(2 + checkout.len()).ok()?;
-    let directory = Span::new(span.start(), ByteOffset::new(end))?;
-    Some(ProposedFix {
-        title: format!("Write \"$/{rest}\""),
-        applicability: FixApplicability::NeedsReview,
-        edits: vec![ProposedEdit {
-            span: directory,
-            replacement: "$".to_owned(),
-        }],
-    })
 }
 
 pub(crate) fn repository_holds_no_action_there(context: &RuleContext<'_, UsesStep>) -> bool {
