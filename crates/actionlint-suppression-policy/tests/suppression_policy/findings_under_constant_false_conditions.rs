@@ -238,3 +238,89 @@ fn a_failure_in_the_if_of_a_skipped_job_or_step_stays_and_what_the_if_skips_is_d
         expected: ["skipped-job-condition", "skipped-step-condition", "skipped-step-env"]
     );
 }
+
+const WORKFLOW_LEVEL_PLACES: &str = indoc! {r#"
+    on:
+      workflow_call:
+        outputs:
+          result:
+            value: ${{ 'called-workflow-output' }}
+    permissions: {}
+    env:
+      VALUE: workflow-env
+    jobs:
+      skipped:
+        if: false
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo
+"#};
+
+/// A skipped job evaluates no workflow `env`. No source says when GitHub evaluates the outputs of
+/// a called workflow, so a failure there stays.
+#[test]
+fn a_failure_at_a_workflow_level_place_without_a_known_guard_stays() {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            ".github/workflows/ci.yml",
+            WORKFLOW_LEVEL_PLACES,
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let project = builder.build();
+    let finding_at = |text: &str| {
+        let start = WORKFLOW_LEVEL_PLACES.find(text).unwrap();
+        Diagnostic::new(
+            RuleId::new("place-check").unwrap(),
+            DiagnosticCode::new("place-failure").unwrap(),
+            Severity::Error,
+            Location {
+                source: project.documents()[0].source().id(),
+                span: Span::new(
+                    ByteOffset::from_usize(start).unwrap(),
+                    ByteOffset::from_usize(start + text.len()).unwrap(),
+                )
+                .unwrap(),
+            },
+            "place failure",
+        )
+        .with_github_rejection(Some(GithubRejection::WhereGithubEvaluatesThePlace))
+    };
+    let declaration = RuleDeclaration::new(
+        RuleId::new("place-check").unwrap(),
+        "test rule",
+        "DocumentFile",
+        vec![DeclaredCode::new(
+            DiagnosticCode::new("place-failure").unwrap(),
+            Severity::Error,
+        )],
+        Vec::new(),
+    )
+    .unwrap();
+    let outcome = apply_policy(
+        &project,
+        &[declaration],
+        vec![
+            finding_at("called-workflow-output"),
+            finding_at("workflow-env"),
+        ],
+        &Completeness::complete(),
+        &SuppressionPolicy::default(),
+    )
+    .unwrap();
+    let kept: Vec<&str> = outcome
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == "place-check")
+        .map(|diagnostic| {
+            project
+                .source(diagnostic.origin().source)
+                .unwrap()
+                .slice(diagnostic.origin().span)
+                .unwrap()
+        })
+        .collect();
+    similar_asserts::assert_eq!(actual: kept, expected: ["called-workflow-output"]);
+}
