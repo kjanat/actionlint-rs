@@ -1,0 +1,13 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - id: checkout
+        run: sleep 20
+        background: true
+      - cancel: checkout
+      - run: echo done
