@@ -3898,7 +3898,32 @@ const STRATEGY_INSERT_MAX_PARALLEL: ProbeDirectory = ProbeDirectory::new(
     )],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 84] = [
+/// GitHub compares a `wait` target with the step IDs with their case. Run 49961001182 loaded
+/// `wait: CHECKOUT` after `id: checkout`, and the wait returned at once. The control, run
+/// 49961001161, waited.
+const WAIT_ID_CASE: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-wait-id-case",
+    &[
+        ProbeFile::new(
+            "probe-wait-for-a-background-step-control.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-wait-for-a-background-step-in-other-case.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(
+            Severity::Warning,
+            "parallel-steps/reference-to-step-not-in-background",
+        )])
+        .with_findings_github_contradicts(&[(
+            Severity::Error,
+            "parallel-steps/reference-to-unknown-step",
+        )]),
+    ],
+);
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 85] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -3983,6 +4008,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 84] = [
     &FLOW_EVENT_KEYS_WITH_A_COLON,
     &CALL_CHAIN_TO_A_WORKFLOW_GITHUB_REJECTS,
     &STRATEGY_INSERT_MAX_PARALLEL,
+    &WAIT_ID_CASE,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4192,6 +4218,11 @@ fn the_pipeline_rejects_a_call_path_to_a_workflow_github_rejects_as_github_did()
 #[test]
 fn the_pipeline_runs_a_strategy_with_an_inserted_max_parallel_as_github_did() {
     assert_the_pipeline_agrees_with_github(&STRATEGY_INSERT_MAX_PARALLEL);
+}
+
+#[test]
+fn the_pipeline_loads_a_wait_in_another_case_than_the_step_id_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&WAIT_ID_CASE);
 }
 
 #[test]

@@ -141,6 +141,7 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - GitHub rejects `!!int` on a quoted scalar or a word, `!!bool` on `yes`, an unknown tag such as `!custom`, and a second `%TAG` for one handle at load.
 - A YAML anchor, alias, merge key, bare `!` tag, `:` inside a flow plain scalar or second document in an action manifest fails the step that uses the action. A merge key in a workflow file fails the file at load.
 - GitHub reads the first document of a workflow file up to its root node and ignores the rest. A workflow file that holds only `"a" "b"` reads as the scalar `a` and fails at load.
+- GitHub loads a `wait` target that matches an earlier step ID only in another case, and the wait returns at once without waiting for that step.
 - GitHub skips a step or job under a constant-false `if` and the run succeeds, so a finding that fails that step or job when it runs is dropped, and a finding at load or at startup stays.
 
 ## Commands
