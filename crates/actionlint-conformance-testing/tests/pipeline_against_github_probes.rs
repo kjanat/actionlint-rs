@@ -4098,7 +4098,50 @@ const INFINITY_LITERAL_CASE: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 92] = [
+/// GitHub reads `NaN` as a number that equals nothing, itself included.
+///
+/// ```yaml
+/// if: ${{ NaN }}         # run 50149528826 skipped the step
+/// if: ${{ NaN == NaN }}  # run 50149528650 skipped the step
+/// if: ${{ NaN != NaN }}  # run 50149529884 ran the step
+/// timeout-minutes: ${{ NaN }}  # run 50149528590 ran the job
+/// ```
+const NAN_LITERAL: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-nan-literal",
+    &[
+        ProbeFile::new("probe-nan-condition.yml", GithubVerdict::Ran)
+            .with_required_findings(&[(Severity::Warning, "if-cond/constant-false-condition")]),
+        ProbeFile::new("probe-nan-equals-nan.yml", GithubVerdict::Ran)
+            .with_required_findings(&[(Severity::Warning, "if-cond/constant-false-condition")]),
+        ProbeFile::new("probe-nan-job-timeout.yml", GithubVerdict::Ran),
+        ProbeFile::new("probe-nan-not-equal-nan-control.yml", GithubVerdict::Ran)
+            .with_required_findings(&[(Severity::Warning, "if-cond/constant-true-condition")]),
+    ],
+);
+
+/// GitHub runs a job or step whose `timeout-minutes` is a plain number past the range of a
+/// double, such as `+` followed by 400 nines.
+///
+/// Runs 50149772855, 50149770702 and 50149770805 succeeded.
+const TIMEOUT_OVERFLOW: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-timeout-overflow",
+    &[
+        ProbeFile::new(
+            "probe-job-timeout-negative-overflow.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-job-timeout-positive-overflow.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-step-timeout-positive-overflow.yml",
+            GithubVerdict::Ran,
+        ),
+    ],
+);
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 94] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -4191,6 +4234,8 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 92] = [
     &CASE_BRANCH_EVALUATION,
     &SNAPSHOT_IMAGE_NAME_EXPRESSION,
     &INFINITY_LITERAL_CASE,
+    &NAN_LITERAL,
+    &TIMEOUT_OVERFLOW,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4435,6 +4480,16 @@ fn the_pipeline_skips_a_failing_call_in_an_unchosen_case_branch_as_github_did() 
 #[test]
 fn the_pipeline_rejects_an_infinity_literal_in_another_case_as_github_did() {
     assert_the_pipeline_agrees_with_github(&INFINITY_LITERAL_CASE);
+}
+
+#[test]
+fn the_pipeline_reads_a_nan_literal_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&NAN_LITERAL);
+}
+
+#[test]
+fn the_pipeline_runs_a_timeout_past_the_range_of_a_double_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&TIMEOUT_OVERFLOW);
 }
 
 #[test]
