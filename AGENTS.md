@@ -113,6 +113,7 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - A branch filter with a backslash before a letter, such as `release-\a`, loads and matches no branch.
 - A job container or a service on `ubuntu-slim` fails the job at "Initialize containers".
 - GitHub rejects `snapshot.version` with a pattern syntax defect, such as `v[0-`.
+- `snapshot.image-name` takes an expression, such as `${{ github.event_name }}`.
 - GitHub keeps the first 10 errors, 10 warnings and 10 notices of a step and 50 annotations of a job, and drops the others without a message.
 - GitHub stores an annotation over several lines without its columns and shows every annotation under the last line of its span. The diff view keeps the line breaks and leading spaces of a message. The file view shows no annotations.
 - An expression result of the wrong type in `strategy`, `runs-on`, `environment`, `concurrency.group` or a job `timeout-minutes` or `continue-on-error` fails the run at startup with no job.

@@ -264,6 +264,7 @@ fn field_reading(site: ExpressionSite) -> FieldReading {
         | ExpressionSite::JobDeploymentEnvironmentUrl
         | ExpressionSite::JobOutputValue
         | ExpressionSite::JobDefaultsRun
+        | ExpressionSite::JobSnapshotImageName
         | ExpressionSite::JobSnapshotCondition => FieldReading::ForTheJob,
         ExpressionSite::JobStepName
         | ExpressionSite::JobStepCondition

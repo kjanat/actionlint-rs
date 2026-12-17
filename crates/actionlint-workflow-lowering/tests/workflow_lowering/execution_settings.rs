@@ -458,7 +458,7 @@ fn containers_services_environments_and_snapshots() {
     else {
         panic!()
     };
-    similar_asserts::assert_eq!(actual: image_name.as_ref().unwrap().value, expected: "custom");
+    similar_asserts::assert_eq!(actual: text(image_name.as_ref().unwrap()), expected: "custom");
     assert!(condition.is_some());
     similar_asserts::assert_eq!(actual: version.as_ref().unwrap().text.value, expected: "2");
     let fixture = Fixture::new(indoc! {r#"
