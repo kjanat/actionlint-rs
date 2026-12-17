@@ -47,7 +47,7 @@ WASM_BINDGEN_VERSION                   = { value = "{{ tools['wasm-bindgen'].ver
 }
 "upstream/actions-runner"           = {
   url    = "https://github.com/actions/runner.git",
-  ref    = "b48fb9722f7a73c5ccdc6701d795c34c4158d81f",
+  ref    = "55f52e57985ab40b2bce0e5747564787525abaae",
   filter = "blob:none"
 }
 "upstream/schemastore"              = {
