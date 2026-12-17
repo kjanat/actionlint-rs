@@ -167,3 +167,46 @@ fn a_check_of_the_caller_alone_loads_a_callee_with_an_inserted_strategy_key_or_a
         expected: [Vec::<String>::new(), Vec::new(), Vec::new()]
     );
 }
+
+#[test]
+fn a_check_of_the_entry_alone_reports_a_wrapper_that_calls_a_workflow_outside_the_workflows_directory()
+ {
+    let file_system = repository_of(&[
+        (
+            "entry.yml",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  call:
+                    uses: ./.github/workflows/wrapper.yml
+            "#},
+        ),
+        (
+            "wrapper.yml",
+            indoc! {r#"
+                on: workflow_call
+                permissions: {}
+                jobs:
+                  call:
+                    uses: ./outside.yml
+            "#},
+        ),
+    ])
+    .with_file(
+        "repo/outside.yml",
+        indoc! {r#"
+            on: workflow_call
+            permissions: {}
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
+    );
+    similar_asserts::assert_eq!(
+        actual: workflow_call_codes_of(&file_system, "entry.yml"),
+        expected: ["called-workflow-fails-to-load"]
+    );
+}
