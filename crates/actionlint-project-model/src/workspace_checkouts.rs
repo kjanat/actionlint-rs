@@ -25,7 +25,8 @@ pub enum CheckoutBeforeStep {
 /// checkout into another directory leaves `workspace_path` as the checkouts before it left it.
 /// When only checkouts into other directories run, what lies at `workspace_path` is undetermined.
 /// The children of a `parallel` group run at the same time, so two checkouts of one group that
-/// hold `workspace_path` leave it undetermined.
+/// hold `workspace_path` leave it undetermined. A background checkout that holds `workspace_path`
+/// and that no `wait` ends before the latest checkout can finish after it.
 ///
 /// A checkout step under a constant-false `if`, its own or the job's, never runs.
 pub fn checkout_before_step(
@@ -78,11 +79,28 @@ pub fn checkout_before_step(
                 && checkout.as_ref().is_some_and(holds_the_path)
         })
     });
+    let races_an_earlier_background_checkout =
+        checkouts[..position]
+            .iter()
+            .enumerate()
+            .any(|(earlier, other)| {
+                other.as_ref().is_some_and(|other| {
+                    other.in_background
+                        && holds_the_path(other)
+                        && !waited_for(
+                            earlier_steps[earlier],
+                            &earlier_steps[earlier + 1..position],
+                        )
+                })
+            });
     let completes =
         completes_before_later_steps(earlier_steps[position], &earlier_steps[position + 1..]);
     match &checkout.directory {
         Some(directory)
-            if checkout.project_repository && completes && !races_another_checkout_of_its_group =>
+            if checkout.project_repository
+                && completes
+                && !races_another_checkout_of_its_group
+                && !races_an_earlier_background_checkout =>
         {
             CheckoutBeforeStep::ProjectRepository {
                 directory: directory.clone(),
@@ -96,6 +114,7 @@ pub fn checkout_before_step(
 struct RunningCheckout {
     directory: Option<String>,
     project_repository: bool,
+    in_background: bool,
 }
 
 fn running_checkout(step: &Step) -> Option<RunningCheckout> {
@@ -115,6 +134,10 @@ fn running_checkout(step: &Step) -> Option<RunningCheckout> {
             .as_deref()
             .and_then(checkout_directory_in_the_workspace),
         project_repository,
+        in_background: uses_step
+            .background
+            .as_ref()
+            .is_some_and(|background| background.value),
     })
 }
 

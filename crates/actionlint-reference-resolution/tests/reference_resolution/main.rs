@@ -1073,3 +1073,45 @@ fn a_workspace_path_that_two_checkouts_of_one_parallel_group_hold_is_unresolved(
         ]
     );
 }
+
+/// A background checkout runs on until a `wait` for it, so a checkout after it can finish first.
+#[test]
+fn a_workspace_path_that_an_unwaited_background_checkout_also_holds_is_unresolved() {
+    let src_local = |resolved| vec![("./src/local".to_owned(), resolved)];
+    similar_asserts::assert_eq!(
+        actual: [
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - id: tools
+                        uses: actions/checkout@v6
+                        background: true
+                        with: {repository: octo/tools, path: src}
+                      - {uses: actions/checkout@v6, with: {path: src}}
+                      - uses: ./src/local
+            "#},
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - id: tools
+                        uses: actions/checkout@v6
+                        background: true
+                        with: {repository: octo/tools, path: src}
+                      - wait: tools
+                      - {uses: actions/checkout@v6, with: {path: src}}
+                      - uses: ./src/local
+            "#},
+        ]
+        .map(resolution_of_src_local_in),
+        expected: [
+            src_local(Resolved::Unresolved),
+            src_local(manifest("local", "repo/local/action.yml")),
+        ]
+    );
+}
