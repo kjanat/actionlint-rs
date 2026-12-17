@@ -399,6 +399,7 @@ impl Lowerer {
         let mut fields = Fields {
             span: classified.span,
             values: Vec::new(),
+            inserted_values: Vec::new(),
         };
         let valid_keys_in_the_mapping: Vec<&'static str> = classified
             .literal_entries
@@ -462,6 +463,9 @@ impl Lowerer {
         let has_computed_keys = !classified.computed_entries.is_empty();
         for entry in classified.computed_entries {
             let value = self.raw_value(entry.value, expressions);
+            if let ComputedEntryKey::InsertDirective { .. } = entry.key {
+                fields.inserted_values.push(value.clone());
+            }
             self.unrecognized.computed_keys.push(ComputedKeyEntry {
                 position,
                 key: entry.key.into_mapping_key(),

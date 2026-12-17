@@ -255,6 +255,7 @@ impl Lowerer {
                 matrix: fields
                     .value("matrix")
                     .and_then(|value| lowerer.matrix(value)),
+                inserted_values: fields.inserted_values,
             })
         })
     }
