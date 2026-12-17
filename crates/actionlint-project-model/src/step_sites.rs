@@ -1,3 +1,4 @@
+use actionlint_source_text::Span;
 use actionlint_workflow_model::{
     ActionExecution, JobKind, Step, StepSequenceItem, StepSequenceItems, StepSequenceOwner,
 };
@@ -38,10 +39,24 @@ pub fn step_sites_of(project: &Project) -> Vec<StepSite<'_>> {
 }
 
 pub(crate) fn index_step_sites(project: &Project) -> Vec<StepSite<'_>> {
+    project
+        .documents()
+        .iter()
+        .flat_map(step_sites_of_document)
+        .collect()
+}
+
+pub fn step_site_at(document: &ProjectDocument, step_span: Span) -> Option<StepSite<'_>> {
+    step_sites_of_document(document)
+        .into_iter()
+        .find(|site| site.step.span == step_span)
+}
+
+fn step_sites_of_document(document: &ProjectDocument) -> Vec<StepSite<'_>> {
     let mut sites = Vec::new();
-    for document in project.documents() {
+    {
         let Some(model) = document.model() else {
-            continue;
+            return sites;
         };
         for sequence in step_sequences_of(model) {
             let mut add = |step, position| {

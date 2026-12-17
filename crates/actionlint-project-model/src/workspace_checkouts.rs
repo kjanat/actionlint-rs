@@ -1,0 +1,116 @@
+use actionlint_workflow_model::{
+    StaticCondition, Step, StepExecution, Templated, static_condition,
+};
+
+use crate::step_site_settings::{StepCheckout, step_checkout};
+use crate::step_sites::StepPosition;
+use crate::steps_in_sequence;
+
+/// What the last `actions/checkout` before a step leaves in the workspace.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CheckoutBeforeStep {
+    NoCheckoutStep,
+    /// This repository at the revision of the run, in `directory` of the workspace. An empty
+    /// directory is the workspace root.
+    ProjectRepository {
+        directory: String,
+    },
+    Undetermined,
+}
+
+pub fn checkout_before_step(position: StepPosition<'_>) -> CheckoutBeforeStep {
+    let earlier = match position {
+        StepPosition::Sequential { earlier } => earlier,
+        StepPosition::InsideParallelGroup { earlier_than_group } => earlier_than_group,
+    };
+    let earlier_steps = steps_in_sequence(earlier);
+    earlier_steps
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(position, step)| {
+            let StepExecution::UsesAction(uses_step) = &step.execution else {
+                return None;
+            };
+            match step_checkout(uses_step) {
+                StepCheckout::NoCheckoutAction => None,
+                StepCheckout::ProjectRepository { path }
+                    if completes_before_later_steps(step, &earlier_steps[position + 1..]) =>
+                {
+                    Some(
+                        checkout_directory_in_the_workspace(&path)
+                            .map_or(CheckoutBeforeStep::Undetermined, |directory| {
+                                CheckoutBeforeStep::ProjectRepository { directory }
+                            }),
+                    )
+                }
+                StepCheckout::ProjectRepository { .. } | StepCheckout::OtherOrUndetermined => {
+                    Some(CheckoutBeforeStep::Undetermined)
+                }
+            }
+        })
+        .unwrap_or(CheckoutBeforeStep::NoCheckoutStep)
+}
+
+/// A step completes before the steps after it when it runs under an absent or constant-true
+/// condition, fails the job on an error, and runs in sequence or in the background with a later
+/// `wait` for it.
+pub fn completes_before_later_steps(step: &Step, later_steps: &[&Step]) -> bool {
+    let (condition, background) = match &step.execution {
+        StepExecution::UsesAction(uses) => (uses.condition.as_ref(), uses.background.as_ref()),
+        StepExecution::RunScript(run) => (run.condition.as_ref(), run.background.as_ref()),
+        StepExecution::WaitForBackgroundSteps(_)
+        | StepExecution::WaitForAllBackgroundSteps(_)
+        | StepExecution::CancelBackgroundStep(_)
+        | StepExecution::Ambiguous(_)
+        | StepExecution::Undetermined => (None, None),
+    };
+    let runs_and_completes = matches!(
+        static_condition(condition),
+        StaticCondition::Absent | StaticCondition::ConstantTrue
+    ) && step
+        .continue_on_error
+        .as_ref()
+        .is_none_or(|continue_on_error| continue_on_error.literal() == Some(&false));
+    let waited = match background {
+        Some(background) if background.value => waited_for(step, later_steps),
+        Some(_) | None => true,
+    };
+    runs_and_completes && waited
+}
+
+/// `wait-all` waits for every earlier background step, and `wait` for the ones it names.
+fn waited_for(background_step: &Step, later_steps: &[&Step]) -> bool {
+    later_steps.iter().any(|later| match &later.execution {
+        StepExecution::WaitForAllBackgroundSteps(_) => true,
+        StepExecution::WaitForBackgroundSteps(wait) => {
+            let Some(Templated::Literal(step_ids)) = &wait.step_ids else {
+                return false;
+            };
+            background_step
+                .id
+                .as_ref()
+                .is_some_and(|id| step_ids.value.iter().any(|waited| waited.value == id.value))
+        }
+        StepExecution::RunScript(_)
+        | StepExecution::UsesAction(_)
+        | StepExecution::CancelBackgroundStep(_)
+        | StepExecution::Ambiguous(_)
+        | StepExecution::Undetermined => false,
+    })
+}
+
+/// The directory below the workspace root that a constant checkout `path` names.
+fn checkout_directory_in_the_workspace(path: &str) -> Option<String> {
+    if path.starts_with('/') || path.contains(['\\', '$', '~', ':']) {
+        return None;
+    }
+    let segments: Vec<&str> = path
+        .split('/')
+        .filter(|segment| !segment.is_empty() && *segment != ".")
+        .collect();
+    if segments.contains(&"..") {
+        return None;
+    }
+    Some(segments.join("/"))
+}
