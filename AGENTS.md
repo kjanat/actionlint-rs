@@ -49,6 +49,14 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - Push the files as `.github/workflows/` of a commit on a `probe/<topic>` branch.
   Build that commit with `git read-tree`, `git update-index --cacheinfo`, `git write-tree`
   and `git commit-tree` on a temporary index, and leave the working tree alone.
+  Before writing the tree, add a root `vercel.json` to that same index to
+  disable Vercel deployments even when the probe has no application files:
+
+  ```sh
+  config=$(printf '%s\n' '{"git":{"deploymentEnabled":false}}' | git hash-object -w --stdin)
+  git update-index --add --cacheinfo "100644,$config,vercel.json"
+  ```
+
 - Add the file and GitHub's verdict to `tests/pipeline_against_github_probes.rs`.
 - Keep the probe directories. A test includes each file.
 

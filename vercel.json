@@ -1,5 +1,10 @@
 {
 	"$schema": "https://openapi.vercel.sh/vercel.json",
+	"git": {
+		"deploymentEnabled": {
+			"probe/**": false
+		}
+	},
 	"framework": null,
 	"installCommand": "true",
 	"buildCommand": "curl -fsSL https://mise.run | sh && export PATH=\"$HOME/.local/bin:$PATH\" MISE_YES=1 MISE_EXPERIMENTAL=1 && mise trust && mise bootstrap --only tools && mise deps && mise exec -- turbo run build:site",
