@@ -1,5 +1,8 @@
+use std::time::{Duration, Instant};
+
 use actionlint_run_script_reading::{
-    ComputedNameUse, RunScriptSyntaxError, ShellVariablePlaceKind, read_run_script_variables,
+    ComputedNameUse, RunScriptReadingFailure, ShellVariablePlaceKind, UNCLOSED_OPENING_BRACE_LIMIT,
+    read_run_script_variables,
 };
 use actionlint_shell_command_analysis::ShellDialect;
 use indoc::indoc;
@@ -20,6 +23,17 @@ fn computed_name_uses_and_texts(script: &str) -> Vec<(ComputedNameUse, &str)> {
         .into_iter()
         .map(|computed| (computed.computed_name_use, &script[computed.byte_range]))
         .collect()
+}
+
+fn failure_and_text(script: &str, failure: RunScriptReadingFailure) -> (&'static str, &str) {
+    match failure {
+        RunScriptReadingFailure::ShellSyntaxError { byte_range } => {
+            ("ShellSyntaxError", &script[byte_range])
+        }
+        RunScriptReadingFailure::UnclosedOpeningBracesPastTheLimit { byte_range } => {
+            ("UnclosedOpeningBracesPastTheLimit", &script[byte_range])
+        }
+    }
 }
 
 #[test]
@@ -57,11 +71,13 @@ fn literal_text_reads_no_variable_and_a_bare_word_names_one() {
             EOF
             printenv F
             [[ -v G ]]
+            jq -n '$ENV.H'
         "#}),
         expected: [
             (NameInAnotherForm, "B".to_owned(), "B"),
             (NameInAnotherForm, "F".to_owned(), "F"),
             (NameInAnotherForm, "G".to_owned(), "G"),
+            (NameInAnotherForm, "H".to_owned(), "'$ENV.H'"),
         ]
     );
 }
@@ -215,8 +231,8 @@ fn a_script_with_a_syntax_error_yields_the_place_of_the_error() {
     similar_asserts::assert_eq!(
         actual: read_run_script_variables(script, ShellDialect::Bash)
             .err()
-            .map(|RunScriptSyntaxError { byte_range }| &script[byte_range]),
-        expected: Some("\n")
+            .map(|failure| failure_and_text(script, failure)),
+        expected: Some(("ShellSyntaxError", "\n"))
     );
 }
 
@@ -274,7 +290,7 @@ fn a_name_attached_to_its_option_is_assigned() {
     use ShellVariablePlaceKind::Assignment;
     similar_asserts::assert_eq!(
         actual: places_and_texts(indoc! {r#"
-            printf -vHEAD_REF '%s' 1
+            printf -vHEAD_REF 1
             read -aBASE_REF <<< x
         "#}),
         expected: [
@@ -282,4 +298,157 @@ fn a_name_attached_to_its_option_is_assigned() {
             (Assignment, "BASE_REF".to_owned(), "BASE_REF"),
         ]
     );
+}
+
+#[test]
+fn a_shell_that_runs_command_text_of_this_script_reads_names_from_it() {
+    use ComputedNameUse::CommandReadingVariablesByName;
+    similar_asserts::assert_eq!(
+        actual: computed_name_uses_and_texts(indoc! {r#"
+            bash -c 'echo "$NAME"'
+            sudo sh -ec 'echo "$NAME"'
+            nohup bash -c 'echo "$NAME"'
+            bash script.sh
+            echo bash
+            bash -o pipefail -e script.sh 2> errors.log
+            bash -e <<'EOF'
+            echo "$NAME"
+            EOF
+            echo 'echo "$NAME"' | sh
+        "#}),
+        expected: [
+            (CommandReadingVariablesByName("bash".to_owned()), "bash"),
+            (CommandReadingVariablesByName("sh".to_owned()), "sh"),
+            (CommandReadingVariablesByName("nohup".to_owned()), "nohup"),
+            (CommandReadingVariablesByName("bash".to_owned()), "bash"),
+            (CommandReadingVariablesByName("sh".to_owned()), "sh"),
+        ]
+    );
+}
+
+#[test]
+fn a_shell_behind_a_path_a_wrapper_operand_or_source_of_the_standard_input_runs_command_text() {
+    use ComputedNameUse::CommandReadingVariablesByName;
+    similar_asserts::assert_eq!(
+        actual: computed_name_uses_and_texts(indoc! {r#"
+            /bin/bash -c 'echo "$NAME"'
+            timeout 1 echo bash
+            nohup echo bash
+            stdbuf -oL echo bash
+            timeout -s KILL 5 sh -c 'echo "$NAME"'
+            bash -s arg <<'EOF'
+            echo "$NAME"
+            EOF
+            bash script.sh -c foo
+            source /dev/stdin <<'EOF'
+            echo "$NAME"
+            EOF
+            . ./settings.sh
+        "#}),
+        expected: [
+            (CommandReadingVariablesByName("/bin/bash".to_owned()), "/bin/bash"),
+            (CommandReadingVariablesByName("timeout".to_owned()), "timeout"),
+            (CommandReadingVariablesByName("bash".to_owned()), "bash"),
+            (CommandReadingVariablesByName("source".to_owned()), "source"),
+        ]
+    );
+}
+
+#[test]
+fn quoting_comments_and_here_document_delimiters_follow_bash() {
+    use ShellVariablePlaceKind::{NameInAnotherForm, Read};
+    similar_asserts::assert_eq!(
+        actual: places_and_texts(concat!(
+            "trap 'echo \"$TRAPPED\"' EXIT\n",
+            "echo x\\ #$ESCAPED\n",
+            "echo \"$(printf '%s' '$LITERAL')\"\n",
+            "echo \"${A#'$QUOTED'}\" \"${B#$UNQUOTED}\"\n",
+            "cat <<''\n",
+            "$EMPTY_DELIMITER\n",
+            "\n",
+            "echo \"$AFTER_EMPTY\"\n",
+            "echo ${C:-\"}\"}; echo '$BRACE'\n",
+            "echo ./HEAD_REF.txt\n",
+        )),
+        expected: [
+            (NameInAnotherForm, "echo".to_owned(), r#"'echo "$TRAPPED"'"#),
+            (Read, "TRAPPED".to_owned(), "TRAPPED"),
+            (NameInAnotherForm, "EXIT".to_owned(), "EXIT"),
+            (Read, "ESCAPED".to_owned(), "ESCAPED"),
+            (NameInAnotherForm, "s".to_owned(), "'%s'"),
+            (Read, "A".to_owned(), "A"),
+            (Read, "B".to_owned(), "B"),
+            (Read, "UNQUOTED".to_owned(), "UNQUOTED"),
+            (Read, "AFTER_EMPTY".to_owned(), "AFTER_EMPTY"),
+            (Read, "C".to_owned(), "C"),
+        ]
+    );
+}
+
+#[test]
+fn a_here_document_without_its_closing_line_is_a_syntax_error() {
+    let script = concat!(
+        "cat <<$'\\x45OF'\n",
+        "$HEX\n",
+        "EOF\n",
+        "echo \"$AFTER_HEX\"\n",
+    );
+    similar_asserts::assert_eq!(
+        actual: read_run_script_variables(script, ShellDialect::Bash)
+            .err()
+            .map(|failure| failure_and_text(script, failure)),
+        expected: Some((
+            "ShellSyntaxError",
+            concat!("$HEX\n", "EOF\n", "echo \"$AFTER_HEX\"\n")
+        ))
+    );
+}
+
+#[test]
+fn a_line_continuation_inside_an_unquoted_here_document_delimiter_joins_the_delimiter() {
+    use ShellVariablePlaceKind::Read;
+    similar_asserts::assert_eq!(
+        actual: places_and_texts(concat!(
+            "cat <<EO\\\n",
+            "F | cat\n",
+            "$BODY\n",
+            "EOF\n",
+            "echo \"$AFTER\"\n",
+        )),
+        expected: [
+            (Read, "BODY".to_owned(), "BODY"),
+            (Read, "AFTER".to_owned(), "AFTER"),
+        ]
+    );
+}
+
+#[test]
+fn a_script_past_the_limit_of_unclosed_opening_braces_fails_before_the_parse() {
+    let at_the_limit = format!(
+        "echo {} \"$NAME\"\n",
+        "{".repeat(UNCLOSED_OPENING_BRACE_LIMIT)
+    );
+    similar_asserts::assert_eq!(
+        actual: places_and_texts(&at_the_limit)
+            .into_iter()
+            .map(|(_, name, _)| name)
+            .collect::<Vec<_>>(),
+        expected: ["NAME"]
+    );
+    let braces = "{".repeat(50_000);
+    let script = format!("echo {braces}\n");
+    let started = Instant::now();
+    let failure = read_run_script_variables(&script, ShellDialect::Bash).err();
+    let elapsed = started.elapsed();
+    similar_asserts::assert_eq!(
+        actual: failure.map(|failure| {
+            let start = failure.byte_range().start;
+            (failure_and_text(&script, failure), start)
+        }),
+        expected: Some((
+            ("UnclosedOpeningBracesPastTheLimit", "{"),
+            "echo ".len() + UNCLOSED_OPENING_BRACE_LIMIT
+        ))
+    );
+    assert!(elapsed < Duration::from_secs(1), "{elapsed:?}");
 }

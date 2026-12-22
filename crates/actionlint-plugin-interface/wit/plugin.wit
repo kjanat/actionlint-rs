@@ -53,12 +53,18 @@ interface types {
         effect-on-github-run: option<github-run-effect>,
     }
 
+    enum rule-default-state {
+        enabled-by-default,
+        disabled-until-the-configuration-enables-it,
+    }
+
     record rule-declaration {
         id: string,
         description: string,
         subject: rule-subject,
         codes: list<rule-code>,
         code-families: list<rule-code-family>,
+        default-state: rule-default-state,
     }
 
     record plugin-description {

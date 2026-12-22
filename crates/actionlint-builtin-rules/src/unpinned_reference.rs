@@ -9,6 +9,11 @@ use actionlint_workflow_model::{
     ActionHost, RepositoryReference, UsesReference as UsesReferenceKind,
 };
 
+/// The Go implementation ships this rule disabled.
+///
+/// - [`rules.md`, line 1272][unpinned-reference-disabled]
+///
+/// [unpinned-reference-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1272
 pub struct UnpinnedReference;
 
 pub const ACTION_NOT_PINNED_TO_COMMIT: RuleCode = RuleCode::new(
@@ -42,7 +47,8 @@ impl Rule for UnpinnedReference {
             &REUSABLE_WORKFLOW_NOT_PINNED_TO_COMMIT,
             &CONTAINER_IMAGE_NOT_PINNED_TO_DIGEST,
         ],
-    );
+    )
+    .disabled_until_the_configuration_enables_it();
 
     fn check<'project>(
         &self,

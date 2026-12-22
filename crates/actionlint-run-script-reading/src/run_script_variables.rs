@@ -4,13 +4,13 @@ use actionlint_expression_syntax::scan_template_expressions;
 use actionlint_shell_command_analysis::ShellDialect;
 use shuck_ast::{
     Assignment, AssignmentValue, BourneParameterExpansion, Command, CompoundCommand,
-    ConditionalExpr, DeclOperand, NormalizedDeclaration, ParameterExpansionSyntax, Span, Word,
-    WordPart, WordPartNode, normalize_command, static_word_text,
+    ConditionalExpr, DeclOperand, Heredoc, NormalizedDeclaration, ParameterExpansionSyntax,
+    RedirectTarget, Span, Stmt, Word, WordPart, WordPartNode, normalize_command, static_word_text,
 };
 use shuck_indexer::Indexer;
 use shuck_parser::parser::{ParseStatus, Parser};
 use shuck_semantic::{
-    BindingKind, FlowContext, ScopeId, SemanticBuildOptions, TraversalObserver,
+    BindingKind, CommandId, FlowContext, ScopeId, SemanticBuildOptions, TraversalObserver,
     build_with_observer_with_options,
 };
 
@@ -71,9 +71,28 @@ pub struct RunScriptVariables {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RunScriptSyntaxError {
-    pub byte_range: Range<usize>,
+pub enum RunScriptReadingFailure {
+    ShellSyntaxError {
+        byte_range: Range<usize>,
+    },
+    /// The opening brace that leaves more than [`UNCLOSED_OPENING_BRACE_LIMIT`] braces unclosed.
+    UnclosedOpeningBracesPastTheLimit {
+        byte_range: Range<usize>,
+    },
 }
+
+impl RunScriptReadingFailure {
+    pub fn byte_range(&self) -> &Range<usize> {
+        match self {
+            Self::ShellSyntaxError { byte_range }
+            | Self::UnclosedOpeningBracesPastTheLimit { byte_range } => byte_range,
+        }
+    }
+}
+
+/// shuck-parser 0.2.13 takes time quadratic in the opening braces of one word: 2000 take about
+/// 13 ms in a release build, and 16000 take about 0.8 s.
+pub const UNCLOSED_OPENING_BRACE_LIMIT: usize = 2000;
 
 /// The commands that read variables through names they receive as data.
 ///
@@ -101,6 +120,76 @@ const COMMANDS_ASSIGNING_NAMED_VARIABLES: [(&str, &str); 5] = [
     ("printf", "v"),
 ];
 
+/// A shell runs the command string after `-c`, and a shell with `-s` or without a script file
+/// operand reads its commands from the standard input, such as a here-document of this script.
+///
+/// - [Bash Reference Manual, Invoking Bash][invoking]
+///
+/// [invoking]: https://www.gnu.org/software/bash/manual/html_node/Invoking-Bash.html
+const SHELLS_RUNNING_COMMAND_TEXT: [&str; 6] = ["bash", "sh", "zsh", "dash", "ksh", "mksh"];
+
+/// `source` and `.` run the commands of the file they name, and `/dev/stdin` gives them the
+/// standard input, such as a here-document of this script.
+///
+/// - [Bash Reference Manual, Bourne Shell Builtins][builtins]
+///
+/// [builtins]: https://www.gnu.org/software/bash/manual/html_node/Bourne-Shell-Builtins.html
+const FILES_OF_THE_STANDARD_INPUT: [&str; 3] = ["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"];
+
+struct CommandRunningItsOperand {
+    name: &'static str,
+    options_with_an_argument: &'static [&'static str],
+    operands_before_the_command: usize,
+}
+
+/// - `nohup`, `timeout`, `nice`, `stdbuf`: [GNU Coreutils][coreutils]
+/// - `xargs`: [GNU Findutils, Invoking xargs][xargs]
+///
+/// [coreutils]: https://www.gnu.org/software/coreutils/manual/html_node/Modified-command-invocation.html
+/// [xargs]: https://www.gnu.org/software/findutils/manual/html_node/find_html/Invoking-xargs.html
+const COMMANDS_RUNNING_THEIR_OPERAND: [CommandRunningItsOperand; 5] = [
+    CommandRunningItsOperand {
+        name: "nohup",
+        options_with_an_argument: &[],
+        operands_before_the_command: 0,
+    },
+    CommandRunningItsOperand {
+        name: "timeout",
+        options_with_an_argument: &["-s", "--signal", "-k", "--kill-after"],
+        operands_before_the_command: 1,
+    },
+    CommandRunningItsOperand {
+        name: "nice",
+        options_with_an_argument: &["-n", "--adjustment"],
+        operands_before_the_command: 0,
+    },
+    CommandRunningItsOperand {
+        name: "xargs",
+        options_with_an_argument: &[
+            "-a",
+            "--arg-file",
+            "-d",
+            "--delimiter",
+            "-E",
+            "-I",
+            "-L",
+            "--max-lines",
+            "-n",
+            "--max-args",
+            "-P",
+            "--max-procs",
+            "-s",
+            "--max-chars",
+        ],
+        operands_before_the_command: 0,
+    },
+    CommandRunningItsOperand {
+        name: "stdbuf",
+        options_with_an_argument: &["-i", "-o", "-e", "--input", "--output", "--error"],
+        operands_before_the_command: 0,
+    },
+];
+
 const TEMPLATE_BYTE_STAND_IN: u8 = b'.';
 
 const LINE_CONTINUATION: &str = "\\\n";
@@ -108,8 +197,25 @@ const LINE_CONTINUATION: &str = "\\\n";
 pub fn read_run_script_variables(
     script: &str,
     dialect: ShellDialect,
-) -> Result<RunScriptVariables, RunScriptSyntaxError> {
+) -> Result<RunScriptVariables, RunScriptReadingFailure> {
     let source = script_with_templates_masked(script);
+    if let Some(byte_range) = opening_brace_past_the_limit(&source) {
+        return Err(RunScriptReadingFailure::UnclosedOpeningBracesPastTheLimit { byte_range });
+    }
+    read_masked_script(source, dialect, DelimiterContinuations::JoinOnce)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DelimiterContinuations {
+    JoinOnce,
+    AlreadyJoined,
+}
+
+fn read_masked_script(
+    source: String,
+    dialect: ShellDialect,
+    delimiter_continuations: DelimiterContinuations,
+) -> Result<RunScriptVariables, RunScriptReadingFailure> {
     let parser_dialect = match dialect {
         ShellDialect::Bash => shuck_parser::parser::ShellDialect::Bash,
         ShellDialect::Sh => shuck_parser::parser::ShellDialect::Posix,
@@ -120,12 +226,13 @@ pub fn read_run_script_variables(
             .diagnostics
             .first()
             .map_or(0..source.len(), |diagnostic| byte_range(diagnostic.span));
-        return Err(RunScriptSyntaxError { byte_range });
+        return Err(RunScriptReadingFailure::ShellSyntaxError { byte_range });
     }
     let indexer = Indexer::new(&source, &parsed);
     let mut commands = CommandReader {
         source: &source,
         found: RunScriptVariables::default(),
+        here_documents_without_their_closing_line: Vec::new(),
     };
     let model = build_with_observer_with_options(
         &parsed.file,
@@ -134,6 +241,17 @@ pub fn read_run_script_variables(
         &mut commands,
         SemanticBuildOptions::default(),
     );
+    let unclosed = commands.here_documents_without_their_closing_line;
+    if delimiter_continuations == DelimiterContinuations::JoinOnce
+        && let Some(joined) = source_with_delimiter_continuations_joined(&source, &unclosed)
+    {
+        return read_masked_script(joined, dialect, DelimiterContinuations::AlreadyJoined);
+    }
+    if let Some(here_document) = unclosed.first() {
+        return Err(RunScriptReadingFailure::ShellSyntaxError {
+            byte_range: here_document.body_range.clone(),
+        });
+    }
     let mut found = commands.found;
     for reference in model.references() {
         let name_range = byte_range(reference.name_span);
@@ -236,6 +354,102 @@ fn declaration_range(declaration: &NormalizedDeclaration<'_>) -> Range<usize> {
     declaration.head_span.start.offset()..end.offset()
 }
 
+/// Another program can read a variable whose name stands in its arguments, such as
+/// `jq -n '$ENV.NAME'`.
+fn names_in_text_outside_expansions(text: &str) -> Vec<&str> {
+    let mut names = Vec::new();
+    let mut rest = text;
+    let mut previous = None;
+    while let Some(start) =
+        rest.find(|character: char| character == '_' || character.is_ascii_alphanumeric())
+    {
+        let length = rest[start..]
+            .find(|character: char| character != '_' && !character.is_ascii_alphanumeric())
+            .unwrap_or(rest.len() - start);
+        let before = rest[..start].chars().next_back().or(previous);
+        let name = &rest[start..start + length];
+        let follows_a_dollar_sign = matches!(before, Some('$' | '{'));
+        if !follows_a_dollar_sign && is_a_variable_name(name) {
+            names.push(name);
+        }
+        previous = name.chars().next_back();
+        rest = &rest[start + length..];
+    }
+    names
+}
+
+/// The line after the body of a here-document holds its delimiter, after the tabs that `<<-`
+/// removes. shuck-parser 0.2.13 runs a body to the end of the script when it reads the
+/// delimiter wrong, such as `<<$'\x45OF'`.
+fn here_document_closes(source: &str, here_document: &Heredoc) -> bool {
+    let Some(rest) = source.get(here_document.body.span.end.offset()..) else {
+        return false;
+    };
+    let line = rest.split('\n').next().unwrap_or_default();
+    let line = if here_document.delimiter.strip_tabs {
+        line.trim_start_matches('\t')
+    } else {
+        line
+    };
+    line == here_document.delimiter.cooked.as_str()
+}
+
+fn opening_brace_past_the_limit(source: &str) -> Option<Range<usize>> {
+    let mut unclosed = 0_usize;
+    for (offset, byte) in source.bytes().enumerate() {
+        match byte {
+            b'{' if unclosed == UNCLOSED_OPENING_BRACE_LIMIT => return Some(offset..offset + 1),
+            b'{' => unclosed += 1,
+            b'}' => unclosed = unclosed.saturating_sub(1),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Bash removes a backslash before a line break inside an unquoted here-document delimiter, so
+/// `<<EO\`, a line break and `F` end at `EOF`. shuck-parser 0.2.13 keeps the line break in the
+/// delimiter. The joined source moves the rest of the delimiter over the continuation and pads the
+/// line with blanks, so every byte after the delimiter keeps its offset.
+///
+/// - [Bash Reference Manual, Here Documents][here-documents]
+///
+/// [here-documents]: https://www.gnu.org/software/bash/manual/html_node/Redirections.html#Here-Documents
+fn source_with_delimiter_continuations_joined(
+    source: &str,
+    unclosed: &[HereDocumentWithoutItsClosingLine],
+) -> Option<String> {
+    let mut joined = source.to_owned();
+    let mut changed = false;
+    for here_document in unclosed {
+        let Some(delimiter) = source.get(here_document.delimiter_range.clone()) else {
+            continue;
+        };
+        let without_continuations = delimiter.replace(LINE_CONTINUATION, "");
+        let quoted = without_continuations.contains(['\'', '"', '\\', '$', '`']);
+        if quoted || without_continuations.len() == delimiter.len() {
+            continue;
+        }
+        let padding = " ".repeat(delimiter.len() - without_continuations.len());
+        joined.replace_range(
+            here_document.delimiter_range.clone(),
+            &format!("{without_continuations}{padding}"),
+        );
+        changed = true;
+    }
+    changed.then_some(joined)
+}
+
+fn command_basename(name: &str) -> &str {
+    name.rsplit('/').next().unwrap_or(name)
+}
+
+fn holds_a_process_substitution(word: &Word) -> bool {
+    word.parts
+        .iter()
+        .any(|part| matches!(part.kind, WordPart::ProcessSubstitution { .. }))
+}
+
 fn name_before_subscript(text: &str) -> &str {
     text.split_once('[').map_or(text, |(name, _)| name)
 }
@@ -247,9 +461,36 @@ fn is_a_variable_name(text: &str) -> bool {
 struct CommandReader<'source> {
     source: &'source str,
     found: RunScriptVariables,
+    here_documents_without_their_closing_line: Vec<HereDocumentWithoutItsClosingLine>,
+}
+
+struct HereDocumentWithoutItsClosingLine {
+    body_range: Range<usize>,
+    delimiter_range: Range<usize>,
 }
 
 impl<'a> TraversalObserver<'a> for CommandReader<'_> {
+    fn recorded_command(
+        &mut self,
+        _id: CommandId,
+        statement: &'a Stmt,
+        _scope: ScopeId,
+        _flow: FlowContext,
+    ) {
+        for redirect in &statement.redirects {
+            if let RedirectTarget::Heredoc(here_document) = &redirect.target
+                && !here_document_closes(self.source, here_document)
+            {
+                self.here_documents_without_their_closing_line.push(
+                    HereDocumentWithoutItsClosingLine {
+                        body_range: byte_range(here_document.body.span),
+                        delimiter_range: byte_range(here_document.delimiter.span),
+                    },
+                );
+            }
+        }
+    }
+
     fn enter_command(&mut self, command: &Command, _scope: ScopeId, _flow: FlowContext) {
         self.read_words_of(command);
         let normalized = normalize_command(command, self.source);
@@ -271,7 +512,9 @@ impl<'a> TraversalObserver<'a> for CommandReader<'_> {
         for argument in arguments {
             self.read_word_as_a_name(argument);
         }
-        if COMMANDS_READING_VARIABLES_BY_NAME.contains(&name) {
+        if COMMANDS_READING_VARIABLES_BY_NAME.contains(&command_basename(name))
+            || self.runs_a_shell_on_command_text(name, arguments)
+        {
             self.computed(
                 ComputedNameUse::CommandReadingVariablesByName(name.to_owned()),
                 command_word_range,
@@ -317,16 +560,101 @@ impl CommandReader<'_> {
         });
     }
 
+    fn runs_a_shell_on_command_text(&self, name: &str, arguments: &[&Word]) -> bool {
+        let name = command_basename(name);
+        if name == "source" || name == "." {
+            return arguments.first().is_some_and(|file| {
+                static_word_text(file, self.source)
+                    .is_some_and(|text| FILES_OF_THE_STANDARD_INPUT.contains(&text.as_ref()))
+                    || holds_a_process_substitution(file)
+            });
+        }
+        if let Some(wrapper) = COMMANDS_RUNNING_THEIR_OPERAND
+            .iter()
+            .find(|wrapper| wrapper.name == name)
+        {
+            return self.command_operand(wrapper, arguments).is_some_and(
+                |(command, command_arguments)| {
+                    self.runs_a_shell_on_command_text(&command, command_arguments)
+                },
+            );
+        }
+        if !SHELLS_RUNNING_COMMAND_TEXT.contains(&name) {
+            return false;
+        }
+        let mut skips_the_next_word = false;
+        for word in arguments {
+            if std::mem::take(&mut skips_the_next_word) {
+                continue;
+            }
+            let Some(text) = static_word_text(word, self.source) else {
+                return false;
+            };
+            if matches!(text.as_ref(), "-o" | "+o" | "-O" | "+O") {
+                skips_the_next_word = true;
+                continue;
+            }
+            if !(text.starts_with('-') || text.starts_with('+')) {
+                return false;
+            }
+            let short_options = text
+                .strip_prefix('-')
+                .filter(|flags| !flags.starts_with('-'));
+            if short_options.is_some_and(|flags| flags.contains('c') || flags.contains('s')) {
+                return true;
+            }
+        }
+        true
+    }
+
+    fn command_operand<'word>(
+        &self,
+        wrapper: &CommandRunningItsOperand,
+        arguments: &'word [&'word Word],
+    ) -> Option<(String, &'word [&'word Word])> {
+        let mut operands_to_skip = wrapper.operands_before_the_command;
+        let mut options_end = false;
+        let mut index = 0;
+        while let Some(word) = arguments.get(index) {
+            index += 1;
+            let text = static_word_text(word, self.source)?;
+            if !options_end && text == "--" {
+                options_end = true;
+                continue;
+            }
+            if !options_end && text.len() > 1 && text.starts_with('-') {
+                if wrapper.options_with_an_argument.contains(&text.as_ref()) {
+                    index += 1;
+                }
+                continue;
+            }
+            options_end = true;
+            if operands_to_skip > 0 {
+                operands_to_skip -= 1;
+                continue;
+            }
+            return Some((
+                text.into_owned(),
+                arguments.get(index..).unwrap_or_default(),
+            ));
+        }
+        None
+    }
+
     fn read_word_as_a_name(&mut self, word: &Word) {
         let Some(text) = static_word_text(word, self.source) else {
             return;
         };
-        let name = text.split_once('=').map_or(text.as_ref(), |(name, _)| {
-            name.strip_suffix('+').unwrap_or(name)
-        });
-        if is_a_variable_name(name) {
+        let names_a_path = text.contains('/')
+            && !text.contains(|character: char| {
+                character.is_whitespace() || matches!(character, '$' | '(' | '"' | '\'')
+            });
+        if text.starts_with('-') || names_a_path {
+            return;
+        }
+        for name in names_in_text_outside_expansions(&text) {
             self.place(
-                name_before_subscript(name),
+                name,
                 byte_range(word.span),
                 ShellVariablePlaceKind::NameInAnotherForm,
             );

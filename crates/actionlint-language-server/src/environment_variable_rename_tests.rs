@@ -123,7 +123,7 @@ fn a_listing_of_names_by_prefix_refuses_only_a_rename_from_or_to_that_prefix() {
 }
 
 #[test]
-fn single_quotes_comments_and_quoted_here_documents_keep_their_text() {
+fn single_quotes_comments_and_quoted_here_documents_stay() {
     let text = indoc! {r#"
         on: push
         permissions: {}
@@ -143,10 +143,7 @@ fn single_quotes_comments_and_quoted_here_documents_keep_their_text() {
     "#};
     similar_asserts::assert_eq!(
         actual: renamed(text, "      HEAD_", "BRANCH"),
-        expected: RenameAnswer::Renamed(
-            text.replace("HEAD_REF: main", "BRANCH: main")
-                .replace(r#"echo "$HEAD_REF""#, r#"echo "$BRANCH""#)
-        )
+        expected: with_occurrences_renamed(text, "HEAD_REF", &[0, 4], "BRANCH")
     );
 }
 
@@ -764,6 +761,16 @@ fn refusal_cases() -> Vec<RefusalCase> {
                       HEAD_REF: a
                     steps:
                       - run: |
+                          jq -n '$ENV.HEAD_REF'
+            "#},
+            "the run script on line 10 names \"HEAD_REF\" in a form the server cannot rename",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: |
                           [[ -v HEAD_REF ]]
             "#},
             "the run script on line 10 names \"HEAD_REF\" in a form the server cannot rename",
@@ -825,6 +832,23 @@ fn refusal_cases() -> Vec<RefusalCase> {
             "      HEAD_",
             "the run script on line 10 has shell syntax errors",
             "fix it, then rename again",
+        ),
+        RefusalCase::new(
+            formatdoc! {r#"
+                on: push
+                permissions: {{}}
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: |
+                          echo {braces} "$HEAD_REF"
+            "#, braces = "{".repeat(2001)},
+            "      HEAD_",
+            "the run script on line 10 leaves more than 2000 opening braces unclosed, too many to read",
+            "rename \"HEAD_REF\" by hand where you know every reader",
         ),
         script_case(
             indoc! {r#"

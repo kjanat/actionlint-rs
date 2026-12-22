@@ -549,6 +549,7 @@ fn unknown_keys_warn_at_the_top_level_and_fail_below_it() {
             | ConfigurationProblemKind::InvalidDuration { .. }
             | ConfigurationProblemKind::UnknownRule { .. }
             | ConfigurationProblemKind::UnknownRuleCode { .. }
+            | ConfigurationProblemKind::CodeSettingOfADisabledRule { .. }
             | ConfigurationProblemKind::InvalidRunnerLabelPattern { .. }
             | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
             | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }
@@ -666,6 +667,7 @@ fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
             | ConfigurationProblemKind::InvalidDuration { .. }
             | ConfigurationProblemKind::UnknownRule { .. }
             | ConfigurationProblemKind::UnknownRuleCode { .. }
+            | ConfigurationProblemKind::CodeSettingOfADisabledRule { .. }
             | ConfigurationProblemKind::InvalidRunnerLabelPattern { .. }
             | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
             | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }
@@ -796,6 +798,7 @@ fn invalid_values_name_the_setting_and_the_expected_value() {
                 | ConfigurationProblemKind::UnsupportedSetting { .. }
                 | ConfigurationProblemKind::UnknownRule { .. }
                 | ConfigurationProblemKind::UnknownRuleCode { .. }
+                | ConfigurationProblemKind::CodeSettingOfADisabledRule { .. }
                 | ConfigurationProblemKind::InvalidRunnerLabelPattern { .. }
                 | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
                 | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }
@@ -1199,6 +1202,74 @@ fn a_code_of_a_code_family_takes_a_level_a_disable_and_an_ignore_and_a_non_membe
                 "shellcheck-error"
             ),
         ]
+    );
+}
+
+#[test]
+fn a_code_setting_that_enables_a_code_of_a_rule_that_stays_off_warns_and_leaves_the_code_off() {
+    let (declarations, defaults) = declarations_with_an_opt_in_rule();
+    let resolve = |text: &str| {
+        let parsed = parse(text, ConfigurationFormat::Yaml);
+        similar_asserts::assert_eq!(actual: problem_kinds(&parsed), expected: [], "{text}");
+        resolve_lint_settings(
+            &parsed.configuration,
+            SourceId::new(1),
+            &declarations,
+            &defaults,
+        )
+    };
+    let text = include_str!("fixtures/code-settings-of-rules-that-stay-off.yaml");
+    let resolved = resolve(text);
+    similar_asserts::assert_eq!(
+        actual: resolved
+            .problems
+            .iter()
+            .map(|problem| (
+                slice(text, problem.span),
+                problem.kind.clone(),
+                problem.kind.severity(),
+                problem.kind.code()
+            ))
+            .collect::<Vec<_>>(),
+        expected: [
+            (
+                "error",
+                ConfigurationProblemKind::CodeSettingOfADisabledRule {
+                    path: path(&["lint", "rules", "correctness", "job-id/invalid-job-id"]),
+                    rule: "job-id".to_owned(),
+                    code: "invalid-job-id".to_owned(),
+                },
+                ConfigurationProblemSeverity::Warning,
+                "code-setting-of-a-disabled-rule"
+            ),
+            (
+                "warn",
+                ConfigurationProblemKind::CodeSettingOfADisabledRule {
+                    path: path(&["lint", "rules", "correctness", "opt-in/opted-in"]),
+                    rule: "opt-in".to_owned(),
+                    code: "opted-in".to_owned(),
+                },
+                ConfigurationProblemSeverity::Warning,
+                "code-setting-of-a-disabled-rule"
+            ),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: resolved
+            .enablement
+            .state_of_code(&rule("opt-in"), &DiagnosticCode::new("opted-in").unwrap()),
+        expected: RuleState::Disabled
+    );
+
+    let resolved = resolve(include_str!(
+        "fixtures/code-setting-of-an-enabled-opt-in-rule.yaml"
+    ));
+    similar_asserts::assert_eq!(actual: resolved.problems, expected: []);
+    similar_asserts::assert_eq!(
+        actual: resolved
+            .enablement
+            .state_of_code(&rule("opt-in"), &DiagnosticCode::new("opted-in").unwrap()),
+        expected: RuleState::EnabledWithSeverity(Severity::Warning)
     );
 }
 
