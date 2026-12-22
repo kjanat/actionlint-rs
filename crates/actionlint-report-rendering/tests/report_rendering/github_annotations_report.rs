@@ -53,9 +53,9 @@ fn an_error_a_warning_and_an_information_finding_become_error_warning_and_notice
             ],
         ),
         expected: concat!(
-            "::error title=sample-rule%3A sample error,file=ci.yml,line=1,endLine=1,col=5,endColumn=9::the trigger is wrong\n",
-            "::warning title=sample-rule%3A sample warning,file=ci.yml,line=2,endLine=2,col=7,endColumn=9::the name is short\n",
-            "::notice title=sample-rule%3A sample information,file=ci.yml,line=3,endLine=3,col=7,endColumn=9::the jobs are empty\n",
+            "::error title=actionlint (sample-rule%3A sample error),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::the trigger is wrong\n",
+            "::warning title=actionlint (sample-rule%3A sample warning),file=ci.yml,line=2,endLine=2,col=7,endColumn=9::the name is short\n",
+            "::notice title=actionlint (sample-rule%3A sample information),file=ci.yml,line=3,endLine=3,col=7,endColumn=9::the jobs are empty\n",
         ),
     );
 }
@@ -89,10 +89,10 @@ fn an_annotation_escapes_percent_signs_and_line_breaks_in_its_message_and_separa
             ],
         ),
         expected: concat!(
-            "::error title=sample-rule%3A sample error,file=ci%2C1.yml,line=2,endLine=2,col=7,endColumn=12::",
+            "::error title=actionlint (sample-rule%3A sample error),file=ci%2C1.yml,line=2,endLine=2,col=7,endColumn=12::",
             "value 50%25 wrong:%0A",
             "second line\n",
-            "::warning title=sample-rule%3A sample warning,file=ci%2C1.yml,line=1,endLine=1,col=5,endColumn=9::",
+            "::warning title=actionlint (sample-rule%3A sample warning),file=ci%2C1.yml,line=1,endLine=1,col=5,endColumn=9::",
             "carriage%0Dreturn\n",
         ),
     );
@@ -106,7 +106,7 @@ fn an_annotation_counts_its_columns_in_unicode_scalar_values() {
             &notes,
             vec![sample_error(notes.location_of(" = ", "value"), "value is wrong")],
         ),
-        expected: "::error title=sample-rule%3A sample error,file=notes.txt,line=1,endLine=1,col=6,endColumn=11::value is wrong\n",
+        expected: "::error title=actionlint (sample-rule%3A sample error),file=notes.txt,line=1,endLine=1,col=6,endColumn=11::value is wrong\n",
     );
 }
 
@@ -127,9 +127,9 @@ fn an_annotation_names_the_file_alone_for_a_span_that_splits_a_character_and_no_
             ],
         ),
         expected: concat!(
-            "::error title=sample-rule%3A sample error,file=notes.txt::inside a character\n",
-            "::error title=sample-rule%3A sample error::unknown source\n",
-            "::error title=sample-rule%3A sample error::same unknown source\n",
+            "::error title=actionlint (sample-rule%3A sample error),file=notes.txt::inside a character\n",
+            "::error title=actionlint (sample-rule%3A sample error)::unknown source\n",
+            "::error title=actionlint (sample-rule%3A sample error)::same unknown source\n",
         ),
     );
 }
@@ -151,7 +151,7 @@ fn a_github_annotation_over_several_lines_names_both_lines_and_no_column() {
                 "two lines",
             )],
         ),
-        expected: "::error title=sample-rule%3A sample error,file=ci.yml,line=1,endLine=2::two lines\n",
+        expected: "::error title=actionlint (sample-rule%3A sample error),file=ci.yml,line=1,endLine=2::two lines\n",
     );
 }
 
@@ -167,7 +167,7 @@ fn a_github_annotation_shows_the_help_text_in_its_own_block() {
             )],
         ),
         expected: concat!(
-            "::error title=sample-rule%3A sample error,file=ci.yml,line=1,endLine=1,col=5,endColumn=9::",
+            "::error title=actionlint (sample-rule%3A sample error),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::",
             "the condition is always true%0A",
             "%0A",
             "help: remove it\n",
@@ -223,7 +223,7 @@ fn a_github_annotation_lists_the_lines_of_each_fix_replacement_and_drops_blank_o
             ],
         ),
         expected: concat!(
-            "::error title=sample-rule%3A sample error,file=ci.yml,line=1,endLine=1,col=5,endColumn=9::",
+            "::error title=actionlint (sample-rule%3A sample error),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::",
             "the trigger is wrong%0A",
             "%0A",
             "fix: Write the steps%0A",
@@ -255,7 +255,7 @@ fn a_github_annotation_lists_each_place_a_finding_was_reported_through() {
             ],
         ),
         expected: concat!(
-            "::error title=sample-rule%3A sample error,file=ci.yml,line=2,endLine=2,col=7,endColumn=9::",
+            "::error title=actionlint (sample-rule%3A sample error),file=ci.yml,line=2,endLine=2,col=7,endColumn=9::",
             "the name is short%0A",
             "%0A",
             "reported through:%0A",
@@ -290,14 +290,14 @@ fn findings_that_github_shows_under_one_line_share_one_annotation() {
             ],
         ),
         expected: concat!(
-            "::error title=2 findings,file=ci.yml,line=1,endLine=1,col=1,endColumn=9::",
+            "::error title=actionlint (2 findings),file=ci.yml,line=1,endLine=1,col=1,endColumn=9::",
             "sample-rule: sample error%0A",
             "first on line 1%0A",
             "%0A",
             "sample-rule: sample error%0A",
             "second on line 1\n",
-            "::error title=sample-rule%3A sample error,file=ci.yml,line=2,endLine=2,col=1,endColumn=5::on line 2\n",
-            "::warning title=sample-rule%3A sample warning,file=ci.yml,line=1,endLine=1,col=5,endColumn=9::a warning on line 1\n",
+            "::error title=actionlint (sample-rule%3A sample error),file=ci.yml,line=2,endLine=2,col=1,endColumn=5::on line 2\n",
+            "::warning title=actionlint (sample-rule%3A sample warning),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::a warning on line 1\n",
         ),
     );
 }
@@ -320,14 +320,14 @@ fn github_annotations_write_an_error_reported_without_blocking_as_a_warning() {
             ],
         ),
         expected: concat!(
-            "::error title=sample-rule%3A blocking error,file=ci.yml,line=1,endLine=1,col=1,endColumn=3::it blocks\n",
-            "::warning title=2 findings,file=ci.yml,line=1,endLine=1,col=5,endColumn=9::",
+            "::error title=actionlint (sample-rule%3A blocking error),file=ci.yml,line=1,endLine=1,col=1,endColumn=3::it blocks\n",
+            "::warning title=actionlint (2 findings),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::",
             "sample-rule: dependency error (non-blocking)%0A",
             "an error%0A",
             "%0A",
             "sample-rule: dependency warning (non-blocking)%0A",
             "a warning\n",
-            "::notice title=sample-rule%3A dependency information (non-blocking),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::a note\n",
+            "::notice title=actionlint (sample-rule%3A dependency information (non-blocking)),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::a note\n",
         ),
     );
 }
@@ -348,7 +348,7 @@ fn a_github_annotation_breaks_a_long_message_line_between_words_at_120_columns()
             )],
         ),
         expected: concat!(
-            "::error title=sample-rule%3A sample error,file=ci.yml,line=1,endLine=1,col=5,endColumn=9::",
+            "::error title=actionlint (sample-rule%3A sample error),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::",
             "the runner pastes this value into the script text, where its characters may change the script's syntax, also inside%0A",
             "quotes, since the runner substitutes it before the shell reads the quotes\n",
         ),
@@ -370,7 +370,7 @@ fn a_github_annotation_breaks_a_long_help_line_between_words_at_120_columns() {
             )],
         ),
         expected: concat!(
-            "::error title=sample-rule%3A sample error,file=ci.yml,line=1,endLine=1,col=5,endColumn=9::",
+            "::error title=actionlint (sample-rule%3A sample error),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::",
             "the value is pasted%0A",
             "%0A",
             "help: pass the value through an environment variable of the step and read that variable in the script, so the shell sees%0A",
@@ -395,7 +395,7 @@ fn a_wide_character_counts_as_two_columns_where_a_message_line_breaks() {
             )],
         ),
         expected: concat!(
-            "::error title=sample-rule%3A sample error,file=ci.yml,line=1,endLine=1,col=5,endColumn=9::",
+            "::error title=actionlint (sample-rule%3A sample error),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::",
             "漢字漢字漢字漢字漢字 漢字漢字漢字漢字漢字 漢字漢字漢字漢字漢字 漢字漢字漢字漢字漢字 漢字漢字漢字漢字漢字%0A",
             "漢字漢字漢字漢字漢字 漢字漢字漢字漢字漢字\n",
         ),
@@ -431,7 +431,7 @@ fn annotation_of_each_numbered_step(command: &str, title: &str, steps: u32) -> S
     (1..=steps)
         .map(|step| {
             format!(
-                "::{command} title={title},file=ci.yml,line={step},endLine={step},col=1,endColumn=8::finding {step:02}\n"
+                "::{command} title=actionlint ({title}),file=ci.yml,line={step},endLine={step},col=1,endColumn=8::finding {step:02}\n"
             )
         })
         .collect()
@@ -447,7 +447,7 @@ fn the_tenth_error_annotation_lists_the_errors_past_the_nine_that_github_shows()
         ),
         expected: [
             annotation_of_each_numbered_step("error", "sample-rule%3A sample error", 9).as_str(),
-            "::error title=3 more errors that GitHub shows no annotation for::",
+            "::error title=actionlint (3 more errors that GitHub shows no annotation for)::",
             "ci.yml:10:1: sample-rule: sample error: finding 10%0A",
             "ci.yml:11:1: sample-rule: sample error: finding 11%0A",
             "ci.yml:12:1: sample-rule: sample error: finding 12\n",
@@ -470,7 +470,7 @@ fn the_list_of_errors_without_an_annotation_leaves_their_help_texts_out() {
     let annotations_of_the_first_nine: String = (1..=9)
         .map(|step| {
             format!(
-                "::error title=sample-rule%3A sample error,file=ci.yml,line={step},endLine={step},col=1,endColumn=8::finding {step:02}%0A%0Ahelp: fix it\n"
+                "::error title=actionlint (sample-rule%3A sample error),file=ci.yml,line={step},endLine={step},col=1,endColumn=8::finding {step:02}%0A%0Ahelp: fix it\n"
             )
         })
         .collect();
@@ -478,7 +478,7 @@ fn the_list_of_errors_without_an_annotation_leaves_their_help_texts_out() {
         actual: rendered_annotations(&file, findings),
         expected: [
             annotations_of_the_first_nine.as_str(),
-            "::error title=2 more errors that GitHub shows no annotation for::",
+            "::error title=actionlint (2 more errors that GitHub shows no annotation for)::",
             "ci.yml:10:1: sample-rule: sample error: finding 10%0A",
             "ci.yml:11:1: sample-rule: sample error: finding 11\n",
         ]
@@ -520,12 +520,12 @@ fn warnings_and_notices_past_the_nine_that_github_shows_get_a_list_of_their_own_
         expected: [
             annotation_of_each_numbered_step("error", "sample-rule%3A sample error", 10).as_str(),
             annotation_of_each_numbered_step("warning", "sample-rule%3A sample warning", 9).as_str(),
-            "::warning title=2 more warnings that GitHub shows no annotation for::",
+            "::warning title=actionlint (2 more warnings that GitHub shows no annotation for)::",
             "ci.yml:10:1: sample-rule: sample warning: finding 10%0A",
             "ci.yml:11:1: sample-rule: sample warning: finding 11\n",
             annotation_of_each_numbered_step("notice", "sample-rule%3A sample information", 9)
                 .as_str(),
-            "::notice title=2 more notices that GitHub shows no annotation for::",
+            "::notice title=actionlint (2 more notices that GitHub shows no annotation for)::",
             "ci.yml:10:1: sample-rule: sample information: finding 10%0A",
             "ci.yml:11:1: sample-rule: sample information: finding 11\n",
         ]
@@ -562,8 +562,8 @@ fn github_annotations_list_errors_then_warnings_then_notices_across_projects() {
             ],
         ),
         expected: concat!(
-            "::error title=sample-rule%3A sample error,file=second.yml,line=1,endLine=1,col=5,endColumn=17::in the second project\n",
-            "::warning title=sample-rule%3A sample warning,file=first.yml,line=1,endLine=1,col=1,endColumn=3::in the first project\n",
+            "::error title=actionlint (sample-rule%3A sample error),file=second.yml,line=1,endLine=1,col=5,endColumn=17::in the second project\n",
+            "::warning title=actionlint (sample-rule%3A sample warning),file=first.yml,line=1,endLine=1,col=1,endColumn=3::in the first project\n",
         ),
     );
 }
