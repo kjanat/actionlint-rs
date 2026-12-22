@@ -89,7 +89,7 @@
 	"devDependencies": {
 		"@types/node": "^26.6.11",
 		"@types/vscode": "1.150.0",
-		"@vscode/test-electron": "^3.1.0",
+		"@vscode/test-electron": "^4.0.0",
 		"@vscode/test-web": "^0.0.81",
 		"tsdown": "^0.23.9",
 		"typescript": "^7.0.2",
