@@ -180,7 +180,7 @@ for WebAssembly, and on a native-only dependency in the facade or in a crate tha
 `pkg/` links. Put native HTTP, Git, file system and plugin code behind
 `cfg(not(target_arch = "wasm32"))`.
 
-After a push to `master`, check the three workflows: CI, Compatibility and Pages.
+After a push to `master`, check the two workflows: CI and Pages. Compatibility starts by hand.
 
 A test that checks a recording against an `upstream/` pin or against Go at `master` carries
 `#[ignore]` and runs in `mise run test:compatibility`: the Go comparison, the event payload table,
