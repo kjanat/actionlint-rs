@@ -1,0 +1,10 @@
+on:
+  Workflow_Call:
+    inputs:
+      x:
+        type: notatype
+  Workflow_Dispatch:
+    inputs:
+      y:
+        type: notatype
+jobs: {}

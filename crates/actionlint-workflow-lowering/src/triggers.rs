@@ -2,7 +2,7 @@ use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_glob_matching::{
     FilterPattern, FilterPatternKind, FilterPatternProblemKind, parse_filter_pattern,
 };
-use actionlint_source_text::Span;
+use actionlint_source_text::{ByteOffset, Span};
 use actionlint_template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
 use actionlint_workflow_model::{
     ACTIVITY_TYPE_NAMES, ActivityTypeEntry, ActivityTypes, DeclarationSection, MappingPosition,
@@ -80,6 +80,23 @@ fn trigger_event_named(name: String) -> TriggerEventName {
         })
 }
 
+/// The workflow service reads a plain key of a flow mapping that a `:` and a flow indicator
+/// follow as a name that ends in `:`. GitHub run 49687104971 rejected
+/// `on: {push: {}, pull_request:}` at `pull_request:` as an unknown event.
+fn workflow_service_reading_of_event_key(
+    colons_inside_flow_plain_scalars: &[ByteOffset],
+    key: Spanned<String>,
+) -> Spanned<String> {
+    let colon = key.span.end();
+    match Span::new(key.span.start(), ByteOffset::new(colon.to_u32() + 1)) {
+        Some(span) if colons_inside_flow_plain_scalars.contains(&colon) => Spanned {
+            value: format!("{}:", key.value),
+            span,
+        },
+        Some(_) | None => key,
+    }
+}
+
 fn is_null(node: &TemplateNode<'_>) -> bool {
     matches!(
         &node.kind,
@@ -108,17 +125,17 @@ impl Lowerer {
                 .literal_entries
                 .into_iter()
                 .map(|entry| {
-                    let event = self.trigger_event(entry.key.value.clone(), entry.key.span);
+                    let key = workflow_service_reading_of_event_key(
+                        &self.colons_inside_flow_plain_scalars,
+                        entry.key,
+                    );
+                    let event = self.trigger_event(key.value.clone(), key.span);
                     Trigger {
-                        span: entry.key.span.cover(entry.value.span),
-                        configuration: self.trigger_configuration(
-                            &event,
-                            &entry.key.value,
-                            entry.value,
-                        ),
+                        span: key.span.cover(entry.value.span),
+                        configuration: self.trigger_configuration(&event, &key.value, entry.value),
                         event: Spanned {
                             value: event,
-                            span: entry.key.span,
+                            span: key.span,
                         },
                     }
                 })
@@ -165,16 +182,21 @@ impl Lowerer {
         })
     }
 
-    /// GitHub reads only the key `schedule` as a schedule. Under the key `SCHEDULE` a null value
-    /// loads, and a sequence of cron entries fails the file at load.
+    /// The workflow schema types the configuration of an event only under its exact key, and
+    /// takes null or a mapping under any other spelling. Under the key `SCHEDULE` a null value
+    /// loads, and a sequence of cron entries fails the file at load. Under `Workflow_Call` an
+    /// input of `type: notatype` loads and runs.
     fn trigger_configuration(
         &mut self,
         event: &TriggerEventName,
         key: &str,
         node: &TemplateNode<'_>,
     ) -> TriggerConfiguration {
+        let exact_key = TRIGGER_EVENT_NAMES
+            .iter()
+            .any(|(known, name)| TriggerEventName::Known(*known) == *event && *name == key);
         let configuration = match event {
-            TriggerEventName::Known(TriggerEvent::Schedule) if key == "schedule" => {
+            TriggerEventName::Known(TriggerEvent::Schedule) if exact_key => {
                 self.sequence(node, Self::schedule_entry).map(|entries| {
                     TriggerConfiguration::Schedule(ScheduleEntries {
                         span: node.span,
@@ -185,13 +207,13 @@ impl Lowerer {
             TriggerEventName::Known(_) | TriggerEventName::Unrecognized(_) if is_null(node) => {
                 return TriggerConfiguration::Unconfigured;
             }
-            TriggerEventName::Known(TriggerEvent::WorkflowCall) => self
+            TriggerEventName::Known(TriggerEvent::WorkflowCall) if exact_key => self
                 .workflow_call(node)
                 .map(TriggerConfiguration::WorkflowCall),
-            TriggerEventName::Known(TriggerEvent::WorkflowDispatch) => self
+            TriggerEventName::Known(TriggerEvent::WorkflowDispatch) if exact_key => self
                 .workflow_dispatch(node)
                 .map(TriggerConfiguration::WorkflowDispatch),
-            TriggerEventName::Known(TriggerEvent::RepositoryDispatch) => self
+            TriggerEventName::Known(TriggerEvent::RepositoryDispatch) if exact_key => self
                 .repository_dispatch(node)
                 .map(TriggerConfiguration::RepositoryDispatch),
             TriggerEventName::Known(_) | TriggerEventName::Unrecognized(_) => self.webhook(node),

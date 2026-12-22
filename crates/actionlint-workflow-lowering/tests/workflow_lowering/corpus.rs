@@ -126,7 +126,7 @@ fn every_corpus_file_lowers_with_spans_inside_the_file() {
                 debug_output.push_str(&format!("{:?}", lowered.value));
                 problems.extend(lowered.problems);
             } else {
-                let lowered = lower_workflow(&template);
+                let lowered = lower_workflow(&template, &stream.syntax_problems);
                 lowered_to_a_value |= lowered.value.is_some();
                 debug_output.push_str(&format!("{:?}", lowered.value));
                 problems.extend(lowered.problems);

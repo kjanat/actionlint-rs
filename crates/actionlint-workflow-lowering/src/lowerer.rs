@@ -1,4 +1,4 @@
-use actionlint_source_text::Span;
+use actionlint_source_text::{ByteOffset, Span};
 use actionlint_template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
 use actionlint_workflow_model::{
     Condition, RawValue, RawValueKind, Spanned, Templated, UnrecognizedContent, UsesOccurrenceIndex,
@@ -51,6 +51,7 @@ pub(crate) struct Lowerer {
     pub(crate) dialect: &'static FileDialect,
     pub(crate) problems: Vec<LoweringProblem>,
     pub(crate) unrecognized: UnrecognizedContent,
+    pub(crate) colons_inside_flow_plain_scalars: Vec<ByteOffset>,
     uses_occurrences: u32,
 }
 
@@ -86,6 +87,7 @@ impl Lowerer {
             dialect,
             problems: Vec::new(),
             unrecognized: UnrecognizedContent::default(),
+            colons_inside_flow_plain_scalars: Vec::new(),
             uses_occurrences: 0,
         }
     }

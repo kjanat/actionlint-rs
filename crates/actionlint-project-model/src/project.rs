@@ -557,7 +557,7 @@ fn parse_and_lower(
     problems.template_problems = template.problems.clone();
     let model = match kind {
         DocumentKind::Workflow => {
-            let lowered = lower_workflow(&template);
+            let lowered = lower_workflow(&template, &stream.syntax_problems);
             problems.lowering_problems = lowered.problems;
             lowered.value.map(Document::WorkflowFile)
         }
