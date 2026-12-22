@@ -4,8 +4,8 @@ use actionlint_workflow_model::{
     ActionHost, Container, Defaults, EnvironmentVariables, InheritedEnvironment, Job, JobKind,
     RunDefaults, RunnerHosting, RunnerPlatform, StaticCondition, Step, StepExecution,
     StepRunningJob, StepSequenceItem, StepSequenceItems, StepSequenceOwner, Templated,
-    TemplatedMappingEntry, TriggerEvent, TriggerEventName, UsesActionStep, UsesReference, Workflow,
-    runner_knowledge_of_job, static_condition,
+    TemplatedMappingEntry, UsesActionStep, UsesReference, runner_knowledge_of_job,
+    static_condition,
 };
 
 use crate::project_call_graph::StepSequenceInvocation;
@@ -281,17 +281,12 @@ impl<'project> StepSite<'project> {
     }
 }
 
-pub(crate) fn initial_workspace_of_job(workflow: &Workflow, job: &Job) -> WorkspaceCheckout {
+pub(crate) fn initial_workspace_of_job(job: &Job) -> WorkspaceCheckout {
     let JobKind::StepRunning(step_running) = &job.kind else {
         return WorkspaceCheckout::Undetermined;
     };
-    let called_by_other_workflows = workflow
-        .triggers
-        .iter()
-        .flat_map(|triggers| &triggers.triggers)
-        .any(|trigger| trigger.event.value == TriggerEventName::Known(TriggerEvent::WorkflowCall));
     let hosted = runner_knowledge_of_job(job).hosting == RunnerHosting::GitHubHosted;
-    if called_by_other_workflows || !hosted || runs_in_containers(step_running) {
+    if !hosted || runs_in_containers(step_running) {
         WorkspaceCheckout::Undetermined
     } else {
         WorkspaceCheckout::NothingCheckedOut
@@ -365,16 +360,32 @@ fn continue_on_error_is_off(step: &Step) -> bool {
     }
 }
 
+/// What a step that uses `actions/checkout` puts into the workspace.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StepCheckout {
+    NoCheckoutAction,
+    /// The repository of the project at the revision of the run, in the directory that the
+    /// constant `path` input names, or at the workspace root when `path` is absent or empty.
+    ProjectRepository {
+        path: String,
+    },
+    /// Another repository, another revision or inputs without a constant value, in the directory
+    /// that `path` names when the `path` input is constant.
+    OtherOrUndetermined {
+        path: Option<String>,
+    },
+}
+
 /// The accepted inputs follow `ExecutableChecker.checkout` in the Go implementation.
 ///
 /// - [`executable-bit-execution.go`, line 192][checkout]
 ///
 /// [checkout]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/executable-bit-execution.go#L192
-pub fn checks_out_project_repository_unmodified(uses_step: &UsesActionStep) -> bool {
+pub fn step_checkout(uses_step: &UsesActionStep) -> StepCheckout {
     let Some(UsesReference::Repository(reference)) =
         uses_step.uses.as_ref().map(|uses| &uses.reference)
     else {
-        return false;
+        return StepCheckout::NoCheckoutAction;
     };
     let is_checkout_action = reference.host == ActionHost::DefaultHost
         && reference.owner.eq_ignore_ascii_case("actions")
@@ -385,33 +396,45 @@ pub fn checks_out_project_repository_unmodified(uses_step: &UsesActionStep) -> b
             .as_deref()
             .is_some_and(|git_ref| !git_ref.is_empty());
     if !is_checkout_action {
-        return false;
+        return StepCheckout::NoCheckoutAction;
     }
     let Some(inputs) = &uses_step.inputs else {
-        return true;
+        return StepCheckout::ProjectRepository {
+            path: String::new(),
+        };
     };
     let Templated::Literal(inputs) = inputs else {
-        return false;
+        return StepCheckout::OtherOrUndetermined { path: None };
     };
-    inputs.value.entries.iter().all(|entry| match entry {
-        TemplatedMappingEntry::Named { name, value } => {
-            let name = name.value.to_ascii_lowercase();
-            let text = constant_input_text(value);
-            let text = text.as_deref().map(str::trim);
-            match name.as_str() {
-                "repository" | "ref" | "sparse-checkout" | "github-server-url" | "path" => {
-                    text == Some("")
-                }
-                "clean" => {
-                    text.is_some_and(|text| text.is_empty() || text.eq_ignore_ascii_case("true"))
-                }
-                _ => true,
+    let mut path = Some(String::new());
+    let mut project_repository = true;
+    for entry in &inputs.value.entries {
+        let TemplatedMappingEntry::Named { name, value } = entry else {
+            return StepCheckout::OtherOrUndetermined { path: None };
+        };
+        let name = name.value.to_ascii_lowercase();
+        let text = constant_input_text(value);
+        let text = text.as_deref().map(str::trim);
+        match name.as_str() {
+            "repository" | "ref" | "sparse-checkout" | "github-server-url" => {
+                project_repository &= text == Some("");
             }
+            "path" => path = text.map(str::to_owned),
+            "clean" => {
+                project_repository &=
+                    text.is_some_and(|text| text.is_empty() || text.eq_ignore_ascii_case("true"));
+            }
+            _ => {}
         }
-        TemplatedMappingEntry::ComputedName { .. } | TemplatedMappingEntry::Inserted { .. } => {
-            false
-        }
-    })
+    }
+    match path {
+        Some(path) if project_repository => StepCheckout::ProjectRepository { path },
+        path => StepCheckout::OtherOrUndetermined { path },
+    }
+}
+
+pub(crate) fn checks_out_project_repository_unmodified(uses_step: &UsesActionStep) -> bool {
+    matches!(step_checkout(uses_step), StepCheckout::ProjectRepository { path } if path.is_empty())
 }
 
 /// An input value written as text, or as one expression with a constant result.

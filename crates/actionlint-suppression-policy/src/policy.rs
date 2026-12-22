@@ -19,7 +19,7 @@ use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{Document, JobKind, StepExecution, Templated};
 
 use crate::call_chain_outcome::{
-    OriginGuards, call_chain_outcome, caller_establishes_the_failure,
+    CallChainOutcome, OriginGuards, call_chain_outcome, caller_establishes_the_failure,
     outcome_through_the_origin_step,
 };
 use crate::directives::{
@@ -372,6 +372,24 @@ pub fn apply_policy(
     completeness: &Completeness,
     policy: &SuppressionPolicy,
 ) -> Result<PolicyOutcome, InvalidIdentifier> {
+    apply_policy_counting_findings_withheld_from_the_report(
+        project,
+        rules,
+        diagnostics,
+        Vec::new(),
+        completeness,
+        policy,
+    )
+}
+
+pub fn apply_policy_counting_findings_withheld_from_the_report(
+    project: &Project,
+    rules: &[RuleDeclaration],
+    diagnostics: Vec<Diagnostic>,
+    withheld_findings: Vec<Diagnostic>,
+    completeness: &Completeness,
+    policy: &SuppressionPolicy,
+) -> Result<PolicyOutcome, InvalidIdentifier> {
     let identifiers = PolicyIdentifiers::new()?;
     let mut outcome = PolicyOutcome::default();
     let mut directives: Vec<DirectiveUse<'_>> = Vec::new();
@@ -381,6 +399,14 @@ pub fn apply_policy(
         .filter(|document| document.origin() == DocumentOrigin::ProjectFile)
     {
         let found = directives_of(document, rules);
+        if project.is_reached_only_through_calls(document.id()) {
+            directives.extend(found.directives.into_iter().map(|directive| DirectiveUse {
+                document,
+                matches_per_selector: vec![0; directive.selectors.len()],
+                directive,
+            }));
+            continue;
+        }
         for invalid in found.invalid {
             outcome.diagnostics.push(Diagnostic::new(
                 identifiers.inline_suppression.clone(),
@@ -397,23 +423,34 @@ pub fn apply_policy(
         }));
     }
     let mut configured_matches = vec![0_usize; policy.configured_ignores.len()];
-    for diagnostic in diagnostics {
-        if !diagnostic.is_decided_by_an_enforced_policy()
-            && !policy
+    let is_decided = |diagnostic: &Diagnostic| {
+        diagnostic.is_decided_by_an_enforced_policy()
+            || policy
                 .enablement
                 .state_of_code(diagnostic.rule(), diagnostic.code())
                 .is_enabled()
-        {
+    };
+    for withheld in withheld_findings
+        .into_iter()
+        .filter(is_decided)
+        .filter_map(|withheld| without_what_a_constant_false_condition_skips(project, withheld))
+    {
+        decide(
+            project,
+            withheld,
+            policy,
+            &mut directives,
+            &mut configured_matches,
+        );
+    }
+    for diagnostic in diagnostics {
+        if !is_decided(&diagnostic) {
             continue;
         }
-        let origin = diagnostic.origin();
-        let follows_a_misread_quote = project.documents().iter().any(|document| {
-            document.source().id() == origin.source
-                && document.lies_in_text_misread_after_a_closing_quote(origin.span)
-        });
-        if follows_a_misread_quote {
+        let Some(diagnostic) = without_what_a_constant_false_condition_skips(project, diagnostic)
+        else {
             continue;
-        }
+        };
         match decide(
             project,
             diagnostic,
@@ -443,7 +480,10 @@ pub fn apply_policy(
             }),
         }
     }
-    for directive_use in &directives {
+    for directive_use in directives
+        .iter()
+        .filter(|directive_use| !project.is_reached_only_through_calls(directive_use.document.id()))
+    {
         report_directive_use(
             directive_use,
             policy,
@@ -1071,6 +1111,57 @@ pub fn evaluation_point_of(project: &Project, diagnostic: &Diagnostic) -> Option
     ))
 }
 
+/// GitHub skips a step or job whose `if` is constant false, and the run succeeds. A finding that
+/// fails such a step or job when it runs never happens, also one that every call reaches only
+/// through such a step or job. A finding at workflow load still does.
+fn without_what_a_constant_false_condition_skips(
+    project: &Project,
+    diagnostic: Diagnostic,
+) -> Option<Diagnostic> {
+    let Some(point) = evaluation_point_of(project, &diagnostic) else {
+        return Some(diagnostic);
+    };
+    let origin_guards = match point {
+        EvaluationPoint::WorkflowLoad => return Some(diagnostic),
+        EvaluationPoint::ActionLoadAtTheUsingStep => None,
+        EvaluationPoint::StepRun => Some(OriginGuards::StepAndJob),
+        EvaluationPoint::JobSetUp | EvaluationPoint::StepEnvironmentOrCondition => {
+            Some(OriginGuards::JobOnly)
+        }
+    };
+    let Some(document) = document_of(project, diagnostic.origin()) else {
+        return Some(diagnostic);
+    };
+    let skipped = |chain: CallChainOutcome| {
+        let outcome = match origin_guards {
+            Some(guards) => outcome_through_the_origin_step(
+                project,
+                chain,
+                document.id(),
+                diagnostic.origin(),
+                guards,
+            ),
+            None => chain,
+        };
+        outcome == CallChainOutcome::CallSkippedByConstantCondition
+    };
+    if skipped(CallChainOutcome::EveryCallInTheChainRuns) {
+        return None;
+    }
+    let skipped_calls: Vec<Location> = diagnostic
+        .reported_through()
+        .iter()
+        .copied()
+        .filter(|call| {
+            call_chain_outcome(project, *call, document.id(), point).is_some_and(skipped)
+        })
+        .collect();
+    if !skipped_calls.is_empty() && skipped_calls.len() == diagnostic.reported_through().len() {
+        return None;
+    }
+    Some(diagnostic.without_reported_through(&skipped_calls))
+}
+
 fn with_dependency_blocking(project: &Project, diagnostic: Diagnostic) -> Diagnostic {
     let Some(origin) = remote_origin(project, &diagnostic) else {
         return diagnostic;
@@ -1079,7 +1170,7 @@ fn with_dependency_blocking(project: &Project, diagnostic: Diagnostic) -> Diagno
         return diagnostic.with_blocking(Blocking::ReportedWithoutBlocking);
     };
     let established = diagnostic.reported_through().iter().any(|call| {
-        call_chain_outcome(project, *call, origin.id())
+        call_chain_outcome(project, *call, origin.id(), point)
             .map(|outcome| {
                 let guards = match point {
                     EvaluationPoint::WorkflowLoad | EvaluationPoint::ActionLoadAtTheUsingStep => {

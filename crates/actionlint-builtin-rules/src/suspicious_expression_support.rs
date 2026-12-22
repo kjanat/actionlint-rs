@@ -140,6 +140,7 @@ pub(crate) fn condition_field(site: ExpressionSite) -> ConditionField {
         | ExpressionSite::JobConcurrency
         | ExpressionSite::JobOutputValue
         | ExpressionSite::JobDefaultsRun
+        | ExpressionSite::JobSnapshotImageName
         | ExpressionSite::ReusableWorkflowCallInput
         | ExpressionSite::ReusableWorkflowCallSecret
         | ExpressionSite::JobStepName

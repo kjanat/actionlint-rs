@@ -1,11 +1,44 @@
 use std::cell::Cell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
 
+use actionlint_diagnostic::{Diagnostic, GithubRejection, Location};
 use actionlint_project_model::{Project, ProjectDocument, UnavailableReference, UsesLocation};
+use actionlint_source_text::SourceId;
 use actionlint_workflow_model::{ActionManifest, AliasUseSite, Job, StepSequenceOwner, Workflow};
 
 use crate::subject::{
     Callee, CalleeAvailability, EffectiveSettings, Occurrence, Preceding, Subject,
 };
+use crate::subjects::reusable_workflow_call::ReusableWorkflowCall;
+
+#[derive(Debug, Default)]
+pub(crate) struct LoadRejectionsReportedByRules {
+    first_rejection_by_source: BTreeMap<SourceId, Location>,
+}
+
+impl LoadRejectionsReportedByRules {
+    pub(crate) fn of_findings(findings: &[Diagnostic]) -> Self {
+        let mut first_rejection_by_source: BTreeMap<SourceId, Location> = BTreeMap::new();
+        for finding in findings.iter().filter(|finding| {
+            finding.github_rejection() == Some(GithubRejection::WhenGithubLoadsTheFile)
+                && finding.reported_through().is_empty()
+        }) {
+            let origin = finding.origin();
+            first_rejection_by_source
+                .entry(origin.source)
+                .and_modify(|first| {
+                    if origin.span.start() < first.span.start() {
+                        *first = origin;
+                    }
+                })
+                .or_insert(origin);
+        }
+        Self {
+            first_rejection_by_source,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ScopeOwner<'project> {
@@ -64,12 +97,14 @@ pub struct RuleContext<'project, S: Subject> {
     callee_read: Cell<bool>,
     called_through: Vec<UsesLocation>,
     caller_dependent_value_read: Cell<bool>,
+    load_rejections_reported_by_rules: Rc<LoadRejectionsReportedByRules>,
 }
 
 impl<'project, S: Subject> RuleContext<'project, S> {
     pub(crate) fn new(
         project: &'project Project,
         occurrence: Occurrence<'project, S>,
+        load_rejections_reported_by_rules: Rc<LoadRejectionsReportedByRules>,
     ) -> (S::View<'project>, Self) {
         let context = Self {
             project,
@@ -80,6 +115,7 @@ impl<'project, S: Subject> RuleContext<'project, S> {
             callee_read: Cell::new(false),
             called_through: occurrence.called_through,
             caller_dependent_value_read: Cell::new(false),
+            load_rejections_reported_by_rules,
         };
         (occurrence.view, context)
     }
@@ -121,5 +157,17 @@ impl<'project, S: Subject> RuleContext<'project, S> {
         } else {
             None
         }
+    }
+}
+
+impl RuleContext<'_, ReusableWorkflowCall> {
+    pub fn first_load_rejection_that_another_rule_reports_in(
+        &self,
+        document: &ProjectDocument,
+    ) -> Option<Location> {
+        self.load_rejections_reported_by_rules
+            .first_rejection_by_source
+            .get(&document.id().source())
+            .copied()
     }
 }

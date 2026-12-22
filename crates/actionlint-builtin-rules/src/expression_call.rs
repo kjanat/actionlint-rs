@@ -7,9 +7,13 @@ use actionlint_rule_api::{
     Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
-use actionlint_typed_project_expressions::ExpressionOccurrence;
+use actionlint_typed_project_expressions::{ExpressionMeaning, ExpressionOccurrence};
 
-use crate::expression_rule_support::{analyzed_problems, character_name, source_span};
+use crate::expression_rule_support::{
+    EventNamesAndSubexpressionTypes, PossibleEventNames, analyzed_problems, character_name,
+    event_names_a_run_of_the_workflow_can_have, operand_spans_the_runner_never_evaluates,
+    owning_workflow, source_span,
+};
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 
 pub struct ExpressionCall;
@@ -58,6 +62,23 @@ impl Rule for ExpressionCall {
         context: &RuleContext<'project, Expression>,
         report: &mut Reporter,
     ) {
+        let event_names =
+            event_names_a_run_of_the_workflow_can_have(owning_workflow(subject.owner));
+        let possible_event_names = match &event_names {
+            Some(names) => PossibleEventNames::OneOf(names),
+            None => PossibleEventNames::Any,
+        };
+        let analysis = match &subject.meaning {
+            ExpressionMeaning::Analyzed(analysis) => Some(analysis),
+            ExpressionMeaning::NotAnalyzedBecauseOfSyntaxErrors => None,
+        };
+        let never_evaluated = operand_spans_the_runner_never_evaluates(
+            &subject.expression.expression,
+            EventNamesAndSubexpressionTypes {
+                possible_event_names,
+                analysis,
+            },
+        );
         for problem in analyzed_problems(subject) {
             let span = source_span(subject.expression, problem.span);
             let mut fix = None;
@@ -169,10 +190,17 @@ impl Rule for ExpressionCall {
                 | ExpressionProblemKind::ArgumentTypeMismatch { .. }
                 | ExpressionProblemKind::PropertyAccessOnNonObject { .. }
                 | ExpressionProblemKind::PropertyFilterOnNonObjectElements { .. }
-                | ExpressionProblemKind::IndexAccessOnNonCollection { .. }
-                | ExpressionProblemKind::CompositeIndex { .. }
                 | ExpressionProblemKind::ObjectFilterOnPrimitive { .. } => continue,
             };
+            let fails_only_when_evaluated =
+                code.github_rejection == Some(GithubRejection::WhereGithubEvaluatesThePlace);
+            if fails_only_when_evaluated
+                && never_evaluated
+                    .iter()
+                    .any(|operand| operand.contains_span(problem.span))
+            {
+                continue;
+            }
             report_with_fix_when_available(report, code, span, message, fix);
         }
     }

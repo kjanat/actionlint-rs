@@ -638,7 +638,16 @@ impl<'project> Collector<'project, '_> {
                     self.string_mapping(ExpressionSite::JobOutputValue, outputs);
                 }
                 self.job_defaults(step_running.defaults.as_ref());
-                if let Some(Snapshot::Configured { condition, .. }) = &step_running.snapshot {
+                if let Some(Snapshot::Configured {
+                    image_name,
+                    condition,
+                    ..
+                }) = &step_running.snapshot
+                {
+                    self.optional_templated(
+                        ExpressionSite::JobSnapshotImageName,
+                        image_name.as_ref(),
+                    );
                     self.condition(ExpressionSite::JobSnapshotCondition, condition.as_ref());
                 }
             }
@@ -661,6 +670,9 @@ impl<'project> Collector<'project, '_> {
         };
         self.optional_templated(site, strategy.value.fail_fast.as_ref());
         self.optional_templated(site, strategy.value.max_parallel.as_ref());
+        for inserted in &strategy.value.inserted_values {
+            self.inserted_mapping_value(site, inserted);
+        }
         let Some(matrix) = &strategy.value.matrix else {
             return;
         };

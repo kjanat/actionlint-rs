@@ -1014,8 +1014,8 @@ fn a_checkout_leaves_the_project_repository_unmodified_only_when_it_surely_compl
 }
 
 #[test]
-fn a_job_starts_with_nothing_checked_out_only_on_a_hosted_runner_without_containers_or_callers() {
-    let cases: [(&str, &str, &str, &str, WorkspaceCheckout); 5] = [
+fn a_job_starts_with_nothing_checked_out_only_on_a_hosted_runner_without_containers() {
+    let cases: [(&str, &str, &str, &str, WorkspaceCheckout); 6] = [
         (
             "hosted runner",
             "push",
@@ -1045,7 +1045,14 @@ fn a_job_starts_with_nothing_checked_out_only_on_a_hosted_runner_without_contain
             "workflow_call",
             "ubuntu-latest",
             "",
-            WorkspaceCheckout::Undetermined,
+            WorkspaceCheckout::NothingCheckedOut,
+        ),
+        (
+            "push and workflow_call triggers",
+            "[push, workflow_call]",
+            "ubuntu-latest",
+            "",
+            WorkspaceCheckout::NothingCheckedOut,
         ),
         (
             "self-hosted runner",

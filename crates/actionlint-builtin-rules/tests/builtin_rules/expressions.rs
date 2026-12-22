@@ -107,6 +107,26 @@ fn expression_syntax_reports_a_number_beyond_the_double_range_at_its_position() 
 }
 
 #[test]
+fn expression_syntax_reports_an_incomplete_operator_and_an_illegal_name_at_the_runner_token() {
+    let found =
+        job_step_and_composite_step_findings("github.sha & 1", "github.sha$x", "expression-syntax");
+    similar_asserts::assert_eq!(
+        actual: texts(&found),
+        expected: [
+            ("workflow.yml", "invalid-syntax", "&"),
+            ("action.yml", "invalid-syntax", "sha$x"),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: found.iter().map(|finding| finding.message.as_str()).collect::<Vec<_>>(),
+        expected: [
+            "at expression position 12, \"&\" must be followed by \"&\", found U+0020",
+            "at expression position 8, this name holds the character \"$\", and a name holds letters, digits, \"_\" and \"-\"",
+        ]
+    );
+}
+
+#[test]
 fn expression_reference_reports_on_job_steps_and_composite_steps() {
     let expression =
         "unknown_context.x || github.nope || nope() || vars.GITHUB_TOKEN || vars['bad-name']";
@@ -172,7 +192,7 @@ fn context_availability_reports_on_job_steps_and_composite_steps() {
 
 #[test]
 fn expression_call_reports_on_job_steps_and_composite_steps() {
-    let expression = "contains('a') || format('{1}', 'a') || format('{0}', 'a', 'b') || fromJSON('{') || fromJSON('{\"a\": 1, \"A\": 2}') || success || case(true, 1, false, 2) || format('{', 1) || format('{0:x}', 1) || fromJSON('[1,]')";
+    let expression = "contains('a') && format('{1}', 'a') && format('{0}', 'a', 'b') && fromJSON('{') && fromJSON('{\"a\": 1, \"A\": 2}') && success && case(true, 1, false, 2) && format('{', 1) && format('{0:x}', 1) && fromJSON('[1,]')";
     let found = job_step_and_composite_step_findings(expression, expression, "expression-call");
     for document in ["action.yml", "workflow.yml"] {
         let actual: Vec<(&str, &str)> = texts(&found)
@@ -262,8 +282,6 @@ fn expression_type_reports_on_job_steps_and_composite_steps() {
                 ("argument-content-unused", "github.event"),
                 ("operand-type", "foo"),
                 ("argument-type", "1"),
-                ("operand-type", "github.ref[0]"),
-                ("operand-type", "github.event"),
                 ("operand-type", "github.ref.*"),
                 ("operand-type", "size"),
             ],
@@ -569,4 +587,216 @@ fn event_properties_without_a_catalogue_gap_leave_no_note() {
             "{text}"
         );
     }
+}
+
+/// The runner stops at the first falsy operand of `&&` and the first truthy operand of `||`:
+/// runs 49976527338, 49976527299 and 49976527321.
+#[test]
+fn a_failing_call_in_an_operand_the_runner_never_evaluates_is_no_finding() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: [push, pull_request]
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - if: ${{ false && fromJSON('skipped-after-false') }}
+                    run: echo
+                  - if: ${{ true || fromJSON('skipped-after-true') }}
+                    run: echo
+                  - if: ${{ fromJSON('evaluated-first') && false }}
+                    run: echo
+                  - if: ${{ github.event_name == 'push' && fromJSON('evaluated-after-runtime') }}
+                    run: echo
+                  - run: echo ${{ false && format('{1}', 'a') || fromJSON('evaluated-after-group') }}
+        "#},
+        "expression-call",
+    );
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+            .collect::<Vec<_>>(),
+        expected: [
+            ("invalid-json", "'evaluated-first'"),
+            ("invalid-json", "'evaluated-after-runtime'"),
+            ("invalid-json", "'evaluated-after-group'"),
+        ]
+    );
+}
+
+/// `case()` evaluates its predicates in order, and only the chosen value: runs 49977279261,
+/// 49977279374 and 49977280446.
+#[test]
+fn a_failing_call_in_a_case_branch_that_a_constant_predicate_leaves_unchosen_is_no_finding() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: [push, pull_request]
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - if: ${{ case(true, 'a', fromJSON('unchosen-default')) == 'a' }}
+                    run: echo
+                  - if: ${{ case(false, fromJSON('unchosen-value'), true, 'b', fromJSON('after-chosen')) == 'b' }}
+                    run: echo
+                  - if: ${{ case(fromJSON('evaluated-predicate'), 'a', 'b') == 'a' }}
+                    run: echo
+                  - if: ${{ case(github.event_name == 'push', fromJSON('runtime-value'), fromJSON('runtime-default')) }}
+                    run: echo
+        "#},
+        "expression-call",
+    );
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+            .collect::<Vec<_>>(),
+        expected: [
+            ("invalid-json", "'evaluated-predicate'"),
+            ("invalid-json", "'runtime-value'"),
+            ("invalid-json", "'runtime-default'"),
+        ]
+    );
+}
+
+/// The runner evaluates the value of a strategy `${{ insert }}` when it loads the job.
+#[test]
+fn the_expression_of_a_strategy_insert_is_checked() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            strategy:
+              ${{ insert }}: ${{ fromJSON('inserted') }}
+              matrix:
+                os: [linux]
+            steps:
+              - run: echo
+          other:
+            runs-on: ubuntu-latest
+            strategy:
+              ${{ insert }}: ${{ noSuchFunction() }}
+            steps:
+              - run: echo
+    "#};
+    let codes = |rule| {
+        workflow_findings(workflow, rule)
+            .into_iter()
+            .map(|finding| (finding.code, finding.text))
+            .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: [codes("expression-call"), codes("expression-reference")],
+        expected: [
+            vec![("invalid-json".to_owned(), "'inserted'".to_owned())],
+            vec![("unknown-function".to_owned(), "noSuchFunction".to_owned())],
+        ]
+    );
+}
+
+/// An index on a scalar gives null, and the runner evaluates no index there.
+///
+/// - [`Index.cs`, lines 55 to 62][scalar-receiver]
+///
+/// [scalar-receiver]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs#L55-L62
+#[test]
+fn an_index_on_a_scalar_is_no_finding_and_its_index_never_runs() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ${{ fromJSON('false')[fromJSON('skipped-on-a-boolean')] }}
+              - run: echo ${{ github.ref[fromJSON('skipped-on-a-string')] }}
+              - run: echo ${{ fromJSON('[1]')[fromJSON('evaluated-on-an-array')] }}
+    "#};
+    let codes = |rule| {
+        workflow_findings(workflow, rule)
+            .into_iter()
+            .map(|finding| (finding.code, finding.text))
+            .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: [codes("expression-type"), codes("expression-call")],
+        expected: [
+            Vec::new(),
+            vec![(
+                "invalid-json".to_owned(),
+                "'evaluated-on-an-array'".to_owned()
+            )],
+        ]
+    );
+}
+
+#[test]
+fn a_failing_call_after_an_event_name_test_that_every_trigger_decides_is_no_finding() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - if: ${{ github.event_name == 'push' || fromJSON('skipped-after-the-only-event') }}
+                    run: echo
+                  - if: ${{ github.event_name == 'PUSH' || fromJSON('skipped-after-the-event-in-capitals') }}
+                    run: echo
+                  - if: ${{ github.event_name != 'push' && fromJSON('skipped-after-another-event') }}
+                    run: echo
+                  - if: ${{ case(github.event_name == 'issues', fromJSON('unchosen-for-another-event'), 'b') }}
+                    run: echo
+                  - if: ${{ github.event_name == 'push' && fromJSON('evaluated-after-the-only-event') }}
+                    run: echo
+        "#},
+        "expression-call",
+    );
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+            .collect::<Vec<_>>(),
+        expected: [("invalid-json", "'evaluated-after-the-only-event'")]
+    );
+}
+
+#[test]
+fn an_event_name_test_that_a_trigger_or_a_caller_can_change_keeps_the_failing_call_after_it() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: [push, issues]
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - if: ${{ github.event_name == 'push' || fromJSON('evaluated-for-issues') }}
+                    run: echo
+        "#},
+        "expression-call",
+    );
+    let findings_in_a_called_workflow = workflow_findings(
+        indoc! {r#"
+            on: [push, workflow_call]
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - if: ${{ github.event_name == 'push' || fromJSON('evaluated-for-the-caller-event') }}
+                    run: echo
+        "#},
+        "expression-call",
+    );
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .chain(&findings_in_a_called_workflow)
+            .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+            .collect::<Vec<_>>(),
+        expected: [
+            ("invalid-json", "'evaluated-for-issues'"),
+            ("invalid-json", "'evaluated-for-the-caller-event'"),
+        ]
+    );
 }

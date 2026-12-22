@@ -15,8 +15,8 @@ use crate::step_sequences::{step_sequences_of, steps_in_sequence};
 /// `runs-on`, `strategy`, `timeout-minutes`, `continue-on-error`, `environment`, `concurrency` and
 /// the inputs and secrets of a called workflow. The runner reads the job `if`, `name`, `env`,
 /// `defaults`, `container`, `services`, `outputs` and `environment.url` when it sets up the job.
-/// It downloads the actions of the job before the first step, and evaluates the `env` of a step
-/// before its `if`.
+/// It downloads the actions of the job, `$/` actions included, before the first step, and
+/// evaluates the `env` of a step before its `if`.
 ///
 /// - [`StepsRunner.cs`, lines 113 to 135][steps-runner]
 /// - [`ActionManager.cs`, line 1544][local-action]
@@ -72,8 +72,7 @@ fn evaluation_point_in_step(step: &Step, span: Span) -> EvaluationPoint {
         | StepExecution::Ambiguous(_)
         | StepExecution::Undetermined => (None, None, None),
     };
-    let in_condition =
-        condition.is_some_and(|condition| condition_span(condition).contains_span(span));
+    let in_condition = condition.is_some_and(|condition| condition.span().contains_span(span));
     let in_environment =
         environment.is_some_and(|environment| environment.span().contains_span(span));
     if in_condition || in_environment {
@@ -84,10 +83,9 @@ fn evaluation_point_in_step(step: &Step, span: Span) -> EvaluationPoint {
         .is_some_and(|uses| match &uses.reference {
             UsesReference::Repository(_)
             | UsesReference::UnresolvableRepository(_)
-            | UsesReference::ContainerImage { .. } => true,
-            UsesReference::Workspace { .. }
             | UsesReference::SelfRepository { .. }
-            | UsesReference::Unknown(_) => false,
+            | UsesReference::ContainerImage { .. } => true,
+            UsesReference::Workspace { .. } | UsesReference::Unknown(_) => false,
         });
     if downloaded_action {
         EvaluationPoint::JobSetUp
@@ -127,7 +125,7 @@ fn evaluation_point_in_workflow(workflow: &Workflow, span: Span) -> EvaluationPo
 
 fn evaluation_point_in_job(job: &Job, span: Span) -> EvaluationPoint {
     let mut set_up_by_the_runner = vec![
-        job.condition.as_ref().map(condition_span),
+        job.condition.as_ref().map(Condition::span),
         job.name.as_ref().map(Templated::span),
     ];
     if let JobKind::StepRunning(step_running) = &job.kind {
@@ -170,15 +168,7 @@ fn deployment_environment_url_span(environment: &Templated<DeploymentEnvironment
 
 fn snapshot_condition_span(snapshot: &Snapshot) -> Option<Span> {
     match snapshot {
-        Snapshot::Configured { condition, .. } => condition.as_ref().map(condition_span),
+        Snapshot::Configured { condition, .. } => condition.as_ref().map(Condition::span),
         Snapshot::ImageName(_) => None,
-    }
-}
-
-fn condition_span(condition: &Condition) -> Span {
-    match condition {
-        Condition::Implicit(expression) => expression.delimited_span,
-        Condition::Templated(templated) => templated.span(),
-        Condition::Empty { span } => *span,
     }
 }

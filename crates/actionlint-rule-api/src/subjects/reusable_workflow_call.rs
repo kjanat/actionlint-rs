@@ -38,6 +38,9 @@ pub enum ReusableWorkflowCallee<'project> {
     FileHoldsNoWorkflow {
         document: &'project ProjectDocument,
     },
+    FileFailsToLoad {
+        document: &'project ProjectDocument,
+    },
     LocalWorkflowFileMissing,
     Unavailable(&'project UnavailableReference),
     Unresolved,
@@ -50,6 +53,7 @@ impl CalleeAvailability for ReusableWorkflowCallee<'_> {
             Self::Callable { .. }
             | Self::LacksWorkflowCallTrigger { .. }
             | Self::FileHoldsNoWorkflow { .. }
+            | Self::FileFailsToLoad { .. }
             | Self::LocalWorkflowFileMissing
             | Self::Unresolved => None,
         }
@@ -140,7 +144,11 @@ fn workflow_callee<'project>(
                 return ReusableWorkflowCallee::Unresolved;
             };
             let Some(workflow) = document.workflow() else {
-                return ReusableWorkflowCallee::FileHoldsNoWorkflow { document };
+                return if document.holds_a_yaml_document() {
+                    ReusableWorkflowCallee::FileFailsToLoad { document }
+                } else {
+                    ReusableWorkflowCallee::FileHoldsNoWorkflow { document }
+                };
             };
             match workflow_call_configuration(workflow) {
                 Some(trigger) => ReusableWorkflowCallee::Callable {

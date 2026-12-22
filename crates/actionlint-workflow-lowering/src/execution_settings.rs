@@ -255,6 +255,7 @@ impl Lowerer {
                 matrix: fields
                     .value("matrix")
                     .and_then(|value| lowerer.matrix(value)),
+                inserted_values: fields.inserted_values,
             })
         })
     }
@@ -523,9 +524,9 @@ impl Lowerer {
         );
         Some(Snapshot::Configured {
             span: fields.span,
-            image_name: fields
-                .value("image-name")
-                .and_then(|value| self.plain_text(value, Emptiness::Forbidden)),
+            image_name: fields.value("image-name").and_then(|value| {
+                self.templated_text(value, Expressions::Allowed, Emptiness::Forbidden)
+            }),
             condition: fields
                 .value("if")
                 .and_then(|value| self.condition(value, Expressions::Allowed)),

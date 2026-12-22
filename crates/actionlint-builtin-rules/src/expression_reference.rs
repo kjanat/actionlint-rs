@@ -3,20 +3,21 @@ use actionlint_expression_syntax::{Expression as SyntaxExpression, ExpressionKin
 use actionlint_expression_types::{
     ConfigurationVariableNameDefect, ContextName, ExpressionProblemKind, ObjectType, ValueType,
 };
-use actionlint_project_model::StepSite;
 use actionlint_rule_api::{
     Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::{ByteOffset, SourceText, Span};
 use actionlint_typed_project_expressions::{
-    EventPayloadCoverage, ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
-    UntypedEventPayload, declared_event_names, event_payload_coverage,
+    EventPayloadCoverage, ExpressionMeaning, ExpressionOccurrence, UntypedEventPayload,
+    declared_event_names, event_payload_coverage,
 };
 use actionlint_workflow_lowering::activity_types_of;
-use actionlint_workflow_model::{StepSequenceOwner, TriggerEvent, Workflow};
+use actionlint_workflow_model::TriggerEvent;
 use actionlint_yaml_syntax::{CollectionStyle, Node, NodeKind, ScalarStyle, parse_yaml};
 
-use crate::expression_rule_support::{analyzed_problems, character_name, quoted_list, source_span};
+use crate::expression_rule_support::{
+    analyzed_problems, character_name, owning_workflow, quoted_list, source_span,
+};
 use crate::repository_name_references::{
     RepositoryNameCheck, RepositoryNameKind, RepositoryNames, UnlistedRepositoryName,
     unlisted_repository_names,
@@ -183,8 +184,6 @@ impl Rule for ExpressionReference {
                 | ExpressionProblemKind::ArgumentTypeMismatch { .. }
                 | ExpressionProblemKind::PropertyAccessOnNonObject { .. }
                 | ExpressionProblemKind::PropertyFilterOnNonObjectElements { .. }
-                | ExpressionProblemKind::IndexAccessOnNonCollection { .. }
-                | ExpressionProblemKind::CompositeIndex { .. }
                 | ExpressionProblemKind::ObjectFilterOnPrimitive { .. } => continue,
             };
             report_with_fix_when_available(report, code, span, message, fix);
@@ -282,8 +281,6 @@ fn is_reported_as_a_reference(kind: &ExpressionProblemKind) -> bool {
         | ExpressionProblemKind::ArgumentTypeMismatch { .. }
         | ExpressionProblemKind::PropertyAccessOnNonObject { .. }
         | ExpressionProblemKind::PropertyFilterOnNonObjectElements { .. }
-        | ExpressionProblemKind::IndexAccessOnNonCollection { .. }
-        | ExpressionProblemKind::CompositeIndex { .. }
         | ExpressionProblemKind::ObjectFilterOnPrimitive { .. } => false,
     }
 }
@@ -366,22 +363,6 @@ fn is_github_event(expression: &SyntaxExpression) -> bool {
         return false;
     };
     context.case_insensitive_name() == "github" && property.case_insensitive_name() == "event"
-}
-
-fn owning_workflow(owner: ExpressionOwner<'_>) -> Option<&Workflow> {
-    match owner {
-        ExpressionOwner::Workflow { workflow }
-        | ExpressionOwner::Job { workflow, .. }
-        | ExpressionOwner::Step(StepSite {
-            owner: StepSequenceOwner::Job { workflow, .. },
-            ..
-        }) => Some(workflow),
-        ExpressionOwner::Step(StepSite {
-            owner: StepSequenceOwner::CompositeAction { .. },
-            ..
-        })
-        | ExpressionOwner::ActionManifest { .. } => None,
-    }
 }
 
 fn unknown_property_message(property: &str, receiver: &ValueType) -> DiagnosticWording {

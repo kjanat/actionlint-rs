@@ -10,6 +10,8 @@ use actionlint_workflow_model::{
     raw_values_equal, scheduled_runners_of_job, static_condition,
 };
 
+use crate::expression_rule_support::{reference_path, substituted};
+
 pub struct ExcessiveMacOsRunnerUsage {
     pub limit: MacOsJobsPerMatrixLimit,
 }
@@ -487,99 +489,4 @@ fn evaluate_for_run(
         ["github", "run_id" | "run_number"] => run_identifier.map(str::to_owned),
         [..] => None,
     }))
-}
-
-fn reference_path(expression: &Expression) -> Option<Vec<String>> {
-    match &expression.kind {
-        ExpressionKind::ContextAccess(context) => Some(vec![context.case_insensitive_name()]),
-        ExpressionKind::PropertyDereference { receiver, property } => {
-            let mut path = reference_path(receiver)?;
-            path.push(property.case_insensitive_name());
-            Some(path)
-        }
-        ExpressionKind::NullLiteral
-        | ExpressionKind::BooleanLiteral(_)
-        | ExpressionKind::IntegerLiteral(_)
-        | ExpressionKind::FloatLiteral(_)
-        | ExpressionKind::StringLiteral(_)
-        | ExpressionKind::IndexAccess { .. }
-        | ExpressionKind::ObjectFilter { .. }
-        | ExpressionKind::FunctionCall { .. }
-        | ExpressionKind::LogicalNot { .. }
-        | ExpressionKind::Comparison { .. }
-        | ExpressionKind::LogicalChain { .. }
-        | ExpressionKind::Grouping { .. }
-        | ExpressionKind::MissingAfterSyntaxError => None,
-    }
-}
-
-fn substituted(expression: &Expression, lookup: &dyn Fn(&[&str]) -> Option<String>) -> Expression {
-    if let Some(path) = reference_path(expression) {
-        let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        if let Some(text) = lookup(&path) {
-            return Expression {
-                span: expression.span,
-                kind: ExpressionKind::StringLiteral(text),
-            };
-        }
-    }
-    let boxed = |inner: &Expression| Box::new(substituted(inner, lookup));
-    let kind = match &expression.kind {
-        ExpressionKind::PropertyDereference { receiver, property } => {
-            ExpressionKind::PropertyDereference {
-                receiver: boxed(receiver),
-                property: property.clone(),
-            }
-        }
-        ExpressionKind::IndexAccess { operand, index } => ExpressionKind::IndexAccess {
-            operand: boxed(operand),
-            index: boxed(index),
-        },
-        ExpressionKind::ObjectFilter { receiver } => ExpressionKind::ObjectFilter {
-            receiver: boxed(receiver),
-        },
-        ExpressionKind::FunctionCall {
-            function,
-            arguments,
-        } => ExpressionKind::FunctionCall {
-            function: function.clone(),
-            arguments: arguments
-                .iter()
-                .map(|argument| substituted(argument, lookup))
-                .collect(),
-        },
-        ExpressionKind::LogicalNot { operand } => ExpressionKind::LogicalNot {
-            operand: boxed(operand),
-        },
-        ExpressionKind::Comparison {
-            operator,
-            left,
-            right,
-        } => ExpressionKind::Comparison {
-            operator: *operator,
-            left: boxed(left),
-            right: boxed(right),
-        },
-        ExpressionKind::LogicalChain { operator, operands } => ExpressionKind::LogicalChain {
-            operator: *operator,
-            operands: operands
-                .iter()
-                .map(|operand| substituted(operand, lookup))
-                .collect(),
-        },
-        ExpressionKind::Grouping { inner } => ExpressionKind::Grouping {
-            inner: boxed(inner),
-        },
-        kind @ (ExpressionKind::NullLiteral
-        | ExpressionKind::BooleanLiteral(_)
-        | ExpressionKind::IntegerLiteral(_)
-        | ExpressionKind::FloatLiteral(_)
-        | ExpressionKind::StringLiteral(_)
-        | ExpressionKind::ContextAccess(_)
-        | ExpressionKind::MissingAfterSyntaxError) => kind.clone(),
-    };
-    Expression {
-        span: expression.span,
-        kind,
-    }
 }

@@ -78,8 +78,6 @@ impl Rule for ContextAvailability {
                 | ExpressionProblemKind::ArgumentTypeMismatch { .. }
                 | ExpressionProblemKind::PropertyAccessOnNonObject { .. }
                 | ExpressionProblemKind::PropertyFilterOnNonObjectElements { .. }
-                | ExpressionProblemKind::IndexAccessOnNonCollection { .. }
-                | ExpressionProblemKind::CompositeIndex { .. }
                 | ExpressionProblemKind::ObjectFilterOnPrimitive { .. } => continue,
             };
             report.report(code, source_span(subject.expression, problem.span), message);
@@ -114,6 +112,7 @@ pub(crate) fn site_description(site: ExpressionSite) -> &'static str {
         ExpressionSite::JobConcurrency => "jobs.<job_id>.concurrency",
         ExpressionSite::JobOutputValue => "jobs.<job_id>.outputs",
         ExpressionSite::JobDefaultsRun => "jobs.<job_id>.defaults.run",
+        ExpressionSite::JobSnapshotImageName => "jobs.<job_id>.snapshot.image-name",
         ExpressionSite::JobSnapshotCondition => "jobs.<job_id>.snapshot.if",
         ExpressionSite::ReusableWorkflowCallInput => "jobs.<job_id>.with",
         ExpressionSite::ReusableWorkflowCallSecret => "jobs.<job_id>.secrets",

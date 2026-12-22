@@ -1,0 +1,14 @@
+on:
+  workflow_call:
+    outputs:
+      version:
+        value: ${{ outputs.version }}
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-slim
+    outputs:
+      version: ${{ steps.get_version.outputs.version }}
+    steps:
+      - run: echo "version=1" >> "$GITHUB_OUTPUT"
+        id: get_version

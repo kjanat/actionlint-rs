@@ -29,6 +29,7 @@ pub(crate) enum Emptiness {
 pub(crate) struct Fields<'tree, 'yaml> {
     pub(crate) span: Span,
     pub(crate) values: Vec<(&'static str, Span, &'tree TemplateNode<'yaml>)>,
+    pub(crate) inserted_values: Vec<RawValue>,
 }
 
 impl<'tree, 'yaml> Fields<'tree, 'yaml> {
@@ -100,6 +101,21 @@ impl Lowerer {
 
     pub(crate) fn report(&mut self, span: Span, kind: LoweringProblemKind) {
         self.problems.push(LoweringProblem { span, kind });
+    }
+
+    pub(crate) fn value_the_runner_never_reads<T>(
+        &mut self,
+        read: impl FnOnce(&mut Self) -> Option<T>,
+    ) -> Option<T> {
+        let reported_before = self.problems.len();
+        let value = read(self);
+        for problem in self.problems.iter_mut().skip(reported_before) {
+            if let LoweringProblemKind::WrongValueShape { expected, found } = problem.kind {
+                problem.kind =
+                    LoweringProblemKind::WrongShapeOfAValueTheRunnerNeverReads { expected, found };
+            }
+        }
+        value
     }
 
     /// A shape reader receives an expression only where the schema allows none, and the template

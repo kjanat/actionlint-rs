@@ -8,7 +8,7 @@ use actionlint_project_model::{
 };
 use actionlint_rule_api::{
     CallGraphAndTypedExpressions, Condition, Expression, RuleDefect, RuleSet, Subject,
-    UnevaluatedRulePlace,
+    UnevaluatedRulePlace, is_the_same_finding,
 };
 use actionlint_typed_project_expressions::{
     TypedProjectExpressions, unavailable_references_behind_output_reads,
@@ -18,6 +18,7 @@ use actionlint_typed_project_expressions::{
 #[non_exhaustive]
 pub struct AnalysisReport {
     pub diagnostics: Vec<Diagnostic>,
+    pub findings_withheld_until_the_called_workflow_is_checked: Vec<Diagnostic>,
     pub completeness: Completeness,
     pub rule_defects: Vec<RuleDefect>,
 }
@@ -26,6 +27,7 @@ impl AnalysisReport {
     pub fn new(completeness: Completeness) -> Self {
         Self {
             diagnostics: Vec::new(),
+            findings_withheld_until_the_called_workflow_is_checked: Vec::new(),
             completeness,
             rule_defects: Vec::new(),
         }
@@ -68,14 +70,24 @@ pub fn analyze_until_cancelled<C: CancellationCheckpoint>(
         project,
         rules,
     ));
-    let mut diagnostics: Vec<Diagnostic> = run
-        .diagnostics
-        .into_iter()
-        .map(|diagnostic| {
-            with_calls_into_dependency(graph_and_expressions.call_graph(), diagnostic)
-        })
-        .collect();
-    sort_diagnostics(&mut diagnostics);
+    let findings = split_off_findings_that_a_check_of_each_called_workflow_reports_by_itself(
+        project,
+        rules,
+        cancellation,
+        run.diagnostics,
+    )?;
+    let with_calls = |findings: Vec<Diagnostic>| {
+        let mut findings: Vec<Diagnostic> = findings
+            .into_iter()
+            .map(|diagnostic| {
+                with_calls_into_dependency(graph_and_expressions.call_graph(), diagnostic)
+            })
+            .collect();
+        sort_diagnostics(&mut findings);
+        findings
+    };
+    let diagnostics = with_calls(findings.reported);
+    let withheld = with_calls(findings.withheld_until_the_called_workflow_is_checked);
     let unavailability_notes = project
         .unavailable_references()
         .iter()
@@ -115,9 +127,61 @@ pub fn analyze_until_cancelled<C: CancellationCheckpoint>(
     let completeness = unevaluated_places_of_rules(project, &run.unevaluated_places)
         .into_iter()
         .fold(completeness, Completeness::with_unevaluated_place);
-    Ok(AnalysisReport::new(completeness)
+    let mut report = AnalysisReport::new(completeness)
         .with_diagnostics(diagnostics)
-        .with_rule_defects(run.defects))
+        .with_rule_defects(run.defects);
+    report.findings_withheld_until_the_called_workflow_is_checked = withheld;
+    Ok(report)
+}
+
+struct FindingsSplitByTheCheckThatReportsThem {
+    reported: Vec<Diagnostic>,
+    withheld_until_the_called_workflow_is_checked: Vec<Diagnostic>,
+}
+
+/// A workflow file that only a call reaches reports its own findings when its file is checked.
+/// At the caller it reports the findings that the call causes, such as an operation that the
+/// cache mode of the caller forbids.
+fn split_off_findings_that_a_check_of_each_called_workflow_reports_by_itself<
+    C: CancellationCheckpoint,
+>(
+    project: &Project,
+    rules: &RuleSet,
+    cancellation: &C,
+    diagnostics: Vec<Diagnostic>,
+) -> Result<FindingsSplitByTheCheckThatReportsThem, C::Cancelled> {
+    let called_workflows = project.workflows_reached_only_through_calls();
+    if called_workflows.is_empty() {
+        return Ok(FindingsSplitByTheCheckThatReportsThem {
+            reported: diagnostics,
+            withheld_until_the_called_workflow_is_checked: Vec::new(),
+        });
+    }
+    let lies_in_a_called_workflow = |diagnostic: &Diagnostic| {
+        called_workflows
+            .iter()
+            .any(|workflow| workflow.source() == diagnostic.origin().source)
+    };
+    let checked_alone = CallGraphAndTypedExpressions::with_workflows_checked_alone(
+        project,
+        called_workflows.clone(),
+    );
+    let reported_when_checked_alone: Vec<Diagnostic> = rules
+        .run_until_cancelled(&checked_alone, cancellation)?
+        .diagnostics
+        .into_iter()
+        .filter(lies_in_a_called_workflow)
+        .collect();
+    let (withheld, reported) = diagnostics.into_iter().partition(|diagnostic| {
+        lies_in_a_called_workflow(diagnostic)
+            && reported_when_checked_alone
+                .iter()
+                .any(|alone| is_the_same_finding(alone, diagnostic))
+    });
+    Ok(FindingsSplitByTheCheckThatReportsThem {
+        reported,
+        withheld_until_the_called_workflow_is_checked: withheld,
+    })
 }
 
 fn expression_rules_reading_unavailable_outputs(

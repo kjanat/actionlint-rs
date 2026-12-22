@@ -1,0 +1,7 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-callee-output-from-the-jobs-context-callee.yml

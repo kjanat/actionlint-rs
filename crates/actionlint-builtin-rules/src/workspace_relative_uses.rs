@@ -1,17 +1,15 @@
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_project_model::{
-    StepPosition, WorkspaceCheckout, checks_out_project_repository_unmodified, steps_in_sequence,
+    CheckoutBeforeStep, ReferenceUnavailability, UnavailableReference, WorkspaceCheckout,
+    checkout_before_step,
 };
 use actionlint_rule_api::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep,
-    UsesStepView,
+    ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
+    ScopeOwner, UsesStep, UsesStepView,
 };
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{
-    StaticCondition, Step, StepExecution, Templated, UsesReference, UsesSpecification,
-    static_condition,
-};
+use actionlint_workflow_model::{UsesReference, UsesSpecification};
 
 pub struct WorkspaceRelativeUses;
 
@@ -82,78 +80,57 @@ impl Rule for WorkspaceRelativeUses {
             return;
         }
         let preceding = context.preceding();
-        let earlier = match preceding.position {
-            StepPosition::Sequential { earlier } => earlier,
-            StepPosition::InsideParallelGroup { earlier_than_group } => earlier_than_group,
+        let checkout_before = if let ScopeOwner::Steps(owner) = context.scope().owner {
+            checkout_before_step(owner, preceding.position, &directory)
+        } else {
+            CheckoutBeforeStep::Undetermined
         };
-        let earlier_steps = steps_in_sequence(earlier);
-        let an_earlier_step_checks_out_the_repository =
-            earlier_steps
-                .iter()
-                .enumerate()
-                .any(|(position, step)| match &step.execution {
-                    StepExecution::UsesAction(uses_step) => {
-                        let runs_and_completes = matches!(
-                            static_condition(uses_step.condition.as_ref()),
-                            StaticCondition::Absent | StaticCondition::ConstantTrue
-                        ) && step.continue_on_error.as_ref().is_none_or(
-                            |continue_on_error| continue_on_error.literal() == Some(&false),
-                        );
-                        let completes_before_this_step = match &uses_step.background {
-                            Some(background) if background.value => {
-                                waited_for(step, &earlier_steps[position + 1..])
-                            }
-                            Some(_) | None => true,
-                        };
-                        runs_and_completes
-                            && completes_before_this_step
-                            && checks_out_project_repository_unmodified(uses_step)
-                    }
-                    StepExecution::RunScript(_)
-                    | StepExecution::WaitForBackgroundSteps(_)
-                    | StepExecution::WaitForAllBackgroundSteps(_)
-                    | StepExecution::CancelBackgroundStep(_)
-                    | StepExecution::Ambiguous(_)
-                    | StepExecution::Undetermined => false,
-                });
-        if preceding.workspace != WorkspaceCheckout::NothingCheckedOut
-            && !an_earlier_step_checks_out_the_repository
+        let a_checkout_of_this_repository_holds_the_path = matches!(
+            checkout_before,
+            CheckoutBeforeStep::ProjectRepository { .. }
+        );
+        if preceding.workspace == WorkspaceCheckout::NothingCheckedOut
+            || a_checkout_of_this_repository_holds_the_path
         {
-            report.report_with_severity(
-                &WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT,
-                uses.text.span,
-                Severity::Information,
-                DiagnosticWording::stating(format!(
-                    "\"{written}\" reads the runner workspace, and no earlier step is known to check out this repository there"
-                ))
-                .with_help(format!(
+            return;
+        }
+        let statement = DiagnosticWording::stating(format!(
+            "\"{written}\" reads the runner workspace, and no earlier step is known to check out this repository there"
+        ));
+        let (wording, fix) = match checkout_before {
+            CheckoutBeforeStep::NoCheckoutStep if repository_holds_no_action_there(context) => (
+                statement
+                    .with_help("write \"$/\" and the directory of the action in this repository"),
+                None,
+            ),
+            CheckoutBeforeStep::NoCheckoutStep => (
+                statement.with_help(format!(
                     "write \"{self_repository_reference}\" to run the action from this repository at the revision of the run"
                 )),
                 self_repository_fix(context, uses, FixApplicability::NeedsReview),
-            );
-        }
+            ),
+            CheckoutBeforeStep::ProjectRepository { .. } | CheckoutBeforeStep::Undetermined => {
+                (statement, None)
+            }
+        };
+        report.report_with_severity(
+            &WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT,
+            uses.text.span,
+            Severity::Information,
+            wording,
+            fix,
+        );
     }
 }
 
-/// `wait-all` waits for every earlier background step, and `wait` for the ones it names.
-fn waited_for(background_step: &Step, later_steps: &[&Step]) -> bool {
-    later_steps.iter().any(|later| match &later.execution {
-        StepExecution::WaitForAllBackgroundSteps(_) => true,
-        StepExecution::WaitForBackgroundSteps(wait) => {
-            let Some(Templated::Literal(step_ids)) = &wait.step_ids else {
-                return false;
-            };
-            background_step
-                .id
-                .as_ref()
-                .is_some_and(|id| step_ids.value.iter().any(|waited| waited.value == id.value))
-        }
-        StepExecution::RunScript(_)
-        | StepExecution::UsesAction(_)
-        | StepExecution::CancelBackgroundStep(_)
-        | StepExecution::Ambiguous(_)
-        | StepExecution::Undetermined => false,
-    })
+pub(crate) fn repository_holds_no_action_there(context: &RuleContext<'_, UsesStep>) -> bool {
+    matches!(
+        context.callee(),
+        Resolution::Unavailable(UnavailableReference {
+            reason: ReferenceUnavailability::NothingFoundAtReference,
+            ..
+        })
+    )
 }
 
 /// A fix that turns the `.` of a verbatim `./path` into `$`.
@@ -162,6 +139,9 @@ pub(crate) fn self_repository_fix(
     uses: &UsesSpecification,
     applicability: FixApplicability,
 ) -> Option<ProposedFix> {
+    if repository_holds_no_action_there(context) {
+        return None;
+    }
     let span = uses.verbatim_text_span?;
     let written = editable_source_text(context, span)?;
     let rest = written.strip_prefix("./")?;

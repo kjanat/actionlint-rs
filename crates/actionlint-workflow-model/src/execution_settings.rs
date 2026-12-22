@@ -105,6 +105,8 @@ pub struct Strategy {
     pub max_parallel: Option<Templated<f64>>,
     pub matrix_key: Option<Span>,
     pub matrix: Option<Templated<Matrix>>,
+    /// The values of `${{ insert }}` keys in the strategy mapping.
+    pub inserted_values: Vec<RawValue>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -166,7 +168,7 @@ pub enum Snapshot {
     ImageName(Spanned<String>),
     Configured {
         span: Span,
-        image_name: Option<Spanned<String>>,
+        image_name: Option<Templated<String>>,
         condition: Option<Condition>,
         version: Option<SnapshotVersion>,
     },

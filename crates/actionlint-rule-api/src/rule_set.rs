@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
 use std::panic::{self, AssertUnwindSafe};
+use std::rc::Rc;
 
 use actionlint_analysis_cancellation::{CancellationCheckpoint, UncancellableAnalysis};
 use actionlint_diagnostic::{
@@ -11,7 +12,7 @@ use actionlint_diagnostic::{
 };
 
 use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
-use crate::context::RuleContext;
+use crate::context::{LoadRejectionsReportedByRules, RuleContext};
 use crate::reporter::{PanicPayload, Reporter, RuleDefect, UnevaluatedRulePlace};
 use crate::rule::{
     Rule, RuleCode, RuleDefaultState, RuleMetadata, code_belongs_to_family, code_family_pattern,
@@ -304,20 +305,28 @@ pub struct RuleRun {
 }
 
 trait RegisteredRule {
+    fn reads_the_load_rejections_that_other_rules_report(&self) -> bool;
+
     fn run(
         &self,
         rule: &RuleId,
         graph_and_expressions: &CallGraphAndTypedExpressions<'_>,
+        load_rejections_reported_by_rules: &Rc<LoadRejectionsReportedByRules>,
         output: &mut RuleRun,
         stop_requested: &dyn Fn() -> bool,
     );
 }
 
 impl<R: Rule> RegisteredRule for R {
+    fn reads_the_load_rejections_that_other_rules_report(&self) -> bool {
+        R::METADATA.reads_the_load_rejections_that_other_rules_report
+    }
+
     fn run(
         &self,
         rule: &RuleId,
         graph_and_expressions: &CallGraphAndTypedExpressions<'_>,
+        load_rejections_reported_by_rules: &Rc<LoadRejectionsReportedByRules>,
         output: &mut RuleRun,
         stop_requested: &dyn Fn() -> bool,
     ) {
@@ -327,8 +336,11 @@ impl<R: Rule> RegisteredRule for R {
             }
             let source = occurrence.scope.document.id().source();
             let alias_uses = occurrence.scope.alias_uses.to_vec();
-            let (view, context) =
-                RuleContext::new(graph_and_expressions.call_graph().project(), occurrence);
+            let (view, context) = RuleContext::new(
+                graph_and_expressions.call_graph().project(),
+                occurrence,
+                Rc::clone(load_rejections_reported_by_rules),
+            );
             let mut reporter = Reporter::new(
                 rule.clone(),
                 R::METADATA.codes,
@@ -442,10 +454,31 @@ impl RuleSet {
     ) -> Result<RuleRun, C::Cancelled> {
         let mut output = RuleRun::default();
         let stop_requested = || cancellation.stop_when_requested().is_err();
-        for registered in &self.rules {
+        let (reading_load_rejections, reporting_first): (Vec<&ValidatedRule>, Vec<&ValidatedRule>) =
+            self.rules.iter().partition(|registered| {
+                registered
+                    .rule
+                    .reads_the_load_rejections_that_other_rules_report()
+            });
+        let no_load_rejections = Rc::new(LoadRejectionsReportedByRules::default());
+        for registered in reporting_first {
             run_recording_a_panic_as_a_rule_defect(
                 registered,
                 graph_and_expressions,
+                &no_load_rejections,
+                &mut output,
+                &stop_requested,
+            );
+            cancellation.stop_when_requested()?;
+        }
+        let load_rejections = Rc::new(LoadRejectionsReportedByRules::of_findings(
+            &output.diagnostics,
+        ));
+        for registered in reading_load_rejections {
+            run_recording_a_panic_as_a_rule_defect(
+                registered,
+                graph_and_expressions,
+                &load_rejections,
                 &mut output,
                 &stop_requested,
             );
@@ -463,14 +496,19 @@ impl RuleSet {
 fn run_recording_a_panic_as_a_rule_defect(
     registered: &ValidatedRule,
     graph_and_expressions: &CallGraphAndTypedExpressions<'_>,
+    load_rejections_reported_by_rules: &Rc<LoadRejectionsReportedByRules>,
     output: &mut RuleRun,
     stop_requested: &dyn Fn() -> bool,
 ) {
     let rule = &registered.declaration.id;
     let ran = panic::catch_unwind(AssertUnwindSafe(|| {
-        registered
-            .rule
-            .run(rule, graph_and_expressions, output, stop_requested);
+        registered.rule.run(
+            rule,
+            graph_and_expressions,
+            load_rejections_reported_by_rules,
+            output,
+            stop_requested,
+        );
     }));
     if let Err(payload) = ran {
         output.defects.push(RuleDefect::Panicked {
@@ -488,18 +526,23 @@ fn text_of_panic_payload(payload: &(dyn Any + Send)) -> PanicPayload {
         .map_or(PanicPayload::NotText, PanicPayload::Text)
 }
 
+/// Two diagnostics are one finding when a reader sees the same report at the same place.
+pub fn is_the_same_finding(one: &Diagnostic, other: &Diagnostic) -> bool {
+    one.rule() == other.rule()
+        && one.code() == other.code()
+        && one.severity() == other.severity()
+        && one.github_rejection() == other.github_rejection()
+        && one.reported_text() == other.reported_text()
+        && one.origin() == other.origin()
+        && one.wording() == other.wording()
+}
+
 pub fn merged_by_origin(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
     let mut merged: Vec<Diagnostic> = Vec::with_capacity(diagnostics.len());
     for diagnostic in diagnostics {
-        let earlier = merged.iter_mut().find(|earlier| {
-            earlier.rule() == diagnostic.rule()
-                && earlier.code() == diagnostic.code()
-                && earlier.severity() == diagnostic.severity()
-                && earlier.github_rejection() == diagnostic.github_rejection()
-                && earlier.reported_text() == diagnostic.reported_text()
-                && earlier.origin() == diagnostic.origin()
-                && earlier.wording() == diagnostic.wording()
-        });
+        let earlier = merged
+            .iter_mut()
+            .find(|earlier| is_the_same_finding(earlier, &diagnostic));
         let Some(earlier) = earlier else {
             merged.push(diagnostic);
             continue;

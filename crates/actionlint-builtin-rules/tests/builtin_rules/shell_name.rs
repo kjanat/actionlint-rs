@@ -263,7 +263,7 @@ fn bash_arguments_that_stop_bash_before_the_script_are_reported() {
             ),
             (
                 "unknown-shell-option",
-                "z",
+                "-ez",
                 "\"-z\" is not an option of bash",
                 Some(
                     "use one of the single-letter options of bash: a, b, B, c, C, D, e, E, f, h, H, i, k, l, m, n, o, O, p, P, r, s, t, T, u, v, x"

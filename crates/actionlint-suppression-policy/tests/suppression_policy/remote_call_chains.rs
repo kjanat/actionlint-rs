@@ -403,7 +403,12 @@ fn each_call_chain_has_the_outcome_its_conditions_give() {
         .map(|(job, call)| {
             (
                 job.as_str(),
-                call_chain_outcome(&calling.project, *call, calling.origin_of(job)),
+                call_chain_outcome(
+                    &calling.project,
+                    *call,
+                    calling.origin_of(job),
+                    EvaluationPoint::StepRun,
+                ),
             )
         })
         .collect();
@@ -433,13 +438,14 @@ fn a_remote_failure_reached_by_a_step_blocks_only_through_a_call_that_always_run
     ];
     let blocks = |job| (job, vec![Blocking::BlocksTheCheck]);
     let reports = |job| (job, vec![Blocking::ReportedWithoutBlocking]);
+    let skipped = |job| (job, Vec::new());
     similar_asserts::assert_eq!(
         actual: blocking_per_call(&calling, Some(GithubRejection::WhereGithubEvaluatesThePlace), &jobs),
         expected: [
             blocks("ordinary"),
-            reports("skipped-job"),
-            reports("skipped-step"),
-            reports("empty-string-condition"),
+            skipped("skipped-job"),
+            skipped("skipped-step"),
+            skipped("empty-string-condition"),
             blocks("text-condition"),
             reports("tolerated-step"),
             reports("tolerated-step-by-expression"),
@@ -450,19 +456,22 @@ fn a_remote_failure_reached_by_a_step_blocks_only_through_a_call_that_always_run
             reports("condition-with-syntax-error"),
             reports("runtime-continue-on-error"),
             blocks("through-outer"),
-            reports("through-skipping-outer"),
+            skipped("through-skipping-outer"),
             reports("unresolved"),
         ]
     );
 }
 
+/// The runner loads the manifest of a remote action when it sets up the job, before any step `if`
+/// runs, so only the conditions of the job decide whether its load failure happens.
 #[test]
-fn a_remote_workflow_load_failure_blocks_through_every_call_and_an_action_one_through_running_calls()
- {
+fn a_remote_workflow_load_failure_blocks_through_every_call_and_an_action_one_through_running_jobs()
+{
     let calling = calling_project();
     let jobs = [
         "skipped-reusable-workflow-call",
         "ordinary",
+        "skipped-job",
         "skipped-step",
         "tolerated-job",
         "runtime-condition",
@@ -471,12 +480,14 @@ fn a_remote_workflow_load_failure_blocks_through_every_call_and_an_action_one_th
     ];
     let blocks = |job| (job, vec![Blocking::BlocksTheCheck]);
     let reports = |job| (job, vec![Blocking::ReportedWithoutBlocking]);
+    let skipped = |job| (job, Vec::new());
     similar_asserts::assert_eq!(
         actual: blocking_per_call(&calling, Some(GithubRejection::WhenGithubLoadsTheFile), &jobs),
         expected: [
             blocks("skipped-reusable-workflow-call"),
             blocks("ordinary"),
-            reports("skipped-step"),
+            skipped("skipped-job"),
+            blocks("skipped-step"),
             reports("tolerated-job"),
             reports("runtime-condition"),
             blocks("through-outer"),
@@ -671,7 +682,6 @@ fn a_remote_failure_in_a_skipped_or_tolerated_step_of_an_always_called_action_ne
         actual: blocking_of_findings_in_the_inner_steps_of_the_guarded_action(Some(GithubRejection::WhereGithubEvaluatesThePlace)),
         expected: [
             Blocking::ReportedWithoutBlocking,
-            Blocking::ReportedWithoutBlocking,
             Blocking::BlocksTheCheck,
             Blocking::BlocksTheCheck,
         ]
@@ -752,8 +762,8 @@ const ACTION_WITH_A_SKIPPED_DOWNLOADED_STEP: &str = indoc! {r#"
 "#};
 
 #[test]
-fn a_remote_failure_at_the_download_of_a_skipped_inner_step_blocks_and_one_in_its_script_does_not()
-{
+fn a_remote_failure_at_the_download_of_a_skipped_inner_step_blocks_and_one_in_its_script_is_dropped()
+ {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -830,7 +840,7 @@ fn a_remote_failure_at_the_download_of_a_skipped_inner_step_blocks_and_one_in_it
     .collect();
     similar_asserts::assert_eq!(
         actual: blocking,
-        expected: [Blocking::BlocksTheCheck, Blocking::ReportedWithoutBlocking]
+        expected: [Blocking::BlocksTheCheck]
     );
 }
 
@@ -921,7 +931,7 @@ fn a_remote_failure_at_job_set_up_passes_step_guards_and_stops_at_job_guards() {
             GUARDED_CALLED_WORKFLOW,
             &["docker://alpine%step", "docker://alpine%job"],
         ),
-        expected: [Blocking::BlocksTheCheck, Blocking::ReportedWithoutBlocking]
+        expected: [Blocking::BlocksTheCheck]
     );
 }
 
@@ -932,7 +942,7 @@ fn a_remote_failure_outside_every_step_stops_at_the_guards_of_its_job() {
             include_str!("remote_call_chains/job-environments-called-workflow.yml"),
             &["skipped-job-env", "ran-job-env"],
         ),
-        expected: [Blocking::ReportedWithoutBlocking, Blocking::BlocksTheCheck]
+        expected: [Blocking::BlocksTheCheck]
     );
 }
 
@@ -943,11 +953,7 @@ fn a_remote_failure_in_a_step_env_passes_the_step_guards() {
             include_str!("remote_call_chains/step-environments-called-workflow.yml"),
             &["skipped-step-env", "echo skipped-step-script", "tolerated-step-env"],
         ),
-        expected: [
-            Blocking::BlocksTheCheck,
-            Blocking::ReportedWithoutBlocking,
-            Blocking::BlocksTheCheck,
-        ]
+        expected: [Blocking::BlocksTheCheck, Blocking::BlocksTheCheck]
     );
 }
 
@@ -980,11 +986,7 @@ fn a_remote_failure_in_the_workflow_env_blocks_only_when_a_job_with_steps_runs()
             called_workflow,
             &["workflow-env"],
         )),
-        expected: [
-            vec![Blocking::ReportedWithoutBlocking],
-            vec![Blocking::BlocksTheCheck],
-            vec![Blocking::ReportedWithoutBlocking],
-        ]
+        expected: [Vec::new(), vec![Blocking::BlocksTheCheck], Vec::new()]
     );
 }
 

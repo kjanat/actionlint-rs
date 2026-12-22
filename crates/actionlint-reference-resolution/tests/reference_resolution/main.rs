@@ -1,4 +1,4 @@
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 mod anchored_uses_shared_by_a_step_and_a_job;
 mod remote_file_cache;
 mod remote_references;
@@ -602,7 +602,7 @@ const PATH_SHAPES_WORKFLOW: &str = indoc! {r#"
       directory:
         uses: ./.github/workflows
       latin1-workflow:
-        uses: ./latin1/action.yml
+        uses: ./.github/workflows/latin1.yml
 "#};
 
 /// The step cases follow an integration test of the Go implementation.
@@ -616,13 +616,20 @@ fn uses_paths_that_name_directories_files_or_nothing_never_stop_resolution() {
         .with_file("repo/.github/workflows/ci.yml", PATH_SHAPES_WORKFLOW)
         .with_file("repo/actions/setup/action.yml", "name: a\n")
         .with_file("repo/file", "not a directory\n")
-        .with_file("repo/latin1/action.yml", "");
+        .with_file("repo/latin1/action.yml", "")
+        .with_file("repo/.github/workflows/latin1.yml", "");
     let discovered = discover_named_workflow(&file_system, Path::new("repo")).unwrap();
     let project = resolve_references(
         discovered,
         &ReadsFailingBelow {
             files: file_system,
-            failures: vec![("repo/latin1", FileSystemFailure::TextIsNotUtf8)],
+            failures: vec![
+                ("repo/latin1", FileSystemFailure::TextIsNotUtf8),
+                (
+                    "repo/.github/workflows/latin1.yml",
+                    FileSystemFailure::TextIsNotUtf8,
+                ),
+            ],
         },
         &InMemoryRemoteRepositoryFiles::new(),
     )
@@ -644,8 +651,8 @@ fn uses_paths_that_name_directories_files_or_nothing_never_stop_resolution() {
             ),
             ("./latin1".to_owned(), not_utf8("repo/latin1/action.yml")),
             (
-                "./latin1/action.yml".to_owned(),
-                not_utf8("repo/latin1/action.yml")
+                "./.github/workflows/latin1.yml".to_owned(),
+                not_utf8("repo/.github/workflows/latin1.yml")
             ),
         ]
     );
@@ -764,8 +771,11 @@ fn a_reference_from_a_requested_subdirectory_resolves_against_the_located_root()
     );
 }
 
+/// GitHub runs 49587866553 and 49590188473 rejected a workflow file with a local call of a file
+/// outside `.github/workflows`.
 #[test]
-fn a_local_file_loaded_for_a_call_takes_the_role_its_path_gives() {
+fn a_local_call_loads_a_file_with_the_role_of_its_path_and_no_file_outside_the_workflows_directory()
+{
     let file_system = InMemoryFileSystem::new()
         .with_file(
             &format!("repo/{NAMED_WORKFLOW}"),
@@ -776,6 +786,10 @@ fn a_local_file_loaded_for_a_call_takes_the_role_its_path_gives() {
                     uses: ./.github/workflows/called.yml
                   outside:
                     uses: ./workflows/elsewhere.yml
+                  missing-outside:
+                    uses: ./workflows/missing.yml
+                  below:
+                    uses: ./.github/workflows/nested/below.yml
                   step:
                     runs-on: ubuntu-latest
                     steps:
@@ -795,6 +809,13 @@ fn a_local_file_loaded_for_a_call_takes_the_role_its_path_gives() {
             on: workflow_call
             jobs: {}
         "#},
+        )
+        .with_file(
+            "repo/.github/workflows/nested/below.yml",
+            indoc! {r#"
+                on: workflow_call
+                jobs: {}
+            "#},
         )
         .with_file(
             "repo/actions/setup/action.yml",
@@ -833,11 +854,34 @@ fn a_local_file_loaded_for_a_call_takes_the_role_its_path_gives() {
                 "repo/.github/workflows/called.yml",
                 DocumentRole::WorkflowInWorkflowsDirectory
             ),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: resolutions(&project)
+            .into_iter()
+            .filter(|(uses, _)| uses.contains("workflows/"))
+            .collect::<Vec<_>>(),
+        expected: [
             (
-                "repo/workflows/elsewhere.yml",
-                DocumentRole::ReusableWorkflowReferencedByUses
+                "./.github/workflows/called.yml".to_owned(),
+                Resolved::ReusableWorkflow("repo/.github/workflows/called.yml".to_owned())
+            ),
+            ("./workflows/elsewhere.yml".to_owned(), Resolved::Unresolved),
+            ("./workflows/missing.yml".to_owned(), Resolved::Unresolved),
+            (
+                "./.github/workflows/nested/below.yml".to_owned(),
+                Resolved::Unresolved
             ),
         ]
+    );
+    similar_asserts::assert_eq!(actual: unavailable(&project), expected: []);
+    similar_asserts::assert_eq!(
+        actual: project
+            .workflows_reached_only_through_calls()
+            .into_iter()
+            .map(|workflow| project.document(workflow).unwrap().source().name())
+            .collect::<Vec<_>>(),
+        expected: ["repo/.github/workflows/called.yml"]
     );
 }
 
@@ -869,4 +913,205 @@ fn a_cancellation_request_stops_resolution_before_the_next_uses_site() {
         expected: Err(ResolutionError::Cancelled(AnalysisCancelled))
     );
     similar_asserts::assert_eq!(actual: remote.resolutions(), expected: []);
+}
+
+fn resolution_of_src_local_after(checkout: &str) -> Vec<(String, Resolved)> {
+    resolution_of_src_local_in(&formatdoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - {checkout}
+              - uses: ./src/local
+    "#})
+}
+
+fn resolution_of_src_local_in(workflow: &str) -> Vec<(String, Resolved)> {
+    let local = indoc! {r#"
+        name: local
+        runs:
+          using: node24
+          main: index.js
+    "#};
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.github/workflows/ci.yml", workflow)
+        .with_file("repo/local/action.yml", local)
+        .with_file("repo/src/local/action.yml", local);
+    let discovered = discover_named_workflow(&file_system, Path::new("repo")).unwrap();
+    let project = resolve_references(
+        discovered,
+        &file_system,
+        &InMemoryRemoteRepositoryFiles::new(),
+    )
+    .unwrap();
+    resolutions(&project)
+        .into_iter()
+        .filter(|(text, _)| text == "./src/local")
+        .collect()
+}
+
+/// `actions/checkout` with `path: src` puts this repository into `src` of the workspace. After a
+/// checkout into `other` alone, nothing is known to lie in `src`. After a checkout of another
+/// repository or of a ref into `src`, `src` holds files of another revision.
+#[test]
+fn a_workspace_path_resolves_through_the_directory_of_the_checkout_of_this_repository_before_it() {
+    let src_local = |resolved| vec![("./src/local".to_owned(), resolved)];
+    similar_asserts::assert_eq!(
+        actual: [
+            "uses: actions/checkout@v6",
+            "{uses: actions/checkout@v6, with: {path: src}}",
+            "{uses: actions/checkout@v6, with: {path: ./src/}}",
+            "{uses: actions/checkout@v6, with: {path: other}}",
+            "{uses: actions/checkout@v6, with: {path: src, repository: octo/other}}",
+            "{uses: actions/checkout@v6, with: {path: src, ref: v1}}",
+            "{uses: actions/checkout@v6, with: {path: '${{ github.sha }}'}}",
+            "{if: github.event_name == 'push', uses: actions/checkout@v6, with: {path: src}}",
+        ]
+        .map(resolution_of_src_local_after),
+        expected: [
+            src_local(manifest("src/local", "repo/src/local/action.yml")),
+            src_local(manifest("local", "repo/local/action.yml")),
+            src_local(manifest("local", "repo/local/action.yml")),
+            src_local(Resolved::Unresolved),
+            src_local(Resolved::Unresolved),
+            src_local(Resolved::Unresolved),
+            src_local(Resolved::Unresolved),
+            src_local(Resolved::Unresolved),
+        ]
+    );
+}
+
+/// A checkout into another directory leaves a workspace path as the checkouts before it left it.
+#[test]
+fn a_workspace_path_resolves_through_the_latest_checkout_whose_directory_holds_it() {
+    similar_asserts::assert_eq!(
+        actual: resolution_of_src_local_in(indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - {uses: actions/checkout@v6, with: {path: src}}
+                  - {uses: actions/checkout@v6, with: {repository: octo/tools, path: vendor-tools}}
+                  - uses: ./src/local
+        "#}),
+        expected: [("./src/local".to_owned(), manifest("local", "repo/local/action.yml"))]
+    );
+}
+
+/// A checkout step under a constant-false `if` never runs, and the checkout before it decides
+/// where this repository lies in the workspace.
+#[test]
+fn a_workspace_path_resolves_past_a_checkout_that_a_constant_false_condition_skips() {
+    let src_local = |resolved| vec![("./src/local".to_owned(), resolved)];
+    similar_asserts::assert_eq!(
+        actual: [
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - {uses: actions/checkout@v6, with: {path: src}}
+                      - {if: false, uses: actions/checkout@v6, with: {path: other}}
+                      - uses: ./src/local
+            "#},
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    if: false
+                    runs-on: ubuntu-latest
+                    steps:
+                      - {uses: actions/checkout@v6, with: {path: src}}
+                      - uses: ./src/local
+            "#},
+        ]
+        .map(resolution_of_src_local_in),
+        expected: [
+            src_local(manifest("local", "repo/local/action.yml")),
+            src_local(manifest("src/local", "repo/src/local/action.yml")),
+        ]
+    );
+}
+
+/// The children of a `parallel` group run at the same time, so the order in YAML does not say which
+/// checkout into `src` finishes last.
+#[test]
+fn a_workspace_path_that_two_checkouts_of_one_parallel_group_hold_is_unresolved() {
+    let src_local = |resolved| vec![("./src/local".to_owned(), resolved)];
+    similar_asserts::assert_eq!(
+        actual: [
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - parallel:
+                          - {uses: actions/checkout@v6, with: {repository: octo/tools, path: src}}
+                          - {uses: actions/checkout@v6, with: {path: src}}
+                      - uses: ./src/local
+            "#},
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - parallel:
+                          - {uses: actions/checkout@v6, with: {repository: octo/tools, path: tools}}
+                          - {uses: actions/checkout@v6, with: {path: src}}
+                      - uses: ./src/local
+            "#},
+        ]
+        .map(resolution_of_src_local_in),
+        expected: [
+            src_local(Resolved::Unresolved),
+            src_local(manifest("local", "repo/local/action.yml")),
+        ]
+    );
+}
+
+/// A background checkout runs on until a `wait` for it, so a checkout after it can finish first.
+#[test]
+fn a_workspace_path_that_an_unwaited_background_checkout_also_holds_is_unresolved() {
+    let src_local = |resolved| vec![("./src/local".to_owned(), resolved)];
+    similar_asserts::assert_eq!(
+        actual: [
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - id: tools
+                        uses: actions/checkout@v6
+                        background: true
+                        with: {repository: octo/tools, path: src}
+                      - {uses: actions/checkout@v6, with: {path: src}}
+                      - uses: ./src/local
+            "#},
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - id: tools
+                        uses: actions/checkout@v6
+                        background: true
+                        with: {repository: octo/tools, path: src}
+                      - wait: tools
+                      - {uses: actions/checkout@v6, with: {path: src}}
+                      - uses: ./src/local
+            "#},
+        ]
+        .map(resolution_of_src_local_in),
+        expected: [
+            src_local(Resolved::Unresolved),
+            src_local(manifest("local", "repo/local/action.yml")),
+        ]
+    );
 }

@@ -28,7 +28,7 @@ pub const RESULT_TYPE_MISMATCH: RuleCode = RuleCode::new("result-type", Severity
 
 pub const INPUT_DEFAULT_RESULT_TYPE_MISMATCH: RuleCode =
     RuleCode::new("input-default-result-type", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 impl Rule for ExpressionType {
     type Subject = Expression;
@@ -92,20 +92,6 @@ impl Rule for ExpressionType {
                     &OPERAND_TYPE_MISMATCH,
                     format!(
                         "property \"{property}\" is read from filtered elements of type {element}, which have no properties"
-                    )
-                    .into(),
-                ),
-                ExpressionProblemKind::IndexAccessOnNonCollection { found } => (
-                    &OPERAND_TYPE_MISMATCH,
-                    format!(
-                        "a value of type {found} is indexed, but only arrays and objects have elements, so the result is always null"
-                    )
-                    .into(),
-                ),
-                ExpressionProblemKind::CompositeIndex { found } => (
-                    &OPERAND_TYPE_MISMATCH,
-                    format!(
-                        "an index of type {found} selects no element, so the result is always null"
                     )
                     .into(),
                 ),
@@ -278,6 +264,7 @@ fn field_reading(site: ExpressionSite) -> FieldReading {
         | ExpressionSite::JobDeploymentEnvironmentUrl
         | ExpressionSite::JobOutputValue
         | ExpressionSite::JobDefaultsRun
+        | ExpressionSite::JobSnapshotImageName
         | ExpressionSite::JobSnapshotCondition => FieldReading::ForTheJob,
         ExpressionSite::JobStepName
         | ExpressionSite::JobStepCondition

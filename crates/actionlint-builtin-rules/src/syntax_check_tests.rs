@@ -675,6 +675,32 @@ fn a_collection_under_insert_names_the_mapping_and_what_github_does_in_each_docu
     );
 }
 
+/// The runner schema `action_yaml.json` gives an action input `loose-value-type: any`, and
+/// `ConvertInputs` in `ActionManifestManager.cs` reads `default` and `deprecationMessage` only.
+#[test]
+fn a_wrong_shape_of_a_value_the_runner_never_reads_takes_the_ignored_reading() {
+    let reported = lowering_problem(
+        &LoweringProblem {
+            span: span(),
+            kind: LoweringProblemKind::WrongShapeOfAValueTheRunnerNeverReads {
+                expected: &[ExpectedShape::Boolean],
+                found: FoundShape::String,
+            },
+        },
+        DocumentKind::ActionManifest,
+    );
+    similar_asserts::assert_eq!(
+        actual: (reported.code.name, reported.reading, reported.wording),
+        expected: (
+            "wrong-value-shape",
+            Some(GithubReading::AcceptedAndIgnored),
+            DiagnosticWording::stating(
+                "value is a string, a boolean is expected here, and the runner never reads this value"
+            )
+        )
+    );
+}
+
 #[test]
 fn an_unknown_key_that_github_ignores_and_a_later_workflow_document_take_the_ignored_reading() {
     let reading_of = |kind: LoweringProblemKind, document: DocumentKind| {

@@ -12,10 +12,10 @@ use actionlint::{
 use actionlint_conformance_testing::go_comparison::{
     BOUNDED_FIXTURE_MANIFEST, CodedFindingPosition, ComparisonInputIdentifier, ComparisonPlugins,
     EnforcedPolicyFixture, FindingDifferences, FindingPosition, FixtureGoArgumentError,
-    GoTestProject, GoTestProjectFile, InputTexts, REFERENCE_CHECKOUT_DIRECTORY,
-    REFERENCE_CORPUS_DIRECTORY, RUST_CONFIGURATION_WITHOUT_SETTINGS, RecordedGoCheckFlags,
-    RecordedGoFinding, RecordedGoFindings, RecordedGoFindingsError, RecordedGoInput,
-    RustCheckInputs, RustFinding, RustFindingsError, comparison_input_identifiers,
+    GoTestProject, GoTestProjectFile, INPUT_CONFIGURATION_FILE_NAME, InputTexts,
+    REFERENCE_CHECKOUT_DIRECTORY, REFERENCE_CORPUS_DIRECTORY, RUST_CONFIGURATION_WITHOUT_SETTINGS,
+    RecordedGoCheckFlags, RecordedGoFinding, RecordedGoFindings, RecordedGoFindingsError,
+    RecordedGoInput, RustCheckInputs, RustFinding, RustFindingsError, comparison_input_identifiers,
     finding_differences, go_test_project, is_reference_corpus_workflow, observe_rust_findings,
     pinned_upstream_actionlint_commit, read_input_texts, read_recorded_go_findings,
     recorded_go_check_flags, rust_configuration_text, rust_findings_of_report, sha256_hexadecimal,
@@ -684,29 +684,49 @@ fn findings_in_other_files_of_a_go_test_project_keep_their_file() {
             permissions: {}
             jobs:
               call:
-                uses: ./workflows/reusable.yaml
+                uses: ./.github/workflows/reusable.yaml
                 with:
                   undeclared: x
               missing:
-                uses: ./workflows/missing.yaml
+                uses: ./.github/workflows/missing.yaml
+              local:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./action
         "#}
         .to_owned(),
         configuration: None,
     };
     let project = GoTestProject::RepositoryDirectory {
         directory: "fixtures/project".to_owned(),
-        files: vec![GoTestProjectFile {
-            path: "workflows/reusable.yaml".to_owned(),
-            text: indoc! {r#"
-                on: workflow_call
-                jobs:
-                  job:
-                    runs-on: ubuntu-latest
-                    steps:
-                      - run: echo ${{ unknown.value }}
-            "#}
-            .to_owned(),
-        }],
+        files: vec![
+            GoTestProjectFile {
+                path: ".github/workflows/reusable.yaml".to_owned(),
+                text: indoc! {r#"
+                    on: workflow_call
+                    permissions: {}
+                    jobs:
+                      job:
+                        runs-on: ubuntu-latest
+                        steps:
+                          - run: echo
+                "#}
+                .to_owned(),
+            },
+            GoTestProjectFile {
+                path: "action/action.yml".to_owned(),
+                text: indoc! {r#"
+                    name: n
+                    description: d
+                    runs:
+                      using: composite
+                      steps:
+                        - run: echo ${{ unknown.value }}
+                          shell: bash
+                "#}
+                .to_owned(),
+            },
+        ],
     };
     let findings = observe_rust_findings(
         &input("fixtures/project/workflows/test.yaml"),
@@ -720,7 +740,7 @@ fn findings_in_other_files_of_a_go_test_project_keep_their_file() {
             .iter()
             .map(|finding| finding.position.file.as_deref())
             .collect::<BTreeSet<_>>(),
-        expected: BTreeSet::from([None, Some("inputs/fixtures/project/workflows/reusable.yaml")])
+        expected: BTreeSet::from([None, Some("inputs/fixtures/project/action/action.yml")])
     );
     let workflow_call_codes = |findings: &[RustFinding]| {
         findings
@@ -743,6 +763,67 @@ fn findings_in_other_files_of_a_go_test_project_keep_their_file() {
     similar_asserts::assert_eq!(
         actual: workflow_call_codes(&alone),
         expected: Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_finding_in_the_configuration_file_of_an_input_pairs_with_the_recorded_one() {
+    let texts = InputTexts {
+        source: indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo test
+        "#}
+        .to_owned(),
+        configuration: Some(
+            indoc! {r#"
+                lint:
+                  rules:
+                    conventions:
+                      forbidden-suppression:
+                        level: on
+                        options:
+                          report: suppression
+                ignores:
+                  - rule: missing-permissions
+                    job: test
+            "#}
+            .to_owned(),
+        ),
+    };
+    let findings = observe_rust_findings(
+        &input("bounded/workflow.yml"),
+        &texts,
+        &GoTestProject::InputAlone,
+        &RustCheckInputs::default(),
+    )
+    .unwrap();
+    let in_the_configuration_file: Vec<CodedFindingPosition> = findings
+        .iter()
+        .filter(|finding| finding.position.file.is_some())
+        .map(|finding| coded(finding.position.clone(), &finding.code))
+        .collect();
+    let recorded = RecordedGoFinding {
+        file: Some(INPUT_CONFIGURATION_FILE_NAME.to_owned()),
+        line: 9,
+        column: 5,
+        rule: "forbidden-suppression".to_owned(),
+        code: None,
+        message: "configured suppression is disallowed".to_owned(),
+    };
+    similar_asserts::assert_eq!(
+        actual: in_the_configuration_file
+            .iter()
+            .map(|finding| (finding.position.file.as_deref(), finding.position.rule.as_str()))
+            .collect::<Vec<_>>(),
+        expected: [(Some(INPUT_CONFIGURATION_FILE_NAME), "forbidden-suppression")]
+    );
+    similar_asserts::assert_eq!(
+        actual: finding_differences(&[recorded.position()], &in_the_configuration_file),
+        expected: FindingDifferences::default()
     );
 }
 

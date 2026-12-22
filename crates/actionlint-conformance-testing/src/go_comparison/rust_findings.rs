@@ -20,7 +20,10 @@ use super::recorded_go_findings::{
     ComparisonInputIdentifier, InputTexts, RecordedGoFindingsError, RecordedGoInput,
 };
 
-pub const RUST_CONFIGURATION_FILE_NAME: &str = "actionlint.yaml";
+/// The recording names a finding in the configuration file of an input by this name, and the
+/// Rust check reads the configuration from a file of this name. `INPUT_CONFIGURATION_FILE_NAME`
+/// in `scripts/compare.mjs` holds the same name.
+pub const INPUT_CONFIGURATION_FILE_NAME: &str = "actionlint.yaml";
 const GIT_ENTRY_NAME: &str = ".git";
 const PROJECT_FIXTURES_DIRECTORY: &str = "/testdata/projects/";
 const BOUNDED_INPUT_PREFIX: &str = "bounded/";
@@ -468,7 +471,7 @@ pub fn observe_rust_findings(
     let mut file_system = InMemoryFileSystem::new()
         .with_file(&input_file_name, texts.source.clone())
         .with_file(
-            RUST_CONFIGURATION_FILE_NAME,
+            INPUT_CONFIGURATION_FILE_NAME,
             rust_configuration_text(texts.configuration.as_deref()),
         );
     let repository_file_scope = match project {
@@ -510,7 +513,7 @@ pub fn observe_rust_findings(
         repository_file_scope,
     };
     let command_line = CommandLineSettings {
-        configuration: ConfigurationChoice::UseFile(PathBuf::from(RUST_CONFIGURATION_FILE_NAME)),
+        configuration: ConfigurationChoice::UseFile(PathBuf::from(INPUT_CONFIGURATION_FILE_NAME)),
         network_access: Some(NetworkAccess::Offline),
         cache_directory: Some(PathBuf::from(CACHE_DIRECTORY)),
         plugin_components: check_inputs

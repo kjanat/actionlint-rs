@@ -28,6 +28,7 @@ pub enum ExpressionSite {
     JobConcurrency,
     JobOutputValue,
     JobDefaultsRun,
+    JobSnapshotImageName,
     JobSnapshotCondition,
     ReusableWorkflowCallInput,
     ReusableWorkflowCallSecret,
@@ -193,7 +194,7 @@ const ACTION_STEP_CONDITION: SiteAvailability =
         ]);
 
 impl ExpressionSite {
-    pub const ALL: [Self; 51] = [
+    pub const ALL: [Self; 52] = [
         Self::WorkflowRunName,
         Self::WorkflowEnvironmentVariables,
         Self::WorkflowConcurrency,
@@ -219,6 +220,7 @@ impl ExpressionSite {
         Self::JobConcurrency,
         Self::JobOutputValue,
         Self::JobDefaultsRun,
+        Self::JobSnapshotImageName,
         Self::JobSnapshotCondition,
         Self::ReusableWorkflowCallInput,
         Self::ReusableWorkflowCallSecret,
@@ -266,6 +268,7 @@ impl ExpressionSite {
             | Self::JobDeploymentEnvironment
             | Self::JobDeploymentEnvironmentName
             | Self::JobConcurrency
+            | Self::JobSnapshotImageName
             | Self::ReusableWorkflowCallInput => STRATEGY_CONTEXT,
             Self::JobEnvironmentVariables | Self::ReusableWorkflowCallSecret => {
                 STRATEGY_CONTEXT_WITH_SECRETS

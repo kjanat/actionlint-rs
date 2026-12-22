@@ -112,6 +112,7 @@
     { "file": "go-codes/expression-call/format-placeholder-unsupported-specifier.yml", "focus": ["go-diagnostic-inventory", "expression-call"] },
     { "file": "go-codes/expression-call/format-placeholder-unused-argument.yml", "focus": ["go-diagnostic-inventory", "expression-call"] },
     { "file": "go-codes/expression-call/format-placeholder/action.yml", "focus": ["go-diagnostic-inventory", "expression-call"] },
+    { "file": "go-codes/expression-call/unused-format-argument/action.yml", "focus": ["expression-call"] },
     { "file": "go-codes/expression-call/invalid-json-output-value/action.yml", "focus": ["go-diagnostic-inventory", "expression-call"] },
     { "file": "go-codes/expression-call/invalid-json.yml", "focus": ["go-diagnostic-inventory", "expression-call"] },
     { "file": "go-codes/expression-call/invalid-json/action.yml", "focus": ["go-diagnostic-inventory", "expression-call"] },
@@ -476,6 +477,9 @@
     { "file": "go-codes/workflow-command-syntax/unknown-workflow-command.yml", "config": "go-codes/workflow-command-syntax/unknown-workflow-command.config.yml", "focus": ["go-diagnostic-inventory", "workflow-command-syntax"] },
     { "file": "go-codes/workflow-command-syntax/workflow-command-without-closing-separator.yml", "config": "go-codes/workflow-command-syntax/workflow-command-without-closing-separator.config.yml", "focus": ["go-diagnostic-inventory", "workflow-command-syntax"] },
     { "file": "go-codes/workflow-run-names/filters-exclude-every-workflow/.github/workflows/consumer.yml", "focus": ["go-diagnostic-inventory", "workflow-run-names"] },
-    { "file": "go-codes/workflow-run-names/unknown-workflow-pattern/.github/workflows/consumer.yml", "focus": ["go-diagnostic-inventory", "workflow-run-names"] }
+    { "file": "go-codes/workflow-run-names/unknown-workflow-pattern/.github/workflows/consumer.yml", "focus": ["go-diagnostic-inventory", "workflow-run-names"] },
+    { "file": "flow-event-keys-with-a-colon/push-then-push-with-a-colon.yml", "focus": ["events", "syntax-check"] },
+    { "file": "flow-event-keys-with-a-colon/push-with-a-colon-then-push.yml", "focus": ["events", "syntax-check"] },
+    { "file": "flow-event-keys-with-a-colon/quoted-push-with-a-colon-then-push-with-a-colon.yml", "focus": ["events", "syntax-check"] }
   ]
 }

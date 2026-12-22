@@ -596,18 +596,6 @@ fn operand_types_that_always_give_null_are_problems() {
             },
         ),
         (
-            "github.ref[0]",
-            ExpressionProblemKind::IndexAccessOnNonCollection {
-                found: ValueType::String,
-            },
-        ),
-        (
-            "env[matrix.names]",
-            ExpressionProblemKind::CompositeIndex {
-                found: ValueType::array_of(ValueType::String),
-            },
-        ),
-        (
             "github.ref.*",
             ExpressionProblemKind::ObjectFilterOnPrimitive {
                 found: ValueType::String,
@@ -624,6 +612,33 @@ fn operand_types_that_always_give_null_are_problems() {
         similar_asserts::assert_eq!(actual: analyze(text).1, expected: [expected], "{text}");
     }
     similar_asserts::assert_eq!(actual: analyze("matrix.names['0']").1, expected: []);
+}
+
+/// An array or object index selects no element, and an index on a scalar selects nothing. The
+/// runner gives null.
+///
+/// - [`Index.cs`, lines 51 to 213][runner-index]
+///
+/// [runner-index]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs#L51-L213
+#[test]
+fn an_index_that_selects_nothing_gives_null_without_a_problem() {
+    for (text, expected) in [
+        ("fromJSON(github.ref)[fromJSON('{}')]", ValueType::Any),
+        ("fromJSON('[1]')[fromJSON('[0]')]", ValueType::Null),
+        ("env[matrix.names]", ValueType::Null),
+        ("github.ref[0]", ValueType::Null),
+        ("fromJSON('false')[fromJSON('[]')]", ValueType::Null),
+        (
+            "matrix.shapes.*[fromJSON('{}')]",
+            ValueType::filtered_array_of(
+                ObjectType::strict()
+                    .with_property("Size", ValueType::Number)
+                    .into_value_type(),
+            ),
+        ),
+    ] {
+        similar_asserts::assert_eq!(actual: analyze(text), expected: (expected, Vec::new()), "{text}");
+    }
 }
 
 #[test]
@@ -813,6 +828,77 @@ fn constants_fold_with_runner_coercions() {
         "format(github.ref)",
         "hashFiles('x')",
         "noSuchFunction('x')",
+    ] {
+        similar_asserts::assert_eq!(
+            actual: evaluate_constant(&parse_expression(text).expression),
+            expected: ConstantValue::DependsOnRuntime,
+            "{text}"
+        );
+    }
+}
+
+/// An array index converts to a number, rounds down, and selects nothing below 0 or past the end.
+/// An object index is a primitive converted to a string, and a key matches without case.
+///
+/// - [`Index.cs`, lines 148 to 285][runner-index]
+///
+/// [runner-index]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs#L148-L285
+#[test]
+fn an_index_folds_with_the_runner_index_conversion() {
+    for (text, expected) in [
+        ("fromJSON('[false]')[0]", LooseJsonValue::Boolean(false)),
+        ("fromJSON('[false]')['0']", LooseJsonValue::Boolean(false)),
+        ("fromJSON('[false]')[0.5]", LooseJsonValue::Boolean(false)),
+        (
+            "fromJSON('[false, true]')['0x1']",
+            LooseJsonValue::Boolean(true),
+        ),
+        (
+            "fromJSON('[false, true]')['1']",
+            LooseJsonValue::Boolean(true),
+        ),
+        (
+            "fromJSON('[false, true]')[1.5]",
+            LooseJsonValue::Boolean(true),
+        ),
+        (
+            "fromJSON('[false, true]')[' 1 ']",
+            LooseJsonValue::Boolean(true),
+        ),
+        (
+            "fromJSON('[false, true]')[true]",
+            LooseJsonValue::Boolean(true),
+        ),
+        (
+            "fromJSON('[false, true]')[null]",
+            LooseJsonValue::Boolean(false),
+        ),
+        ("fromJSON('[false]')[1]", LooseJsonValue::Null),
+        ("fromJSON('[false]')[-1]", LooseJsonValue::Null),
+        ("fromJSON('[false]')['x']", LooseJsonValue::Null),
+        ("fromJSON('[false]')[fromJSON('{}')]", LooseJsonValue::Null),
+        (
+            "fromJSON('{\"Key\": 1}')['KEY']",
+            LooseJsonValue::Number(1.0),
+        ),
+        ("fromJSON('{\"1\": 2}')[1]", LooseJsonValue::Number(2.0)),
+        ("fromJSON('{\"a\": 1}')['b']", LooseJsonValue::Null),
+        (
+            "fromJSON('{\"a\": 1}')[fromJSON('[]')]",
+            LooseJsonValue::Null,
+        ),
+        ("'text'[0]", LooseJsonValue::Null),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: evaluate_constant(&parse_expression(text).expression),
+            expected: ConstantValue::Known(expected),
+            "{text}"
+        );
+    }
+    for text in [
+        "fromJSON('{\"a\": 1, \"A\": 2}')['a']",
+        "fromJSON('{\"1.5\": 1}')[1.5]",
+        "fromJSON('[false]')[github.ref]",
     ] {
         similar_asserts::assert_eq!(
             actual: evaluate_constant(&parse_expression(text).expression),

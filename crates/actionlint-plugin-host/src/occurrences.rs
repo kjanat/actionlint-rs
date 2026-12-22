@@ -67,9 +67,13 @@ pub(crate) struct SubjectOccurrences<'project> {
 impl<'project> SubjectOccurrences<'project> {
     pub fn collect(project: &'project Project, shells: &CustomShells) -> Self {
         let graph_and_expressions = CallGraphAndTypedExpressions::new(project);
+        let called_workflows = project.workflows_reached_only_through_calls();
+        let reports_its_own_findings =
+            |document: &ProjectDocument| !called_workflows.contains(&document.id());
         let document_files = project
             .documents()
             .iter()
+            .filter(|document| reports_its_own_findings(document))
             .map(|document| SubjectOccurrence {
                 document: document.id(),
                 occurrence: Occurrence::DocumentFile,
@@ -80,6 +84,7 @@ impl<'project> SubjectOccurrences<'project> {
         let jobs = project
             .documents()
             .iter()
+            .filter(|document| reports_its_own_findings(document))
             .flat_map(|document| {
                 document
                     .workflow()
@@ -98,6 +103,7 @@ impl<'project> SubjectOccurrences<'project> {
             .call_graph()
             .step_sites()
             .into_iter()
+            .filter(|site| reports_its_own_findings(site.document))
             .map(|site| SubjectOccurrence {
                 document: site.document.id(),
                 occurrence: Occurrence::Step(step_view(
@@ -111,15 +117,7 @@ impl<'project> SubjectOccurrences<'project> {
             .collect();
         let run_scripts = RunScript::occurrences(&graph_and_expressions)
             .iter()
-            .filter(|occurrence| {
-                let script_span = occurrence.view().run.script.as_ref().map(Templated::span);
-                !script_span.is_some_and(|span| {
-                    occurrence
-                        .scope()
-                        .document
-                        .lies_in_text_misread_after_a_closing_quote(span)
-                })
-            })
+            .filter(|occurrence| reports_its_own_findings(occurrence.scope().document))
             .map(|occurrence| {
                 let view = occurrence.view();
                 let scope = occurrence.scope();
@@ -1042,6 +1040,82 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_workflow_reached_only_through_a_call_gives_no_occurrence_of_any_subject() {
+        let mut builder = ProjectBuilder::new();
+        let add_workflow = |builder: &mut ProjectBuilder, name: &str| {
+            builder
+                .add_document(
+                    name,
+                    WORKFLOW,
+                    DocumentKind::Workflow,
+                    DocumentRole::WorkflowInWorkflowsDirectory,
+                )
+                .unwrap()
+        };
+        let requested = add_workflow(&mut builder, ".github/workflows/ci.yml");
+        let called = add_workflow(&mut builder, ".github/workflows/called.yml");
+        builder.record_document_reached_only_through_calls(called);
+        let project = builder.build();
+        let occurrences = SubjectOccurrences::collect(&project, &CustomShells::default());
+        let occurrences_in = |document: DocumentId| -> Vec<String> {
+            let subjects = [
+                PluginRuleSubject::DocumentFile,
+                PluginRuleSubject::Job,
+                PluginRuleSubject::Step,
+            ];
+            let of_subjects = subjects.iter().flat_map(|subject| {
+                occurrences
+                    .in_document(subject, document)
+                    .into_iter()
+                    .map(|found| match found.occurrence {
+                        Occurrence::DocumentFile => "document".to_owned(),
+                        Occurrence::Job(job) => format!("job {}", job.id.text),
+                        Occurrence::Step(step) => match &step.execution {
+                            types::StepExecution::RunScript(run) => format!(
+                                "run step {}",
+                                run.script
+                                    .as_ref()
+                                    .map_or("", |script| script.text.as_str())
+                            ),
+                            types::StepExecution::UsesAction(uses) => format!(
+                                "uses step {}",
+                                uses.reference
+                                    .as_ref()
+                                    .map_or("", |reference| reference.text.as_str())
+                            ),
+                            types::StepExecution::Other => "other step".to_owned(),
+                        },
+                        Occurrence::RunScript(script) => format!("run script {}", script.text),
+                    })
+                    .collect::<Vec<_>>()
+            });
+            let run_scripts = occurrences.run_scripts_in(document).map(|script| {
+                format!(
+                    "run script with shell {}",
+                    project
+                        .source(script.shell_location.source)
+                        .and_then(|source| source.slice(script.shell_location.span))
+                        .unwrap_or_default()
+                )
+            });
+            of_subjects.chain(run_scripts).collect()
+        };
+        similar_asserts::assert_eq!(
+            actual: occurrences_in(requested),
+            expected: [
+                "document",
+                "job build",
+                "job call",
+                "run step echo hi",
+                "uses step actions/checkout@v4",
+                "other step",
+                "run script with shell bash",
+            ]
+        );
+        similar_asserts::assert_eq!(actual: occurrences_in(called), expected: Vec::<String>::new());
+    }
+
     fn run_scripts_of(workflow: &str) -> Vec<types::RunScript> {
         let mut builder = ProjectBuilder::new();
         let document = builder
@@ -1073,17 +1147,6 @@ mod tests {
 
     fn under(text: &str, start: u32, end: u32) -> &str {
         &text[usize::try_from(start).unwrap()..usize::try_from(end).unwrap()]
-    }
-
-    #[test]
-    fn a_run_value_that_a_quote_closes_inside_its_text_goes_to_no_plugin() {
-        let workflow =
-            include_str!("occurrences_fixtures/run-value-closed-inside-its-text-workflow.yml");
-        let texts: Vec<String> = run_scripts_of(workflow)
-            .into_iter()
-            .map(|script| script.text)
-            .collect();
-        similar_asserts::assert_eq!(actual: texts, expected: ["echo checked"]);
     }
 
     #[test]

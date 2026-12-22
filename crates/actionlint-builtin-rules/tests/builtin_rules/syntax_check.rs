@@ -1,6 +1,6 @@
 use crate::common::{
     Finding, applied_fix, applied_manifest_fixes, applied_workflow_fixes, manifest_findings,
-    workflow_findings,
+    rule_code_and_text_of_every_workflow_finding, workflow_findings,
 };
 use actionlint_diagnostic::{FixApplicability, GithubRejection};
 use actionlint_project_model::DocumentKind;
@@ -642,6 +642,31 @@ fn an_extra_key_of_the_root_an_input_or_branding_is_information_and_elsewhere_fa
     );
 }
 
+/// GitHub run 49587896510 rejected a workflow file with "You have an error in your yaml syntax on
+/// line 9" and named no later line.
+#[test]
+fn a_workflow_with_a_yaml_syntax_error_reports_that_error_and_no_other_finding() {
+    let found = rule_code_and_text_of_every_workflow_finding(indoc! {r#"
+        on: push
+        jobs:
+          empty:
+            runs-on: [ubuntu-latest
+          broken:
+            runs-on: ubuntu-latest
+            steps:
+              - run: foo:
+              - run: echo ${{ github.nope }}
+    "#});
+    similar_asserts::assert_eq!(
+        actual: found,
+        expected: [(
+            "syntax-check".to_owned(),
+            "unterminated-flow-collection".to_owned(),
+            "[".to_owned()
+        )]
+    );
+}
+
 #[test]
 fn an_unterminated_flow_collection_gets_one_finding_at_its_bracket() {
     let manifest = indoc! {r#"
@@ -669,5 +694,54 @@ fn an_unterminated_flow_collection_gets_one_finding_at_its_bracket() {
             vec![("unterminated-flow-collection", "[")],
             vec![("unterminated-flow-collection", "[")],
         ]
+    );
+}
+
+/// GitHub loads a matrix whose `${{ insert }}` repeats the axis `os`, before or after the literal
+/// axis, and fails the run at startup.
+#[test]
+fn an_inserted_key_that_repeats_a_literal_key_is_reported_in_either_order() {
+    let inserted_after = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                os: [a]
+                ${{ insert }}:
+                  os: [b]
+            steps:
+              - run: echo
+    "#};
+    let inserted_before = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                ${{ insert }}:
+                  os: [b]
+                os: [a]
+            steps:
+              - run: echo
+    "#};
+    let finding = |text: &str| {
+        workflow_findings(text, RULE)
+            .into_iter()
+            .map(|finding| (finding.code, finding.text, finding.message))
+            .collect::<Vec<_>>()
+    };
+    let repeated_os = || {
+        vec![(
+            "inserted-key-repeats-a-key".to_owned(),
+            "os".to_owned(),
+            "inserted key \"os\" is also a key of the mapping it is inserted into, and GitHub fails the run at startup".to_owned(),
+        )]
+    };
+    similar_asserts::assert_eq!(
+        actual: [finding(inserted_after), finding(inserted_before)],
+        expected: [repeated_os(), repeated_os()]
     );
 }

@@ -11,6 +11,7 @@ mod step_sites;
 mod unavailable_references;
 mod uses_sites;
 mod workflow_names;
+mod workspace_checkouts;
 
 pub use crate::actions::{Action, ActionDeclaration, ActionId, ActionIdentity};
 pub use crate::call_graph::{
@@ -32,10 +33,12 @@ pub use crate::repository_files::{
 };
 pub use crate::step_sequences::{step_sequences_of, steps_in_sequence};
 pub use crate::step_site_settings::{
-    EffectiveShell, EffectiveWorkingDirectory, SettingOrigin, UndeterminedShell, WorkspaceCheckout,
-    checks_out_project_repository_unmodified,
+    EffectiveShell, EffectiveWorkingDirectory, SettingOrigin, StepCheckout, UndeterminedShell,
+    WorkspaceCheckout, step_checkout,
 };
-pub use crate::step_sites::{StepPosition, StepSite, step_sites_of, steps_of_sequence_owner};
+pub use crate::step_sites::{
+    StepPosition, StepSite, step_site_at, step_sites_of, steps_of_sequence_owner,
+};
 pub use crate::unavailable_references::{
     CachedAnswerAfterRefetchFailure, ReferenceUnavailability, UnavailableReference,
 };
@@ -46,4 +49,5 @@ pub use crate::workflow_names::{
     DeclaredWorkflowName, WorkflowNameCoverage, WorkflowNameDeclaration, WorkflowNameEntry,
     WorkflowNameInventory,
 };
+pub use crate::workspace_checkouts::{CheckoutBeforeStep, checkout_before_step};
 pub use actionlint_workflow_lowering::DocumentKind;

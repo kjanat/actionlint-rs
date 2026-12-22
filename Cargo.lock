@@ -465,6 +465,7 @@ dependencies = [
  "actionlint-workflow-model",
  "actionlint-yaml-syntax",
  "indoc",
+ "serde_json",
  "similar-asserts",
 ]
 

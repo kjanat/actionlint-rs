@@ -1,11 +1,16 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_types::{ExpressionSite, TaintSource, tainted_values_in_rendered_text};
+use actionlint_expression_types::{
+    ExpressionSite, TaintSource, ValueType, tainted_values_in_rendered_text,
+};
 use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
-use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
+use actionlint_source_text::Span;
+use actionlint_typed_project_expressions::{
+    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
+};
 use actionlint_workflow_model::{StepExecution, Templated, TemplatedMappingEntry};
 
 use crate::expression_reference::reported_reference_spans;
-use crate::expression_rule_support::{quoted_list, source_span};
+use crate::expression_rule_support::{quoted_list, source_span, subexpressions};
 use crate::repository_name_references::RepositoryNames;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -70,7 +75,8 @@ impl Rule for ScriptInjection {
                 TaintSource::Secret { .. }
                     if reported_references
                         .iter()
-                        .any(|reported| reported.overlaps(span)) => {}
+                        .any(|reported| reported.overlaps(span))
+                        || inside_a_null_value(subject, value.span) => {}
                 TaintSource::Secret { name } => report.report(
                     &SECRET_INTERPOLATION,
                     span,
@@ -82,6 +88,19 @@ impl Rule for ScriptInjection {
             }
         }
     }
+}
+
+/// An array or object index gives null, as in `secrets[github]`, and no secret reaches the text.
+fn inside_a_null_value(subject: &ExpressionOccurrence<'_>, span: Span) -> bool {
+    let ExpressionMeaning::Analyzed(analysis) = &subject.meaning else {
+        return false;
+    };
+    subexpressions(&subject.expression.expression)
+        .into_iter()
+        .any(|subexpression| {
+            subexpression.span.contains_span(span)
+                && analysis.type_of_subexpression(subexpression) == Some(&ValueType::Null)
+        })
 }
 
 pub(crate) fn script_placement(subject: &ExpressionOccurrence<'_>) -> ScriptPlacement {
@@ -117,6 +136,7 @@ pub(crate) fn script_placement(subject: &ExpressionOccurrence<'_>) -> ScriptPlac
         | ExpressionSite::JobConcurrency
         | ExpressionSite::JobOutputValue
         | ExpressionSite::JobDefaultsRun
+        | ExpressionSite::JobSnapshotImageName
         | ExpressionSite::JobSnapshotCondition
         | ExpressionSite::ReusableWorkflowCallInput
         | ExpressionSite::ReusableWorkflowCallSecret

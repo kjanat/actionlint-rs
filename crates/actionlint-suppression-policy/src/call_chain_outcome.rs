@@ -9,7 +9,7 @@ use actionlint_project_model::{
 };
 use actionlint_workflow_model::{
     Condition, Document, EmbeddedExpression, Job, JobKind, Step, StepExecution, StepSequenceOwner,
-    Templated,
+    Templated, UsesReference,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -61,16 +61,26 @@ pub fn caller_establishes_the_failure(point: EvaluationPoint, outcome: CallChain
     }
 }
 
+/// The runner loads the manifest of a `$/` or remote action when it sets up the job, before any
+/// step `if` runs, and the manifest of a `./` action when its step runs. A step that calls a `$/`
+/// or remote action guards no load of a manifest in the chain behind it.
+///
+/// - [`ActionManager.cs`, lines 272 to 280][prepare-actions]
+/// - [`ActionManifestManager.cs`, lines 504 to 507][load-manifest]
+///
+/// [prepare-actions]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/ActionManager.cs#L272-L280
+/// [load-manifest]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/ActionManifestManager.cs#L504-L507
 pub fn call_chain_outcome(
     project: &Project,
     call: Location,
     origin: DocumentId,
+    point: EvaluationPoint,
 ) -> Option<CallChainOutcome> {
     let sites = project.uses_sites();
     let entry = sites.iter().find(|site| {
         site.location.document.source() == call.source && site.location.span == call.span
     })?;
-    outcome_from(project, &sites, entry, origin, &mut BTreeSet::new())
+    outcome_from(project, &sites, entry, origin, point, &mut BTreeSet::new())
 }
 
 fn outcome_from(
@@ -78,9 +88,10 @@ fn outcome_from(
     sites: &[UsesSite<'_>],
     site: &UsesSite<'_>,
     origin: DocumentId,
+    point: EvaluationPoint,
     visited: &mut BTreeSet<DocumentId>,
 ) -> Option<CallChainOutcome> {
-    let this_call = outcome_of_call(project, site);
+    let this_call = outcome_of_call(project, site, point);
     let target = called_document(project, site)?;
     if target == origin {
         return Some(this_call);
@@ -91,7 +102,7 @@ fn outcome_from(
     let rest = sites
         .iter()
         .filter(|next| next.id.document == target)
-        .filter_map(|next| outcome_from(project, sites, next, origin, visited))
+        .filter_map(|next| outcome_from(project, sites, next, origin, point, visited))
         .max_by_key(|outcome| outcome.certainty_that_the_call_fails_the_run());
     visited.remove(&target);
     rest.map(|rest| this_call.followed_by(rest))
@@ -203,10 +214,22 @@ fn call_conditions<'project>(
     }
 }
 
-fn outcome_of_call(project: &Project, site: &UsesSite<'_>) -> CallChainOutcome {
-    let Some(conditions) = call_conditions(project, site) else {
+fn outcome_of_call(
+    project: &Project,
+    site: &UsesSite<'_>,
+    point: EvaluationPoint,
+) -> CallChainOutcome {
+    let Some(mut conditions) = call_conditions(project, site) else {
         return CallChainOutcome::CallDependsOnConditionDecidedAtRuntime;
     };
+    let loaded_at_job_set_up = matches!(
+        site.specification.reference,
+        UsesReference::Repository(_) | UsesReference::SelfRepository { .. }
+    );
+    if point == EvaluationPoint::ActionLoadAtTheUsingStep && loaded_at_job_set_up {
+        conditions.step_condition = None;
+        conditions.step_continue_on_error = None;
+    }
     outcome_of_conditions(&conditions)
 }
 
@@ -234,8 +257,10 @@ pub enum OriginGuards {
 /// The runner evaluates the `env` of a step before its `if` and fails the step on an error
 /// there without applying its `continue-on-error`. An error while it evaluates the `if` fails the
 /// step the same way. Only the job guards a finding whose evaluation point is a step `env` or `if`.
-/// A finding outside every job, such as one in the workflow `env`, fails the run when any job of
-/// the workflow that runs steps runs. A job that calls a reusable workflow passes it no `env`.
+/// The runner evaluates the `if` of a job whatever it yields, so nothing guards a finding in it.
+/// A finding in the workflow `env` or `defaults` fails the run when any job of the workflow that
+/// runs steps runs. A job that calls a reusable workflow passes it no `env`. No condition guards a
+/// finding at any other place outside every job.
 ///
 /// - [`StepsRunner.cs`, lines 113 to 135][steps-runner]
 /// - [`StepsRunner.cs`, lines 217 to 242][steps-runner-condition]
@@ -290,7 +315,11 @@ pub fn outcome_through_the_origin_step(
             .map(|job| CallConditions {
                 step_condition: None,
                 step_continue_on_error: None,
-                job: Some(job),
+                job: (!job
+                    .condition
+                    .as_ref()
+                    .is_some_and(|condition| condition.span().contains_span(origin.span)))
+                .then_some(job),
             })
     };
     if let Some(conditions) = holding_step.or_else(holding_job) {
@@ -299,6 +328,16 @@ pub fn outcome_through_the_origin_step(
     let Document::WorkflowFile(workflow) = model else {
         return chain;
     };
+    let read_by_the_jobs_that_run_steps = [
+        workflow.environment_variables.as_ref().map(Templated::span),
+        workflow.defaults.as_ref().map(|defaults| defaults.span),
+    ]
+    .into_iter()
+    .flatten()
+    .any(|place| place.contains_span(origin.span));
+    if !read_by_the_jobs_that_run_steps {
+        return chain;
+    }
     workflow
         .jobs
         .iter()

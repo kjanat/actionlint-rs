@@ -1,5 +1,5 @@
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
-use crate::workspace_relative_uses::self_repository_fix;
+use crate::workspace_relative_uses::{repository_holds_no_action_there, self_repository_fix};
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
 use actionlint_project_model::{ReferenceUnavailability, UnavailableReference, WorkspaceCheckout};
 use actionlint_rule_api::{
@@ -120,9 +120,13 @@ impl Rule for MissingLocalAction {
                         "\"{}\" runs from the runner workspace, and no earlier step checks out a repository, so the runner finds no action there",
                         uses.value
                     ))
-                    .with_help(format!(
-                        "check out the repository first, or write \"$/{path}\" to run the action from this repository"
-                    )),
+                    .with_help(if repository_holds_no_action_there(context) {
+                        "check out the repository first".to_owned()
+                    } else {
+                        format!(
+                            "check out the repository first, or write \"$/{path}\" to run the action from this repository"
+                        )
+                    }),
                     self_repository_fix(context, subject.uses, FixApplicability::NeedsReview),
                 );
             }

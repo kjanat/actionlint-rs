@@ -8,6 +8,7 @@ import {
 	GO_ASSESSMENT_DATE,
 	goArguments,
 	goEnvironment,
+	INPUT_CONFIGURATION_FILE_NAME,
 	inputName,
 	parseOutput,
 	resolvedGoArguments,
@@ -36,7 +37,7 @@ function sha256(text) {
 	return createHash('sha256').update(text).digest('hex');
 }
 
-export function recordedFinding(diagnostic, name, runDirectory) {
+export function recordedFinding(diagnostic, { name, configurationPath }, runDirectory) {
 	const finding = {
 		line: diagnostic.line,
 		column: diagnostic.column,
@@ -44,7 +45,8 @@ export function recordedFinding(diagnostic, name, runDirectory) {
 		...(diagnostic.code === undefined ? {} : { code: diagnostic.code }),
 		message: diagnostic.message.replaceAll(`${runDirectory}/`, ''),
 	};
-	return diagnostic.filepath === name ? finding : { file: diagnostic.filepath, ...finding };
+	const file = diagnostic.filepath === configurationPath ? INPUT_CONFIGURATION_FILE_NAME : diagnostic.filepath;
+	return file === name ? finding : { file, ...finding };
 }
 
 export function recordedInput(input, diagnostics, runDirectory) {
@@ -58,7 +60,9 @@ export function recordedInput(input, diagnostics, runDirectory) {
 		configuration: input.configPath ? repositoryPath(input.configPath) : null,
 		configuration_sha256: configuration === null ? null : sha256(configuration),
 		...(input.goArguments?.length ? { fixture_go_arguments: input.goArguments } : {}),
-		findings: diagnostics.map((diagnostic) => recordedFinding(diagnostic, name, runDirectory)),
+		findings: diagnostics.map((diagnostic) =>
+			recordedFinding(diagnostic, { name, configurationPath: input.configPath }, runDirectory)
+		),
 	};
 }
 

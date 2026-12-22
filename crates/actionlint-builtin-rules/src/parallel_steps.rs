@@ -42,6 +42,15 @@ pub const REFERENCE_TO_UNKNOWN_STEP: RuleCode =
     RuleCode::new("reference-to-unknown-step", Severity::Error)
         .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
+/// GitHub loads a `wait` whose target matches an earlier step ID only in another case, and the
+/// wait returns at once without waiting for that step: run 49961001182.
+///
+/// ```yaml
+/// - id: checkout
+///   run: sleep 5
+///   background: true
+/// - wait: CHECKOUT
+/// ```
 pub const REFERENCE_TO_STEP_NOT_IN_BACKGROUND: RuleCode =
     RuleCode::new("reference-to-step-not-in-background", Severity::Warning);
 
@@ -122,7 +131,40 @@ fn check_sequence(
                     });
                 }
             }
-            StepSequenceItem::Parallel(group) => check_group(group, report),
+            StepSequenceItem::Parallel(group) => {
+                check_group(group, report);
+                push_children_of_group(group, &mut earlier);
+            }
+        }
+    }
+}
+
+/// A step after a parallel group runs once every child has finished.
+///
+/// ```yaml
+/// - parallel:
+///     - id: inner
+///       run: sleep 10
+/// - wait: inner
+/// ```
+///
+/// GitHub ran `wait: inner` after the group, and it returned at once: run 49962079822. `cancel:
+/// inner` cancelled nothing: run 49962079790.
+fn push_children_of_group<'model>(
+    group: &'model ParallelGroup,
+    earlier: &mut Vec<EarlierStep<'model>>,
+) {
+    for child in &group.steps {
+        match child {
+            StepSequenceItem::Step(step) => {
+                if let Some(id) = &step.id {
+                    earlier.push(EarlierStep {
+                        id: &id.value,
+                        execution: Execution::InSequence,
+                    });
+                }
+            }
+            StepSequenceItem::Parallel(nested) => push_children_of_group(nested, earlier),
         }
     }
 }
@@ -230,7 +272,19 @@ fn check_reference(
         );
         return;
     }
+    let written_in_another_case = earlier
+        .iter()
+        .rev()
+        .find(|earlier| earlier.id != name && earlier.id.eq_ignore_ascii_case(name));
     match earlier.iter().rev().find(|earlier| earlier.id == name) {
+        None if let Some(EarlierStep { id, .. }) = written_in_another_case => report.report(
+            &REFERENCE_TO_STEP_NOT_IN_BACKGROUND,
+            target.span,
+            DiagnosticWording::stating(format!(
+                "{key} refers to \"{name}\", and the runner compares step IDs with their case, so it finds no background step to {key}"
+            ))
+            .with_help(format!("write \"{id}\"")),
+        ),
         None => {
             let earlier_background_steps = earlier
                 .iter()

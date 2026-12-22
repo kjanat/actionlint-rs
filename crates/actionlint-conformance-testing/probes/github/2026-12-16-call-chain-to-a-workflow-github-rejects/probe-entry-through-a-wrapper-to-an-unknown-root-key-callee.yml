@@ -1,0 +1,8 @@
+on: workflow_call
+bogus: 1
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo

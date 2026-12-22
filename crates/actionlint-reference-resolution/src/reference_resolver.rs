@@ -16,10 +16,13 @@ use actionlint_host_interfaces::{
 use actionlint_project_discovery::{DiscoveredProject, classify_discovered_file};
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionId, ActionIdentity, CachedAnswerAfterRefetchFailure,
-    DocumentId, DocumentKind, DocumentRole, Project, ProjectBuilderError, ReferenceUnavailability,
-    RepositoryFileScope, UnavailableReference, UsesCaller, UsesResolution, UsesSiteId,
+    CheckoutBeforeStep, DocumentId, DocumentKind, DocumentRole, Project, ProjectBuilderError,
+    ReferenceUnavailability, RepositoryFileScope, StepReference, UnavailableReference, UsesCaller,
+    UsesResolution, UsesSiteId, checkout_before_step, step_site_at,
 };
-use actionlint_workflow_model::{ActionHost, RepositoryReference, UsesReference};
+use actionlint_workflow_model::{
+    ActionHost, RepositoryReference, StepSequenceOwner, UsesReference,
+};
 
 const ACTION_MANIFEST_NAMES: [&str; 2] = ["action.yml", "action.yaml"];
 /// The runner looks for these names in this order.
@@ -28,7 +31,6 @@ const ACTION_MANIFEST_NAMES: [&str; 2] = ["action.yml", "action.yaml"];
 ///
 /// [dockerfile-names]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L1436-L1437
 const DOCKERFILE_NAMES: [&str; 2] = ["Dockerfile", "dockerfile"];
-const WORKFLOW_FILE_EXTENSIONS: [&str; 2] = [".yml", ".yaml"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResolutionError {
@@ -168,16 +170,25 @@ impl ReferenceResolver<'_> {
             (UsesReference::Workspace { .. }, UsesCaller::Step(_), Some(_)) => {
                 Ok(Some(UsesResolution::DependsOnCallerCheckout))
             }
-            (
-                UsesReference::Workspace { path } | UsesReference::SelfRepository { path },
-                UsesCaller::Step(_),
-                None,
-            ) => match repository_path(path) {
-                Some(directory) => self
-                    .action_in(self.mapped_source(directory))?
-                    .map(|action| Some(UsesResolution::Action(action))),
-                None => Err(ReferenceUnavailability::PathLeavesTheRepository),
-            },
+            (UsesReference::Workspace { path }, UsesCaller::Step(step), None) => {
+                match self.workspace_path_in_the_repository(site.id.document, step, path) {
+                    WorkspacePath::InTheRepository(directory) => self
+                        .action_in(self.mapped_source(directory))?
+                        .map(|action| Some(UsesResolution::Action(action))),
+                    WorkspacePath::LeavesTheRepository => {
+                        Err(ReferenceUnavailability::PathLeavesTheRepository)
+                    }
+                    WorkspacePath::Undetermined => Ok(None),
+                }
+            }
+            (UsesReference::SelfRepository { path }, UsesCaller::Step(_), None) => {
+                match repository_path(path) {
+                    Some(directory) => self
+                        .action_in(self.mapped_source(directory))?
+                        .map(|action| Some(UsesResolution::Action(action))),
+                    None => Err(ReferenceUnavailability::PathLeavesTheRepository),
+                }
+            }
             (UsesReference::SelfRepository { path }, UsesCaller::Step(_), Some(revision)) => {
                 match repository_path(path) {
                     Some(directory) => self
@@ -190,15 +201,18 @@ impl ReferenceResolver<'_> {
                 }
             }
             (UsesReference::SelfRepository { path }, UsesCaller::Job(_), None) => {
-                match repository_path(path) {
-                    Some(file) => self.local_workflow(&file)?,
+                match workflow_file_that_a_local_call_reaches(path) {
+                    Some(file) => self.local_workflow(file)?,
                     None => Ok(None),
                 }
             }
             (UsesReference::SelfRepository { path }, UsesCaller::Job(_), Some(revision)) => {
-                match repository_path(path) {
-                    Some(path) => self
-                        .remote_workflow(RemoteFileLocation { revision, path })?
+                match workflow_file_that_a_local_call_reaches(path) {
+                    Some(file) => self
+                        .remote_workflow(RemoteFileLocation {
+                            revision,
+                            path: file.to_owned(),
+                        })?
                         .map(|workflow| Some(UsesResolution::ReusableWorkflow(workflow))),
                     None => Ok(None),
                 }
@@ -217,13 +231,13 @@ impl ReferenceResolver<'_> {
                     Ok(Some(RemoteActionDirectory {
                         revision,
                         directory,
-                    })) => self
+                    })) if workflow_file_that_a_local_call_reaches(&directory).is_some() => self
                         .remote_workflow(RemoteFileLocation {
                             revision,
                             path: directory,
                         })?
                         .map(|workflow| Some(UsesResolution::ReusableWorkflow(workflow))),
-                    Ok(None) => Ok(None),
+                    Ok(Some(_) | None) => Ok(None),
                     Err(unavailability) => Err(unavailability),
                 }
             }
@@ -299,6 +313,51 @@ impl ReferenceResolver<'_> {
                 ReferenceUnavailability::NothingFoundAtReference
             }
             RepositoryFileScope::SuppliedFilesOnly => ReferenceUnavailability::OutsideSuppliedFiles,
+        }
+    }
+
+    /// A checkout of this repository with `path: src` puts the repository into `src` of the
+    /// workspace.
+    fn workspace_path_in_the_repository(
+        &self,
+        document: DocumentId,
+        step: StepReference,
+        path: &str,
+    ) -> WorkspacePath {
+        let Some(directory) = repository_path(path) else {
+            return WorkspacePath::LeavesTheRepository;
+        };
+        let Some(site) = self
+            .project
+            .builder()
+            .document(document)
+            .and_then(|document| step_site_at(document, step.step_span))
+        else {
+            return WorkspacePath::InTheRepository(directory);
+        };
+        if let StepSequenceOwner::CompositeAction { .. } = site.owner {
+            return WorkspacePath::InTheRepository(directory);
+        }
+        match checkout_before_step(site.owner, site.position, &directory) {
+            CheckoutBeforeStep::NoCheckoutStep => WorkspacePath::InTheRepository(directory),
+            CheckoutBeforeStep::ProjectRepository {
+                directory: checkout,
+            } if checkout.is_empty() => WorkspacePath::InTheRepository(directory),
+            CheckoutBeforeStep::ProjectRepository {
+                directory: checkout,
+            } => {
+                if directory == checkout {
+                    WorkspacePath::InTheRepository(String::new())
+                } else {
+                    directory
+                        .strip_prefix(&checkout)
+                        .and_then(|rest| rest.strip_prefix('/'))
+                        .map_or(WorkspacePath::Undetermined, |rest| {
+                            WorkspacePath::InTheRepository(rest.to_owned())
+                        })
+                }
+            }
+            CheckoutBeforeStep::Undetermined => WorkspacePath::Undetermined,
         }
     }
 
@@ -444,12 +503,6 @@ impl ReferenceResolver<'_> {
             return Ok(Ok((document.kind == DocumentKind::Workflow)
                 .then_some(UsesResolution::ReusableWorkflow(document.id))));
         }
-        if !WORKFLOW_FILE_EXTENSIONS
-            .iter()
-            .any(|extension| path.ends_with(extension))
-        {
-            return Ok(Ok(None));
-        }
         let text = match self.read_if_present(path) {
             RepositoryFileRead::Text(text) => text,
             RepositoryFileRead::NoFile => {
@@ -464,16 +517,19 @@ impl ReferenceResolver<'_> {
             }
             RepositoryFileRead::Unreadable(unavailability) => return Ok(Err(unavailability)),
         };
-        let role = match classify_discovered_file(path) {
-            Some((DocumentKind::Workflow, role)) => role,
-            Some((DocumentKind::ActionManifest, _)) | None => {
-                DocumentRole::ReusableWorkflowReferencedByUses
-            }
-        };
+        let workflow = self
+            .project
+            .add_referenced_document(
+                path,
+                text,
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .map_err(|error| self.project_error(path, error))?;
         self.project
-            .add_referenced_document(path, text, DocumentKind::Workflow, role)
-            .map(|document| Ok(Some(UsesResolution::ReusableWorkflow(document))))
-            .map_err(|error| self.project_error(path, error))
+            .builder_mut()
+            .record_document_reached_only_through_calls(workflow);
+        Ok(Ok(Some(UsesResolution::ReusableWorkflow(workflow))))
     }
 
     fn commit_of(&mut self, revision: &RemoteRevision) -> RemoteOutcome<RemoteCommit> {
@@ -824,6 +880,19 @@ fn unavailability_of(failure: RemoteRetrievalFailure) -> ReferenceUnavailability
     }
 }
 
+/// GitHub rejects a workflow file with a local call of a file outside `.github/workflows` or in a
+/// directory below it: runs 49587866553 and 49590188473.
+fn workflow_file_that_a_local_call_reaches(reference_path: &str) -> Option<&str> {
+    matches!(
+        classify_discovered_file(reference_path),
+        Some((
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory
+        ))
+    )
+    .then_some(reference_path)
+}
+
 fn repository_path(reference_path: &str) -> Option<String> {
     let mut segments: Vec<&str> = Vec::new();
     for segment in reference_path.split('/') {
@@ -836,6 +905,12 @@ fn repository_path(reference_path: &str) -> Option<String> {
         }
     }
     Some(segments.join("/"))
+}
+
+enum WorkspacePath {
+    InTheRepository(String),
+    LeavesTheRepository,
+    Undetermined,
 }
 
 enum DirectorySpellingInRepository {
@@ -866,6 +941,40 @@ mod tests {
         similar_asserts::assert_eq!(actual: repository_path("a/../b"), expected: Some("b".to_owned()));
         similar_asserts::assert_eq!(actual: repository_path(""), expected: Some(String::new()));
         similar_asserts::assert_eq!(actual: repository_path("../outside"), expected: None);
+    }
+
+    #[test]
+    fn a_local_call_reaches_a_yaml_file_directly_in_the_workflows_directory_only() {
+        let reached: Vec<(&str, Option<&str>)> = [
+            ".github/workflows/build.yml",
+            ".github/workflows/build.yaml",
+            ".github/workflows/nested/build.yml",
+            ".github/workflows/build.txt",
+            ".github/workflows/../workflows/build.yml",
+            "reusable/build.yml",
+            "build.yml",
+        ]
+        .into_iter()
+        .map(|path| (path, workflow_file_that_a_local_call_reaches(path)))
+        .collect();
+        similar_asserts::assert_eq!(
+            actual: reached,
+            expected: [
+                (
+                    ".github/workflows/build.yml",
+                    Some(".github/workflows/build.yml")
+                ),
+                (
+                    ".github/workflows/build.yaml",
+                    Some(".github/workflows/build.yaml")
+                ),
+                (".github/workflows/nested/build.yml", None),
+                (".github/workflows/build.txt", None),
+                (".github/workflows/../workflows/build.yml", None),
+                ("reusable/build.yml", None),
+                ("build.yml", None),
+            ]
+        );
     }
 
     #[test]

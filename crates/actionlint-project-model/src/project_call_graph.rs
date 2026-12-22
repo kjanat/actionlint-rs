@@ -55,10 +55,20 @@ pub struct ProjectCallGraph<'project> {
     edges: CallEdges,
     composite_invocations: RefCell<BTreeMap<DocumentId, Vec<StepSequenceInvocation<'project>>>>,
     workflow_invocations: RefCell<BTreeMap<DocumentId, Vec<WorkflowInvocation<'project>>>>,
+    workflows_checked_alone: BTreeSet<DocumentId>,
 }
 
 impl<'project> ProjectCallGraph<'project> {
     pub fn new(project: &'project Project) -> Self {
+        Self::with_workflows_checked_alone(project, BTreeSet::new())
+    }
+
+    /// A call graph in which each of these workflows has the invocations it has when its file is
+    /// checked alone: no call of the project grants it anything or nests it.
+    pub fn with_workflows_checked_alone(
+        project: &'project Project,
+        workflows_checked_alone: BTreeSet<DocumentId>,
+    ) -> Self {
         let step_sites = index_step_sites(project);
         let edges = CallEdges::new(project, &step_sites);
         Self {
@@ -67,6 +77,15 @@ impl<'project> ProjectCallGraph<'project> {
             edges,
             composite_invocations: RefCell::new(BTreeMap::new()),
             workflow_invocations: RefCell::new(BTreeMap::new()),
+            workflows_checked_alone,
+        }
+    }
+
+    fn callers_that_invoke(&self, workflow: DocumentId) -> &[(DocumentId, usize)] {
+        if self.workflows_checked_alone.contains(&workflow) {
+            &[]
+        } else {
+            self.edges.workflow_callers(workflow)
         }
     }
 
@@ -216,7 +235,7 @@ impl<'project> ProjectCallGraph<'project> {
             return (complete.clone(), false);
         }
         let mut cut_short = false;
-        let callers = self.edges.workflow_callers(document.id());
+        let callers = self.callers_that_invoke(document.id());
         let mut merged: Vec<(CallerGrants<'project>, Vec<UsesLocation>)> = Vec::new();
         let starts_by_itself = document.workflow().is_none_or(starts_from_events);
         if starts_by_itself || callers.is_empty() {
@@ -301,6 +320,9 @@ impl<'project> ProjectCallGraph<'project> {
     }
 
     pub fn deepest_call_chain_to_workflow(&self, workflow: DocumentId) -> Vec<UsesLocation> {
+        if self.workflows_checked_alone.contains(&workflow) {
+            return Vec::new();
+        }
         self.edges
             .deepest_call_chain_to(workflow)
             .into_iter()
@@ -352,7 +374,7 @@ fn job_invocation<'project>(
                 .chain(job_environment)
                 .collect(),
         },
-        workspace_at_start: initial_workspace_of_job(workflow, job),
+        workspace_at_start: initial_workspace_of_job(job),
         called_through: Vec::new(),
     }
 }

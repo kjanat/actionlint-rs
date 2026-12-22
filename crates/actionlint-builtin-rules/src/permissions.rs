@@ -127,6 +127,7 @@ impl Rule for Permissions {
                 | LoweringProblemKind::MissingOneOfKeys { .. }
                 | LoweringProblemKind::AmbiguousStepKind { .. }
                 | LoweringProblemKind::WrongValueShape { .. }
+                | LoweringProblemKind::WrongShapeOfAValueTheRunnerNeverReads { .. }
                 | LoweringProblemKind::EmptyString
                 | LoweringProblemKind::ExpressionNotAllowed { .. }
                 | LoweringProblemKind::DuplicateKey { .. }

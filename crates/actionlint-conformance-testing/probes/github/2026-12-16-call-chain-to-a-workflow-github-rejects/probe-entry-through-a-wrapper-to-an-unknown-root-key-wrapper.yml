@@ -1,0 +1,5 @@
+on: workflow_call
+permissions: {}
+jobs:
+  wrapper:
+    uses: ./.github/workflows/probe-entry-through-a-wrapper-to-an-unknown-root-key-callee.yml

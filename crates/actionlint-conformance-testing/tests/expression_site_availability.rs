@@ -40,6 +40,7 @@ fn schema_location(site: ExpressionSite) -> (SchemaDocument, &'static str) {
         ExpressionSite::JobConcurrency => (Workflow, "jobs.*.concurrency"),
         ExpressionSite::JobOutputValue => (Workflow, "jobs.*.outputs.*"),
         ExpressionSite::JobDefaultsRun => (Workflow, "jobs.*.defaults.run"),
+        ExpressionSite::JobSnapshotImageName => (Workflow, "jobs.*.snapshot.image-name"),
         ExpressionSite::JobSnapshotCondition => (Workflow, "jobs.*.snapshot.if"),
         ExpressionSite::ReusableWorkflowCallInput => (Workflow, "jobs.*.with.*"),
         ExpressionSite::ReusableWorkflowCallSecret => (Workflow, "jobs.*.secrets.*"),
@@ -139,6 +140,11 @@ const SITES_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS: [ExpressionSit
     ExpressionSite::JobStepCancelTarget,
 ];
 
+/// The schema gives `snapshot.image-name` no context, and GitHub loaded
+/// `image-name: ${{ github.event_name }}` in run 50134008124.
+const SNAPSHOT_IMAGE_NAME_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS: ExpressionSite =
+    ExpressionSite::JobSnapshotImageName;
+
 /// The languageservices schema gives `snapshot-if` these contexts. The runner schema gives it the
 /// contexts and functions of `step-if`, and GitHub run 49587902321 accepted `env` there at load.
 const LANGUAGESERVICES_SNAPSHOT_CONDITION_CONTEXTS: [&str; 6] =
@@ -180,7 +186,9 @@ fn every_expression_site_has_the_contexts_and_functions_of_its_schema_position()
     for site in ExpressionSite::ALL {
         let schema_availability = schema_availability(&workflow, &action_manifest, site);
         let expected_schema_availability =
-            if SITES_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS.contains(&site) {
+            if SITES_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS.contains(&site)
+                || site == SNAPSHOT_IMAGE_NAME_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS
+            {
                 BTreeSet::new()
             } else if site == ExpressionSite::JobSnapshotCondition {
                 LANGUAGESERVICES_SNAPSHOT_CONDITION_CONTEXTS

@@ -402,7 +402,10 @@ fn retrieval_failures_are_typed_unavailable_references() {
             &location("octo", "docker", "v1", "Dockerfile"),
             RemoteRetrievalFailure::NotCachedWhileOffline,
         )
-        .with_failure(&location("octo", "flows", "v1", "w.yml"), transport.clone());
+        .with_failure(
+            &location("octo", "flows", "v1", ".github/workflows/w.yml"),
+            transport.clone(),
+        );
     let project = resolved(
         indoc! {r#"
             on: push
@@ -413,7 +416,7 @@ fn retrieval_failures_are_typed_unavailable_references() {
                   - uses: octo/act@v1
                   - uses: octo/docker@v1
               call:
-                uses: octo/flows/w.yml@v1
+                uses: octo/flows/.github/workflows/w.yml@v1
         "#},
         &remote,
     );
@@ -431,7 +434,7 @@ fn retrieval_failures_are_typed_unavailable_references() {
                 Outcome::Unavailable(ReferenceUnavailability::NotCachedWhileOffline)
             ),
             (
-                "octo/flows/w.yml@v1".to_owned(),
+                "octo/flows/.github/workflows/w.yml@v1".to_owned(),
                 Outcome::Unavailable(ReferenceUnavailability::RetrievalFailed {
                     detail: transport.to_string()
                 })
@@ -642,6 +645,8 @@ fn references_inside_remote_documents_resolve_against_their_declaring_revision()
                     uses: ./.github/workflows/inner.yml
                   outside:
                     uses: ./../outside.yml
+                  elsewhere:
+                    uses: ./reusable/elsewhere.yml
                   steps:
                     runs-on: ubuntu-latest
                     steps:
@@ -650,6 +655,13 @@ fn references_inside_remote_documents_resolve_against_their_declaring_revision()
         )
         .with_file(
             &location("octo", "flows", "v1", ".github/workflows/inner.yml"),
+            indoc! {r#"
+                on: workflow_call
+                jobs: {}
+            "#},
+        )
+        .with_file(
+            &location("octo", "flows", "v1", "reusable/elsewhere.yml"),
             indoc! {r#"
                 on: workflow_call
                 jobs: {}
@@ -719,6 +731,7 @@ fn references_inside_remote_documents_resolve_against_their_declaring_revision()
                 )
             ),
             ("./../outside.yml".to_owned(), Outcome::Unresolved),
+            ("./reusable/elsewhere.yml".to_owned(), Outcome::Unresolved),
         ]
     );
     let fetched_suite = remote

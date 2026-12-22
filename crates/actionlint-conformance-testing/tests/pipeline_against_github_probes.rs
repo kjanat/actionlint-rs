@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use actionlint::diagnostic::{EvaluationPoint, Severity};
+use actionlint::diagnostic::{EvaluationPoint, GithubRejection, Severity};
 use actionlint::project_model::{ActionDeclaration, Project, UsesResolution};
 use actionlint::source_text::SourceId;
 use actionlint::{
@@ -142,7 +142,8 @@ impl ProbeDirectory {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum RunVerdict {
-    FailsAtLoadOrStartup,
+    FailsAtLoad,
+    FailsAtStartup,
     FailsWhenItsStepOrJobIsReached,
     Runs,
 }
@@ -267,6 +268,7 @@ fn documents_each_run_reads(project: &Project) -> BTreeMap<SourceId, BTreeSet<So
 struct ReportedFinding {
     severity: Severity,
     code: String,
+    github_rejection: Option<GithubRejection>,
     evaluation_point: Option<EvaluationPoint>,
 }
 
@@ -352,10 +354,10 @@ fn findings_by_probe_file(
     for checked in &checked {
         let documents_each_run_reads = documents_each_run_reads(&checked.project);
         for diagnostic in &checked.analysis.diagnostics {
-            let sources: BTreeSet<SourceId> = std::iter::once(diagnostic.origin())
-                .chain(diagnostic.reported_through().iter().copied())
-                .map(|location| location.source)
-                .collect();
+            let sources: BTreeSet<SourceId> = match diagnostic.reported_through() {
+                [] => BTreeSet::from([diagnostic.origin().source]),
+                calls => calls.iter().map(|call| call.source).collect(),
+            };
             let files: BTreeSet<&str> = documents_each_run_reads
                 .iter()
                 .filter(|(_, reached)| !reached.is_disjoint(&sources))
@@ -369,6 +371,7 @@ fn findings_by_probe_file(
                     .insert(ReportedFinding {
                         severity: diagnostic.severity(),
                         code: format!("{}/{}", diagnostic.rule(), diagnostic.code()),
+                        github_rejection: diagnostic.github_rejection(),
                         evaluation_point: evaluation_point_of(&checked.project, diagnostic),
                     });
             }
@@ -379,7 +382,12 @@ fn findings_by_probe_file(
 
 fn run_verdict_of_a_finding(finding: &ReportedFinding) -> RunVerdict {
     match finding.evaluation_point {
-        Some(EvaluationPoint::WorkflowLoad) => RunVerdict::FailsAtLoadOrStartup,
+        Some(EvaluationPoint::WorkflowLoad) => match finding.github_rejection {
+            Some(GithubRejection::WhenGithubLoadsTheFile) => RunVerdict::FailsAtLoad,
+            Some(GithubRejection::WhereGithubEvaluatesThePlace) | None => {
+                RunVerdict::FailsAtStartup
+            }
+        },
         Some(
             EvaluationPoint::ActionLoadAtTheUsingStep
             | EvaluationPoint::JobSetUp
@@ -400,15 +408,15 @@ fn run_verdict_of_the_pipeline(reported: &BTreeSet<ReportedFinding>) -> RunVerdi
 
 fn run_verdict_of_github(verdict: GithubVerdict) -> RunVerdict {
     match verdict {
-        GithubVerdict::RejectedAtLoad
-        | GithubVerdict::RunFailedAtStartup
-        | GithubVerdict::RunFailedBeforeAnyJobRan => RunVerdict::FailsAtLoadOrStartup,
-        GithubVerdict::JobFailedBeforeItsSteps
-        | GithubVerdict::StepFailed
-        | GithubVerdict::RanAndSkippedTheFailingStepOrJob => {
+        GithubVerdict::RejectedAtLoad => RunVerdict::FailsAtLoad,
+        GithubVerdict::RunFailedAtStartup | GithubVerdict::RunFailedBeforeAnyJobRan => {
+            RunVerdict::FailsAtStartup
+        }
+        GithubVerdict::JobFailedBeforeItsSteps | GithubVerdict::StepFailed => {
             RunVerdict::FailsWhenItsStepOrJobIsReached
         }
-        GithubVerdict::RunCancelledWhileItsJobWaitedForARunner
+        GithubVerdict::RanAndSkippedTheFailingStepOrJob
+        | GithubVerdict::RunCancelledWhileItsJobWaitedForARunner
         | GithubVerdict::RunCancelledWhileItsJobNeverStarted
         | GithubVerdict::LoadedAndSkippedItsOnlyJob
         | GithubVerdict::Ran
@@ -944,7 +952,7 @@ const RUN_EFFECTS_CONTAINER: ProbeDirectory = ProbeDirectory::new(
             "probe-docker-action-call-in-skipped-job.yml",
             GithubVerdict::RanAndSkippedTheFailingStepOrJob,
         )
-        .with_required_findings(&[(
+        .with_findings_github_contradicts(&[(
             Severity::Error,
             "container-action-runner/container-action-on-runner-without-linux",
         )]),
@@ -952,7 +960,7 @@ const RUN_EFFECTS_CONTAINER: ProbeDirectory = ProbeDirectory::new(
             "probe-docker-action-call-in-skipped-step.yml",
             GithubVerdict::RanAndSkippedTheFailingStepOrJob,
         )
-        .with_required_findings(&[(
+        .with_findings_github_contradicts(&[(
             Severity::Error,
             "container-action-runner/container-action-on-runner-without-linux",
         )]),
@@ -1441,6 +1449,60 @@ const YAML_SECOND_DOCUMENT: ProbeDirectory = ProbeDirectory::new(
         "probe-second-document-after-workflow.yml",
         GithubVerdict::Ran,
     )],
+);
+
+/// GitHub reads the first document of a workflow file and ignores the later ones.
+///
+/// ```yaml
+/// jobs:
+///   probe:
+///     runs-on: ubuntu-slim
+///     steps:
+///       - run: echo ok
+/// ---
+/// foo: [unclosed  # the run started; inside the first document GitHub rejected the file at load
+/// ```
+const YAML_ERROR_IN_A_LATER_DOCUMENT: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-16-yaml-error-in-a-later-document",
+    &[
+        ProbeFile::new(
+            "probe-yaml-error-in-the-second-document.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-yaml-error-in-the-first-document.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/unterminated-flow-collection")]),
+    ],
+);
+
+/// GitHub rejects a workflow that calls a workflow with an expression that another rule rejects at
+/// load.
+///
+/// ```yaml
+/// on:
+///   workflow_call:
+///     outputs:
+///       version:
+///         value: ${{ outputs.version }}  # the caller failed at load; jobs.test.outputs ran
+/// ```
+const CALL_OF_A_WORKFLOW_ANOTHER_RULE_REJECTS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-16-call-of-a-workflow-another-rule-rejects",
+    &[
+        ProbeFile::new(
+            "probe-callee-output-from-an-unknown-context.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "workflow-call/called-workflow-fails-to-load",
+        )]),
+        ProbeFile::new(
+            "probe-callee-output-from-the-jobs-context.yml",
+            GithubVerdict::Ran,
+        ),
+    ],
 );
 
 const YAML_SERVICE_PARSER: ProbeDirectory = ProbeDirectory::new(
@@ -2605,7 +2667,7 @@ const NEEDS_MATRIX_AND_ENTRY_JOB: ProbeDirectory = ProbeDirectory::new(
             "probe-needs-job-that-never-starts-after-unknown-job.yml",
             GithubVerdict::RejectedAtLoad,
         )
-        .with_required_findings(&[(Severity::Error, "job-needs/needs-job-that-never-starts")]),
+        .with_required_findings(&[(Severity::Error, "job-needs/needs-unknown-job")]),
         ProbeFile::new("probe-needs-unknown-job.yml", GithubVerdict::RejectedAtLoad)
             .with_required_findings(&[(Severity::Error, "job-needs/needs-unknown-job")]),
         ProbeFile::new(
@@ -3748,7 +3810,361 @@ const EVENT_KEY_MEASUREMENTS: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 79] = [
+/// GitHub reads a plain flow key that a `:` and a flow indicator follow as a name that ends in
+/// `:`, and compares that name with the other keys of the mapping.
+///
+/// ```yaml
+/// on: {push: {}, push:}     # run 49801510444: only "Unexpected value 'push:'"
+/// on: {push:, push: {}}     # run 49801504373: rejected
+/// on: {"push:": {}, push:}  # run 49801507783: unexpected 'push:', 'push:' is already defined
+/// ```
+const FLOW_EVENT_KEYS_WITH_A_COLON: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-16-flow-event-keys-with-a-colon",
+    &[
+        ProbeFile::new("probe-push-control.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-push-then-push-with-a-colon.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-event")])
+        .with_findings_github_contradicts(&[(Severity::Error, "syntax-check/duplicate-key")]),
+        ProbeFile::new(
+            "probe-push-with-a-colon-then-push.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-event")])
+        .with_findings_github_contradicts(&[(Severity::Error, "syntax-check/duplicate-key")]),
+        ProbeFile::new(
+            "probe-quoted-push-with-a-colon-then-push-with-a-colon.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[
+            (Severity::Error, "syntax-check/unknown-event"),
+            (Severity::Error, "syntax-check/duplicate-key"),
+        ]),
+    ],
+);
+
+/// GitHub rejects a workflow whose call path reaches a workflow that it rejects at load.
+///
+/// ```yaml
+/// bogus: 1                                # behind a wrapper: run 49801519527 rejected the entry
+/// on: {workflow_call: {}, pull_request:}  # run 49801519262 rejected the caller
+/// ```
+///
+/// The entry that calls a valid callee through a wrapper ran: run 49801519941.
+const CALL_CHAIN_TO_A_WORKFLOW_GITHUB_REJECTS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-16-call-chain-to-a-workflow-github-rejects",
+    &[
+        ProbeFile::new(
+            "probe-entry-through-a-wrapper-to-an-unknown-root-key.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "workflow-call/called-workflow-fails-to-load",
+        )]),
+        ProbeFile::new(
+            "probe-call-of-a-workflow-with-a-flow-event-key-with-a-colon.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "workflow-call/called-workflow-fails-to-load",
+        )]),
+        ProbeFile::new(
+            "probe-entry-through-a-wrapper-control.yml",
+            GithubVerdict::Ran,
+        ),
+    ],
+);
+
+/// GitHub ran a workflow that inserts `max-parallel` into `strategy`: run 48331006818 of
+/// kjanat/action-ref-lab at commit b6b5ad2ec5a3bcf9afb2426f7f8531035c0daf18.
+///
+/// ```yaml
+/// strategy:
+///   fail-fast: true
+///   ${{ insert }}:
+///     max-parallel: 2
+///   matrix:
+///     os: [literal]
+/// ```
+const STRATEGY_INSERT_MAX_PARALLEL: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-strategy-insert-max-parallel",
+    &[ProbeFile::new(
+        "probe-strategy-insert-max-parallel.yml",
+        GithubVerdict::Ran,
+    )],
+);
+
+/// GitHub compares a `wait` target with the step IDs with their case. Run 49961001182 loaded
+/// `wait: CHECKOUT` after `id: checkout`, and the wait returned at once. The control, run
+/// 49961001161, waited.
+const WAIT_ID_CASE: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-wait-id-case",
+    &[
+        ProbeFile::new(
+            "probe-wait-for-a-background-step-control.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-wait-for-a-background-step-in-other-case.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(
+            Severity::Warning,
+            "parallel-steps/reference-to-step-not-in-background",
+        )])
+        .with_findings_github_contradicts(&[(
+            Severity::Error,
+            "parallel-steps/reference-to-unknown-step",
+        )]),
+    ],
+);
+
+/// GitHub compares a `cancel` target with the step IDs with their case. Run 49961766113 loaded
+/// `cancel: CHECKOUT` after the background step `id: checkout`, cancelled nothing, and the step
+/// ran its `sleep 20` to success. The control, run 49961765982, cancelled the step.
+const CANCEL_ID_CASE: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-cancel-id-case",
+    &[
+        ProbeFile::new(
+            "probe-cancel-a-background-step-control.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-cancel-a-background-step-in-other-case.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(
+            Severity::Warning,
+            "parallel-steps/reference-to-step-not-in-background",
+        )])
+        .with_findings_github_contradicts(&[(
+            Severity::Error,
+            "parallel-steps/reference-to-unknown-step",
+        )]),
+    ],
+);
+
+/// GitHub loads a `wait` or `cancel` that names a child of an earlier parallel group, and the step
+/// does nothing. Run 49962079822 ran `wait: inner` after the group had ended, and it returned at
+/// once. Run 49962079790 ran `cancel: inner`, and the child ran its `sleep 10` to success. The
+/// control is run 49962079891.
+const PARALLEL_CHILD_TARGET: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-parallel-child-target",
+    &[
+        ProbeFile::new("probe-parallel-group-control.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-wait-for-a-parallel-group-child.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(
+            Severity::Warning,
+            "parallel-steps/reference-to-step-not-in-background",
+        )])
+        .with_findings_github_contradicts(&[(
+            Severity::Error,
+            "parallel-steps/reference-to-unknown-step",
+        )]),
+        ProbeFile::new(
+            "probe-cancel-for-a-parallel-group-child.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(
+            Severity::Warning,
+            "parallel-steps/reference-to-step-not-in-background",
+        )])
+        .with_findings_github_contradicts(&[(
+            Severity::Error,
+            "parallel-steps/reference-to-unknown-step",
+        )]),
+    ],
+);
+
+/// GitHub rejects `if` on a `wait`, `wait-all` or `cancel` step at load with "Unexpected value
+/// 'if'": runs 49972622037, 49972620468 and 49972623494. The control, run 49972625179, ran.
+const WAIT_STEP_IF: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-wait-step-if",
+    &[
+        ProbeFile::new("probe-wait-step-control.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-wait-step-with-if-false.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-key")]),
+        ProbeFile::new(
+            "probe-wait-all-step-with-if-false.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-key")]),
+        ProbeFile::new(
+            "probe-cancel-step-with-if-false.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-key")]),
+    ],
+);
+
+/// The runner stops at the first falsy operand of `&&` and the first truthy operand of `||`.
+///
+/// ```yaml
+/// if: ${{ false && fromJSON('bad') }}  # run 49976527338 skipped the step
+/// if: ${{ true || fromJSON('bad') }}   # run 49976527299 ran the step
+/// if: ${{ fromJSON('bad') && false }}  # run 49976527321 failed the step in fromJSON
+/// if: ${{ false }}                     # run 49976527326 skipped the step
+/// ```
+const SHORT_CIRCUIT_RUN_TIME_FAILURE: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-short-circuit-run-time-failure",
+    &[
+        ProbeFile::new("probe-false-control.yml", GithubVerdict::Ran),
+        ProbeFile::new("probe-false-and-failing-call.yml", GithubVerdict::Ran)
+            .with_findings_github_contradicts(&[(Severity::Error, "expression-call/invalid-json")]),
+        ProbeFile::new("probe-true-or-failing-call.yml", GithubVerdict::Ran)
+            .with_findings_github_contradicts(&[(Severity::Error, "expression-call/invalid-json")]),
+        ProbeFile::new(
+            "probe-failing-call-and-false.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[(Severity::Error, "expression-call/invalid-json")]),
+    ],
+);
+
+/// `case()` evaluates its predicates in order, and only the chosen value.
+///
+/// ```yaml
+/// if: ${{ case(true, 'a', fromJSON('bad')) == 'a' }}   # run 49977279261 ran the step
+/// if: ${{ case(false, fromJSON('bad'), 'b') == 'b' }}  # run 49977279374 ran the step
+/// if: ${{ case(fromJSON('bad'), 'a', 'b') == 'a' }}    # run 49977280446 failed the step
+/// if: ${{ case(true, 'a', 'b') == 'a' }}               # run 49977279456 ran the step
+/// ```
+const CASE_BRANCH_EVALUATION: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-case-branch-evaluation",
+    &[
+        ProbeFile::new("probe-case-control.yml", GithubVerdict::Ran),
+        ProbeFile::new("probe-case-unchosen-default.yml", GithubVerdict::Ran)
+            .with_findings_github_contradicts(&[(Severity::Error, "expression-call/invalid-json")]),
+        ProbeFile::new("probe-case-unchosen-value.yml", GithubVerdict::Ran)
+            .with_findings_github_contradicts(&[(Severity::Error, "expression-call/invalid-json")]),
+        ProbeFile::new(
+            "probe-case-failing-predicate.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[(Severity::Error, "expression-call/invalid-json")]),
+    ],
+);
+
+/// GitHub loaded each file and failed its run at startup with "`snapshot` is not supported for
+/// personal repositories.": runs 50133171182, 50133173682 and 50134008124.
+///
+/// ```yaml
+/// snapshot:
+///   image-name: ${{ github.event_name }}
+/// ```
+const SNAPSHOT_IMAGE_NAME_EXPRESSION: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-snapshot-image-name-expression",
+    &[
+        ProbeFile::new(
+            "probe-snapshot-image-name-literal-control.yml",
+            GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
+        ),
+        ProbeFile::new(
+            "probe-snapshot-image-name-expression.yml",
+            GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
+        ),
+        ProbeFile::new(
+            "probe-snapshot-image-name-context-expression.yml",
+            GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
+        ),
+    ],
+);
+
+/// GitHub reads an infinity literal only in the spelling `Infinity`.
+///
+/// ```yaml
+/// if: ${{ -Infinity < 0 }}  # run 50148310969 ran the step
+/// if: ${{ -infinity < 0 }}  # run 50148306002: "Unexpected symbol: '-infinity'" at load
+/// ```
+const INFINITY_LITERAL_CASE: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-infinity-literal-case",
+    &[
+        ProbeFile::new("probe-signed-infinity-control.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-signed-infinity-lower-case.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "expression-syntax/invalid-syntax")]),
+    ],
+);
+
+/// GitHub reads `NaN` as a number that equals nothing, itself included.
+///
+/// ```yaml
+/// if: ${{ NaN }}         # run 50149528826 skipped the step
+/// if: ${{ NaN == NaN }}  # run 50149528650 skipped the step
+/// if: ${{ NaN != NaN }}  # run 50149529884 ran the step
+/// timeout-minutes: ${{ NaN }}  # run 50149528590 ran the job
+/// ```
+const NAN_LITERAL: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-nan-literal",
+    &[
+        ProbeFile::new("probe-nan-condition.yml", GithubVerdict::Ran)
+            .with_required_findings(&[(Severity::Warning, "if-cond/constant-false-condition")]),
+        ProbeFile::new("probe-nan-equals-nan.yml", GithubVerdict::Ran)
+            .with_required_findings(&[(Severity::Warning, "if-cond/constant-false-condition")]),
+        ProbeFile::new("probe-nan-job-timeout.yml", GithubVerdict::Ran),
+        ProbeFile::new("probe-nan-not-equal-nan-control.yml", GithubVerdict::Ran)
+            .with_required_findings(&[(Severity::Warning, "if-cond/constant-true-condition")]),
+    ],
+);
+
+/// GitHub runs a job or step whose `timeout-minutes` is a plain number past the range of a
+/// double, such as `+` followed by 400 nines.
+///
+/// Runs 50149772855, 50149770702 and 50149770805 succeeded.
+const TIMEOUT_OVERFLOW: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-timeout-overflow",
+    &[
+        ProbeFile::new(
+            "probe-job-timeout-negative-overflow.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-job-timeout-positive-overflow.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-step-timeout-positive-overflow.yml",
+            GithubVerdict::Ran,
+        ),
+    ],
+);
+
+/// GitHub starts a call whose `number` input gets a plain number past the range of a double, and
+/// the called job never runs a step.
+///
+/// ```yaml
+/// with:
+///   n: 5  # run 50150877359 ran the called job
+///   n: 999…  # 400 nines, run 50150877100: the called job got a runner and was cancelled at 15m
+/// ```
+const NUMBER_INPUT_OVERFLOW: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-17-number-input-overflow",
+    &[
+        ProbeFile::new("probe-number-input-control.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-number-input-overflow.yml",
+            GithubVerdict::RunCancelledWhileItsJobNeverStarted,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "workflow-call/number-input-value-past-the-range-of-a-double",
+        )]),
+    ],
+);
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 95] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -3828,6 +4244,22 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 79] = [
     &GO_DIFFERENCES_LINTS,
     &GO_DIFFERENCES_POSITIONS,
     &EVENT_KEY_MEASUREMENTS,
+    &YAML_ERROR_IN_A_LATER_DOCUMENT,
+    &CALL_OF_A_WORKFLOW_ANOTHER_RULE_REJECTS,
+    &FLOW_EVENT_KEYS_WITH_A_COLON,
+    &CALL_CHAIN_TO_A_WORKFLOW_GITHUB_REJECTS,
+    &STRATEGY_INSERT_MAX_PARALLEL,
+    &WAIT_ID_CASE,
+    &CANCEL_ID_CASE,
+    &PARALLEL_CHILD_TARGET,
+    &WAIT_STEP_IF,
+    &SHORT_CIRCUIT_RUN_TIME_FAILURE,
+    &CASE_BRANCH_EVALUATION,
+    &SNAPSHOT_IMAGE_NAME_EXPRESSION,
+    &INFINITY_LITERAL_CASE,
+    &NAN_LITERAL,
+    &TIMEOUT_OVERFLOW,
+    &NUMBER_INPUT_OVERFLOW,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4012,6 +4444,86 @@ fn the_pipeline_rejects_the_expression_syntax_github_rejected_in_yaml() {
 #[test]
 fn the_pipeline_loads_a_workflow_with_a_second_yaml_document_as_github_did() {
     assert_the_pipeline_agrees_with_github(&YAML_SECOND_DOCUMENT);
+}
+
+#[test]
+fn the_pipeline_loads_a_workflow_with_a_yaml_error_after_its_first_document_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&YAML_ERROR_IN_A_LATER_DOCUMENT);
+}
+
+#[test]
+fn the_pipeline_rejects_a_call_of_a_workflow_that_another_rule_rejects_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&CALL_OF_A_WORKFLOW_ANOTHER_RULE_REJECTS);
+}
+
+#[test]
+fn the_pipeline_compares_flow_event_keys_with_their_colon_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&FLOW_EVENT_KEYS_WITH_A_COLON);
+}
+
+#[test]
+fn the_pipeline_rejects_a_call_path_to_a_workflow_github_rejects_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&CALL_CHAIN_TO_A_WORKFLOW_GITHUB_REJECTS);
+}
+
+#[test]
+fn the_pipeline_runs_a_strategy_with_an_inserted_max_parallel_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&STRATEGY_INSERT_MAX_PARALLEL);
+}
+
+#[test]
+fn the_pipeline_loads_a_wait_in_another_case_than_the_step_id_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&WAIT_ID_CASE);
+}
+
+#[test]
+fn the_pipeline_loads_a_cancel_in_another_case_than_the_step_id_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&CANCEL_ID_CASE);
+}
+
+#[test]
+fn the_pipeline_loads_a_wait_or_cancel_of_a_parallel_group_child_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&PARALLEL_CHILD_TARGET);
+}
+
+#[test]
+fn the_pipeline_rejects_an_if_on_a_wait_or_cancel_step_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&WAIT_STEP_IF);
+}
+
+#[test]
+fn the_pipeline_skips_a_failing_call_in_an_operand_the_runner_never_evaluates_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&SHORT_CIRCUIT_RUN_TIME_FAILURE);
+}
+
+#[test]
+fn the_pipeline_skips_a_failing_call_in_an_unchosen_case_branch_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&CASE_BRANCH_EVALUATION);
+}
+
+#[test]
+fn the_pipeline_rejects_an_infinity_literal_in_another_case_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&INFINITY_LITERAL_CASE);
+}
+
+#[test]
+fn the_pipeline_reads_a_nan_literal_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&NAN_LITERAL);
+}
+
+#[test]
+fn the_pipeline_runs_a_timeout_past_the_range_of_a_double_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&TIMEOUT_OVERFLOW);
+}
+
+#[test]
+fn the_pipeline_starts_a_call_with_a_number_input_past_the_range_of_a_double_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&NUMBER_INPUT_OVERFLOW);
+}
+
+#[test]
+fn the_pipeline_loads_an_expression_in_a_snapshot_image_name_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&SNAPSHOT_IMAGE_NAME_EXPRESSION);
 }
 
 #[test]

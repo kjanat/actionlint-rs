@@ -38,7 +38,7 @@ fn parallel_steps_reports_the_go_reference_fixture() {
                     parallel:
                                   - run: echo nested"#}
             ),
-            ("reference-to-unknown-step", "parallel-child"),
+            ("reference-to-step-not-in-background", "parallel-child"),
         ])
     );
 }
@@ -308,4 +308,77 @@ fn a_wait_target_equally_close_to_two_background_steps_gets_no_rename() {
         expected: owned(&[("reference-to-unknown-step", "build-c")])
     );
     similar_asserts::assert_eq!(actual: applied_workflow_fixes(&text, "parallel-steps"), expected: []);
+}
+
+/// GitHub ran `wait: CHECKOUT` after `id: checkout`, and the wait returned at once: run
+/// 49961001182. A target that matches no step ID in any case stays an unknown step.
+#[test]
+fn a_wait_target_in_another_case_than_a_step_id_waits_for_nothing_and_github_loads_it() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - id: checkout
+                    run: sleep 5
+                    background: true
+                  - wait: CHECKOUT
+                  - wait: elsewhere
+        "#},
+        "parallel-steps",
+    );
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (
+                finding.code.as_str(),
+                finding.text.as_str(),
+                finding.message.as_str(),
+                finding.help.as_deref()
+            ))
+            .collect::<Vec<_>>(),
+        expected: [
+            (
+                "reference-to-step-not-in-background",
+                "CHECKOUT",
+                "wait refers to \"CHECKOUT\", and the runner compares step IDs with their case, so it finds no background step to wait",
+                Some("write \"checkout\""),
+            ),
+            (
+                "reference-to-unknown-step",
+                "elsewhere",
+                "wait refers to \"elsewhere\", and no earlier step of this step list has that ID, so GitHub Actions rejects the workflow",
+                None,
+            ),
+        ]
+    );
+}
+
+/// GitHub ran `wait: inner` and `cancel: inner` after a parallel group whose child has
+/// `id: inner`, and neither did anything: runs 49962079822 and 49962079790.
+#[test]
+fn a_wait_or_cancel_of_a_parallel_group_child_refers_to_a_step_not_in_the_background() {
+    similar_asserts::assert_eq!(
+        actual: parallel_findings(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - parallel:
+                      - id: inner
+                        run: sleep 10
+                      - run: echo sibling
+                  - wait: inner
+                  - cancel: INNER
+                  - wait: elsewhere
+        "#}),
+        expected: owned(&[
+            ("reference-to-step-not-in-background", "inner"),
+            ("reference-to-step-not-in-background", "INNER"),
+            ("reference-to-unknown-step", "elsewhere"),
+        ])
+    );
 }
