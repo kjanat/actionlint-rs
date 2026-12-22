@@ -102,12 +102,12 @@ ureq                                   = {
 url                                    = "2.5.9"
 wasm-bindgen                           = "=0.2.130"
 wasmtime                               = {
-  version          = "51.0.1",
+  version          = "52.0.0",
   default-features = false,
   features         = ["component-model", "cranelift", "runtime", "std"],
 }
 wasmtime-wasi                          = {
-  version          = "51.0.1",
+  version          = "52.0.0",
   default-features = false,
   features         = ["p2"],
 }
