@@ -1,0 +1,14 @@
+name: Format
+description: Format the code
+inputs:
+  payload: { description: p }
+  listed: { description: l }
+  indexed: { description: i }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        echo ${{ fromJSON(inputs.payload).* }}
+        echo ${{ join(fromJSON(inputs.listed).*, ',') }}
+        echo ${{ fromJSON(inputs.indexed).*[0] }}

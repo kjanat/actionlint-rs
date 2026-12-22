@@ -1,0 +1,16 @@
+name: Wrapper
+description: Forward the title to the inner action
+inputs:
+  title:
+    description: t
+    default: ${{ github.event.pull_request.title }}
+  label:
+    description: l
+    default: ${{ github.ref_name }}
+runs:
+  using: composite
+  steps:
+    - uses: ./inner
+      with:
+        pasted: ${{ inputs.title }}
+        safe: ${{ inputs.label }}

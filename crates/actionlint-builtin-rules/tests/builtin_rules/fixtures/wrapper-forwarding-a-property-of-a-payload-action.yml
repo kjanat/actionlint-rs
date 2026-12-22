@@ -1,0 +1,10 @@
+name: Wrapper
+description: Forward a property of the payload to the inner action
+inputs:
+  payload: { description: p }
+runs:
+  using: composite
+  steps:
+    - uses: ./inner
+      with:
+        pasted: ${{ fromJSON(inputs.payload).title }}

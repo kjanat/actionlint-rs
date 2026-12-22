@@ -1,0 +1,19 @@
+name: Format
+description: Format the code
+inputs:
+  autofix: { description: a }
+  extraArgs: { description: e }
+  derived: { description: d }
+  safe: { description: s }
+runs:
+  using: composite
+  steps:
+    - id: args
+      shell: bash
+      run: echo "value=${{ inputs.derived }}" >> "$GITHUB_OUTPUT"
+    - shell: bash
+      env:
+        SAFE: ${{ inputs.safe }}
+      run: |
+        fmt ${{ case(inputs.autofix == 'true', ' --excludes .github', '') }} ${{ inputs.extraArgs }}
+        fmt ${{ steps.args.outputs.value }} "$SAFE"

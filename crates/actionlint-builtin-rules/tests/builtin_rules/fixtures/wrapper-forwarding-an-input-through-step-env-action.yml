@@ -1,0 +1,12 @@
+name: Wrapper
+description: Forward an input through the environment of a step
+inputs:
+  title: { description: t }
+runs:
+  using: composite
+  steps:
+    - uses: ./inner
+      env:
+        TITLE: ${{ inputs.title }}
+      with:
+        pasted: ${{ env.TITLE }}

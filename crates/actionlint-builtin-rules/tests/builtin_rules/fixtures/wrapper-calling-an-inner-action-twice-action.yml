@@ -1,0 +1,14 @@
+name: Wrapper
+description: Call the inner action twice
+inputs:
+  title: { description: t }
+  body: { description: b }
+runs:
+  using: composite
+  steps:
+    - uses: ./inner
+      with:
+        pasted: ${{ inputs.title }}
+    - uses: ./inner
+      with:
+        pasted: ${{ inputs.body }}
