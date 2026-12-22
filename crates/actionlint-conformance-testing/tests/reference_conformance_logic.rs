@@ -607,7 +607,7 @@ fn group(category: AssessmentCategory, cases: &[(&str, RecordedObservation)]) ->
 
 fn observed(identifier: &str, observation: RecordedObservation, differs: bool) -> CaseObservation {
     CaseObservation {
-        reference: ReferenceProject::SchemaStore,
+        reference: ReferenceProject::YamlTestSuite,
         identifier: CaseIdentifier::new(identifier),
         observation,
         differs_from_reference: differs,
@@ -649,7 +649,7 @@ fn comparison_separates_current_stale_resolved_and_unrecorded_cases() {
         ],
     };
     let report = compare_with_records(&observations, &recorded);
-    let tally = report.tallies[&ReferenceProject::SchemaStore];
+    let tally = report.tallies[&ReferenceProject::YamlTestSuite];
     similar_asserts::assert_eq!(
         actual: (tally.cases, tally.agreements, tally.differences),
         expected: (6, 3, 3)
@@ -680,7 +680,7 @@ fn comparison_separates_current_stale_resolved_and_unrecorded_cases() {
         actual: report.current_cases_by_category,
         expected: BTreeMap::from([(
             (
-                ReferenceProject::SchemaStore,
+                ReferenceProject::YamlTestSuite,
                 AssessmentCategory::ActionlintGap
             ),
             1
@@ -835,10 +835,6 @@ fn a_missing_or_empty_checkout_is_an_error() {
             (
                 ReferenceProject::ActionsRunner,
                 unreadable(empty.join("src/Test/L0/Worker/ActionManifestManagerL0.cs")),
-            ),
-            (
-                ReferenceProject::SchemaStore,
-                unreadable(empty.join("src/test/github-action")),
             ),
             (
                 ReferenceProject::YamlTestSuite,

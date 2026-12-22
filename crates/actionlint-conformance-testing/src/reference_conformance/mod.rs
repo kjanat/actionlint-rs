@@ -7,7 +7,6 @@ mod recorded_differences;
 mod reference_cases;
 mod reference_projects;
 mod runner_adapter;
-mod schema_store_adapter;
 mod yaml_test_suite_adapter;
 mod yamldotnet_probe_inputs;
 mod yamldotnet_verdicts;

@@ -53,19 +53,6 @@
 				"/^mise\\.toml$/"
 			],
 			"matchStrings": [
-				"url\\s*=\\s*\"https://github\\.com/SchemaStore/schemastore\\.git\",\\s*ref\\s*=\\s*\"(?<currentDigest>[a-f0-9]{40})\""
-			],
-			"currentValueTemplate": "master",
-			"depNameTemplate": "SchemaStore/schemastore",
-			"packageNameTemplate": "https://github.com/SchemaStore/schemastore",
-			"datasourceTemplate": "git-refs"
-		},
-		{
-			"customType": "regex",
-			"managerFilePatterns": [
-				"/^mise\\.toml$/"
-			],
-			"matchStrings": [
 				"url\\s*=\\s*\"https://github\\.com/yaml/yaml-test-suite\\.git\",\\s*ref\\s*=\\s*\"(?<currentDigest>[a-f0-9]{40})\""
 			],
 			"currentValueTemplate": "data",
@@ -76,12 +63,31 @@
 	],
 	"packageRules": [
 		{
-			"matchDepNames": [
-				"SchemaStore/schemastore"
+			"matchManagers": [
+				"cargo"
 			],
-			"schedule": [
-				"before 6am on monday"
-			]
+			"matchPackageNames": [
+				"oxc_*"
+			],
+			"groupName": "oxc crates"
+		},
+		{
+			"matchManagers": [
+				"cargo"
+			],
+			"matchPackageNames": [
+				"ruff_*"
+			],
+			"groupName": "ruff crates"
+		},
+		{
+			"matchManagers": [
+				"cargo"
+			],
+			"matchPackageNames": [
+				"wasmtime*"
+			],
+			"groupName": "wasmtime crates"
 		},
 		{
 			"matchPackageNames": [
