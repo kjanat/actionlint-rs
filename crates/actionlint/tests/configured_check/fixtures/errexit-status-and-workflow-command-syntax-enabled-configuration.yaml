@@ -2,4 +2,4 @@ lint:
   rules:
     suspicious:
       rshellcheck:errexit-status: warn
-      rshellcheck:workflow-command-syntax: true
+      workflow-command-syntax: true

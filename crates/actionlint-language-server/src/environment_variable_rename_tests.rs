@@ -83,6 +83,46 @@ const OWNER_EXAMPLE: &str = indoc! {r#"
 "#};
 
 #[test]
+fn read_without_a_name_refuses_only_a_rename_from_or_to_reply() {
+    let text = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            env:
+              HEAD_REF: main
+              REPLY: none
+            steps:
+              - run: |
+                  read <<< changed
+                  echo "$HEAD_REF $REPLY"
+    "#};
+    similar_asserts::assert_eq!(
+        actual: [
+            renamed(text, "      HEAD_", "BRANCH"),
+            renamed(text, "      REP", "ANSWER"),
+            renamed(text, "      HEAD_", "REPLY"),
+        ],
+        expected: [
+            RenameAnswer::Renamed(text.replace("HEAD_REF", "BRANCH")),
+            RenameAnswer::Refused(refusal(&RefusalCase::new(
+                String::new(),
+                "",
+                "the run script on line 11 assigns or declares \"REPLY\"",
+                "rename \"REPLY\" by hand where you know every reader",
+            ))),
+            RenameAnswer::Refused(refusal(&RefusalCase::new(
+                String::new(),
+                "",
+                "\"REPLY\" is already declared or read on line 8, where \"HEAD_REF\" is visible",
+                "choose a name that is free wherever the variable is visible",
+            ))),
+        ]
+    );
+}
+
+#[test]
 fn renaming_at_the_declaration_or_at_a_script_read_renames_the_key_and_every_read() {
     let all_renamed = RenameAnswer::Renamed(OWNER_EXAMPLE.replace("HEAD_REF", "SOURCE_BRANCH"));
     similar_asserts::assert_eq!(
@@ -619,10 +659,20 @@ fn refusal_cases() -> Vec<RefusalCase> {
                     env:
                       HEAD_REF: a
                     steps:
-                      - shell: pwsh
-                        run: echo $env:HEAD_REF
+                      - shell: fish {0}
+                        run: echo $HEAD_REF
             "#},
-            "the run script on line 10 runs in \"pwsh\", and the server parses only bash and sh",
+            "the run script on line 10 runs under shell \"fish {0}\", whose script language the server does not know",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - shell: pwsh
+                        run: Write-Output $env:HEAD_REF
+            "#},
+            "the run script on line 10 is in pwsh, a language without a reader",
         ),
         script_case(
             indoc! {r#"
@@ -683,6 +733,16 @@ fn refusal_cases() -> Vec<RefusalCase> {
                         run: echo hi
             "#},
             "the run script on line 10 runs under shell \"bash --help {0}\", where --help or --version makes the shell exit before the script",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - shell: python -c pass {0}
+                        run: print(1)
+            "#},
+            "the run script on line 10 runs under shell \"python -c pass {0}\", where an option hands the interpreter a program in place of the script",
         ),
         script_case(
             indoc! {r#"
@@ -780,40 +840,42 @@ fn refusal_cases() -> Vec<RefusalCase> {
                     env:
                       HEAD_REF: a
                     steps:
-                      - run: |
-                          name="${PREFIX}REF"; echo "${!name}"
+                      - shell: python
+                        run: |
+                          import os
+                          os.environ["HEAD_REF"] = "b"
             "#},
-            "the run script on line 10 reads a variable through an indirect expansion",
+            "the run script on line 12 assigns or declares \"HEAD_REF\"",
         ),
         script_case(
             indoc! {r#"
                     env:
                       HEAD_REF: a
                     steps:
-                      - run: |
-                          env | sort
+                      - shell: python
+                        run: |
+                          import os
+                          print(os.environ["HEAD\x5fREF"])
             "#},
-            "the run script on line 10 runs \"env\", which reads variables by name",
+            "the run script on line 12 names \"HEAD_REF\" in a form the server cannot rename",
         ),
         script_case(
             indoc! {r#"
                     env:
                       HEAD_REF: a
                     steps:
-                      - run: |
-                          declare -p
+                      - run: eval "$COMMAND"
             "#},
-            "the run script on line 10 lists variables with \"declare\"",
+            "the run script on line 9 evaluates code built at run time",
         ),
         script_case(
             indoc! {r#"
                     env:
                       HEAD_REF: a
                     steps:
-                      - run: |
-                          unset "$name"
+                      - run: env | sort
             "#},
-            "the run script on line 10 unsets a variable whose name is computed",
+            "the run script on line 9 runs a command that lists the environment",
         ),
         RefusalCase::new(
             indoc! {r#"
@@ -830,7 +892,7 @@ fn refusal_cases() -> Vec<RefusalCase> {
             "#}
             .to_owned(),
             "      HEAD_",
-            "the run script on line 10 has shell syntax errors",
+            "the run script on line 10 fails to parse: syntax error: empty then clause",
             "fix it, then rename again",
         ),
         RefusalCase::new(
@@ -865,10 +927,60 @@ fn refusal_cases() -> Vec<RefusalCase> {
                     env:
                       HEAD_REF: a
                     steps:
-                      - run: |
-                          echo "${!HEAD_*}"
+                      - run: echo "${!NAME}"
             "#},
-            "the run script on line 10 lists the variables whose names start with \"HEAD_\"",
+            "the run script on line 9 expands a variable whose name another variable holds",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: echo "${!HEAD_*}"
+            "#},
+            "the run script on line 9 lists the variables whose names start with \"HEAD_\"",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: echo '$HEAD_REF' | LC_ALL=C envsubst
+            "#},
+            "the run script on line 9 reads a variable by a computed name",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - shell: python
+                        run: |
+                          import os
+                          print(os.environ[name])
+            "#},
+            "the run script on line 12 reads a variable by a computed name",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - shell: python
+                        run: |
+                          import os
+                          print(dict(os.environ))
+            "#},
+            "the run script on line 12 reads the whole environment",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: unset "$name"
+            "#},
+            "the run script on line 9 unsets a variable whose name is computed",
         ),
         script_case(
             concat!(
@@ -1147,7 +1259,45 @@ fn a_composite_action_step_without_a_shell_refuses_the_rename() {
 }
 
 #[test]
-fn the_default_shell_of_a_windows_runner_refuses_the_rename() {
+fn scripts_in_every_language_with_a_reader_rename_their_reads() {
+    let text = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          linux:
+            runs-on: ubuntu-latest
+            env:
+              HEAD_REF: a
+            steps:
+              - shell: python
+                run: |
+                  import os
+                  print(os.environ["HEAD_REF"], os.getenv('HEAD_REF'))
+              - run: echo "$HEAD_REF $head_ref"
+          windows:
+            runs-on: windows-latest
+            env:
+              HEAD_REF: a
+            steps:
+              - shell: python
+                run: |
+                  import os
+                  print(os.environ.get('HEAD_REF'))
+    "#};
+    similar_asserts::assert_eq!(
+        actual: [
+            renamed(text, "      HEAD_", "SOURCE_BRANCH"),
+            renamed(text, "get('HEAD_", "SOURCE_BRANCH"),
+        ],
+        expected: [
+            with_occurrences_renamed(text, "HEAD_REF", &[0, 1, 2, 3], "SOURCE_BRANCH"),
+            with_occurrences_renamed(text, "HEAD_REF", &[4, 5], "SOURCE_BRANCH"),
+        ]
+    );
+}
+
+#[test]
+fn a_windows_script_that_spells_the_name_in_another_case_refuses_the_rename() {
     let case = RefusalCase::new(
         indoc! {r#"
             on: push
@@ -1158,12 +1308,37 @@ fn the_default_shell_of_a_windows_runner_refuses_the_rename() {
                 env:
                   HEAD_REF: a
                 steps:
-                  - run: echo hi
+                  - shell: python
+                    run: import os; print(os.environ['head_ref'])
         "#}
         .to_owned(),
         "      HEAD_",
-        "the run script on line 9 runs in the default shell of a Windows runner, PowerShell",
-        BY_HAND,
+        "the run script on line 10 names \"head_ref\", and Windows runners match it to \"HEAD_REF\"",
+        "write \"HEAD_REF\" in the script",
+    );
+    let (actual, expected) = refusal_answers(std::slice::from_ref(&case));
+    similar_asserts::assert_eq!(actual: actual, expected: expected);
+}
+
+#[test]
+fn a_windows_script_that_assigns_the_name_in_another_case_refuses_the_rename() {
+    let case = RefusalCase::new(
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              test:
+                runs-on: windows-latest
+                env:
+                  HEAD_REF: a
+                steps:
+                  - shell: python
+                    run: import os; os.environ['head_ref'] = 'changed'; print(os.environ['HEAD_REF'])
+        "#}
+        .to_owned(),
+        "      HEAD_",
+        "the run script on line 10 names \"head_ref\", and Windows runners match it to \"HEAD_REF\"",
+        "write \"HEAD_REF\" in the script",
     );
     let (actual, expected) = refusal_answers(std::slice::from_ref(&case));
     similar_asserts::assert_eq!(actual: actual, expected: expected);

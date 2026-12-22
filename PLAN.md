@@ -347,10 +347,20 @@ language, and for a command such as `bash -e {0}` its interpreter and options.
 It holds no shell grammar. `actionlint-run-script-template-values` lists the
 constant values of a `${{ }}` template in a script.
 
-`actionlint-run-script-reading` parses a bash or sh script once with the shuck
-crates. It lists the places where the script reads or sets a variable and the
-uses of names the script computes. The language server converts those lists to
-rename edits and refusals.
+`actionlint-run-script-reading` reads a script in each language with a reader:
+the environment variables it reads and sets, the literal text it prints, the
+literal text it writes to the files of the runner, and the reads of names it
+cannot list. It parses a bash or sh script once with the shuck crates, a Python
+script with `ruff_python_parser`, a JavaScript or TypeScript script with
+`oxc_parser`, and a Rust script with `syn`.
+`invalid-output-file`, `workflow-command-syntax` and the rename in the language
+server use that reading. A script in a language without a reader, and a Python,
+JavaScript or Rust script that fails to parse, is a place these rules leave
+unevaluated.
+
+`actionlint-workflow-command-parsing` parses the workflow command lines that the
+runner reads from the output of a step and the records of the environment files
+such as `GITHUB_OUTPUT`.
 
 A rule that parses a script, such as ShellCheck, Ruff or Shuck, is a plugin on
 the `run-script` subject. The host owns the rule, the diagnostic and the
@@ -429,44 +439,45 @@ layer 2 crates build for `wasm32-unknown-unknown`. Each crate records its layer
 in `[package.metadata.actionlint]`. `scripts/check-crate-layers.mjs` checks both
 rules in `mise run lint`, and CI runs it.
 
-| Layer | Crate                                    | Holds                                                                 |
-| ----- | ---------------------------------------- | --------------------------------------------------------------------- |
-| 1     | `actionlint-source-text`                 | source ids, spans, line index, column conversions                     |
-| 1     | `actionlint-diagnostic`                  | `Diagnostic`, `Severity`, `RuleId`, `Fix`, `Completeness`             |
-| 1     | `actionlint-github-runner-compatibility` | .NET string comparison, number coercion, loose JSON                   |
-| 1     | `actionlint-yaml-syntax`                 | lossless YAML tree with anchors, aliases and tags                     |
-| 1     | `actionlint-expression-syntax`           | expression lexer and parser                                           |
-| 1     | `actionlint-expression-types`            | types, contexts, functions, constant evaluation, untrusted inputs     |
-| 1     | `actionlint-glob-matching`               | filter pattern syntax and matching                                    |
-| 1     | `actionlint-template-tree`               | YAML tree with expressions and `${{ insert }}` keys recognised        |
-| 1     | `actionlint-workflow-model`              | the typed model, job graph, matrix domains, runners, conditions       |
-| 1     | `actionlint-workflow-lowering`           | YAML tree to model, file dialects                                     |
-| 1     | `actionlint-analysis-cancellation`       | cooperative cancellation of a running analysis                        |
-| 2     | `actionlint-project-model`               | the immutable `Project`, the call graph, the settings of each step    |
-| 2     | `actionlint-typed-project-expressions`   | every expression of the project with its type                         |
-| 2     | `actionlint-rule-api`                    | `Rule`, `Subject`, `RuleContext`, `Reporter`                          |
-| 2     | `actionlint-builtin-rules`               | the rules                                                             |
-| 2     | `actionlint-suppression-policy`          | inline directives, configured ignores, thresholds                     |
-| 2     | `actionlint-shell-command-analysis`      | the language, interpreter, arguments and options of a shell command   |
-| 2     | `actionlint-run-script-template-values`  | constant values of a template in a run script                         |
-| 2     | `actionlint-run-script-reading`          | variable places and computed name uses of a bash or sh run script     |
-| 2     | `actionlint-analysis-engine`             | `analyze(&Project, &Settings, &ScriptProviders) -> AnalysisReport`    |
-| 3     | `actionlint-host-interfaces`             | `FileSystem`, `GitRepository`, `HttpClient`, `ProcessRunner`, `Clock` |
-| 3     | `actionlint-project-discovery`           | finds documents and assigns roles                                     |
-| 3     | `actionlint-reference-resolution`        | local and remote actions, reusable workflows, the metadata cache      |
-| 3     | `actionlint-configuration`               | settings types, layered loading, schema generation                    |
-| 3     | `actionlint-configuration-editing`       | lossless edits of TOML, YAML and JSONC                                |
-| 3     | `actionlint-plugin-interface`            | the WIT package and its shared types                                  |
-| 3     | `actionlint-plugin-host`                 | wasmtime component host                                               |
-| 3     | `actionlint-plugin-registry`             | resolve, pin, verify, cache                                           |
-| 3     | `actionlint-plugin-sdk`                  | guest bindings for plugin authors                                     |
-| 4     | `actionlint-report-rendering`            | the report formats                                                    |
-| 4     | `actionlint-fix-application`             | applies fixes, prints diffs                                           |
-| 4     | `actionlint`                             | the public library API, re-exported from the crates above             |
-| 4     | `actionlint-language-server`             | LSP                                                                   |
-| 4     | `actionlint-command-line`                | the `actionlint` binary                                               |
-| 4     | `actionlint-webassembly-bindings`        | the browser package                                                   |
-| 5     | `actionlint-conformance-testing`         | differential runs against `upstream/actionlint` and GitHub test data  |
+| Layer | Crate                                    | Holds                                                                  |
+| ----- | ---------------------------------------- | ---------------------------------------------------------------------- |
+| 1     | `actionlint-source-text`                 | source ids, spans, line index, column conversions                      |
+| 1     | `actionlint-diagnostic`                  | `Diagnostic`, `Severity`, `RuleId`, `Fix`, `Completeness`              |
+| 1     | `actionlint-github-runner-compatibility` | .NET string comparison, number coercion, loose JSON                    |
+| 1     | `actionlint-yaml-syntax`                 | lossless YAML tree with anchors, aliases and tags                      |
+| 1     | `actionlint-expression-syntax`           | expression lexer and parser                                            |
+| 1     | `actionlint-expression-types`            | types, contexts, functions, constant evaluation, untrusted inputs      |
+| 1     | `actionlint-glob-matching`               | filter pattern syntax and matching                                     |
+| 1     | `actionlint-template-tree`               | YAML tree with expressions and `${{ insert }}` keys recognised         |
+| 1     | `actionlint-workflow-model`              | the typed model, job graph, matrix domains, runners, conditions        |
+| 1     | `actionlint-workflow-lowering`           | YAML tree to model, file dialects                                      |
+| 1     | `actionlint-analysis-cancellation`       | cooperative cancellation of a running analysis                         |
+| 1     | `actionlint-workflow-command-parsing`    | workflow command lines and environment file records                    |
+| 2     | `actionlint-project-model`               | the immutable `Project`, the call graph, the settings of each step     |
+| 2     | `actionlint-typed-project-expressions`   | every expression of the project with its type                          |
+| 2     | `actionlint-rule-api`                    | `Rule`, `Subject`, `RuleContext`, `Reporter`                           |
+| 2     | `actionlint-builtin-rules`               | the rules                                                              |
+| 2     | `actionlint-suppression-policy`          | inline directives, configured ignores, thresholds                      |
+| 2     | `actionlint-shell-command-analysis`      | the language, interpreter, arguments and options of a shell command    |
+| 2     | `actionlint-run-script-template-values`  | constant values of a template in a run script                          |
+| 2     | `actionlint-run-script-reading`          | environment variables, output lines and runner file writes of a script |
+| 2     | `actionlint-analysis-engine`             | `analyze(&Project, &Settings, &ScriptProviders) -> AnalysisReport`     |
+| 3     | `actionlint-host-interfaces`             | `FileSystem`, `GitRepository`, `HttpClient`, `ProcessRunner`, `Clock`  |
+| 3     | `actionlint-project-discovery`           | finds documents and assigns roles                                      |
+| 3     | `actionlint-reference-resolution`        | local and remote actions, reusable workflows, the metadata cache       |
+| 3     | `actionlint-configuration`               | settings types, layered loading, schema generation                     |
+| 3     | `actionlint-configuration-editing`       | lossless edits of TOML, YAML and JSONC                                 |
+| 3     | `actionlint-plugin-interface`            | the WIT package and its shared types                                   |
+| 3     | `actionlint-plugin-host`                 | wasmtime component host                                                |
+| 3     | `actionlint-plugin-registry`             | resolve, pin, verify, cache                                            |
+| 3     | `actionlint-plugin-sdk`                  | guest bindings for plugin authors                                      |
+| 4     | `actionlint-report-rendering`            | the report formats                                                     |
+| 4     | `actionlint-fix-application`             | applies fixes, prints diffs                                            |
+| 4     | `actionlint`                             | the public library API, re-exported from the crates above              |
+| 4     | `actionlint-language-server`             | LSP                                                                    |
+| 4     | `actionlint-command-line`                | the `actionlint` binary                                                |
+| 4     | `actionlint-webassembly-bindings`        | the browser package                                                    |
+| 5     | `actionlint-conformance-testing`         | differential runs against `upstream/actionlint` and GitHub test data   |
 
 ## Order of work
 

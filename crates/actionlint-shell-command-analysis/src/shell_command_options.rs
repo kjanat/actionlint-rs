@@ -110,6 +110,20 @@ impl ShellCommandOptions {
         &self.settings
     }
 
+    /// `set -n` (`noexec`) makes the shell read the commands of the script without running
+    /// them, and `set -t` (`onecmd`) makes it exit after the first command.
+    ///
+    /// - [Bash Reference Manual, The Set Builtin][bash-set]
+    ///
+    /// [bash-set]: https://www.gnu.org/software/bash/manual/html_node/The-Set-Builtin.html
+    pub fn stop_the_script_commands(&self) -> bool {
+        self.settings.iter().any(|setting| {
+            setting.group == ShellOptionGroup::Set
+                && setting.state == ShellOptionState::Enabled
+                && matches!(setting.name, "noexec" | "onecmd")
+        })
+    }
+
     /// The rendering follows `BashSetup` in the Go implementation.
     ///
     /// - [`bash.go`, line 41][bash-setup]

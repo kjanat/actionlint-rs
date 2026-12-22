@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 use actionlint_expression_syntax::scan_template_expressions;
@@ -8,7 +9,7 @@ use shuck_ast::{
     RedirectTarget, Span, Stmt, Word, WordPart, WordPartNode, normalize_command, static_word_text,
 };
 use shuck_indexer::Indexer;
-use shuck_parser::parser::{ParseStatus, Parser};
+use shuck_parser::parser::{ParseResult, ParseStatus, Parser};
 use shuck_semantic::{
     BindingKind, CommandId, FlowContext, ScopeId, SemanticBuildOptions, TraversalObserver,
     build_with_observer_with_options,
@@ -37,6 +38,9 @@ pub enum ComputedNameUse {
     IndirectExpansion,
     /// `${!PREFIX*}` and `${!PREFIX@}` list the names that start with the prefix.
     NamesWithPrefix(String),
+    /// `eval` and a shell that runs command text of this script read names in text that the
+    /// parse sees as data.
+    EvaluatedCode(String),
     CommandReadingVariablesByName(String),
     /// `declare -p`, `export` without a name and `set` without arguments print variables with
     /// their names.
@@ -50,6 +54,7 @@ impl ComputedNameUse {
         match self {
             Self::NamesWithPrefix(prefix) => name.starts_with(prefix.as_str()),
             Self::IndirectExpansion
+            | Self::EvaluatedCode(_)
             | Self::CommandReadingVariablesByName(_)
             | Self::VariableListing(_)
             | Self::UnsetOfAComputedName
@@ -74,17 +79,16 @@ pub struct RunScriptVariables {
 pub enum RunScriptReadingFailure {
     ShellSyntaxError {
         byte_range: Range<usize>,
+        message: String,
     },
     /// The opening brace that leaves more than [`UNCLOSED_OPENING_BRACE_LIMIT`] braces unclosed.
-    UnclosedOpeningBracesPastTheLimit {
-        byte_range: Range<usize>,
-    },
+    UnclosedOpeningBracesPastTheLimit { byte_range: Range<usize> },
 }
 
 impl RunScriptReadingFailure {
     pub fn byte_range(&self) -> &Range<usize> {
         match self {
-            Self::ShellSyntaxError { byte_range }
+            Self::ShellSyntaxError { byte_range, .. }
             | Self::UnclosedOpeningBracesPastTheLimit { byte_range } => byte_range,
         }
     }
@@ -94,17 +98,18 @@ impl RunScriptReadingFailure {
 /// 13 ms in a release build, and 16000 take about 0.8 s.
 pub const UNCLOSED_OPENING_BRACE_LIMIT: usize = 2000;
 
-/// The commands that read variables through names they receive as data.
+/// `printenv` and `env` without operands print every variable, `printenv NAME` prints the
+/// variable it names, and `envsubst` replaces each `$NAME` in its input.
 ///
-/// - `eval`: [Bash Reference Manual, Bourne Shell Builtins][builtins]
 /// - `printenv`, `env`: [GNU Coreutils, printenv][printenv], [env][env]
 /// - `envsubst`: [GNU gettext, envsubst][envsubst]
+/// - `compgen -v`: [Bash Reference Manual, Programmable Completion Builtins][compgen]
 ///
-/// [builtins]: https://www.gnu.org/software/bash/manual/html_node/Bourne-Shell-Builtins.html
 /// [printenv]: https://www.gnu.org/software/coreutils/manual/html_node/printenv-invocation.html
 /// [env]: https://www.gnu.org/software/coreutils/manual/html_node/env-invocation.html
 /// [envsubst]: https://www.gnu.org/software/gettext/manual/html_node/envsubst-Invocation.html
-const COMMANDS_READING_VARIABLES_BY_NAME: [&str; 4] = ["eval", "printenv", "env", "envsubst"];
+/// [compgen]: https://www.gnu.org/software/bash/manual/html_node/Programmable-Completion-Builtins.html
+const COMMANDS_LISTING_VARIABLES_WITHOUT_OPERANDS: [&str; 2] = ["printenv", "env"];
 
 /// The Bash builtins outside the declaration builtins that assign the variables their operands
 /// name, with the options of each that take an argument.
@@ -140,28 +145,38 @@ struct CommandRunningItsOperand {
     name: &'static str,
     options_with_an_argument: &'static [&'static str],
     operands_before_the_command: usize,
+    assignments_before_the_command: bool,
 }
 
-/// - `nohup`, `timeout`, `nice`, `stdbuf`: [GNU Coreutils][coreutils]
+/// - `env`, `nohup`, `timeout`, `nice`, `stdbuf`: [GNU Coreutils][coreutils]
 /// - `xargs`: [GNU Findutils, Invoking xargs][xargs]
 ///
 /// [coreutils]: https://www.gnu.org/software/coreutils/manual/html_node/Modified-command-invocation.html
 /// [xargs]: https://www.gnu.org/software/findutils/manual/html_node/find_html/Invoking-xargs.html
-const COMMANDS_RUNNING_THEIR_OPERAND: [CommandRunningItsOperand; 5] = [
+const COMMANDS_RUNNING_THEIR_OPERAND: [CommandRunningItsOperand; 6] = [
+    CommandRunningItsOperand {
+        name: "env",
+        options_with_an_argument: &["-u", "--unset", "-C", "--chdir", "-S", "--split-string"],
+        operands_before_the_command: 0,
+        assignments_before_the_command: true,
+    },
     CommandRunningItsOperand {
         name: "nohup",
         options_with_an_argument: &[],
         operands_before_the_command: 0,
+        assignments_before_the_command: false,
     },
     CommandRunningItsOperand {
         name: "timeout",
         options_with_an_argument: &["-s", "--signal", "-k", "--kill-after"],
         operands_before_the_command: 1,
+        assignments_before_the_command: false,
     },
     CommandRunningItsOperand {
         name: "nice",
         options_with_an_argument: &["-n", "--adjustment"],
         operands_before_the_command: 0,
+        assignments_before_the_command: false,
     },
     CommandRunningItsOperand {
         name: "xargs",
@@ -182,11 +197,13 @@ const COMMANDS_RUNNING_THEIR_OPERAND: [CommandRunningItsOperand; 5] = [
             "--max-chars",
         ],
         operands_before_the_command: 0,
+        assignments_before_the_command: false,
     },
     CommandRunningItsOperand {
         name: "stdbuf",
         options_with_an_argument: &["-i", "-o", "-e", "--input", "--output", "--error"],
         operands_before_the_command: 0,
+        assignments_before_the_command: false,
     },
 ];
 
@@ -194,15 +211,38 @@ const TEMPLATE_BYTE_STAND_IN: u8 = b'.';
 
 const LINE_CONTINUATION: &str = "\\\n";
 
+/// A bash or sh run script parsed once, with the variables it reads and sets and the names of
+/// the functions it declares.
+pub(crate) struct ParsedShellScript {
+    pub(crate) source: String,
+    pub(crate) template_ranges: Vec<Range<usize>>,
+    pub(crate) parsed: ParseResult,
+    pub(crate) variables: RunScriptVariables,
+    pub(crate) function_names: BTreeSet<String>,
+}
+
 pub fn read_run_script_variables(
     script: &str,
     dialect: ShellDialect,
 ) -> Result<RunScriptVariables, RunScriptReadingFailure> {
-    let source = script_with_templates_masked(script);
+    parse_shell_script(script, dialect).map(|parsed| parsed.variables)
+}
+
+pub(crate) fn parse_shell_script(
+    script: &str,
+    dialect: ShellDialect,
+) -> Result<ParsedShellScript, RunScriptReadingFailure> {
+    let template_ranges = template_ranges(script);
+    let source = script_with_templates_masked(script, &template_ranges);
     if let Some(byte_range) = opening_brace_past_the_limit(&source) {
         return Err(RunScriptReadingFailure::UnclosedOpeningBracesPastTheLimit { byte_range });
     }
-    read_masked_script(source, dialect, DelimiterContinuations::JoinOnce)
+    parse_masked_script(
+        source,
+        template_ranges,
+        dialect,
+        DelimiterContinuations::JoinOnce,
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -211,22 +251,31 @@ enum DelimiterContinuations {
     AlreadyJoined,
 }
 
-fn read_masked_script(
+fn parse_masked_script(
     source: String,
+    template_ranges: Vec<Range<usize>>,
     dialect: ShellDialect,
     delimiter_continuations: DelimiterContinuations,
-) -> Result<RunScriptVariables, RunScriptReadingFailure> {
+) -> Result<ParsedShellScript, RunScriptReadingFailure> {
     let parser_dialect = match dialect {
         ShellDialect::Bash => shuck_parser::parser::ShellDialect::Bash,
         ShellDialect::Sh => shuck_parser::parser::ShellDialect::Posix,
     };
     let parsed = Parser::with_dialect(&source, parser_dialect).parse();
     if parsed.status != ParseStatus::Clean {
-        let byte_range = parsed
-            .diagnostics
-            .first()
-            .map_or(0..source.len(), |diagnostic| byte_range(diagnostic.span));
-        return Err(RunScriptReadingFailure::ShellSyntaxError { byte_range });
+        let (byte_range, message) = parsed.diagnostics.first().map_or_else(
+            || {
+                (
+                    0..source.len(),
+                    "the shell parser rejects the script".to_owned(),
+                )
+            },
+            |diagnostic| (byte_range(diagnostic.span), diagnostic.message.clone()),
+        );
+        return Err(RunScriptReadingFailure::ShellSyntaxError {
+            byte_range,
+            message,
+        });
     }
     let indexer = Indexer::new(&source, &parsed);
     let mut commands = CommandReader {
@@ -245,18 +294,31 @@ fn read_masked_script(
     if delimiter_continuations == DelimiterContinuations::JoinOnce
         && let Some(joined) = source_with_delimiter_continuations_joined(&source, &unclosed)
     {
-        return read_masked_script(joined, dialect, DelimiterContinuations::AlreadyJoined);
+        return parse_masked_script(
+            joined,
+            template_ranges,
+            dialect,
+            DelimiterContinuations::AlreadyJoined,
+        );
     }
     if let Some(here_document) = unclosed.first() {
         return Err(RunScriptReadingFailure::ShellSyntaxError {
             byte_range: here_document.body_range.clone(),
+            message: format!(
+                "the here-document has no line \"{}\" that closes it",
+                here_document.delimiter
+            ),
         });
     }
     let mut found = commands.found;
+    let mut function_names = BTreeSet::new();
     for reference in model.references() {
         let name_range = byte_range(reference.name_span);
         let (name, name_range) =
             name_joined_across_line_continuations(&source, reference.name.as_str(), name_range);
+        if !is_a_variable_name(&name) {
+            continue;
+        }
         let kind = if source.get(name_range.clone()) == Some(name.as_str()) {
             ShellVariablePlaceKind::Read
         } else {
@@ -270,6 +332,7 @@ fn read_masked_script(
     }
     for binding in model.bindings() {
         if binding.kind == BindingKind::FunctionDefinition {
+            function_names.insert(binding.name.as_str().to_owned());
             continue;
         }
         found.places.push(ShellVariablePlace {
@@ -287,22 +350,36 @@ fn read_masked_script(
     found
         .computed_name_uses
         .sort_by_key(|computed| (computed.byte_range.start, computed.byte_range.end));
-    Ok(found)
+    Ok(ParsedShellScript {
+        source,
+        template_ranges,
+        parsed,
+        variables: found,
+        function_names,
+    })
 }
 
-fn script_with_templates_masked(script: &str) -> String {
+pub(crate) fn template_ranges(script: &str) -> Vec<Range<usize>> {
     let scan = scan_template_expressions(script);
+    let mut ranges: Vec<Range<usize>> = scan
+        .terminated_expressions
+        .iter()
+        .map(|location| {
+            location.delimited_span.start().to_usize()..location.delimited_span.end().to_usize()
+        })
+        .collect();
+    if let Some(unterminated) = scan.unterminated_expression {
+        ranges.push(unterminated.opening_delimiter_span.start().to_usize()..script.len());
+    }
+    ranges
+}
+
+fn script_with_templates_masked(script: &str, template_ranges: &[Range<usize>]) -> String {
     let mut bytes = script.as_bytes().to_vec();
-    let mut mask = |range: Range<usize>| {
-        if let Some(template) = bytes.get_mut(range) {
+    for range in template_ranges {
+        if let Some(template) = bytes.get_mut(range.clone()) {
             template.fill(TEMPLATE_BYTE_STAND_IN);
         }
-    };
-    for location in &scan.terminated_expressions {
-        mask(location.delimited_span.start().to_usize()..location.delimited_span.end().to_usize());
-    }
-    if let Some(unterminated) = scan.unterminated_expression {
-        mask(unterminated.opening_delimiter_span.start().to_usize()..script.len());
     }
     String::from_utf8(bytes).unwrap_or_else(|_| script.to_owned())
 }
@@ -337,7 +414,7 @@ fn name_joined_across_line_continuations(
     (joined, name_range.start..end)
 }
 
-fn byte_range(span: Span) -> Range<usize> {
+pub(crate) fn byte_range(span: Span) -> Range<usize> {
     span.start.offset()..span.end.offset()
 }
 
@@ -450,6 +527,116 @@ fn holds_a_process_substitution(word: &Word) -> bool {
         .any(|part| matches!(part.kind, WordPart::ProcessSubstitution { .. }))
 }
 
+pub(crate) fn runs_a_shell_on_command_text(source: &str, name: &str, arguments: &[&Word]) -> bool {
+    let name = command_basename(name);
+    if name == "source" || name == "." {
+        return arguments.first().is_some_and(|file| {
+            static_word_text(file, source)
+                .is_some_and(|text| FILES_OF_THE_STANDARD_INPUT.contains(&text.as_ref()))
+                || holds_a_process_substitution(file)
+        });
+    }
+    if let Some(wrapper) = COMMANDS_RUNNING_THEIR_OPERAND
+        .iter()
+        .find(|wrapper| wrapper.name == name)
+    {
+        return command_operand(source, wrapper, arguments).is_some_and(
+            |(command, command_arguments)| {
+                runs_a_shell_on_command_text(source, &command, command_arguments)
+            },
+        );
+    }
+    if !SHELLS_RUNNING_COMMAND_TEXT.contains(&name) {
+        return false;
+    }
+    let mut skips_the_next_word = false;
+    for word in arguments {
+        if std::mem::take(&mut skips_the_next_word) {
+            continue;
+        }
+        let Some(text) = static_word_text(word, source) else {
+            return false;
+        };
+        if matches!(text.as_ref(), "-o" | "+o" | "-O" | "+O") {
+            skips_the_next_word = true;
+            continue;
+        }
+        if !(text.starts_with('-') || text.starts_with('+')) {
+            return false;
+        }
+        let short_options = text
+            .strip_prefix('-')
+            .filter(|flags| !flags.starts_with('-'));
+        if short_options.is_some_and(|flags| flags.contains('c') || flags.contains('s')) {
+            return true;
+        }
+    }
+    true
+}
+
+fn command_operand<'word>(
+    source: &str,
+    wrapper: &CommandRunningItsOperand,
+    arguments: &'word [&'word Word],
+) -> Option<(String, &'word [&'word Word])> {
+    let mut operands_to_skip = wrapper.operands_before_the_command;
+    let mut options_end = false;
+    let mut index = 0;
+    while let Some(word) = arguments.get(index) {
+        index += 1;
+        let text = static_word_text(word, source)?;
+        if !options_end && text == "--" {
+            options_end = true;
+            continue;
+        }
+        if !options_end && text.len() > 1 && text.starts_with('-') {
+            if wrapper.options_with_an_argument.contains(&text.as_ref()) {
+                index += 1;
+            }
+            continue;
+        }
+        options_end = true;
+        if wrapper.assignments_before_the_command && text.contains('=') {
+            continue;
+        }
+        if operands_to_skip > 0 {
+            operands_to_skip -= 1;
+            continue;
+        }
+        return Some((
+            text.into_owned(),
+            arguments.get(index..).unwrap_or_default(),
+        ));
+    }
+    None
+}
+
+/// `declare -p`, and a declaration builtin without a name, print variables with their names.
+///
+/// - [Bash Reference Manual, Bash Builtin Commands][builtins]
+///
+/// [builtins]: https://www.gnu.org/software/bash/manual/html_node/Bash-Builtins.html
+pub(crate) fn declaration_lists_variables(source: &str, operands: &[DeclOperand]) -> bool {
+    let mut lists_variables = false;
+    let mut names_a_variable = false;
+    for operand in operands {
+        let word = match operand {
+            DeclOperand::Flag(word) | DeclOperand::Dynamic(word) => word,
+            DeclOperand::Name(_) | DeclOperand::Assignment(_) => {
+                names_a_variable = true;
+                continue;
+            }
+        };
+        match static_word_text(word, source).as_deref() {
+            Some(option) if option.starts_with('-') || option.starts_with('+') => {
+                lists_variables |= option.starts_with('-') && option.contains('p');
+            }
+            Some(_) | None => names_a_variable = true,
+        }
+    }
+    lists_variables || !names_a_variable
+}
+
 fn name_before_subscript(text: &str) -> &str {
     text.split_once('[').map_or(text, |(name, _)| name)
 }
@@ -467,6 +654,7 @@ struct CommandReader<'source> {
 struct HereDocumentWithoutItsClosingLine {
     body_range: Range<usize>,
     delimiter_range: Range<usize>,
+    delimiter: String,
 }
 
 impl<'a> TraversalObserver<'a> for CommandReader<'_> {
@@ -485,6 +673,7 @@ impl<'a> TraversalObserver<'a> for CommandReader<'_> {
                     HereDocumentWithoutItsClosingLine {
                         body_range: byte_range(here_document.body.span),
                         delimiter_range: byte_range(here_document.delimiter.span),
+                        delimiter: here_document.delimiter.cooked.to_string(),
                     },
                 );
             }
@@ -512,17 +701,32 @@ impl<'a> TraversalObserver<'a> for CommandReader<'_> {
         for argument in arguments {
             self.read_word_as_a_name(argument);
         }
-        if COMMANDS_READING_VARIABLES_BY_NAME.contains(&command_basename(name))
-            || self.runs_a_shell_on_command_text(name, arguments)
+        let only_options = arguments.iter().all(|word| {
+            static_word_text(word, self.source).is_some_and(|text| text.starts_with('-'))
+        });
+        let names_a_variable_through_an_expansion = arguments
+            .iter()
+            .any(|word| static_word_text(word, self.source).is_none());
+        let program = command_basename(name);
+        if program == "eval" || runs_a_shell_on_command_text(self.source, name, arguments) {
+            self.computed(
+                ComputedNameUse::EvaluatedCode(name.to_owned()),
+                command_range,
+            );
+        } else if program == "envsubst"
+            || (program == "printenv" && names_a_variable_through_an_expansion)
         {
             self.computed(
                 ComputedNameUse::CommandReadingVariablesByName(name.to_owned()),
-                command_word_range,
+                command_range,
             );
-        } else if name == "set" && arguments.is_empty() {
+        } else if (COMMANDS_LISTING_VARIABLES_WITHOUT_OPERANDS.contains(&name) && only_options)
+            || (name == "set" && arguments.is_empty())
+            || name == "compgen"
+        {
             self.computed(
                 ComputedNameUse::VariableListing(name.to_owned()),
-                command_word_range,
+                command_range,
             );
         } else if name == "unset" {
             self.read_unset(arguments, command_range);
@@ -558,87 +762,6 @@ impl CommandReader<'_> {
             byte_range,
             kind,
         });
-    }
-
-    fn runs_a_shell_on_command_text(&self, name: &str, arguments: &[&Word]) -> bool {
-        let name = command_basename(name);
-        if name == "source" || name == "." {
-            return arguments.first().is_some_and(|file| {
-                static_word_text(file, self.source)
-                    .is_some_and(|text| FILES_OF_THE_STANDARD_INPUT.contains(&text.as_ref()))
-                    || holds_a_process_substitution(file)
-            });
-        }
-        if let Some(wrapper) = COMMANDS_RUNNING_THEIR_OPERAND
-            .iter()
-            .find(|wrapper| wrapper.name == name)
-        {
-            return self.command_operand(wrapper, arguments).is_some_and(
-                |(command, command_arguments)| {
-                    self.runs_a_shell_on_command_text(&command, command_arguments)
-                },
-            );
-        }
-        if !SHELLS_RUNNING_COMMAND_TEXT.contains(&name) {
-            return false;
-        }
-        let mut skips_the_next_word = false;
-        for word in arguments {
-            if std::mem::take(&mut skips_the_next_word) {
-                continue;
-            }
-            let Some(text) = static_word_text(word, self.source) else {
-                return false;
-            };
-            if matches!(text.as_ref(), "-o" | "+o" | "-O" | "+O") {
-                skips_the_next_word = true;
-                continue;
-            }
-            if !(text.starts_with('-') || text.starts_with('+')) {
-                return false;
-            }
-            let short_options = text
-                .strip_prefix('-')
-                .filter(|flags| !flags.starts_with('-'));
-            if short_options.is_some_and(|flags| flags.contains('c') || flags.contains('s')) {
-                return true;
-            }
-        }
-        true
-    }
-
-    fn command_operand<'word>(
-        &self,
-        wrapper: &CommandRunningItsOperand,
-        arguments: &'word [&'word Word],
-    ) -> Option<(String, &'word [&'word Word])> {
-        let mut operands_to_skip = wrapper.operands_before_the_command;
-        let mut options_end = false;
-        let mut index = 0;
-        while let Some(word) = arguments.get(index) {
-            index += 1;
-            let text = static_word_text(word, self.source)?;
-            if !options_end && text == "--" {
-                options_end = true;
-                continue;
-            }
-            if !options_end && text.len() > 1 && text.starts_with('-') {
-                if wrapper.options_with_an_argument.contains(&text.as_ref()) {
-                    index += 1;
-                }
-                continue;
-            }
-            options_end = true;
-            if operands_to_skip > 0 {
-                operands_to_skip -= 1;
-                continue;
-            }
-            return Some((
-                text.into_owned(),
-                arguments.get(index..).unwrap_or_default(),
-            ));
-        }
-        None
     }
 
     fn read_word_as_a_name(&mut self, word: &Word) {
@@ -795,22 +918,14 @@ impl CommandReader<'_> {
     }
 
     fn read_declaration(&mut self, command: &str, declaration: &NormalizedDeclaration<'_>) {
-        let mut lists_variables = false;
-        let mut names_a_variable = false;
         for operand in declaration.operands {
             let word = match operand {
                 DeclOperand::Flag(word) | DeclOperand::Dynamic(word) => word,
-                DeclOperand::Name(_) | DeclOperand::Assignment(_) => {
-                    names_a_variable = true;
-                    continue;
-                }
+                DeclOperand::Name(_) | DeclOperand::Assignment(_) => continue,
             };
             match static_word_text(word, self.source).as_deref() {
-                Some(option) if option.starts_with('-') || option.starts_with('+') => {
-                    lists_variables |= option.starts_with('-') && option.contains('p');
-                }
+                Some(option) if option.starts_with('-') || option.starts_with('+') => {}
                 Some(operand) => {
-                    names_a_variable = true;
                     let name = operand
                         .split_once('=')
                         .map_or(operand, |(name, _)| name.strip_suffix('+').unwrap_or(name));
@@ -828,7 +943,6 @@ impl CommandReader<'_> {
                     }
                 }
                 None => {
-                    names_a_variable = true;
                     self.computed(
                         ComputedNameUse::AssignmentToAComputedName(command.to_owned()),
                         declaration_range(declaration),
@@ -836,7 +950,7 @@ impl CommandReader<'_> {
                 }
             }
         }
-        if lists_variables || !names_a_variable {
+        if declaration_lists_variables(self.source, declaration.operands) {
             self.computed(
                 ComputedNameUse::VariableListing(command.to_owned()),
                 declaration_range(declaration),

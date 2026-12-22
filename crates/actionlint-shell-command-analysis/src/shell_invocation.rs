@@ -31,7 +31,8 @@ pub enum UnsupportedShellInvocation {
 
 /// Bash and POSIX sh read their commands from the first operand as a script file, from the
 /// operand after `-c` as a command string, or from standard input after `-s` or without operands.
-/// `--help` and `--version` print and exit.
+/// `--help` and `--version` print and exit. Another interpreter can take its program from an
+/// option, such as `python -c` or `node --eval`.
 ///
 /// - [Invoking Bash][bash-invocation]
 /// - [`sh` in POSIX][posix-sh]
@@ -46,6 +47,7 @@ pub enum ShellInputOtherThanTheScriptFile {
     ScriptFileOtherThanTheScriptPath,
     NoOperand,
     HelpOrVersionOutput,
+    ProgramFromAnInterpreterOption,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -384,6 +386,88 @@ fn interpreter_definition(interpreter: &str) -> Option<&'static InterpreterDefin
 
 pub fn sh_family_dialect(interpreter: &str) -> Option<ShellDialect> {
     interpreter_definition(interpreter).map(|definition| definition.dialect)
+}
+
+/// The runner substitutes the path of the run block for `{0}` in a shell command with arguments,
+/// and an interpreter reads that path as its script unless an option before it hands the
+/// interpreter a program of its own, such as `python -c`, `node -e` or `pwsh -Command`.
+///
+/// - [`ScriptHandler.cs`, line 243][format-string]
+///
+/// [format-string]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandler.cs#L243
+pub fn interpreter_reads_the_script_file(command: &str) -> bool {
+    let Some((_, arguments)) = command.split_once(' ') else {
+        return true;
+    };
+    let arguments = split_arguments(arguments);
+    let Some(script_position) = arguments
+        .iter()
+        .position(|argument| argument.text.contains(SCRIPT_PATH_PLACEHOLDER))
+    else {
+        return false;
+    };
+    let interpreter = shell_interpreter_name(command).to_ascii_lowercase();
+    let interpreter = interpreter.strip_suffix(".exe").unwrap_or(&interpreter);
+    if matches!(interpreter, "pwsh" | "powershell") {
+        return powershell_reads_the_script_file(&arguments, script_position);
+    }
+    !arguments[..script_position]
+        .iter()
+        .any(|argument| hands_over_a_program(interpreter, &argument.text))
+}
+
+fn hands_over_a_program(interpreter: &str, argument: &str) -> bool {
+    let short_options = argument
+        .strip_prefix('-')
+        .filter(|options| !options.starts_with('-'));
+    if interpreter.starts_with("python") {
+        return short_options.is_some_and(|options| {
+            options
+                .chars()
+                .take_while(|option| !matches!(option, 'W' | 'X'))
+                .any(|option| matches!(option, 'c' | 'm'))
+        });
+    }
+    match interpreter {
+        "node" | "nodejs" | "bun" => {
+            matches!(argument, "-e" | "--eval" | "-p" | "--print")
+                || argument.starts_with("--eval=")
+                || argument.starts_with("--print=")
+        }
+        "deno" => argument == "eval",
+        "ruby" => short_options.is_some_and(|options| options.contains('e')),
+        "perl" => short_options.is_some_and(|options| options.contains(['e', 'E'])),
+        "php" => matches!(argument, "-r" | "-R" | "-B" | "-E" | "-F"),
+        _ => false,
+    }
+}
+
+/// `-Command` runs its text and `-File` runs a file. The runner's own `pwsh` command dot-sources
+/// the script path inside the text of `-Command`.
+fn powershell_reads_the_script_file(arguments: &[ArgumentWord], script_position: usize) -> bool {
+    let is_command_option = |argument: &ArgumentWord| {
+        matches!(
+            argument.text.to_ascii_lowercase().as_str(),
+            "-command" | "-c" | "-encodedcommand" | "-ec" | "-e"
+        )
+    };
+    let script_argument = &arguments[script_position];
+    let in_command_text = script_position
+        .checked_sub(1)
+        .is_some_and(|previous| is_command_option(&arguments[previous]));
+    let earlier = if in_command_text {
+        &arguments[..script_position - 1]
+    } else {
+        &arguments[..script_position]
+    };
+    if earlier.iter().any(is_command_option) {
+        return false;
+    }
+    if in_command_text {
+        let text = script_argument.text.trim_start();
+        return text.starts_with(". ") || text.starts_with("& ");
+    }
+    true
 }
 
 pub fn analyze_shell_invocation(
@@ -854,6 +938,50 @@ fn positional_outcome(
 mod tests {
     use super::*;
     use actionlint_diagnostic::SpellingDifference;
+
+    #[test]
+    fn an_interpreter_reads_the_script_file_unless_an_option_hands_it_a_program() {
+        let commands = [
+            "python",
+            "python -u {0}",
+            "python -c pass {0}",
+            "python -Wc {0}",
+            "node --eval=0 {0}",
+            "node -r module {0}",
+            "deno eval 0 {0}",
+            "deno run {0}",
+            "ruby -ne 0 {0}",
+            "perl -E 0 {0}",
+            "php -r 0 {0}",
+            "pwsh -command \". '{0}'\"",
+            "pwsh -Command \"Get-Content '{0}'\"",
+            "pwsh -c 0 -File {0}",
+            "lua -u",
+        ];
+        similar_asserts::assert_eq!(
+            actual: commands
+                .iter()
+                .map(|command| (*command, interpreter_reads_the_script_file(command)))
+                .collect::<Vec<_>>(),
+            expected: vec![
+                ("python", true),
+                ("python -u {0}", true),
+                ("python -c pass {0}", false),
+                ("python -Wc {0}", true),
+                ("node --eval=0 {0}", false),
+                ("node -r module {0}", true),
+                ("deno eval 0 {0}", false),
+                ("deno run {0}", true),
+                ("ruby -ne 0 {0}", false),
+                ("perl -E 0 {0}", false),
+                ("php -r 0 {0}", false),
+                ("pwsh -command \". '{0}'\"", true),
+                ("pwsh -Command \"Get-Content '{0}'\"", false),
+                ("pwsh -c 0 -File {0}", false),
+                ("lua -u", false),
+            ]
+        );
+    }
 
     fn shell_command_options_of(
         command: &str,

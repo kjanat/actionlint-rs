@@ -1,18 +1,11 @@
 mod errexit_status;
 mod exit_status_parameter_reads_under_errexit;
-mod invalid_output_file;
-mod literal_script_output;
 mod options;
-#[cfg(test)]
-mod recorded_workflow_command_output_tests;
 mod rshellcheck_run;
 mod run_script_check;
-mod runner_file_writes;
 mod shell_script_parsing;
 mod startup_line;
 mod template_variants;
-mod workflow_command_syntax;
-mod workflow_commands;
 
 use actionlint_plugin_sdk::types::{GithubRunEffect, RunScript};
 use actionlint_plugin_sdk::{
@@ -20,10 +13,8 @@ use actionlint_plugin_sdk::{
 };
 
 use crate::errexit_status::ErrexitStatus;
-use crate::invalid_output_file::InvalidOutputFile;
 use crate::options::parse_options;
 use crate::run_script_check::check_run_script;
-use crate::workflow_command_syntax::WorkflowCommandSyntax;
 
 const PLUGIN_NAME: &str = "rshellcheck";
 
@@ -65,8 +56,6 @@ impl Plugin for RshellcheckPlugin {
     fn rules() -> PluginRules {
         PluginRules::new()
             .with_rule(ShellCheckRunScripts)
-            .with_rule(InvalidOutputFile)
-            .with_rule(WorkflowCommandSyntax)
             .with_rule(ErrexitStatus)
     }
 }
@@ -272,6 +261,12 @@ mod tests {
                 )),
             ),
             command(
+                "bash-wrapper -c pass {0}",
+                sh_family(ShellScriptInput::OtherInput(
+                    ShellInputOtherThanTheScriptFile::ProgramFromAnInterpreterOption,
+                )),
+            ),
+            command(
                 "busybox-bash {0}",
                 sh_family(ShellScriptInput::OtherInput(
                     ShellInputOtherThanTheScriptFile::UnrecognizedInterpreter,
@@ -323,6 +318,7 @@ mod tests {
                 unevaluated(r#"cannot check the run scripts under shell "bash x.sh {0}", where the shell runs the file named before {0} in place of the script"#),
                 unevaluated(r#"cannot check the run scripts under shell "bash -e", whose arguments hold no {0}"#),
                 unevaluated(r#"cannot check the run scripts under shell "bash --help {0}", where --help or --version makes the shell exit before the script"#),
+                unevaluated(r#"cannot check the run scripts under shell "bash-wrapper -c pass {0}", where an option hands the interpreter a program in place of the script"#),
                 unevaluated(r#"cannot check the run scripts under shell "busybox-bash {0}", a shell other than bash and sh"#),
                 unevaluated(r#"cannot check the run scripts under shell "bash ${{ inputs.flags }} {0}", whose arguments hold an expression"#),
                 unevaluated(r#"cannot check the run scripts under shell "bash -o 'x' {0}" outside Linux and macOS runners, where the program decides the meaning of single quotes"#),
