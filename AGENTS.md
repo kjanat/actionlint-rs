@@ -11,9 +11,9 @@ browser package call its `check` pipeline.
 
 ## The Go implementation
 
-`upstream/` holds five pinned checkouts that `mise bootstrap --only tools,repos`
+`upstream/` holds four pinned checkouts that `mise bootstrap --only tools,repos`
 creates from `[bootstrap.repos]` in `mise.toml`: `actionlint` (the Go implementation),
-`actions-languageservices`, `actions-runner`, `schemastore` and `yaml-test-suite`.
+`actions-languageservices`, `actions-runner` and `yaml-test-suite`.
 Renovate bumps their commits. Use them as sources of GitHub behaviour, and read
 upstream files from there.
 
@@ -28,7 +28,7 @@ upstream files from there.
   1. A measurement on GitHub: a workflow that runs there, a hosted probe, or a
      reviewed finding in `upstream/actionlint/internal/development/tests/conformance/testdata/assessments.json`.
   2. The `actions/runner` source.
-  3. The `actions/languageservices` schema and the SchemaStore schema.
+  3. The `actions/languageservices` schema.
   4. The Go implementation.
 - `upstream/actionlint/.github/workflows` holds workflows that run on GitHub.
   They use `parallel` steps and `concurrency.queue`.

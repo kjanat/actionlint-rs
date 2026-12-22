@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap, VecDeque};
 
 use actionlint_conformance_testing::{
     ACTION_MANIFEST_ROOT_DEFINITION_NAME, DefinitionName, DefinitionShape, GithubTemplateSchema,
-    WORKFLOW_ROOT_DEFINITION_NAME, WORKFLOW_STRICT_ROOT_DEFINITION_NAME, upstream_checkouts,
+    WORKFLOW_ROOT_DEFINITION_NAME, WORKFLOW_STRICT_ROOT_DEFINITION_NAME,
 };
 use actionlint_workflow_lowering::{
     DocumentKind, SCHEMA_DEFINITION_POSITIONS, recognised_keys, required_keys,
@@ -17,59 +17,43 @@ struct UnhandledProperty {
 
 const UNHANDLED_PROPERTIES: &[UnhandledProperty] = &[];
 
-struct KeyFromAnotherSource {
+struct KeyOutsideTheSchemas {
     position: MappingPosition,
     key: &'static str,
-    source: &'static str,
 }
 
-const SCHEMASTORE_WORKFLOW_CACHE_MODE: &str =
-    "upstream/schemastore/src/schemas/json/github-workflow.json#/definitions/cacheMode";
-const SCHEMASTORE_ACTION_ROOT: &str =
-    "upstream/schemastore/src/schemas/json/github-action.json#/properties";
-const SCHEMASTORE_ACTION_INPUT: &str =
-    "upstream/schemastore/src/schemas/json/github-action.json#/properties/inputs/patternProperties";
-
-const KEYS_FROM_OTHER_SOURCES: &[KeyFromAnotherSource] = &[
-    KeyFromAnotherSource {
+const KEYS_OUTSIDE_THE_SCHEMAS: &[KeyOutsideTheSchemas] = &[
+    KeyOutsideTheSchemas {
         position: MappingPosition::WorkflowRoot,
         key: "cache-mode",
-        source: SCHEMASTORE_WORKFLOW_CACHE_MODE,
     },
-    KeyFromAnotherSource {
+    KeyOutsideTheSchemas {
         position: MappingPosition::StepRunningJob,
         key: "cache-mode",
-        source: SCHEMASTORE_WORKFLOW_CACHE_MODE,
     },
-    KeyFromAnotherSource {
+    KeyOutsideTheSchemas {
         position: MappingPosition::ReusableWorkflowCallJob,
         key: "cache-mode",
-        source: SCHEMASTORE_WORKFLOW_CACHE_MODE,
     },
-    KeyFromAnotherSource {
+    KeyOutsideTheSchemas {
         position: MappingPosition::ActionManifestRoot,
         key: "author",
-        source: SCHEMASTORE_ACTION_ROOT,
     },
-    KeyFromAnotherSource {
+    KeyOutsideTheSchemas {
         position: MappingPosition::ActionManifestRoot,
         key: "branding",
-        source: SCHEMASTORE_ACTION_ROOT,
     },
-    KeyFromAnotherSource {
+    KeyOutsideTheSchemas {
         position: MappingPosition::ActionInput,
         key: "description",
-        source: SCHEMASTORE_ACTION_INPUT,
     },
-    KeyFromAnotherSource {
+    KeyOutsideTheSchemas {
         position: MappingPosition::ActionInput,
         key: "required",
-        source: SCHEMASTORE_ACTION_INPUT,
     },
-    KeyFromAnotherSource {
+    KeyOutsideTheSchemas {
         position: MappingPosition::ActionInput,
         key: "deprecationMessage",
-        source: SCHEMASTORE_ACTION_INPUT,
     },
 ];
 
@@ -199,73 +183,9 @@ fn lowering_recognises_every_property_of_githubs_schemas() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
-fn source_names_key(entry: &KeyFromAnotherSource) -> bool {
-    let Some((relative_path, pointer)) = entry
-        .source
-        .strip_prefix("upstream/")
-        .and_then(|source| source.split_once('#'))
-    else {
-        return false;
-    };
-    let path = upstream_checkouts::upstream_directory().join(relative_path);
-    let schema: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    let Some(target) = schema.pointer(pointer) else {
-        return false;
-    };
-    let mentions_key = |value: &serde_json::Value| {
-        value
-            .get("properties")
-            .and_then(|properties| properties.get(entry.key))
-            .is_some()
-    };
-    match target {
-        serde_json::Value::Object(object) if pointer.ends_with("/patternProperties") => {
-            object.values().any(mentions_key)
-        }
-        serde_json::Value::Object(object) if pointer.ends_with("/properties") => {
-            object.contains_key(entry.key)
-        }
-        serde_json::Value::Null
-        | serde_json::Value::Bool(_)
-        | serde_json::Value::Number(_)
-        | serde_json::Value::String(_)
-        | serde_json::Value::Array(_)
-        | serde_json::Value::Object(_) => {
-            target.get("enum").is_some() && schema_references(&schema, pointer, entry.key)
-        }
-    }
-}
-
-fn schema_references(schema: &serde_json::Value, pointer: &str, key: &str) -> bool {
-    let reference = format!("#{pointer}");
-    let mut pending = vec![schema];
-    while let Some(value) = pending.pop() {
-        match value {
-            serde_json::Value::Object(object) => {
-                if object
-                    .get(key)
-                    .and_then(|property| property.get("$ref"))
-                    .and_then(serde_json::Value::as_str)
-                    == Some(reference.as_str())
-                {
-                    return true;
-                }
-                pending.extend(object.values());
-            }
-            serde_json::Value::Array(items) => pending.extend(items),
-            serde_json::Value::Null
-            | serde_json::Value::Bool(_)
-            | serde_json::Value::Number(_)
-            | serde_json::Value::String(_) => {}
-        }
-    }
-    false
-}
-
 #[test]
 #[ignore = "mise run test:compatibility checks this against the pinned upstream checkouts"]
-fn every_recognised_key_is_a_schema_property_or_has_another_source() {
+fn every_recognised_key_is_a_schema_property_or_is_listed() {
     let workflow_schema = GithubTemplateSchema::workflow().unwrap();
     let action_schema = GithubTemplateSchema::action_manifest().unwrap();
     let mut schema_keys: HashMap<MappingPosition, BTreeSet<String>> = HashMap::new();
@@ -287,12 +207,12 @@ fn every_recognised_key_is_a_schema_property_or_has_another_source() {
     for (position, keys) in &schema_keys {
         for key in recognised_keys(*position) {
             let in_schema = keys.contains(*key);
-            let listed = KEYS_FROM_OTHER_SOURCES
+            let listed = KEYS_OUTSIDE_THE_SCHEMAS
                 .iter()
                 .any(|entry| entry.position == *position && entry.key == *key);
             match (in_schema, listed) {
                 (true, true) => failures.push(format!(
-                    "{position:?} {key} is a schema property and listed as another source's key"
+                    "{position:?} {key} is a schema property and listed as outside the schemas"
                 )),
                 (false, false) => failures.push(format!(
                     "{position:?} {key} is missing from the schema and from the list"
@@ -301,17 +221,11 @@ fn every_recognised_key_is_a_schema_property_or_has_another_source() {
             }
         }
     }
-    for entry in KEYS_FROM_OTHER_SOURCES {
+    for entry in KEYS_OUTSIDE_THE_SCHEMAS {
         if !recognised_keys(entry.position).contains(&entry.key) {
             failures.push(format!(
                 "{:?} {} is listed and not recognised",
                 entry.position, entry.key
-            ));
-        }
-        if !source_names_key(entry) {
-            failures.push(format!(
-                "{} does not name {:?} {}",
-                entry.source, entry.position, entry.key
             ));
         }
     }

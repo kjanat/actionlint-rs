@@ -14,9 +14,9 @@ code. Steps 1 to 9 of the order of work have code on `master`.
 - `pkg/` runs the same pipeline in the browser through the `actionlint` facade.
 - `crates/actionlint-conformance-testing` holds four oracles:
   - 79 workflows that GitHub loaded or rejected, each with GitHub's verdict.
-  - The verdict of YamlDotNet.Signed 5.3.0 on 844 YAML inputs.
-  - 713 fixtures of `actions/languageservices`, `actions/runner`, SchemaStore
-    and the YAML Test Suite, with an assessment per difference.
+  - The verdict of YamlDotNet.Signed 5.3.0 on 763 YAML inputs.
+  - 632 fixtures of `actions/languageservices`, `actions/runner` and the YAML
+    Test Suite, with an assessment per difference.
   - The findings of the Go implementation on 355 inputs, with an assessment per
     difference. 188 inputs report the same findings.
 

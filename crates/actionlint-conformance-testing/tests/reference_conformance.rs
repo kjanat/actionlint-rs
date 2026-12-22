@@ -10,10 +10,9 @@ use actionlint_conformance_testing::upstream_checkouts::PINNED_CHECKOUTS_BOOTSTR
 
 const RECORDED_DIFFERENCES_FILE: &str = "reference_differences.json";
 
-const CASE_COUNTS_AT_THE_PINNED_REVISIONS: [(ReferenceProject, usize); 4] = [
+const CASE_COUNTS_AT_THE_PINNED_REVISIONS: [(ReferenceProject, usize); 3] = [
     (ReferenceProject::ActionsLanguageServices, 208),
     (ReferenceProject::ActionsRunner, 22),
-    (ReferenceProject::SchemaStore, 81),
     (ReferenceProject::YamlTestSuite, 402),
 ];
 

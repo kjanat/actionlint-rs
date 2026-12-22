@@ -4,12 +4,11 @@
 			"findings": [
 				{
 					"category": "reference-gap",
-					"rationale": "The language service and SchemaStore reject an unknown key under an event configuration. The runner loads workflows with workflow-root, whose on-mapping types only workflow_call and accepts any value for every other event. The language service fixtures that reject these keys skip the C# parser, and on-workflow_dispatch-unknown-keys-ignored expects acceptance. Lowering reports these keys with GitHub acceptance Ignored.",
+					"rationale": "The language service rejects an unknown key under an event configuration. The runner loads workflows with workflow-root, whose on-mapping types only workflow_call and accepts any value for every other event. The language service fixtures that reject these keys skip the C# parser, and on-workflow_dispatch-unknown-keys-ignored expects acceptance. Lowering reports these keys with GitHub acceptance Ignored.",
 					"sources": [
 						"fixture:languageservices/workflow-parser/testdata/reader/events-single-invalid-config.yml",
 						"fixture:languageservices/workflow-parser/testdata/reader/events-single-invalid.yml",
 						"fixture:languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-unknown-keys-ignored.yml",
-						"fixture:schemastore/src/negative_test/github-workflow/bad_pull_request_event_declaration.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlTemplateLoader.cs#L37",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json#L185-L193"
 					]
@@ -21,10 +20,6 @@
 					"rust_verdict": "accepted"
 				},
 				"languageservices/workflow-parser/testdata/reader/events-single-invalid.yml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"schemastore/src/negative_test/github-workflow/bad_pull_request_event_declaration.yaml": {
 					"reference_expectation": "rejected",
 					"rust_verdict": "accepted"
 				}
@@ -224,99 +219,6 @@
 			],
 			"cases": {
 				"languageservices/workflow-parser/testdata/reader/errors-anchor-tag.yml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "reference-gap",
-					"rationale": "SchemaStore rejects a composite action output without value and a JavaScript action output with value. The runner action schema makes description and value optional on every output, and the composite handler reads value only when it is present. The runner loads both manifests.",
-					"sources": [
-						"fixture:schemastore/src/negative_test/github-action/composite-output-missing-value.json",
-						"fixture:schemastore/src/negative_test/github-action/javascript-output-with-value.json",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/action_yaml.json#L38-L45",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/CompositeActionHandler.cs#L212-L222"
-					]
-				}
-			],
-			"cases": {
-				"schemastore/src/negative_test/github-action/composite-output-missing-value.json": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"schemastore/src/negative_test/github-action/javascript-output-with-value.json": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "reference-gap",
-					"rationale": "SchemaStore rejects a tags filter under image_version and an issue_comment activity type outside created, edited and deleted. The runner loads workflows with workflow-root, whose on-mapping accepts any value for every event except workflow_call, so the runner accepts both. The events rule warns about both with filter-not-of-event and activity-type-not-of-event, and the pipeline verdict counts neither as a rejection.",
-					"sources": [
-						"fixture:schemastore/src/negative_test/github-workflow/image-version-unknown-key.yaml",
-						"fixture:schemastore/src/negative_test/github-workflow/issue-comment-invalid-type.yaml",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlTemplateLoader.cs#L37",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json#L185-L193"
-					]
-				}
-			],
-			"cases": {
-				"schemastore/src/negative_test/github-workflow/image-version-unknown-key.yaml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"schemastore/src/negative_test/github-workflow/issue-comment-invalid-type.yaml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "reference-gap",
-					"rationale": "SchemaStore rejects a choice input of workflow_dispatch without options. The runner loads workflows with workflow-root, which accepts any workflow_dispatch value, and the runner converter reads only the input type. The workflow-dispatch-input rule reports it as choice-without-options, and the pipeline verdict does not count it as a rejection.",
-					"sources": [
-						"fixture:schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-choice-without-options.yaml",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlTemplateLoader.cs#L37",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json#L185-L193",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L198-L254"
-					]
-				}
-			],
-			"cases": {
-				"schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-choice-without-options.yaml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "reference-gap",
-					"rationale": "SchemaStore rejects a quoted boolean default on a boolean input and a native boolean default on a string input. The runner loads workflows with workflow-root, which accepts any workflow_dispatch value, and the runner converter reads only the input type. The workflow-dispatch-input rule warns about a boolean default on a string input with default-does-not-match-input-type and accepts the quoted default true on a boolean input, which GitHub passes as the text true.",
-					"sources": [
-						"fixture:schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-bool-default-.yaml",
-						"fixture:schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-string-default-bool.yaml",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlTemplateLoader.cs#L37",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json#L185-L193",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L198-L254"
-					]
-				}
-			],
-			"cases": {
-				"schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-bool-default-.yaml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-string-default-bool.yaml": {
 					"reference_expectation": "rejected",
 					"rust_verdict": "accepted"
 				}
@@ -1077,64 +979,11 @@
 		{
 			"findings": [
 				{
-					"category": "extra-lint",
-					"rationale": "SchemaStore checks the shape of the manifest, and the runner reads pre-if and post-if without parsing them when it loads the manifest. The runner runs pre-if and post-if as the condition of the action step, and the expression parser then rejects the named value linux in runner.os == linux. The expression-reference rule reports linux as an unknown context.",
-					"sources": [
-						"upstream/actions-runner src/Runner.Worker/ActionManifestManager.cs:480",
-						"upstream/actions-runner src/Runner.Worker/ActionManager.cs:387",
-						"upstream/actions-runner src/Sdk/Expressions/ExpressionParser.cs:146"
-					]
-				}
-			],
-			"cases": {
-				"schemastore/src/test/github-action/javascript.json": {
-					"reference_expectation": "accepted",
-					"rust_verdict": {
-						"rejected": [
-							"builtin-rule/expression-reference/unknown-variable"
-						]
-					}
-				}
-			}
-		},
-		{
-			"cases": {
-				"schemastore/src/test/github-action/composite-run-steps.json": {
-					"reference_expectation": "accepted",
-					"rust_verdict": {
-						"rejected": [
-							"builtin-rule/step-id/duplicate-step-id"
-						]
-					}
-				}
-			},
-			"findings": [
-				{
 					"category": "reference-gap",
-					"rationale": "The fixture gives two composite steps the id pleasantries. SchemaStore checks the shape of each step and not the uniqueness of ids. The runner converts composite steps with ConvertToSteps, whose IdBuilder rejects an id used twice in one step sequence, compared without case.",
-					"sources": [
-						"fixture:schemastore/src/test/github-action/composite-run-steps.json",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManifestManager.cs#L432",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/IdBuilder.cs#L143-L147"
-					]
-				}
-			]
-		},
-		{
-			"findings": [
-				{
-					"category": "reference-gap",
-					"rationale": "The fixture holds a job with neither steps nor uses. The language service reader and SchemaStore accept it. GitHub rejects a workflow file with a job without a steps key or with an empty steps sequence at load, and the empty-job rule reports it as job-without-steps. misc-jobs.yml also gives a job timeout-minutes the string ${{ github.ref }}, and GitHub fails the run at startup for it.",
+					"rationale": "The fixture holds a job with neither steps nor uses. The language service reader accepts it. GitHub rejects a workflow file with a job without a steps key or with an empty steps sequence at load, and the empty-job rule reports it as job-without-steps. misc-jobs.yml also gives a job timeout-minutes the string ${{ github.ref }}, and GitHub fails the run at startup for it.",
 					"sources": [
 						"fixture:languageservices/workflow-parser/testdata/reader/concurrency.yml",
 						"fixture:languageservices/workflow-parser/testdata/reader/misc-jobs.yml",
-						"fixture:schemastore/src/test/github-workflow/1162.yaml",
-						"fixture:schemastore/src/test/github-workflow/2579-2.yaml",
-						"fixture:schemastore/src/test/github-workflow/concurrency.yaml",
-						"fixture:schemastore/src/test/github-workflow/containers.yaml",
-						"fixture:schemastore/src/test/github-workflow/environments.yaml",
-						"fixture:schemastore/src/test/github-workflow/fail-fast.yaml",
-						"fixture:schemastore/src/test/github-workflow/issue-3208.yaml",
 						"https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-job-without-steps-key.yml",
 						"https://github.com/kjanat/action-ref-lab/actions/runs/48170475412",
 						"https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-job-with-empty-steps.yml",
@@ -1158,62 +1007,6 @@
 						"rejected": [
 							"builtin-rule/empty-job/job-without-steps",
 							"builtin-rule/expression-type/result-type"
-						]
-					}
-				},
-				"schemastore/src/test/github-workflow/1162.yaml": {
-					"reference_expectation": "accepted",
-					"rust_verdict": {
-						"rejected": [
-							"builtin-rule/empty-job/job-without-steps"
-						]
-					}
-				},
-				"schemastore/src/test/github-workflow/2579-2.yaml": {
-					"reference_expectation": "accepted",
-					"rust_verdict": {
-						"rejected": [
-							"builtin-rule/empty-job/job-without-steps"
-						]
-					}
-				},
-				"schemastore/src/test/github-workflow/concurrency.yaml": {
-					"reference_expectation": "accepted",
-					"rust_verdict": {
-						"rejected": [
-							"builtin-rule/empty-job/job-without-steps"
-						]
-					}
-				},
-				"schemastore/src/test/github-workflow/containers.yaml": {
-					"reference_expectation": "accepted",
-					"rust_verdict": {
-						"rejected": [
-							"builtin-rule/empty-job/job-without-steps"
-						]
-					}
-				},
-				"schemastore/src/test/github-workflow/environments.yaml": {
-					"reference_expectation": "accepted",
-					"rust_verdict": {
-						"rejected": [
-							"builtin-rule/empty-job/job-without-steps"
-						]
-					}
-				},
-				"schemastore/src/test/github-workflow/fail-fast.yaml": {
-					"reference_expectation": "accepted",
-					"rust_verdict": {
-						"rejected": [
-							"builtin-rule/empty-job/job-without-steps"
-						]
-					}
-				},
-				"schemastore/src/test/github-workflow/issue-3208.yaml": {
-					"reference_expectation": "accepted",
-					"rust_verdict": {
-						"rejected": [
-							"builtin-rule/empty-job/job-without-steps"
 						]
 					}
 				}
