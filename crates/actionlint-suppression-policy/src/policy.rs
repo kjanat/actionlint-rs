@@ -558,7 +558,7 @@ fn decide(
     }
     let call_sites = project.uses_sites();
     let mut suppressed_calls = Vec::new();
-    let mut first_comment = None;
+    let mut first_suppression = None;
     for call in diagnostic.reported_through() {
         let is_call_site = call_sites.iter().any(|site| {
             site.location.document.source() == call.source && site.location.span == call.span
@@ -569,11 +569,36 @@ fn decide(
         let comments = matching_directives(caller, call.span, &diagnostic, directives);
         if let Some(comment) = comments.first() {
             suppressed_calls.push(*call);
-            first_comment.get_or_insert(*comment);
+            first_suppression
+                .get_or_insert(SuppressionSource::InlineDirective { comment: *comment });
+            continue;
+        }
+        for (ignore, count) in policy
+            .configured_ignores
+            .iter()
+            .zip(configured_matches.iter_mut())
+        {
+            if !ignore.selector.selects(rule, diagnostic.code())
+                || !ignore_matches(
+                    &ignore.location,
+                    caller,
+                    call.span,
+                    &policy.repository_root_in_source_names,
+                )
+            {
+                continue;
+            }
+            *count += 1;
+            if !suppressed_calls.contains(call) {
+                suppressed_calls.push(*call);
+            }
+            first_suppression.get_or_insert(SuppressionSource::ConfiguredIgnore {
+                declared_at: ignore.declared_at,
+            });
         }
     }
-    match first_comment {
-        Some(comment) if suppressible => {
+    match first_suppression {
+        Some(suppression) if suppressible => {
             if diagnostic
                 .reported_through()
                 .iter()
@@ -581,7 +606,7 @@ fn decide(
             {
                 Decision::Suppress {
                     diagnostic,
-                    suppression: SuppressionSource::InlineDirective { comment },
+                    suppression,
                 }
             } else {
                 Decision::Keep(diagnostic.without_reported_through(&suppressed_calls))

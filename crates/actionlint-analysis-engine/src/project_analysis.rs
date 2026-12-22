@@ -168,7 +168,10 @@ fn with_calls_into_dependency(
         .documents()
         .iter()
         .find(|document| document.source().id() == diagnostic.origin().source)
-        .filter(|document| document.origin() == DocumentOrigin::RemoteRepositoryFile)
+        .filter(|document| {
+            document.origin() == DocumentOrigin::RemoteRepositoryFile
+                || project.is_reached_only_through_calls(document.id())
+        })
     else {
         return diagnostic;
     };

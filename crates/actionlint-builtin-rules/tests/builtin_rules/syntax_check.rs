@@ -641,3 +641,33 @@ fn an_extra_key_of_the_root_an_input_or_branding_is_information_and_elsewhere_fa
         ]
     );
 }
+
+#[test]
+fn an_unterminated_flow_collection_gets_one_finding_at_its_bracket() {
+    let manifest = indoc! {r#"
+        name: Local
+        description: Local action
+        runs:
+          using: node20
+          main: [index.js
+    "#};
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+                shell: [bash
+    "#};
+    similar_asserts::assert_eq!(
+        actual: [
+            codes_and_texts(&manifest_findings(manifest, RULE)),
+            codes_and_texts(&workflow_findings(workflow, RULE)),
+        ],
+        expected: [
+            vec![("unterminated-flow-collection", "[")],
+            vec![("unterminated-flow-collection", "[")],
+        ]
+    );
+}

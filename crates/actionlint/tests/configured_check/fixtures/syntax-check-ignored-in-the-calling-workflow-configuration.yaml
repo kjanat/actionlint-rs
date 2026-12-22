@@ -1,0 +1,3 @@
+ignores:
+  - rule: syntax-check
+    file: .github/workflows/ci.yml
