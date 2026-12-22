@@ -1,6 +1,7 @@
 mod check;
 mod configuration_messages;
 mod configured_check;
+mod enforced_lifecycle_policies;
 mod in_memory_check;
 
 pub use crate::check::{
@@ -14,6 +15,7 @@ pub use crate::check::{
 };
 pub use crate::in_memory_check::{
     InMemoryCheckError, InMemoryFile, InMemoryFilePathProblem, check_in_memory_files,
+    check_in_memory_files_assessed_on,
 };
 pub use actionlint_builtin_rules as builtin_rules;
 pub use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
@@ -21,6 +23,9 @@ pub use actionlint_configuration as configuration;
 pub use actionlint_configuration_editing as configuration_editing;
 pub use actionlint_diagnostic as diagnostic;
 pub use actionlint_fix_application as fix_application;
+pub use actionlint_github_runner_compatibility::{
+    CalendarDate, WorkflowService, WorkflowServiceProblem,
+};
 pub use actionlint_project_model as project_model;
 pub use actionlint_report_rendering as report_rendering;
 pub use actionlint_rule_api as rule_api;
@@ -35,23 +40,31 @@ pub use actionlint_suppression_policy::{
 pub use crate::configuration_messages::configuration_problem_wording;
 pub use crate::configured_check::{
     CONFIGURATION_VARIABLE, CheckEnvironment, CommandLineSettings, ConfigurationChoice,
-    ConfigurationLoadError, EffectiveSettings, LoadedConfiguration, SettingOrigin, SettingValue,
-    check_configuration_file, check_paths_with_configuration,
-    check_paths_with_configuration_until_cancelled, configuration_choice_with_variable,
-    effective_settings, load_configuration, project_root_of_the_working_directory,
-    resolved_lint_settings,
+    ConfigurationLoadError, EffectiveSettings, LoadedConfiguration, RunnerHostInputs,
+    RunnerProviderChoice, RunnerTarget, SettingOrigin, SettingValue, check_configuration_file,
+    check_paths_with_configuration, check_paths_with_configuration_until_cancelled,
+    configuration_choice_with_variable, effective_settings, load_configuration,
+    project_root_of_the_working_directory, resolved_lint_settings,
+};
+#[cfg(not(target_arch = "wasm32"))]
+pub use crate::enforced_lifecycle_policies::{
+    AcquiredPolicyDocuments, PolicyNetworkAccess, acquire_enforced_lifecycle_policies,
+};
+pub use crate::enforced_lifecycle_policies::{
+    DownloadedPolicyDocuments, EnforcedLifecyclePolicyError, EnforcedLifecyclePolicyProblem,
 };
 pub use actionlint_analysis_cancellation::{
     AnalysisCancellation, AnalysisCancellationRequester, AnalysisCancelled,
 };
 pub use actionlint_analysis_engine::{AnalysisReport, analyze, unavailability_reason};
 pub use actionlint_host_interfaces::{
-    CommitId, CommittedFileLocation, FileSystem, GitRepository, InMemoryFileSystem,
+    CommitId, CommittedFileLocation, FileSystem, GitRepository, HttpClient, HttpFailure,
+    HttpGetRequest, HttpResponse, HttpResponseBody, InMemoryFileSystem,
     InMemoryRemoteRepositoryFiles, RemoteFileContent, RemoteFileLocation, RemoteRepositoryFiles,
     RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
 };
 #[cfg(not(target_arch = "wasm32"))]
-pub use actionlint_host_interfaces::{GitCommandLine, NativeFileSystem};
+pub use actionlint_host_interfaces::{GitCommandLine, NativeFileSystem, NativeHttpClient};
 #[cfg(not(target_arch = "wasm32"))]
 pub use actionlint_plugin_host::{
     PluginCallFailure, PluginFailureCause, PluginLoadError, PluginProtocolViolation,

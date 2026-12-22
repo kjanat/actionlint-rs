@@ -1,7 +1,8 @@
 use actionlint_analysis_engine::{AnalysisReport, analyze};
 use actionlint_builtin_rules::{
-    BuiltinRuleInputs, JobTimeoutLimits, RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes,
-    builtin_rule_set_with_inputs, parse_runner_label_pattern,
+    BuiltinRuleInputs, JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement,
+    RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes, builtin_rule_set_with_inputs,
+    parse_runner_label_pattern,
 };
 use actionlint_diagnostic::{FixApplicability, IncompletenessNote};
 use actionlint_project_model::{
@@ -786,6 +787,149 @@ fn a_missing_local_action_with_a_mapped_source_directory_names_the_mapping() {
                 "./mapped-missing",
                 "local-actions maps \"./mapped-missing\" to directory \"nowhere\", which has no action.yml, action.yaml or Dockerfile in this repository",
                 Some("map it to the checked-in directory that holds the action.yml"),
+            ),
+        ]
+    );
+}
+
+#[test]
+fn the_macos_job_limit_of_a_matrix_comes_from_the_configuration() {
+    let workflow = include_str!(
+        "../../../../tests/fixtures/go-codes/excessive-macos-runner-usage/matrix-above-macos-job-limit.yml"
+    );
+    let reported_at_limit = |jobs: usize| {
+        let findings = workflow_findings_of_rule(
+            workflow,
+            BuiltinRuleInputs {
+                mac_os_jobs_per_matrix_limit: MacOsJobsPerMatrixLimit::new(jobs).unwrap(),
+                ..BuiltinRuleInputs::default()
+            },
+            "excessive-macos-runner-usage",
+        );
+        codes_and_texts(&findings)
+            .into_iter()
+            .map(|(code, text)| (code.to_owned(), text.to_owned()))
+            .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: reported_at_limit(5),
+        expected: [(
+            "matrix-above-macos-job-limit".to_owned(),
+            "matrix".to_owned()
+        )]
+    );
+    similar_asserts::assert_eq!(actual: reported_at_limit(6), expected: []);
+    similar_asserts::assert_eq!(actual: MacOsJobsPerMatrixLimit::new(0), expected: None);
+}
+
+fn permissions_required_at(requirement: PermissionRequirement) -> BuiltinRuleInputs {
+    BuiltinRuleInputs {
+        permission_requirement: requirement,
+        ..BuiltinRuleInputs::default()
+    }
+}
+
+/// Ported from `MissingPermissions` of the Go implementation and its `require-at` locations.
+///
+/// - [`missing-permissions.go`, lines 40 to 76][go-rule]
+///
+/// [go-rule]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/checking/rules/security/missing-permissions.go#L40-L76
+#[test]
+fn missing_permissions_reports_each_location_that_require_at_lists() {
+    let workflow_without_permissions = include_str!(
+        "../../../../tests/fixtures/go-codes/missing-permissions/workflow-without-permissions.yml"
+    );
+    let with_workflow_permissions = indoc! {r#"
+        on: workflow_call
+        permissions: {}
+        jobs:
+          covered:
+            permissions: {}
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+    "#};
+    let cases = [
+        (
+            workflow_without_permissions,
+            PermissionRequirement::Workflow,
+            vec![(
+                "workflow-without-permissions",
+                workflow_without_permissions.trim_end(),
+            )],
+        ),
+        (
+            with_workflow_permissions,
+            PermissionRequirement::Workflow,
+            vec![],
+        ),
+        (
+            with_workflow_permissions,
+            PermissionRequirement::EveryJob,
+            vec![("job-without-permissions", "build")],
+        ),
+        (
+            with_workflow_permissions,
+            PermissionRequirement::WorkflowOrEveryJob,
+            vec![],
+        ),
+        (
+            workflow_without_permissions,
+            PermissionRequirement::EveryJob,
+            vec![],
+        ),
+        (
+            workflow_without_permissions,
+            PermissionRequirement::WorkflowAndEveryJob,
+            vec![(
+                "workflow-without-permissions",
+                workflow_without_permissions.trim_end(),
+            )],
+        ),
+    ];
+    for (workflow, requirement, expected) in cases {
+        let findings = workflow_findings_of_rule(
+            workflow,
+            permissions_required_at(requirement),
+            "missing-permissions",
+        );
+        similar_asserts::assert_eq!(
+            actual: codes_and_texts(&findings),
+            expected: expected,
+            "{requirement:?} {workflow}"
+        );
+    }
+}
+
+#[test]
+fn missing_permissions_names_the_location_the_configuration_requires() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+    "#};
+    let findings = workflow_findings_of_rule(
+        workflow,
+        permissions_required_at(PermissionRequirement::WorkflowAndEveryJob),
+        "missing-permissions",
+    );
+    similar_asserts::assert_eq!(
+        actual: wordings(&findings),
+        expected: [
+            (
+                "the workflow declares no token permissions at its top level, which the configuration requires",
+                Some("add permissions at the top level of the workflow, or use permissions: {} to grant none"),
+            ),
+            (
+                "job \"build\" does not declare token permissions, which the configuration requires on every job",
+                Some("add permissions to this job, or use permissions: {} to grant none"),
             ),
         ]
     );

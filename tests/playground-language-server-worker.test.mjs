@@ -8,6 +8,7 @@ const packageStub = {
 	instances: 0,
 	handled: [],
 	analyses: [],
+	assessmentDates: [],
 	analysisIsScheduled: false,
 	analysisTraps: false,
 	messageThatTraps: null,
@@ -32,8 +33,9 @@ packageStub.LanguageServer = class {
 	hasScheduledAnalysis() {
 		return packageStub.analysisIsScheduled;
 	}
-	runScheduledAnalysis() {
+	runScheduledAnalysis(assessmentDate) {
 		if (packageStub.analysisTraps) throw new WebAssembly.RuntimeError('unreachable');
+		packageStub.assessmentDates.push(assessmentDate);
 		packageStub.analyses.push(this.instance);
 		packageStub.analysisIsScheduled = false;
 		return [`analysis ${packageStub.analyses.length}`];
@@ -89,6 +91,7 @@ test('a scheduled analysis runs after 200 ms without a message, and a message re
 	assert.deepStrictEqual([packageStub.analyses, posted.splice(0)], [[], []]);
 	mock.timers.tick(1);
 	assert.deepStrictEqual([packageStub.analyses, posted.splice(0)], [[1], [['analysis 1']]]);
+	assert.deepStrictEqual(packageStub.assessmentDates.map(date => date instanceof Date), [true]);
 	mock.timers.tick(1000);
 	assert.deepStrictEqual([packageStub.analyses, posted.splice(0)], [[1], []]);
 });

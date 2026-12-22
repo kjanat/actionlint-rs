@@ -5,6 +5,7 @@ use actionlint_source_text::{ByteOffset, ColumnUnit, LineColumn, Span};
 use actionlint_yaml_syntax::{Comment, CommentPlacement};
 
 use crate::go_rule_correspondence::{GO_RULE_CORRESPONDENCES, go_rule_selector};
+use crate::rule_name_resolution::{UnresolvedRuleName, code_of_any_rule, selector_naming};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum RuleCheck {
@@ -28,6 +29,19 @@ impl RuleCheck {
             } => selected == rule && selected_code == code,
         }
     }
+
+    pub fn overlaps(&self, other: &Self) -> bool {
+        match (self, other) {
+            (
+                Self::OneCode { rule, code },
+                Self::OneCode {
+                    rule: other_rule,
+                    code: other_code,
+                },
+            ) => rule == other_rule && code == other_code,
+            (Self::WholeRule { .. } | Self::OneCode { .. }, _) => self.rule() == other.rule(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -43,13 +57,48 @@ pub enum SuppressionSelector {
         go_rule: String,
         checks: Vec<RuleCheck>,
     },
+    GoCode {
+        go_rule: String,
+        go_code: String,
+        checks: Vec<RuleCheck>,
+    },
+    CodeOfAnyRule {
+        code: DiagnosticCode,
+        declaring_rules: Vec<RuleId>,
+    },
 }
 
 impl SuppressionSelector {
     pub fn rules(&self) -> Vec<&RuleId> {
         match self {
             Self::WholeRule { rule } | Self::OneCode { rule, .. } => vec![rule],
-            Self::GoRule { checks, .. } => checks.iter().map(RuleCheck::rule).collect(),
+            Self::GoRule { checks, .. } | Self::GoCode { checks, .. } => {
+                checks.iter().map(RuleCheck::rule).collect()
+            }
+            Self::CodeOfAnyRule {
+                declaring_rules, ..
+            } => declaring_rules.iter().collect(),
+        }
+    }
+
+    pub fn checks(&self) -> Vec<RuleCheck> {
+        match self {
+            Self::WholeRule { rule } => vec![RuleCheck::WholeRule { rule: rule.clone() }],
+            Self::OneCode { rule, code } => vec![RuleCheck::OneCode {
+                rule: rule.clone(),
+                code: code.clone(),
+            }],
+            Self::GoRule { checks, .. } | Self::GoCode { checks, .. } => checks.clone(),
+            Self::CodeOfAnyRule {
+                code,
+                declaring_rules,
+            } => declaring_rules
+                .iter()
+                .map(|rule| RuleCheck::OneCode {
+                    rule: rule.clone(),
+                    code: code.clone(),
+                })
+                .collect(),
         }
     }
 
@@ -60,7 +109,13 @@ impl SuppressionSelector {
                 rule: selected,
                 code: selected_code,
             } => selected == rule && selected_code == code,
-            Self::GoRule { checks, .. } => checks.iter().any(|check| check.selects(rule, code)),
+            Self::GoRule { checks, .. } | Self::GoCode { checks, .. } => {
+                checks.iter().any(|check| check.selects(rule, code))
+            }
+            Self::CodeOfAnyRule {
+                code: selected_code,
+                declaring_rules,
+            } => selected_code == code && declaring_rules.contains(rule),
         }
     }
 
@@ -69,6 +124,10 @@ impl SuppressionSelector {
             Self::WholeRule { rule } => rule.to_string(),
             Self::OneCode { rule, code } => format!("{rule}/{code}"),
             Self::GoRule { go_rule, .. } => go_rule.clone(),
+            Self::GoCode {
+                go_rule, go_code, ..
+            } => format!("{go_rule}/{go_code}"),
+            Self::CodeOfAnyRule { code, .. } => code.to_string(),
         }
     }
 }
@@ -229,9 +288,18 @@ fn reads_as_prose(text: &str, rules: &[RuleDeclaration]) -> bool {
         return true;
     };
     let first = selector.split(',').next().unwrap_or(selector);
-    !matches!(
+    matches!(
         parse_selector(first, rules),
-        Ok(_) | Err(DirectiveDefect::UnknownCode { .. })
+        Ok(SuppressionSelector::CodeOfAnyRule { .. })
+            | Err(DirectiveDefect::EmptyReason
+                | DirectiveDefect::UnclosedBracket
+                | DirectiveDefect::TextAfterBracket { .. }
+                | DirectiveDefect::UnknownCommand { .. }
+                | DirectiveDefect::SameLineFormAloneOnLine { .. }
+                | DirectiveDefect::NextLineFormAfterContent { .. }
+                | DirectiveDefect::NextLineFormBeforeNoDeclaration { .. }
+                | DirectiveDefect::NoSelector
+                | DirectiveDefect::UnknownRule { .. })
     )
 }
 
@@ -359,39 +427,27 @@ fn parse_directive(
     })
 }
 
+/// A bare word that names no rule selects a diagnostic code of any rule, and a bare `ignore`
+/// before such a word reads as prose, as in the Go implementation.
+///
+/// - `ParseSelector`: [`inline.go`, lines 58 to 67][parse-selector]
+/// - the prose check: [`inline.go`, line 88][prose]
+///
+/// [parse-selector]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/suppression/inline.go#L58-L67
+/// [prose]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/suppression/inline.go#L88
 fn parse_selector(
     name: &str,
     rules: &[RuleDeclaration],
 ) -> Result<SuppressionSelector, DirectiveDefect> {
-    let declared = |rule: &str| {
-        rules
-            .iter()
-            .find(|declaration| declaration.id().as_str() == rule)
-    };
-    if let Some(selector) = go_rule_selector(name, rules) {
-        return Ok(selector);
+    match selector_naming(name, rules) {
+        Ok(selector) => Ok(selector),
+        Err(UnresolvedRuleName::UnknownCode { rule, code }) => {
+            Err(DirectiveDefect::UnknownCode { rule, code })
+        }
+        Err(UnresolvedRuleName::UnknownRule { .. }) => {
+            code_of_any_rule(name, rules).ok_or_else(|| unknown_rule(name, rules))
+        }
     }
-    if let Some(declaration) = declared(name) {
-        return Ok(SuppressionSelector::WholeRule {
-            rule: declaration.id().clone(),
-        });
-    }
-    if let Some((rule_name, code_name)) = name.split_once('/')
-        && let Some(declaration) = declared(rule_name)
-    {
-        let rule = declaration.id().clone();
-        return match declaration.code_declaration(code_name) {
-            Some(declared) => Ok(SuppressionSelector::OneCode {
-                rule,
-                code: declared.code().clone(),
-            }),
-            None => Err(DirectiveDefect::UnknownCode {
-                rule,
-                code: code_name.to_owned(),
-            }),
-        };
-    }
-    Err(unknown_rule(name, rules))
 }
 
 fn unknown_rule(name: &str, rules: &[RuleDeclaration]) -> DirectiveDefect {

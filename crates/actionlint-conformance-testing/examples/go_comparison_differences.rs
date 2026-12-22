@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use actionlint_conformance_testing::go_comparison::{
-    FindingPosition, RECORDED_GO_FINDINGS_FILE, conformance_crate_directory, observe_go_comparison,
-    repository_root,
+    ComparisonPlugins, FindingPosition, RECORDED_GO_FINDINGS_FILE, conformance_crate_directory,
+    observe_go_comparison, repository_root,
 };
 use serde_json::{Value, json};
 
@@ -18,9 +18,14 @@ fn described(position: &FindingPosition, code: Option<&str>, message: Option<&st
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let examples_directory = std::env::current_exe()?
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_default();
     let observed = observe_go_comparison(
         &repository_root(),
         &conformance_crate_directory().join(RECORDED_GO_FINDINGS_FILE),
+        &ComparisonPlugins::rshellcheck(&examples_directory.join("../../wasm32-wasip2/release")),
     )
     .map_err(|error| format!("{error:?}"))?;
     let mut differing = BTreeMap::new();

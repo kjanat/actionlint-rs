@@ -83,6 +83,53 @@ const GITHUB_HOSTED_RUNNER_LABELS: &[&str] = &[
 
 const SELF_HOSTED_MAC_OS_OR_LINUX_LABELS: &[&str] = &["linux", "macos"];
 
+pub(crate) fn is_github_hosted_runner_label(label: &str) -> bool {
+    GITHUB_HOSTED_RUNNER_LABELS.contains(&label.to_ascii_lowercase().as_str())
+}
+
+/// The architectures follow `githubHostedArchitectures` in the Go implementation.
+///
+/// - [`provider.go`, lines 17 to 26][hosted-architectures]
+///
+/// [hosted-architectures]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/runners/provider.go#L17-L26
+pub fn github_hosted_runner_architecture(label: &str) -> Option<&'static str> {
+    let architecture = match label.to_ascii_lowercase().as_str() {
+        "ubuntu-slim"
+        | "ubuntu-latest"
+        | "ubuntu-latest-4-cores"
+        | "ubuntu-latest-8-cores"
+        | "ubuntu-latest-16-cores"
+        | "ubuntu-22.04"
+        | "ubuntu-24.04"
+        | "ubuntu-26.04"
+        | "windows-latest"
+        | "windows-latest-8-cores"
+        | "windows-2022"
+        | "windows-2025"
+        | "windows-2025-vs2026"
+        | "macos-15-intel"
+        | "macos-26-intel"
+        | "macos-latest-large"
+        | "macos-15-large"
+        | "macos-26-large" => "x64",
+        "ubuntu-22.04-arm"
+        | "ubuntu-24.04-arm"
+        | "ubuntu-26.04-arm"
+        | "windows-11-arm"
+        | "windows-11-vs2026-arm"
+        | "macos-latest"
+        | "macos-15"
+        | "macos-26"
+        | "xcode-27"
+        | "macos-latest-xlarge"
+        | "macos-15-xlarge"
+        | "macos-26-xlarge"
+        | "xcode-27-xlarge" => "arm64",
+        _ => return None,
+    };
+    Some(architecture)
+}
+
 pub fn runner_knowledge_of_job(job: &Job) -> RunnerKnowledge {
     let JobKind::StepRunning(step_running) = &job.kind else {
         return RunnerKnowledge::undetermined(
@@ -182,7 +229,7 @@ pub enum RunnerOperatingSystem {
 ///
 /// [hosted-labels]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/runners/labels.go#L48
 /// [single-cpu-runners]: https://docs.github.com/en/actions/reference/runners/github-hosted-runners#single-cpu-runners
-fn operating_system_of_label(label: &str) -> RunnerOperatingSystem {
+pub(crate) fn operating_system_of_label(label: &str) -> RunnerOperatingSystem {
     if label.split('-').any(|segment| segment == "windows") {
         RunnerOperatingSystem::Windows
     } else if label == "ubuntu-slim" {

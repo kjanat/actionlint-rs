@@ -12,7 +12,9 @@ use actionlint_project_model::{
     DocumentOrigin, Project, ProjectDocument, evaluation_point, step_sequences_of,
     steps_in_sequence,
 };
-use actionlint_rule_api::{RuleCode, RuleDeclaration, RuleDefaultState};
+use actionlint_rule_api::{
+    DeclaredCode, InvalidRuleDeclaration, RuleCode, RuleDeclaration, RuleDefaultState,
+};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{Document, JobKind, StepExecution, Templated};
 
@@ -21,8 +23,8 @@ use crate::call_chain_outcome::{
     outcome_through_the_origin_step,
 };
 use crate::directives::{
-    DirectiveDefect, DirectivePlacement, LineRange, SuppressionDirective, SuppressionSelector,
-    directives_of, line_of,
+    DirectiveDefect, DirectivePlacement, LineRange, RuleCheck, SuppressionDirective,
+    SuppressionSelector, directives_of, line_of,
 };
 
 pub const INLINE_SUPPRESSION_RULE: &str = "inline-suppression";
@@ -45,6 +47,33 @@ pub const SUPPRESSION_POLICY_RULE_CODES: [(&str, &RuleCode); 4] = [
     (UNUSED_SUPPRESSION_RULE, &UNUSED_CONFIGURED_IGNORE),
     (FORBIDDEN_SUPPRESSION_RULE, &FORBIDDEN_SUPPRESSION),
 ];
+
+pub fn suppression_policy_rule_declarations() -> Result<Vec<RuleDeclaration>, InvalidRuleDeclaration>
+{
+    [
+        INLINE_SUPPRESSION_RULE,
+        UNUSED_SUPPRESSION_RULE,
+        FORBIDDEN_SUPPRESSION_RULE,
+    ]
+    .into_iter()
+    .map(|rule| {
+        let codes = SUPPRESSION_POLICY_RULE_CODES
+            .iter()
+            .filter(|(owner, _)| *owner == rule)
+            .map(|(_, code)| {
+                DeclaredCode::declaring(code).map_err(InvalidRuleDeclaration::InvalidCode)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        RuleDeclaration::new(
+            RuleId::new(rule).map_err(InvalidRuleDeclaration::InvalidRuleId)?,
+            "the suppression policy",
+            "SuppressionPolicy",
+            codes,
+            Vec::new(),
+        )
+    })
+    .collect()
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RuleState {
@@ -131,7 +160,7 @@ impl RuleEnablement {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ForbiddenRules {
     EveryRule,
-    ListedRules(Vec<RuleId>),
+    ListedChecks(Vec<RuleCheck>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -152,17 +181,20 @@ pub enum SuppressionPermission {
 }
 
 impl SuppressionPermission {
-    fn forbids(&self, rule: &RuleId) -> Option<ForbiddenSuppressionReporting> {
+    fn forbids(&self, selected: &[RuleCheck]) -> Option<ForbiddenSuppressionReporting> {
         match self {
             Self::Allowed => None,
             Self::Forbidden {
                 rules: ForbiddenRules::EveryRule,
                 reporting,
-            } => Some(*reporting),
+            } => (!selected.is_empty()).then_some(*reporting),
             Self::Forbidden {
-                rules: ForbiddenRules::ListedRules(rules),
+                rules: ForbiddenRules::ListedChecks(checks),
                 reporting,
-            } => rules.contains(rule).then_some(*reporting),
+            } => selected
+                .iter()
+                .any(|selected| checks.iter().any(|check| check.overlaps(selected)))
+                .then_some(*reporting),
         }
     }
 }
@@ -366,10 +398,11 @@ pub fn apply_policy(
     }
     let mut configured_matches = vec![0_usize; policy.configured_ignores.len()];
     for diagnostic in diagnostics {
-        if !policy
-            .enablement
-            .state_of_code(diagnostic.rule(), diagnostic.code())
-            .is_enabled()
+        if !diagnostic.is_decided_by_an_enforced_policy()
+            && !policy
+                .enablement
+                .state_of_code(diagnostic.rule(), diagnostic.code())
+                .is_enabled()
         {
             continue;
         }
@@ -432,11 +465,17 @@ pub fn apply_policy(
         .diagnostics
         .into_iter()
         .filter_map(|diagnostic| {
+            if diagnostic.is_decided_by_an_enforced_policy() {
+                return Some(diagnostic);
+            }
             match policy
                 .enablement
                 .state_of_code(diagnostic.rule(), diagnostic.code())
             {
                 RuleState::Enabled => Some(diagnostic),
+                RuleState::EnabledWithSeverity(_) if diagnostic.lifecycle().is_some() => {
+                    Some(diagnostic)
+                }
                 RuleState::EnabledWithSeverity(severity) => {
                     Some(diagnostic.with_severity(severity))
                 }
@@ -462,8 +501,15 @@ fn decide(
     directives: &mut [DirectiveUse<'_>],
     configured_matches: &mut [usize],
 ) -> Decision {
+    if diagnostic.is_decided_by_an_enforced_policy() {
+        return Decision::Keep(diagnostic);
+    }
     let rule = diagnostic.rule();
-    let suppressible = match policy.permission.forbids(rule) {
+    let reported_check = RuleCheck::OneCode {
+        rule: rule.clone(),
+        code: diagnostic.code().clone(),
+    };
+    let suppressible = match policy.permission.forbids(&[reported_check]) {
         None | Some(ForbiddenSuppressionReporting::ReportSuppressionAndSuppressFinding) => true,
         Some(
             ForbiddenSuppressionReporting::ReportSuppressionAndKeepFinding
@@ -925,25 +971,19 @@ fn report_configured_ignore(
 }
 
 fn selects_an_enabled_rule(policy: &SuppressionPolicy, selector: &SuppressionSelector) -> bool {
-    match selector {
-        SuppressionSelector::OneCode { rule, code } => {
+    selector.checks().iter().any(|check| match check {
+        RuleCheck::WholeRule { rule } => policy.enablement.state_of(rule).is_enabled(),
+        RuleCheck::OneCode { rule, code } => {
             policy.enablement.state_of_code(rule, code).is_enabled()
         }
-        SuppressionSelector::WholeRule { .. } | SuppressionSelector::GoRule { .. } => selector
-            .rules()
-            .into_iter()
-            .any(|rule| policy.enablement.state_of(rule).is_enabled()),
-    }
+    })
 }
 
 fn forbidden_reporting(
     policy: &SuppressionPolicy,
     selector: &SuppressionSelector,
 ) -> Option<ForbiddenSuppressionReporting> {
-    selector
-        .rules()
-        .into_iter()
-        .find_map(|rule| policy.permission.forbids(rule))
+    policy.permission.forbids(&selector.checks())
 }
 
 fn location_in(document: &ProjectDocument, span: Span) -> Location {

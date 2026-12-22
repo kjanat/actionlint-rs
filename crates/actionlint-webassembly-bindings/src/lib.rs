@@ -6,6 +6,8 @@ use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::{JsError, JsValue};
 
+use actionlint::CalendarDate;
+
 pub use crate::browser_language_server::{
     BrowserLanguageServer, BrowserLanguageServerError, RETRIEVE_REMOTE_DATA_METHOD,
 };
@@ -15,7 +17,9 @@ pub use crate::lint_result::{
     RetrievedRemoteData, RetrievedTextOfFile, RuleDefectReport, SourceLocation, SourcePosition,
     TextReplacement,
 };
-pub use crate::project_file_linting::{ProjectFileLintError, lint_project_files};
+pub use crate::project_file_linting::{
+    ProjectFileLintError, calendar_date_of_utc_fields, lint_project_files,
+};
 
 #[wasm_bindgen(js_name = lintFiles)]
 pub fn lint_files(
@@ -24,7 +28,9 @@ pub fn lint_files(
     #[wasm_bindgen(js_name = retrievedRemoteData)] retrieved_remote_data: Option<
         Vec<Ts<RetrievedRemoteData>>,
     >,
+    #[wasm_bindgen(js_name = assessmentDate)] assessment_date: Option<js_sys::Date>,
 ) -> Result<Ts<LintResult>, JsValue> {
+    let assessment_date = assessment_date.as_ref().map(calendar_date_of).transpose()?;
     let files = files
         .iter()
         .map(Ts::to_rust)
@@ -41,8 +47,13 @@ pub fn lint_files(
         .map(Ts::to_rust)
         .collect::<Result<Vec<RetrievedRemoteData>, _>>()
         .map_err(JsError::from)?;
-    let result = lint_project_files(&files, configuration.as_ref(), &retrieved_remote_data)
-        .map_err(|error| error_with_help(&error))?;
+    let result = lint_project_files(
+        &files,
+        configuration.as_ref(),
+        &retrieved_remote_data,
+        assessment_date,
+    )
+    .map_err(|error| error_with_help(&error))?;
     Ok(result.into_ts().map_err(JsError::from)?)
 }
 
@@ -77,11 +88,24 @@ impl WebAssemblyLanguageServer {
     }
 
     #[wasm_bindgen(js_name = runScheduledAnalysis)]
-    pub fn run_scheduled_analysis(&mut self) -> Result<Vec<String>, JsError> {
+    pub fn run_scheduled_analysis(
+        &mut self,
+        #[wasm_bindgen(js_name = assessmentDate)] assessment_date: Option<js_sys::Date>,
+    ) -> Result<Vec<String>, JsError> {
+        let assessment_date = assessment_date.as_ref().map(calendar_date_of).transpose()?;
         self.server
-            .run_scheduled_analysis()
+            .run_scheduled_analysis(assessment_date)
             .map_err(|error| JsError::new(&error.to_string()))
     }
+}
+
+fn calendar_date_of(date: &js_sys::Date) -> Result<CalendarDate, JsError> {
+    calendar_date_of_utc_fields(
+        date.get_utc_full_year(),
+        date.get_utc_month(),
+        date.get_utc_date(),
+    )
+    .ok_or_else(|| JsError::new("the assessment date is an invalid Date"))
 }
 
 fn error_with_help(error: &ProjectFileLintError) -> JsValue {

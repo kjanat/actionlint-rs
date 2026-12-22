@@ -313,6 +313,42 @@ impl From<&str> for DiagnosticWording {
     }
 }
 
+/// The lifecycle event of a finding and the policies whose notifications have started, as the
+/// `lifecycle` object of a Go report carries them.
+///
+/// - [`diagnostic.go`, lines 40 to 58][go-report]
+///
+/// [go-report]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/diagnostic.go#L40-L58
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LifecycleReport {
+    pub subject: String,
+    pub name: String,
+    pub event: String,
+    pub source: String,
+    pub announced_on: Option<String>,
+    pub effective_on: Option<String>,
+    pub as_of: String,
+    pub policies: Vec<LifecyclePolicyReport>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LifecyclePolicyReport {
+    pub id: String,
+    pub description: String,
+    pub origin: String,
+    pub severity: Severity,
+    pub starts_on: String,
+    pub enforcement: LifecyclePolicyEnforcement,
+}
+
+/// A project policy is optional: the project can lower or suppress the finding. An enforced
+/// policy is required.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LifecyclePolicyEnforcement {
+    Optional,
+    Required,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
     rule: RuleId,
@@ -326,6 +362,7 @@ pub struct Diagnostic {
     blocking: Blocking,
     github_rejection: Option<GithubRejection>,
     reported_text: Option<ReportedText>,
+    lifecycle: Option<Box<LifecycleReport>>,
 }
 
 impl Diagnostic {
@@ -348,6 +385,7 @@ impl Diagnostic {
             blocking: Blocking::BlocksTheCheck,
             github_rejection: None,
             reported_text: None,
+            lifecycle: None,
         }
     }
 
@@ -368,6 +406,24 @@ impl Diagnostic {
 
     pub fn reported_text(&self) -> Option<ReportedText> {
         self.reported_text
+    }
+
+    pub fn with_lifecycle(mut self, lifecycle: LifecycleReport) -> Self {
+        self.lifecycle = Some(Box::new(lifecycle));
+        self
+    }
+
+    pub fn lifecycle(&self) -> Option<&LifecycleReport> {
+        self.lifecycle.as_deref()
+    }
+
+    pub fn is_decided_by_an_enforced_policy(&self) -> bool {
+        self.lifecycle().is_some_and(|lifecycle| {
+            lifecycle
+                .policies
+                .iter()
+                .any(|policy| policy.enforcement == LifecyclePolicyEnforcement::Required)
+        })
     }
 
     pub fn with_reported_through(mut self, location: Location) -> Self {

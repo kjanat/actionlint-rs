@@ -329,11 +329,43 @@ jobs:
 	assert.deepStrictEqual(result.diagnostics.map(diagnostic => [diagnostic.rule, diagnostic.code]), []);
 });
 
+const WORKFLOW_WITH_A_RETIRED_RUNNER_AND_NODE_RELEASE = `on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: [self-hosted, linux, arm]
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 16
+`;
+const CONFIGURATION_ON_GITHUB_COM = { path: '.github/actionlint.yaml', text: 'repository: { service: github.com }\n' };
+const DATE_OF_THE_GO_RECORDING = new Date(Date.UTC(2026, 11, 8, 23, 30));
+
+test('the date the host passes to lintFiles lets runner-support and runtime-lifecycle report', () => {
+	const files = [{ path: WORKFLOW_PATH, text: WORKFLOW_WITH_A_RETIRED_RUNNER_AND_NODE_RELEASE }];
+	const lifecycleRules = result =>
+		result.diagnostics
+			.map(diagnostic => [diagnostic.rule, diagnostic.code])
+			.filter(([rule]) => rule === 'runner-support' || rule === 'runtime-lifecycle');
+	assert.deepStrictEqual(
+		lifecycleRules(lintFiles(files, CONFIGURATION_ON_GITHUB_COM, null, DATE_OF_THE_GO_RECORDING)),
+		[
+			['runner-support', 'unsupported'],
+			['runtime-lifecycle', 'support-ends'],
+		],
+	);
+	assert.deepStrictEqual(lifecycleRules(lintFiles(files, CONFIGURATION_ON_GITHUB_COM)), []);
+	assert.throws(() => lintFiles(files, null, null, new Date(Number.NaN)), {
+		message: 'the assessment date is an invalid Date',
+	});
+});
+
 test('the TypeScript declaration types lintFiles and its result', () => {
 	const declaration = readFileSync(new URL('../pkg/actionlint_rs.d.ts', import.meta.url), 'utf8');
 	for (
 		const expected of [
-			'export function lintFiles(\n\tfiles: ProjectFile[],\n\tconfiguration?: ProjectFile | null,\n\tretrievedRemoteData?: RetrievedRemoteData[] | null,\n): LintResult;',
+			'export function lintFiles(\n\tfiles: ProjectFile[],\n\tconfiguration?: ProjectFile | null,\n\tretrievedRemoteData?: RetrievedRemoteData[] | null,\n\tassessmentDate?: Date | null,\n): LintResult;',
 			'export interface ProjectFile {\n\tpath: string;\n\ttext: string;\n}',
 			'export interface LintResult {\n\tcolumnUnit: ColumnUnitName;\n\tcomplete: boolean;\n\tincompleteness: IncompletenessNote[];\n\tdiagnostics: LintDiagnostic[];\n\truleDefects: RuleDefectReport[];\n\tunansweredRemoteRequests: RemoteRequest[];\n}',
 			"export type ColumnUnitName = 'utf-16-code-units';",
@@ -347,7 +379,7 @@ test('the TypeScript declaration types lintFiles and its result', () => {
 	assert.ok(!declaration.includes('lintText'));
 	assert.ok(
 		declaration.includes(
-			'export class LanguageServer {\n\tfree(): void;\n\t[Symbol.dispose](): void;\n\thandleMessage(jsonText: string): string[];\n\thasScheduledAnalysis(): boolean;\n\tconstructor();\n\trunScheduledAnalysis(): string[];\n}',
+			'export class LanguageServer {\n\tfree(): void;\n\t[Symbol.dispose](): void;\n\thandleMessage(jsonText: string): string[];\n\thasScheduledAnalysis(): boolean;\n\tconstructor();\n\trunScheduledAnalysis(assessmentDate?: Date | null): string[];\n}',
 		),
 	);
 });
@@ -361,7 +393,7 @@ function languageServerSession() {
 	return {
 		server,
 		send: message => parsed(server.handleMessage(JSON.stringify({ jsonrpc: '2.0', ...message }))),
-		analyze: () => parsed(server.runScheduledAnalysis()),
+		analyze: assessmentDate => parsed(server.runScheduledAnalysis(assessmentDate)),
 		received: () => received.splice(0),
 	};
 }
@@ -444,6 +476,25 @@ runs:
 		expected.diagnostics.map(diagnostic => rangeOfTheLanguageServer(diagnostic.location)),
 	);
 	assert.deepStrictEqual(messages[1].params.notes, expected.incompleteness.map(noteOfTheLanguageServer));
+});
+
+test('the date the host passes to the WebAssembly language server lets runner-support and runtime-lifecycle report', () => {
+	const publishedCodes = assessmentDate => {
+		const session = initializedSession();
+		opened(session, CONFIGURATION_ON_GITHUB_COM.path, CONFIGURATION_ON_GITHUB_COM.text);
+		opened(session, WORKFLOW_PATH, WORKFLOW_WITH_A_RETIRED_RUNNER_AND_NODE_RELEASE);
+		session.analyze(assessmentDate);
+		return session
+			.received()
+			.filter(message => message.method === 'textDocument/publishDiagnostics')
+			.filter(message => message.params.uri === WORKSPACE_ADDRESS + WORKFLOW_PATH)
+			.map(message => message.params.diagnostics.map(diagnostic => [diagnostic.data.rule, diagnostic.code]));
+	};
+	assert.deepStrictEqual(publishedCodes(DATE_OF_THE_GO_RECORDING), [[
+		['runner-support', 'unsupported'],
+		['runtime-lifecycle', 'support-ends'],
+	]]);
+	assert.deepStrictEqual(publishedCodes(undefined), []);
 });
 
 function rangeOfTheLanguageServer(place) {

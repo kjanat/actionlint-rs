@@ -1,10 +1,27 @@
-use actionlint::{CheckEnvironment, CommandLineSettings, ConfigurationChoice};
+use std::path::PathBuf;
+
+use actionlint::{
+    CalendarDate, CheckEnvironment, CommandLineSettings, ConfigurationChoice, NativeHttpClient,
+};
 use actionlint_language_server::{LanguageServerHost, ServerExit, serve};
-use fujo::Command;
+use fujo::{Command, Flag, Required};
 use lsp_server::Connection;
 
 use crate::operational_failure::operational_failure;
-use crate::project_input_flags::{NativeCheckHost, configuration_choice_from_environment};
+use crate::project_input_flags::{
+    NativeCheckHost, configuration_choice_from_environment, enforce_policy_flag,
+    with_downloaded_enforced_policies,
+};
+use crate::runner_input_flags::{
+    RunnerInputFlags, read_runner_snapshot, runner_host_inputs, runner_input_flags, today_in_utc,
+};
+
+fujo::inputs! {
+    pub struct LanguageServerInputs => LanguageServerValues {
+        enforce_policy: Flag<Vec<PathBuf>, Required>,
+        runners: RunnerInputFlags,
+    }
+}
 
 /// LSP 3.17 "exit": the server exits with code 0 after a shutdown request and with code 1
 /// otherwise.
@@ -19,20 +36,34 @@ impl LanguageServerHost for NativeCheckHost {
     fn check_environment(&self) -> CheckEnvironment<'_> {
         self.environment()
     }
+
+    fn today(&self) -> CalendarDate {
+        today_in_utc()
+    }
 }
 
 pub fn language_server_command() -> Command {
     Command::new("lsp")
         .describe("Start the language server on standard input and output")
-        .inputs(())
-        .action(|context, (), ()| {
+        .inputs(LanguageServerInputs {
+            enforce_policy: enforce_policy_flag(),
+            runners: runner_input_flags(),
+        })
+        .action(|context, values: LanguageServerValues<'_>, ()| {
+            let settings = with_downloaded_enforced_policies(
+                CommandLineSettings {
+                    configuration: configuration_choice_from_environment(
+                        ConfigurationChoice::DiscoverInProjectRoot,
+                    ),
+                    runner_host_inputs: runner_host_inputs(&values.runners, &read_runner_snapshot)?,
+                    enforced_lifecycle_policy_files: values.enforce_policy.clone(),
+                    ..CommandLineSettings::default()
+                },
+                &NativeHttpClient::new(),
+                context.out,
+            )
+            .map_err(|error| operational_failure("LANGUAGE_SERVER_FAILED", error))?;
             let (connection, input_output_threads) = Connection::stdio();
-            let settings = CommandLineSettings {
-                configuration: configuration_choice_from_environment(
-                    ConfigurationChoice::DiscoverInProjectRoot,
-                ),
-                ..CommandLineSettings::default()
-            };
             let exit = serve(&connection, NativeCheckHost::new(), &settings)
                 .map_err(|error| operational_failure("LANGUAGE_SERVER_FAILED", error))?;
             drop(connection);

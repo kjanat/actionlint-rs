@@ -270,8 +270,17 @@ fn file_uri(path: &Path) -> String {
 }
 
 fn language_server_fed_with(directory: &Path, messages: &[Value]) -> Output {
+    language_server_with_flags_fed_with(directory, &[], messages)
+}
+
+fn language_server_with_flags_fed_with(
+    directory: &Path,
+    flags: &[&str],
+    messages: &[Value],
+) -> Output {
     let mut child = actionlint_in(directory)
         .arg("lsp")
+        .args(flags)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -423,6 +432,50 @@ fn lsp_exits_with_status_one_without_a_shutdown_request_and_two_on_a_protocol_fa
             without_initialize.status.code(),
         ),
         expected: (false, Some(2)),
+    );
+}
+
+#[test]
+fn lsp_takes_the_runner_and_enforced_policy_flags_and_stops_on_an_invalid_service() {
+    let tree = ScratchTree::git_repository_in_target_directory("cli-lsp-flags");
+    tree.write(
+        "required-policy.yml",
+        indoc! {r#"
+            lint:
+              lifecycle:
+                policies:
+                  - id: runtime-notice
+                    description: Require a notice before support ends.
+                    match: { subjects: [language-runtimes], events: [support-ends] }
+                    notifications: [{ starts: { before: 600d }, severity: error }]
+        "#},
+    );
+    let session = [
+        initialize_request(None),
+        initialized_notification(),
+        exit_notification(),
+    ];
+    let accepted = language_server_with_flags_fed_with(
+        tree.root(),
+        &[
+            "--enforce-policy",
+            "required-policy.yml",
+            "--runner-service",
+            "github.com",
+        ],
+        &session,
+    );
+    let invalid_service =
+        language_server_with_flags_fed_with(tree.root(), &["--runner-service", "gitlab"], &session);
+    similar_asserts::assert_eq!(
+        actual: (
+            (text(&accepted.stderr), accepted.status.code()),
+            (
+                framed_messages(&invalid_service.stdout).is_empty(),
+                invalid_service.status.code()
+            ),
+        ),
+        expected: (("", Some(1)), (true, Some(2))),
     );
 }
 

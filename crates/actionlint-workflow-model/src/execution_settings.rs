@@ -103,6 +103,7 @@ pub struct RunDefaults {
 pub struct Strategy {
     pub fail_fast: Option<Templated<bool>>,
     pub max_parallel: Option<Templated<f64>>,
+    pub matrix_key: Option<Span>,
     pub matrix: Option<Templated<Matrix>>,
 }
 
