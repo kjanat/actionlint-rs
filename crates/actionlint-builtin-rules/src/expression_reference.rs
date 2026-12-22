@@ -12,11 +12,12 @@ use actionlint_typed_project_expressions::{
     declared_event_names, event_payload_coverage,
 };
 use actionlint_workflow_lowering::activity_types_of;
-use actionlint_workflow_model::TriggerEvent;
+use actionlint_workflow_model::{Job, TriggerEvent};
 use actionlint_yaml_syntax::{CollectionStyle, Node, NodeKind, ScalarStyle, parse_yaml};
 
 use crate::expression_rule_support::{
-    analyzed_problems, character_name, owning_workflow, quoted_list, source_span,
+    analyzed_problems, character_name, owning_job, owning_workflow, quoted_list,
+    receiver_of_property_at, reference_path, source_span,
 };
 use crate::repository_name_references::{
     RepositoryNameCheck, RepositoryNameKind, RepositoryNames, UnlistedRepositoryName,
@@ -106,7 +107,8 @@ impl Rule for ExpressionReference {
                 ),
                 ExpressionProblemKind::UnknownProperty { property, receiver } => (
                     &UNKNOWN_PROPERTY,
-                    unknown_property_message(property, receiver),
+                    job_missing_from_needs(subject, problem.span, property)
+                        .unwrap_or_else(|| unknown_property_message(property, receiver)),
                     match receiver {
                         ValueType::Object(object) => property_rename(
                             context,
@@ -363,6 +365,57 @@ fn is_github_event(expression: &SyntaxExpression) -> bool {
         return false;
     };
     context.case_insensitive_name() == "github" && property.case_insensitive_name() == "event"
+}
+
+fn job_named<'workflow>(jobs: &'workflow [Job], name: &str) -> Option<&'workflow Job> {
+    jobs.iter()
+        .find(|job| job.id.value.eq_ignore_ascii_case(name))
+}
+
+fn job_and_every_job_it_needs<'workflow>(
+    jobs: &'workflow [Job],
+    job: &'workflow Job,
+) -> Vec<&'workflow Job> {
+    let mut found = vec![job];
+    let mut next = 0;
+    while let Some(job) = found.get(next).copied() {
+        next += 1;
+        for needed in job.needs.iter().flat_map(|needs| &needs.job_ids) {
+            if let Some(needed) = job_named(jobs, &needed.value)
+                && !found.iter().any(|known| known.id.value == needed.id.value)
+            {
+                found.push(needed);
+            }
+        }
+    }
+    found
+}
+
+fn job_missing_from_needs(
+    subject: &ExpressionOccurrence<'_>,
+    property_span: Span,
+    property: &str,
+) -> Option<DiagnosticWording> {
+    let receiver = receiver_of_property_at(&subject.expression.expression, property_span)?;
+    if reference_path(receiver)? != ["needs"] {
+        return None;
+    }
+    let jobs = &owning_workflow(subject.owner)?.jobs.as_ref()?.jobs;
+    let job = job_named(jobs, property)?;
+    let reading_job = owning_job(subject.owner)?;
+    if job_and_every_job_it_needs(jobs, job)
+        .iter()
+        .any(|needed| needed.id.value == reading_job.id.value)
+    {
+        return None;
+    }
+    Some(
+        DiagnosticWording::stating(format!(
+            "\"needs.{property}\" is always empty, \"{}\" is missing from the needs of this job",
+            job.id.value
+        ))
+        .with_help(format!("add \"{}\" to needs", job.id.value)),
+    )
 }
 
 fn unknown_property_message(property: &str, receiver: &ValueType) -> DiagnosticWording {

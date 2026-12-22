@@ -1,0 +1,9 @@
+.github/workflows/deploy-production.yml:53:67: error: "github.sha::8" isn't valid here, GitHub refuses this file (also lines 60, 77, 563, 589) [expression-syntax/invalid-syntax]
+    help: a name holds only letters, digits, "_" and "-"
+.github/workflows/deploy-production.yml:77:182: error: "\" isn't valid inside ${{ }}, GitHub refuses this file [expression-syntax/invalid-syntax]
+    help: write a string in single quotes, such as 'text'
+.github/workflows/deploy-production.yml:447:66: error: "steps.deployment.outputs.result" is text, so ".id" is always empty [expression-type/operand-type]
+.github/workflows/deploy-production.yml:616:45: error: "needs.quality-gates" is always empty, "quality-gates" is missing from the needs of this job (also lines 617, 618, 619) [expression-reference/unknown-property]
+    help: add "quality-gates" to needs
+Checked 18 files: 4 errors, 0 warnings
+exit code 1

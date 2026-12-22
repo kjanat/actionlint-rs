@@ -1,0 +1,10 @@
+# Build output is never tracked on the source branch.
+.vitest/
+/action.mjs
+/dist/
+/release/
+bun.lock
+coverage/
+node_modules/
+package-lock.json
+/packages/actions-shells/README.md

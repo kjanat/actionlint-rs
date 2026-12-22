@@ -725,6 +725,16 @@ impl Completeness {
         self
     }
 
+    /// Keeps the reasons that leave out a whole piece of the check, such as an action that could
+    /// not be downloaded. A note on one value or one script goes away.
+    pub fn without_notes_on_single_places(mut self) -> Self {
+        self.reasons_for_incompleteness
+            .retain(|located| located.affected_rules == AffectedRules::Every);
+        self.unevaluated_places.clear();
+        self.unevaluated_places_by_reason.clear();
+        self
+    }
+
     pub fn with_incomplete_rule_analysis(mut self, analysis: IncompleteRuleAnalysis) -> Self {
         if !self.incomplete_rule_analyses.contains(&analysis) {
             self.incomplete_rule_analyses.push(analysis);

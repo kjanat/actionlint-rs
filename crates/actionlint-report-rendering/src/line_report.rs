@@ -2,11 +2,12 @@ use actionlint_diagnostic::{Blocking, Diagnostic, Severity};
 use actionlint_project_model::Project;
 
 use crate::ProjectAnalysis;
+use crate::findings_grouped_by_wording::findings_grouped_by_wording;
 use crate::located_text::locate;
 
 pub(crate) const NON_BLOCKING_MARK: &str = "non-blocking";
 
-pub(crate) const HELP_LINE_INDENTATION: &str = "    ";
+const HELP_LINE_INDENTATION: &str = "    ";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LineReportKind {
@@ -53,7 +54,12 @@ fn rule_label(diagnostic: &Diagnostic, names: LineReportKind) -> String {
     }
 }
 
-fn diagnostic_line(project: &Project, diagnostic: &Diagnostic, names: LineReportKind) -> String {
+fn diagnostic_line(
+    project: &Project,
+    diagnostic: &Diagnostic,
+    other_lines: &str,
+    names: LineReportKind,
+) -> String {
     let origin = diagnostic.origin();
     let located = locate(project, origin);
     let file = located.source.map_or_else(
@@ -69,10 +75,11 @@ fn diagnostic_line(project: &Project, diagnostic: &Diagnostic, names: LineReport
     match (names, diagnostic.help()) {
         (LineReportKind::OneLine, _) => {
             let statement_on_one_line = statement.lines().collect::<Vec<_>>().join(" ");
-            format!("{file}{position}: {severity}: {statement_on_one_line} {rule}\n")
+            format!("{file}{position}: {severity}: {statement_on_one_line}{other_lines} {rule}\n")
         }
         (LineReportKind::Text | LineReportKind::Gcc, help) => {
-            let finding_line = format!("{file}{position}: {severity}: {statement} {rule}\n");
+            let finding_line =
+                format!("{file}{position}: {severity}: {statement}{other_lines} {rule}\n");
             let help_line = match (names, help) {
                 (_, None) => String::new(),
                 (LineReportKind::Gcc, Some(help)) => format!("{file}{position}: note: {help}\n"),
@@ -91,12 +98,20 @@ pub(crate) fn render_line_report(
 ) -> String {
     projects
         .iter()
-        .flat_map(|checked| {
-            checked
+        .flat_map(|checked| match names {
+            LineReportKind::Text | LineReportKind::OneLine => findings_grouped_by_wording(checked)
+                .iter()
+                .map(|group| {
+                    let other_lines = group.other_lines_suffix();
+                    diagnostic_line(checked.project, group.first, &other_lines, names)
+                })
+                .collect::<Vec<_>>(),
+            LineReportKind::Gcc => checked
                 .analysis
                 .diagnostics
                 .iter()
-                .map(move |diagnostic| diagnostic_line(checked.project, diagnostic, names))
+                .map(|diagnostic| diagnostic_line(checked.project, diagnostic, "", names))
+                .collect(),
         })
         .collect()
 }

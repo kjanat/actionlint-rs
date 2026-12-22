@@ -1,0 +1,406 @@
+name: CI
+
+on:
+  push: { branches: ['**'] }
+  pull_request:
+  workflow_dispatch:
+
+permissions: { contents: read }
+concurrency: { group: 'ci-${{ github.ref }}', cancel-in-progress: true }
+defaults: { run: { shell: 'pnpx @kjanat/actions-shells@0.3.0 bash {0}' } }
+
+jobs:
+  check:
+    name: lint, typecheck and unit
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: &Checkout actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - &PnpmSetup
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with: { cache: true, install: false }
+      - &Runner
+        uses: kjanat/runner@b32ea932a1813ae0be44e755c16df9f9f5ca86a4 # v0.28.0
+      - run: runner i -pf lint typecheck build test:unit
+
+  release-build:
+    name: release build is reproducible
+    needs: check
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: *Checkout
+      - uses: $/.github/actions/build-release
+        id: first_build
+      - name: Keep the first build's checksums
+        run: cp "${RUNNER_TEMP}/release/SHA256SUMS" "${RUNNER_TEMP}/first-build-SHA256SUMS"
+      - uses: $/.github/actions/build-release
+        id: second_build
+      - name: Compare both builds
+        env:
+          FIRST_BUILD_PACKAGES: ${{ steps.first_build.outputs.packages }}
+          SECOND_BUILD_PACKAGES: ${{ steps.second_build.outputs.packages }}
+        run: |
+          cmp "${RUNNER_TEMP}/first-build-SHA256SUMS" "${RUNNER_TEMP}/release/SHA256SUMS"
+          jq --exit-status --null-input \
+            --argjson first "${FIRST_BUILD_PACKAGES}" --argjson second "${SECOND_BUILD_PACKAGES}" \
+            '($first | map({name, integrity})) == ($second | map({name, integrity}))'
+          jq --exit-status --null-input --argjson packages "${SECOND_BUILD_PACKAGES}" \
+            --arg rev "$(git rev-parse HEAD)" '$packages | all(.manifest.rev == $rev)'
+
+  e2e:
+    name: e2e (${{ matrix.os }})
+    needs: check
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, macos-latest, windows-latest]
+    steps:
+      - uses: *Checkout
+      - *PnpmSetup
+      - *Runner
+      - run: runner i -f build
+
+      # runtimes (this action does not install any of these on purpose)
+      - uses: &RustStable dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: dtolnay/rust-toolchain@6a52aad76a94a5fbc50d567bb5be24419801c1fb # nightly
+      - run: rustup default stable
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cache/rust-script
+            ~/Library/Caches/rust-script
+            ~\AppData\Local\rust-script
+          key: "rust-script-${{ runner.os }}-${{ hashFiles('.github/workflows/ci.yml') }}"
+      - uses: kjanat/mise-action@f60f3913dadcd73bd6bc07982ece93d705bf74bc # v6
+        with:
+          install_args: >-
+            uv java kotlin cargo:rust-script deno bun python golang
+            ${{ case(runner.os != 'Windows', 'lua', '') }}
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with: { dotnet-version: 10.0.x }
+      - uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1
+        with: { ruby-version: '3.4' }
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with: { php-version: '8.4' }
+      - uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
+        with: { version: '1' }
+      - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with: { use-public-rspm: true }
+      - uses: shogo82148/actions-setup-perl@eebc5c886de14ebbfcd2493d49a12007d2c30477 # v1.44.5
+        with: { perl-version: '5' }
+
+      # integration tests spawn dist/cli.mjs against every runtime found on PATH
+      - run: run -- vitest run test/integration
+
+      # the real thing: use the action from this checkout, then `shell:` steps
+      - { uses: ./, with: { doctor: true } }
+
+      - name: PowerShell profile
+        shell: actions-shell pwsh {0}
+        run: Write-Output "PowerShell on $($PSVersionTable.Platform)"
+
+      - name: bash profile
+        shell: actions-shell bash {0}
+        run: printf 'Bash on %s\n' "${OSTYPE}"
+
+      - name: rust-script
+        shell: actions-shell rust-script {0}
+        run: println!("Ferris has entered CI on {}", std::env::consts::OS);
+
+      - name: rust-script with embedded cargo manifest
+        shell: actions-shell rust {0}
+        run: |
+          //! ```cargo
+          //! [dependencies]
+          //! serde_json = "1"
+          //! ```
+          fn main() {
+            let value: serde_json::Value = serde_json::from_str(r#"{"hello":"world"}"#).unwrap();
+            println!("{value}");
+          }
+
+      - name: cargo -Zscript
+        shell: actions-shell cargo-script {0}
+        run: |
+          ---cargo
+          [package]
+          edition = "2024"
+          ---
+          fn main() {
+            println!("cargo script says hi");
+          }
+
+      - name: go
+        shell: actions-shell go {0}
+        run: |
+          package main
+
+          import (
+            "fmt"
+            "os"
+          )
+
+          func main() {
+            fmt.Println("go says hi from", os.Getenv("RUNNER_OS"))
+          }
+
+      - name: deno
+        shell: actions-shell deno {0}
+        run: |
+          const sha: string = Deno.env.get("GITHUB_SHA") ?? "";
+          console.log("deno", Deno.version.deno, sha.slice(0, 7));
+
+      - name: bun
+        shell: actions-shell bun {0}
+        run: |
+          const n: number = 42;
+          console.log("bun", Bun.version, n);
+
+      - name: node
+        shell: actions-shell node {0}
+        run: console.log("node", process.version, process.env.GITHUB_REPOSITORY);
+
+      - name: csharp
+        shell: actions-shell csharp {0}
+        run: Console.WriteLine($"C# on {Environment.OSVersion.Platform}");
+
+      - name: fsharp
+        shell: actions-shell fsharp {0}
+        run: printfn "F# says hi"
+
+      - name: kotlin
+        shell: actions-shell kotlin {0}
+        run: println("kotlin says hi from ${System.getenv("RUNNER_OS")}")
+
+      - name: swift
+        if: runner.os == 'macOS' # macOS runners ship Swift; no setup action needed
+        shell: actions-shell swift {0}
+        run: print("swift says hi")
+
+      - name: uv Python with inline dependencies
+        shell: actions-shell uv-python3.11 {0}
+        run: |
+          # /// script
+          # dependencies = ["idna==3.11"]
+          # ///
+          import sys
+          import idna
+          assert sys.version_info[:2] == (3, 11)
+          print(idna.encode("münich.example").decode())
+
+      - name: Python version selection
+        shell: actions-shell py3.11 {0}
+        run: |
+          import sys
+          assert sys.version_info[:2] == (3, 11)
+          print("Python", sys.version)
+
+      - name: python
+        shell: actions-shell python {0}
+        run: |
+          import sys
+
+          print("python", sys.version.split()[0])
+
+      - name: ruby
+        shell: actions-shell ruby {0}
+        run: 'puts "ruby #{RUBY_VERSION}"'
+
+      - name: perl
+        shell: actions-shell perl {0}
+        run: print "perl $^V\n";
+
+      - name: php
+        shell: actions-shell php {0}
+        run: <?php echo "php " . PHP_VERSION . "\n";
+
+      - name: lua
+        if: runner.os != 'Windows'
+        shell: actions-shell lua {0}
+        run: print("lua " .. _VERSION)
+
+      - name: julia
+        shell: actions-shell julia {0}
+        run: println("julia ", VERSION)
+
+      - name: r
+        shell: actions-shell r {0}
+        run: cat("R", R.version.string, "\n")
+
+      - name: runtime args before {0}
+        shell: actions-shell deno --no-check {0}
+        run: console.log("deno --no-check works");
+
+      - name: exit codes propagate
+        id: fail
+        continue-on-error: true
+        shell: actions-shell go {0}
+        run: |
+          package main
+          import "os"
+          func main() { os.Exit(3) }
+
+      - name: assert the previous step failed
+        shell: pnpx @kjanat/actions-shells@0.3.0 bash {0}
+        env: { FAIL_OUTCOME: '${{ steps.fail.outcome }}' }
+        run: test "${FAIL_OUTCOME}" = "failure"
+
+  e2e-job-default:
+    name: job-wide default shell
+    needs: check
+    runs-on: ubuntu-26.04
+    defaults: { run: { shell: 'actions-shell rust-script {0}' } }
+    steps:
+      - uses: *Checkout
+      - *PnpmSetup
+      - *Runner
+      - run: runner i -f build
+        shell: pnpx @kjanat/actions-shells@0.3.0 bash {0}
+      - uses: *RustStable
+      - uses: kjanat/mise-action@f60f3913dadcd73bd6bc07982ece93d705bf74bc # v6
+        with: { install_args: cargo:rust-script }
+      - uses: ./
+      - run: println!("every run block is Rust now");
+      - run: |
+          use std::process::Command;
+
+          let status = Command::new("cargo").arg("--version").status().unwrap();
+          std::process::exit(status.code().unwrap_or(1));
+
+  e2e-msys2:
+    name: MSYS2 job default and wrapper
+    needs: check
+    runs-on: windows-latest
+    defaults: { run: { shell: 'pnpx @kjanat/actions-shells@0.3.0 msys2 {0}' } }
+    steps:
+      - uses: *Checkout
+      - *PnpmSetup
+      - *Runner
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        with: { msystem: UCRT64, location: '${{ runner.temp }}/actions-shells-msys2' }
+      - shell: pnpx @kjanat/actions-shells@0.3.0 pwsh {0}
+        run: runner i -f build
+      - uses: ./
+      - name: Verify default shell
+        run: |
+          test "${MSYSTEM}" = UCRT64
+          test "${PATH%%:*}" = /ucrt64/bin
+          command -v pacman
+      - name: Verify Windows readiness check
+        shell: pnpx @kjanat/actions-shells@0.3.0 pwsh {0}
+        run: actions-shell doctor msys2
+      - name: Run MSYS2 profile tests
+        shell: pnpx @kjanat/actions-shells@0.3.0 pwsh {0}
+        run: pnpm exec vitest run test/integration/profiles.test.ts -t 'MSYS2 profile'
+        env: { ACTIONS_SHELL_TEST_MSYS2: '1' }
+      - name: Verify wrapper with an environment override
+        shell: actions-shell msys2 {0}
+        env: { MSYSTEM: CLANG64 }
+        run: |
+          test "${MSYSTEM}" = CLANG64
+          test "${PATH%%:*}" = /clang64/bin
+
+  e2e-visual-studio:
+    name: Visual Studio developer shells
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: *Checkout
+      - *PnpmSetup
+      - *Runner
+      - run: runner i -f build
+      - { uses: ./, with: { doctor: true, runtimes: 'vs-pwsh, vs-cmd' } }
+      - name: Run Windows profile tests
+        run: pnpm exec vitest run test/integration/visual-studio.test.ts
+        env: { ACTIONS_SHELL_TEST_VS: '1' }
+      - name: Compile and link for x64
+        shell: actions-shell msvc {0}
+        env: { TMPDIR: '/d/tmp' }
+        run: |
+          if ([IO.Path]::GetPathRoot($env:TMPDIR) -ne [IO.Path]::GetPathRoot($env:GITHUB_WORKSPACE)) {
+            throw "TMPDIR must be on the workspace drive"
+          }
+          'int main(void) { return 0; }' | Set-Content msvc-test.c
+          cl.exe /nologo msvc-test.c
+          & ./msvc-test.exe
+
+      - name: Cross-compile for x86 from cmd
+        shell: actions-shell vs-cmd --host-arch x64 --arch x86 {0}
+        run: |
+          @echo off
+          if /i not "%VSCMD_ARG_TGT_ARCH%"=="x86" exit /b 1
+          cl.exe /nologo /Fex86-test.exe msvc-test.c || exit /b
+          x86-test.exe
+
+      - name: Cross-compile for ARM64 from PowerShell
+        shell: actions-shell msvc --host-arch x64 --arch arm64 {0}
+        run: |
+          if ($env:VSCMD_ARG_TGT_ARCH -ne 'arm64') { throw "wrong MSVC target" }
+          "#if !defined(_M_ARM64)`n#error expected ARM64`n#endif" | Set-Content arm64-test.c
+          cl.exe /nologo /c arm64-test.c
+
+  e2e-visual-studio-arm64:
+    name: Visual Studio on ARM64
+    needs: check
+    runs-on: windows-11-arm
+    steps:
+      - uses: *Checkout
+      - *PnpmSetup
+      - *Runner
+      - run: runner i -f build
+      - uses: ./
+      - name: Compile and link with the ARM64-hosted toolchain
+        shell: actions-shell msvc --host-arch arm64 --arch arm64 {0}
+        run: |
+          if ($env:VSCMD_ARG_HOST_ARCH -ne 'arm64') { throw "wrong MSVC host" }
+          "#ifndef _M_ARM64`n#error expected ARM64`n#endif`nint main(void) { return 0; }" | Set-Content msvc-native-arm64.c
+          cl.exe /nologo msvc-native-arm64.c
+          & ./msvc-native-arm64.exe
+          $env:ACTIONS_SHELL_VS_PWSH_ARGS = '--host-arch arm64 --arch arm64'
+          actions-shell doctor msvc
+
+  e2e-cross:
+    name: cross (${{ matrix.target }})
+    needs: check
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-unknown-linux-gnu, arch: aarch64 }
+          - { target: x86_64-unknown-linux-musl, arch: x86_64 }
+    steps:
+      - uses: *Checkout
+      - *PnpmSetup
+      - *Runner
+      - run: runner i -f build
+      - uses: *RustStable
+      - uses: kjanat/mise-action@f60f3913dadcd73bd6bc07982ece93d705bf74bc # v6
+        with: { install_args: 'cargo:cross cargo:rust-script' }
+      - run: pnpm exec vitest run test/integration/cross.test.ts
+        env: { ACTIONS_SHELL_TEST_CROSS: '1', ACTIONS_SHELL_TEST_CROSS_TARGET: '${{ matrix.target }}' }
+      - uses: ./
+        with: { doctor: true, runtimes: cross }
+      - parallel: # inline arm64 and musl shells
+          - name: inline ARM64 shell and GitHub output
+            if: matrix.arch == 'aarch64'
+            id: cross-arm64
+            shell: actions-shell cross --target aarch64-unknown-linux-gnu {0}
+            run: &CrossOutput |
+              use std::io::Write;
+              let mut output = std::fs::OpenOptions::new()
+                  .append(true)
+                  .open(std::env::var("GITHUB_OUTPUT").unwrap())
+                  .unwrap();
+              writeln!(output, "arch={}", std::env::consts::ARCH).unwrap();
+          - name: inline musl shell and GitHub output
+            if: matrix.arch == 'x86_64'
+            id: cross-musl
+            shell: actions-shell cross --target x86_64-unknown-linux-musl {0}
+            run: *CrossOutput
+      - name: verify target architecture
+        env:
+          ACTUAL_ARCH: ${{ steps.cross-arm64.outputs.arch || steps.cross-musl.outputs.arch }}
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: test "${ACTUAL_ARCH}" = "${EXPECTED_ARCH}"

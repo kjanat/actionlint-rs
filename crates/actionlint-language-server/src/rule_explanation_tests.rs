@@ -133,6 +133,7 @@ fn the_listing_of_a_rule_disabled_by_default_states_its_subject_and_its_code() {
             vec![RuleCodeListing {
                 code: "join-of-string-literal".to_owned(),
                 default_severity: "information",
+                enabled_by_default: true,
                 github_rejection: GITHUB_ACCEPTS_THE_TEXT,
             }],
         )
@@ -260,11 +261,13 @@ fn the_explanation_states_the_github_rejection_of_each_code() {
                 RuleCodeListing {
                     code: "failing-code".to_owned(),
                     default_severity: "error",
+                    enabled_by_default: true,
                     github_rejection: REJECTED_WHEN_GITHUB_LOADS_THE_FILE,
                 },
                 RuleCodeListing {
                     code: "harmless-code".to_owned(),
                     default_severity: "warning",
+                    enabled_by_default: false,
                     github_rejection: GITHUB_ACCEPTS_THE_TEXT,
                 },
             ],
@@ -279,7 +282,7 @@ fn the_explanation_states_the_github_rejection_of_each_code() {
                   subject: Job, which occurs in each job
                   code: failing-code (error)
                     GitHub rejection: GitHub rejects the text when it loads the file
-                  code: harmless-code (warning)
+                  code: harmless-code (warning, disabled by default)
                     GitHub rejection: GitHub accepts the text
             "#}
             .to_owned()
@@ -297,6 +300,7 @@ fn the_rules_listing_separates_rules_by_a_blank_line_and_states_which_are_enable
                 vec![RuleCodeListing {
                     code: "first-code".to_owned(),
                     default_severity: "error",
+                    enabled_by_default: true,
                     github_rejection: REJECTED_WHEN_GITHUB_LOADS_THE_FILE,
                 }],
             ),
@@ -306,6 +310,7 @@ fn the_rules_listing_separates_rules_by_a_blank_line_and_states_which_are_enable
                 vec![RuleCodeListing {
                     code: "second-code".to_owned(),
                     default_severity: "information",
+                    enabled_by_default: true,
                     github_rejection: GITHUB_ACCEPTS_THE_TEXT,
                 }],
             ),

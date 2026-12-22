@@ -50,9 +50,8 @@ fn the_check_summary_names_one_file_one_error_and_one_warning_in_the_singular() 
                 project: &project,
                 analysis: &analysis,
             }],
-            0,
         ),
-        expected: "Checked 1 file: 1 error, 1 warning, 0 information\n",
+        expected: "Checked 1 file: 1 error, 1 warning\n",
     );
 }
 
@@ -76,7 +75,6 @@ fn the_check_summary_adds_up_the_files_and_findings_of_every_project() {
                     analysis: &second_analysis,
                 },
             ],
-            0,
         ),
         expected: "Checked 3 files: 2 errors, 2 warnings, 2 information\n",
     );
@@ -85,27 +83,8 @@ fn the_check_summary_adds_up_the_files_and_findings_of_every_project() {
 #[test]
 fn the_check_summary_of_nothing_counts_zero_files_and_zero_findings() {
     similar_asserts::assert_eq!(
-        actual: render_check_summary(&[], 0),
-        expected: "Checked 0 files: 0 errors, 0 warnings, 0 information\n",
-    );
-}
-
-#[test]
-fn the_check_summary_says_how_many_findings_in_remote_files_are_hidden_and_how_to_show_them() {
-    similar_asserts::assert_eq!(
-        actual: [1, 36].map(|hidden_remote_findings| render_check_summary(&[], hidden_remote_findings)),
-        expected: [
-            indoc! {r#"
-                Checked 0 files: 0 errors, 0 warnings, 0 information
-                1 finding in remote files hidden
-                    help: show them with --remote-findings all
-            "#},
-            indoc! {r#"
-                Checked 0 files: 0 errors, 0 warnings, 0 information
-                36 findings in remote files hidden
-                    help: show them with --remote-findings all
-            "#},
-        ],
+        actual: render_check_summary(&[]),
+        expected: "Checked 0 files: 0 errors, 0 warnings\n",
     );
 }
 
@@ -125,13 +104,10 @@ fn the_check_summary_counts_findings_reported_without_blocking_on_their_own_line
                 project: &project,
                 analysis: &analysis,
             }],
-            2,
         ),
         expected: indoc! {r#"
-            Checked 1 file: 1 error, 0 warnings, 0 information
+            Checked 1 file: 1 error, 0 warnings
             non-blocking: 1 error, 1 warning, 1 information
-            2 findings in remote files hidden
-                help: show them with --remote-findings all
         "#},
     );
 }

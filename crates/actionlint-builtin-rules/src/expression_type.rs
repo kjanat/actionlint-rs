@@ -7,12 +7,15 @@ use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
     Expression, GithubReading, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_source_text::Span;
 use actionlint_typed_project_expressions::{
     ExpressionMeaning, ExpressionOccurrence, FilledValueDefinition,
 };
 
 use crate::context_availability::site_description;
-use crate::expression_rule_support::{analyzed_problems, source_span};
+use crate::expression_rule_support::{
+    analyzed_problems, quoted_short_visible_text, receiver_of_property_at, source_span,
+};
 
 pub struct ExpressionType;
 
@@ -83,10 +86,7 @@ impl Rule for ExpressionType {
                 },
                 ExpressionProblemKind::PropertyAccessOnNonObject { property, found } => (
                     &OPERAND_TYPE_MISMATCH,
-                    format!(
-                        "property \"{property}\" is read from a value of type {found}, which has no properties, so the result is always null"
-                    )
-                    .into(),
+                    property_of_a_value_without_properties(subject, problem.span, property, found),
                 ),
                 ExpressionProblemKind::PropertyFilterOnNonObjectElements { property, element } => (
                     &OPERAND_TYPE_MISMATCH,
@@ -152,6 +152,34 @@ enum ArgumentFailure {
 /// [format-kind-name]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/Format.cs#L17
 /// [case-throws]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/Case.cs#L29
 /// [from-json-kind-name]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/FromJson.cs#L16
+fn property_of_a_value_without_properties(
+    subject: &ExpressionOccurrence<'_>,
+    property_span: Span,
+    property: &str,
+    found: &ValueType,
+) -> DiagnosticWording {
+    let value = receiver_of_property_at(&subject.expression.expression, property_span)
+        .and_then(|receiver| {
+            subject
+                .expression
+                .text
+                .get(receiver.span.start().to_usize()..receiver.span.end().to_usize())
+        })
+        .and_then(quoted_short_visible_text)
+        .unwrap_or_else(|| "this value".to_owned());
+    let kind = match found {
+        ValueType::String => "text",
+        ValueType::Number => "a number",
+        ValueType::Boolean => "true or false",
+        ValueType::Null => "null",
+        ValueType::Array(_) => "a list",
+        ValueType::Any | ValueType::Object(_) => "a value without properties",
+    };
+    DiagnosticWording::stating(format!(
+        "{value} is {kind}, so \".{property}\" is always empty"
+    ))
+}
+
 fn argument_failure(function: BuiltinFunction) -> ArgumentFailure {
     match function {
         BuiltinFunction::Contains

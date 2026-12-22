@@ -105,15 +105,37 @@ impl RuleEnablement {
     pub fn defaults_declared_by(declarations: &[RuleDeclaration]) -> Self {
         declarations
             .iter()
-            .fold(
-                Self::every_rule_enabled(),
-                |enablement, declaration| match declaration.default_state() {
+            .fold(Self::every_rule_enabled(), |enablement, declaration| {
+                let enablement = match declaration.default_state() {
                     RuleDefaultState::EnabledByDefault => enablement,
                     RuleDefaultState::DisabledUntilTheConfigurationEnablesIt => {
                         enablement.with_state(declaration.id().clone(), RuleState::Disabled)
                     }
-                },
-            )
+                };
+                declaration
+                    .codes()
+                    .iter()
+                    .fold(enablement, |enablement, code| match code.default_state {
+                        RuleDefaultState::EnabledByDefault => enablement,
+                        RuleDefaultState::DisabledUntilTheConfigurationEnablesIt => enablement
+                            .with_code_state(
+                                declaration.id().clone(),
+                                code.code.clone(),
+                                RuleState::Disabled,
+                            ),
+                    })
+            })
+    }
+
+    /// Enables every rule, and every code that is off by default.
+    pub fn enabling_every_rule_and_code(self, rules: impl IntoIterator<Item = RuleId>) -> Self {
+        rules.into_iter().fold(
+            Self {
+                code_states: BTreeMap::new(),
+                ..self
+            },
+            |enablement, rule| enablement.with_state(rule, RuleState::Enabled),
+        )
     }
 
     pub fn with_state(mut self, rule: RuleId, state: RuleState) -> Self {
@@ -136,12 +158,15 @@ impl RuleEnablement {
 
     pub fn state_of_code(&self, rule: &RuleId, code: &DiagnosticCode) -> RuleState {
         let rule_state = self.state_of(rule);
-        let code_state = self.code_states.get(&(rule.clone(), code.clone())).copied();
-        match code_state {
+        match self.state_set_for_code(rule, code) {
             _ if rule_state == RuleState::Disabled => RuleState::Disabled,
             Some(state @ (RuleState::Disabled | RuleState::EnabledWithSeverity(_))) => state,
             Some(RuleState::Enabled) | None => rule_state,
         }
+    }
+
+    pub fn state_set_for_code(&self, rule: &RuleId, code: &DiagnosticCode) -> Option<RuleState> {
+        self.code_states.get(&(rule.clone(), code.clone())).copied()
     }
 
     pub fn configured_code_states(

@@ -1,6 +1,6 @@
 use actionlint_diagnostic::{
-    Blocking, Diagnostic, IncompletenessNote, LifecyclePolicyEnforcement, LifecycleReport,
-    Location, RuleId, Severity,
+    Blocking, IncompletenessNote, LifecyclePolicyEnforcement, LifecycleReport, Location, RuleId,
+    Severity,
 };
 use actionlint_project_model::Project;
 use actionlint_rule_api::{PanicPayload, RuleDefect};
@@ -8,6 +8,7 @@ use actionlint_source_text::{SourceText, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::ProjectAnalysis;
+use crate::findings_grouped_by_wording::{FindingsWithTheSameWording, findings_grouped_by_wording};
 use crate::line_report::NON_BLOCKING_MARK;
 use crate::located_text::locate;
 
@@ -111,9 +112,10 @@ fn source_excerpt(source: &SourceText, span: Span) -> Option<SourceExcerpt<'_>> 
 
 fn diagnostic_lines(
     project: &Project,
-    diagnostic: &Diagnostic,
+    group: &FindingsWithTheSameWording<'_>,
     colors: TerminalColors,
 ) -> Vec<String> {
+    let diagnostic = group.first;
     let severity_style = Style::of_severity(diagnostic.severity());
     let origin = diagnostic.origin();
     let blocking_mark = match diagnostic.blocking() {
@@ -124,10 +126,11 @@ fn diagnostic_lines(
         ),
     };
     let mut lines = vec![format!(
-        "{}: {}{blocking_mark}: {} {}",
+        "{}: {}{blocking_mark}: {}{} {}",
         colors.paint(Style::Bold, &location_label(project, origin)),
         colors.paint(severity_style, severity_name(diagnostic.severity())),
         diagnostic.message(),
+        group.other_lines_suffix(),
         colors.paint(
             Style::Dimmed,
             &format!("[{}/{}]", diagnostic.rule(), diagnostic.code())
@@ -246,11 +249,10 @@ pub fn render_pretty_report(projects: &[ProjectAnalysis<'_>], colors: TerminalCo
     let lines: Vec<String> = projects
         .iter()
         .flat_map(|checked| {
-            checked
-                .analysis
-                .diagnostics
+            findings_grouped_by_wording(checked)
                 .iter()
-                .flat_map(move |diagnostic| diagnostic_lines(checked.project, diagnostic, colors))
+                .flat_map(|group| diagnostic_lines(checked.project, group, colors))
+                .collect::<Vec<_>>()
         })
         .collect();
     newline_terminated(lines)

@@ -1,0 +1,170 @@
+---
+name: UniFi OS
+on:
+  pull_request:
+  push: { branches: [master] }
+  schedule: [{ cron: "17 3 * * *" }]
+  workflow_dispatch:
+    inputs:
+      sku:
+        description: Firmware sku to build and publish
+        required: true
+        default: udmpro
+        type: choice
+        options: [udm, udmpro, udmse, udmpromax, udmbeast, all]
+
+concurrency:
+  group: unifi-os-${{ github.event.pull_request.number || github.ref }}-${{ github.workflow }}
+  cancel-in-progress: ${{ contains(fromJSON('["workflow_dispatch", "pull_request"]'), github.event_name) }}
+
+permissions: { contents: read, packages: read }
+
+env:
+  SKU: ${{ case(github.event_name == 'workflow_dispatch', inputs.sku, 'all') }}
+  UNIFI_OS_IMAGE: "ghcr.io/${{ github.repository_owner }}/unifi-os"
+  UNIFI_OS_LATEST_MODEL: udmpro
+  PR_CREATED_AT: "${{ github.event.pull_request.created_at }}"
+jobs:
+  build:
+    uses: $/.github/workflows/build.yml
+
+  build-deb:
+    name: Build udm-iptv Debian package
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: udm-iptv } }
+    timeout-minutes: 10
+    steps:
+      - parallel:
+          - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+            with: { path: udm-iptv }
+          - name: Setup Dependencies
+            working-directory: ${{ github.workspace }}
+            run: sudo apt-get update && sudo apt-get install -y devscripts debhelper build-essential
+      - name: Build Package
+        run: debuild -uc -us --lintian-opts --profile debian
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: build-artifacts, if-no-files-found: error, path: "*.deb" }
+
+  catalog:
+    name: Catalog firmware
+    runs-on: ubuntu-latest
+    outputs: { matrix: "${{ steps.matrix.outputs.matrix }}" }
+    timeout-minutes: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: matrix
+        uses: $/.github/actions/unifi-os-matrix
+        with:
+          cutoff: "${{ env.PR_CREATED_AT }}"
+          sku: "${{ env.SKU }}"
+          image: "${{ env.UNIFI_OS_IMAGE }}"
+
+  test-install:
+    needs: [build-deb, catalog]
+    name: ${{ format('{0} ({1} to {2}) {3} test install', matrix.model, matrix.firmwares[0].version, matrix.firmwares[1].version, matrix.channel) }}
+    runs-on: ubuntu-26.04-arm
+    permissions: { contents: read, packages: write }
+    defaults: { run: { working-directory: docker/unifi-os } }
+    strategy: { fail-fast: false, matrix: { include: "${{ fromJSON(needs.catalog.outputs.matrix) }}" } }
+    env:
+      MODEL: "${{ matrix.model }}"
+      FROM_IMAGE: "${{ matrix.from_image }}"
+      TO_IMAGE: "${{ matrix.to_image }}"
+      UNIFI_OS_FIRMWARES: "${{ toJSON(matrix.firmwares) }}"
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: build-artifacts, path: docker/unifi-os }
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}" }
+      - parallel:
+          - name: Pull previous firmware image
+            continue-on-error: true
+            run: docker pull "${FROM_IMAGE}"
+          - name: Pull target firmware image
+            continue-on-error: true
+            run: docker pull "${TO_IMAGE}"
+      - id: firmware-images
+        uses: $/.github/actions/unifi-os-image-cache
+        with:
+          image: "${{ env.UNIFI_OS_IMAGE }}"
+          model: "${{ matrix.model }}"
+          firmwares: "${{ toJSON(matrix.firmwares) }}"
+      - id: firmware-cache
+        if: steps.firmware-images.outputs.cache-needed == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/unifi-os/firmware
+          key: unifi-os-firmware-${{ runner.os }}-${{ runner.arch }}-${{ matrix.model }}-${{ join(matrix.firmwares.*.sha256, '-') }}
+      - if: steps.firmware-images.outputs.cache-needed == 'true'
+        run: sudo apt-get update && sudo apt-get install -y squashfs-tools
+      - if: steps.firmware-images.outputs.cache-needed == 'true'
+        run: ./build.sh "${MODEL}"
+        env: { UNIFI_OS_CACHE: "${{ runner.temp }}/unifi-os" }
+      - if: steps.firmware-images.outputs.cache-needed == 'true' && steps.firmware-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/unifi-os/firmware
+          key: ${{ steps.firmware-cache.outputs.cache-primary-key }}
+      - id: container-logs
+        name: Follow integration container logs
+        uses: $/.github/actions/unifi-os-container-logs
+        with: { model: "${{ matrix.model }}" }
+        background: true
+      - name: Load the legacy iptables NAT table into the runner kernel
+        run: sudo modprobe iptable_nat
+      - name: Download the newest older release to upgrade from
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          current=$(dpkg-deb -f udm-iptv_*.deb Version)
+          tags=$(gh release list --repo "${GITHUB_REPOSITORY}" --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName')
+          previous=""
+          while IFS= read -r tag; do
+            version=${tag#v}
+            [[ ${version%%.*} == "${current%%.*}" ]] || continue
+            dpkg --compare-versions "${version}" lt "${current}" || continue
+            if [[ -z ${previous} ]] || dpkg --compare-versions "${version}" gt "${previous}"; then
+              previous=${version}
+            fi
+          done <<< "${tags}"
+          if [[ -z ${previous} ]]; then
+            echo "no published ${current%%.*}.x release older than ${current}"
+            exit 0
+          fi
+          dir="${RUNNER_TEMP}/previous-release"
+          gh release download "v${previous}" --repo "${GITHUB_REPOSITORY}" --pattern 'udm-iptv_*.deb' --dir "${dir}"
+          old_package=$(find "${dir}" -name 'udm-iptv_*.deb')
+          [[ $(dpkg-deb -f "${old_package}" Version) == "${previous}" ]]
+          {
+            echo "OLD_PACKAGE=${old_package}"
+            echo "OLD_PACKAGE_VERSION=${previous}"
+            echo "CURRENT_PACKAGE_VERSION=${current}"
+          } >> "${GITHUB_ENV}"
+          echo "package upgrade source=v${previous}"
+      - run: ./test-install.sh "${MODEL}" udm-iptv_*.deb
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - name: Stop following integration container logs
+        cancel: container-logs
+      - if: github.event_name != 'pull_request'
+        uses: $/.github/actions/unifi-os-publish
+        with:
+          image: "${{ env.UNIFI_OS_IMAGE }}"
+          model: "${{ matrix.model }}"
+          firmwares: "${{ toJSON(matrix.firmwares) }}"
+          latest: "${{ matrix.model == env.UNIFI_OS_LATEST_MODEL }}"
+
+  ci-passed:
+    name: CI passed
+    if: ${{ always() }}
+    needs: [build, build-deb, catalog, test-install]
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Require every dependency to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          printf '%s\n' "${RESULTS}" | jq -e '
+            length == 4 and all(.[]; .result == "success")
+          '

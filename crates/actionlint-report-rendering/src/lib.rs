@@ -1,9 +1,11 @@
 mod check_summary;
+mod findings_grouped_by_wording;
 mod github_annotations_report;
 mod json_report;
 mod line_report;
 mod located_text;
 mod pretty_report;
+mod report_detail;
 mod report_format;
 mod sarif_report;
 
@@ -21,6 +23,7 @@ pub use crate::pretty_report::{
     TerminalColors, render_incompleteness_note_lines, render_pretty_report,
     render_rule_defect_lines,
 };
+pub use crate::report_detail::{ReportDetail, analysis_shown_to_a_person};
 pub use crate::report_format::{
     REPORT_FORMATS, ReportFormat, ReportOptions, UnknownReportFormat, render_report,
 };

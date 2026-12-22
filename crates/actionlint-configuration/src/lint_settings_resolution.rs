@@ -187,17 +187,18 @@ pub fn resolve_lint_settings(
     let mut code_origins = BTreeMap::new();
     let mut enabling_code_settings = BTreeMap::new();
     if let Some(preset) = &configuration.rule_preset {
-        let state = match preset.value {
-            RulePreset::Recommended => None,
-            RulePreset::EveryRule => Some(RuleState::Enabled),
-            RulePreset::NoRule => Some(RuleState::Disabled),
-        };
-        if let Some(state) = state {
-            for rule in known.every_rule() {
-                origins.insert(rule.clone(), preset.span);
-                enablement = enablement.with_state(rule.clone(), state);
-            }
+        if preset.value != RulePreset::Recommended {
+            origins.extend(known.every_rule().map(|rule| (rule.clone(), preset.span)));
         }
+        enablement = match preset.value {
+            RulePreset::Recommended => enablement,
+            RulePreset::EveryRule => {
+                enablement.enabling_every_rule_and_code(known.every_rule().cloned())
+            }
+            RulePreset::NoRule => known.every_rule().fold(enablement, |enablement, rule| {
+                enablement.with_state(rule.clone(), RuleState::Disabled)
+            }),
+        };
     }
     let baseline = enablement.clone();
     let mut permission = SuppressionPermission::Allowed;
@@ -209,7 +210,12 @@ pub fn resolve_lint_settings(
         for check in selector.checks() {
             match check {
                 RuleCheck::OneCode { rule, code } => {
-                    let state = state_of_level(setting.level.value, RuleState::Enabled);
+                    let state = state_of_level(
+                        setting.level.value,
+                        baseline
+                            .state_set_for_code(&rule, &code)
+                            .unwrap_or(RuleState::Enabled),
+                    );
                     code_origins.insert((rule.clone(), code.clone()), setting.level.span);
                     if !state.is_enabled() {
                         enabling_code_settings.remove(&(rule.clone(), code.clone()));
