@@ -52,7 +52,7 @@ WASM_BINDGEN_VERSION                   = { value = "{{ tools['wasm-bindgen'].ver
 }
 "upstream/schemastore"              = {
   url    = "https://github.com/SchemaStore/schemastore.git",
-  ref    = "85c163f78181ed3b6c18c33d2840025073260b1f",
+  ref    = "9953c64ebd074d60d5dd3305a9a41d18fb74dfb7",
   filter = "blob:none"
 }
 "upstream/yaml-test-suite"          = {
