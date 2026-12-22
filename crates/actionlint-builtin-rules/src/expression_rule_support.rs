@@ -10,7 +10,7 @@ use actionlint_typed_project_expressions::{
     ExpressionMeaning, ExpressionOccurrence, ExpressionOwner, declared_event_names,
 };
 use actionlint_workflow_model::{
-    EmbeddedExpression, StepSequenceOwner, TriggerEventName, Workflow,
+    EmbeddedExpression, Job, StepSequenceOwner, TriggerEventName, Workflow,
 };
 
 pub(crate) fn source_span(expression: &EmbeddedExpression, span_in_expression: Span) -> Span {
@@ -79,6 +79,17 @@ pub(crate) fn character_name(character: char) -> String {
     } else {
         format!("U+{:04X}", u32::from(character))
     }
+}
+
+const LONGEST_EXPRESSION_QUOTED_IN_A_MESSAGE: usize = 60;
+
+/// The text in quotes when it is short and every character in it is visible.
+pub(crate) fn quoted_short_visible_text(text: &str) -> Option<String> {
+    let every_character_is_visible = text
+        .chars()
+        .all(|character| character == ' ' || character.is_ascii_graphic());
+    (every_character_is_visible && text.len() <= LONGEST_EXPRESSION_QUOTED_IN_A_MESSAGE)
+        .then(|| format!("\"{text}\""))
 }
 
 pub(crate) fn subexpressions(expression: &Expression) -> Vec<&Expression> {
@@ -164,6 +175,22 @@ pub(crate) fn owning_workflow(owner: ExpressionOwner<'_>) -> Option<&Workflow> {
             ..
         }) => Some(workflow),
         ExpressionOwner::Step(StepSite {
+            owner: StepSequenceOwner::CompositeAction { .. },
+            ..
+        })
+        | ExpressionOwner::ActionManifest { .. } => None,
+    }
+}
+
+pub(crate) fn owning_job(owner: ExpressionOwner<'_>) -> Option<&Job> {
+    match owner {
+        ExpressionOwner::Job { job, .. }
+        | ExpressionOwner::Step(StepSite {
+            owner: StepSequenceOwner::Job { job, .. },
+            ..
+        }) => Some(job),
+        ExpressionOwner::Workflow { .. }
+        | ExpressionOwner::Step(StepSite {
             owner: StepSequenceOwner::CompositeAction { .. },
             ..
         })

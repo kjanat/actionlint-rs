@@ -149,6 +149,76 @@ fn expression_syntax_quotes_a_short_expression_and_names_the_character_of_a_long
 }
 
 #[test]
+fn a_message_names_an_invisible_character_and_leaves_out_a_text_over_several_lines() {
+    let invisible = job_step_and_composite_step_findings(
+        "github.sha\u{200B}",
+        "github.sha\u{200B}",
+        "expression-syntax",
+    );
+    similar_asserts::assert_eq!(
+        actual: invisible[0].message,
+        expected: "U+200B isn't valid here, GitHub refuses this file"
+    );
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: |
+                      echo ${{ (github.ref
+                        ).foo }}
+        "#},
+    );
+    similar_asserts::assert_eq!(
+        actual: findings(&fixture.build(), "expression-type")
+            .iter()
+            .map(|finding| finding.message.as_str())
+            .collect::<Vec<_>>(),
+        expected: ["this value is text, so \".foo\" is always empty"]
+    );
+}
+
+#[test]
+fn a_job_that_would_close_a_needs_cycle_is_no_advice_for_needs() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ${{ needs.build.result }} ${{ needs.deploy.result }}
+              test:
+                needs: build
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+              deploy:
+                needs: test
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
+    );
+    similar_asserts::assert_eq!(
+        actual: findings(&fixture.build(), "expression-reference")
+            .iter()
+            .map(|finding| finding.message.as_str())
+            .collect::<Vec<_>>(),
+        expected: [
+            "property \"build\" does not exist",
+            "property \"deploy\" does not exist",
+        ]
+    );
+}
+
+#[test]
 fn expression_syntax_asks_for_single_quotes_where_a_string_stands_in_double_quotes() {
     let found = job_step_and_composite_step_findings(
         r#"github.ref == "x""#,

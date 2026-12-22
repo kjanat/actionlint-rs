@@ -1011,6 +1011,10 @@ fn a_code_that_is_off_by_default_comes_on_by_its_own_name_or_with_every_rule() {
         ("{ preset: recommended }", [true, false]),
         ("{ preset: all }", [true, true]),
         ("{ preset: none }", [false, false]),
+        (
+            "{ preset: none, security: { pasted-values: on } }",
+            [true, false],
+        ),
         ("{ security: { pasted-values: on } }", [true, false]),
         ("{ security: { pasted-values/secret: on } }", [true, true]),
         (

@@ -13,7 +13,9 @@ use actionlint_typed_project_expressions::{
 };
 
 use crate::context_availability::site_description;
-use crate::expression_rule_support::{analyzed_problems, receiver_of_property_at, source_span};
+use crate::expression_rule_support::{
+    analyzed_problems, quoted_short_visible_text, receiver_of_property_at, source_span,
+};
 
 pub struct ExpressionType;
 
@@ -163,7 +165,8 @@ fn property_of_a_value_without_properties(
                 .text
                 .get(receiver.span.start().to_usize()..receiver.span.end().to_usize())
         })
-        .map_or_else(|| "this value".to_owned(), |text| format!("\"{text}\""));
+        .and_then(quoted_short_visible_text)
+        .unwrap_or_else(|| "this value".to_owned());
     let kind = match found {
         ValueType::String => "text",
         ValueType::Number => "a number",

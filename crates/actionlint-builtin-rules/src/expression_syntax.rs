@@ -7,9 +7,9 @@ use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, Rul
 use actionlint_typed_project_expressions::ExpressionOccurrence;
 use actionlint_workflow_model::{InterpolatedSegment, InterpolatedText};
 
-use crate::expression_rule_support::{character_name, owning_workflow, source_span};
-
-const LONGEST_EXPRESSION_QUOTED_IN_A_MESSAGE: usize = 60;
+use crate::expression_rule_support::{
+    character_name, owning_workflow, quoted_short_visible_text, source_span,
+};
 
 pub struct ExpressionSyntax;
 
@@ -176,16 +176,6 @@ fn syntax_error_wording(
     }
 }
 
-fn expression_or_character(written: &str, character: char) -> String {
-    let fits_in_a_message = written.chars().count() <= LONGEST_EXPRESSION_QUOTED_IN_A_MESSAGE
-        && !written.chars().any(char::is_control);
-    if fits_in_a_message {
-        format!("\"{written}\"")
-    } else {
-        character_name(character)
-    }
-}
-
 fn syntax_error_message(error: &SyntaxError, written: &str, refusal: &str) -> String {
     match &error.kind {
         SyntaxErrorKind::NulCharacter => "the expression contains U+0000".to_owned(),
@@ -196,7 +186,7 @@ fn syntax_error_message(error: &SyntaxError, written: &str, refusal: &str) -> St
         ),
         SyntaxErrorKind::IllegalCharacterInName { found } => format!(
             "{} isn't valid here, {refusal}",
-            expression_or_character(written, *found)
+            quoted_short_visible_text(written).unwrap_or_else(|| character_name(*found))
         ),
         SyntaxErrorKind::UnrecognizedNumber => "the runner cannot read this as a number".to_owned(),
         SyntaxErrorKind::NumberOutsideTheDoubleRange => {

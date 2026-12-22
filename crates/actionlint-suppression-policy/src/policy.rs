@@ -127,18 +127,14 @@ impl RuleEnablement {
             })
     }
 
-    /// Every rule and every code has `state`, as a preset sets it.
-    pub fn with_state_of_every_rule_and_code(
-        self,
-        rules: impl IntoIterator<Item = RuleId>,
-        state: RuleState,
-    ) -> Self {
+    /// Enables every rule, and every code that is off by default.
+    pub fn enabling_every_rule_and_code(self, rules: impl IntoIterator<Item = RuleId>) -> Self {
         rules.into_iter().fold(
             Self {
-                code_states: Default::default(),
+                code_states: BTreeMap::new(),
                 ..self
             },
-            |enablement, rule| enablement.with_state(rule, state),
+            |enablement, rule| enablement.with_state(rule, RuleState::Enabled),
         )
     }
 
