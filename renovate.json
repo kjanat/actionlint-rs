@@ -63,6 +63,33 @@
 	],
 	"packageRules": [
 		{
+			"matchManagers": [
+				"cargo"
+			],
+			"matchPackageNames": [
+				"oxc_*"
+			],
+			"groupName": "oxc crates"
+		},
+		{
+			"matchManagers": [
+				"cargo"
+			],
+			"matchPackageNames": [
+				"ruff_*"
+			],
+			"groupName": "ruff crates"
+		},
+		{
+			"matchManagers": [
+				"cargo"
+			],
+			"matchPackageNames": [
+				"wasmtime*"
+			],
+			"groupName": "wasmtime crates"
+		},
+		{
 			"matchPackageNames": [
 				"YamlDotNet.Signed"
 			],
