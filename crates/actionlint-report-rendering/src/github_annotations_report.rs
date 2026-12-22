@@ -77,6 +77,11 @@ fn title(diagnostic: &Diagnostic) -> String {
     }
 }
 
+/// GitHub lists the annotations of every tool in a run together and names no tool.
+fn title_naming_actionlint(title: &str) -> String {
+    format!("actionlint ({title})")
+}
+
 fn wrapped_at_word_boundaries(line: &str) -> Vec<String> {
     let mut wrapped = Vec::new();
     let mut current = String::new();
@@ -225,7 +230,7 @@ impl AnnotationOfFindings<'_> {
     }
 
     fn command_line(&self) -> String {
-        let mut annotation = Annotation::new().title(self.title());
+        let mut annotation = Annotation::new().title(title_naming_actionlint(&self.title()));
         if let Some(file) = self.findings.first().and_then(|finding| finding.file) {
             annotation = annotation.file(file);
         }
@@ -307,7 +312,7 @@ fn list_of_findings_without_an_annotation(
     format!(
         "{}\n",
         Annotation::new()
-            .title(title)
+            .title(title_naming_actionlint(&title))
             .command(level.kind(), lines.join("\n"))
     )
 }
