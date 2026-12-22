@@ -1,0 +1,6 @@
+name: probe-post-if-without-post
+description: Node action with post-if and no post
+runs:
+  using: node24
+  main: index.js
+  post-if: always()

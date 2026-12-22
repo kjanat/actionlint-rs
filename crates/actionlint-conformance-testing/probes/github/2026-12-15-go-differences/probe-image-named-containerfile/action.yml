@@ -1,0 +1,5 @@
+name: probe-image-named-containerfile
+description: Container action whose image is Containerfile
+runs:
+  using: docker
+  image: Containerfile

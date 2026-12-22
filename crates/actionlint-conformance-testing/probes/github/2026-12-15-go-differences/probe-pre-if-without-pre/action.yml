@@ -1,0 +1,6 @@
+name: probe-pre-if-without-pre
+description: Node action with pre-if and no pre
+runs:
+  using: node24
+  main: index.js
+  pre-if: always()

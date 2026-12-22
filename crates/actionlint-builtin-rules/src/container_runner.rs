@@ -3,7 +3,7 @@ use actionlint_rule_api::{
     ContainerOrService, ContainerOrServiceView, ContainerRole, Reporter, Rule, RuleCode,
     RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::RunnerOperatingSystem;
+use actionlint_workflow_model::{Container, RunnerOperatingSystem, Templated};
 
 pub struct ContainerRunner;
 
@@ -14,6 +14,16 @@ pub const CONTAINER_ON_RUNNER_WITHOUT_LINUX: RuleCode =
 pub const CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode =
     RuleCode::new("container-on-runner-without-docker-daemon", Severity::Error)
         .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+
+/// GitHub runs a job with `container: ''` or a null `container` without a container.
+fn runs_without_a_container(subject: &ContainerOrServiceView<'_>) -> bool {
+    matches!(subject.role, ContainerRole::JobContainer)
+        && matches!(
+            subject.container,
+            Templated::Literal(container)
+                if matches!(&container.value, Container::Image(image) if image.is_empty())
+        )
+}
 
 impl Rule for ContainerRunner {
     type Subject = ContainerOrService;
@@ -33,6 +43,9 @@ impl Rule for ContainerRunner {
         context: &RuleContext<'project, ContainerOrService>,
         report: &mut Reporter,
     ) {
+        if runs_without_a_container(subject) {
+            return;
+        }
         let container = match subject.role {
             ContainerRole::JobContainer => "job container".to_owned(),
             ContainerRole::ServiceContainer { name } => {

@@ -1,5 +1,5 @@
 use indoc::indoc;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use actionlint::report_rendering::{
     JsonBlocking, JsonByteSpan, JsonColumnUnit, JsonDiagnostic, JsonLocation, JsonPosition,
@@ -10,21 +10,15 @@ use actionlint::{
     WorkflowServiceProblem,
 };
 use actionlint_conformance_testing::go_comparison::{
-    CodedFindingPosition, ComparisonInputIdentifier, FindingDifferences, FindingPosition,
-    GoAssessmentGroup, GoTestProject, InputTexts, RUST_CONFIGURATION_WITHOUT_SETTINGS,
-    RecordedGoDifferences, RecordedGoDifferencesError, RecordedGoFinding, RecordedGoFindings,
-    RecordedGoFindingsError, RecordedGoInput, RustCheckInputs, RustFinding, RustFindingsError,
-    compare_with_recorded_go_differences, finding_differences, observe_rust_findings,
-    parse_recorded_go_differences, pinned_upstream_actionlint_commit, read_input_texts,
-    read_recorded_go_findings, rust_configuration_text, rust_findings_of_report,
-    sha256_hexadecimal,
-};
-use actionlint_conformance_testing::go_comparison::{
-    ComparisonPlugins, EnforcedPolicyFixture, FixtureGoArgumentError, GoTestProjectFile,
-    RecordedGoCheckFlags, go_test_project, recorded_go_check_flags,
-};
-use actionlint_conformance_testing::reference_conformance::{
-    AssessmentCategory, AssessmentFinding,
+    BOUNDED_FIXTURE_MANIFEST, CodedFindingPosition, ComparisonInputIdentifier, ComparisonPlugins,
+    EnforcedPolicyFixture, FindingDifferences, FindingPosition, FixtureGoArgumentError,
+    GoTestProject, GoTestProjectFile, InputTexts, REFERENCE_CHECKOUT_DIRECTORY,
+    REFERENCE_CORPUS_DIRECTORY, RUST_CONFIGURATION_WITHOUT_SETTINGS, RecordedGoCheckFlags,
+    RecordedGoFinding, RecordedGoFindings, RecordedGoFindingsError, RecordedGoInput,
+    RustCheckInputs, RustFinding, RustFindingsError, comparison_input_identifiers,
+    finding_differences, go_test_project, is_reference_corpus_workflow, observe_rust_findings,
+    pinned_upstream_actionlint_commit, read_input_texts, read_recorded_go_findings,
+    recorded_go_check_flags, rust_configuration_text, rust_findings_of_report, sha256_hexadecimal,
 };
 
 fn position(line: u32, rule: &str) -> FindingPosition {
@@ -52,14 +46,6 @@ fn uncoded(positions: &[FindingPosition]) -> Vec<CodedFindingPosition> {
 
 fn input(identifier: &str) -> ComparisonInputIdentifier {
     ComparisonInputIdentifier::new(identifier)
-}
-
-fn assessed(category: AssessmentCategory) -> AssessmentFinding {
-    AssessmentFinding {
-        category,
-        rationale: "a reason".to_owned(),
-        sources: vec!["source".to_owned()],
-    }
 }
 
 #[test]
@@ -140,195 +126,6 @@ fn a_go_rule_mapped_to_one_code_pairs_only_with_a_rust_finding_of_that_code() {
     similar_asserts::assert_eq!(
         actual: finding_differences(&go, &rust),
         expected: FindingDifferences::default()
-    );
-}
-
-fn recorded(groups: Vec<GoAssessmentGroup>) -> RecordedGoDifferences {
-    RecordedGoDifferences {
-        assessment_groups: groups,
-    }
-}
-
-fn group(
-    category: AssessmentCategory,
-    differences: &[(&str, FindingDifferences)],
-) -> GoAssessmentGroup {
-    GoAssessmentGroup {
-        findings: vec![assessed(category)],
-        differences: differences
-            .iter()
-            .map(|(identifier, differences)| (input(identifier), differences.clone()))
-            .collect(),
-    }
-}
-
-fn only_go(positions: &[FindingPosition]) -> FindingDifferences {
-    FindingDifferences {
-        only_go: positions.to_vec(),
-        only_rust: Vec::new(),
-    }
-}
-
-fn only_rust(positions: &[FindingPosition]) -> FindingDifferences {
-    FindingDifferences {
-        only_go: Vec::new(),
-        only_rust: uncoded(positions),
-    }
-}
-
-#[test]
-fn the_comparison_finds_unrecorded_stale_and_orphaned_records() {
-    let observed = BTreeMap::from([
-        (input("same"), FindingDifferences::default()),
-        (
-            input("split"),
-            FindingDifferences {
-                only_go: vec![position(1, "a")],
-                only_rust: uncoded(&[position(1, "b")]),
-            },
-        ),
-        (input("new"), only_go(&[position(4, "d")])),
-        (input("partly-gone"), only_rust(&[position(5, "e")])),
-    ]);
-    let records = recorded(vec![
-        group(
-            AssessmentCategory::SameFindingDifferentRuleOrPosition,
-            &[
-                ("split", only_go(&[position(1, "a")])),
-                (
-                    "partly-gone",
-                    only_rust(&[position(5, "e"), position(6, "e")]),
-                ),
-            ],
-        ),
-        group(
-            AssessmentCategory::ReferenceGap,
-            &[
-                ("split", only_rust(&[position(1, "b")])),
-                ("removed", only_go(&[position(9, "z")])),
-            ],
-        ),
-    ]);
-    let report = compare_with_recorded_go_differences(&observed, &records);
-    similar_asserts::assert_eq!(actual: report.inputs, expected: 4);
-    similar_asserts::assert_eq!(actual: report.matching_inputs, expected: 1);
-    similar_asserts::assert_eq!(
-        actual: report.unrecorded_differences,
-        expected: BTreeMap::from([(input("new"), only_go(&[position(4, "d")]))])
-    );
-    similar_asserts::assert_eq!(
-        actual: report.stale_records,
-        expected: BTreeMap::from([(input("partly-gone"), only_rust(&[position(6, "e")]))])
-    );
-    similar_asserts::assert_eq!(actual: report.records_without_input, expected: [input("removed")]);
-    similar_asserts::assert_eq!(
-        actual: report.differences_by_category,
-        expected: BTreeMap::from([
-            (AssessmentCategory::SameFindingDifferentRuleOrPosition, 2),
-            (AssessmentCategory::ReferenceGap, 1),
-        ])
-    );
-    similar_asserts::assert_eq!(
-        actual: report.differences_by_rule,
-        expected: BTreeMap::from([
-            ("a".to_owned(), 1),
-            ("b".to_owned(), 1),
-            ("d".to_owned(), 1),
-            ("e".to_owned(), 1),
-        ])
-    );
-}
-
-fn parsed(groups: serde_json::Value) -> Result<RecordedGoDifferences, RecordedGoDifferencesError> {
-    parse_recorded_go_differences(&serde_json::json!({ "assessment_groups": groups }).to_string())
-}
-
-#[test]
-fn recorded_differences_are_validated() {
-    let difference =
-        serde_json::json!({ "input": { "only_go": [{ "line": 1, "column": 1, "rule": "a" }] } });
-    let finding = serde_json::json!({ "category": "reference-gap", "rationale": "why", "sources": ["proof"] });
-    similar_asserts::assert_eq!(
-        actual: parsed(serde_json::json!([{ "findings": [finding], "differences": difference }]))
-            .map(drop),
-        expected: Ok(())
-    );
-    similar_asserts::assert_eq!(
-        actual: parsed(serde_json::json!([{ "findings": [finding], "differences": {} }])),
-        expected: Err(RecordedGoDifferencesError::GroupWithoutDifferences { group_index: 0 })
-    );
-    similar_asserts::assert_eq!(
-        actual: parsed(serde_json::json!([{ "findings": [], "differences": difference }])),
-        expected: Err(RecordedGoDifferencesError::GroupWithoutFindings { group_index: 0 })
-    );
-    similar_asserts::assert_eq!(
-        actual: parsed(serde_json::json!([{ "findings": [finding], "differences": { "input": {} } }])),
-        expected: Err(RecordedGoDifferencesError::InputWithoutDifferences {
-            group_index: 0,
-            input: input("input")
-        })
-    );
-    similar_asserts::assert_eq!(
-        actual: parsed(serde_json::json!([{
-            "findings": [{ "category": "reference-gap", "rationale": " ", "sources": ["proof"] }],
-            "differences": difference
-        }])),
-        expected: Err(RecordedGoDifferencesError::BlankRationale { group_index: 0 })
-    );
-    similar_asserts::assert_eq!(
-        actual: parsed(serde_json::json!([{
-            "findings": [{ "category": "reference-gap", "rationale": "why" }],
-            "differences": difference
-        }])),
-        expected: Err(RecordedGoDifferencesError::AssessmentWithoutSources {
-            group_index: 0,
-            category: AssessmentCategory::ReferenceGap
-        })
-    );
-    similar_asserts::assert_eq!(
-        actual: parsed(serde_json::json!([{
-            "findings": [{ "category": "unassessed", "rationale": "not read yet" }],
-            "differences": difference
-        }]))
-        .map(drop),
-        expected: Ok(())
-    );
-    similar_asserts::assert_eq!(
-        actual: parsed(serde_json::json!([{
-            "findings": [{ "category": "reference-gap", "rationale": "why", "sources": [""] }],
-            "differences": difference
-        }])),
-        expected: Err(RecordedGoDifferencesError::BlankSource { group_index: 0 })
-    );
-    similar_asserts::assert_eq!(
-        actual: parse_recorded_go_differences("{"),
-        expected: Err(RecordedGoDifferencesError::MalformedJson { line: 1, column: 1 })
-    );
-}
-
-#[test]
-fn an_only_rust_record_names_the_code_of_its_finding() {
-    let finding =
-        serde_json::json!({ "category": "extra-lint", "rationale": "why", "sources": ["proof"] });
-    let with_code = serde_json::json!({ "line": 1, "column": 1, "rule": "a", "code": "b" });
-    similar_asserts::assert_eq!(
-        actual: parsed(serde_json::json!([{
-            "findings": [finding],
-            "differences": { "input": { "only_rust": [with_code] } }
-        }]))
-        .map(|recorded| recorded.assessment_groups[0].differences[&input("input")].clone()),
-        expected: Ok(FindingDifferences {
-            only_go: Vec::new(),
-            only_rust: vec![coded(position(1, "a"), "b")],
-        })
-    );
-    similar_asserts::assert_eq!(
-        actual: parsed(serde_json::json!([{
-            "findings": [finding],
-            "differences": { "input": { "only_rust": [{ "line": 1, "column": 1, "rule": "a" }] } }
-        }]))
-        .map(drop),
-        expected: Err(RecordedGoDifferencesError::MalformedJson { line: 1, column: 92 })
     );
 }
 
@@ -430,6 +227,67 @@ fn input_texts_must_match_the_recorded_hashes() {
     similar_asserts::assert_eq!(
         actual: read_recorded_go_findings(&directory.join("malformed.json")),
         expected: Err(RecordedGoFindingsError::MalformedJson { line: 1, column: 1 })
+    );
+}
+
+#[test]
+fn a_reference_corpus_workflow_is_a_yaml_file_where_the_go_fixture_tests_read_workflows() {
+    let names = [
+        ("ok/a.yaml", true),
+        ("err/a.YML", true),
+        ("Examples/a.yml", true),
+        ("bench/a.yml", true),
+        ("repositories/a.yml", true),
+        ("ok/sub/a.yml", false),
+        ("ok/a.json", false),
+        ("ok/.yml", false),
+        ("other/a.yml", false),
+        ("projects/p/workflows/a.yml", true),
+        ("projects/p/reusable/sub/a.yaml", true),
+        ("projects/workflows/a.yml", false),
+        ("projects/p/action.yml", false),
+        ("x/.github/workflows/a.yml", true),
+        (".github/reusable/a.yml", true),
+        ("x/.github/actions/a/action.yml", false),
+    ];
+    similar_asserts::assert_eq!(
+        actual: names
+            .iter()
+            .map(|(name, _)| (*name, is_reference_corpus_workflow(name)))
+            .collect::<Vec<_>>(),
+        expected: names.to_vec()
+    );
+}
+
+#[test]
+fn the_comparison_inputs_are_the_bounded_fixtures_and_the_reference_corpus_workflows() {
+    let fixture = ProjectFixture::new("comparison-inputs");
+    fixture.write(
+        BOUNDED_FIXTURE_MANIFEST,
+        br#"{ "fixtures": [{ "file": "a.yml", "focus": [] }, { "id": "named", "file": "b.yml" }] }"#,
+    );
+    let corpus = format!("{REFERENCE_CHECKOUT_DIRECTORY}/{REFERENCE_CORPUS_DIRECTORY}");
+    fixture.write(&format!("{corpus}/ok/c.yaml"), b"on: push\n");
+    fixture.write(
+        &format!("{corpus}/ok/.github/actions/x/action.yml"),
+        b"name: x\n",
+    );
+    similar_asserts::assert_eq!(
+        actual: comparison_input_identifiers(&fixture.0),
+        expected: Ok(BTreeSet::from([
+            input("bounded/a.yml"),
+            input("bounded/named"),
+            input(&format!("{REFERENCE_CORPUS_DIRECTORY}/ok/c.yaml")),
+        ]))
+    );
+    let without_corpus = ProjectFixture::new("comparison-inputs-without-corpus");
+    without_corpus.write(BOUNDED_FIXTURE_MANIFEST, br#"{ "fixtures": [] }"#);
+    similar_asserts::assert_eq!(
+        actual: comparison_input_identifiers(&without_corpus.0),
+        expected: Err(RecordedGoFindingsError::UnreadableFile {
+            path: without_corpus.0.join(&corpus),
+            error_kind: std::io::ErrorKind::NotFound,
+        })
     );
 }
 
@@ -782,7 +640,44 @@ fn a_bounded_fixture_under_a_workflows_directory_is_a_project_of_that_directory(
 }
 
 #[test]
-fn findings_in_other_files_of_a_go_test_project_stay_outside_the_comparison() {
+fn a_bounded_action_manifest_is_a_project_of_its_own_directory() {
+    let fixture = ProjectFixture::new("bounded-action-manifests");
+    fixture.write(
+        "tests/fixtures/go-codes/missing-file/missing-file/action.yml",
+        b"name: n\n",
+    );
+    fixture.write(
+        "tests/fixtures/go-codes/missing-file/missing-file/Dockerfile",
+        b"FROM alpine:3\n",
+    );
+    fixture.write("tests/fixtures/action.yml", b"name: n\n");
+    let project = go_test_project(
+        &fixture.0,
+        &recorded_input(
+            "bounded/go-codes/missing-file/missing-file/action.yml",
+            "tests/fixtures/go-codes/missing-file/missing-file/action.yml",
+        ),
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: project_paths(&project),
+        expected: (
+            Some("bounded/go-codes/missing-file/missing-file"),
+            vec!["Dockerfile", "action.yml"]
+        )
+    );
+    similar_asserts::assert_eq!(
+        actual: go_test_project(
+            &fixture.0,
+            &recorded_input("bounded/action.yml", "tests/fixtures/action.yml"),
+        )
+        .unwrap(),
+        expected: GoTestProject::InputAlone
+    );
+}
+
+#[test]
+fn findings_in_other_files_of_a_go_test_project_keep_their_file() {
     let texts = InputTexts {
         source: indoc! {r#"
             on: push
@@ -825,7 +720,7 @@ fn findings_in_other_files_of_a_go_test_project_stay_outside_the_comparison() {
             .iter()
             .map(|finding| finding.position.file.as_deref())
             .collect::<BTreeSet<_>>(),
-        expected: BTreeSet::from([None])
+        expected: BTreeSet::from([None, Some("inputs/fixtures/project/workflows/reusable.yaml")])
     );
     let workflow_call_codes = |findings: &[RustFinding]| {
         findings

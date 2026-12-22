@@ -113,7 +113,6 @@ fn parallel_steps_accepts_the_language_service_and_go_parallel_step_fixtures() {
 
 /// GitHub rejects a workflow file with an expression in `background` at load, and the Go
 /// implementation accepts its fixture `ok/parallel_step_refs.yaml` with one.
-/// `go_differences.json` records the difference as a reference gap.
 ///
 /// ```yaml
 /// - id: maybe

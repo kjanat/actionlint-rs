@@ -1,21 +1,20 @@
+mod comparison_inputs;
 mod finding_differences;
 mod observed_go_comparison;
-mod recorded_go_differences;
 mod recorded_go_findings;
 mod rust_findings;
 
+pub use comparison_inputs::{
+    BOUNDED_FIXTURE_MANIFEST, REFERENCE_CHECKOUT_DIRECTORY, REFERENCE_CORPUS_DIRECTORY,
+    comparison_input_identifiers, is_reference_corpus_workflow,
+};
 pub use finding_differences::{
     CodedFindingPosition, FindingDifferences, FindingPosition, finding_differences,
     positions_missing_from,
 };
 pub use observed_go_comparison::{
-    GoComparisonError, ObservedInput, RECORDED_GO_DIFFERENCES_FILE, RECORDED_GO_FINDINGS_FILE,
-    conformance_crate_directory, observe_go_comparison, repository_root,
-};
-pub use recorded_go_differences::{
-    GoAssessmentGroup, GoComparisonReport, RecordedGoDifferences, RecordedGoDifferencesError,
-    compare_with_recorded_go_differences, parse_recorded_go_differences,
-    read_recorded_go_differences, validate_recorded_go_differences,
+    GoComparisonError, ObservedInput, RECORDED_GO_FINDINGS_FILE, conformance_crate_directory,
+    observe_go_comparison, observe_go_comparison_input, repository_root,
 };
 pub use recorded_go_findings::{
     ComparisonInputIdentifier, InputTexts, RecordedGoFinding, RecordedGoFindings,
