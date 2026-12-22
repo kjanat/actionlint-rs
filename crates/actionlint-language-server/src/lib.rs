@@ -19,7 +19,6 @@ mod published_finding_validity;
 mod remote_document_files;
 #[cfg(not(target_arch = "wasm32"))]
 mod remote_document_files_in_directory;
-mod rule_code_catalogue;
 mod rule_explanation;
 #[cfg(test)]
 mod rule_explanation_tests;
@@ -36,9 +35,9 @@ pub use crate::json_rpc_message::{
 #[cfg(not(target_arch = "wasm32"))]
 pub use crate::language_server::{LanguageServerError, LanguageServerHost, serve};
 pub use crate::language_server_session::{
-    ANALYSIS_INCOMPLETE_CODE, ANALYSIS_NOTES_METHOD, ClientMessageOutcome, FIX_ALL_KIND,
-    FIX_ALL_TITLE, LanguageServerSession, LanguageServerSessionError, SERVER_NAME, ServerExit,
-    WATCHED_FILE_GLOBS, WATCHED_FILES_REGISTRATION_ID,
+    ANALYSIS_NOTES_METHOD, ClientMessageOutcome, FIX_ALL_KIND, FIX_ALL_TITLE,
+    LanguageServerSession, LanguageServerSessionError, SERVER_NAME, ServerExit, WATCHED_FILE_GLOBS,
+    WATCHED_FILES_REGISTRATION_ID,
 };
 pub use crate::open_document_overlay::OpenDocumentOverlay;
 pub use crate::position_conversion::{

@@ -35,22 +35,13 @@ interface types {
         run-script(list<string>),
     }
 
-    enum github-run-effect {
-        run-fails-at-load-or-startup,
-        step-or-job-fails-when-reached,
-        run-succeeds-while-the-step-or-job-does-nothing,
-        no-effect-on-the-run,
-    }
-
     record rule-code {
         name: string,
         default-severity: severity,
-        effect-on-github-run: option<github-run-effect>,
     }
 
     record rule-code-family {
         prefix: string,
-        effect-on-github-run: option<github-run-effect>,
     }
 
     enum rule-default-state {

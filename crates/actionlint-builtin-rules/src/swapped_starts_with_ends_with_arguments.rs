@@ -1,8 +1,7 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_expression_syntax::ExpressionKind;
 use actionlint_rule_api::{
-    Expression, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_typed_project_expressions::ExpressionOccurrence;
 
@@ -12,11 +11,8 @@ use crate::expression_rule_support::{
 
 pub struct SwappedStartsWithEndsWithArguments;
 
-pub const LITERAL_SEARCHED_FOR_COMPUTED_AFFIX: RuleCode = RuleCode::new(
-    "literal-searched-for-computed-affix",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const LITERAL_SEARCHED_FOR_COMPUTED_AFFIX: RuleCode =
+    RuleCode::new("literal-searched-for-computed-affix", Severity::Warning);
 
 impl Rule for SwappedStartsWithEndsWithArguments {
     type Subject = Expression;

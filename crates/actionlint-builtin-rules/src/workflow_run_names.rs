@@ -4,9 +4,7 @@ use actionlint_project_model::{
     DeclaredWorkflowName, DocumentRole, WorkflowNameCoverage, WorkflowNameDeclaration,
     WorkflowNameInventory,
 };
-use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile,
-};
+use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile};
 use actionlint_workflow_model::{
     ParsedFilterPattern, TriggerConfiguration, TriggerEvent, TriggerEventName, TriggerFilterKind,
     TriggerFilterPattern, Workflow,
@@ -14,16 +12,12 @@ use actionlint_workflow_model::{
 
 pub struct WorkflowRunNames;
 
-pub const WORKFLOW_PATTERN_MATCHES_NO_WORKFLOW: RuleCode = RuleCode::new(
-    "workflow-pattern-matches-no-workflow",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const WORKFLOW_PATTERN_MATCHES_NO_WORKFLOW: RuleCode =
+    RuleCode::new("workflow-pattern-matches-no-workflow", Severity::Warning);
 
 pub const WORKFLOW_PATTERNS_EXCLUDE_EVERY_WORKFLOW: RuleCode = RuleCode::new(
     "workflow-patterns-exclude-every-workflow",
     Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
 );
 
 impl Rule for WorkflowRunNames {

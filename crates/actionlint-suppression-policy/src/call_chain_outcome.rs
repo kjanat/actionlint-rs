@@ -1,17 +1,15 @@
 use std::collections::BTreeSet;
 
-use actionlint_diagnostic::Location;
+use actionlint_diagnostic::{EvaluationPoint, Location};
 use actionlint_expression_types::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
 use actionlint_project_model::{
-    ActionDeclaration, DocumentId, DocumentKind, Project, UsesCaller, UsesResolution, UsesSite,
+    ActionDeclaration, DocumentId, Project, UsesCaller, UsesResolution, UsesSite,
     step_sequences_of, steps_in_sequence,
 };
-use actionlint_rule_api::GithubRunEffect;
-use actionlint_source_text::Span;
 use actionlint_workflow_model::{
-    Condition, Document, EmbeddedExpression, EnvironmentVariables, Job, JobKind, Step,
-    StepExecution, StepSequenceOwner, Templated,
+    Condition, Document, EmbeddedExpression, Job, JobKind, Step, StepExecution, StepSequenceOwner,
+    Templated,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -45,32 +43,16 @@ impl CallChainOutcome {
     }
 }
 
-pub fn caller_establishes_the_failure(
-    effect: GithubRunEffect,
-    origin: DocumentKind,
-    outcome: CallChainOutcome,
-) -> bool {
-    if !effect.fails_the_run() {
-        return false;
-    }
-    match (effect, origin, outcome) {
-        (GithubRunEffect::RunFailsAtLoadOrStartup, DocumentKind::Workflow, _)
-        | (_, _, CallChainOutcome::EveryCallInTheChainRuns) => true,
+/// A finding that GitHub reads at workflow load fails every run of its workflow. A finding at any
+/// other evaluation point fails the run only when every call in the chain that reaches it runs.
+pub fn caller_establishes_the_failure(point: EvaluationPoint, outcome: CallChainOutcome) -> bool {
+    match (point, outcome) {
+        (EvaluationPoint::WorkflowLoad, _) | (_, CallChainOutcome::EveryCallInTheChainRuns) => true,
         (
-            GithubRunEffect::RunFailsAtLoadOrStartup,
-            DocumentKind::ActionManifest,
-            CallChainOutcome::FailureToleratedByContinueOnErrorOfStep
-            | CallChainOutcome::FailureToleratedByContinueOnErrorOfJob
-            | CallChainOutcome::CallDependsOnConditionDecidedAtRuntime
-            | CallChainOutcome::CallSkippedByConstantCondition,
-        )
-        | (
-            GithubRunEffect::StepOrJobFailsWhenReached
-            | GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
-            | GithubRunEffect::JobFailsWhileTheRunnerSetsItUp
-            | GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing
-            | GithubRunEffect::NoEffectOnTheRun,
-            _,
+            EvaluationPoint::ActionLoadAtTheUsingStep
+            | EvaluationPoint::JobSetUp
+            | EvaluationPoint::StepEnvironmentOrCondition
+            | EvaluationPoint::StepRun,
             CallChainOutcome::FailureToleratedByContinueOnErrorOfStep
             | CallChainOutcome::FailureToleratedByContinueOnErrorOfJob
             | CallChainOutcome::CallDependsOnConditionDecidedAtRuntime
@@ -240,26 +222,6 @@ fn step_condition(step: &Step) -> Option<&Condition> {
     }
 }
 
-fn condition_span(condition: &Condition) -> Span {
-    match condition {
-        Condition::Implicit(expression) => expression.delimited_span,
-        Condition::Templated(templated) => templated.span(),
-        Condition::Empty { span } => *span,
-    }
-}
-
-fn step_environment(step: &Step) -> Option<&Templated<EnvironmentVariables>> {
-    match &step.execution {
-        StepExecution::UsesAction(uses) => uses.environment_variables.as_ref(),
-        StepExecution::RunScript(run) => run.environment_variables.as_ref(),
-        StepExecution::WaitForBackgroundSteps(_)
-        | StepExecution::WaitForAllBackgroundSteps(_)
-        | StepExecution::CancelBackgroundStep(_)
-        | StepExecution::Ambiguous(_)
-        | StepExecution::Undetermined => None,
-    }
-}
-
 /// Which conditions of the code that holds a finding decide whether its failure happens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OriginGuards {
@@ -271,7 +233,7 @@ pub enum OriginGuards {
 ///
 /// The runner evaluates the `env` of a step before its `if` and fails the step on an error
 /// there without applying its `continue-on-error`. An error while it evaluates the `if` fails the
-/// step the same way. Only the job guards a finding in a step `env` or a step `if`.
+/// step the same way. Only the job guards a finding whose evaluation point is a step `env` or `if`.
 /// A finding outside every job, such as one in the workflow `env`, fails the run when any job of
 /// the workflow that runs steps runs. A job that calls a reusable workflow passes it no `env`.
 ///
@@ -302,15 +264,6 @@ pub fn outcome_through_the_origin_step(
         let job = match sequence.owner {
             StepSequenceOwner::Job { job, .. } => Some(job),
             StepSequenceOwner::CompositeAction { .. } => None,
-        };
-        let in_the_step_environment = step_environment(step)
-            .is_some_and(|environment| environment.span().contains_span(origin.span));
-        let in_the_step_condition = step_condition(step)
-            .is_some_and(|condition| condition_span(condition).contains_span(origin.span));
-        let guards = if in_the_step_environment || in_the_step_condition {
-            OriginGuards::JobOnly
-        } else {
-            guards
         };
         Some(match guards {
             OriginGuards::StepAndJob => CallConditions {

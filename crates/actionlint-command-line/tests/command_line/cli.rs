@@ -836,7 +836,57 @@ fn a_trapping_plugin_leaves_the_report_incomplete_and_exits_with_status_two() {
 }
 
 #[test]
-fn a_report_format_without_notes_leaves_the_note_of_a_trapping_plugin_on_standard_error() {
+fn a_plugin_that_traps_on_one_file_leaves_the_findings_of_the_other_rules_plugins_and_files() {
+    let tree = ScratchTree::git_repository_in_target_directory("cli-trap-on-one-file");
+    let workflow_with_an_unknown_key_and_an_unnamed_step = |marker: &str| {
+        formatdoc! {r#"
+            # {marker}
+            on: push
+            colour: red
+            permissions: {{}}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo unnamed
+        "#}
+    };
+    tree.write(
+        ".github/workflows/trap.yml",
+        &workflow_with_an_unknown_key_and_an_unnamed_step("plugin-trap"),
+    );
+    tree.write(
+        WORKFLOW,
+        &workflow_with_an_unknown_key_and_an_unnamed_step("ordinary"),
+    );
+    let output = check_with_plugins(&tree, &[MISBEHAVING_PLUGIN, STEP_NAME_REQUIRED_PLUGIN], ".");
+    let report = json_check_report_of(&output);
+    let unknown_key = |file: &str| finding(file, "syntax-check/unknown-key", "error");
+    let missing_step_name = |file: &str| {
+        finding(
+            file,
+            "example:step-name-required/missing-step-name",
+            "warning",
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: (report.findings, report.complete, report.exit_code),
+        expected: (
+            vec![
+                finding(WORKFLOW, "misbehaving:misbehave/declared-code", "error"),
+                unknown_key(WORKFLOW),
+                missing_step_name(WORKFLOW),
+                unknown_key(".github/workflows/trap.yml"),
+                missing_step_name(".github/workflows/trap.yml"),
+            ],
+            false,
+            Some(2),
+        ),
+    );
+}
+
+#[test]
+fn a_text_report_leaves_the_note_of_a_trapping_plugin_on_standard_error() {
     let tree = ScratchTree::git_repository_in_target_directory("cli-trapping-plugin-oneline");
     tree.write(
         WORKFLOW,
@@ -852,7 +902,7 @@ fn a_report_format_without_notes_leaves_the_note_of_a_trapping_plugin_on_standar
                     run: echo named
         "#},
     );
-    for format in ["oneline", "text", "gcc", "github"] {
+    for format in ["pretty", "oneline", "text", "gcc", "github"] {
         let output = actionlint_in(tree.root())
             .args(["check", "-o", format, "--offline", "--cache-directory"])
             .arg(tree.cache_directory())

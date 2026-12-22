@@ -34,7 +34,7 @@ fn a_matrix_expression_that_yields_no_object_is_a_result_type_error() {
             "expression-type",
         ),
         expected: [finding(
-            "result-type-in-run-startup-field",
+            "result-type",
             "${{ github.sha }}",
             "this ${{ }} yields a value of type string for matrix, and GitHub fails the run at startup",
             Some("matrix needs an object of axes"),
@@ -50,7 +50,7 @@ fn a_matrix_axis_expression_that_yields_no_array_is_a_result_type_error() {
             "expression-type",
         ),
         expected: [finding(
-            "result-type-in-run-startup-field",
+            "result-type",
             "${{ github.sha }}",
             "this ${{ }} yields a value of type string for a matrix axis, and GitHub fails the run at startup",
             Some("a matrix axis needs an array of values"),
@@ -68,7 +68,7 @@ fn an_include_expression_that_yields_no_array_is_a_result_type_error() {
             "expression-type",
         ),
         expected: [finding(
-            "result-type-in-run-startup-field",
+            "result-type",
             "${{ github.sha }}",
             "this ${{ }} yields a value of type string for matrix include or exclude, and GitHub fails the run at startup",
             Some("include and exclude need an array of objects"),
@@ -86,7 +86,7 @@ fn an_include_expression_whose_item_is_no_object_is_a_result_type_error() {
             "expression-type",
         ),
         expected: [finding(
-            "result-type-in-run-startup-field",
+            "result-type",
             "${{ fromJSON('[1]') }}",
             "this ${{ }} yields an array whose item 0 is a number for matrix include or exclude, and GitHub fails the run at startup",
             Some("give each item of include and exclude as an object of axis values"),
@@ -102,7 +102,7 @@ fn a_container_ports_expression_that_yields_no_array_is_a_result_type_error() {
             "expression-type",
         ),
         expected: [finding(
-            "result-type-in-job-field",
+            "result-type",
             "${{ github.sha }}",
             "this ${{ }} yields a value of type string for ports, and the runner fails the job",
             Some("ports needs an array of strings"),
@@ -120,7 +120,7 @@ fn a_concurrency_group_expression_that_yields_an_array_is_a_result_type_error() 
             "expression-type",
         ),
         expected: [finding(
-            "result-type-in-run-startup-field",
+            "result-type",
             "${{ fromJSON('[1]') }}",
             "this ${{ }} yields a value of type array<number> for concurrency.group, and GitHub fails the run at startup",
             Some("concurrency.group needs a string"),
@@ -138,7 +138,7 @@ fn an_environment_expression_that_yields_an_array_is_a_result_type_error() {
             "expression-type",
         ),
         expected: [finding(
-            "result-type-in-run-startup-field",
+            "result-type",
             "${{ fromJSON('[1]') }}",
             "this ${{ }} yields a value of type array<number> for environment, and GitHub fails the run at startup",
             Some("environment needs a string or an object"),
@@ -156,7 +156,7 @@ fn a_concurrency_expression_that_yields_an_object_without_group_is_a_result_type
             "expression-type",
         ),
         expected: [finding(
-            "result-type-in-run-startup-field",
+            "result-type",
             "${{ fromJSON('{\"cancel-in-progress\":true}') }}",
             "this ${{ }} yields an object without the property \"group\" for concurrency, and GitHub fails the run at startup",
             Some("add \"group\" to the object"),
@@ -174,7 +174,7 @@ fn a_defaults_run_expression_that_yields_an_unknown_property_is_a_result_type_er
             "expression-type",
         ),
         expected: [finding(
-            "result-type-in-job-field",
+            "result-type",
             "${{ fromJSON('{\"foo\":\"x\"}') }}",
             "this ${{ }} yields an object with the property \"foo\" for defaults.run, and the runner fails the job",
             Some("give defaults.run only the properties \"shell\" and \"working-directory\""),
@@ -192,7 +192,7 @@ fn an_env_expression_that_yields_an_empty_variable_name_is_a_result_type_error()
             "expression-type",
         ),
         expected: [finding(
-            "result-type-in-job-field",
+            "result-type",
             "${{ fromJSON('{\"\":\"x\"}') }}",
             "this ${{ }} yields an object with an empty property name for env, and the runner fails the job",
             Some("give every variable a name"),
@@ -208,7 +208,7 @@ fn an_env_value_expression_that_yields_an_object_is_a_result_type_error() {
             "expression-type",
         ),
         expected: [finding(
-            "result-type-in-step-field",
+            "result-type",
             "${{ github.event }}",
             "this ${{ }} yields a value of type object for env, and the runner fails the step",
             Some("env needs a string"),
@@ -296,7 +296,7 @@ fn cancel_in_progress_true_from_an_expression_with_queue_max_is_an_error() {
             "concurrency-group",
         ),
         expected: [finding(
-            "queue-maximum-with-cancel-in-progress-in-expression",
+            "queue-maximum-with-cancel-in-progress",
             "${{ true }}",
             "concurrency sets queue: max together with cancel-in-progress: true through an expression, and GitHub fails the run at startup",
             Some("remove cancel-in-progress or use queue: single"),
@@ -314,7 +314,7 @@ fn a_concurrency_expression_with_queue_max_and_cancel_in_progress_true_is_an_err
             "concurrency-group",
         ),
         expected: [finding(
-            "queue-maximum-with-cancel-in-progress-in-expression",
+            "queue-maximum-with-cancel-in-progress",
             "${{ fromJSON('{\"group\":\"g\",\"queue\":\"max\",\"cancel-in-progress\":true}') }}",
             "concurrency sets queue: max together with cancel-in-progress: true through an expression, and GitHub fails the run at startup",
             Some("remove cancel-in-progress or use queue: single"),
@@ -339,7 +339,7 @@ fn a_defaults_run_expression_that_yields_text_is_a_result_type_error() {
             "expression-type",
         ),
         expected: [finding(
-            "result-type-in-job-field",
+            "result-type",
             "${{ github.sha }}",
             "this ${{ }} yields a value of type string for defaults.run, and the runner fails the job",
             Some("defaults.run needs an object"),
@@ -363,7 +363,7 @@ fn an_environment_expression_that_yields_an_object_without_name_is_a_result_type
             "expression-type",
         ),
         expected: [finding(
-            "result-type-in-run-startup-field",
+            "result-type",
             "${{ fromJSON('{\"url\":\"https://example.com\"}') }}",
             "this ${{ }} yields an object without the property \"name\" for environment, and GitHub fails the run at startup",
             Some("add \"name\" to the object"),
@@ -418,7 +418,7 @@ fn a_queue_expression_of_max_with_cancel_in_progress_true_is_an_error_at_the_que
             "concurrency-group",
         ),
         expected: [finding(
-            "queue-maximum-with-cancel-in-progress-in-expression",
+            "queue-maximum-with-cancel-in-progress",
             "${{ format('{0}', 'max') }}",
             "concurrency sets queue: max together with cancel-in-progress: true through an expression, and GitHub fails the run at startup",
             Some("remove cancel-in-progress or use queue: single"),
@@ -485,7 +485,7 @@ fn a_boolean_literal_expression_stays_an_expression() {
             "concurrency-group",
         ),
         expected: vec![finding(
-            "queue-maximum-with-cancel-in-progress-in-expression",
+            "queue-maximum-with-cancel-in-progress",
             "${{ true }}",
             "concurrency sets queue: max together with cancel-in-progress: true through an expression, and GitHub fails the run at startup",
             Some("remove cancel-in-progress or use queue: single"),

@@ -491,7 +491,7 @@ fn a_registry_image_without_the_docker_prefix_is_an_error_in_a_remote_manifest()
         actual: texts(&findings),
         expected: [(
             "github.com/octo/image/action.yml@v1",
-            "invalid-container-image",
+            "container-image-without-docker-prefix",
             "alpine:3"
         )]
     );

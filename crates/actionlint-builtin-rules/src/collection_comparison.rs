@@ -3,20 +3,15 @@ use actionlint_expression_syntax::{
     ComparisonOperator, Expression as ExpressionTree, ExpressionKind,
 };
 use actionlint_expression_types::ValueType;
-use actionlint_rule_api::{
-    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_typed_project_expressions::{ExpressionMeaning, ExpressionOccurrence};
 
 use crate::expression_rule_support::{evaluated_subexpressions, source_span};
 
 pub struct CollectionComparison;
 
-pub const COLLECTION_IDENTITY_COMPARISON: RuleCode = RuleCode::new(
-    "collection-identity-comparison",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const COLLECTION_IDENTITY_COMPARISON: RuleCode =
+    RuleCode::new("collection-identity-comparison", Severity::Warning);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CollectionKind {

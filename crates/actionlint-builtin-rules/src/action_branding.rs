@@ -1,25 +1,17 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_api::{
-    ActionBranding, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_api::{ActionBranding, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_workflow_model::{BRANDING_COLOR_NAMES, Branding, BrandingColorName};
 
 use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
 
 pub struct ActionBrandingCheck;
 
-pub const UNKNOWN_BRANDING_ICON: RuleCode = RuleCode::new(
-    "unknown-branding-icon",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const UNKNOWN_BRANDING_ICON: RuleCode =
+    RuleCode::new("unknown-branding-icon", Severity::Warning);
 
 /// GitHub run 49587897731 ran a step that uses an action with `branding.color: pink`.
-pub const UNKNOWN_BRANDING_COLOR: RuleCode = RuleCode::new(
-    "unknown-branding-color",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const UNKNOWN_BRANDING_COLOR: RuleCode =
+    RuleCode::new("unknown-branding-color", Severity::Warning);
 
 /// The icons follow `brandingIcons` in the Go implementation. They are Feather Icons v4.28.0
 /// without the icons GitHub excludes at

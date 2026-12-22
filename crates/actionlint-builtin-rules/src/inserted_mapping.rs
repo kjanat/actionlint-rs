@@ -1,9 +1,7 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_expression_types::{ConstantValue, ExpressionSite, evaluate_constant};
 use actionlint_github_runner_compatibility::LooseJsonValue;
-use actionlint_rule_api::{
-    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionPlacement};
 
 pub struct InsertedMapping;
@@ -17,11 +15,9 @@ pub struct InsertedMapping;
 ///
 /// In a workflow or job `env` the job failed before its steps ran, and in a step `env` the step
 /// failed. GitHub said "Unexpected value ''" each time.
-pub const EMPTY_KEY_IN_INSERTED_MAPPING: RuleCode = RuleCode::new(
-    "empty-key-in-inserted-mapping",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const EMPTY_KEY_IN_INSERTED_MAPPING: RuleCode =
+    RuleCode::new("empty-key-in-inserted-mapping", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 impl Rule for InsertedMapping {
     type Subject = Expression;

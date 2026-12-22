@@ -1,12 +1,11 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity, single_close_spelling};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity, single_close_spelling};
 use actionlint_expression_syntax::{Expression as SyntaxExpression, ExpressionKind};
 use actionlint_expression_types::{
     ConfigurationVariableNameDefect, ContextName, ExpressionProblemKind, ObjectType, ValueType,
 };
 use actionlint_project_model::StepSite;
 use actionlint_rule_api::{
-    Expression, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::{ByteOffset, SourceText, Span};
 use actionlint_typed_project_expressions::{
@@ -32,47 +31,24 @@ pub struct ExpressionReference {
     pub repository_secrets: RepositoryNames,
 }
 
-pub const UNKNOWN_CONTEXT: RuleCode = RuleCode::new(
-    "unknown-variable",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const UNKNOWN_CONTEXT: RuleCode = RuleCode::new("unknown-variable", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const UNKNOWN_PROPERTY: RuleCode = RuleCode::new(
-    "unknown-property",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const UNKNOWN_PROPERTY: RuleCode = RuleCode::new("unknown-property", Severity::Error);
 
-pub const UNDOCUMENTED_EVENT_PROPERTY: RuleCode = RuleCode::new(
-    "undocumented-event-property",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const UNDOCUMENTED_EVENT_PROPERTY: RuleCode =
+    RuleCode::new("undocumented-event-property", Severity::Warning);
 
-pub const UNKNOWN_FUNCTION: RuleCode = RuleCode::new(
-    "unknown-function",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const UNKNOWN_FUNCTION: RuleCode = RuleCode::new("unknown-function", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const INVALID_CONFIGURATION_VARIABLE_NAME: RuleCode = RuleCode::new(
-    "invalid-variable-name",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const INVALID_CONFIGURATION_VARIABLE_NAME: RuleCode =
+    RuleCode::new("invalid-variable-name", Severity::Error);
 
-pub const UNKNOWN_CONFIGURATION_VARIABLE: RuleCode = RuleCode::new(
-    "unknown-configuration-variable",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const UNKNOWN_CONFIGURATION_VARIABLE: RuleCode =
+    RuleCode::new("unknown-configuration-variable", Severity::Error);
 
-pub const UNKNOWN_SECRET: RuleCode = RuleCode::new(
-    "unknown-secret",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const UNKNOWN_SECRET: RuleCode = RuleCode::new("unknown-secret", Severity::Error);
 
 impl Rule for ExpressionReference {
     type Subject = Expression;

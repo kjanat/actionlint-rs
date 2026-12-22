@@ -1,8 +1,8 @@
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
+use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata, ScopeOwner, UsesReference, UsesReferenceSite, UsesReferenceView,
+    GithubReading, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    ScopeOwner, UsesReference, UsesReferenceSite, UsesReferenceView,
 };
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{
@@ -20,17 +20,13 @@ pub struct UsesReferenceCheck;
 ///
 /// [prepare-actions]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/JobExtension.cs#L301
 /// [prepare-actions-async]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/ActionManager.cs#L69
-pub const UNRESOLVABLE_REPOSITORY_REFERENCE: RuleCode = RuleCode::new(
-    "unresolvable-repository-reference",
-    Severity::Error,
-    GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
-);
+pub const UNRESOLVABLE_REPOSITORY_REFERENCE: RuleCode =
+    RuleCode::new("unresolvable-repository-reference", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
-pub const UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE: RuleCode = RuleCode::new(
-    "unresolvable-reusable-workflow-reference",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE: RuleCode =
+    RuleCode::new("unresolvable-reusable-workflow-reference", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 /// A `docker://` image that Docker cannot pull fails the job before its first step.
 ///
@@ -41,19 +37,15 @@ pub const UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE: RuleCode = RuleCode::new(
 ///
 /// GitHub failed the job before its steps ran with "Docker pull failed with exit code 1".
 /// `docker://alpine:3` ran.
-pub const EMPTY_DOCKER_IMAGE_TAG: RuleCode = RuleCode::new(
-    "empty-docker-image-tag",
-    Severity::Error,
-    GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
-);
+pub const EMPTY_DOCKER_IMAGE_TAG: RuleCode =
+    RuleCode::new("empty-docker-image-tag", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 /// GitHub fails the job before its steps for `%` in the image name, as
 /// [`EMPTY_DOCKER_IMAGE_TAG`] shows.
-pub const CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE: RuleCode = RuleCode::new(
-    "character-not-allowed-in-docker-image",
-    Severity::Error,
-    GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
-);
+pub const CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE: RuleCode =
+    RuleCode::new("character-not-allowed-in-docker-image", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 /// GitHub rejects a workflow file with a step that names a workflow file.
 ///
@@ -63,24 +55,15 @@ pub const CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE: RuleCode = RuleCode::new(
 /// ```
 ///
 /// GitHub said "reusable workflows should be referenced at the top-level `jobs.*.uses' key, not
-/// within steps".
-pub const STEP_USES_NAMES_A_WORKFLOW_FILE: RuleCode = RuleCode::new(
-    "step-uses-names-a-workflow-file",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
-
-/// The runner looks for `action.yml`, `action.yaml` or `Dockerfile` in the directory that the
-/// path of a composite action step names, and fails the step without one.
+/// within steps". In a composite action, the runner looks for `action.yml`, `action.yaml` or
+/// `Dockerfile` in the directory that the path names, and fails without one.
 ///
 /// - [`ActionManager.cs`, line 1544][no-action]
 ///
 /// [no-action]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L1544
-pub const COMPOSITE_STEP_USES_NAMES_A_WORKFLOW_FILE: RuleCode = RuleCode::new(
-    "composite-step-uses-names-a-workflow-file",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const STEP_USES_NAMES_A_WORKFLOW_FILE: RuleCode =
+    RuleCode::new("step-uses-names-a-workflow-file", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for UsesReferenceCheck {
     type Subject = UsesReference;
@@ -94,7 +77,6 @@ impl Rule for UsesReferenceCheck {
             &EMPTY_DOCKER_IMAGE_TAG,
             &CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE,
             &STEP_USES_NAMES_A_WORKFLOW_FILE,
-            &COMPOSITE_STEP_USES_NAMES_A_WORKFLOW_FILE,
         ],
     );
 
@@ -185,9 +167,9 @@ fn report_workflow_file_at_step(
     if !(subpath.ends_with(".yml") || subpath.ends_with(".yaml")) {
         return;
     }
-    let (code, consequence) = match context.scope().owner {
+    let (rejection, consequence) = match context.scope().owner {
         ScopeOwner::Steps(StepSequenceOwner::CompositeAction { .. }) => (
-            &COMPOSITE_STEP_USES_NAMES_A_WORKFLOW_FILE,
+            GithubRejection::WhereGithubEvaluatesThePlace,
             "the runner fails the step",
         ),
         ScopeOwner::Steps(StepSequenceOwner::Job { .. })
@@ -195,13 +177,14 @@ fn report_workflow_file_at_step(
         | ScopeOwner::Workflow { .. }
         | ScopeOwner::Job { .. }
         | ScopeOwner::ActionManifest { .. } => (
-            &STEP_USES_NAMES_A_WORKFLOW_FILE,
+            GithubRejection::WhenGithubLoadsTheFile,
             "GitHub rejects the workflow file",
         ),
     };
-    report.report(
-        code,
+    report.report_github_reading(
+        &STEP_USES_NAMES_A_WORKFLOW_FILE,
         subject.specification.text.span,
+        GithubReading::Rejected(rejection),
         DiagnosticWording::stating(format!(
             "step uses path \"{subpath}\", which names a workflow file, and {consequence}"
         ))

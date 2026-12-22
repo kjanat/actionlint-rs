@@ -1,6 +1,8 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, single_close_spelling};
 use actionlint_project_model::ProjectDocument;
-use actionlint_rule_api::{ProposedEdit, ProposedFix, Reporter, RuleCode, RuleContext, Subject};
+use actionlint_rule_api::{
+    GithubReading, ProposedEdit, ProposedFix, Reporter, RuleCode, RuleContext, Subject,
+};
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{AliasUseSite, EmbeddedExpression, ExpressionDelimiters};
 
@@ -121,6 +123,20 @@ pub(crate) fn report_with_fix_when_available(
     match fix {
         Some(fix) => report.report_with_fix(code, span, wording, fix),
         None => report.report(code, span, wording),
+    }
+}
+
+pub(crate) fn report_github_reading_with_fix_when_available(
+    report: &mut Reporter,
+    code: &'static RuleCode,
+    span: Span,
+    reading: GithubReading,
+    wording: impl Into<DiagnosticWording>,
+    fix: Option<ProposedFix>,
+) {
+    match fix {
+        Some(fix) => report.report_github_reading_with_fix(code, span, reading, wording, fix),
+        None => report.report_github_reading(code, span, reading, wording),
     }
 }
 

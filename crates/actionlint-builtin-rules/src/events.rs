@@ -1,7 +1,5 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, Trigger,
-};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
+use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, Trigger};
 use actionlint_workflow_lowering::{activity_types_of, configuration_keys_of};
 use actionlint_workflow_model::{
     TRIGGER_EVENT_NAMES, Trigger as TriggerDeclaration, TriggerConfiguration, TriggerEvent,
@@ -14,34 +12,21 @@ use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_avail
 
 pub struct Events;
 
-pub const ACTIVITY_TYPE_NOT_OF_EVENT: RuleCode = RuleCode::new(
-    "activity-type-not-of-event",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-)
-.reporting_text_without_effect();
+pub const ACTIVITY_TYPE_NOT_OF_EVENT: RuleCode =
+    RuleCode::new("activity-type-not-of-event", Severity::Warning).reporting_text_without_effect();
 
-pub const FILTER_NOT_OF_EVENT: RuleCode = RuleCode::new(
-    "filter-not-of-event",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-)
-.reporting_text_without_effect();
+pub const FILTER_NOT_OF_EVENT: RuleCode =
+    RuleCode::new("filter-not-of-event", Severity::Warning).reporting_text_without_effect();
 
 /// GitHub rejects a filter together with its `-ignore` filter at load. Runs 49587890887 and
 /// 49587853305 rejected both orders, and run 49587879696 rejected the pair under an event that
 /// supports neither filter.
-pub const FILTER_WITH_ITS_IGNORE_FILTER: RuleCode = RuleCode::new(
-    "filter-with-its-ignore-filter",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const FILTER_WITH_ITS_IGNORE_FILTER: RuleCode =
+    RuleCode::new("filter-with-its-ignore-filter", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const WORKFLOW_RUN_WITHOUT_WORKFLOWS: RuleCode = RuleCode::new(
-    "workflow-run-without-workflows",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const WORKFLOW_RUN_WITHOUT_WORKFLOWS: RuleCode =
+    RuleCode::new("workflow-run-without-workflows", Severity::Error);
 
 /// GitHub rejects `workflow_run` with `workflows: []` at load.
 ///
@@ -50,25 +35,19 @@ pub const WORKFLOW_RUN_WITHOUT_WORKFLOWS: RuleCode = RuleCode::new(
 ///   workflow_run:
 ///     workflows: []
 /// ```
-pub const EMPTY_WORKFLOWS_FILTER: RuleCode = RuleCode::new(
-    "empty-workflows-filter",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const EMPTY_WORKFLOWS_FILTER: RuleCode =
+    RuleCode::new("empty-workflows-filter", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 /// GitHub rejects `schedule: []` at load.
-pub const SCHEDULE_WITHOUT_ENTRIES: RuleCode = RuleCode::new(
-    "schedule-without-entries",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const SCHEDULE_WITHOUT_ENTRIES: RuleCode =
+    RuleCode::new("schedule-without-entries", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 /// GitHub run 49587863363 rejected `workflow_dispatch` with 26 inputs at load.
-pub const TOO_MANY_WORKFLOW_DISPATCH_INPUTS: RuleCode = RuleCode::new(
-    "too-many-workflow-dispatch-inputs",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const TOO_MANY_WORKFLOW_DISPATCH_INPUTS: RuleCode =
+    RuleCode::new("too-many-workflow-dispatch-inputs", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 /// workflow_dispatch takes at most 25 inputs:
 /// https://github.blog/changelog/2025-12-04-actions-workflow-dispatch-workflows-now-support-25-inputs

@@ -1,19 +1,13 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_syntax::{Expression as ExpressionNode, ExpressionKind, LogicalOperator};
-use actionlint_rule_api::{
-    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_typed_project_expressions::ExpressionOccurrence;
 
 use crate::expression_rule_support::{source_span, subexpressions};
 
 pub struct UnsoundTernary;
 
-pub const FALSY_MIDDLE_OPERAND: RuleCode = RuleCode::new(
-    "falsy-middle-operand",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const FALSY_MIDDLE_OPERAND: RuleCode = RuleCode::new("falsy-middle-operand", Severity::Error);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Truthiness {

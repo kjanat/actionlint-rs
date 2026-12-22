@@ -4,7 +4,7 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use actionlint::rule_api::ReportedText;
+use actionlint::diagnostic::ReportedText;
 use actionlint::source_text::{SourceId, SourceText};
 use actionlint::{AnalysisCancellationRequester, CheckError};
 use lsp_types::notification::{
@@ -17,16 +17,16 @@ use lsp_types::request::{
 };
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOptions, CodeActionOrCommand, CodeActionParams,
-    CodeActionProviderCapability, DiagnosticSeverity, DiagnosticTag, DidChangeTextDocumentParams,
+    CodeActionProviderCapability, DiagnosticTag, DidChangeTextDocumentParams,
     DidChangeWatchedFilesParams, DidChangeWatchedFilesRegistrationOptions,
     DidCloseTextDocumentParams, DidOpenTextDocumentParams, DidSaveTextDocumentParams,
     DocumentChanges, FileSystemWatcher, GlobPattern, Hover, HoverContents, HoverParams,
     HoverProviderCapability, InitializeParams, InitializeResult, LogMessageParams, MarkupContent,
-    MarkupKind, MessageType, NumberOrString, OneOf, OptionalVersionedTextDocumentIdentifier,
-    Position, PositionEncodingKind, PrepareRenameResponse, PublishDiagnosticsParams, Range,
-    Registration, RegistrationParams, RelativePattern, RenameOptions, RenameParams,
-    ServerCapabilities, ServerInfo, ShowMessageParams, TextDocumentContentChangeEvent,
-    TextDocumentEdit, TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind,
+    MarkupKind, MessageType, OneOf, OptionalVersionedTextDocumentIdentifier, Position,
+    PositionEncodingKind, PrepareRenameResponse, PublishDiagnosticsParams, Range, Registration,
+    RegistrationParams, RelativePattern, RenameOptions, RenameParams, ServerCapabilities,
+    ServerInfo, ShowMessageParams, TextDocumentContentChangeEvent, TextDocumentEdit,
+    TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind,
     TextDocumentSyncOptions, TextDocumentSyncSaveOptions, TextEdit, Uri, WorkDoneProgressOptions,
     WorkspaceEdit,
 };
@@ -51,12 +51,10 @@ use crate::json_rpc_message::{
 };
 use crate::position_conversion::{byte_offset_at, byte_span_of, lsp_range};
 use crate::published_diagnostics::{
-    DIAGNOSTIC_SOURCE, FileEdits, FixPreference, NEEDS_REVIEW_FIX_KIND, PlacedText,
-    PublishedAnalysis, PublishedDiagnostic, PublishedFile, PublishedFix, PublishedValidity,
-    TrackedTextEdit, UnplacedDiagnostic, UnplacedLocationReason,
+    FileEdits, FixPreference, NEEDS_REVIEW_FIX_KIND, PlacedText, PublishedAnalysis,
+    PublishedDiagnostic, PublishedFile, PublishedFix, PublishedValidity, TrackedTextEdit,
+    UnplacedDiagnostic, UnplacedLocationReason,
 };
-use crate::rule_code_catalogue::RuleCodeCatalogue;
-use crate::rule_explanation::RuleListingError;
 use crate::snapshot_analysis::{
     AnalysisGeneration, AnalysisSnapshot, CompletedAnalysis, OpenDocument,
 };
@@ -67,7 +65,6 @@ pub const WATCHED_FILES_REGISTRATION_ID: &str = "actionlint-watched-files";
 pub const ANALYSIS_NOTES_METHOD: &str = "actionlint/analysisNotes";
 pub const FIX_ALL_KIND: &str = "source.fixAll.actionlint";
 pub const FIX_ALL_TITLE: &str = "Fix all safe problems in this file";
-pub const ANALYSIS_INCOMPLETE_CODE: &str = "analysis-incomplete";
 
 /// The configuration file candidates follow the Go configuration documentation.
 ///
@@ -97,7 +94,6 @@ pub enum ClientMessageOutcome {
 pub enum LanguageServerSessionError {
     InvalidInitializeParameters(serde_json::Error),
     MessageSerialization(serde_json::Error),
-    RuleListing(RuleListingError),
 }
 
 impl fmt::Display for LanguageServerSessionError {
@@ -109,7 +105,6 @@ impl fmt::Display for LanguageServerSessionError {
             Self::MessageSerialization(error) => {
                 write!(formatter, "a message could not be serialized: {error}")
             }
-            Self::RuleListing(error) => write!(formatter, "the rules are invalid: {error}"),
         }
     }
 }
@@ -191,7 +186,6 @@ pub struct LanguageServerSession {
     scheduled_analysis_cancellation: AnalysisCancellationRequester,
     published: PublishedAnalysis,
     configuration_file: Option<PathBuf>,
-    rule_codes: RuleCodeCatalogue,
     phase: ServerPhase,
     shown_check_failure: Option<String>,
     last_publication_of_each_file: Vec<(Uri, FilePublication)>,
@@ -400,17 +394,6 @@ fn edits_conflict(left: Range, right: Range) -> bool {
     overlap || an_insertion_touches
 }
 
-fn note_diagnostic(range: Range, message: String) -> lsp_types::Diagnostic {
-    lsp_types::Diagnostic {
-        range,
-        severity: Some(DiagnosticSeverity::INFORMATION),
-        code: Some(NumberOrString::String(ANALYSIS_INCOMPLETE_CODE.to_owned())),
-        source: Some(DIAGNOSTIC_SOURCE.to_owned()),
-        message,
-        ..lsp_types::Diagnostic::default()
-    }
-}
-
 fn text_edits_of(file: &FileEdits) -> Vec<TextEdit> {
     file.edits
         .iter()
@@ -539,8 +522,8 @@ fn applied_change(
 }
 
 impl LanguageServerSession {
-    pub fn new(configuration_file: Option<PathBuf>) -> Result<Self, LanguageServerSessionError> {
-        Ok(Self {
+    pub fn new(configuration_file: Option<PathBuf>) -> Self {
+        Self {
             workspace_roots: Vec::new(),
             workspace_edit_form: WorkspaceEditForm::UnversionedChanges,
             analysis_notes_delivery: AnalysisNotesDelivery::ClientIgnoresAnalysisNotes,
@@ -555,8 +538,6 @@ impl LanguageServerSession {
             scheduled_analysis_cancellation: AnalysisCancellationRequester::new(),
             published: PublishedAnalysis::default(),
             configuration_file,
-            rule_codes: RuleCodeCatalogue::of_builtin_rules_and_the_suppression_policy()
-                .map_err(LanguageServerSessionError::RuleListing)?,
             phase: ServerPhase::AwaitingInitialize,
             shown_check_failure: None,
             last_publication_of_each_file: Vec::new(),
@@ -564,7 +545,7 @@ impl LanguageServerSession {
             shown_notes: BTreeSet::new(),
             outgoing_messages: Vec::new(),
             analyses_to_start: Vec::new(),
-        })
+        }
     }
 
     pub fn initialize(
@@ -665,38 +646,12 @@ impl LanguageServerSession {
                 .collect::<Result<Vec<_>, _>>()?;
             publications.push((file.uri.clone(), diagnostics));
         }
-        let mut notes_without_an_open_place = BTreeSet::new();
-        if self.analysis_notes_delivery == AnalysisNotesDelivery::ClientIgnoresAnalysisNotes {
-            for note in &analysis.notes {
-                let uncovered: Vec<&lsp_types::Location> = note
-                    .locations()
-                    .iter()
-                    .filter(|place| {
-                        !publications.iter().any(|(uri, diagnostics)| {
-                            *uri == place.uri
-                                && diagnostics.iter().any(|placed| placed.range == place.range)
-                        })
-                    })
-                    .collect();
-                if uncovered.is_empty() && !note.locations().is_empty() {
-                    continue;
-                }
-                let open_places: Vec<&lsp_types::Location> = uncovered
-                    .into_iter()
-                    .filter(|place| self.version_of_open_document(&place.uri).is_some())
-                    .collect();
-                if open_places.is_empty() {
-                    notes_without_an_open_place.insert(note.worded());
-                }
-                for place in open_places {
-                    let diagnostic = note_diagnostic(place.range, note.worded());
-                    match publications.iter_mut().find(|(uri, _)| *uri == place.uri) {
-                        Some((_, diagnostics)) => diagnostics.push(diagnostic),
-                        None => publications.push((place.uri.clone(), vec![diagnostic])),
-                    }
-                }
+        let shown_notes: BTreeSet<String> = match self.analysis_notes_delivery {
+            AnalysisNotesDelivery::ClientIgnoresAnalysisNotes => {
+                analysis.notes.iter().map(AnalysisNote::worded).collect()
             }
-        }
+            AnalysisNotesDelivery::ClientReadsAnalysisNotes => BTreeSet::new(),
+        };
         let withdrawn: Vec<Uri> = self
             .last_publication_of_each_file
             .iter()
@@ -738,10 +693,7 @@ impl LanguageServerSession {
             publication_of_each_file.push((uri, publication));
         }
         self.last_publication_of_each_file = publication_of_each_file;
-        let newly_shown: Vec<String> = notes_without_an_open_place
-            .difference(&self.shown_notes)
-            .cloned()
-            .collect();
+        let newly_shown: Vec<String> = shown_notes.difference(&self.shown_notes).cloned().collect();
         for message in newly_shown {
             self.notify(
                 ShowMessage::METHOD,
@@ -751,7 +703,7 @@ impl LanguageServerSession {
                 },
             )?;
         }
-        self.shown_notes = notes_without_an_open_place;
+        self.shown_notes = shown_notes;
         if self.analysis_notes_delivery == AnalysisNotesDelivery::ClientReadsAnalysisNotes
             && (the_client_shows_a_failed_check
                 || self.last_sent_analysis_notes.as_ref() != Some(&analysis.notes))
@@ -883,10 +835,8 @@ impl LanguageServerSession {
                 .map_err(LanguageServerSessionError::MessageSerialization)?,
             ),
         };
-        let tags: Vec<DiagnosticTag> = self
-            .rule_codes
-            .code(&published.rule, &published.code)
-            .and_then(|catalogued| catalogued.reported_text)
+        let tags: Vec<DiagnosticTag> = published
+            .reported_text
             .map(editor_tag)
             .into_iter()
             .filter(|tag| self.diagnostic_tags_the_client_shows.contains(tag))
@@ -1099,12 +1049,7 @@ impl LanguageServerSession {
                 published.validity == PublishedValidity::MatchesTheCurrentText
                     && position_is_within(position.position, published.diagnostic.range)
             })
-            .map(|published| {
-                (
-                    published.diagnostic.range,
-                    finding_hover_blocks(published, &self.rule_codes),
-                )
-            });
+            .map(|published| (published.diagnostic.range, finding_hover_blocks(published)));
         let targets = self
             .published
             .hover_targets
@@ -1660,7 +1605,7 @@ mod tests {
     use serde_json::json;
 
     fn initialized_session() -> LanguageServerSession {
-        let mut session = LanguageServerSession::new(None).unwrap();
+        let mut session = LanguageServerSession::new(None);
         session.initialize(json!({ "capabilities": {} })).unwrap();
         session
     }
@@ -1790,6 +1735,11 @@ mod tests {
             code: "code".to_owned(),
             statement: "rename".to_owned(),
             help: None,
+            reported_text: None,
+            github_verdict: crate::published_diagnostics::FindingGithubVerdict {
+                evaluation_point: None,
+                blocking: actionlint::diagnostic::Blocking::BlocksTheCheck,
+            },
             diagnostic: lsp_types::Diagnostic {
                 range: tracked_edit("/repository/a.yml", 0, "name: a").edits[0]
                     .edit
@@ -2000,7 +1950,7 @@ mod tests {
 
     #[test]
     fn before_the_initialize_request_requests_are_refused_and_notifications_dropped() {
-        let mut session = LanguageServerSession::new(None).unwrap();
+        let mut session = LanguageServerSession::new(None);
         handle(
             &mut session,
             opened("file:///repository/a.yml", "on: push\n"),
@@ -2045,7 +1995,7 @@ mod tests {
 
     #[test]
     fn the_initialize_response_precedes_the_watched_file_registration() {
-        let mut session = LanguageServerSession::new(None).unwrap();
+        let mut session = LanguageServerSession::new(None);
         handle(&mut session, request(1, HoverRequest::METHOD, json!({})));
         handle(
             &mut session,
@@ -2067,7 +2017,7 @@ mod tests {
         configuration_file: Option<PathBuf>,
         watched_files_capability: serde_json::Value,
     ) -> Vec<serde_json::Value> {
-        let mut session = LanguageServerSession::new(configuration_file).unwrap();
+        let mut session = LanguageServerSession::new(configuration_file);
         session
             .initialize(json!({
                 "capabilities": { "workspace": { "didChangeWatchedFiles": watched_files_capability } }
@@ -2153,8 +2103,7 @@ mod tests {
 
     #[test]
     fn a_save_of_the_explicit_configuration_file_withholds_the_findings_and_schedules_a_recheck() {
-        let mut session =
-            LanguageServerSession::new(Some(PathBuf::from("/settings/lint.yaml"))).unwrap();
+        let mut session = LanguageServerSession::new(Some(PathBuf::from("/settings/lint.yaml")));
         session.initialize(json!({ "capabilities": {} })).unwrap();
         handle(
             &mut session,

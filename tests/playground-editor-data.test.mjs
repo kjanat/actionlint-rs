@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { noteMarkersByUri, noteText, problemsOf, summaryOf } from '../examples/playground-editor-data.mjs';
+import { noteText, problemsOf, summaryOf } from '../examples/playground-editor-data.mjs';
 
 const WORKSPACE_ADDRESS = 'file:///workspace/';
 const workflowUri = `${WORKSPACE_ADDRESS}.github/workflows/ci.yml`;
@@ -148,29 +148,4 @@ test('notes read as text', () => {
 		'plugin example does not run in the browser',
 	);
 	assert.throws(() => noteText({ kind: 'surprise' }), { message: 'unknown incompleteness note kind surprise' });
-});
-
-test('the places of a note become information markers of their files', () => {
-	const place = (uri, line) => ({ uri, range: range(line, 6, line, 13) });
-	const notes = [
-		{
-			kind: 'unevaluated',
-			rules: ['invalid-output-file'],
-			reason: 'cannot check the run scripts under shell "pwsh"',
-			locations: [place(workflowUri, 7), place(workflowUri, 9)],
-		},
-		{ kind: 'analysis-incomplete', reason: 'no place', locations: [] },
-		{ kind: 'plugin-not-available-here', plugin: 'example' },
-	];
-	const marker = line => ({
-		startLineNumber: line + 1,
-		startColumn: 7,
-		endLineNumber: line + 1,
-		endColumn: 14,
-		severity: 2,
-		message: 'rule invalid-output-file cannot check the run scripts under shell "pwsh"',
-		code: 'analysis-incomplete',
-		source: 'actionlint',
-	});
-	assert.deepEqual(noteMarkersByUri(notes), new Map([[workflowUri, [marker(7), marker(9)]]]));
 });

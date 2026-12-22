@@ -1,18 +1,14 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith,
-    StepWithView,
+    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
 };
 use actionlint_workflow_model::{ActionExecution, Templated, TemplatedMappingEntry};
 
 pub struct ContainerActionOverridePrecedence;
 
-pub const MANIFEST_COMMAND_OVERRIDES_INPUT: RuleCode = RuleCode::new(
-    "manifest-command-overrides-input",
-    Severity::Information,
-    GithubRunEffect::NoEffectOnTheRun,
-)
-.reporting_text_without_effect();
+pub const MANIFEST_COMMAND_OVERRIDES_INPUT: RuleCode =
+    RuleCode::new("manifest-command-overrides-input", Severity::Information)
+        .reporting_text_without_effect();
 
 impl Rule for ContainerActionOverridePrecedence {
     type Subject = StepWith;

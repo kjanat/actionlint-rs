@@ -1,13 +1,9 @@
 use actionlint_analysis_engine::AnalysisReport;
 use actionlint_diagnostic::{Location, Severity};
 use actionlint_project_model::{DocumentId, DocumentKind, DocumentRole, Project, ProjectBuilder};
-use actionlint_rule_api::{GithubRunEffect, RuleCode};
+use actionlint_rule_api::RuleCode;
 
-pub const OBSERVED: RuleCode = RuleCode::new(
-    "observed",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const OBSERVED: RuleCode = RuleCode::new("observed", Severity::Warning);
 
 pub fn add_workflow(builder: &mut ProjectBuilder, name: &str, text: &str) -> DocumentId {
     builder

@@ -10,8 +10,7 @@ use std::time::Duration;
 
 use actionlint_diagnostic::{DiagnosticCode, RuleId, RuleNamespace, Severity};
 use actionlint_rule_api::{
-    DeclaredCode, DeclaredCodeFamily, GithubRunEffect, InvalidRuleDeclaration, RuleDeclaration,
-    Subject,
+    DeclaredCode, DeclaredCodeFamily, InvalidRuleDeclaration, RuleDeclaration, Subject,
 };
 use actionlint_shell_command_analysis::ScriptLanguage;
 use sha2::{Digest, Sha256};
@@ -412,21 +411,6 @@ pub(crate) fn severity_of(severity: types::Severity) -> Severity {
     }
 }
 
-fn effect_on_github_run_of(effect: Option<types::GithubRunEffect>) -> GithubRunEffect {
-    match effect {
-        Some(types::GithubRunEffect::RunFailsAtLoadOrStartup) => {
-            GithubRunEffect::RunFailsAtLoadOrStartup
-        }
-        Some(types::GithubRunEffect::StepOrJobFailsWhenReached) => {
-            GithubRunEffect::StepOrJobFailsWhenReached
-        }
-        Some(types::GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing) => {
-            GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing
-        }
-        Some(types::GithubRunEffect::NoEffectOnTheRun) | None => GithubRunEffect::NoEffectOnTheRun,
-    }
-}
-
 pub(crate) fn subject_name(subject: &PluginRuleSubject) -> &'static str {
     match subject {
         PluginRuleSubject::DocumentFile => actionlint_rule_api::DocumentFile::NAME,
@@ -506,13 +490,7 @@ pub(crate) fn validated_description(
             .iter()
             .map(|code| {
                 DiagnosticCode::new(&code.name)
-                    .map(|name| {
-                        DeclaredCode::new(
-                            name,
-                            severity_of(code.default_severity),
-                            effect_on_github_run_of(code.effect_on_github_run),
-                        )
-                    })
+                    .map(|name| DeclaredCode::new(name, severity_of(code.default_severity)))
                     .map_err(InvalidRuleDeclaration::InvalidCode)
             })
             .collect::<Result<Vec<_>, _>>()
@@ -522,7 +500,6 @@ pub(crate) fn validated_description(
             .iter()
             .map(|family| DeclaredCodeFamily {
                 prefix: family.prefix.clone(),
-                effect_on_github_run: effect_on_github_run_of(family.effect_on_github_run),
             })
             .collect();
         let subject = plugin_rule_subject(&name, &id, declared.subject)?;
@@ -569,18 +546,6 @@ mod tests {
         types::RuleCode {
             name: name.to_owned(),
             default_severity,
-            effect_on_github_run: None,
-        }
-    }
-
-    fn code_with_effect(
-        name: &str,
-        default_severity: types::Severity,
-        effect: types::GithubRunEffect,
-    ) -> types::RuleCode {
-        types::RuleCode {
-            effect_on_github_run: Some(effect),
-            ..code(name, default_severity)
         }
     }
 
@@ -638,7 +603,7 @@ mod tests {
         )
         .unwrap();
         similar_asserts::assert_eq!(actual: name.as_str(), expected: "example");
-        let summary: Vec<(&str, &str, &str, &str, Severity, GithubRunEffect)> = rules
+        let summary: Vec<(&str, &str, &str, &str, Severity)> = rules
             .iter()
             .map(|rule| {
                 let declared = &rule.declaration.codes()[0];
@@ -648,7 +613,6 @@ mod tests {
                     rule.declaration.subject(),
                     rule.declaration.description(),
                     declared.default_severity,
-                    declared.effect_on_github_run,
                 )
             })
             .collect();
@@ -661,7 +625,6 @@ mod tests {
                     "DocumentFile",
                     "whole-file description",
                     Severity::Information,
-                    GithubRunEffect::NoEffectOnTheRun,
                 ),
                 (
                     "every-job",
@@ -669,7 +632,6 @@ mod tests {
                     "Job",
                     "every-job description",
                     Severity::Warning,
-                    GithubRunEffect::NoEffectOnTheRun,
                 ),
                 (
                     "every-step",
@@ -677,7 +639,6 @@ mod tests {
                     "Step",
                     "every-step description",
                     Severity::Error,
-                    GithubRunEffect::NoEffectOnTheRun,
                 ),
             ]
         );
@@ -792,7 +753,7 @@ mod tests {
     }
 
     #[test]
-    fn a_declared_effect_on_the_github_run_maps_to_the_rule_api_effect() {
+    fn a_plugin_code_declares_no_github_rejection() {
         let (_, rules) = validated_description(
             "plugin.wasm",
             description(
@@ -800,46 +761,14 @@ mod tests {
                 vec![rule(
                     "every-step",
                     RuleSubject::Step,
-                    vec![
-                        code_with_effect(
-                            "load",
-                            types::Severity::Error,
-                            types::GithubRunEffect::RunFailsAtLoadOrStartup,
-                        ),
-                        code_with_effect(
-                            "reached",
-                            types::Severity::Error,
-                            types::GithubRunEffect::StepOrJobFailsWhenReached,
-                        ),
-                        code_with_effect(
-                            "ignored",
-                            types::Severity::Warning,
-                            types::GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
-                        ),
-                        code_with_effect(
-                            "lint",
-                            types::Severity::Error,
-                            types::GithubRunEffect::NoEffectOnTheRun,
-                        ),
-                    ],
+                    vec![code("failing", types::Severity::Error)],
                 )],
             ),
         )
         .unwrap();
-        let effects: Vec<GithubRunEffect> = rules[0]
-            .declaration
-            .codes()
-            .iter()
-            .map(|declared| declared.effect_on_github_run)
-            .collect();
         similar_asserts::assert_eq!(
-            actual: effects,
-            expected: [
-                GithubRunEffect::RunFailsAtLoadOrStartup,
-                GithubRunEffect::StepOrJobFailsWhenReached,
-                GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
-                GithubRunEffect::NoEffectOnTheRun,
-            ]
+            actual: rules[0].declaration.codes()[0].github_rejection,
+            expected: None
         );
     }
 
@@ -873,16 +802,14 @@ mod tests {
     }
 
     #[test]
-    fn a_declared_code_family_keeps_its_prefix_and_maps_its_effect_on_the_github_run() {
+    fn a_declared_code_family_keeps_its_prefix() {
         let mut declared = rule("wrapped-tool", RuleSubject::Step, Vec::new());
         declared.code_families = vec![
             types::RuleCodeFamily {
                 prefix: "PYI".to_owned(),
-                effect_on_github_run: None,
             },
             types::RuleCodeFamily {
                 prefix: "E".to_owned(),
-                effect_on_github_run: Some(types::GithubRunEffect::StepOrJobFailsWhenReached),
             },
         ];
         let (_, rules) =
@@ -892,11 +819,9 @@ mod tests {
             expected: [
                 DeclaredCodeFamily {
                     prefix: "PYI".to_owned(),
-                    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
                 },
                 DeclaredCodeFamily {
                     prefix: "E".to_owned(),
-                    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
                 },
             ]
         );

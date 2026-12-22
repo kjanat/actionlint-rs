@@ -1,6 +1,6 @@
 use crate::bindings::actionlint::plugin::types::{
-    self, CheckResult, Document, GithubRunEffect, Occurrence, PluginDescription, RuleDeclaration,
-    RuleDefaultState, RuleSubject, Severity,
+    self, CheckResult, Document, Occurrence, PluginDescription, RuleDeclaration, RuleDefaultState,
+    RuleSubject, Severity,
 };
 use crate::reporter::Reporter;
 use crate::subjects::Subject;
@@ -10,7 +10,6 @@ use crate::subjects::Subject;
 pub struct RuleCode {
     pub name: &'static str,
     pub default_severity: Severity,
-    pub effect_on_github_run: Option<GithubRunEffect>,
 }
 
 impl RuleCode {
@@ -18,14 +17,6 @@ impl RuleCode {
         Self {
             name,
             default_severity,
-            effect_on_github_run: None,
-        }
-    }
-
-    pub const fn with_effect_on_github_run(self, effect_on_github_run: GithubRunEffect) -> Self {
-        Self {
-            effect_on_github_run: Some(effect_on_github_run),
-            ..self
         }
     }
 }
@@ -33,7 +24,6 @@ impl RuleCode {
 #[derive(Debug, Clone, Copy)]
 pub struct RuleCodeFamily {
     pub prefix: &'static str,
-    pub effect_on_github_run: Option<GithubRunEffect>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -190,7 +180,6 @@ pub fn describe_plugin<P: Plugin>() -> PluginDescription {
                         .map(|code| types::RuleCode {
                             name: code.name.to_owned(),
                             default_severity: code.default_severity,
-                            effect_on_github_run: code.effect_on_github_run,
                         })
                         .collect(),
                     code_families: metadata
@@ -198,7 +187,6 @@ pub fn describe_plugin<P: Plugin>() -> PluginDescription {
                         .iter()
                         .map(|family| types::RuleCodeFamily {
                             prefix: family.prefix.to_owned(),
-                            effect_on_github_run: family.effect_on_github_run,
                         })
                         .collect(),
                     default_state: metadata.default_state,

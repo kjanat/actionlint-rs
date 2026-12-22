@@ -3,9 +3,7 @@ use actionlint_expression_syntax::{Expression as ExpressionNode, ExpressionKind}
 use actionlint_expression_types::ValueType;
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_project_model::StepSite;
-use actionlint_rule_api::{
-    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_typed_project_expressions::{
     ExpressionMeaning, ExpressionOccurrence, ExpressionOwner, ExpressionPlacement,
 };
@@ -20,11 +18,8 @@ use crate::source_text_edits::{
 
 pub struct ObjectRenderedAsText;
 
-pub const OBJECT_OR_ARRAY_IN_TEXT: RuleCode = RuleCode::new(
-    "object-or-array-in-text",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const OBJECT_OR_ARRAY_IN_TEXT: RuleCode =
+    RuleCode::new("object-or-array-in-text", Severity::Warning);
 
 const READ_A_PROPERTY_OR_CONVERT: &str = "read a property of it, or pass it through toJSON()";
 

@@ -49,7 +49,7 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
         go_rule: "action-runtime",
         checks: &[CorrespondingCheck::OneCode {
             rule: "syntax-check",
-            code: "disallowed-value-in-action-manifest",
+            code: "disallowed-value",
         }],
     },
     GoRuleCorrespondence {
@@ -124,19 +124,7 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
             },
             CorrespondingCheck::OneCode {
                 rule: "expression-type",
-                code: "result-type-in-run-startup-field",
-            },
-            CorrespondingCheck::OneCode {
-                rule: "expression-type",
-                code: "result-type-in-job-field",
-            },
-            CorrespondingCheck::OneCode {
-                rule: "expression-type",
-                code: "result-type-in-step-field",
-            },
-            CorrespondingCheck::OneCode {
-                rule: "expression-type",
-                code: "result-type-in-step-setting-the-runner-ignores",
+                code: "result-type",
             },
             CorrespondingCheck::OneCode {
                 rule: "expression-type",
@@ -221,10 +209,6 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
                 code: "invalid-uses-reference",
             },
             CorrespondingCheck::OneCode {
-                rule: "syntax-check",
-                code: "invalid-uses-reference-in-action-manifest",
-            },
-            CorrespondingCheck::OneCode {
                 rule: "uses-reference",
                 code: "character-not-allowed-in-docker-image",
             },
@@ -277,7 +261,7 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
             },
             CorrespondingCheck::OneCode {
                 rule: "container-image",
-                code: "job-container-mapping-without-image-key",
+                code: "container-without-image",
             },
             CorrespondingCheck::OneCode {
                 rule: "credentials",
@@ -293,19 +277,7 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
             },
             CorrespondingCheck::OneCode {
                 rule: "expression-type",
-                code: "result-type-in-run-startup-field",
-            },
-            CorrespondingCheck::OneCode {
-                rule: "expression-type",
-                code: "result-type-in-job-field",
-            },
-            CorrespondingCheck::OneCode {
-                rule: "expression-type",
-                code: "result-type-in-step-field",
-            },
-            CorrespondingCheck::OneCode {
-                rule: "expression-type",
-                code: "result-type-in-step-setting-the-runner-ignores",
+                code: "result-type",
             },
             CorrespondingCheck::OneCode {
                 rule: "inserted-mapping",
@@ -342,10 +314,6 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
             CorrespondingCheck::OneCode {
                 rule: "uses-reference",
                 code: "step-uses-names-a-workflow-file",
-            },
-            CorrespondingCheck::OneCode {
-                rule: "uses-reference",
-                code: "composite-step-uses-names-a-workflow-file",
             },
         ],
     },

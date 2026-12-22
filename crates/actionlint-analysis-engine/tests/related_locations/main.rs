@@ -2,15 +2,11 @@ use actionlint_analysis_engine::analyze;
 use actionlint_diagnostic::{Location, Severity};
 use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder, ProjectDocument};
 use actionlint_rule_api::{
-    DocumentFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RuleSet,
+    DocumentFile, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RuleSet,
 };
 use actionlint_source_text::{ByteOffset, Span};
 
-const SHARED_CODE: RuleCode = RuleCode::new(
-    "shared",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+const SHARED_CODE: RuleCode = RuleCode::new("shared", Severity::Warning);
 
 struct ReportsOneFindingWithTwoRelatedLocations;
 

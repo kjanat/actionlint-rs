@@ -1,4 +1,4 @@
-use actionlint_diagnostic::{Blocking, Diagnostic, Location, RuleId, Severity};
+use actionlint_diagnostic::{Blocking, Diagnostic, IncompletenessNote, Location, RuleId, Severity};
 use actionlint_project_model::Project;
 use actionlint_rule_api::{PanicPayload, RuleDefect};
 use actionlint_source_text::{SourceText, Span};
@@ -202,7 +202,7 @@ fn rule_defect_line(defect: &RuleDefect, colors: TerminalColors) -> String {
 }
 
 pub fn render_pretty_report(projects: &[ProjectAnalysis<'_>], colors: TerminalColors) -> String {
-    let mut lines: Vec<String> = projects
+    let lines: Vec<String> = projects
         .iter()
         .flat_map(|checked| {
             checked
@@ -212,10 +212,6 @@ pub fn render_pretty_report(projects: &[ProjectAnalysis<'_>], colors: TerminalCo
                 .flat_map(move |diagnostic| diagnostic_lines(checked.project, diagnostic, colors))
         })
         .collect();
-    for checked in projects {
-        lines.extend(rule_defect_lines(checked, colors));
-        lines.extend(incompleteness_note_lines(checked, colors));
-    }
     newline_terminated(lines)
 }
 
@@ -232,11 +228,24 @@ fn incompleteness_note_lines(checked: &ProjectAnalysis<'_>, colors: TerminalColo
     checked
         .analysis
         .completeness
-        .reasons_for_incompleteness()
+        .notes()
         .iter()
-        .map(|reason| {
+        .map(|note| {
+            let locations = match note {
+                IncompletenessNote::Reason { locations, .. }
+                | IncompletenessNote::Unevaluated { locations, .. } => *locations,
+            };
+            let places: Vec<String> = locations
+                .iter()
+                .map(|location| location_label(checked.project, *location))
+                .collect();
+            let at_places = if places.is_empty() {
+                String::new()
+            } else {
+                format!(" (at {})", places.join(", "))
+            };
             format!(
-                "{}: the analysis is incomplete: {reason}",
+                "{}: the analysis is incomplete: {note}{at_places}",
                 colors.paint(Style::Information, "note")
             )
         })

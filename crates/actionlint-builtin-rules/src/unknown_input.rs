@@ -3,8 +3,7 @@ use actionlint_github_runner_compatibility::{
     compare_ordinal_ignore_case, equals_ordinal_ignore_case,
 };
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith,
-    StepWithView,
+    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
 };
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{
@@ -17,11 +16,8 @@ use crate::source_text_edits::{
 
 pub struct UnknownInput;
 
-pub const INPUT_NOT_DECLARED_BY_ACTION: RuleCode = RuleCode::new(
-    "input-not-declared-by-action",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const INPUT_NOT_DECLARED_BY_ACTION: RuleCode =
+    RuleCode::new("input-not-declared-by-action", Severity::Warning);
 
 /// A container action accepts these inputs without declaring them.
 ///

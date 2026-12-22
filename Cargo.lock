@@ -330,6 +330,8 @@ name = "actionlint-project-model"
 version = "0.0.0"
 dependencies = [
  "actionlint-diagnostic",
+ "actionlint-expression-types",
+ "actionlint-github-runner-compatibility",
  "actionlint-source-text",
  "actionlint-template-tree",
  "actionlint-workflow-lowering",
@@ -530,6 +532,7 @@ name = "actionlint-workflow-model"
 version = "0.0.0"
 dependencies = [
  "actionlint-expression-syntax",
+ "actionlint-expression-types",
  "actionlint-github-runner-compatibility",
  "actionlint-glob-matching",
  "actionlint-source-text",

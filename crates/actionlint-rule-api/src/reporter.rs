@@ -1,12 +1,12 @@
 use actionlint_diagnostic::{
     Diagnostic, DiagnosticCode, DiagnosticWording, Fix, FixApplicability, InvalidFix, Location,
-    RuleId, Severity, TextEdit,
+    ReportedText, RuleId, Severity, TextEdit,
 };
 use actionlint_project_model::UsesLocation;
 use actionlint_source_text::{SourceId, Span};
 use actionlint_workflow_model::AliasUseSite;
 
-use crate::rule::{RuleCode, RuleCodeFamily};
+use crate::rule::{GithubReading, RuleCode, RuleCodeFamily};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuleDefect {
@@ -125,6 +125,74 @@ impl Reporter {
         self.add_fix_to_new_diagnostic(reported_before, fix);
     }
 
+    /// Reports a finding of a code that GitHub rejects in one place and ignores in another. The
+    /// reading decides the severity, the GitHub rejection and the reported text of the finding.
+    pub fn report_github_reading(
+        &mut self,
+        code: &'static RuleCode,
+        span: Span,
+        reading: GithubReading,
+        wording: impl Into<DiagnosticWording>,
+    ) {
+        let reported_before = self.diagnostics.len();
+        self.report_through(code, span, Vec::new(), wording);
+        self.apply_reading_to_new_diagnostic(reported_before, reading);
+    }
+
+    pub fn report_github_reading_with_fix(
+        &mut self,
+        code: &'static RuleCode,
+        span: Span,
+        reading: GithubReading,
+        wording: impl Into<DiagnosticWording>,
+        fix: ProposedFix,
+    ) {
+        let reported_before = self.diagnostics.len();
+        self.report_with_fix(code, span, wording, fix);
+        self.apply_reading_to_new_diagnostic(reported_before, reading);
+    }
+
+    /// Reports a finding with its own severity in place of the default severity of its code. The
+    /// configured level of the rule or the code still takes precedence.
+    pub fn report_with_severity(
+        &mut self,
+        code: &'static RuleCode,
+        span: Span,
+        severity: Severity,
+        wording: impl Into<DiagnosticWording>,
+        fix: Option<ProposedFix>,
+    ) {
+        let reported_before = self.diagnostics.len();
+        match fix {
+            Some(fix) => self.report_with_fix(code, span, wording, fix),
+            None => self.report(code, span, wording),
+        }
+        if self.diagnostics.len() > reported_before
+            && let Some(diagnostic) = self.diagnostics.pop()
+        {
+            self.diagnostics.push(diagnostic.with_severity(severity));
+        }
+    }
+
+    fn apply_reading_to_new_diagnostic(&mut self, reported_before: usize, reading: GithubReading) {
+        if self.diagnostics.len() <= reported_before {
+            return;
+        }
+        let Some(diagnostic) = self.diagnostics.pop() else {
+            return;
+        };
+        self.diagnostics.push(match reading {
+            GithubReading::Rejected(rejection) => diagnostic
+                .with_severity(Severity::Error)
+                .with_github_rejection(Some(rejection))
+                .with_reported_text(None),
+            GithubReading::AcceptedAndIgnored => diagnostic
+                .with_severity(Severity::Warning)
+                .with_github_rejection(None)
+                .with_reported_text(Some(ReportedText::WithoutEffect)),
+        });
+    }
+
     pub fn report_family_code(
         &mut self,
         family: &'static RuleCodeFamily,
@@ -171,7 +239,8 @@ impl Reporter {
             });
             return;
         };
-        self.push_diagnostic(diagnostic_code, severity, origin, use_sites, wording);
+        let diagnostic = self.diagnostic(diagnostic_code, severity, origin, use_sites, wording);
+        self.diagnostics.push(diagnostic);
     }
 
     fn fix_in_source(&mut self, fix: ProposedFix) -> Option<Fix> {
@@ -265,23 +334,27 @@ impl Reporter {
             });
             return;
         };
-        self.push_diagnostic(
-            diagnostic_code,
-            code.default_severity,
-            origin,
-            use_sites,
-            wording,
-        );
+        let diagnostic = self
+            .diagnostic(
+                diagnostic_code,
+                code.default_severity,
+                origin,
+                use_sites,
+                wording,
+            )
+            .with_github_rejection(code.github_rejection)
+            .with_reported_text(code.reported_text);
+        self.diagnostics.push(diagnostic);
     }
 
-    fn push_diagnostic(
-        &mut self,
+    fn diagnostic(
+        &self,
         code: DiagnosticCode,
         severity: Severity,
         origin: Span,
         use_sites: Vec<Span>,
         wording: impl Into<DiagnosticWording>,
-    ) {
+    ) -> Diagnostic {
         let alias_sites = self
             .alias_uses
             .iter()
@@ -300,13 +373,12 @@ impl Reporter {
             },
             wording,
         );
-        self.diagnostics
-            .push(through.into_iter().fold(diagnostic, |diagnostic, span| {
-                diagnostic.with_reported_through(Location {
-                    source: self.source,
-                    span,
-                })
-            }));
+        through.into_iter().fold(diagnostic, |diagnostic, span| {
+            diagnostic.with_reported_through(Location {
+                source: self.source,
+                span,
+            })
+        })
     }
 
     pub(crate) fn into_output(self) -> ReporterOutput {

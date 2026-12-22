@@ -2,8 +2,7 @@ use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_expression_types::ExpressionSite;
 use actionlint_rule_api::{
-    Condition, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    Condition, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_typed_project_expressions::ConditionOccurrence;
 use actionlint_workflow_model::{Condition as ConditionValue, EmbeddedExpression, Templated};
@@ -15,11 +14,8 @@ use actionlint_workflow_model::{Condition as ConditionValue, EmbeddedExpression,
 /// [uncancellable-condition-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1232
 pub struct UncancellableCondition;
 
-pub const JOB_RUNS_AFTER_CANCELLATION: RuleCode = RuleCode::new(
-    "job-runs-after-cancellation",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const JOB_RUNS_AFTER_CANCELLATION: RuleCode =
+    RuleCode::new("job-runs-after-cancellation", Severity::Warning);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Truth {

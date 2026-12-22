@@ -7,8 +7,7 @@ use actionlint_project_model::{
     UsesSiteId, steps_in_sequence,
 };
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith,
-    StepWithView,
+    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
 };
 use actionlint_workflow_model::{
     InheritedEnvironment, Step, StepExecution, Templated, TemplatedMappingEntry, UsesActionStep,
@@ -23,17 +22,11 @@ use crate::script_value_outcomes::{
 
 pub struct UntrustedActionInput;
 
-pub const UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT: RuleCode = RuleCode::new(
-    "untrusted-value-pasted-into-action-script",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT: RuleCode =
+    RuleCode::new("untrusted-value-pasted-into-action-script", Severity::Error);
 
-pub const SECRET_PASTED_INTO_ACTION_SCRIPT: RuleCode = RuleCode::new(
-    "secret-pasted-into-action-script",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const SECRET_PASTED_INTO_ACTION_SCRIPT: RuleCode =
+    RuleCode::new("secret-pasted-into-action-script", Severity::Error);
 
 impl Rule for UntrustedActionInput {
     type Subject = StepWith;

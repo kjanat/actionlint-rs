@@ -17,12 +17,12 @@ fn a_workspace_path_in_an_action_manifest_is_a_warning_with_a_reviewed_fix_to_it
             .collect::<Vec<_>>(),
         expected: [
             (
-                "workspace-path-in-action-manifest",
+                "workspace-path-without-a-known-checkout",
                 "\"./inner\" reads the workspace of the calling job, which holds what the caller checked out",
                 Some("write \"$/inner\" to run the action from the repository of this action at the same revision"),
             ),
             (
-                "workspace-path-in-action-manifest",
+                "workspace-path-without-a-known-checkout",
                 "\"./quoted\" reads the workspace of the calling job, which holds what the caller checked out",
                 Some("write \"$/quoted\" to run the action from the repository of this action at the same revision"),
             ),
@@ -35,13 +35,13 @@ fn a_workspace_path_in_an_action_manifest_is_a_warning_with_a_reviewed_fix_to_it
                 "Write \"$/inner\"",
                 FixApplicability::NeedsReview,
                 &manifest.replace("- uses: ./inner", "- uses: $/inner"),
-                &["workspace-path-in-action-manifest"],
+                &["workspace-path-without-a-known-checkout"],
             ),
             applied_fix(
                 "Write \"$/quoted\"",
                 FixApplicability::NeedsReview,
                 &manifest.replace("\"./quoted\"", "\"$/quoted\""),
-                &["workspace-path-in-action-manifest"],
+                &["workspace-path-without-a-known-checkout"],
             ),
         ]
     );
@@ -140,6 +140,40 @@ fn a_skipped_checkout_is_no_known_checkout() {
         .map(|finding| finding.code.as_str())
         .collect::<Vec<_>>(),
         expected: ["workspace-path-without-a-known-checkout"]
+    );
+}
+
+#[test]
+fn a_checkout_under_success_or_a_truthy_constant_is_a_known_checkout() {
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
+            include_str!("fixtures/workspace-paths-after-checkouts-with-constant-conditions-workflow.yml"),
+            RULE
+        )
+        .iter()
+        .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+        .collect::<Vec<_>>(),
+        expected: [
+            ("workspace-path-without-a-known-checkout", "./after-falsy-constant"),
+            ("workspace-path-without-a-known-checkout", "./after-runtime-condition"),
+        ]
+    );
+}
+
+#[test]
+fn a_checkout_input_written_as_a_constant_expression_reads_as_its_value() {
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
+            include_str!("fixtures/workspace-paths-after-checkouts-with-constant-inputs-workflow.yml"),
+            RULE
+        )
+        .iter()
+        .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+        .collect::<Vec<_>>(),
+        expected: [
+            ("workspace-path-without-a-known-checkout", "./after-constant-branch"),
+            ("workspace-path-without-a-known-checkout", "./after-runtime-ref"),
+        ]
     );
 }
 

@@ -1,6 +1,6 @@
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::builtin_rule_set;
-use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::{EvaluationPoint, FixApplicability, ReportedText, Severity};
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
     ProjectBuilder, ReferenceUnavailability, RepositoryFileMode, RepositoryFileModes,
@@ -8,6 +8,7 @@ use actionlint_project_model::{
     UsesSiteId, WorkflowNameCoverage, WorkflowNameEntry, WorkflowNameInventory,
 };
 use actionlint_rule_api::RuleSet;
+use actionlint_suppression_policy::evaluation_point_of;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
@@ -244,6 +245,36 @@ pub fn findings(project: &Project, rule: &str) -> Vec<Finding> {
                 text: source.slice(diagnostic.origin().span).unwrap().to_owned(),
                 message: diagnostic.message().to_owned(),
                 help: diagnostic.help().map(str::to_owned),
+            }
+        })
+        .collect()
+}
+
+/// The code, the text, the severity, the reported text and the evaluation point of a finding.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FindingVerdict {
+    pub code: String,
+    pub text: String,
+    pub severity: Severity,
+    pub reported_text: Option<ReportedText>,
+    pub evaluation_point: Option<EvaluationPoint>,
+}
+
+pub fn finding_verdicts(project: &Project, rule: &str) -> Vec<FindingVerdict> {
+    let report = analyze(project, &builtin_rule_set().unwrap());
+    similar_asserts::assert_eq!(actual: report.rule_defects, expected: []);
+    report
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == rule)
+        .map(|diagnostic| {
+            let source = project.source(diagnostic.origin().source).unwrap();
+            FindingVerdict {
+                code: diagnostic.code().to_string(),
+                text: source.slice(diagnostic.origin().span).unwrap().to_owned(),
+                severity: diagnostic.severity(),
+                reported_text: diagnostic.reported_text(),
+                evaluation_point: evaluation_point_of(project, diagnostic),
             }
         })
         .collect()

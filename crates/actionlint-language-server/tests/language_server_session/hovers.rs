@@ -40,7 +40,7 @@ const REPOSITORY_URL_IN_USES: &str =
     "https://github.com/octo/setup@0123456789abcdef0123456789abcdef01234567";
 
 #[test]
-fn a_finding_hover_shows_the_code_the_words_the_effect_on_github_and_the_fixes_as_markdown() {
+fn a_finding_hover_shows_the_code_the_words_the_github_verdict_and_the_fixes_as_markdown() {
     let mut editor = Editor::with_capabilities(reads_markdown());
     editor.open(WORKFLOW, 1, WORKFLOW_WITH_A_REPOSITORY_URL);
     editor.analyze();

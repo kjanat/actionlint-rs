@@ -6,7 +6,7 @@ use indoc::indoc;
 use crate::lowered_workflow;
 
 #[test]
-fn static_conditions_recognise_boolean_constants() {
+fn static_conditions_recognise_constants_by_their_truth_and_success_as_an_absent_condition() {
     let workflow = lowered_workflow(indoc! {r#"
             on: push
             jobs:
@@ -24,6 +24,30 @@ fn static_conditions_recognise_boolean_constants() {
                     if: ${{ github.ref }} and more
                   - run: f
                     if: ''
+                  - run: g
+                    if: success()
+                  - run: h
+                    if: ${{ (SUCCESS()) }}
+                  - run: i
+                    if: ${{ 1 }}
+                  - run: j
+                    if: format('{0}', 'yes')
+                  - run: k
+                    if: ${{ 0 }}
+                  - run: l
+                    if: ${{ null }}
+                  - run: m
+                    if: always()
+                  - run: n
+                    if: success() && github.ref
+                  - run: o
+                    if: ${{ '' }}
+                  - run: p
+                    if: ${{ 'false' }}
+                  - run: q
+                    if: ${{ 'success()' }}
+                  - run: r
+                    if: ${{ 'always()' }}
         "#});
     let JobKind::StepRunning(job) = &workflow.jobs.as_ref().unwrap().jobs[0].kind else {
         panic!("{:?}", workflow.jobs)
@@ -58,6 +82,18 @@ fn static_conditions_recognise_boolean_constants() {
             StaticCondition::DependsOnRuntime,
             StaticCondition::DependsOnRuntime,
             StaticCondition::Absent,
+            StaticCondition::ConstantTrue,
+            StaticCondition::ConstantTrue,
+            StaticCondition::ConstantTrue,
+            StaticCondition::ConstantTrue,
+            StaticCondition::ConstantFalse,
+            StaticCondition::ConstantFalse,
+            StaticCondition::DependsOnRuntime,
+            StaticCondition::DependsOnRuntime,
+            StaticCondition::Absent,
+            StaticCondition::ConstantFalse,
+            StaticCondition::ConstantTrue,
+            StaticCondition::DependsOnRuntime,
         ]
     );
 }

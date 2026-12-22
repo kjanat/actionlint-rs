@@ -15,7 +15,7 @@ use actionlint_configuration::{
     resolve_lint_settings,
 };
 use actionlint_diagnostic::{DiagnosticCode, RuleId, Severity};
-use actionlint_rule_api::{DeclaredCode, DeclaredCodeFamily, GithubRunEffect, RuleDeclaration};
+use actionlint_rule_api::{DeclaredCode, DeclaredCodeFamily, RuleDeclaration};
 use actionlint_shell_command_analysis::{InvalidScriptLanguage, ShellOptionGroup};
 use actionlint_source_text::{SourceId, SourceText};
 use actionlint_suppression_policy::{
@@ -915,13 +915,7 @@ fn declared_rule(name: &str, codes: &[&str]) -> RuleDeclaration {
         "Job",
         codes
             .iter()
-            .map(|code| {
-                DeclaredCode::new(
-                    DiagnosticCode::new(code).unwrap(),
-                    Severity::Error,
-                    GithubRunEffect::NoEffectOnTheRun,
-                )
-            })
+            .map(|code| DeclaredCode::new(DiagnosticCode::new(code).unwrap(), Severity::Error))
             .collect(),
         Vec::new(),
     )
@@ -1098,7 +1092,6 @@ fn declared_rule_with_code_family(name: &str, prefix: &str) -> RuleDeclaration {
         Vec::new(),
         vec![DeclaredCodeFamily {
             prefix: prefix.to_owned(),
-            effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
         }],
     )
     .unwrap()

@@ -195,7 +195,7 @@ pub(crate) fn text_with_edits_applied(text: &str, edits: &Value) -> String {
 impl Editor {
     pub(crate) fn before_initialize() -> Self {
         Self {
-            session: LanguageServerSession::new(None).unwrap(),
+            session: LanguageServerSession::new(None),
             disk: InMemoryFileSystem::new(),
             git: Box::new(NoGitRepository),
             settings: CommandLineSettings::default(),

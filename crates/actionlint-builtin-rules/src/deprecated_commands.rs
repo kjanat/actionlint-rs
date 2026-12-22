@@ -1,18 +1,14 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunScript, RunScriptView,
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunScript, RunScriptView,
 };
 
 use crate::run_script_source_span::source_span_of_run_script_bytes;
 
 pub struct DeprecatedCommands;
 
-pub const DEPRECATED_WORKFLOW_COMMAND: RuleCode = RuleCode::new(
-    "deprecated-workflow-command",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-)
-.reporting_deprecated_text();
+pub const DEPRECATED_WORKFLOW_COMMAND: RuleCode =
+    RuleCode::new("deprecated-workflow-command", Severity::Error).reporting_deprecated_text();
 
 struct DeprecatedCommand {
     name: &'static str,

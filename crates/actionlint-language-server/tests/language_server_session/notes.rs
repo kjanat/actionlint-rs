@@ -115,7 +115,7 @@ fn a_client_with_the_notes_capability_receives_the_notes_and_no_note_diagnostic(
 }
 
 #[test]
-fn a_client_without_the_notes_capability_receives_a_located_note_as_an_information_diagnostic() {
+fn a_client_without_the_notes_capability_receives_a_located_note_as_a_message_and_no_diagnostic() {
     let (_, with_the_capability) = sent_after_opening(notes_capability(), Vec::new());
     let note = with_the_capability[0]["params"]["notes"][0].clone();
     let (mut editor, sent) = sent_after_opening(json!({}), Vec::new());
@@ -123,20 +123,13 @@ fn a_client_without_the_notes_capability_receives_a_located_note_as_an_informati
         actual: sent,
         expected: vec![json!({
             "jsonrpc": "2.0",
-            "method": "textDocument/publishDiagnostics",
+            "method": "window/showMessage",
             "params": {
-                "uri": uri_of(WORKFLOW),
-                "version": 1,
-                "diagnostics": [{
-                    "range": note["locations"][0]["range"],
-                    "severity": 3,
-                    "code": "analysis-incomplete",
-                    "source": "actionlint",
-                    "message": format!(
-                        "rule executable-bit {}",
-                        note["reason"].as_str().unwrap()
-                    )
-                }]
+                "type": 3,
+                "message": format!(
+                    "rule executable-bit {}",
+                    note["reason"].as_str().unwrap()
+                )
             }
         })]
     );
@@ -152,25 +145,23 @@ fn a_client_without_the_notes_capability_receives_a_located_note_as_an_informati
 }
 
 #[test]
-fn a_note_without_a_place_in_an_open_document_is_shown_once() {
+fn each_note_is_shown_once() {
     let (mut editor, sent) = sent_after_opening(json!({}), vec![note_of_the_host()]);
     similar_asserts::assert_eq!(
         actual: sent
             .iter()
             .filter(|message| message["method"] == "window/showMessage")
-            .map(|message| message["params"].clone())
+            .map(|message| message["params"]["message"].clone())
+            .filter(|message| *message == json!(note_of_the_host().worded()))
             .collect::<Vec<Value>>(),
-        expected: vec![json!({ "type": 3, "message": note_of_the_host().worded() })]
+        expected: vec![json!(note_of_the_host().worded())]
     );
     editor.replace_text(
         WORKFLOW,
         2,
         WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS,
     );
-    similar_asserts::assert_eq!(
-        actual: methods(&editor.analyze()),
-        expected: ["textDocument/publishDiagnostics"]
-    );
+    similar_asserts::assert_eq!(actual: methods(&editor.analyze()), expected: Vec::<String>::new());
 }
 
 #[test]
@@ -281,7 +272,7 @@ fn a_step_the_rshellcheck_rules_leave_unevaluated_gives_a_client_with_the_notes_
 }
 
 #[test]
-fn a_step_the_rshellcheck_rules_leave_unevaluated_gives_a_client_without_the_notes_capability_an_information_diagnostic()
+fn a_step_the_rshellcheck_rules_leave_unevaluated_gives_a_client_without_the_notes_capability_a_message()
  {
     let workflow = WORKFLOW_WITH_A_BASH_STEP_THAT_PASSES_THE_SCRIPT_PATH_AS_THE_COMMAND_STRING;
     let (_, with_the_capability) =
@@ -292,20 +283,13 @@ fn a_step_the_rshellcheck_rules_leave_unevaluated_gives_a_client_without_the_not
         actual: sent,
         expected: vec![json!({
             "jsonrpc": "2.0",
-            "method": "textDocument/publishDiagnostics",
+            "method": "window/showMessage",
             "params": {
-                "uri": uri_of(WORKFLOW),
-                "version": 1,
-                "diagnostics": [{
-                    "range": note["locations"][0]["range"],
-                    "severity": 3,
-                    "code": "analysis-incomplete",
-                    "source": "actionlint",
-                    "message": format!(
-                        "rule rshellcheck {}",
-                        note["reason"].as_str().unwrap()
-                    )
-                }]
+                "type": 3,
+                "message": format!(
+                    "rule rshellcheck {}",
+                    note["reason"].as_str().unwrap()
+                )
             }
         })]
     );

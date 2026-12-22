@@ -1,12 +1,12 @@
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use actionlint::diagnostic::Diagnostic;
-use actionlint::rule_api::{GithubRunEffect, InvalidRuleDeclaration, RuleDeclaration};
+use actionlint::diagnostic::{Diagnostic, EvaluationPoint};
+use actionlint::rule_api::{InvalidRuleDeclaration, RuleDeclaration};
 use actionlint::source_text::{SourceId, SourceText, SourceTextTooLarge};
 use actionlint::{
     InMemoryCheckError, InMemoryFile, InMemoryRemoteRepositoryFiles, RemoteFileCachePolicy,
-    RemoteRepositoryFiles, builtin_rule_set, check_in_memory_files,
+    RemoteRepositoryFiles, builtin_rule_set, check_in_memory_files, evaluation_point_of,
 };
 use actionlint_yaml_syntax::{GithubYamlVerdict, YamlSyntaxProblemKind, parse_yaml};
 use serde::{Deserialize, Serialize};
@@ -43,43 +43,42 @@ pub enum RustVerdictError {
     UndeclaredCode(String),
 }
 
-fn declared_effect(
-    declarations: &[RuleDeclaration],
-    diagnostic: &Diagnostic,
-) -> Option<GithubRunEffect> {
+fn is_declared(declarations: &[RuleDeclaration], diagnostic: &Diagnostic) -> bool {
     declarations
         .iter()
-        .find(|declaration| declaration.id() == diagnostic.rule())?
-        .code_declaration(diagnostic.code().as_str())
-        .map(|declared| declared.effect_on_github_run())
+        .find(|declaration| declaration.id() == diagnostic.rule())
+        .and_then(|declaration| declaration.code_declaration(diagnostic.code().as_str()))
+        .is_some()
 }
 
-fn reference_rejection_effect(input_kind: InputKind, effect: GithubRunEffect) -> bool {
-    match (input_kind, effect) {
-        (_, GithubRunEffect::RunFailsAtLoadOrStartup)
+fn rejects_the_reference_case(input_kind: InputKind, point: Option<EvaluationPoint>) -> bool {
+    match (input_kind, point) {
+        (_, Some(EvaluationPoint::WorkflowLoad))
         | (
             InputKind::ActionManifest,
-            GithubRunEffect::StepOrJobFailsWhenReached
-            | GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
-            | GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
+            Some(
+                EvaluationPoint::ActionLoadAtTheUsingStep
+                | EvaluationPoint::JobSetUp
+                | EvaluationPoint::StepEnvironmentOrCondition
+                | EvaluationPoint::StepRun,
+            ),
         ) => true,
         (
             InputKind::Workflow | InputKind::YamlStream,
-            GithubRunEffect::StepOrJobFailsWhenReached
-            | GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
-            | GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
+            Some(
+                EvaluationPoint::ActionLoadAtTheUsingStep
+                | EvaluationPoint::JobSetUp
+                | EvaluationPoint::StepEnvironmentOrCondition
+                | EvaluationPoint::StepRun,
+            ),
         )
-        | (_, GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing)
-        | (_, GithubRunEffect::NoEffectOnTheRun) => false,
+        | (_, None) => false,
     }
 }
 
 fn witnessed_limit(code: &str) -> Option<FixtureLimit> {
     match code {
-        "syntax-check/template-limit-exceeded"
-        | "syntax-check/template-limit-exceeded-in-action-manifest" => {
-            Some(FixtureLimit::MaximumObjectDepth)
-        }
+        "syntax-check/template-limit-exceeded" => Some(FixtureLimit::MaximumObjectDepth),
         _ => None,
     }
 }
@@ -111,10 +110,11 @@ fn product_problems(
     for project in &checked {
         for diagnostic in &project.analysis.diagnostics {
             let code = format!("{}/{}", diagnostic.rule(), diagnostic.code());
-            let Some(effect) = declared_effect(declarations, diagnostic) else {
+            if !is_declared(declarations, diagnostic) {
                 return Err(RustVerdictError::UndeclaredCode(code));
-            };
-            if !reference_rejection_effect(input_kind, effect) {
+            }
+            let point = evaluation_point_of(&project.project, diagnostic);
+            if !rejects_the_reference_case(input_kind, point) {
                 continue;
             }
             let origin = diagnostic.origin();

@@ -1,8 +1,7 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{GithubRejection, Severity};
 use actionlint_project_model::{Action, ActionDeclaration, Project};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep,
-    UsesStepView,
+    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep, UsesStepView,
 };
 use actionlint_workflow_model::{
     ActionExecution, RunnerOperatingSystem, StaticCondition, UsesReference, static_condition,
@@ -10,11 +9,9 @@ use actionlint_workflow_model::{
 
 pub struct ContainerActionRunner;
 
-pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode::new(
-    "container-action-on-runner-without-linux",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX: RuleCode =
+    RuleCode::new("container-action-on-runner-without-linux", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 /// The runner pulls or builds the image of a Docker container action in a step of its own before
 /// the first step of the job, so the step guards of the action do not apply.
@@ -25,8 +22,8 @@ pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode::new(
 pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode::new(
     "container-action-on-runner-without-docker-daemon",
     Severity::Error,
-    GithubRunEffect::JobFailsWhileTheRunnerSetsItUp,
-);
+)
+.rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 impl Rule for ContainerActionRunner {
     type Subject = UsesStep;

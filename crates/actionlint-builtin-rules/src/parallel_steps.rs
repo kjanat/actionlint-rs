@@ -1,8 +1,6 @@
 use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_api::{
-    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
+use actionlint_rule_api::{Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_workflow_model::{
     Job as JobDeclaration, JobKind, ParallelSteps as ParallelGroup, Spanned, Step, StepExecution,
     StepSequenceItem, Templated, WaitAllValue,
@@ -18,54 +16,34 @@ pub struct ParallelSteps;
 ///       background: true
 ///     - run: echo second
 /// ```
-pub const BACKGROUND_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode::new(
-    "background-inside-parallel-group",
-    Severity::Information,
-    GithubRunEffect::NoEffectOnTheRun,
-)
-.reporting_text_without_effect();
+pub const BACKGROUND_INSIDE_PARALLEL_GROUP: RuleCode =
+    RuleCode::new("background-inside-parallel-group", Severity::Information)
+        .reporting_text_without_effect();
 
-pub const WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode::new(
-    "wait-or-cancel-inside-parallel-group",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP: RuleCode =
+    RuleCode::new("wait-or-cancel-inside-parallel-group", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const NESTED_PARALLEL_GROUP: RuleCode = RuleCode::new(
-    "nested-parallel-group",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const NESTED_PARALLEL_GROUP: RuleCode = RuleCode::new("nested-parallel-group", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const WAIT_ALL_SET_TO_FALSE: RuleCode = RuleCode::new(
-    "wait-all-set-to-false",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const WAIT_ALL_SET_TO_FALSE: RuleCode = RuleCode::new("wait-all-set-to-false", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const REFERENCE_TO_RESERVED_STEP_ID: RuleCode = RuleCode::new(
-    "reference-to-reserved-step-id",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const REFERENCE_TO_RESERVED_STEP_ID: RuleCode =
+    RuleCode::new("reference-to-reserved-step-id", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const STEP_REFERENCES_ITSELF: RuleCode = RuleCode::new(
-    "step-references-itself",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const STEP_REFERENCES_ITSELF: RuleCode =
+    RuleCode::new("step-references-itself", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const REFERENCE_TO_UNKNOWN_STEP: RuleCode = RuleCode::new(
-    "reference-to-unknown-step",
-    Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup,
-);
+pub const REFERENCE_TO_UNKNOWN_STEP: RuleCode =
+    RuleCode::new("reference-to-unknown-step", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
-pub const REFERENCE_TO_STEP_NOT_IN_BACKGROUND: RuleCode = RuleCode::new(
-    "reference-to-step-not-in-background",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const REFERENCE_TO_STEP_NOT_IN_BACKGROUND: RuleCode =
+    RuleCode::new("reference-to-step-not-in-background", Severity::Warning);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ReferenceKind {

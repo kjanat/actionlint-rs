@@ -1,23 +1,17 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::{ReferenceUnavailability, UnavailableReference, UsesSiteId};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, UsesReference,
-    UsesReferenceSite, UsesReferenceView,
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, UsesReference, UsesReferenceSite,
+    UsesReferenceView,
 };
 
 pub struct UnreadableLocalFile;
 
-pub const LOCAL_ACTION_UNREADABLE: RuleCode = RuleCode::new(
-    "local-action-unreadable",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const LOCAL_ACTION_UNREADABLE: RuleCode =
+    RuleCode::new("local-action-unreadable", Severity::Warning);
 
-pub const LOCAL_WORKFLOW_UNREADABLE: RuleCode = RuleCode::new(
-    "local-workflow-unreadable",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const LOCAL_WORKFLOW_UNREADABLE: RuleCode =
+    RuleCode::new("local-workflow-unreadable", Severity::Warning);
 
 impl Rule for UnreadableLocalFile {
     type Subject = UsesReference;

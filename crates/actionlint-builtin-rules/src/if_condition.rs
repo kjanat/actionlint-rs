@@ -1,9 +1,7 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_types::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::is_truthy;
-use actionlint_rule_api::{
-    Condition, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_api::{Condition, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_source_text::Span;
 use actionlint_typed_project_expressions::ConditionOccurrence;
 use actionlint_workflow_model::{
@@ -12,23 +10,14 @@ use actionlint_workflow_model::{
 
 pub struct IfCondition;
 
-pub const TEXT_AROUND_EXPRESSION: RuleCode = RuleCode::new(
-    "text-around-expression",
-    Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const TEXT_AROUND_EXPRESSION: RuleCode =
+    RuleCode::new("text-around-expression", Severity::Error);
 
-pub const CONSTANT_TRUE_CONDITION: RuleCode = RuleCode::new(
-    "constant-true-condition",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const CONSTANT_TRUE_CONDITION: RuleCode =
+    RuleCode::new("constant-true-condition", Severity::Warning);
 
-pub const CONSTANT_FALSE_CONDITION: RuleCode = RuleCode::new(
-    "constant-false-condition",
-    Severity::Warning,
-    GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
-);
+pub const CONSTANT_FALSE_CONDITION: RuleCode =
+    RuleCode::new("constant-false-condition", Severity::Warning);
 
 impl Rule for IfCondition {
     type Subject = Condition;

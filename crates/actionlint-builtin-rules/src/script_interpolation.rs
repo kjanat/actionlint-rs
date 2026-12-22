@@ -9,8 +9,8 @@ use actionlint_expression_types::{
 use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
 use actionlint_project_model::StepSite;
 use actionlint_rule_api::{
-    Expression as ExpressionSubject, ExpressionSettings, GithubRunEffect, Reporter, Rule, RuleCode,
-    RuleContext, RuleMetadata,
+    Expression as ExpressionSubject, ExpressionSettings, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata,
 };
 use actionlint_typed_project_expressions::{
     ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
@@ -28,17 +28,11 @@ use crate::script_value_outcomes::{CallerSuppliedValues, every_outcome_is_writte
 
 pub struct ScriptInterpolation;
 
-pub const VALUE_MAY_CHANGE_SCRIPT_SYNTAX: RuleCode = RuleCode::new(
-    "unknown-script-value",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const VALUE_MAY_CHANGE_SCRIPT_SYNTAX: RuleCode =
+    RuleCode::new("unknown-script-value", Severity::Warning);
 
-pub const SCALAR_PASTED_INTO_SCRIPT_TEXT: RuleCode = RuleCode::new(
-    "scalar-pasted-into-script-text",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-);
+pub const SCALAR_PASTED_INTO_SCRIPT_TEXT: RuleCode =
+    RuleCode::new("scalar-pasted-into-script-text", Severity::Warning);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Insertion {

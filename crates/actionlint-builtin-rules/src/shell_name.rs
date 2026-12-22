@@ -4,10 +4,10 @@ use crate::script_shell::shell_argument_platform;
 use crate::source_text_edits::{
     close_spelling_rename, report_with_fix_when_available, verbatim_scalar_replacement,
 };
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    ShellSelection, ShellSelectionView,
+    ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ShellSelection,
+    ShellSelectionView,
 };
 use actionlint_shell_command_analysis::{
     InvalidShellArgument, InvalidShellArguments, ShellCommandOrigin, ShellDialect, ShellInvocation,
@@ -18,47 +18,32 @@ use actionlint_workflow_model::{RunnerPlatform, Spanned, Templated};
 
 pub struct ShellName;
 
-pub const UNKNOWN_SHELL_NAME: RuleCode = RuleCode::new(
-    "unknown-shell-name",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const UNKNOWN_SHELL_NAME: RuleCode = RuleCode::new("unknown-shell-name", Severity::Error)
+    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER: RuleCode = RuleCode::new(
     "shell-arguments-without-script-placeholder",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+)
+.rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
-pub const UNKNOWN_SHELL_OPTION: RuleCode = RuleCode::new(
-    "unknown-shell-option",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const UNKNOWN_SHELL_OPTION: RuleCode = RuleCode::new("unknown-shell-option", Severity::Error)
+    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
-pub const INVALID_SHELL_OPTION_VALUE: RuleCode = RuleCode::new(
-    "invalid-shell-option-value",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const INVALID_SHELL_OPTION_VALUE: RuleCode =
+    RuleCode::new("invalid-shell-option-value", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
-pub const MISSING_SHELL_OPTION_VALUE: RuleCode = RuleCode::new(
-    "missing-shell-option-value",
-    Severity::Error,
-    GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
-);
+pub const MISSING_SHELL_OPTION_VALUE: RuleCode =
+    RuleCode::new("missing-shell-option-value", Severity::Error);
 
-pub const SHELL_OPTION_WITHOUT_ITS_FILE_NAME: RuleCode = RuleCode::new(
-    "shell-option-without-its-file-name",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const SHELL_OPTION_WITHOUT_ITS_FILE_NAME: RuleCode =
+    RuleCode::new("shell-option-without-its-file-name", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
-pub const LONG_SHELL_OPTION_AFTER_SHORT_OPTION: RuleCode = RuleCode::new(
-    "long-shell-option-after-short-option",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+pub const LONG_SHELL_OPTION_AFTER_SHORT_OPTION: RuleCode =
+    RuleCode::new("long-shell-option-after-short-option", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 const SCRIPT_PATH_PLACEHOLDER: &str = "{0}";
 

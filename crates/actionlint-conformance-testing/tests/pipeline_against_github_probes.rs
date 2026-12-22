@@ -1,18 +1,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use actionlint::diagnostic::Severity;
+use actionlint::diagnostic::{EvaluationPoint, Severity};
 use actionlint::project_model::{ActionDeclaration, Project, UsesResolution};
 use actionlint::source_text::SourceId;
 use actionlint::{
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, builtin_rule_set, check_paths,
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, check_paths, evaluation_point_of,
 };
 use actionlint_host_interfaces::{
     GitError, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
     GitWorkingTreeListing, RemoteFileLocation, RemoteRepository, RemoteRepositoryHost,
     RemoteRevision,
 };
-use actionlint_rule_api::{GithubRunEffect, RuleDeclaration};
 
 /// What GitHub did with a probe file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,7 +126,7 @@ impl ProbeDirectory {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum RunVerdict {
     FailsAtLoadOrStartup,
     FailsWhenItsStepOrJobIsReached,
@@ -247,9 +246,18 @@ fn documents_each_run_reads(project: &Project) -> BTreeMap<SourceId, BTreeSet<So
         .collect()
 }
 
+/// A finding that the pipeline reported for a probe file, and where GitHub reads its place when
+/// it rejects it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct ReportedFinding {
+    severity: Severity,
+    code: String,
+    evaluation_point: Option<EvaluationPoint>,
+}
+
 fn findings_by_probe_file(
     directory: &ProbeDirectory,
-) -> BTreeMap<String, BTreeSet<(Severity, String)>> {
+) -> BTreeMap<String, BTreeSet<ReportedFinding>> {
     let files = files_of_probe_directory(directory.name);
     let mut pushed: Vec<(String, String, &str, GitFileMode)> = files
         .iter()
@@ -325,7 +333,7 @@ fn findings_by_probe_file(
         &[PathBuf::from(PROBE_REPOSITORY)],
     )
     .unwrap();
-    let mut findings: BTreeMap<String, BTreeSet<(Severity, String)>> = BTreeMap::new();
+    let mut findings: BTreeMap<String, BTreeSet<ReportedFinding>> = BTreeMap::new();
     for checked in &checked {
         let documents_each_run_reads = documents_each_run_reads(&checked.project);
         for diagnostic in &checked.analysis.diagnostics {
@@ -340,48 +348,39 @@ fn findings_by_probe_file(
                 .filter_map(|source| probe_file_of.get(source.name()).copied())
                 .collect();
             for file in files {
-                findings.entry(file.to_owned()).or_default().insert((
-                    diagnostic.severity(),
-                    format!("{}/{}", diagnostic.rule(), diagnostic.code()),
-                ));
+                findings
+                    .entry(file.to_owned())
+                    .or_default()
+                    .insert(ReportedFinding {
+                        severity: diagnostic.severity(),
+                        code: format!("{}/{}", diagnostic.rule(), diagnostic.code()),
+                        evaluation_point: evaluation_point_of(&checked.project, diagnostic),
+                    });
             }
         }
     }
     findings
 }
 
-fn declared_effect(declarations: &[RuleDeclaration], rule_and_code: &str) -> GithubRunEffect {
-    let (rule, code) = rule_and_code.split_once('/').unwrap();
-    declarations
-        .iter()
-        .find(|declaration| declaration.id().as_str() == rule)
-        .and_then(|declaration| declaration.code_declaration(code))
-        .map(|declared| declared.effect_on_github_run())
-        .unwrap_or_else(|| panic!("{rule_and_code} is not declared"))
+fn run_verdict_of_a_finding(finding: &ReportedFinding) -> RunVerdict {
+    match finding.evaluation_point {
+        Some(EvaluationPoint::WorkflowLoad) => RunVerdict::FailsAtLoadOrStartup,
+        Some(
+            EvaluationPoint::ActionLoadAtTheUsingStep
+            | EvaluationPoint::JobSetUp
+            | EvaluationPoint::StepEnvironmentOrCondition
+            | EvaluationPoint::StepRun,
+        ) => RunVerdict::FailsWhenItsStepOrJobIsReached,
+        None => RunVerdict::Runs,
+    }
 }
 
-fn run_verdict_of_the_pipeline(
-    reported: &BTreeSet<(Severity, String)>,
-    declarations: &[RuleDeclaration],
-) -> RunVerdict {
-    let effects: Vec<GithubRunEffect> = reported
+fn run_verdict_of_the_pipeline(reported: &BTreeSet<ReportedFinding>) -> RunVerdict {
+    reported
         .iter()
-        .map(|(_, code)| declared_effect(declarations, code))
-        .collect();
-    if effects.contains(&GithubRunEffect::RunFailsAtLoadOrStartup) {
-        RunVerdict::FailsAtLoadOrStartup
-    } else if effects.iter().any(|effect| {
-        matches!(
-            effect,
-            GithubRunEffect::StepOrJobFailsWhenReached
-                | GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
-                | GithubRunEffect::JobFailsWhileTheRunnerSetsItUp
-        )
-    }) {
-        RunVerdict::FailsWhenItsStepOrJobIsReached
-    } else {
-        RunVerdict::Runs
-    }
+        .map(run_verdict_of_a_finding)
+        .min()
+        .unwrap_or(RunVerdict::Runs)
 }
 
 fn run_verdict_of_github(verdict: GithubVerdict) -> RunVerdict {
@@ -408,7 +407,6 @@ fn run_verdict_of_github(verdict: GithubVerdict) -> RunVerdict {
 
 fn assert_the_pipeline_agrees_with_github(directory: &ProbeDirectory) {
     let findings = findings_by_probe_file(directory);
-    let declarations = builtin_rule_set().unwrap().declarations();
     let nothing_reported = BTreeSet::new();
     let (actual, expected): (Vec<ComparedVerdict>, Vec<ComparedVerdict>) = directory
         .probe_files
@@ -418,13 +416,17 @@ fn assert_the_pipeline_agrees_with_github(directory: &ProbeDirectory) {
             let missing_findings = probe
                 .required_findings
                 .iter()
-                .filter(|(severity, code)| !reported.contains(&(*severity, (*code).to_owned())))
+                .filter(|(severity, code)| {
+                    !reported
+                        .iter()
+                        .any(|finding| finding.severity == *severity && finding.code == *code)
+                })
                 .copied()
                 .collect();
             (
                 ComparedVerdict {
                     file: probe.file,
-                    run_verdict: run_verdict_of_the_pipeline(reported, &declarations),
+                    run_verdict: run_verdict_of_the_pipeline(reported),
                     missing_findings,
                 },
                 ComparedVerdict {
@@ -440,7 +442,7 @@ fn assert_the_pipeline_agrees_with_github(directory: &ProbeDirectory) {
 
 const INSERTED_MAPPING_IN_AN_ACTION_MANIFEST: &[(Severity, &str)] = &[(
     Severity::Error,
-    "syntax-check/inserted-collection-not-expected-in-action-manifest",
+    "syntax-check/inserted-collection-not-expected",
 )];
 
 const CONTAINER_ACTION_ON_UBUNTU_SLIM: (Severity, &str) = (
@@ -1504,12 +1506,9 @@ const ACTION_MANIFEST_NESTING_DEPTH: ProbeDirectory = ProbeDirectory::new(
         .with_required_findings(&[
             (
                 Severity::Error,
-                "syntax-check/inserted-collection-not-expected-in-action-manifest",
+                "syntax-check/inserted-collection-not-expected",
             ),
-            (
-                Severity::Error,
-                "syntax-check/template-limit-exceeded-in-action-manifest",
-            ),
+            (Severity::Error, "syntax-check/template-limit-exceeded"),
         ]),
     ],
 );
@@ -1531,10 +1530,7 @@ const ACTION_MANIFEST_NESTING_DEPTH_UNDER_AN_UNKNOWN_KEY: ProbeDirectory = Probe
             GithubVerdict::StepFailed,
         )
         .with_required_findings(&[
-            (
-                Severity::Error,
-                "syntax-check/template-limit-exceeded-in-action-manifest",
-            ),
+            (Severity::Error, "syntax-check/template-limit-exceeded"),
             (Severity::Information, "syntax-check/extra-key"),
         ]),
     ],
@@ -1637,7 +1633,7 @@ const CONCURRENCY_QUEUE_MAX_WITH_CANCEL_IN_PROGRESS_FROM_AN_EXPRESSION: ProbeDir
             )
             .with_required_findings(&[(
                 Severity::Error,
-                "concurrency-group/queue-maximum-with-cancel-in-progress-in-expression",
+                "concurrency-group/queue-maximum-with-cancel-in-progress",
             )]),
             ProbeFile::new(
                 "probe-control-cancel-in-progress-false-from-an-expression-with-queue-max.yml",
@@ -1649,7 +1645,7 @@ const CONCURRENCY_QUEUE_MAX_WITH_CANCEL_IN_PROGRESS_FROM_AN_EXPRESSION: ProbeDir
             )
             .with_required_findings(&[(
                 Severity::Error,
-                "concurrency-group/queue-maximum-with-cancel-in-progress-in-expression",
+                "concurrency-group/queue-maximum-with-cancel-in-progress",
             )]),
         ],
     );
@@ -1835,7 +1831,7 @@ const INSERT_WITH_A_MAPPING_VALUE_IN_CONTAINER_ENV: ProbeDirectory = ProbeDirect
             CONTAINER_ACTION_ON_UBUNTU_SLIM,
             (
                 Severity::Error,
-                "syntax-check/inserted-collection-not-expected-in-action-manifest",
+                "syntax-check/inserted-collection-not-expected",
             ),
         ]),
         ProbeFile::new(
@@ -1942,7 +1938,7 @@ const INSERT_WITH_A_SEQUENCE_VALUE_IN_ENV: ProbeDirectory = ProbeDirectory::new(
         )
         .with_required_findings(&[(
             Severity::Error,
-            "syntax-check/inserted-collection-not-expected-in-action-manifest",
+            "syntax-check/inserted-collection-not-expected",
         )]),
         ProbeFile::new(
             "probe-insert-sequence-in-workflow-step-env.yml",
@@ -2079,10 +2075,8 @@ const SELF_REPOSITORY_ACTION_REFERENCES: ProbeDirectory = ProbeDirectory::new(
 const EXTRA_KEY_IN_AN_ACTION_MANIFEST: &[(Severity, &str)] =
     &[(Severity::Information, "syntax-check/extra-key")];
 
-const UNKNOWN_KEY_IN_AN_ACTION_MANIFEST: &[(Severity, &str)] = &[(
-    Severity::Error,
-    "syntax-check/unknown-key-in-action-manifest",
-)];
+const UNKNOWN_KEY_IN_AN_ACTION_MANIFEST: &[(Severity, &str)] =
+    &[(Severity::Error, "syntax-check/unknown-key")];
 
 const EXTRA_KEYS_IN_ACTION_MANIFESTS: ProbeDirectory = ProbeDirectory::new(
     "2026-12-11-extra-keys-in-action-manifests",
@@ -2211,18 +2205,12 @@ const GO_DIFFERENCES: ProbeDirectory = ProbeDirectory::new(
             "probe-job-container-mapping-without-image.yml",
             GithubVerdict::RejectedAtLoad,
         )
-        .with_required_findings(&[(
-            Severity::Error,
-            "container-image/job-container-mapping-without-image-key",
-        )]),
+        .with_required_findings(&[(Severity::Error, "container-image/container-without-image")]),
         ProbeFile::new(
             "probe-service-without-image.yml",
             GithubVerdict::RejectedAtLoad,
         )
-        .with_required_findings(&[(
-            Severity::Error,
-            "container-image/service-container-without-image",
-        )]),
+        .with_required_findings(&[(Severity::Error, "container-image/container-without-image")]),
         ProbeFile::new(
             "probe-concurrency-without-group.yml",
             GithubVerdict::RejectedAtLoad,
@@ -2307,23 +2295,14 @@ const GO_DIFFERENCES: ProbeDirectory = ProbeDirectory::new(
             "probe-action-runtime-python3.yml",
             GithubVerdict::StepFailed,
         )
-        .with_required_findings(&[(
-            Severity::Error,
-            "syntax-check/disallowed-value-in-action-manifest",
-        )]),
+        .with_required_findings(&[(Severity::Error, "syntax-check/disallowed-value")]),
         ProbeFile::new(
             "probe-action-composite-step-uses-empty.yml",
             GithubVerdict::StepFailed,
         )
-        .with_required_findings(&[(
-            Severity::Error,
-            "syntax-check/invalid-uses-reference-in-action-manifest",
-        )]),
+        .with_required_findings(&[(Severity::Error, "syntax-check/invalid-uses-reference")]),
         ProbeFile::new("probe-action-input-null.yml", GithubVerdict::StepFailed)
-            .with_required_findings(&[(
-                Severity::Error,
-                "syntax-check/wrong-value-shape-in-action-manifest",
-            )]),
+            .with_required_findings(&[(Severity::Error, "syntax-check/wrong-value-shape")]),
         ProbeFile::new(
             "probe-expression-syntax-error-position.yml",
             GithubVerdict::RejectedAtLoad,
@@ -2554,23 +2533,14 @@ const WORKFLOW_FILE_WITHOUT_A_YAML_DOCUMENT: ProbeDirectory = ProbeDirectory::ne
     ],
 );
 
-const DIALECT_VIOLATION_IN_AN_ACTION_MANIFEST: &[(Severity, &str)] = &[(
-    Severity::Error,
-    "syntax-check/file-dialect-violation-in-action-manifest",
-)];
+const DIALECT_VIOLATION_IN_AN_ACTION_MANIFEST: &[(Severity, &str)] =
+    &[(Severity::Error, "syntax-check/file-dialect-violation")];
 
-const RESULT_TYPE_IN_A_RUN_STARTUP_FIELD: &[(Severity, &str)] = &[(
-    Severity::Error,
-    "expression-type/result-type-in-run-startup-field",
-)];
+const RESULT_TYPE_THAT_GITHUB_REJECTS: &[(Severity, &str)] =
+    &[(Severity::Error, "expression-type/result-type")];
 
-const RESULT_TYPE_IN_A_JOB_FIELD: &[(Severity, &str)] =
-    &[(Severity::Error, "expression-type/result-type-in-job-field")];
-
-const RESULT_TYPE_IN_A_STEP_SETTING_THE_RUNNER_IGNORES: &[(Severity, &str)] = &[(
-    Severity::Warning,
-    "expression-type/result-type-in-step-setting-the-runner-ignores",
-)];
+const RESULT_TYPE_THAT_THE_RUNNER_IGNORES: &[(Severity, &str)] =
+    &[(Severity::Warning, "expression-type/result-type")];
 
 const ACTION_MANIFEST_YAML_DIALECT: ProbeDirectory = ProbeDirectory::new(
     "2026-12-10-action-manifest-yaml-dialect",
@@ -2817,39 +2787,39 @@ const RESULT_TYPES_OF_JOB_AND_MATRIX_FIELDS: ProbeDirectory = ProbeDirectory::ne
             "probe-job-continue-on-error-string.yml",
             GithubVerdict::RunFailedAtStartup,
         )
-        .with_required_findings(RESULT_TYPE_IN_A_RUN_STARTUP_FIELD),
+        .with_required_findings(RESULT_TYPE_THAT_GITHUB_REJECTS),
         ProbeFile::new(
             "probe-job-timeout-minutes-string.yml",
             GithubVerdict::RunFailedAtStartup,
         )
-        .with_required_findings(RESULT_TYPE_IN_A_RUN_STARTUP_FIELD),
+        .with_required_findings(RESULT_TYPE_THAT_GITHUB_REJECTS),
         ProbeFile::new(
             "probe-matrix-axis-string.yml",
             GithubVerdict::RunFailedAtStartup,
         )
-        .with_required_findings(RESULT_TYPE_IN_A_RUN_STARTUP_FIELD),
+        .with_required_findings(RESULT_TYPE_THAT_GITHUB_REJECTS),
         ProbeFile::new(
             "probe-matrix-expression-string.yml",
             GithubVerdict::RunFailedAtStartup,
         )
-        .with_required_findings(RESULT_TYPE_IN_A_RUN_STARTUP_FIELD),
+        .with_required_findings(RESULT_TYPE_THAT_GITHUB_REJECTS),
         ProbeFile::new(
             "probe-matrix-include-item-number.yml",
             GithubVerdict::RunFailedAtStartup,
         )
-        .with_required_findings(RESULT_TYPE_IN_A_RUN_STARTUP_FIELD),
+        .with_required_findings(RESULT_TYPE_THAT_GITHUB_REJECTS),
         ProbeFile::new(
             "probe-matrix-include-string.yml",
             GithubVerdict::RunFailedAtStartup,
         )
-        .with_required_findings(RESULT_TYPE_IN_A_RUN_STARTUP_FIELD),
+        .with_required_findings(RESULT_TYPE_THAT_GITHUB_REJECTS),
         ProbeFile::new(
             "probe-step-continue-on-error-string.yml",
             GithubVerdict::Ran,
         )
-        .with_required_findings(RESULT_TYPE_IN_A_STEP_SETTING_THE_RUNNER_IGNORES),
+        .with_required_findings(RESULT_TYPE_THAT_THE_RUNNER_IGNORES),
         ProbeFile::new("probe-step-timeout-minutes-string.yml", GithubVerdict::Ran)
-            .with_required_findings(RESULT_TYPE_IN_A_STEP_SETTING_THE_RUNNER_IGNORES),
+            .with_required_findings(RESULT_TYPE_THAT_THE_RUNNER_IGNORES),
     ],
 );
 
@@ -2861,17 +2831,17 @@ const RESULT_TYPES_OF_OTHER_FIELDS: ProbeDirectory = ProbeDirectory::new(
             "probe-concurrency-group-array.yml",
             GithubVerdict::RunFailedAtStartup,
         )
-        .with_required_findings(RESULT_TYPE_IN_A_RUN_STARTUP_FIELD),
+        .with_required_findings(RESULT_TYPE_THAT_GITHUB_REJECTS),
         ProbeFile::new(
             "probe-job-environment-array.yml",
             GithubVerdict::RunFailedAtStartup,
         )
-        .with_required_findings(RESULT_TYPE_IN_A_RUN_STARTUP_FIELD),
+        .with_required_findings(RESULT_TYPE_THAT_GITHUB_REJECTS),
         ProbeFile::new(
             "probe-runs-on-object-unknown-property.yml",
             GithubVerdict::RunFailedAtStartup,
         )
-        .with_required_findings(RESULT_TYPE_IN_A_RUN_STARTUP_FIELD),
+        .with_required_findings(RESULT_TYPE_THAT_GITHUB_REJECTS),
         ProbeFile::new(
             "probe-job-container-ports-array-control-on-ubuntu-latest.yml",
             GithubVerdict::Ran,
@@ -2880,27 +2850,27 @@ const RESULT_TYPES_OF_OTHER_FIELDS: ProbeDirectory = ProbeDirectory::new(
             "probe-job-container-ports-string-on-ubuntu-latest.yml",
             GithubVerdict::JobFailedBeforeItsSteps,
         )
-        .with_required_findings(RESULT_TYPE_IN_A_JOB_FIELD),
+        .with_required_findings(RESULT_TYPE_THAT_GITHUB_REJECTS),
         ProbeFile::new(
             "probe-job-defaults-run-string.yml",
             GithubVerdict::JobFailedBeforeItsSteps,
         )
-        .with_required_findings(RESULT_TYPE_IN_A_JOB_FIELD),
+        .with_required_findings(RESULT_TYPE_THAT_GITHUB_REJECTS),
         ProbeFile::new(
             "probe-job-defaults-run-unknown-property.yml",
             GithubVerdict::JobFailedBeforeItsSteps,
         )
-        .with_required_findings(RESULT_TYPE_IN_A_JOB_FIELD),
+        .with_required_findings(RESULT_TYPE_THAT_GITHUB_REJECTS),
         ProbeFile::new(
             "probe-job-env-empty-property-name.yml",
             GithubVerdict::JobFailedBeforeItsSteps,
         )
-        .with_required_findings(RESULT_TYPE_IN_A_JOB_FIELD),
+        .with_required_findings(RESULT_TYPE_THAT_GITHUB_REJECTS),
         ProbeFile::new(
             "probe-job-env-value-object.yml",
             GithubVerdict::JobFailedBeforeItsSteps,
         )
-        .with_required_findings(&[(Severity::Error, "expression-type/result-type-in-job-field")]),
+        .with_required_findings(&[(Severity::Error, "expression-type/result-type")]),
     ],
 );
 
@@ -2999,7 +2969,10 @@ const USES_SHELL_AND_CONTAINER_REFERENCES: ProbeDirectory = ProbeDirectory::new(
             "probe-remote-action-image-without-docker-prefix-on-ubuntu-latest.yml",
             GithubVerdict::JobFailedBeforeItsSteps,
         )
-        .with_required_findings(&[(Severity::Error, "syntax-check/invalid-container-image")]),
+        .with_required_findings(&[(
+            Severity::Error,
+            "syntax-check/container-image-without-docker-prefix",
+        )]),
         ProbeFile::new(
             "probe-repository-url-in-uses-github.yml",
             GithubVerdict::JobFailedBeforeItsSteps,
@@ -3233,15 +3206,21 @@ const YAML_STRUCTURE_ERRORS_IN_WORKFLOWS: ProbeDirectory = ProbeDirectory::new(
     &[
         ProbeFile::new("probe-control.yml", GithubVerdict::Ran),
         ProbeFile::new("probe-control-second-document.yml", GithubVerdict::Ran)
-            .with_required_findings(&[(Severity::Warning, "syntax-check/ignored-yaml-document")]),
+            .with_required_findings(&[(
+                Severity::Warning,
+                "syntax-check/additional-yaml-document",
+            )]),
         ProbeFile::new("probe-control-yaml-directive.yml", GithubVerdict::Ran),
         ProbeFile::new("probe-content-after-document-root.yml", GithubVerdict::Ran)
-            .with_required_findings(&[(Severity::Warning, "syntax-check/ignored-yaml-document")]),
+            .with_required_findings(&[(
+                Severity::Warning,
+                "syntax-check/additional-yaml-document",
+            )]),
         ProbeFile::new(
             "probe-missing-document-start-marker.yml",
             GithubVerdict::Ran,
         )
-        .with_required_findings(&[(Severity::Warning, "syntax-check/ignored-yaml-document")]),
+        .with_required_findings(&[(Severity::Warning, "syntax-check/additional-yaml-document")]),
         ProbeFile::new(
             "probe-alias-with-properties.yml",
             GithubVerdict::RejectedAtLoad,
@@ -3293,7 +3272,42 @@ const YAML_STRUCTURE_ERRORS_IN_WORKFLOWS: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 75] = [
+/// A step condition written as one string literal holds the text of the condition.
+///
+/// ```yaml
+/// - if: ${{ 'success()' }}  # the step ran
+/// - if: ${{ '' }}           # the step ran
+/// - if: ${{ 'false' }}      # GitHub skipped the step
+/// - uses: ./missing-action  # the step failed
+/// - if: ${{ 'always()' }}   # the step ran after the failed step
+/// ```
+const STRING_LITERAL_CONDITIONS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-16-string-literal-conditions",
+    &[
+        ProbeFile::new(
+            "probe-success-call-in-a-string-literal-condition.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-empty-string-literal-condition.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-false-in-a-string-literal-condition.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-always-call-in-a-string-literal-condition-after-a-failing-step.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "missing-local-action/local-action-before-checkout",
+        )]),
+    ],
+);
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 76] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -3369,6 +3383,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 75] = [
     &SELF_REPOSITORY_ACTION_REFERENCES,
     &EXTRA_KEYS_IN_ACTION_MANIFESTS,
     &GO_DIFFERENCES,
+    &STRING_LITERAL_CONDITIONS,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -3793,4 +3808,9 @@ fn the_pipeline_loads_and_rejects_the_yaml_document_structures_github_did() {
 #[test]
 fn the_pipeline_loads_and_rejects_the_go_differences_github_measured() {
     assert_the_pipeline_agrees_with_github(&GO_DIFFERENCES);
+}
+
+#[test]
+fn the_pipeline_runs_the_string_literal_conditions_github_ran() {
+    assert_the_pipeline_agrees_with_github(&STRING_LITERAL_CONDITIONS);
 }

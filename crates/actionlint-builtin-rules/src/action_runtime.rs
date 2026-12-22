@@ -1,7 +1,6 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_rule_api::{
-    ActionExecution, GithubRunEffect, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    ActionExecution, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_workflow_model::{ActionExecution as ExecutionDeclaration, ActionRuns, NodeRuntime};
 
@@ -9,12 +8,8 @@ use crate::source_text_edits::verbatim_scalar_replacement;
 
 pub struct ActionRuntime;
 
-pub const RUNTIME_REPLACED_BY_NODE24: RuleCode = RuleCode::new(
-    "runtime-replaced-by-node24",
-    Severity::Warning,
-    GithubRunEffect::NoEffectOnTheRun,
-)
-.reporting_deprecated_text();
+pub const RUNTIME_REPLACED_BY_NODE24: RuleCode =
+    RuleCode::new("runtime-replaced-by-node24", Severity::Warning).reporting_deprecated_text();
 
 impl Rule for ActionRuntime {
     type Subject = ActionExecution;

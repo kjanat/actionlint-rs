@@ -1,3 +1,5 @@
+use actionlint_expression_types::{ConstantValue, evaluate_constant};
+use actionlint_github_runner_compatibility::{StringConversion, convert_to_predicate_string};
 use actionlint_workflow_model::{
     ActionHost, Container, Defaults, EnvironmentVariables, InheritedEnvironment, Job, JobKind,
     RunDefaults, RunnerHosting, RunnerPlatform, StaticCondition, Step, StepExecution,
@@ -384,7 +386,8 @@ pub fn checks_out_project_repository_unmodified(uses_step: &UsesActionStep) -> b
     inputs.value.entries.iter().all(|entry| match entry {
         TemplatedMappingEntry::Named { name, value } => {
             let name = name.value.to_ascii_lowercase();
-            let text = value.literal().map(|text| text.trim());
+            let text = constant_input_text(value);
+            let text = text.as_deref().map(str::trim);
             match name.as_str() {
                 "repository" | "ref" | "sparse-checkout" | "github-server-url" | "path" => {
                     text == Some("")
@@ -399,4 +402,21 @@ pub fn checks_out_project_repository_unmodified(uses_step: &UsesActionStep) -> b
             false
         }
     })
+}
+
+/// An input value written as text, or as one expression with a constant result.
+fn constant_input_text(value: &Templated<String>) -> Option<String> {
+    match value {
+        Templated::Literal(text) => Some(text.value.clone()),
+        Templated::SingleExpression(expression) => {
+            match evaluate_constant(&expression.expression) {
+                ConstantValue::Known(constant) => match convert_to_predicate_string(&constant) {
+                    StringConversion::Determined(text) => Some(text),
+                    StringConversion::Undetermined => None,
+                },
+                ConstantValue::DependsOnRuntime => None,
+            }
+        }
+        Templated::Interpolated(_) => None,
+    }
 }

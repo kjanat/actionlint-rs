@@ -12,6 +12,7 @@ layer = 1
 
 [dependencies]
 actionlint-expression-syntax           = { workspace = true }
+actionlint-expression-types            = { workspace = true }
 actionlint-github-runner-compatibility = { workspace = true }
 actionlint-glob-matching               = { workspace = true }
 actionlint-source-text                 = { workspace = true }

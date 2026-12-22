@@ -150,8 +150,7 @@ pub use crate::container_credentials::{
     ContainerCredentials, HARDCODED_CONTAINER_PASSWORD, INCOMPLETE_REGISTRY_CREDENTIALS,
 };
 pub use crate::container_image::{
-    ContainerImage, EMPTY_IMAGE_AFTER_DOCKER_PREFIX, JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY,
-    SERVICE_CONTAINER_WITHOUT_IMAGE,
+    CONTAINER_WITHOUT_IMAGE, ContainerImage, EMPTY_IMAGE_AFTER_DOCKER_PREFIX,
 };
 pub use crate::container_runner::{
     CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON, CONTAINER_ON_RUNNER_WITHOUT_LINUX, ContainerRunner,
@@ -195,8 +194,7 @@ pub use crate::expression_syntax::{
 };
 pub use crate::expression_type::{
     ARGUMENT_CONTENT_UNUSED, ARGUMENT_TYPE_MISMATCH, ExpressionType, OPERAND_TYPE_MISMATCH,
-    RESULT_TYPE_IN_JOB_FIELD, RESULT_TYPE_IN_RUN_STARTUP_FIELD, RESULT_TYPE_IN_STEP_FIELD,
-    RESULT_TYPE_IN_STEP_SETTING_THE_RUNNER_IGNORES,
+    RESULT_TYPE_MISMATCH,
 };
 pub use crate::glob::{
     FILTER_PATTERN_THAT_MATCHES_NOTHING, Glob, INVALID_FILTER_PATTERN, NO_INCLUDING_FILTER_PATTERN,
@@ -331,8 +329,7 @@ pub use crate::workflow_run_names::{
     WorkflowRunNames,
 };
 pub use crate::workspace_relative_uses::{
-    WORKSPACE_PATH_IN_ACTION_MANIFEST, WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT,
-    WorkspaceRelativeUses,
+    WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT, WorkspaceRelativeUses,
 };
 
 pub fn filter_pattern_problem_message(problem: FilterPatternProblemKind) -> String {

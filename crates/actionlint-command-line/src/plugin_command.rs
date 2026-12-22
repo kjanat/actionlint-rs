@@ -267,7 +267,7 @@ fn inspect_command() -> Command {
                 let mut text = format!("plugin {}\n", inspected.plugin);
                 for rule in &inspected.rules {
                     text.push('\n');
-                    render_rule_listing(rule, RuleCodeDetail::SeverityAndEffect, &mut text);
+                    render_rule_listing(rule, RuleCodeDetail::SeverityAndGithubRejection, &mut text);
                 }
                 context.out.raw_stdout(&text);
             }
