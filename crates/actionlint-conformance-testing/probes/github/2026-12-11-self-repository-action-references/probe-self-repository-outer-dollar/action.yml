@@ -1,0 +1,6 @@
+name: Probe self-repository outer action with a dollar reference
+description: Run the inner action through its repository
+runs:
+  using: composite
+  steps:
+    - uses: $/probe-self-repository-inner

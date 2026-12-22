@@ -54,8 +54,15 @@ fn offered_fixes(editor: &mut Editor, text: &str) -> Vec<Value> {
     editor
         .code_actions(WORKFLOW, whole_document(text))
         .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|action| {
+            action["kind"]
+                .as_str()
+                .is_some_and(|kind| kind.starts_with("quickfix"))
+        })
         .cloned()
-        .unwrap_or_default()
+        .collect()
 }
 
 fn text_after_each_offered_fix(editor: &mut Editor, text: &str) -> Vec<String> {

@@ -50,3 +50,4 @@ mod workflow_call;
 mod workflow_call_graph;
 mod workflow_command_syntax;
 mod workflow_names;
+mod workspace_relative_uses;

@@ -76,6 +76,7 @@ pub struct CheckedProject {
     pub plugin_failures: Vec<PluginFailure>,
     pub unavailable_plugins: Vec<PluginReference>,
     pub hidden_remote_findings: usize,
+    pub cache_directory: Option<PathBuf>,
 }
 
 #[derive(Clone)]
@@ -775,6 +776,7 @@ pub(crate) fn analyze_discovered_project(
         plugin_failures,
         unavailable_plugins,
         hidden_remote_findings: outcome.hidden_remote_findings,
+        cache_directory: None,
     })
 }
 

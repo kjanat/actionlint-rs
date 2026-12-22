@@ -13,6 +13,7 @@ use crate::json_rpc_message::JsonRpcMessage;
 use crate::language_server_session::{
     ClientMessageOutcome, LanguageServerSession, LanguageServerSessionError, ServerExit,
 };
+use crate::remote_document_files_in_directory::RemoteDocumentFilesBelowTheProjectCache;
 use crate::rule_explanation::RuleListingError;
 use crate::snapshot_analysis::{AnalysisSnapshot, CompletedAnalysis, analyze_snapshot};
 
@@ -68,7 +69,7 @@ impl From<LanguageServerSessionError> for LanguageServerError {
 enum ServerEvent {
     ClientMessage(Message),
     ClientConnectionClosed,
-    AnalysisCompleted(CompletedAnalysis),
+    AnalysisCompleted(Box<CompletedAnalysis>),
     AnalysisWorkerStopped,
 }
 
@@ -203,7 +204,7 @@ impl LanguageServer<'_> {
                     }
                 }
                 ServerEvent::AnalysisCompleted(completed) => {
-                    self.analysis_completed(completed)?;
+                    self.analysis_completed(*completed)?;
                 }
                 ServerEvent::AnalysisWorkerStopped => {
                     return Err(LanguageServerError::AnalysisWorkerStopped);
@@ -229,8 +230,17 @@ fn start_analysis_thread<Host: LanguageServerHost>(
         let _panic_notice = AnalysisThreadPanicNotice {
             events: events.clone(),
         };
-        let completed = analyze_snapshot(&host.check_environment(), &settings, &snapshot, &[]);
-        events.send(ServerEvent::AnalysisCompleted(completed)).ok();
+        let environment = host.check_environment();
+        let completed = analyze_snapshot(
+            &environment,
+            &settings,
+            &snapshot,
+            &[],
+            &RemoteDocumentFilesBelowTheProjectCache,
+        );
+        events
+            .send(ServerEvent::AnalysisCompleted(Box::new(completed)))
+            .ok();
     });
 }
 

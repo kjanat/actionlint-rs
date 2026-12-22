@@ -1,0 +1,161 @@
+use crate::common::{
+    ProjectFixture, applied_fix, applied_manifest_fixes, applied_workflow_fixes, findings,
+    manifest_findings, workflow_findings,
+};
+use actionlint_diagnostic::FixApplicability;
+
+const RULE: &str = "workspace-relative-uses";
+
+#[test]
+fn a_workspace_path_in_an_action_manifest_is_a_warning_with_a_reviewed_fix_to_its_repository() {
+    let manifest = include_str!("fixtures/workspace-paths-in-a-composite-action.yml");
+    let findings = manifest_findings(manifest, RULE);
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (finding.code.as_str(), finding.message.as_str(), finding.help.as_deref()))
+            .collect::<Vec<_>>(),
+        expected: [
+            (
+                "workspace-path-in-action-manifest",
+                "\"./inner\" reads the workspace of the calling job, which holds what the caller checked out",
+                Some("write \"$/inner\" to run the action from the repository of this action at the same revision"),
+            ),
+            (
+                "workspace-path-in-action-manifest",
+                "\"./quoted\" reads the workspace of the calling job, which holds what the caller checked out",
+                Some("write \"$/quoted\" to run the action from the repository of this action at the same revision"),
+            ),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: applied_manifest_fixes(manifest, RULE),
+        expected: [
+            applied_fix(
+                "Write \"$/inner\"",
+                FixApplicability::NeedsReview,
+                &manifest.replace("- uses: ./inner", "- uses: $/inner"),
+                &["workspace-path-in-action-manifest"],
+            ),
+            applied_fix(
+                "Write \"$/quoted\"",
+                FixApplicability::NeedsReview,
+                &manifest.replace("\"./quoted\"", "\"$/quoted\""),
+                &["workspace-path-in-action-manifest"],
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_workspace_path_in_a_workflow_is_information_with_a_fix_to_review_when_no_checkout_is_known() {
+    let workflow = include_str!("fixtures/workspace-paths-by-checkout-workflow.yml");
+    let findings = workflow_findings(workflow, RULE);
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (finding.code.as_str(), finding.message.as_str(), finding.help.as_deref()))
+            .collect::<Vec<_>>(),
+        expected: [
+            (
+                "workspace-path-without-a-known-checkout",
+                "\"./local\" reads the runner workspace, and no earlier step is known to check out this repository there",
+                Some("write \"$/local\" to run the action from this repository at the revision of the run"),
+            ),
+            (
+                "workspace-path-without-a-known-checkout",
+                "\"./local\" reads the runner workspace, and no earlier step is known to check out this repository there",
+                Some("write \"$/local\" to run the action from this repository at the revision of the run"),
+            ),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(workflow, RULE)
+            .into_iter()
+            .map(|applied| (applied.title, applied.applicability))
+            .collect::<Vec<_>>(),
+        expected: [
+            ("Write \"$/local\"".to_owned(), FixApplicability::NeedsReview),
+            ("Write \"$/local\"".to_owned(), FixApplicability::NeedsReview),
+        ]
+    );
+}
+
+#[test]
+fn a_workspace_path_before_any_checkout_offers_the_action_repository_to_review() {
+    let workflow = include_str!("fixtures/workspace-path-before-any-checkout-workflow.yml");
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(workflow, RULE),
+        expected: []
+    );
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(workflow, "missing-local-action"),
+        expected: [applied_fix(
+            "Write \"$/local\"",
+            FixApplicability::NeedsReview,
+            &workflow.replace("./local", "$/local"),
+            &[],
+        )]
+    );
+}
+
+#[test]
+fn a_workspace_path_after_a_checkout_with_default_inputs_is_no_finding_even_after_other_steps() {
+    let workflow = include_str!("fixtures/workspace-paths-after-a-checkout-workflow.yml");
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(workflow, RULE),
+        expected: []
+    );
+}
+
+#[test]
+fn a_workspace_path_that_local_actions_maps_to_a_source_directory_is_no_finding() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        include_str!("fixtures/workspace-paths-with-a-mapped-source-directory-workflow.yml"),
+    );
+    fixture.manifest(
+        "action.yml",
+        include_str!("fixtures/workspace-path-with-a-mapped-source-directory-action.yml"),
+    );
+    fixture.local_action_source("generated", "actions/source");
+    similar_asserts::assert_eq!(
+        actual: findings(&fixture.build(), RULE)
+            .iter()
+            .map(|finding| (finding.document.as_str(), finding.text.as_str()))
+            .collect::<Vec<_>>(),
+        expected: [("workflow.yml", "./unmapped")]
+    );
+}
+
+#[test]
+fn a_skipped_checkout_is_no_known_checkout() {
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
+            include_str!("fixtures/workspace-path-after-a-skipped-checkout-workflow.yml"),
+            RULE
+        )
+        .iter()
+        .map(|finding| finding.code.as_str())
+        .collect::<Vec<_>>(),
+        expected: ["workspace-path-without-a-known-checkout"]
+    );
+}
+
+#[test]
+fn a_background_checkout_counts_only_after_a_wait_for_it() {
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
+            include_str!("fixtures/workspace-paths-after-background-checkouts-workflow.yml"),
+            RULE
+        )
+        .iter()
+        .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+        .collect::<Vec<_>>(),
+        expected: [
+            ("workspace-path-without-a-known-checkout", "./unwaited"),
+            ("workspace-path-without-a-known-checkout", "./after-another-wait"),
+        ]
+    );
+}

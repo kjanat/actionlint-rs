@@ -2,12 +2,14 @@ mod disk_and_buffer_changes;
 mod fix_all;
 mod fix_validity;
 mod hovers;
+mod navigation;
 mod notes;
 mod plugins;
 mod publication;
 mod remote_file_cache;
 mod rename_requests;
 mod requests_the_server_refuses;
+mod uses_rewrites;
 
 use std::path::{Path, PathBuf};
 
@@ -20,7 +22,7 @@ use actionlint_host_interfaces::{
 };
 use actionlint_language_server::{
     AnalysisNote, AnalysisSnapshot, ClientMessageOutcome, JsonRpcMessage, LanguageServerSession,
-    ServerExit, analyze_snapshot,
+    RemoteDocumentFiles, ServerExit, WithoutRemoteDocumentFiles, analyze_snapshot,
 };
 use serde_json::{Value, json};
 
@@ -72,6 +74,7 @@ pub(crate) struct Editor {
     pub(crate) plugins: PluginSupport,
     pub(crate) remote_files: RemoteFilesOfTheHost,
     pub(crate) notes_of_the_host: Vec<AnalysisNote>,
+    pub(crate) remote_document_files: Box<dyn RemoteDocumentFiles>,
     last_request: i64,
 }
 
@@ -153,7 +156,7 @@ pub(crate) fn whole_document(text: &str) -> Value {
     json!({ "start": position_at(text, 0), "end": position_at(text, text.len()) })
 }
 
-fn byte_offset_at(text: &str, position: &Value) -> usize {
+pub(crate) fn byte_offset_at(text: &str, position: &Value) -> usize {
     let line = usize::try_from(position["line"].as_u64().unwrap_or_default()).unwrap_or_default();
     let character =
         usize::try_from(position["character"].as_u64().unwrap_or_default()).unwrap_or_default();
@@ -199,6 +202,7 @@ impl Editor {
             plugins: PluginSupport::ReportConfiguredPluginsAsUnavailable,
             remote_files: Box::new(no_remote_files),
             notes_of_the_host: Vec::new(),
+            remote_document_files: Box::new(WithoutRemoteDocumentFiles),
             last_request: 0,
         }
     }
@@ -347,6 +351,7 @@ impl Editor {
             &self.settings,
             snapshot,
             &self.notes_of_the_host,
+            &*self.remote_document_files,
         );
         self.session.complete_analysis(completed).unwrap();
         self.sent()
@@ -405,8 +410,11 @@ fn the_initialize_result_declares_what_the_server_provides() {
                     "positionEncoding": "utf-16",
                     "textDocumentSync": { "openClose": true, "change": 2, "save": true },
                     "hoverProvider": true,
+                    "definitionProvider": true,
+                    "referencesProvider": true,
+                    "documentHighlightProvider": true,
                     "codeActionProvider": {
-                        "codeActionKinds": ["quickfix", "quickfix.needs-review", "source.fixAll.actionlint"]
+                        "codeActionKinds": ["quickfix", "quickfix.needs-review", "source.fixAll.actionlint", "refactor.rewrite"]
                     },
                     "renameProvider": { "prepareProvider": true }
                 },
