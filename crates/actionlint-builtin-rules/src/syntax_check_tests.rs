@@ -1,4 +1,5 @@
 use actionlint_diagnostic::DiagnosticWording;
+use actionlint_rule_api::GithubRunEffect;
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_template_tree::{TemplateProblem, TemplateProblemKind};
 use actionlint_workflow_lowering::{
@@ -456,7 +457,6 @@ fn value_domain_problems_name_the_domain() {
         (ValueDomain::ConcurrencyQueue, "concurrency queue"),
         (ValueDomain::CacheMode, "cache-mode value"),
         (ValueDomain::ActionRuntime, "runs.using value"),
-        (ValueDomain::BrandingColor, "branding color"),
         (ValueDomain::CalledWorkflowSecrets, "secrets value"),
     ];
     for (domain, name) in domains {
@@ -472,6 +472,68 @@ fn value_domain_problems_name_the_domain() {
             )
         );
     }
+}
+
+#[test]
+fn a_disallowed_value_in_an_action_manifest_fails_the_step_that_uses_the_action() {
+    let (code, wording) = lowering_problem(
+        &LoweringProblem {
+            span: span(),
+            kind: LoweringProblemKind::DisallowedValue {
+                domain: ValueDomain::ActionRuntime,
+                found: "python3".to_owned(),
+                allowed: &["composite", "docker"],
+            },
+        },
+        DocumentKind::ActionManifest,
+    );
+    similar_asserts::assert_eq!(
+        actual: (code.name, code.effect_on_github_run, wording),
+        expected: (
+            "disallowed-value-in-action-manifest",
+            GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction,
+            DiagnosticWording::stating(
+                "runs.using value \"python3\" is not one of \"composite\", \"docker\""
+            )
+        )
+    );
+}
+
+/// GitHub run 49587897296 failed the step that uses an action with an empty composite step
+/// `uses`, and run 49587897226 the step that uses an action with a null input definition.
+#[test]
+fn an_empty_uses_and_a_wrong_value_shape_in_an_action_manifest_fail_the_step_that_uses_it() {
+    let code_and_effect = |kind: LoweringProblemKind, document: DocumentKind| {
+        let (code, _) = lowering_problem(&LoweringProblem { span: span(), kind }, document);
+        (code.name, code.effect_on_github_run)
+    };
+    let empty_uses = || LoweringProblemKind::InvalidUsesReference {
+        reason: UnknownUsesReason::Empty,
+    };
+    let null_input = || LoweringProblemKind::WrongValueShape {
+        expected: &[ExpectedShape::Mapping],
+        found: FoundShape::Null,
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            code_and_effect(empty_uses(), DocumentKind::ActionManifest),
+            code_and_effect(null_input(), DocumentKind::ActionManifest),
+            code_and_effect(empty_uses(), DocumentKind::Workflow),
+            code_and_effect(null_input(), DocumentKind::Workflow),
+        ],
+        expected: [
+            (
+                "invalid-uses-reference-in-action-manifest",
+                GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
+            ),
+            (
+                "wrong-value-shape-in-action-manifest",
+                GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction
+            ),
+            ("invalid-uses-reference", GithubRunEffect::RunFailsAtLoadOrStartup),
+            ("wrong-value-shape", GithubRunEffect::RunFailsAtLoadOrStartup),
+        ]
+    );
 }
 
 #[test]

@@ -479,7 +479,6 @@ fn go_lexer_errors_that_the_runner_accepts_as_numbers() {
         ("plus sign", "+1", FloatLiteral),
         ("lower case hex", "0x0f", FloatLiteral),
         ("octal", "0o7", FloatLiteral),
-        ("exponent beyond double range", "1e309", FloatLiteral),
         (
             "integer beyond thirty two bits",
             "2147483648",
@@ -555,6 +554,29 @@ fn a_leading_dot_starts_a_number_only_where_an_operand_may_start() {
         let lexed_kinds: Vec<_> = lexed.tokens.iter().map(|token| token.kind).collect();
         similar_asserts::assert_eq!(actual: lexed_kinds, expected: expected_kinds, "{input}");
         similar_asserts::assert_eq!(actual: token_texts(input, &lexed), expected: expected_texts, "{input}");
+    }
+}
+
+/// GitHub run 49587776384 rejected `${{ 1e999 }}` at load: "Unexpected symbol: '1e999'". The
+/// runner reads it as infinity.
+#[test]
+fn a_number_beyond_the_double_range_is_one_error_and_infinity_is_a_number() {
+    for (input, span_start, span_end) in [("1e999", 0, 5), ("-1e309", 0, 6), ("a == 1e309", 5, 10)]
+    {
+        let error = lex_expression(input).error.unwrap();
+        similar_asserts::assert_eq!(
+            actual: (error.kind, error.span.start().to_usize(), error.span.end().to_usize()),
+            expected: (SyntaxErrorKind::NumberOutsideTheDoubleRange, span_start, span_end),
+            "{input}"
+        );
+    }
+    for input in [
+        "Infinity",
+        "-Infinity",
+        "99999999999",
+        "1.7976931348623157e308",
+    ] {
+        similar_asserts::assert_eq!(actual: lex_expression(input).error, expected: None, "{input}");
     }
 }
 

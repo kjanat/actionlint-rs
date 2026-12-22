@@ -28,10 +28,13 @@ pub const FILTER_NOT_OF_EVENT: RuleCode = RuleCode::new(
 )
 .reporting_text_without_effect();
 
+/// GitHub rejects a filter together with its `-ignore` filter at load. Runs 49587890887 and
+/// 49587853305 rejected both orders, and run 49587879696 rejected the pair under an event that
+/// supports neither filter.
 pub const FILTER_WITH_ITS_IGNORE_FILTER: RuleCode = RuleCode::new(
     "filter-with-its-ignore-filter",
     Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
+    GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
 pub const WORKFLOW_RUN_WITHOUT_WORKFLOWS: RuleCode = RuleCode::new(
@@ -60,10 +63,11 @@ pub const SCHEDULE_WITHOUT_ENTRIES: RuleCode = RuleCode::new(
     GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
+/// GitHub run 49587863363 rejected `workflow_dispatch` with 26 inputs at load.
 pub const TOO_MANY_WORKFLOW_DISPATCH_INPUTS: RuleCode = RuleCode::new(
     "too-many-workflow-dispatch-inputs",
     Severity::Error,
-    GithubRunEffect::NoEffectOnTheRun,
+    GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
 /// workflow_dispatch takes at most 25 inputs:
@@ -129,25 +133,32 @@ impl Rule for Events {
                 report_workflow_run_without_workflows(subject, report);
             }
             TriggerConfiguration::WorkflowDispatch(dispatch) => {
-                let Some(WorkflowDispatchInputs::Declared(inputs)) = &dispatch.inputs else {
+                let Some(entry) = &dispatch.inputs else {
+                    return;
+                };
+                let WorkflowDispatchInputs::Declared(inputs) = &entry.inputs else {
                     return;
                 };
                 let count = inputs.declarations.len();
                 if count > MAXIMUM_WORKFLOW_DISPATCH_INPUTS {
                     report.report(
                         &TOO_MANY_WORKFLOW_DISPATCH_INPUTS,
-                        inputs.span,
-                        format!(
-                            "workflow_dispatch declares {count} inputs, and GitHub Actions accepts at most {MAXIMUM_WORKFLOW_DISPATCH_INPUTS}"
-                        ),
+                        entry.key_span,
+                        DiagnosticWording::stating(format!(
+                            "workflow_dispatch has {count} inputs, more than the {MAXIMUM_WORKFLOW_DISPATCH_INPUTS} GitHub accepts"
+                        ))
+                        .with_help(format!(
+                            "remove inputs until at most {MAXIMUM_WORKFLOW_DISPATCH_INPUTS} remain"
+                        )),
                     );
                 }
             }
-            TriggerConfiguration::Schedule(entries) if entries.is_empty() => report.report(
-                &SCHEDULE_WITHOUT_ENTRIES,
-                subject.span,
-                "schedule lists no cron entry, and GitHub Actions rejects an empty schedule",
-            ),
+            TriggerConfiguration::Schedule(schedule) if schedule.entries.is_empty() => report
+                .report(
+                    &SCHEDULE_WITHOUT_ENTRIES,
+                    schedule.span,
+                    "schedule lists no cron entry, and GitHub Actions rejects an empty schedule",
+                ),
             TriggerConfiguration::Unconfigured
             | TriggerConfiguration::Unreadable
             | TriggerConfiguration::Schedule(_)

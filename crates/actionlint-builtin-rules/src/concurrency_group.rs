@@ -145,7 +145,7 @@ fn check_queue_with_cancel_in_progress(
         return;
     };
     match (queue, cancel_in_progress) {
-        (SettingSource::Written(_), SettingSource::Written(span)) => report.report(
+        (SettingSource::Written(span), SettingSource::Written(_)) => report.report(
             &QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS,
             span,
             "concurrency sets queue: max together with cancel-in-progress: true, and GitHub Actions rejects the two together",

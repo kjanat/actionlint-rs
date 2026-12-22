@@ -162,7 +162,7 @@ fn input_declarations(workflow: &Workflow, name: &str) -> Vec<Span> {
             | TriggerConfiguration::WorkflowCall(_)
             | TriggerConfiguration::RepositoryDispatch(_) => None,
         })
-        .flat_map(|inputs| match inputs {
+        .flat_map(|entry| match &entry.inputs {
             WorkflowDispatchInputs::Declared(section) => section.declarations.as_slice(),
             WorkflowDispatchInputs::Null { .. } => &[],
         })

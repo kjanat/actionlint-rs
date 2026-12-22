@@ -259,14 +259,14 @@ fn anchor_names_hold_ascii_letters_digits_hyphens_and_underscores() {
         actual: problems("&a.b x"),
         expected: [
             problem(
+                YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { character: '.' },
+                "&a."
+            ),
+            problem(
                 YamlSyntaxProblemKind::UnusedAnchor {
                     name: "a.b".to_owned()
                 },
                 "&a.b"
-            ),
-            problem(
-                YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { character: '.' },
-                "."
             ),
         ]
     );
@@ -282,14 +282,14 @@ fn anchor_names_hold_ascii_letters_digits_hyphens_and_underscores() {
                 "&b"
             ),
             problem(
+                YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { character: '.' },
+                "*b."
+            ),
+            problem(
                 YamlSyntaxProblemKind::UndefinedAlias {
                     name: "b.c".to_owned()
                 },
                 "*b.c"
-            ),
-            problem(
-                YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { character: '.' },
-                "."
             ),
         ]
     );
@@ -297,7 +297,7 @@ fn anchor_names_hold_ascii_letters_digits_hyphens_and_underscores() {
         actual: problems("- &[a]"),
         expected: [problem(
             YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { character: '[' },
-            "["
+            "&["
         )]
     );
     similar_asserts::assert_eq!(

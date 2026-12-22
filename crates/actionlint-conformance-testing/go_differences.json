@@ -4154,7 +4154,7 @@
 						{
 							"line": 4,
 							"column": 10,
-							"rule": "syntax-check"
+							"rule": "action-branding"
 						}
 					]
 				},

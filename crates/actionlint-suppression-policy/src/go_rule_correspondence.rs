@@ -46,17 +46,10 @@ pub struct GoRuleCorrespondence {
 /// [glob-snapshot]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/glob.go#L82-L99
 pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
     GoRuleCorrespondence {
-        go_rule: "action-branding",
-        checks: &[CorrespondingCheck::OneCode {
-            rule: "syntax-check",
-            code: "disallowed-value",
-        }],
-    },
-    GoRuleCorrespondence {
         go_rule: "action-runtime",
         checks: &[CorrespondingCheck::OneCode {
             rule: "syntax-check",
-            code: "disallowed-value",
+            code: "disallowed-value-in-action-manifest",
         }],
     },
     GoRuleCorrespondence {
@@ -226,6 +219,10 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
             CorrespondingCheck::OneCode {
                 rule: "syntax-check",
                 code: "invalid-uses-reference",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "syntax-check",
+                code: "invalid-uses-reference-in-action-manifest",
             },
             CorrespondingCheck::OneCode {
                 rule: "uses-reference",

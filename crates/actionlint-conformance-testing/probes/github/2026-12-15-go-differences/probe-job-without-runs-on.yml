@@ -1,0 +1,9 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    timeout-minutes: 5
+    steps:
+      - run: echo reached

@@ -14,6 +14,29 @@ fn job(body: &str) -> String {
 }
 
 #[test]
+fn an_empty_filter_pattern_is_one_syntax_check_finding() {
+    similar_asserts::assert_eq!(
+        actual: crate::common::rule_code_and_text_of_every_workflow_finding(indoc! {r#"
+            on:
+              push:
+                paths: ['', 'src/**']
+            permissions: {}
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                timeout-minutes: 5
+                steps:
+                  - run: echo
+        "#}),
+        expected: [(
+            "syntax-check".to_owned(),
+            "empty-string".to_owned(),
+            "''".to_owned()
+        )]
+    );
+}
+
+#[test]
 fn glob_reports_pattern_problems_at_their_source_characters() {
     let findings = workflow_findings(
         indoc! {r#"
@@ -39,7 +62,7 @@ fn glob_reports_pattern_problems_at_their_source_characters() {
         expected: [
             ("workflow.yml", "invalid-filter-pattern", "a"),
             ("workflow.yml", "filter-pattern-that-matches-nothing", "/"),
-            ("workflow.yml", "no-including-filter-pattern", "workflows"),
+            ("workflow.yml", "no-including-filter-pattern", "['!Build']"),
         ]
     );
     similar_asserts::assert_eq!(
@@ -712,8 +735,10 @@ fn an_empty_runs_on_list_is_reported_as_a_job_without_a_runner() {
     );
 }
 
+/// GitHub run 49587791770 reported `queue: max` with `cancel-in-progress: true` at the `queue`
+/// value.
 #[test]
-fn queue_max_with_cancel_in_progress_is_rejected() {
+fn queue_max_with_cancel_in_progress_is_rejected_at_the_queue_value() {
     let concurrency = |queue: &str, cancel: &str| {
         formatdoc!(
             r#"
@@ -736,7 +761,7 @@ fn queue_max_with_cancel_in_progress_is_rejected() {
         expected: [(
             "workflow.yml",
             "queue-maximum-with-cancel-in-progress",
-            "true"
+            "max"
         )]
     );
     similar_asserts::assert_eq!(

@@ -1,3 +1,4 @@
+use actionlint_source_text::Span;
 use actionlint_template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
 
 use crate::alias_use_sites::alias_uses_of;
@@ -98,6 +99,19 @@ impl StepOwner {
     }
 }
 
+/// GitHub rejects a step with `wait` and `wait-all` at the `wait-all` key: "Unexpected value
+/// 'wait-all'".
+fn ambiguous_step_kind_span(classified: &ClassifiedMapping<'_, '_>, kinds: &[StepKindKey]) -> Span {
+    if kinds != [StepKindKey::Wait, StepKindKey::WaitAll] {
+        return classified.span;
+    }
+    classified
+        .literal_entries
+        .iter()
+        .find(|entry| entry.key.value == StepKindKey::WaitAll.key_text())
+        .map_or(classified.span, |entry| entry.key.span)
+}
+
 fn wait_all_value(lowerer: &mut Lowerer, node: &TemplateNode<'_>) -> Option<WaitAllValue> {
     match &node.kind {
         TemplateNodeKind::Scalar(TemplateScalar::Literal(literal))
@@ -188,7 +202,7 @@ impl Lowerer {
             ),
             [_] => {}
             several => self.report(
-                classified.span,
+                ambiguous_step_kind_span(&classified, several),
                 LoweringProblemKind::AmbiguousStepKind {
                     keys: several.iter().map(|kind| kind.key_text()).collect(),
                     position,

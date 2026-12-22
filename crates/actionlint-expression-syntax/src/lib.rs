@@ -21,7 +21,7 @@ pub use parser::{
 pub use syntax_errors::{
     ExpectedCharacters, PARSER_NESTING_DEPTH_LIMIT, RUNNER_EXPRESSION_DEPTH_LIMIT,
     RUNNER_EXPRESSION_LENGTH_LIMIT, SyntaxError, SyntaxErrorKind, UnexpectedInput,
-    runner_expression_length,
+    runner_expression_length, runner_position_in_expression,
 };
 pub use syntax_tree::{
     ComparisonOperator, Expression, ExpressionKind, Identifier, LogicalOperator,

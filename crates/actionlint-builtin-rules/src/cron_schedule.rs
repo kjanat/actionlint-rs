@@ -58,6 +58,7 @@ impl Rule for CronSchedule {
         report: &mut Reporter,
     ) {
         if let Some(time_zone) = &subject.timezone
+            && !time_zone.value.is_empty()
             && !jiff_tzdb::available().any(|name| name == time_zone.value)
         {
             let fix = close_spelling_rename(

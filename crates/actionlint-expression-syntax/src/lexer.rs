@@ -274,9 +274,17 @@ impl<'text> Lexer<'text> {
             .text
             .get(self.token_start..self.position)
             .unwrap_or_default();
-        if parse_runner_number(text).is_nan() {
+        let value = parse_runner_number(text);
+        if value.is_nan() {
             self.record_error(
                 SyntaxErrorKind::UnrecognizedNumber,
+                byte_span(self.token_start, self.position),
+            );
+            return self.failed_token();
+        }
+        if value.is_infinite() && text.bytes().any(|byte| byte.is_ascii_digit()) {
+            self.record_error(
+                SyntaxErrorKind::NumberOutsideTheDoubleRange,
                 byte_span(self.token_start, self.position),
             );
             return self.failed_token();

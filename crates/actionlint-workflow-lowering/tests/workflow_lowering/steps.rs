@@ -211,6 +211,32 @@ fn wait_and_cancel_keep_their_expressions_and_background_rejects_them() {
     similar_asserts::assert_eq!(actual: fixture.slice(target.span), expected: "step-${{ github.run_id }}");
 }
 
+/// GitHub run 49587800193 rejected a step with `wait` and `wait-all` at the `wait-all` key:
+/// "Unexpected value 'wait-all'".
+#[test]
+fn a_step_with_wait_and_wait_all_is_ambiguous_at_the_wait_all_key() {
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - wait: build
+                    wait-all:
+        "#});
+    let lowered = fixture.workflow();
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [(
+            "wait-all",
+            LoweringProblemKind::AmbiguousStepKind {
+                keys: vec!["wait", "wait-all"],
+                position: MappingPosition::UndeterminedStep,
+            }
+        )]
+    );
+}
+
 #[test]
 fn a_step_with_run_and_parallel_keeps_the_parallel_children() {
     let fixture = Fixture::new(indoc! {r#"

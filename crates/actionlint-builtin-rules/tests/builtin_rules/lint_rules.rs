@@ -122,6 +122,7 @@ fn missing_permissions_follows_the_go_cases() {
         expected: none
     );
     similar_asserts::assert_eq!(actual: jobs_without_permissions("on: {}\n", "", &build), expected: none);
+    similar_asserts::assert_eq!(actual: jobs_without_permissions("on:\n", "", &build), expected: none);
     let finding = workflow_findings(
         &formatdoc!(
             r#"

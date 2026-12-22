@@ -262,6 +262,9 @@ fn go_test_parse_expression_syntax_ok() {
     }
 }
 
+/// The Go parser reports an expression that ends too early at its end. GitHub names the last
+/// token, so these cases start there: run 49587819243 reported "Unexpected end of expression:
+/// '=='. Located at position 3 within expression: 1 ==".
 #[test]
 fn go_test_parse_expression_syntax_error() {
     use SyntaxErrorKind::*;
@@ -281,7 +284,7 @@ fn go_test_parse_expression_syntax_error() {
             UnexpectedTokenInsteadOfOperand {
                 found: EndOfExpression,
             },
-            7,
+            5,
         ),
         (
             "missing operand in && operator",
@@ -289,7 +292,7 @@ fn go_test_parse_expression_syntax_error() {
             UnexpectedTokenInsteadOfOperand {
                 found: EndOfExpression,
             },
-            7,
+            5,
         ),
         (
             "missing operand in < operator",
@@ -297,7 +300,7 @@ fn go_test_parse_expression_syntax_error() {
             UnexpectedTokenInsteadOfOperand {
                 found: EndOfExpression,
             },
-            3,
+            2,
         ),
         (
             "missing operand in <= operator",
@@ -305,7 +308,7 @@ fn go_test_parse_expression_syntax_error() {
             UnexpectedTokenInsteadOfOperand {
                 found: EndOfExpression,
             },
-            4,
+            2,
         ),
         (
             "missing operand in > operator",
@@ -313,7 +316,7 @@ fn go_test_parse_expression_syntax_error() {
             UnexpectedTokenInsteadOfOperand {
                 found: EndOfExpression,
             },
-            3,
+            2,
         ),
         (
             "missing operand in >= operator",
@@ -321,7 +324,7 @@ fn go_test_parse_expression_syntax_error() {
             UnexpectedTokenInsteadOfOperand {
                 found: EndOfExpression,
             },
-            4,
+            2,
         ),
         (
             "missing operand in == operator",
@@ -329,7 +332,7 @@ fn go_test_parse_expression_syntax_error() {
             UnexpectedTokenInsteadOfOperand {
                 found: EndOfExpression,
             },
-            4,
+            2,
         ),
         (
             "missing operand in != operator",
@@ -337,7 +340,7 @@ fn go_test_parse_expression_syntax_error() {
             UnexpectedTokenInsteadOfOperand {
                 found: EndOfExpression,
             },
-            4,
+            2,
         ),
         (
             "missing operand after ! operator",
@@ -345,7 +348,7 @@ fn go_test_parse_expression_syntax_error() {
             UnexpectedTokenInsteadOfOperand {
                 found: EndOfExpression,
             },
-            1,
+            0,
         ),
         (
             "missing operand after . operator",
@@ -353,7 +356,7 @@ fn go_test_parse_expression_syntax_error() {
             UnexpectedTokenAfterDot {
                 found: EndOfExpression,
             },
-            4,
+            3,
         ),
         (
             "ident must come after .",
@@ -369,7 +372,7 @@ fn go_test_parse_expression_syntax_error() {
             UnexpectedTokenInsteadOfClosingBracket {
                 found: EndOfExpression,
             },
-            5,
+            4,
         ),
         (
             "broken index access part2",
@@ -377,7 +380,7 @@ fn go_test_parse_expression_syntax_error() {
             UnexpectedTokenInsteadOfOperand {
                 found: EndOfExpression,
             },
-            4,
+            3,
         ),
         (
             "unexpected closing at index access",
@@ -399,7 +402,7 @@ fn go_test_parse_expression_syntax_error() {
             UnexpectedTokenInsteadOfClosingParenthesis {
                 found: EndOfExpression,
             },
-            2,
+            1,
         ),
         (
             "invalid token at closing nested expression",
@@ -415,7 +418,7 @@ fn go_test_parse_expression_syntax_error() {
             UnexpectedTokenInsteadOfOperand {
                 found: EndOfExpression,
             },
-            4,
+            3,
         ),
         (
             "unexpected end of input while function call part2",
@@ -423,7 +426,7 @@ fn go_test_parse_expression_syntax_error() {
             UnexpectedTokenInFunctionArguments {
                 found: EndOfExpression,
             },
-            5,
+            4,
         ),
         (
             "unexpected end of input while function call part3",
@@ -431,7 +434,7 @@ fn go_test_parse_expression_syntax_error() {
             UnexpectedTokenInsteadOfOperand {
                 found: EndOfExpression,
             },
-            6,
+            5,
         ),
         (
             "unexpected end of input while function call part4",
@@ -439,7 +442,7 @@ fn go_test_parse_expression_syntax_error() {
             UnexpectedTokenInFunctionArguments {
                 found: EndOfExpression,
             },
-            8,
+            7,
         ),
         (
             "unexpected closing at function call",
@@ -822,11 +825,35 @@ fn integer_literals_beyond_thirty_two_signed_bits_become_float_literals() {
 }
 
 #[test]
-fn float_literals_beyond_double_range_are_infinity() {
-    let parsed = parse_expression("1e999");
-    similar_asserts::assert_eq!(actual: parsed.errors, expected: []);
-    similar_asserts::assert_eq!(actual: shape(&parsed.expression), expected: "inf");
+fn a_float_literal_beyond_the_double_range_is_an_error_and_one_below_it_is_zero() {
+    similar_asserts::assert_eq!(
+        actual: parse_expression("1e999")
+            .errors
+            .into_iter()
+            .map(|error| error.kind)
+            .collect::<Vec<_>>(),
+        expected: [SyntaxErrorKind::NumberOutsideTheDoubleRange]
+    );
     similar_asserts::assert_eq!(actual: shape(&parse_expression("1e-999").expression), expected: "0.0");
+}
+
+#[test]
+fn the_runner_position_counts_utf16_code_units_from_1_after_leading_whitespace() {
+    for (text, offset, expected) in [
+        ("1 ==", 2, 3),
+        (" 1 == ", 3, 3),
+        ("1e999", 0, 1),
+        ("  'é' == x", 10, 8),
+        ("'😀' == x", 10, 9),
+        (" 1 == ", 6, 5),
+        ("  x", 0, 1),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: crate::syntax_errors::runner_position_in_expression(text, offset),
+            expected: expected,
+            "{text:?} at {offset}"
+        );
+    }
 }
 
 #[test]
@@ -840,7 +867,6 @@ fn number_literals_take_the_runner_value() {
         ("0o7", "7.0"),
         ("0o17", "15.0"),
         ("0123", "123"),
-        ("1e309", "inf"),
         ("-Infinity", "-inf"),
         ("+Infinity", "inf"),
         ("-.0", "-0.0"),
@@ -919,7 +945,7 @@ fn the_best_tree_is_returned_with_the_first_error() {
 }
 
 #[test]
-fn parsing_text_without_closing_braces_reports_errors_at_the_end_of_text() {
+fn parsing_text_without_closing_braces_reports_an_early_end_at_the_last_token() {
     let parsed = parse_expression("github.");
     similar_asserts::assert_eq!(
         actual: parsed.errors[0].kind,
@@ -927,7 +953,7 @@ fn parsing_text_without_closing_braces_reports_errors_at_the_end_of_text() {
             found: TokenKind::EndOfExpression
         }
     );
-    similar_asserts::assert_eq!(actual: start_and_end(parsed.errors[0].span), expected: (7, 7));
+    similar_asserts::assert_eq!(actual: start_and_end(parsed.errors[0].span), expected: (6, 7));
     let parsed = parse_expression(" ");
     similar_asserts::assert_eq!(
         actual: parsed.errors[0].kind,

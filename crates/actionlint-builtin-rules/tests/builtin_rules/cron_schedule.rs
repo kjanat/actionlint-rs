@@ -356,6 +356,30 @@ fn an_empty_or_missing_cron_is_left_to_the_syntax_check() {
     similar_asserts::assert_eq!(actual: missing, expected: []);
 }
 
+#[test]
+fn an_empty_time_zone_is_one_syntax_check_finding() {
+    similar_asserts::assert_eq!(
+        actual: crate::common::rule_code_and_text_of_every_workflow_finding(indoc! {r#"
+            on:
+              schedule:
+                - cron: '0 0 * * *'
+                  timezone: ''
+            permissions: {}
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                timeout-minutes: 5
+                steps:
+                  - run: echo
+        "#}),
+        expected: [(
+            "syntax-check".to_owned(),
+            "empty-string".to_owned(),
+            "''".to_owned()
+        )]
+    );
+}
+
 fn workflow_with_time_zone(time_zone: &str) -> String {
     formatdoc! {r#"
         on:
