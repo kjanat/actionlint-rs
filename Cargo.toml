@@ -68,7 +68,7 @@ oxc_syntax                             = "0.163.0"
 proc-macro2                            = { version = "1.0.107", default-features = false, features = ["span-locations"] }
 rshellcheck-core                       = "2.0.0"
 ruff_python_ast                        = "0.0.25"
-ruff_python_parser                     = "0.0.24"
+ruff_python_parser                     = "0.0.25"
 ruff_text_size                         = "0.0.24"
 serde                                  = {
   version  = "1",
