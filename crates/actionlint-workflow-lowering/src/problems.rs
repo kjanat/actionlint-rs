@@ -122,6 +122,8 @@ pub enum InsertedCollection {
 pub enum GithubAcceptance {
     Rejected,
     Ignored,
+    /// The runner schema `action_yaml.json` gives the mapping a `loose-key-type`.
+    AcceptedAsAnExtraKey,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

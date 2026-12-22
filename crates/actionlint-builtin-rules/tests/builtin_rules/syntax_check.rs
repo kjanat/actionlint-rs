@@ -530,7 +530,7 @@ fn a_path_in_this_repository_with_a_ref_loses_the_ref() {
 }
 
 #[test]
-fn a_yaml_form_that_only_the_runner_rejects_fails_the_step_when_the_runner_loads_the_action() {
+fn a_manifest_form_that_only_the_runner_rejects_fails_while_the_runner_loads_the_action() {
     let syntax_check = actionlint_builtin_rules::builtin_rule_set()
         .unwrap()
         .declarations()
@@ -553,5 +553,56 @@ fn a_yaml_form_that_only_the_runner_rejects_fails_the_step_when_the_runner_loads
     similar_asserts::assert_eq!(
         actual: loaded_by_the_runner.map(effect_of),
         expected: [Some(GithubRunEffect::StepFailsWhenTheRunnerLoadsTheAction); 4]
+    );
+    similar_asserts::assert_eq!(
+        actual: effect_of("unknown-key-in-action-manifest"),
+        expected: Some(GithubRunEffect::JobFailsWhileTheRunnerSetsItUp)
+    );
+}
+
+/// The runner schema `action_yaml.json` gives the action root and an input a `loose-key-type`,
+/// and the root a `loose-value-type` of `any`, which `branding` falls under.
+#[test]
+fn an_extra_key_of_the_root_an_input_or_branding_is_information_and_elsewhere_fails_the_job() {
+    let manifest = include_str!("fixtures/extra-and-unknown-keys-action.yml");
+    let reported: Vec<(String, String, String, Option<String>)> = manifest_findings(manifest, RULE)
+        .into_iter()
+        .map(|finding| (finding.code, finding.text, finding.message, finding.help))
+        .collect();
+    let extra = |key: &str, place: &str| {
+        (
+            "extra-key".to_owned(),
+            key.to_owned(),
+            format!("key \"{key}\" is an extra key of {place}, and GitHub Actions ignores it"),
+            None,
+        )
+    };
+    let unknown = |key: &str, place: &str, valid: &str| {
+        (
+            "unknown-key-in-action-manifest".to_owned(),
+            key.to_owned(),
+            format!("key \"{key}\" is unknown in {place}"),
+            Some(format!("valid keys are {valid}")),
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: reported,
+        expected: [
+            extra("links", "the action manifest"),
+            extra("shade", "branding"),
+            extra("type", "an action input"),
+            unknown("type", "an action output", "\"description\", \"value\""),
+            unknown("timeout", "runs of a composite action", "\"using\", \"steps\""),
+            unknown(
+                "note",
+                "a run step of a composite action",
+                "\"name\", \"id\", \"if\", \"run\", \"env\", \"continue-on-error\", \"working-directory\", \"shell\""
+            ),
+            unknown(
+                "note",
+                "a uses step of a composite action",
+                "\"name\", \"id\", \"if\", \"uses\", \"continue-on-error\", \"with\", \"env\""
+            ),
+        ]
     );
 }

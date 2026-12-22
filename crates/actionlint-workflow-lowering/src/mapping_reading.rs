@@ -341,7 +341,8 @@ impl Lowerer {
         let acceptance = match position {
             MappingPosition::ActionManifestRoot
             | MappingPosition::ActionInput
-            | MappingPosition::EventConfiguration
+            | MappingPosition::Branding => GithubAcceptance::AcceptedAsAnExtraKey,
+            MappingPosition::EventConfiguration
             | MappingPosition::ScheduleEntry
             | MappingPosition::WorkflowDispatchTrigger
             | MappingPosition::WorkflowDispatchInput
@@ -379,7 +380,6 @@ impl Lowerer {
             | MappingPosition::CompositeActionRuns
             | MappingPosition::PluginActionRuns
             | MappingPosition::UndeterminedActionRuns
-            | MappingPosition::Branding
             | MappingPosition::CompositeRunScriptStep
             | MappingPosition::CompositeUsesActionStep
             | MappingPosition::UndeterminedCompositeStep => GithubAcceptance::Rejected,

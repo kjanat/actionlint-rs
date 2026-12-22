@@ -1,0 +1,25 @@
+name: n
+description: d
+links:
+  documentation: https://example.com
+branding:
+  icon: check
+  shade: dark
+inputs:
+  level:
+    description: The level
+    type: string
+outputs:
+  result:
+    description: The result
+    value: done
+    type: string
+runs:
+  using: composite
+  timeout: 5
+  steps:
+    - run: echo reached
+      shell: bash
+      note: extra
+    - uses: ./inner
+      note: extra
