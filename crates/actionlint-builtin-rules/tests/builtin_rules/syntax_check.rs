@@ -16,6 +16,45 @@ fn codes_and_texts(findings: &[Finding]) -> Vec<(&str, &str)> {
 }
 
 #[test]
+fn an_anchor_in_an_action_manifest_is_reported_only_as_a_dialect_violation() {
+    let manifest = indoc! {r#"
+        name: &unused n
+        description: &twice d
+        author: &twice a
+        runs:
+          using: composite
+          steps: []
+    "#};
+    similar_asserts::assert_eq!(
+        actual: codes_and_texts(&manifest_findings(manifest, RULE)),
+        expected: [
+            ("file-dialect-violation", "&unused"),
+            ("file-dialect-violation", "&twice"),
+            ("file-dialect-violation", "&twice"),
+        ]
+    );
+    let workflow = indoc! {r#"
+        name: &unused n
+        on: &twice push
+        run-name: &twice r
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+    "#};
+    similar_asserts::assert_eq!(
+        actual: codes_and_texts(&workflow_findings(workflow, RULE)),
+        expected: [
+            ("unused-anchor", "&unused"),
+            ("unused-anchor", "&twice"),
+            ("duplicate-anchor", "&twice"),
+            ("unused-anchor", "&twice"),
+        ]
+    );
+}
+
+#[test]
 fn lowering_problems_become_diagnostics_at_their_span() {
     let findings = workflow_findings(
         indoc! {r#"

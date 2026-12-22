@@ -174,10 +174,12 @@
 			"code": "metadata-read",
 			"message": "source mapping for local action %q is ambiguous under case-insensitive lookup",
 			"source": "internal/input/references/actions/localactions/resolver.go",
-			"classification": "deliberately-different",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"missing-local-action/local-actions-mapping-ambiguous-on-windows"
+			],
 			"fixture": "tests/fixtures/go-codes/action-metadata-read/source-mapping-ambiguous-case/.github/workflows/test.yml",
-			"note": "Go looks up a local-actions source mapping without case on a windows-latest job, a setting of the Go configuration that no runner source or GitHub measurement backs. Rust matches mapping paths exactly."
+			"note": "A windows-latest runner finds a local action directory without case, as the probe 2026-12-09-local-action-path-case shows."
 		},
 		{
 			"rule": "action-metadata-read",
@@ -5676,10 +5678,10 @@
 			"source": "internal/model/calls/metadata.go",
 			"classification": "covered",
 			"rust": [
-				"syntax-check/no-yaml-document"
+				"workflow-call/called-file-holds-no-workflow"
 			],
 			"fixture": "tests/fixtures/go-codes/workflow-call/empty-reusable-workflow/.github/workflows/caller.yml",
-			"note": "Project fixture with an empty callee.yml. Rust reports the empty file in callee.yml and nothing at the call site (workflow_callee returns Unresolved, reusable_workflow_call.rs:123)."
+			"note": "Project fixture with an empty callee.yml. GitHub rejects the caller at the uses line with \"No event triggers defined in `on`\"."
 		},
 		{
 			"rule": "workflow-call",
@@ -5731,10 +5733,10 @@
 			"source": "internal/input/references/reusableworkflows/cache.go",
 			"classification": "covered",
 			"rust": [
-				"syntax-check/unterminated-flow-collection"
+				"workflow-call/called-workflow-has-yaml-syntax-error"
 			],
 			"fixture": "tests/fixtures/go-codes/workflow-call/reusable-workflow-with-yaml-error/.github/workflows/caller.yml",
-			"note": "Project fixture; the %s here is a codec.ParseYAML error (metadata.go:18). Rust reports the YAML error in callee.yml (with workflow-entry-job/no-job-without-needs and syntax-check/wrong-value-shape) and nothing at the call site: workflow_callee (reusable_workflow_call.rs:123) returns Unresolved for an unlowered callee."
+			"note": "Project fixture; the %s here is a codec.ParseYAML error (metadata.go:18). GitHub rejects the caller at the uses line with \"error parsing called workflow\"."
 		},
 		{
 			"rule": "workflow-call",

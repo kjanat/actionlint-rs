@@ -242,6 +242,16 @@ impl<'project> StepSite<'project> {
                 return WorkspaceCheckout::Undetermined;
             }
         };
+        if workspace == WorkspaceCheckout::NothingCheckedOut
+            && let StepExecution::UsesAction(uses_step) = &step.execution
+            && uses_step
+                .uses
+                .as_ref()
+                .is_some_and(|uses| matches!(uses.reference, UsesReference::Workspace { .. }))
+        {
+            // The runner finds no action in an empty workspace and runs no code of the step.
+            return WorkspaceCheckout::NothingCheckedOut;
+        }
         let condition = static_condition(condition);
         if condition == StaticCondition::ConstantFalse {
             return workspace;

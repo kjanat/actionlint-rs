@@ -1,6 +1,6 @@
 use actionlint_diagnostic::DiagnosticWording;
 use actionlint_rule_api::RuleCode;
-use actionlint_workflow_lowering::DocumentKind;
+use actionlint_workflow_lowering::{DocumentKind, Support, file_dialect};
 use actionlint_yaml_syntax::{
     GithubYamlVerdict, NodePropertyKind, ScalarQuote, YamlSyntaxProblemKind, YamlTokenCategory,
 };
@@ -27,6 +27,18 @@ pub(crate) fn yaml_syntax_problem_is_reported(
             DocumentKind::Workflow | DocumentKind::ActionManifest,
         ) => false,
     }
+}
+
+pub(crate) fn names_an_anchor_in_a_dialect_that_rejects_every_anchor(
+    kind: &YamlSyntaxProblemKind,
+    document: DocumentKind,
+) -> bool {
+    file_dialect(document).anchors_and_aliases.value != Support::Supported
+        && matches!(
+            kind,
+            YamlSyntaxProblemKind::UnusedAnchor { .. }
+                | YamlSyntaxProblemKind::DuplicateAnchor { .. }
+        )
 }
 
 pub(crate) fn yaml_syntax_problem_wording(

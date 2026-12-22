@@ -210,7 +210,6 @@ fn concurrency_takes_a_group_or_a_mapping() {
                     allowed: &["single", "max"],
                 }
             ),
-            ("''", LoweringProblemKind::EmptyString),
         ]
     );
     let workflow = lowered.value.unwrap();

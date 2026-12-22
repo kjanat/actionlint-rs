@@ -4,7 +4,9 @@ use actionlint_project_model::{
     workflow_call_configuration,
 };
 use actionlint_typed_project_expressions::ExpressionInputValue;
-use actionlint_workflow_model::{Job, JobKind, ReusableWorkflowCallJob, UsesSpecification};
+use actionlint_workflow_model::{
+    Job, JobKind, ReusableWorkflowCallJob, UsesSpecification, Workflow,
+};
 
 use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::{Scope, ScopeOwner};
@@ -26,10 +28,14 @@ pub struct ReusableWorkflowCallView<'project> {
 pub enum ReusableWorkflowCallee<'project> {
     Callable {
         document: &'project ProjectDocument,
+        workflow: &'project Workflow,
         trigger: WorkflowCallTrigger<'project>,
         calls_back_into_caller: bool,
     },
     LacksWorkflowCallTrigger {
+        document: &'project ProjectDocument,
+    },
+    FileHoldsNoWorkflow {
         document: &'project ProjectDocument,
     },
     LocalWorkflowFileMissing,
@@ -43,6 +49,7 @@ impl CalleeAvailability for ReusableWorkflowCallee<'_> {
             Self::Unavailable(unavailable) => Some(unavailable),
             Self::Callable { .. }
             | Self::LacksWorkflowCallTrigger { .. }
+            | Self::FileHoldsNoWorkflow { .. }
             | Self::LocalWorkflowFileMissing
             | Self::Unresolved => None,
         }
@@ -133,11 +140,12 @@ fn workflow_callee<'project>(
                 return ReusableWorkflowCallee::Unresolved;
             };
             let Some(workflow) = document.workflow() else {
-                return ReusableWorkflowCallee::Unresolved;
+                return ReusableWorkflowCallee::FileHoldsNoWorkflow { document };
             };
             match workflow_call_configuration(workflow) {
                 Some(trigger) => ReusableWorkflowCallee::Callable {
                     document,
+                    workflow,
                     trigger,
                     calls_back_into_caller: call_graph
                         .workflow_call_returns_to_caller(call.document.id(), callee),

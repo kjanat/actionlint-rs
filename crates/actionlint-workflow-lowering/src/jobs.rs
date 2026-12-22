@@ -60,7 +60,7 @@ impl Lowerer {
                 .and_then(|value| self.permissions(value)),
             concurrency: fields
                 .value("concurrency")
-                .and_then(|value| self.concurrency(value, Emptiness::Forbidden)),
+                .and_then(|value| self.concurrency(value)),
             strategy: fields
                 .value("strategy")
                 .and_then(|value| self.strategy(value)),

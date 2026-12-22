@@ -13,10 +13,51 @@ pub struct FindingPosition {
     pub rule: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(
+    from = "RecordedCodedFindingPosition",
+    into = "RecordedCodedFindingPosition"
+)]
 pub struct CodedFindingPosition {
     pub position: FindingPosition,
     pub code: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RecordedCodedFindingPosition {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    file: Option<String>,
+    line: u32,
+    column: u32,
+    rule: String,
+    code: String,
+}
+
+impl From<RecordedCodedFindingPosition> for CodedFindingPosition {
+    fn from(recorded: RecordedCodedFindingPosition) -> Self {
+        Self {
+            position: FindingPosition {
+                file: recorded.file,
+                line: recorded.line,
+                column: recorded.column,
+                rule: recorded.rule,
+            },
+            code: recorded.code,
+        }
+    }
+}
+
+impl From<CodedFindingPosition> for RecordedCodedFindingPosition {
+    fn from(coded: CodedFindingPosition) -> Self {
+        Self {
+            file: coded.position.file,
+            line: coded.position.line,
+            column: coded.position.column,
+            rule: coded.position.rule,
+            code: coded.code,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -25,7 +66,7 @@ pub struct FindingDifferences {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub only_go: Vec<FindingPosition>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub only_rust: Vec<FindingPosition>,
+    pub only_rust: Vec<CodedFindingPosition>,
 }
 
 impl FindingDifferences {
@@ -45,7 +86,7 @@ impl FindingDifferences {
     }
 }
 
-fn counted(positions: &[FindingPosition]) -> BTreeMap<&FindingPosition, usize> {
+fn counted<Position: Ord>(positions: &[Position]) -> BTreeMap<&Position, usize> {
     let mut counts = BTreeMap::new();
     for position in positions {
         *counts.entry(position).or_insert(0) += 1;
@@ -53,12 +94,12 @@ fn counted(positions: &[FindingPosition]) -> BTreeMap<&FindingPosition, usize> {
     counts
 }
 
-pub fn positions_missing_from(
-    positions: &[FindingPosition],
-    others: &[FindingPosition],
-) -> Vec<FindingPosition> {
+pub fn positions_missing_from<Position: Ord + Clone>(
+    positions: &[Position],
+    others: &[Position],
+) -> Vec<Position> {
     let mut remaining = counted(others);
-    let mut missing: Vec<FindingPosition> = positions
+    let mut missing: Vec<Position> = positions
         .iter()
         .filter(|position| match remaining.get_mut(position) {
             Some(count) if *count > 0 => {
@@ -121,9 +162,6 @@ pub fn finding_differences(
     });
     FindingDifferences {
         only_go,
-        only_rust: only_rust
-            .into_iter()
-            .map(|coded| coded.position.clone())
-            .collect(),
+        only_rust: only_rust.into_iter().cloned().collect(),
     }
 }

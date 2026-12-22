@@ -1497,7 +1497,13 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
                 .map(|declaration| declaration.id().to_string());
             let declared_checks = same_named_rule
                 .into_iter()
-                .chain(correspondence.checks.iter().map(|check| check.text()))
+                .chain(
+                    correspondence
+                        .checks
+                        .iter()
+                        .filter(|check| !check.rule().contains(':'))
+                        .map(|check| check.text()),
+                )
                 .collect::<Vec<_>>();
             (
                 (
@@ -1508,7 +1514,7 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
                 (
                     correspondence.go_rule,
                     Some(*correspondence),
-                    Some(declared_checks),
+                    (!declared_checks.is_empty()).then_some(declared_checks),
                 ),
             )
         })
@@ -1528,8 +1534,8 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
             "events",
             "expression",
             "expression-syntax",
+            "glob",
             "invalid-action-reference",
-            "misspelled-action-metadata-key",
             "parallel-steps",
             "permissions",
             "shell-name",
@@ -1539,6 +1545,35 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
     similar_asserts::assert_eq!(
         actual: go_rule_ids_selecting("shellcheck"),
         expected: Vec::<&str>::new()
+    );
+}
+
+#[test]
+fn the_go_rule_errexit_status_selects_the_errexit_status_rule_of_rshellcheck() {
+    let plugin_rule = RuleId::in_namespace(
+        &RuleNamespace::new("rshellcheck").unwrap(),
+        &RuleId::new("errexit-status").unwrap(),
+    );
+    let declarations = [RuleDeclaration::new(
+        plugin_rule.clone(),
+        "description",
+        "Step",
+        Vec::new(),
+        Vec::new(),
+    )
+    .unwrap()];
+    similar_asserts::assert_eq!(
+        actual: (
+            go_rule_selector("errexit-status", &declarations),
+            go_rule_selector("errexit-status", &builtin_rule_set().unwrap().declarations()),
+        ),
+        expected: (
+            Some(SuppressionSelector::GoRule {
+                go_rule: "errexit-status".to_owned(),
+                checks: vec![RuleCheck::WholeRule { rule: plugin_rule }],
+            }),
+            None,
+        )
     );
 }
 
@@ -1590,12 +1625,16 @@ fn the_go_rule_id_glob_selects_the_glob_rule_and_snapshot_version_patterns() {
 }
 
 #[test]
-fn the_go_rule_id_for_misspelled_action_metadata_keys_selects_an_extra_key_of_an_input() {
+fn the_go_rule_id_for_misspelled_action_metadata_keys_selects_the_misspelled_key_of_an_input() {
     let project = manifest_project(include_str!(
         "fixtures/misspelled-input-key-under-a-go-directive-action.yml"
     ));
     let outcome = outcome(&project, &SuppressionPolicy::default());
-    let rules = ["syntax-check", "unused-suppression"];
+    let rules = [
+        "misspelled-action-metadata-key",
+        "syntax-check",
+        "unused-suppression",
+    ];
     similar_asserts::assert_eq!(
         actual: (
             reported(&project, &outcome, &rules),
@@ -1603,7 +1642,11 @@ fn the_go_rule_id_for_misspelled_action_metadata_keys_selects_an_extra_key_of_an
         ),
         expected: (
             Vec::new(),
-            vec![by_directive("syntax-check", "extra-key", "descripton")],
+            vec![by_directive(
+                "misspelled-action-metadata-key",
+                "key-one-edit-from-documented-key",
+                "descripton"
+            )],
         )
     );
 }

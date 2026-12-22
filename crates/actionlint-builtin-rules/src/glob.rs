@@ -73,7 +73,8 @@ impl Rule for Glob {
                                     filtered_item(filter.kind.value)
                                 ),
                             ),
-                            GithubPatternHandling::MatchesAsWritten => {}
+                            GithubPatternHandling::MatchesAsWritten
+                            | GithubPatternHandling::RejectedAsAnEmptyStringBySyntaxCheck => {}
                         }
                     }
                 }
@@ -112,6 +113,7 @@ enum GithubPatternHandling {
     RejectsTheWorkflow,
     MatchesNothing,
     MatchesAsWritten,
+    RejectedAsAnEmptyStringBySyntaxCheck,
 }
 
 fn filters_git_references(filter: TriggerFilterKind) -> bool {
@@ -143,8 +145,10 @@ fn github_handling(
         | FilterPatternProblemKind::ReversedRange { .. } => {
             GithubPatternHandling::RejectsTheWorkflow
         }
-        FilterPatternProblemKind::EmptyPattern
-        | FilterPatternProblemKind::NothingAfterNegation
+        FilterPatternProblemKind::EmptyPattern => {
+            GithubPatternHandling::RejectedAsAnEmptyStringBySyntaxCheck
+        }
+        FilterPatternProblemKind::NothingAfterNegation
         | FilterPatternProblemKind::PatternOfOnlyPlusMatchesNothing
         | FilterPatternProblemKind::InvalidGitReferenceNameCharacter { .. }
         | FilterPatternProblemKind::DotSegment
