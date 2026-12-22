@@ -1,5 +1,7 @@
+mod analysis_shown_to_a_person;
 mod check_summary;
 mod checked_file_and_hidden_remote_finding_counts;
+mod findings_with_the_same_wording;
 mod github_annotations_report;
 mod json_lines_report;
 mod json_report;

@@ -4,7 +4,10 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const directoriesThatHoldNoTextOfOurs = ['upstream/'];
+const directoriesThatHoldNoTextOfOurs = [
+	'crates/actionlint-command-line/tests/command_line/fixtures/workflows-of-ten-repositories/',
+	'upstream/',
+];
 const lockfileNames = new Set(['Cargo.lock', 'mise.lock', 'pnpm-lock.yaml', 'package-lock.json', 'yarn.lock']);
 
 const wordForWhatIsDeclaredOrPromised = ['con', 'tract'].join('');

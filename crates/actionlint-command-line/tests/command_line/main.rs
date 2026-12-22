@@ -5,3 +5,4 @@ mod commands;
 mod project_roots;
 mod remote_findings;
 mod runner_inputs;
+mod workflows_of_ten_repositories;

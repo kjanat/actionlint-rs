@@ -16,7 +16,8 @@ use actionlint_workflow_model::TriggerEvent;
 use actionlint_yaml_syntax::{CollectionStyle, Node, NodeKind, ScalarStyle, parse_yaml};
 
 use crate::expression_rule_support::{
-    analyzed_problems, character_name, owning_workflow, quoted_list, source_span,
+    analyzed_problems, character_name, owning_workflow, quoted_list, receiver_of_property_at,
+    reference_path, source_span,
 };
 use crate::repository_name_references::{
     RepositoryNameCheck, RepositoryNameKind, RepositoryNames, UnlistedRepositoryName,
@@ -106,7 +107,8 @@ impl Rule for ExpressionReference {
                 ),
                 ExpressionProblemKind::UnknownProperty { property, receiver } => (
                     &UNKNOWN_PROPERTY,
-                    unknown_property_message(property, receiver),
+                    job_missing_from_needs(subject, problem.span, property)
+                        .unwrap_or_else(|| unknown_property_message(property, receiver)),
                     match receiver {
                         ValueType::Object(object) => property_rename(
                             context,
@@ -363,6 +365,29 @@ fn is_github_event(expression: &SyntaxExpression) -> bool {
         return false;
     };
     context.case_insensitive_name() == "github" && property.case_insensitive_name() == "event"
+}
+
+fn job_missing_from_needs(
+    subject: &ExpressionOccurrence<'_>,
+    property_span: Span,
+    property: &str,
+) -> Option<DiagnosticWording> {
+    let receiver = receiver_of_property_at(&subject.expression.expression, property_span)?;
+    if reference_path(receiver)? != ["needs"] {
+        return None;
+    }
+    let jobs = owning_workflow(subject.owner)?.jobs.as_ref()?;
+    let job = jobs
+        .jobs
+        .iter()
+        .find(|job| job.id.value.eq_ignore_ascii_case(property))?;
+    Some(
+        DiagnosticWording::stating(format!(
+            "\"needs.{property}\" is always empty, \"{}\" is missing from the needs of this job",
+            job.id.value
+        ))
+        .with_help(format!("add \"{}\" to needs", job.id.value)),
+    )
 }
 
 fn unknown_property_message(property: &str, receiver: &ValueType) -> DiagnosticWording {

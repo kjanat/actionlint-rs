@@ -193,10 +193,9 @@ pub fn resolve_lint_settings(
             RulePreset::NoRule => Some(RuleState::Disabled),
         };
         if let Some(state) = state {
-            for rule in known.every_rule() {
-                origins.insert(rule.clone(), preset.span);
-                enablement = enablement.with_state(rule.clone(), state);
-            }
+            origins.extend(known.every_rule().map(|rule| (rule.clone(), preset.span)));
+            enablement =
+                enablement.with_state_of_every_rule_and_code(known.every_rule().cloned(), state);
         }
     }
     let baseline = enablement.clone();
@@ -209,7 +208,12 @@ pub fn resolve_lint_settings(
         for check in selector.checks() {
             match check {
                 RuleCheck::OneCode { rule, code } => {
-                    let state = state_of_level(setting.level.value, RuleState::Enabled);
+                    let state = state_of_level(
+                        setting.level.value,
+                        baseline
+                            .state_set_for_code(&rule, &code)
+                            .unwrap_or(RuleState::Enabled),
+                    );
                     code_origins.insert((rule.clone(), code.clone()), setting.level.span);
                     if !state.is_enabled() {
                         enabling_code_settings.remove(&(rule.clone(), code.clone()));

@@ -21,7 +21,7 @@ use actionlint_configuration::{
     resolve_lint_settings,
 };
 use actionlint_diagnostic::{DiagnosticCode, RuleId, Severity};
-use actionlint_rule_api::{DeclaredCode, DeclaredCodeFamily, RuleDeclaration};
+use actionlint_rule_api::{DeclaredCode, DeclaredCodeFamily, RuleCode, RuleDeclaration};
 use actionlint_shell_command_analysis::{InvalidScriptLanguage, ShellOptionGroup};
 use actionlint_source_text::{SourceId, SourceText};
 use actionlint_suppression_policy::{
@@ -970,6 +970,64 @@ fn rule_states(
         .iter()
         .map(|name| (*name, enablement.state_of(&rule(name))))
         .collect()
+}
+
+#[test]
+fn a_code_that_is_off_by_default_comes_on_by_its_own_name_or_with_every_rule() {
+    let declarations = vec![
+        RuleDeclaration::new(
+            rule("pasted-values"),
+            "Report pasted values",
+            "Step",
+            vec![
+                DeclaredCode::declaring(&RuleCode::new("untrusted", Severity::Error)).unwrap(),
+                DeclaredCode::declaring(
+                    &RuleCode::new("secret", Severity::Error)
+                        .disabled_until_the_configuration_enables_it(),
+                )
+                .unwrap(),
+            ],
+            Vec::new(),
+        )
+        .unwrap(),
+    ];
+    let states = |text: &str| {
+        let parsed = parse(text, ConfigurationFormat::Yaml);
+        let resolved = resolve_lint_settings(
+            &parsed.configuration,
+            SourceId::new(0),
+            &declarations,
+            &RuleEnablement::defaults_declared_by(&declarations),
+        );
+        ["untrusted", "secret"].map(|code| {
+            resolved
+                .enablement
+                .state_of_code(&rule("pasted-values"), &DiagnosticCode::new(code).unwrap())
+                .is_enabled()
+        })
+    };
+    for (rules, expected) in [
+        ("{}", [true, false]),
+        ("{ preset: recommended }", [true, false]),
+        ("{ preset: all }", [true, true]),
+        ("{ preset: none }", [false, false]),
+        ("{ security: { pasted-values: on } }", [true, false]),
+        ("{ security: { pasted-values/secret: on } }", [true, true]),
+        (
+            "{ security: { pasted-values/secret: default } }",
+            [true, false],
+        ),
+        (
+            "{ preset: all, security: { pasted-values/secret: default } }",
+            [true, true],
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: states(&format!("lint: {{ rules: {rules} }}")),
+            expected: expected,
+            "{rules}"
+        );
+    }
 }
 
 #[test]

@@ -8,15 +8,16 @@ use actionlint::fix_application::{
 };
 use actionlint::project_model::{DocumentOrigin, Project};
 use actionlint::report_rendering::{
-    TerminalColors, render_incompleteness_note_lines, render_rule_defect_lines,
+    ReportDetail, TerminalColors, render_incompleteness_note_lines, render_rule_defect_lines,
 };
 use actionlint::source_text::{ColumnUnit, SourceId};
-use actionlint::{
-    CheckedProject, ProjectAnalysis, check_verdict, render_check_summary, render_pretty_report,
-};
+use actionlint::{CheckedProject, check_verdict, render_check_summary, render_pretty_report};
 use fujo::{Arg, CliError, Command, Flag, Optional, Required, flag};
 
-use crate::check_command::{exit_status_of, paths_argument, run_check, terminal_colors_for};
+use crate::check_command::{
+    analyses_shown_to_a_person, exit_status_of, paths_argument, projects_with_analyses, run_check,
+    terminal_colors_for,
+};
 use crate::fixed_file_replacement::{FixedFile, commit_replacements, stage_replacements};
 use crate::operational_failure::operational_failure;
 use crate::project_input_flags::{ProjectInputFlags, project_input_flags};
@@ -181,8 +182,8 @@ pub fn fix_command() -> Command {
                 written.push_str("No fixes written.\n");
             }
             let rechecked = run_check(values.paths, &values.project, &values.runners, context.out)?;
-            let analyses: Vec<ProjectAnalysis<'_>> =
-                rechecked.iter().map(CheckedProject::view).collect();
+            let shown = analyses_shown_to_a_person(&rechecked, ReportDetail::default());
+            let analyses = projects_with_analyses(&rechecked, &shown);
             context.out.raw_stdout(&render_pretty_report(
                 &analyses,
                 terminal_colors_for(context.out.options().color),
@@ -197,13 +198,7 @@ pub fn fix_command() -> Command {
                 &analyses,
                 TerminalColors::Disabled,
             ));
-            context.out.raw_stderr(&render_check_summary(
-                &analyses,
-                rechecked
-                    .iter()
-                    .map(|checked| checked.hidden_remote_findings)
-                    .sum(),
-            ));
+            context.out.raw_stderr(&render_check_summary(&analyses));
             context
                 .out
                 .set_exit_code(exit_status_of(check_verdict(&rechecked)));

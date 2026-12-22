@@ -118,7 +118,8 @@ impl Rule for ScriptInterpolation {
             &VALUE_MAY_CHANGE_SCRIPT_SYNTAX,
             &SCALAR_PASTED_INTO_SCRIPT_TEXT,
         ],
-    );
+    )
+    .disabled_until_the_configuration_enables_it();
 
     fn check<'project>(
         &self,

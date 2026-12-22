@@ -21,7 +21,8 @@ pub struct ScriptInjection {
 pub const UNTRUSTED_INTERPOLATION: RuleCode =
     RuleCode::new("untrusted-interpolation", Severity::Error);
 
-pub const SECRET_INTERPOLATION: RuleCode = RuleCode::new("secret-interpolation", Severity::Error);
+pub const SECRET_INTERPOLATION: RuleCode = RuleCode::new("secret-interpolation", Severity::Error)
+    .disabled_until_the_configuration_enables_it();
 
 pub(crate) const GITHUB_SCRIPT_ACTION_PREFIX: &str = "actions/github-script@";
 

@@ -192,9 +192,15 @@ pub struct RenderedReport {
     pub text: String,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct ReportedAnalyses<'report> {
+    pub everything: &'report [ProjectAnalysis<'report>],
+    pub shown_to_a_person: &'report [ProjectAnalysis<'report>],
+}
+
 pub fn rendered_reports(
     targets: &[ReportTarget],
-    analyses: &[ProjectAnalysis<'_>],
+    analyses: ReportedAnalyses<'_>,
     standard_output_colors: TerminalColors,
     hidden_remote_findings: usize,
 ) -> Result<Vec<RenderedReport>, CliError> {
@@ -207,7 +213,11 @@ pub fn rendered_reports(
             };
             render_report(
                 target.format,
-                analyses,
+                if target.format.is_structured() {
+                    analyses.everything
+                } else {
+                    analyses.shown_to_a_person
+                },
                 ReportOptions {
                     colors,
                     tool_version: env!("CARGO_PKG_VERSION"),
@@ -256,7 +266,7 @@ pub fn rule_defects_and_notes_for_standard_error(
 pub fn write_reports(
     output: &Output,
     targets: &[ReportTarget],
-    analyses: &[ProjectAnalysis<'_>],
+    analyses: ReportedAnalyses<'_>,
     standard_output_colors: TerminalColors,
     hidden_remote_findings: usize,
 ) -> Result<(), CliError> {
@@ -278,7 +288,8 @@ pub fn write_reports(
         }
     }
     output.raw_stderr(&rule_defects_and_notes_for_standard_error(
-        targets, analyses,
+        targets,
+        analyses.shown_to_a_person,
     ));
     Ok(())
 }
@@ -463,6 +474,10 @@ mod tests {
             project: &project,
             analysis: &analysis,
         }];
+        let reported = ReportedAnalyses {
+            everything: &analyses,
+            shown_to_a_person: &analyses,
+        };
         let colored = rendered(ReportFormat::Pretty, &analyses, TerminalColors::Enabled);
         let plain = rendered(ReportFormat::Pretty, &analyses, TerminalColors::Disabled);
         assert_ne!(colored, plain);
@@ -471,7 +486,7 @@ mod tests {
             file(ReportFormat::Pretty, "report.txt"),
         ];
         similar_asserts::assert_eq!(
-            actual: rendered_reports(&targets, &analyses, TerminalColors::Enabled, 0).unwrap(),
+            actual: rendered_reports(&targets, reported, TerminalColors::Enabled, 0).unwrap(),
             expected: vec![
                 RenderedReport {
                     destination: ReportDestination::StandardOutput,
@@ -484,12 +499,46 @@ mod tests {
             ],
         );
         similar_asserts::assert_eq!(
-            actual: rendered_reports(&targets[..1], &analyses, TerminalColors::Disabled, 0).unwrap(),
+            actual: rendered_reports(&targets[..1], reported, TerminalColors::Disabled, 0).unwrap(),
             expected: vec![RenderedReport {
                 destination: ReportDestination::StandardOutput,
                 text: plain,
             }],
         );
+    }
+
+    #[test]
+    fn a_structured_report_holds_everything_and_a_text_report_what_is_shown_to_a_person() {
+        let project = project_with_one_workflow();
+        let analysis = report_with_an_error_a_rule_defect_and_a_note(&project);
+        let everything = [ProjectAnalysis {
+            project: &project,
+            analysis: &analysis,
+        }];
+        for format in actionlint::report_rendering::REPORT_FORMATS {
+            let expected = if format.is_structured() {
+                rendered(format, &everything, TerminalColors::Disabled)
+            } else {
+                rendered(format, &[], TerminalColors::Disabled)
+            };
+            similar_asserts::assert_eq!(
+                actual: rendered_reports(
+                    &[stdout(format)],
+                    ReportedAnalyses {
+                        everything: &everything,
+                        shown_to_a_person: &[],
+                    },
+                    TerminalColors::Disabled,
+                    0,
+                )
+                .unwrap(),
+                expected: vec![RenderedReport {
+                    destination: ReportDestination::StandardOutput,
+                    text: expected,
+                }],
+                "{format}",
+            );
+        }
     }
 
     #[test]

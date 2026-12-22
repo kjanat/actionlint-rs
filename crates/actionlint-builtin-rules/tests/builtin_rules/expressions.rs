@@ -60,14 +60,14 @@ fn expression_syntax_reports_on_job_steps_and_composite_steps() {
     );
     similar_asserts::assert_eq!(
         actual: found[0].message,
-        expected: "at expression position 6, a value is missing here, found \"==\""
+        expected: "a value is missing here, found \"==\""
     );
 }
 
 /// GitHub run 49587819243 rejected `${{ 1 == }}` at load: "Unexpected end of expression: '=='.
 /// Located at position 3 within expression: 1 ==".
 #[test]
-fn expression_syntax_reports_an_early_end_at_the_last_token_and_its_position() {
+fn expression_syntax_reports_an_early_end_at_the_last_token() {
     let found = job_step_and_composite_step_findings("1 ==", "a.b.", "expression-syntax");
     similar_asserts::assert_eq!(
         actual: texts(&found),
@@ -79,8 +79,8 @@ fn expression_syntax_reports_an_early_end_at_the_last_token_and_its_position() {
     similar_asserts::assert_eq!(
         actual: found.iter().map(|finding| finding.message.as_str()).collect::<Vec<_>>(),
         expected: [
-            "at expression position 3, a value is missing here, found the end of the expression",
-            "at expression position 4, \".\" must be followed by a property name or \"*\", found the end of the expression",
+            "a value is missing here, found the end of the expression",
+            "\".\" must be followed by a property name or \"*\", found the end of the expression",
         ]
     );
 }
@@ -88,7 +88,7 @@ fn expression_syntax_reports_an_early_end_at_the_last_token_and_its_position() {
 /// GitHub run 49587776384 rejected `${{ 1e999 }}` at load: "Unexpected symbol: '1e999'. Located at
 /// position 1 within expression: 1e999".
 #[test]
-fn expression_syntax_reports_a_number_beyond_the_double_range_at_its_position() {
+fn expression_syntax_reports_a_number_beyond_the_double_range() {
     let found = job_step_and_composite_step_findings("1e999", "1 == 1e999", "expression-syntax");
     similar_asserts::assert_eq!(
         actual: texts(&found),
@@ -100,8 +100,8 @@ fn expression_syntax_reports_a_number_beyond_the_double_range_at_its_position() 
     similar_asserts::assert_eq!(
         actual: found.iter().map(|finding| finding.message.as_str()).collect::<Vec<_>>(),
         expected: [
-            "at expression position 1, the number lies outside the range of a double, and GitHub rejects it",
-            "at expression position 6, the number lies outside the range of a double, and GitHub rejects it",
+            "the number lies outside the range of a double, and GitHub rejects it",
+            "the number lies outside the range of a double, and GitHub rejects it",
         ]
     );
 }
@@ -120,8 +120,97 @@ fn expression_syntax_reports_an_incomplete_operator_and_an_illegal_name_at_the_r
     similar_asserts::assert_eq!(
         actual: found.iter().map(|finding| finding.message.as_str()).collect::<Vec<_>>(),
         expected: [
-            "at expression position 12, \"&\" must be followed by \"&\", found U+0020",
-            "at expression position 8, this name holds the character \"$\", and a name holds letters, digits, \"_\" and \"-\"",
+            "\"&\" must be followed by \"&\", found U+0020",
+            "\"github.sha$x\" isn't valid here, the runner refuses this action",
+        ]
+    );
+}
+
+#[test]
+fn expression_syntax_quotes_a_short_expression_and_names_the_character_of_a_long_one() {
+    let long = format!("github.sha::8 || '{}'", "x".repeat(60));
+    let found = job_step_and_composite_step_findings("github.sha::8", &long, "expression-syntax");
+    similar_asserts::assert_eq!(
+        actual: found
+            .iter()
+            .map(|finding| (finding.message.as_str(), finding.help.as_deref()))
+            .collect::<Vec<_>>(),
+        expected: [
+            (
+                "\"github.sha::8\" isn't valid here, GitHub refuses this file",
+                Some("a name holds only letters, digits, \"_\" and \"-\"")
+            ),
+            (
+                "\":\" isn't valid here, the runner refuses this action",
+                Some("a name holds only letters, digits, \"_\" and \"-\"")
+            ),
+        ]
+    );
+}
+
+#[test]
+fn expression_syntax_asks_for_single_quotes_where_a_string_stands_in_double_quotes() {
+    let found = job_step_and_composite_step_findings(
+        r#"github.ref == "x""#,
+        r#"github.ref == \"x\""#,
+        "expression-syntax",
+    );
+    similar_asserts::assert_eq!(
+        actual: found
+            .iter()
+            .map(|finding| (finding.message.as_str(), finding.help.as_deref()))
+            .collect::<Vec<_>>(),
+        expected: [
+            (
+                r#"""" isn't valid inside ${{ }}, GitHub refuses this file"#,
+                Some("write a string in single quotes, such as 'text'")
+            ),
+            (
+                r#""\" isn't valid inside ${{ }}, the runner refuses this action"#,
+                Some("write a string in single quotes, such as 'text'")
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_job_read_through_needs_and_missing_from_needs_is_named_with_the_fix() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              Lint:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+              report:
+                needs: test
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ${{ needs.lint.result }} ${{ needs.deploy.result }}
+        "#},
+    );
+    let found = findings(&fixture.build(), "expression-reference");
+    similar_asserts::assert_eq!(
+        actual: found
+            .iter()
+            .map(|finding| (finding.message.as_str(), finding.help.as_deref()))
+            .collect::<Vec<_>>(),
+        expected: [
+            (
+                "\"needs.lint\" is always empty, \"Lint\" is missing from the needs of this job",
+                Some("add \"Lint\" to needs")
+            ),
+            (
+                "property \"deploy\" does not exist",
+                Some("the properties are \"test\"")
+            ),
         ]
     );
 }
@@ -295,6 +384,10 @@ fn expression_type_reports_on_job_steps_and_composite_steps() {
     similar_asserts::assert_eq!(
         actual: found[0].help.as_deref(),
         expected: Some("pass a string, number, boolean or null as argument 1")
+    );
+    similar_asserts::assert_eq!(
+        actual: found[1].message,
+        expected: "\"github.ref\" is text, so \".foo\" is always empty"
     );
     let found = job_step_and_composite_step_findings(
         "fromJSON(github.event) || join(github.event) || contains(github.event, 'x') || endsWith('x', github.event) || format(github.event)",

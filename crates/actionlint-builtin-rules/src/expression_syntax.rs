@@ -1,13 +1,15 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_expression_syntax::{
     RUNNER_EXPRESSION_LENGTH_LIMIT, SyntaxError, SyntaxErrorKind, TokenKind, UnexpectedInput,
-    runner_expression_length, runner_position_in_expression,
+    runner_expression_length,
 };
 use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_typed_project_expressions::ExpressionOccurrence;
 use actionlint_workflow_model::{InterpolatedSegment, InterpolatedText};
 
-use crate::expression_rule_support::{character_name, source_span};
+use crate::expression_rule_support::{character_name, owning_workflow, source_span};
+
+const LONGEST_EXPRESSION_QUOTED_IN_A_MESSAGE: usize = 60;
 
 pub struct ExpressionSyntax;
 
@@ -37,17 +39,10 @@ impl Rule for ExpressionSyntax {
         report: &mut Reporter,
     ) {
         for error in &subject.expression.syntax_errors {
-            let position = runner_position_in_expression(
-                &subject.expression.text,
-                error.span.start().to_usize(),
-            );
             report.report(
                 &INVALID_EXPRESSION_SYNTAX,
                 source_span(subject.expression, error.span),
-                format!(
-                    "at expression position {position}, {}",
-                    syntax_error_message(error)
-                ),
+                syntax_error_wording(subject, error),
             );
         }
         check_length(subject, report);
@@ -158,17 +153,50 @@ fn token_name(token: TokenKind) -> &'static str {
     }
 }
 
-fn syntax_error_message(error: &SyntaxError) -> String {
+fn syntax_error_wording(
+    subject: &ExpressionOccurrence<'_>,
+    error: &SyntaxError,
+) -> DiagnosticWording {
+    let refusal = if owning_workflow(subject.owner).is_some() {
+        "GitHub refuses this file"
+    } else {
+        "the runner refuses this action"
+    };
+    let written = subject.expression.text.trim();
+    let statement = DiagnosticWording::stating(syntax_error_message(error, written, refusal));
+    if matches!(error.kind, SyntaxErrorKind::IllegalCharacterInName { .. }) {
+        statement.with_help("a name holds only letters, digits, \"_\" and \"-\"")
+    } else if matches!(
+        error.kind,
+        SyntaxErrorKind::UnexpectedCharacterInExpression { found: '"' | '\\' }
+    ) {
+        statement.with_help("write a string in single quotes, such as 'text'")
+    } else {
+        statement
+    }
+}
+
+fn expression_or_character(written: &str, character: char) -> String {
+    let fits_in_a_message = written.chars().count() <= LONGEST_EXPRESSION_QUOTED_IN_A_MESSAGE
+        && !written.chars().any(char::is_control);
+    if fits_in_a_message {
+        format!("\"{written}\"")
+    } else {
+        character_name(character)
+    }
+}
+
+fn syntax_error_message(error: &SyntaxError, written: &str, refusal: &str) -> String {
     match &error.kind {
         SyntaxErrorKind::NulCharacter => "the expression contains U+0000".to_owned(),
         SyntaxErrorKind::UnexpectedEndOfInput => "the expression ends too early".to_owned(),
         SyntaxErrorKind::UnexpectedCharacterInExpression { found } => format!(
-            "the character {} cannot start a token of an expression",
+            "{} isn't valid inside ${{{{ }}}}, {refusal}",
             character_name(*found)
         ),
         SyntaxErrorKind::IllegalCharacterInName { found } => format!(
-            "this name holds the character {}, and a name holds letters, digits, \"_\" and \"-\"",
-            character_name(*found)
+            "{} isn't valid here, {refusal}",
+            expression_or_character(written, *found)
         ),
         SyntaxErrorKind::UnrecognizedNumber => "the runner cannot read this as a number".to_owned(),
         SyntaxErrorKind::NumberOutsideTheDoubleRange => {

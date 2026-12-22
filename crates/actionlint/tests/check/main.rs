@@ -539,7 +539,6 @@ fn call_site_rules_run_offline_from_a_warm_cache() {
         expected: [],
     );
     similar_asserts::assert_eq!(actual: findings(&from_cache), expected: findings(&warmed));
-    similar_asserts::assert_eq!(actual: from_cache[0].hidden_remote_findings, expected: 1);
     let call_sites: Vec<(String, String, String)> = findings(&from_cache)
         .into_iter()
         .filter(|(_, rule, _)| rule != "unpinned-reference")

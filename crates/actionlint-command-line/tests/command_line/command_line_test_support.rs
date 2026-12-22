@@ -84,7 +84,7 @@ impl ScratchTree {
         self.directory.join("remote-file-cache")
     }
 
-    fn warming_cache(
+    pub fn warming_cache(
         &self,
         remote: InMemoryRemoteRepositoryFiles,
     ) -> CachedRemoteRepositoryFiles<InMemoryRemoteRepositoryFiles, SystemClock> {

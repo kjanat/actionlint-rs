@@ -22,6 +22,7 @@ pub struct RuleCode {
     pub default_severity: Severity,
     pub reported_text: Option<ReportedText>,
     pub github_rejection: Option<GithubRejection>,
+    pub default_state: RuleDefaultState,
 }
 
 impl RuleCode {
@@ -32,6 +33,15 @@ impl RuleCode {
             default_severity,
             reported_text: None,
             github_rejection: None,
+            default_state: RuleDefaultState::EnabledByDefault,
+        }
+    }
+
+    /// The rule reports this code only when the configuration enables the code or every rule.
+    pub const fn disabled_until_the_configuration_enables_it(self) -> Self {
+        Self {
+            default_state: RuleDefaultState::DisabledUntilTheConfigurationEnablesIt,
+            ..self
         }
     }
 

@@ -12,6 +12,7 @@ use serde::Serialize;
 pub struct RuleCodeListing {
     pub code: String,
     pub default_severity: &'static str,
+    pub enabled_by_default: bool,
     pub github_rejection: &'static str,
 }
 
@@ -75,6 +76,13 @@ pub(crate) fn github_rejection_name(rejection: Option<GithubRejection>) -> &'sta
 
 const UNDESCRIBED_SUBJECT: &str = "the places its plugin selects";
 
+fn is_enabled_by_default(state: RuleDefaultState) -> bool {
+    match state {
+        RuleDefaultState::EnabledByDefault => true,
+        RuleDefaultState::DisabledUntilTheConfigurationEnablesIt => false,
+    }
+}
+
 pub(crate) fn listing(declaration: &RuleDeclaration) -> RuleListing {
     RuleListing {
         rule: declaration.id().to_string(),
@@ -82,16 +90,14 @@ pub(crate) fn listing(declaration: &RuleDeclaration) -> RuleListing {
         subject: declaration.subject(),
         subject_occurs_in: subject_description(declaration.subject())
             .map_or(UNDESCRIBED_SUBJECT, |subject| subject.occurs_in),
-        enabled_by_default: match declaration.default_state() {
-            RuleDefaultState::EnabledByDefault => true,
-            RuleDefaultState::DisabledUntilTheConfigurationEnablesIt => false,
-        },
+        enabled_by_default: is_enabled_by_default(declaration.default_state()),
         codes: declaration
             .codes()
             .iter()
             .map(|declared| RuleCodeListing {
                 code: declared.code.to_string(),
                 default_severity: severity_name(declared.default_severity),
+                enabled_by_default: is_enabled_by_default(declared.default_state),
                 github_rejection: github_rejection_name(declared.github_rejection),
             })
             .collect(),
@@ -158,7 +164,16 @@ pub fn render_rule_listing(rule: &RuleListing, detail: RuleCodeDetail, text: &mu
         );
     }
     for code in &rule.codes {
-        let _ = write!(text, "  code: {} ({})", code.code, code.default_severity);
+        let state = if code.enabled_by_default {
+            ""
+        } else {
+            ", disabled by default"
+        };
+        let _ = write!(
+            text,
+            "  code: {} ({}{state})",
+            code.code, code.default_severity
+        );
         if detail == RuleCodeDetail::SeverityAndGithubRejection {
             let _ = write!(text, "\n    GitHub rejection: {}", code.github_rejection);
         }

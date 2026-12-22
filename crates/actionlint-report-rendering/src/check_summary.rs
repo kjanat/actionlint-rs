@@ -1,8 +1,9 @@
 use actionlint_diagnostic::{Blocking, Severity};
 
 use crate::ProjectAnalysis;
+use crate::findings_grouped_by_wording::findings_grouped_by_wording;
 use crate::json_report::checked_file_count;
-use crate::line_report::{HELP_LINE_INDENTATION, NON_BLOCKING_MARK};
+use crate::line_report::NON_BLOCKING_MARK;
 
 fn counted(count: usize, singular: &str, plural: &str) -> String {
     if count == 1 {
@@ -23,9 +24,9 @@ impl SeverityCounts {
         let count_of = |severity: Severity| {
             projects
                 .iter()
-                .flat_map(|checked| &checked.analysis.diagnostics)
-                .filter(|diagnostic| {
-                    diagnostic.blocking() == blocking && diagnostic.severity() == severity
+                .flat_map(findings_grouped_by_wording)
+                .filter(|group| {
+                    group.first.blocking() == blocking && group.first.severity() == severity
                 })
                 .count()
         };
@@ -41,19 +42,19 @@ impl SeverityCounts {
     }
 
     fn text(&self) -> String {
-        format!(
-            "{}, {}, {} information",
+        let errors_and_warnings = format!(
+            "{}, {}",
             counted(self.errors, "error", "errors"),
             counted(self.warnings, "warning", "warnings"),
-            self.information,
-        )
+        );
+        match self.information {
+            0 => errors_and_warnings,
+            information => format!("{errors_and_warnings}, {information} information"),
+        }
     }
 }
 
-pub fn render_check_summary(
-    projects: &[ProjectAnalysis<'_>],
-    hidden_remote_findings: usize,
-) -> String {
+pub fn render_check_summary(projects: &[ProjectAnalysis<'_>]) -> String {
     let files = checked_file_count(projects);
     let blocking = SeverityCounts::of(projects, Blocking::BlocksTheCheck);
     let non_blocking = SeverityCounts::of(projects, Blocking::ReportedWithoutBlocking);
@@ -64,15 +65,6 @@ pub fn render_check_summary(
     )];
     if non_blocking.total() > 0 {
         lines.push(format!("{NON_BLOCKING_MARK}: {}", non_blocking.text()));
-    }
-    if hidden_remote_findings > 0 {
-        lines.push(format!(
-            "{} in remote files hidden",
-            counted(hidden_remote_findings, "finding", "findings")
-        ));
-        lines.push(format!(
-            "{HELP_LINE_INDENTATION}help: show them with --remote-findings all"
-        ));
     }
     lines
         .into_iter()

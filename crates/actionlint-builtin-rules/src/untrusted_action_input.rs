@@ -26,7 +26,8 @@ pub const UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT: RuleCode =
     RuleCode::new("untrusted-value-pasted-into-action-script", Severity::Error);
 
 pub const SECRET_PASTED_INTO_ACTION_SCRIPT: RuleCode =
-    RuleCode::new("secret-pasted-into-action-script", Severity::Error);
+    RuleCode::new("secret-pasted-into-action-script", Severity::Error)
+        .disabled_until_the_configuration_enables_it();
 
 impl Rule for UntrustedActionInput {
     type Subject = StepWith;

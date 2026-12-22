@@ -36,6 +36,22 @@ pub(crate) fn verbatim_expression_text(
     copied_verbatim.then_some(VerbatimExpressionText { source_span, text })
 }
 
+/// The expression whose property stands at `property_span`.
+pub(crate) fn receiver_of_property_at(
+    expression: &Expression,
+    property_span: Span,
+) -> Option<&Expression> {
+    if let ExpressionKind::PropertyDereference { receiver, property } = &expression.kind
+        && property.span == property_span
+    {
+        return Some(receiver);
+    }
+    expression
+        .children()
+        .into_iter()
+        .find_map(|child| receiver_of_property_at(child, property_span))
+}
+
 pub(crate) fn analyzed_problems<'occurrence>(
     occurrence: &'occurrence ExpressionOccurrence<'_>,
 ) -> &'occurrence [ExpressionProblem] {
