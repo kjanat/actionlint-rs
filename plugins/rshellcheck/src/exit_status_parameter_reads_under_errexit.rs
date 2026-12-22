@@ -1,20 +1,14 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use actionlint_expression_syntax::scan_template_expressions;
 use rshellcheck_core::ast::{InnerToken, Token};
 use rshellcheck_core::interface::PositionMap;
 
-use crate::shell_dialect::ShellDialect;
-use crate::shell_startup::{ShellOptionGroup, ShellOptionState, ShellStartup};
-use crate::shell_variable_uses::{ShellParseFailure, parsed_shell_script, shell_of};
-use crate::shellcheck_positions::byte_offset_of;
+use actionlint_plugin_sdk::types::{ShellDialect, ShellOption, ShellOptionGroup};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StatusReadsAfterErrexitCommands {
-    HoldsATemplate,
-    Found(Vec<Range<usize>>),
-}
+use crate::rshellcheck_run::byte_offset_of;
+use crate::run_script_check::shell_command_options_stop_the_script_commands;
+use crate::shell_script_parsing::{ShellScriptFailsToParse, parsed_shell_script, shell_of};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Errexit {
@@ -59,27 +53,19 @@ const COMMANDS_THAT_RUN_UNSEEN_CODE: [&str; 9] = [
 /// [posix-set]: https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_26
 /// [go-analysis]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/scripts/errexit.go#L15
 /// [bash-capture]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/conformance/scripts/testdata/bash-reference.txt
-pub fn status_reads_after_errexit_commands(
+pub(crate) fn exit_status_parameter_reads_after_errexit_commands(
     text: &str,
     dialect: ShellDialect,
-    startup: &ShellStartup,
-) -> Result<StatusReadsAfterErrexitCommands, ShellParseFailure> {
-    if !scan_template_expressions(text)
-        .terminated_expressions
-        .is_empty()
-    {
-        return Ok(StatusReadsAfterErrexitCommands::HoldsATemplate);
+    shell_command_options: &[ShellOption],
+) -> Result<Vec<Range<usize>>, ShellScriptFailsToParse> {
+    if shell_command_options_stop_the_script_commands(shell_command_options) {
+        return Ok(Vec::new());
     }
     let enabled_at_start = |name: &str| {
-        startup.settings().iter().any(|setting| {
-            setting.group == ShellOptionGroup::Set
-                && setting.name == name
-                && setting.state == ShellOptionState::Enabled
+        shell_command_options.iter().any(|option| {
+            option.group == ShellOptionGroup::Set && option.name == name && option.enabled
         })
     };
-    if enabled_at_start("noexec") || enabled_at_start("onecmd") {
-        return Ok(StatusReadsAfterErrexitCommands::Found(Vec::new()));
-    }
     let (root, positions) = parsed_shell_script(text, shell_of(dialect))?;
     let mut function_names = BTreeSet::new();
     root.visit_preorder(&mut |token: &Token| {
@@ -87,7 +73,7 @@ pub fn status_reads_after_errexit_commands(
             function_names.insert(name.clone());
         }
     });
-    let mut analysis = StatusReadAnalysis {
+    let mut analysis = ExitStatusParameterReadAnalysis {
         text,
         positions: &positions,
         function_names,
@@ -99,7 +85,7 @@ pub fn status_reads_after_errexit_commands(
         Errexit::Off
     };
     analysis.statements(&script_commands(&root), errexit, false);
-    Ok(StatusReadsAfterErrexitCommands::Found(analysis.reads))
+    Ok(analysis.reads)
 }
 
 fn script_commands(root: &Token) -> Vec<&Token> {
@@ -117,7 +103,7 @@ fn script_commands(root: &Token) -> Vec<&Token> {
     }
 }
 
-struct StatusReadAnalysis<'text> {
+struct ExitStatusParameterReadAnalysis<'text> {
     text: &'text str,
     positions: &'text PositionMap,
     function_names: BTreeSet<String>,
@@ -250,7 +236,7 @@ fn errexit_after_set(arguments: &[Token], errexit: Errexit) -> Errexit {
     errexit
 }
 
-impl StatusReadAnalysis<'_> {
+impl ExitStatusParameterReadAnalysis<'_> {
     fn byte_range_of(&self, token: &Token) -> Option<Range<usize>> {
         let (start, end) = self.positions.get(&token.id)?;
         let start = byte_offset_of(self.text, start)?;
@@ -270,7 +256,7 @@ impl StatusReadAnalysis<'_> {
                 && command_name(words).as_deref() != Some("trap")
             {
                 for token in assignments.iter().chain(words) {
-                    self.record_status_reads(token);
+                    self.record_exit_status_parameter_reads(token);
                 }
             }
             match shape {
@@ -299,7 +285,7 @@ impl StatusReadAnalysis<'_> {
         self.statements(&[statement], errexit, ignored)
     }
 
-    fn record_status_reads(&mut self, token: &Token) {
+    fn record_exit_status_parameter_reads(&mut self, token: &Token) {
         if let InnerToken::T_DollarExpansion(_)
         | InnerToken::T_Backticked(_)
         | InnerToken::T_ProcSub { .. } = token.inner()
@@ -315,7 +301,7 @@ impl StatusReadAnalysis<'_> {
             return;
         }
         for child in token.children() {
-            self.record_status_reads(child);
+            self.record_exit_status_parameter_reads(child);
         }
     }
 
@@ -429,17 +415,18 @@ impl StatusReadAnalysis<'_> {
 
 #[cfg(test)]
 mod tests {
-    use indoc::indoc;
-
     use super::*;
-    use crate::shell_startup::ShellOptionSetting;
 
-    fn bash_with_errexit() -> ShellStartup {
-        ShellStartup::from_invocation_settings(&[ShellOptionSetting {
+    fn set_option(name: &str) -> ShellOption {
+        ShellOption {
             group: ShellOptionGroup::Set,
-            name: "errexit",
-            state: ShellOptionState::Enabled,
-        }])
+            name: name.to_owned(),
+            enabled: true,
+        }
+    }
+
+    fn bash_with_errexit() -> Vec<ShellOption> {
+        vec![set_option("errexit")]
     }
 
     fn reads_in(text: &str) -> Vec<&str> {
@@ -447,12 +434,11 @@ mod tests {
     }
 
     fn reads_in_dialect(text: &str, dialect: ShellDialect) -> Vec<&str> {
-        let StatusReadsAfterErrexitCommands::Found(ranges) =
-            status_reads_after_errexit_commands(text, dialect, &bash_with_errexit()).unwrap()
-        else {
-            panic!("the script holds no template");
-        };
-        ranges.into_iter().map(|range| &text[range]).collect()
+        exit_status_parameter_reads_after_errexit_commands(text, dialect, &bash_with_errexit())
+            .unwrap()
+            .into_iter()
+            .map(|range| &text[range])
+            .collect()
     }
 
     /// The Bash capture of the Go implementation ran these scripts with `-e -o pipefail`. A
@@ -535,49 +521,30 @@ mod tests {
     }
 
     #[test]
-    fn startup_options_and_templates_decide_whether_the_script_is_read() {
-        let without_errexit = ShellStartup::default();
+    fn shell_command_options_and_parse_failures_decide_whether_the_script_is_analyzed() {
+        let without_errexit: Vec<ShellOption> = Vec::new();
         similar_asserts::assert_eq!(
-            actual: status_reads_after_errexit_commands(
+            actual: exit_status_parameter_reads_after_errexit_commands(
                 "false; status=$?",
                 ShellDialect::Bash,
                 &without_errexit
             )
             .unwrap(),
-            expected: StatusReadsAfterErrexitCommands::Found(Vec::new())
+            expected: Vec::<Range<usize>>::new()
         );
-        let noexec = ShellStartup::from_invocation_settings(&[
-            ShellOptionSetting {
-                group: ShellOptionGroup::Set,
-                name: "errexit",
-                state: ShellOptionState::Enabled,
-            },
-            ShellOptionSetting {
-                group: ShellOptionGroup::Set,
-                name: "noexec",
-                state: ShellOptionState::Enabled,
-            },
-        ]);
+        let noexec = vec![set_option("errexit"), set_option("noexec")];
         similar_asserts::assert_eq!(
-            actual: status_reads_after_errexit_commands("false; status=$?", ShellDialect::Bash, &noexec)
+            actual: exit_status_parameter_reads_after_errexit_commands("false; status=$?", ShellDialect::Bash, &noexec)
                 .unwrap(),
-            expected: StatusReadsAfterErrexitCommands::Found(Vec::new())
-        );
-        similar_asserts::assert_eq!(
-            actual: status_reads_after_errexit_commands(
-                indoc! {r#"
-                    false
-                    echo '${{ inputs.a }}' $?
-                "#},
-                ShellDialect::Bash,
-                &bash_with_errexit()
-            )
-            .unwrap(),
-            expected: StatusReadsAfterErrexitCommands::HoldsATemplate
+            expected: Vec::<Range<usize>>::new()
         );
         assert!(
-            status_reads_after_errexit_commands("echo \"a", ShellDialect::Sh, &bash_with_errexit())
-                .is_err()
+            exit_status_parameter_reads_after_errexit_commands(
+                "echo \"a",
+                ShellDialect::Sh,
+                &bash_with_errexit()
+            )
+            .is_err()
         );
     }
 
@@ -597,18 +564,17 @@ mod tests {
     }
 
     #[test]
-    fn only_the_status_read_right_after_a_command_that_may_fail_is_found() {
+    fn only_the_exit_status_parameter_read_right_after_a_command_that_may_fail_is_found() {
         let text = "make; : \"$?\"; true; echo \"$?\"";
-        let StatusReadsAfterErrexitCommands::Found(ranges) =
-            status_reads_after_errexit_commands(text, ShellDialect::Bash, &bash_with_errexit())
-                .unwrap()
-        else {
-            panic!("the script holds no template");
-        };
-        let reads: Vec<(&str, &str)> = ranges
-            .into_iter()
-            .map(|range| (&text[..range.start], &text[range]))
-            .collect();
+        let reads: Vec<(&str, &str)> = exit_status_parameter_reads_after_errexit_commands(
+            text,
+            ShellDialect::Bash,
+            &bash_with_errexit(),
+        )
+        .unwrap()
+        .into_iter()
+        .map(|range| (&text[..range.start], &text[range]))
+        .collect();
         similar_asserts::assert_eq!(actual: reads, expected: [("make; : \"", "$?")]);
     }
 }

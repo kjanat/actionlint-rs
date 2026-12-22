@@ -1,10 +1,10 @@
 use actionlint_project_model::{EffectiveShell, UndeterminedShell};
 use actionlint_rule_api::StepSettings;
-use actionlint_script_analysis::{
-    ShellArgumentPlatform, ShellCommandOrigin, ShellDialect, ShellInvocation, ShellStartup,
+use actionlint_shell_command_analysis::{
+    ShellArgumentPlatform, ShellCommandOptions, ShellCommandOrigin, ShellDialect, ShellInvocation,
     UnsupportedShellInvocation, analyze_shell_invocation,
 };
-use actionlint_workflow_model::{RunnerPlatform, Templated};
+use actionlint_workflow_model::{RunnerPlatform, Templated, UndeterminedRunnerPlatform};
 
 const BASH_COMMAND: &str = "bash";
 const CONTAINER_DEFAULT_COMMAND: &str = "sh";
@@ -13,7 +13,7 @@ const CONTAINER_DEFAULT_COMMAND: &str = "sh";
 pub enum ScriptShell {
     ReadsRunBlockAsScriptFile {
         dialect: ShellDialect,
-        startup: ShellStartup,
+        shell_command_options: ShellCommandOptions,
     },
     StopsBeforeTheScript,
     Unchecked(UncheckedScriptShell),
@@ -27,7 +27,7 @@ pub enum UncheckedScriptShell {
     },
     SelectedByExpression,
     RunnerDefaultOnWindows,
-    RunnerDefaultOnUndeterminedPlatform,
+    RunnerDefaultOnUndeterminedPlatform(UndeterminedRunnerPlatform),
     Undetermined(UndeterminedShell),
 }
 
@@ -75,10 +75,10 @@ pub fn posix_shell_invocation(
             platform: RunnerPlatform::Windows,
         } => return ScriptShell::Unchecked(UncheckedScriptShell::RunnerDefaultOnWindows),
         EffectiveShell::RunnerDefault {
-            platform: RunnerPlatform::Undetermined,
+            platform: RunnerPlatform::Undetermined(reason),
         } => {
             return ScriptShell::Unchecked(
-                UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform,
+                UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform(reason),
             );
         }
         EffectiveShell::Undetermined(reason) => {
@@ -86,9 +86,13 @@ pub fn posix_shell_invocation(
         }
     };
     match invocation {
-        ShellInvocation::ReadsRunBlockAsScriptFile { dialect, startup } => {
-            ScriptShell::ReadsRunBlockAsScriptFile { dialect, startup }
-        }
+        ShellInvocation::ReadsRunBlockAsScriptFile {
+            dialect,
+            shell_command_options,
+        } => ScriptShell::ReadsRunBlockAsScriptFile {
+            dialect,
+            shell_command_options,
+        },
         ShellInvocation::StopsBeforeTheScript(_) => ScriptShell::StopsBeforeTheScript,
         ShellInvocation::Unsupported(reason) => {
             ScriptShell::Unchecked(UncheckedScriptShell::UnsupportedInvocation {
@@ -102,7 +106,7 @@ pub fn posix_shell_invocation(
 pub(crate) fn shell_argument_platform(platform: RunnerPlatform) -> ShellArgumentPlatform {
     match platform {
         RunnerPlatform::MacOsOrLinux => ShellArgumentPlatform::Unix,
-        RunnerPlatform::Windows | RunnerPlatform::Undetermined => {
+        RunnerPlatform::Windows | RunnerPlatform::Undetermined(_) => {
             ShellArgumentPlatform::WindowsOrUndetermined
         }
     }

@@ -1,7 +1,7 @@
 use actionlint_analysis_engine::AnalysisReport;
 use actionlint_diagnostic::{
     Blocking, Completeness, Diagnostic, DiagnosticWording, InvalidFix, RuleId, Severity,
-    SkippedRuleNote,
+    UnevaluatedPlace,
 };
 use actionlint_project_model::ProjectBuilder;
 use actionlint_report_rendering::{ProjectAnalysis, ReportFormat};
@@ -333,7 +333,7 @@ fn a_line_report_lists_the_findings_of_each_project_in_the_order_of_the_projects
 fn a_line_report_prints_no_note_about_incompleteness_and_no_rule_defect() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     let analysis = AnalysisReport::new(
-        Completeness::incomplete("the plugin timed out").with_skipped_rule_note(SkippedRuleNote {
+        Completeness::incomplete("the plugin timed out").with_unevaluated_place(UnevaluatedPlace {
             rule: RuleId::new("shellcheck").unwrap(),
             explanation: "cannot check the run scripts under shell \"pwsh\"".to_owned(),
             document: "ci.yml".to_owned(),

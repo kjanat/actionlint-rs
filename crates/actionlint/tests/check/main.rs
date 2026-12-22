@@ -284,14 +284,6 @@ fn discovery_failures_stop_the_check_and_unreadable_references_leave_it_incomple
         expected: [
             (vec![], None, vec![("- uses: ", "actions/checkout@v4")]),
             (vec![], None, vec![("- uses: ", "./actions/setup")]),
-            (
-                vec!["invalid-output-file"],
-                Some((
-                    "cannot check the run scripts under shell \"fish\", a shell other than bash and sh",
-                    "loose.yml"
-                )),
-                vec![("- ", "run: echo\n        shell: fish")]
-            ),
         ],
     );
 }

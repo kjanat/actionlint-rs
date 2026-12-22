@@ -455,10 +455,7 @@ fn lsp_applies_the_configuration_file_that_actionlint_config_names() {
     similar_asserts::assert_eq!(
         actual: (codes, server.shut_down()),
         expected: (
-            vec![
-                "analysis-incomplete".to_owned(),
-                "schedule-more-frequent-than-five-minutes".to_owned(),
-            ],
+            vec!["schedule-more-frequent-than-five-minutes".to_owned()],
             (String::new(), Some(0)),
         ),
     );

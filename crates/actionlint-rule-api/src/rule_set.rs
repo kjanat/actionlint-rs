@@ -12,7 +12,7 @@ use actionlint_diagnostic::{
 
 use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::RuleContext;
-use crate::reporter::{PanicPayload, Reporter, RuleDefect, SkippedRuleAnalysis};
+use crate::reporter::{PanicPayload, Reporter, RuleDefect, UnevaluatedRulePlace};
 use crate::rule::{
     GithubRunEffect, ReportedText, Rule, RuleMetadata, code_belongs_to_family, code_family_pattern,
     code_family_prefix_is_valid,
@@ -294,7 +294,7 @@ pub struct RuleRun {
     pub diagnostics: Vec<Diagnostic>,
     pub defects: Vec<RuleDefect>,
     pub incomplete_rule_analyses: Vec<IncompleteRuleAnalysis>,
-    pub skipped_analyses: Vec<SkippedRuleAnalysis>,
+    pub unevaluated_places: Vec<UnevaluatedRulePlace>,
 }
 
 trait RegisteredRule {
@@ -368,7 +368,7 @@ impl<R: Rule> RegisteredRule for R {
                         .fold(diagnostic, Diagnostic::with_reported_through)
                 }));
             output.defects.extend(reported.defects);
-            for skipped in reported.skipped_analyses {
+            for skipped in reported.unevaluated_places {
                 let left_unchecked = IncompleteRuleAnalysis {
                     rule: skipped.rule.clone(),
                     unchecked_location: skipped.location,
@@ -376,8 +376,8 @@ impl<R: Rule> RegisteredRule for R {
                 if !output.incomplete_rule_analyses.contains(&left_unchecked) {
                     output.incomplete_rule_analyses.push(left_unchecked);
                 }
-                if !output.skipped_analyses.contains(&skipped) {
-                    output.skipped_analyses.push(skipped);
+                if !output.unevaluated_places.contains(&skipped) {
+                    output.unevaluated_places.push(skipped);
                 }
             }
         }

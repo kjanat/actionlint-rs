@@ -13,7 +13,7 @@ use actionlint_rule_api::{
     DeclaredCode, DeclaredCodeFamily, GithubRunEffect, InvalidRuleDeclaration, RuleDeclaration,
     Subject,
 };
-use actionlint_script_analysis::ScriptLanguage;
+use actionlint_shell_command_analysis::ScriptLanguage;
 use sha2::{Digest, Sha256};
 use wasmtime::component::{Component, Linker, ResourceTable};
 use wasmtime::{Cache, CacheConfig, Config, Engine, ResourceLimiter, Store, Trap};
@@ -420,6 +420,9 @@ fn effect_on_github_run_of(effect: Option<types::GithubRunEffect>) -> GithubRunE
         Some(types::GithubRunEffect::StepOrJobFailsWhenReached) => {
             GithubRunEffect::StepOrJobFailsWhenReached
         }
+        Some(types::GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing) => {
+            GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing
+        }
         Some(types::GithubRunEffect::NoEffectOnTheRun) | None => GithubRunEffect::NoEffectOnTheRun,
     }
 }
@@ -771,7 +774,7 @@ mod tests {
                     plugin: example,
                     rule: scripts,
                     language: "Python".to_owned(),
-                    error: actionlint_script_analysis::InvalidScriptLanguage::UnexpectedCharacter(
+                    error: actionlint_shell_command_analysis::InvalidScriptLanguage::UnexpectedCharacter(
                         'P'
                     ),
                 },
@@ -800,6 +803,11 @@ mod tests {
                             types::GithubRunEffect::StepOrJobFailsWhenReached,
                         ),
                         code_with_effect(
+                            "ignored",
+                            types::Severity::Warning,
+                            types::GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
+                        ),
+                        code_with_effect(
                             "lint",
                             types::Severity::Error,
                             types::GithubRunEffect::NoEffectOnTheRun,
@@ -820,6 +828,7 @@ mod tests {
             expected: [
                 GithubRunEffect::RunFailsAtLoadOrStartup,
                 GithubRunEffect::StepOrJobFailsWhenReached,
+                GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
                 GithubRunEffect::NoEffectOnTheRun,
             ]
         );

@@ -46,7 +46,7 @@ use actionlint_reference_resolution::{
 use actionlint_reference_resolution::{ResolutionError, resolve_references_in_discovered_project};
 use actionlint_report_rendering::ProjectAnalysis;
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleDeclaration, RuleSet};
-use actionlint_script_analysis::CustomShells;
+use actionlint_shell_command_analysis::CustomShells;
 use actionlint_suppression_policy::{
     RemoteFindingVisibility, SuppressionPolicy, UnusedConfiguredIgnoreReporting, apply_policy,
 };
@@ -382,7 +382,7 @@ fn run_check_plugins(
         .fold(completeness, Completeness::with_incomplete_rule_analysis);
     analysis.completeness =
         plugin_run
-            .skipped_notes
+            .unevaluated_places
             .into_iter()
             .fold(completeness, |completeness, note| {
                 completeness
@@ -390,7 +390,7 @@ fn run_check_plugins(
                         rule: note.rule.clone(),
                         unchecked_location: note.location,
                     })
-                    .with_skipped_rule_note(note)
+                    .with_unevaluated_place(note)
             });
     plugin_run.failures
 }

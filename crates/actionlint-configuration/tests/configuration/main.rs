@@ -16,7 +16,7 @@ use actionlint_configuration::{
 };
 use actionlint_diagnostic::{DiagnosticCode, RuleId, Severity};
 use actionlint_rule_api::{DeclaredCode, DeclaredCodeFamily, GithubRunEffect, RuleDeclaration};
-use actionlint_script_analysis::{InvalidScriptLanguage, ShellOptionGroup};
+use actionlint_shell_command_analysis::{InvalidScriptLanguage, ShellOptionGroup};
 use actionlint_source_text::{SourceId, SourceText};
 use actionlint_suppression_policy::{
     ForbiddenRules, ForbiddenSuppressionReporting, RuleCheck, RuleEnablement, RuleState,
@@ -1713,7 +1713,7 @@ fn shell_table(parsed: &ParsedConfigurationFile) -> Vec<ShellTableRow> {
                 shell.command.value.clone(),
                 shell.language.value.as_str().to_owned(),
                 shell
-                    .startup_options
+                    .shell_command_options
                     .iter()
                     .map(|option| (option.group, option.name))
                     .collect(),
@@ -1723,7 +1723,7 @@ fn shell_table(parsed: &ParsedConfigurationFile) -> Vec<ShellTableRow> {
 }
 
 #[test]
-fn shells_name_the_language_and_startup_options_of_a_custom_shell_command() {
+fn shells_name_the_language_and_shell_options_of_a_custom_shell_command() {
     let parsed = parse(
         include_str!("fixtures/shells-with-languages-and-options.yaml"),
         ConfigurationFormat::Yaml,

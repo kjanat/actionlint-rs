@@ -38,6 +38,7 @@ interface types {
     enum github-run-effect {
         run-fails-at-load-or-startup,
         step-or-job-fails-when-reached,
+        run-succeeds-while-the-step-or-job-does-nothing,
         no-effect-on-the-run,
     }
 
@@ -163,10 +164,20 @@ interface types {
         option-outside-the-interpreter-table,
     }
 
+    enum shell-input-other-than-the-script-file {
+        script-path-as-the-command-string,
+        command-string-other-than-the-script-path,
+        standard-input,
+        script-file-other-than-the-script-path,
+        no-operand,
+        help-or-version-output,
+        unrecognized-interpreter,
+    }
+
     variant shell-script-input {
         script-file(list<shell-option>),
         invalid-arguments,
-        other-input,
+        other-input(shell-input-other-than-the-script-file),
         undetermined-arguments(undetermined-shell-arguments),
     }
 
@@ -232,14 +243,14 @@ interface types {
         fixes: list<fix>,
     }
 
-    record skipped-analysis {
+    record unevaluated-span {
         span: span,
         explanation: string,
     }
 
     record check-result {
         reports: list<report>,
-        skipped: list<skipped-analysis>,
+        unevaluated: list<unevaluated-span>,
         failure: option<string>,
     }
 }

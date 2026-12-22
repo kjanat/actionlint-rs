@@ -1,0 +1,285 @@
+use actionlint_run_script_reading::{
+    ComputedNameUse, RunScriptSyntaxError, ShellVariablePlaceKind, read_run_script_variables,
+};
+use actionlint_shell_command_analysis::ShellDialect;
+use indoc::indoc;
+
+fn places_and_texts(script: &str) -> Vec<(ShellVariablePlaceKind, String, &str)> {
+    read_run_script_variables(script, ShellDialect::Bash)
+        .unwrap_or_default()
+        .places
+        .into_iter()
+        .map(|place| (place.kind, place.name, &script[place.byte_range]))
+        .collect()
+}
+
+fn computed_name_uses_and_texts(script: &str) -> Vec<(ComputedNameUse, &str)> {
+    read_run_script_variables(script, ShellDialect::Bash)
+        .unwrap_or_default()
+        .computed_name_uses
+        .into_iter()
+        .map(|computed| (computed.computed_name_use, &script[computed.byte_range]))
+        .collect()
+}
+
+#[test]
+fn a_parameter_expansion_reads_the_name_under_its_span() {
+    use ShellVariablePlaceKind::Read;
+    similar_asserts::assert_eq!(
+        actual: places_and_texts(r#"echo "$HEAD_REF" ${HEAD_REF}x $HEAD_REFS"#),
+        expected: [
+            (Read, "HEAD_REF".to_owned(), "HEAD_REF"),
+            (Read, "HEAD_REF".to_owned(), "HEAD_REF"),
+            (Read, "HEAD_REFS".to_owned(), "HEAD_REFS"),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: places_and_texts("echo ${A:-b} ${B#x} ${#C} ${!D} ${E[0]}"),
+        expected: [
+            (Read, "A".to_owned(), "A"),
+            (Read, "B".to_owned(), "B"),
+            (Read, "C".to_owned(), "C"),
+            (Read, "D".to_owned(), "D"),
+            (Read, "E".to_owned(), "E"),
+        ]
+    );
+}
+
+#[test]
+fn literal_text_reads_no_variable_and_a_bare_word_names_one() {
+    use ShellVariablePlaceKind::NameInAnotherForm;
+    similar_asserts::assert_eq!(
+        actual: places_and_texts(indoc! {r#"
+            echo '$A' B --flag=C
+            # ${D}
+            cat <<'EOF'
+            $E
+            EOF
+            printenv F
+            [[ -v G ]]
+        "#}),
+        expected: [
+            (NameInAnotherForm, "B".to_owned(), "B"),
+            (NameInAnotherForm, "F".to_owned(), "F"),
+            (NameInAnotherForm, "G".to_owned(), "G"),
+        ]
+    );
+}
+
+#[test]
+fn an_assignment_a_declaration_and_an_unset_name_the_variable() {
+    use ShellVariablePlaceKind::{Assignment, NameInAnotherForm, Read};
+    similar_asserts::assert_eq!(
+        actual: places_and_texts(indoc! {r#"
+            A=1
+            export B+=x;C=2
+            (E=3)
+            echo $A=1
+            unset F
+            read -r G <<< x
+            read <<< x
+        "#}),
+        expected: [
+            (Assignment, "A".to_owned(), "A"),
+            (Assignment, "B".to_owned(), "B"),
+            (Assignment, "C".to_owned(), "C"),
+            (Assignment, "E".to_owned(), "E"),
+            (Read, "A".to_owned(), "A"),
+            (NameInAnotherForm, "F".to_owned(), "F"),
+            (Assignment, "G".to_owned(), "G"),
+            (Assignment, "REPLY".to_owned(), "read"),
+        ]
+    );
+}
+
+#[test]
+fn a_line_continuation_inside_a_name_joins_it_in_another_form() {
+    use ShellVariablePlaceKind::{NameInAnotherForm, Read};
+    let script = concat!("echo $HEA\\\n", "D_REF ${C}\n");
+    similar_asserts::assert_eq!(
+        actual: places_and_texts(script),
+        expected: [
+            (NameInAnotherForm, "HEAD_REF".to_owned(), "HEA\\\nD_REF"),
+            (Read, "C".to_owned(), "C"),
+        ]
+    );
+}
+
+#[test]
+fn a_template_holds_no_variable() {
+    use ShellVariablePlaceKind::Read;
+    similar_asserts::assert_eq!(
+        actual: places_and_texts("echo ${{ env.A }}$B $${{ env.C }} ${{ env.D }}=1 ${{ env.E"),
+        expected: [(Read, "B".to_owned(), "B")]
+    );
+}
+
+#[test]
+fn indirect_expansions_and_commands_that_take_names_as_data_use_computed_names() {
+    use ComputedNameUse::{
+        CommandReadingVariablesByName, IndirectExpansion, NamesWithPrefix, UnsetOfAComputedName,
+        VariableListing,
+    };
+    similar_asserts::assert_eq!(
+        actual: computed_name_uses_and_texts(indoc! {r#"
+            echo "${!name}" ${!PREFIX*} env
+            if printenv; then builtin eval "$x"; fi
+            export -p | sort; declare -r A=1
+            unset "$name" B
+            LC_ALL=C envsubst < template.txt
+            case x in x) env;; esac
+            set
+            set -e
+            export
+        "#}),
+        expected: [
+            (IndirectExpansion, "${!name}"),
+            (NamesWithPrefix("PREFIX".to_owned()), "${!PREFIX*}"),
+            (CommandReadingVariablesByName("printenv".to_owned()), "printenv"),
+            (CommandReadingVariablesByName("eval".to_owned()), "eval"),
+            (VariableListing("export".to_owned()), "export -p"),
+            (UnsetOfAComputedName, r#"unset "$name" B"#),
+            (CommandReadingVariablesByName("envsubst".to_owned()), "envsubst"),
+            (CommandReadingVariablesByName("env".to_owned()), "env"),
+            (VariableListing("set".to_owned()), "set"),
+            (VariableListing("export".to_owned()), "export"),
+        ]
+    );
+}
+
+#[test]
+fn a_quoted_listing_flag_lists_the_variables() {
+    use ComputedNameUse::VariableListing;
+    similar_asserts::assert_eq!(
+        actual: computed_name_uses_and_texts(indoc! {r#"
+            export "-p" > saved.env
+            declare '-p'
+        "#}),
+        expected: [
+            (VariableListing("export".to_owned()), r#"export "-p""#),
+            (VariableListing("declare".to_owned()), "declare '-p'"),
+        ]
+    );
+}
+
+#[test]
+fn an_expanded_name_that_a_builtin_assigns_is_a_computed_name() {
+    use ComputedNameUse::AssignmentToAComputedName;
+    similar_asserts::assert_eq!(
+        actual: computed_name_uses_and_texts(indoc! {r#"
+            read -r "$key" <<< changed
+            read -r -p "Enter $prompt: " NAME
+            declare "$name"=1 B=2
+            local msg="a b" count+=1
+            printf -v "$target" '%s' x
+            printf '%s\n' "$value"
+            getopts "ab:" opt
+            mapfile -t "$lines" < lines.txt
+        "#}),
+        expected: [
+            (AssignmentToAComputedName("read".to_owned()), r#"read -r "$key""#),
+            (AssignmentToAComputedName("declare".to_owned()), r#"declare "$name"=1 B=2"#),
+            (AssignmentToAComputedName("printf".to_owned()), r#"printf -v "$target" '%s' x"#),
+            (AssignmentToAComputedName("mapfile".to_owned()), r#"mapfile -t "$lines""#),
+        ]
+    );
+}
+
+#[test]
+fn a_quoted_name_that_a_builtin_assigns_or_unsets_names_the_variable_in_another_form() {
+    use ShellVariablePlaceKind::{Assignment, NameInAnotherForm};
+    similar_asserts::assert_eq!(
+        actual: places_and_texts(indoc! {r#"
+            unset HEA"D_REF"
+            read -r HEA"D_REF" <<< changed
+        "#}),
+        expected: [
+            (NameInAnotherForm, "HEAD_REF".to_owned(), r#"HEA"D_REF""#),
+            (Assignment, "HEAD_REF".to_owned(), r#"HEA"D_REF""#),
+        ]
+    );
+}
+
+#[test]
+fn a_listing_by_prefix_can_name_only_the_names_with_that_prefix() {
+    let listing = ComputedNameUse::NamesWithPrefix("HEAD_".to_owned());
+    similar_asserts::assert_eq!(
+        actual: [listing.can_name("HEAD_REF"), listing.can_name("BASE_REF")],
+        expected: [true, false]
+    );
+}
+
+#[test]
+fn a_script_with_a_syntax_error_yields_the_place_of_the_error() {
+    let script = "if then\n";
+    similar_asserts::assert_eq!(
+        actual: read_run_script_variables(script, ShellDialect::Bash)
+            .err()
+            .map(|RunScriptSyntaxError { byte_range }| &script[byte_range]),
+        expected: Some("\n")
+    );
+}
+
+#[test]
+fn a_posix_shell_script_reads_its_variables() {
+    let script = "echo \"$A\"\n";
+    similar_asserts::assert_eq!(
+        actual: read_run_script_variables(script, ShellDialect::Sh)
+            .unwrap_or_default()
+            .places
+            .into_iter()
+            .map(|place| &script[place.byte_range])
+            .collect::<Vec<_>>(),
+        expected: ["A"]
+    );
+}
+
+#[test]
+fn a_command_word_is_found_after_quotes_redirections_and_keywords() {
+    use ComputedNameUse::{CommandReadingVariablesByName, UnsetOfAComputedName};
+    similar_asserts::assert_eq!(
+        actual: computed_name_uses_and_texts(indoc! {r#"
+            'unset' "$key"
+            >/dev/null unset "$key"
+            time envsubst < template.txt
+            env-check() { :; }; env-check
+        "#}),
+        expected: [
+            (UnsetOfAComputedName, r#"'unset' "$key""#),
+            (UnsetOfAComputedName, r#"unset "$key""#),
+            (CommandReadingVariablesByName("envsubst".to_owned()), "envsubst"),
+        ]
+    );
+}
+
+#[test]
+fn an_operand_after_a_redirection_or_with_an_expansion_inside_is_computed() {
+    use ComputedNameUse::{AssignmentToAComputedName, UnsetOfAComputedName};
+    similar_asserts::assert_eq!(
+        actual: computed_name_uses_and_texts(indoc! {r#"
+            read -r 2>&- "$key" <<< changed
+            unset 2>&1 "$key"
+            unset HEAD_$suffix
+        "#}),
+        expected: [
+            (AssignmentToAComputedName("read".to_owned()), r#"read -r 2>&- "$key""#),
+            (UnsetOfAComputedName, r#"unset 2>&1 "$key""#),
+            (UnsetOfAComputedName, "unset HEAD_$suffix"),
+        ]
+    );
+}
+
+#[test]
+fn a_name_attached_to_its_option_is_assigned() {
+    use ShellVariablePlaceKind::Assignment;
+    similar_asserts::assert_eq!(
+        actual: places_and_texts(indoc! {r#"
+            printf -vHEAD_REF '%s' 1
+            read -aBASE_REF <<< x
+        "#}),
+        expected: [
+            (Assignment, "HEAD_REF".to_owned(), "HEAD_REF"),
+            (Assignment, "BASE_REF".to_owned(), "BASE_REF"),
+        ]
+    );
+}

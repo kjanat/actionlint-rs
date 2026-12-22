@@ -385,7 +385,7 @@ enum IncompletenessNoteSeen {
         reason: String,
         location_texts: Vec<String>,
     },
-    RulesSkipped {
+    Unevaluated {
         rules: Vec<String>,
         explanation: String,
         document: String,
@@ -425,11 +425,11 @@ fn incompleteness_notes(text: &str) -> Vec<IncompletenessNoteSeen> {
                     location_texts: location_texts(locations),
                 }
             }
-            actionlint_diagnostic::IncompletenessNote::RulesSkipped {
+            actionlint_diagnostic::IncompletenessNote::Unevaluated {
                 rules,
                 reason,
                 locations,
-            } => IncompletenessNoteSeen::RulesSkipped {
+            } => IncompletenessNoteSeen::Unevaluated {
                 rules: rules.iter().map(ToString::to_string).collect(),
                 explanation: reason.explanation.to_owned(),
                 document: reason.document.to_owned(),
@@ -462,7 +462,7 @@ fn event_properties_under_an_event_outside_the_payload_catalogue_are_noted_once_
     similar_asserts::assert_eq!(
         actual: incompleteness_notes(text),
         expected: vec![
-            IncompletenessNoteSeen::RulesSkipped {
+            IncompletenessNoteSeen::Unevaluated {
                 rules: vec!["expression-reference".to_owned()],
                 explanation: "cannot check github.event properties under event \"schedule\", whose payload the webhook payload catalogue lacks".to_owned(),
                 document: "workflow.yml".to_owned(),
@@ -472,7 +472,7 @@ fn event_properties_under_an_event_outside_the_payload_catalogue_are_noted_once_
                     "github.event['also_nope']".to_owned(),
                 ],
             },
-            IncompletenessNoteSeen::RulesSkipped {
+            IncompletenessNoteSeen::Unevaluated {
                 rules: vec!["expression-reference".to_owned()],
                 explanation: "cannot check github.event properties under event \"image_version\", whose payload the webhook payload catalogue lacks".to_owned(),
                 document: "workflow.yml".to_owned(),

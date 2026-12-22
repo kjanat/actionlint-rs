@@ -12,6 +12,7 @@ const wordForWhatSupportsAClaim = ['evi', 'dence'].join('');
 const capitalizedWordForWhatSupportsAClaim = ['Evi', 'dence'].join('');
 const wordForThingsKnownToBeTrue = ['fa', 'cts'].join('');
 const wordForWhatSomethingMeans = ['seman', 'tic'].join('');
+const capitalizedWordForWhatSomethingMeans = ['Seman', 'tic'].join('');
 
 export const bannedWords = [
 	{ word: wordForWhatIsDeclaredOrPromised, reason: 'say what is declared or promised, in plain words' },
@@ -135,6 +136,32 @@ export const linesThatKeepAnExternalName = [
 		line:
 			`            r"=VAL <!something> |The ${wordForWhatSomethingMeans}s of the tag\\nabove may be different for\\ndifferent documents.",`,
 		reason: 'the example text of the YAML specification stays word for word',
+	},
+	{
+		path: 'Cargo.toml',
+		line: `shuck-${wordForWhatSomethingMeans}                         = "0.2.13"`,
+		reason: 'the line names a crate of crates.io',
+	},
+	{
+		path: 'crates/actionlint-run-script-reading/Cargo.toml',
+		line: `shuck-${wordForWhatSomethingMeans}                    = { workspace = true }`,
+		reason: 'the line names a crate of crates.io',
+	},
+	{
+		path: 'crates/actionlint-run-script-reading/src/run_script_variables.rs',
+		line: `use shuck_${wordForWhatSomethingMeans}::{`,
+		reason: 'the line names a crate of crates.io',
+	},
+	{
+		path: 'crates/actionlint-run-script-reading/src/run_script_variables.rs',
+		line:
+			`    BindingKind, FlowContext, ScopeId, ${capitalizedWordForWhatSomethingMeans}BuildOptions, TraversalObserver,`,
+		reason: 'the line names a type of a crate of crates.io',
+	},
+	{
+		path: 'crates/actionlint-run-script-reading/src/run_script_variables.rs',
+		line: `        ${capitalizedWordForWhatSomethingMeans}BuildOptions::default(),`,
+		reason: 'the line names a type of a crate of crates.io',
 	},
 ];
 

@@ -1,8 +1,10 @@
-use actionlint_script_analysis::{
-    LiteralStandardOutput, ShellDialect, StandardOutputRest, WorkflowCommandLineProblem,
-    WorkflowCommandReader, literal_standard_output,
-};
+use actionlint_plugin_sdk::types::ShellDialect;
 use serde_json::Value;
+
+use crate::literal_script_output::{
+    LiteralStandardOutput, StandardOutputRest, literal_standard_output,
+};
+use crate::workflow_commands::{WorkflowCommandLineProblem, WorkflowCommandReader};
 
 /// The runner's `ActionCommand.TryParseV2` read each line of this capture, and the capture
 /// records whether it parsed a command.
@@ -113,11 +115,8 @@ fn literal_output_is_a_prefix_of_the_recorded_output_and_finds_its_problems() {
         let name = text_field(&record, "name");
         let recorded = recorded_lines(text_field(&record, "stdout"));
         let recorded_findings = record["findings"].as_u64().unwrap();
-        let LiteralStandardOutput::Lines { lines, rest } =
-            literal_standard_output(text_field(&record, "script"), ShellDialect::Bash).unwrap()
-        else {
-            panic!("{name}: the script holds no template");
-        };
+        let LiteralStandardOutput { lines, rest } =
+            literal_standard_output(text_field(&record, "script"), ShellDialect::Bash).unwrap();
         let modeled: Vec<String> = lines.into_iter().map(|line| line.text).collect();
         let recorded_part: Vec<String> = match rest {
             StandardOutputRest::Nothing => recorded.clone(),

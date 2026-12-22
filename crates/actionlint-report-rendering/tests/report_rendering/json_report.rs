@@ -1,7 +1,7 @@
 use actionlint_analysis_engine::AnalysisReport;
 use actionlint_diagnostic::{
     Blocking, Completeness, Diagnostic, DiagnosticWording, Fix, FixApplicability, InvalidFix,
-    RuleId, Severity, SkippedRuleNote, SkippedRuleReason, TextEdit,
+    RuleId, Severity, TextEdit, UnevaluatedPlace, UnevaluatedReason,
 };
 use actionlint_project_model::{Project, ProjectBuilder};
 use actionlint_report_rendering::{
@@ -421,7 +421,7 @@ fn the_json_report_names_each_rule_defect_by_kind() {
 }
 
 #[test]
-fn the_json_report_is_incomplete_with_a_reason_and_with_rules_skipped_for_one_reason() {
+fn the_json_report_is_incomplete_with_a_reason_and_with_unevaluated_rules_for_one_reason() {
     let workflow = ProjectWithOneSourceFile::named(
         "ci.yml",
         indoc! {r#"
@@ -430,11 +430,11 @@ fn the_json_report_is_incomplete_with_a_reason_and_with_rules_skipped_for_one_re
               - run: b
         "#},
     );
-    let reason_the_rules_were_skipped = SkippedRuleReason {
+    let reason_the_rules_were_skipped = UnevaluatedReason {
         explanation: "cannot check the run scripts under shell \"pwsh\"",
         document: "ci.yml",
     };
-    let skipped = |rule: &str, text_under_the_span: &str| SkippedRuleNote {
+    let skipped = |rule: &str, text_under_the_span: &str| UnevaluatedPlace {
         rule: RuleId::new(rule).unwrap(),
         explanation: reason_the_rules_were_skipped.explanation.to_owned(),
         document: reason_the_rules_were_skipped.document.to_owned(),
@@ -445,9 +445,9 @@ fn the_json_report_is_incomplete_with_a_reason_and_with_rules_skipped_for_one_re
             "the action could not be fetched",
             workflow.location_of("", "steps"),
         )
-        .with_skipped_rule_note(skipped("shellcheck", "run: a"))
-        .with_skipped_rule_note(skipped("invalid-output-file", "run: a"))
-        .with_skipped_rule_note(skipped("shellcheck", "run: b")),
+        .with_unevaluated_place(skipped("shellcheck", "run: a"))
+        .with_unevaluated_place(skipped("invalid-output-file", "run: a"))
+        .with_unevaluated_place(skipped("shellcheck", "run: b")),
     );
     let json = json_of_report(&workflow.project, &analysis);
     similar_asserts::assert_eq!(
@@ -466,7 +466,7 @@ fn the_json_report_is_incomplete_with_a_reason_and_with_rules_skipped_for_one_re
                     }],
                 },
                 {
-                    "kind": "rules-skipped",
+                    "kind": "unevaluated",
                     "rules": ["invalid-output-file", "shellcheck"],
                     "reason": reason_the_rules_were_skipped.to_string(),
                     "locations": [

@@ -35,7 +35,9 @@ actionlint-project-model               = { path = "crates/actionlint-project-mod
 actionlint-reference-resolution        = { path = "crates/actionlint-reference-resolution" }
 actionlint-report-rendering            = { path = "crates/actionlint-report-rendering" }
 actionlint-rule-api                    = { path = "crates/actionlint-rule-api" }
-actionlint-script-analysis             = { path = "crates/actionlint-script-analysis", default-features = false }
+actionlint-run-script-reading          = { path = "crates/actionlint-run-script-reading" }
+actionlint-run-script-template-values  = { path = "crates/actionlint-run-script-template-values" }
+actionlint-shell-command-analysis      = { path = "crates/actionlint-shell-command-analysis", default-features = false }
 actionlint-source-text                 = { path = "crates/actionlint-source-text" }
 actionlint-suppression-policy          = { path = "crates/actionlint-suppression-policy" }
 actionlint-template-tree               = { path = "crates/actionlint-template-tree" }
@@ -62,6 +64,10 @@ serde                                  = {
 }
 serde_json                             = "1"
 sha2                                   = "0.11.3"
+shuck-ast                              = "0.2.13"
+shuck-indexer                          = "0.2.13"
+shuck-parser                           = "0.2.13"
+shuck-semantic                         = "0.2.13"
 similar-asserts                        = "2.0.0"
 strsim                                 = "0.11.1"
 toml_edit                              = "0.25.21"

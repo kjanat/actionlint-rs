@@ -421,7 +421,7 @@ enum NoteOfTheAnalysis {
         reason: String,
         texts: Vec<String>,
     },
-    RulesSkipped {
+    Unevaluated {
         rules: Vec<String>,
         explanation: String,
         document: String,
@@ -452,11 +452,11 @@ fn notes_with_inputs(project: &Project, inputs: BuiltinRuleInputs) -> Vec<NoteOf
                 reason: reason.to_owned(),
                 texts: texts_at(locations),
             },
-            IncompletenessNote::RulesSkipped {
+            IncompletenessNote::Unevaluated {
                 rules,
                 reason,
                 locations,
-            } => NoteOfTheAnalysis::RulesSkipped {
+            } => NoteOfTheAnalysis::Unevaluated {
                 rules: rules.iter().map(ToString::to_string).collect(),
                 explanation: reason.explanation.to_owned(),
                 document: reason.document.to_owned(),
@@ -492,7 +492,7 @@ fn unlisted_names_in_a_deployment_environment_job_leave_a_note() {
             repository_variables: names_declared_as(&[]),
             ..BuiltinRuleInputs::default()
         }),
-        expected: [NoteOfTheAnalysis::RulesSkipped {
+        expected: [NoteOfTheAnalysis::Unevaluated {
             rules: vec!["expression-reference".to_owned()],
             explanation: "cannot check the vars and secrets names of a job with a deployment environment, whose own variables and secrets the configuration does not list".to_owned(),
             document: "workflow.yml".to_owned(),

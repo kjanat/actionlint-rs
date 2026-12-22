@@ -1,33 +1,30 @@
 use std::ops::Range;
 
-use actionlint_expression_syntax::scan_template_expressions;
 use rshellcheck_core::ast::{Dashed, InnerToken, Quoted, Token};
 use rshellcheck_core::interface::PositionMap;
 
+use actionlint_plugin_sdk::types::ShellDialect;
+
+use crate::rshellcheck_run::byte_offset_of;
 use crate::runner_file_writes::RunnerFile;
-use crate::shell_dialect::ShellDialect;
-use crate::shell_variable_uses::{ShellParseFailure, parsed_shell_script, shell_of};
-use crate::shellcheck_positions::byte_offset_of;
+use crate::shell_script_parsing::{ShellScriptFailsToParse, parsed_shell_script, shell_of};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StandardOutputLine {
+pub(crate) struct StandardOutputLine {
     pub text: String,
     pub byte_range: Range<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StandardOutputRest {
+pub(crate) enum StandardOutputRest {
     Nothing,
     OutputOutsideTheLiteralForms,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LiteralStandardOutput {
-    HoldsATemplate,
-    Lines {
-        lines: Vec<StandardOutputLine>,
-        rest: StandardOutputRest,
-    },
+pub(crate) struct LiteralStandardOutput {
+    pub lines: Vec<StandardOutputLine>,
+    pub rest: StandardOutputRest,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,12 +52,9 @@ pub(crate) enum LiteralStatementsEnd {
     StatementOutsideTheLiteralForms,
 }
 
-pub(crate) enum LiteralStatements {
-    HoldsATemplate,
-    Evaluated {
-        statements: Vec<StatementOutput>,
-        end: LiteralStatementsEnd,
-    },
+pub(crate) struct LiteralStatements {
+    pub statements: Vec<StatementOutput>,
+    pub end: LiteralStatementsEnd,
 }
 
 struct Evaluator<'text> {
@@ -68,14 +62,11 @@ struct Evaluator<'text> {
     positions: &'text PositionMap,
 }
 
-pub fn literal_standard_output(
+pub(crate) fn literal_standard_output(
     text: &str,
     dialect: ShellDialect,
-) -> Result<LiteralStandardOutput, ShellParseFailure> {
-    let (statements, end) = match literal_statements(text, dialect)? {
-        LiteralStatements::HoldsATemplate => return Ok(LiteralStandardOutput::HoldsATemplate),
-        LiteralStatements::Evaluated { statements, end } => (statements, end),
-    };
+) -> Result<LiteralStandardOutput, ShellScriptFailsToParse> {
+    let LiteralStatements { statements, end } = literal_statements(text, dialect)?;
     let rest = match end {
         LiteralStatementsEnd::EndOfTheScript | LiteralStatementsEnd::Exit => {
             StandardOutputRest::Nothing
@@ -88,7 +79,7 @@ pub fn literal_standard_output(
         .into_iter()
         .flat_map(|statement| statement.standard_output)
         .collect();
-    Ok(LiteralStandardOutput::Lines {
+    Ok(LiteralStandardOutput {
         lines: standard_output_lines(&fragments, rest),
         rest,
     })
@@ -141,13 +132,7 @@ fn standard_output_lines(
 pub(crate) fn literal_statements(
     text: &str,
     dialect: ShellDialect,
-) -> Result<LiteralStatements, ShellParseFailure> {
-    if !scan_template_expressions(text)
-        .terminated_expressions
-        .is_empty()
-    {
-        return Ok(LiteralStatements::HoldsATemplate);
-    }
+) -> Result<LiteralStatements, ShellScriptFailsToParse> {
     let (root, positions) = parsed_shell_script(text, shell_of(dialect))?;
     let evaluator = Evaluator {
         text,
@@ -156,20 +141,20 @@ pub(crate) fn literal_statements(
     let mut statements = Vec::new();
     for statement in script_statements(&root) {
         if is_literal_exit(statement) {
-            return Ok(LiteralStatements::Evaluated {
+            return Ok(LiteralStatements {
                 statements,
                 end: LiteralStatementsEnd::Exit,
             });
         }
         let Some(output) = evaluator.statement(statement, None) else {
-            return Ok(LiteralStatements::Evaluated {
+            return Ok(LiteralStatements {
                 statements,
                 end: LiteralStatementsEnd::StatementOutsideTheLiteralForms,
             });
         };
         statements.push(output);
     }
-    Ok(LiteralStatements::Evaluated {
+    Ok(LiteralStatements {
         statements,
         end: LiteralStatementsEnd::EndOfTheScript,
     })
@@ -579,9 +564,7 @@ mod tests {
     }
 
     fn printed_lines(script: &str) -> (Vec<(String, &str)>, StandardOutputRest) {
-        let LiteralStandardOutput::Lines { lines, rest } = output_of(script) else {
-            panic!("{script:?} holds a template");
-        };
+        let LiteralStandardOutput { lines, rest } = output_of(script);
         let lines = lines
             .into_iter()
             .map(|line| (line.text, &script[line.byte_range]))
@@ -696,14 +679,8 @@ mod tests {
             ]
         );
         similar_asserts::assert_eq!(
-            actual: output_of("echo '${{ inputs.a }}'\n"),
-            expected: LiteralStandardOutput::HoldsATemplate
-        );
-        similar_asserts::assert_eq!(
-            actual: literal_standard_output("echo \"a\n", ShellDialect::Sh)
-                .err()
-                .map(|failure| failure.code),
-            expected: Some(1073)
+            actual: literal_standard_output("echo \"a\n", ShellDialect::Sh),
+            expected: Err(ShellScriptFailsToParse)
         );
     }
 

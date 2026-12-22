@@ -19,11 +19,9 @@ pub fn text_before_on_the_line_and_text_under_the_span(
     )
 }
 
-pub type ExplanationAndDocumentOfSkippedRules<'checked> = (&'checked str, &'checked str);
-
 pub type RulesAndLocatedTextsOfAnIncompletenessNote<'checked> = (
     Vec<&'checked str>,
-    Option<ExplanationAndDocumentOfSkippedRules<'checked>>,
+    Option<&'checked str>,
     Vec<TextBeforeOnTheLineAndTextUnderTheSpan<'checked>>,
 );
 
@@ -38,15 +36,11 @@ pub fn rules_and_located_texts_of_each_incompleteness_note(
         .map(|note| {
             let (rules, skipped, locations): (&[RuleId], _, &[Location]) = match note {
                 IncompletenessNote::Reason { locations, .. } => (&[], None, locations),
-                IncompletenessNote::RulesSkipped {
+                IncompletenessNote::Unevaluated {
                     rules,
                     reason,
                     locations,
-                } => (
-                    rules,
-                    Some((reason.explanation, reason.document)),
-                    locations,
-                ),
+                } => (rules, Some(reason.document), locations),
             };
             (
                 rules.iter().map(RuleId::as_str).collect(),

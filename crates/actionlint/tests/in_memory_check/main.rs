@@ -271,83 +271,51 @@ fn local_references_outside_the_supplied_files_leave_the_analysis_incomplete() {
     );
 }
 
-const POWERSHELL_STEP: &str = indoc! {r#"
+const WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS: &str = indoc! {r#"
     on: push
     permissions: {}
     jobs:
       build:
-        runs-on: ubuntu-latest
+        # The linter cannot know vars.RUNNER, so the platform of this runner is unknown.
+        runs-on: ${{ vars.RUNNER }}
         steps:
-          - run: echo $1
-            shell: pwsh
+          - run: ./build.sh
 "#};
 
-fn checked_powershell_step(configuration: Option<&str>) -> CheckedProject {
-    let files = [file(".github/workflows/ci.yml", POWERSHELL_STEP)];
+fn checked_workflow_with_a_script_the_executable_bit_rule_skips(
+    configuration: Option<&str>,
+) -> CheckedProject {
+    let files = [file(
+        ".github/workflows/ci.yml",
+        WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS,
+    )];
     let configuration = configuration.map(|text| file(".github/actionlint.yaml", text));
     check_in_memory_files(&files, configuration.as_ref(), &remote_with_checkout)
         .unwrap()
         .remove(0)
 }
 
-const POWERSHELL_STEP_TEXT: &str = "run: echo $1\n        shell: pwsh";
-
-const PWSH_EXPLANATION: &str =
-    "cannot check the run scripts under shell \"pwsh\", a shell other than bash and sh";
-
 #[test]
-fn a_skipped_script_is_one_note_that_names_every_enabled_rule_that_skipped_it() {
+fn a_skipped_script_is_one_note_that_names_the_rule_that_skipped_it() {
     similar_asserts::assert_eq!(
-        actual: rules_and_located_texts_of_each_incompleteness_note(&checked_powershell_step(None)),
+        actual: rules_and_located_texts_of_each_incompleteness_note(
+            &checked_workflow_with_a_script_the_executable_bit_rule_skips(None)
+        ),
         expected: [(
-            vec!["invalid-output-file"],
-            Some((PWSH_EXPLANATION, ".github/workflows/ci.yml")),
-            vec![("- ", POWERSHELL_STEP_TEXT)]
-        )],
-    );
-    let with_two_more_script_rules = checked_powershell_step(Some(indoc! {r#"
-        lint:
-          rules:
-            suspicious:
-              workflow-command-syntax: warn
-              errexit-status: warn
-    "#}));
-    similar_asserts::assert_eq!(
-        actual: rules_and_located_texts_of_each_incompleteness_note(&with_two_more_script_rules),
-        expected: [(
-            vec![
-                "errexit-status",
-                "invalid-output-file",
-                "workflow-command-syntax"
-            ],
-            Some((PWSH_EXPLANATION, ".github/workflows/ci.yml")),
-            vec![("- ", POWERSHELL_STEP_TEXT)]
+            vec!["executable-bit"],
+            Some(".github/workflows/ci.yml"),
+            vec![("- run: ", "./build.sh")]
         )],
     );
 }
 
 #[test]
 fn a_disabled_rule_leaves_no_note() {
-    let without_invalid_output_file = checked_powershell_step(Some(indoc! {r#"
-        lint:
-          rules:
-            disable: [invalid-output-file]
-            suspicious:
-              workflow-command-syntax: warn
-    "#}));
-    similar_asserts::assert_eq!(
-        actual: rules_and_located_texts_of_each_incompleteness_note(&without_invalid_output_file),
-        expected: [(
-            vec!["workflow-command-syntax"],
-            Some((PWSH_EXPLANATION, ".github/workflows/ci.yml")),
-            vec![("- ", POWERSHELL_STEP_TEXT)]
-        )],
-    );
     for configuration in [
         indoc! {r#"
             lint:
               rules:
-                disable: [invalid-output-file]
+                disable: [executable-bit]
         "#},
         indoc! {r#"
             lint:
@@ -356,9 +324,9 @@ fn a_disabled_rule_leaves_no_note() {
         "#},
     ] {
         similar_asserts::assert_eq!(
-            actual: rules_and_located_texts_of_each_incompleteness_note(&checked_powershell_step(
-                Some(configuration)
-            )),
+            actual: rules_and_located_texts_of_each_incompleteness_note(
+                &checked_workflow_with_a_script_the_executable_bit_rule_skips(Some(configuration))
+            ),
             expected: [],
             "{configuration}"
         );
@@ -388,8 +356,8 @@ fn a_skipped_script_in_a_remote_action_leaves_no_note() {
                 runs:
                   using: composite
                   steps:
-                    - run: Write-Output $env:HOME
-                      shell: pwsh
+                    - run: ./build.sh
+                      shell: bash
             "#},
             ))
         };
@@ -400,7 +368,8 @@ fn a_skipped_script_in_a_remote_action_leaves_no_note() {
             permissions: {}
             jobs:
               build:
-                runs-on: ubuntu-latest
+                # The linter cannot know vars.RUNNER, so the platform of this runner is unknown.
+                runs-on: ${{ vars.RUNNER }}
                 steps:
                   - uses: owner/tool@v1
         "#},
@@ -522,10 +491,7 @@ fn an_execution_file_outside_the_supplied_files_is_noted_and_never_reported_miss
         actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
         expected: [(
             vec!["missing-file"],
-            Some((
-                "cannot check runs.main \"dist/index.js\", a file outside the supplied files",
-                "action.yml"
-            )),
+            Some("action.yml"),
             vec![("main: ", "dist/index.js")]
         )],
     );
@@ -552,10 +518,7 @@ fn workflow_names_outside_the_supplied_files_are_noted() {
         actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
         expected: [(
             vec!["duplicate-workflow-name"],
-            Some((
-                "can compare the workflow name \"CI\" with the supplied workflow files only",
-                ".github/workflows/ci.yml"
-            )),
+            Some(".github/workflows/ci.yml"),
             vec![("name: ", "CI")]
         )],
     );

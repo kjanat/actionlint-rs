@@ -59,7 +59,7 @@ that meeting point and nothing below it. Examples:
    These places compute one and test it with literal values on inline input:
    - `actionlint-source-text`: an offset to a line and a column.
    - `actionlint-yaml-syntax`: the line of a comment.
-   - `actionlint-script-analysis`: a ShellCheck line and column to an offset.
+   - `plugins/rshellcheck`: a ShellCheck line and column to an offset.
    - `actionlint-language-server`: an offset to an LSP position.
    - `actionlint-webassembly-bindings`: an offset to a UTF-16 column.
    - `examples/playground-language-client.mjs`: an LSP range to a Monaco

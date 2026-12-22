@@ -1,14 +1,15 @@
 use std::fmt;
 
 use actionlint_diagnostic::Location;
-use actionlint_script_analysis::ScriptLanguage;
+use actionlint_shell_command_analysis::ScriptLanguage;
+use actionlint_workflow_model::UndeterminedRunnerPlatform;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UncheckedScriptReason {
     NoPluginReadsLanguage { language: ScriptLanguage },
     UnknownShell { command: String },
     ShellSetAtRunTime { shell: String },
-    RunnerPlatformUnknown,
+    RunnerPlatformUnknown { reason: UndeterminedRunnerPlatform },
     RunDefaultsSetAtRunTime,
     JobContainerUnknown,
 }
@@ -19,7 +20,7 @@ impl UncheckedScriptReason {
             Self::NoPluginReadsLanguage { .. } => false,
             Self::UnknownShell { .. }
             | Self::ShellSetAtRunTime { .. }
-            | Self::RunnerPlatformUnknown
+            | Self::RunnerPlatformUnknown { .. }
             | Self::RunDefaultsSetAtRunTime
             | Self::JobContainerUnknown => true,
         }
@@ -43,9 +44,27 @@ impl fmt::Display for UncheckedScriptReason {
                     "\"{shell}\": not checked (shell set at run time)"
                 )
             }
-            Self::RunnerPlatformUnknown => {
-                formatter.write_str("\"run\": not checked (runner platform unknown)")
-            }
+            Self::RunnerPlatformUnknown { reason } => write!(
+                formatter,
+                "\"run\": not checked ({})",
+                match reason {
+                    UndeterminedRunnerPlatform::JobCallsAReusableWorkflow => "job calls a workflow",
+                    UndeterminedRunnerPlatform::JobWithoutRunsOn => "job without runs-on",
+                    UndeterminedRunnerPlatform::RunsOnFromAnExpression => "runs-on set at run time",
+                    UndeterminedRunnerPlatform::RunsOnLabelsWithoutAKnownPlatform => {
+                        "runs-on names no platform"
+                    }
+                    UndeterminedRunnerPlatform::RunsOnLabelsOfDifferentPlatforms => {
+                        "runs-on names two platforms"
+                    }
+                    UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller => {
+                        "caller unknown"
+                    }
+                    UndeterminedRunnerPlatform::WorkflowDefaultsForEveryJob => {
+                        "workflow defaults"
+                    }
+                }
+            ),
             Self::RunDefaultsSetAtRunTime => {
                 formatter.write_str("\"defaults.run\": not checked (set at run time)")
             }
@@ -92,7 +111,27 @@ mod tests {
                 UncheckedScriptReason::ShellSetAtRunTime {
                     shell: "${{ inputs.shell }}".to_owned(),
                 },
-                UncheckedScriptReason::RunnerPlatformUnknown,
+                UncheckedScriptReason::RunnerPlatformUnknown {
+                    reason: UndeterminedRunnerPlatform::JobCallsAReusableWorkflow,
+                },
+                UncheckedScriptReason::RunnerPlatformUnknown {
+                    reason: UndeterminedRunnerPlatform::JobWithoutRunsOn,
+                },
+                UncheckedScriptReason::RunnerPlatformUnknown {
+                    reason: UndeterminedRunnerPlatform::RunsOnFromAnExpression,
+                },
+                UncheckedScriptReason::RunnerPlatformUnknown {
+                    reason: UndeterminedRunnerPlatform::RunsOnLabelsWithoutAKnownPlatform,
+                },
+                UncheckedScriptReason::RunnerPlatformUnknown {
+                    reason: UndeterminedRunnerPlatform::RunsOnLabelsOfDifferentPlatforms,
+                },
+                UncheckedScriptReason::RunnerPlatformUnknown {
+                    reason: UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
+                },
+                UncheckedScriptReason::RunnerPlatformUnknown {
+                    reason: UndeterminedRunnerPlatform::WorkflowDefaultsForEveryJob,
+                },
                 UncheckedScriptReason::RunDefaultsSetAtRunTime,
                 UncheckedScriptReason::JobContainerUnknown,
             ]
@@ -101,7 +140,13 @@ mod tests {
                 r#""pwsh": not checked (no plugin)"#,
                 r#""nix develop -c bash {0}": not checked (unknown shell)"#,
                 r#""${{ inputs.shell }}": not checked (shell set at run time)"#,
-                r#""run": not checked (runner platform unknown)"#,
+                r#""run": not checked (job calls a workflow)"#,
+                r#""run": not checked (job without runs-on)"#,
+                r#""run": not checked (runs-on set at run time)"#,
+                r#""run": not checked (runs-on names no platform)"#,
+                r#""run": not checked (runs-on names two platforms)"#,
+                r#""run": not checked (caller unknown)"#,
+                r#""run": not checked (workflow defaults)"#,
                 r#""defaults.run": not checked (set at run time)"#,
                 r#""run": not checked (job container unknown)"#,
             ]

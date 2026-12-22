@@ -65,7 +65,7 @@ fn skip_a_script_that_calls_write_output(subject: &RunStepView<'_>, report: &mut
         .as_ref()
         .is_some_and(|script| script.text.starts_with("Write-Output"));
     if calls_write_output {
-        report.report_skipped_analysis(subject.step.span, "the script is PowerShell");
+        report.report_unevaluated_place(subject.step.span, "the script is PowerShell");
     }
 }
 

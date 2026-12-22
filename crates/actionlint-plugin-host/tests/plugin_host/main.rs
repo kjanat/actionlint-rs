@@ -8,7 +8,7 @@ use actionlint_plugin_host::{
     PluginHost, PluginLimits, PluginLoadError, PluginProtocolViolation, PluginRun, run_plugins,
 };
 use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
-use actionlint_script_analysis::{CustomShell, CustomShells, ScriptLanguage};
+use actionlint_shell_command_analysis::{CustomShell, CustomShells, ScriptLanguage};
 
 const STEP_NAME_REQUIRED_COMPONENT: &str = "actionlint_example_step_name_required_plugin.wasm";
 const MISBEHAVING_COMPONENT: &str = "actionlint_example_misbehaving_plugin.wasm";
@@ -402,9 +402,9 @@ fn a_plugin_that_fails_after_a_report_keeps_the_report_and_is_a_plugin_failure()
 }
 
 #[test]
-fn a_skipped_analysis_of_a_plugin_becomes_a_skipped_rule_note() {
+fn an_unevaluated_span_of_a_plugin_becomes_an_unevaluated_place() {
     let project = workflow_project(include_str!(
-        "fixtures/a-skipped-analysis-of-a-plugin-becomes-a-skipped-rule-note.yml"
+        "fixtures/an-unevaluated-span-of-a-plugin-becomes-an-unevaluated-place.yml"
     ));
     let host = host_with(PluginLimits::default());
     let plugin = load(&host, MISBEHAVING_COMPONENT).unwrap();
@@ -413,7 +413,7 @@ fn a_skipped_analysis_of_a_plugin_becomes_a_skipped_rule_note() {
     similar_asserts::assert_eq!(actual: run.diagnostics, expected: []);
     let source = project.documents()[0].source();
     let notes: Vec<(&str, &str, &str, Option<&str>)> = run
-        .skipped_notes
+        .unevaluated_places
         .iter()
         .map(|note| {
             (

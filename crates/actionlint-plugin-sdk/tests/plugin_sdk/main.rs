@@ -1,7 +1,7 @@
 use actionlint_plugin_sdk::types::{
     self, CheckResult, Document, DocumentKind, Fix, FixApplicability, GithubRunEffect, Occurrence,
-    Report, RuleSubject, Severity, SkippedAnalysis, Span, SpannedText, StepExecution, StepOwner,
-    TextEdit,
+    Report, RuleSubject, Severity, Span, SpannedText, StepExecution, StepOwner, TextEdit,
+    UnevaluatedSpan,
 };
 use actionlint_plugin_sdk::{
     CheckInput, DiagnosticWording, DocumentFile, Job, Plugin, PluginRules, Reporter, Rule,
@@ -147,7 +147,7 @@ impl Rule for UnquotedScripts {
         _input: &CheckInput<'_>,
         report: &mut Reporter,
     ) -> Result<(), String> {
-        report.skip(script.step, "cannot check this script");
+        report.unevaluated(script.step, "cannot check this script");
         Ok(())
     }
 }
@@ -285,7 +285,7 @@ fn check(rule: &str, document: &Document, occurrences: &[Occurrence]) -> CheckRe
 fn reported(reports: Vec<Report>) -> CheckResult {
     CheckResult {
         reports,
-        skipped: Vec::new(),
+        unevaluated: Vec::new(),
         failure: None,
     }
 }
@@ -293,7 +293,7 @@ fn reported(reports: Vec<Report>) -> CheckResult {
 fn failed(failure: &str) -> CheckResult {
     CheckResult {
         reports: Vec::new(),
-        skipped: Vec::new(),
+        unevaluated: Vec::new(),
         failure: Some(failure.to_owned()),
     }
 }
@@ -348,7 +348,7 @@ fn a_failing_rule_keeps_the_reports_of_the_occurrences_before_the_failure() {
         actual: result,
         expected: CheckResult {
             reports: vec![report("long-id", None, span(2, 19), "job id is long")],
-            skipped: Vec::new(),
+            unevaluated: Vec::new(),
             failure: Some("job build is named like the options".to_owned()),
         }
     );
@@ -404,7 +404,7 @@ fn a_report_of_a_family_code_carries_the_code_and_the_severity_of_the_finding() 
 }
 
 #[test]
-fn a_skipped_analysis_reaches_the_result_once() {
+fn an_unevaluated_span_reaches_the_result_once() {
     let scripts = [run_script(), run_script()];
     similar_asserts::assert_eq!(
         actual: check(
@@ -414,7 +414,7 @@ fn a_skipped_analysis_reaches_the_result_once() {
         ),
         expected: CheckResult {
             reports: Vec::new(),
-            skipped: vec![SkippedAnalysis {
+            unevaluated: vec![UnevaluatedSpan {
                 span: span(10, 40),
                 explanation: "cannot check this script".to_owned(),
             }],

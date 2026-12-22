@@ -30,7 +30,7 @@ use actionlint_reference_resolution::{
     RemoteFileCachePolicy,
 };
 use actionlint_rule_api::RuleDeclaration;
-use actionlint_script_analysis::CustomShells;
+use actionlint_shell_command_analysis::CustomShells;
 use actionlint_source_text::{ColumnUnit, SourceId, SourceText, Span};
 use actionlint_suppression_policy::{
     RemoteFindingVisibility, RepositoryRootInSourceNames, SuppressionPolicy,

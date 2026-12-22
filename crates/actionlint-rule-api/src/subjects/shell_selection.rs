@@ -1,5 +1,6 @@
 use actionlint_workflow_model::{
-    Defaults, JobKind, RunnerKnowledge, Step, StepExecution, Templated, runner_knowledge_of_job,
+    Defaults, JobKind, RunnerKnowledge, Step, StepExecution, Templated, UndeterminedRunnerPlatform,
+    runner_knowledge_of_job,
 };
 
 use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
@@ -52,7 +53,9 @@ impl Subject for ShellSelection {
                         owner: ScopeOwner::Workflow { workflow },
                         alias_uses: &workflow.alias_uses,
                     },
-                    RunnerKnowledge::UNDETERMINED,
+                    RunnerKnowledge::undetermined(
+                        UndeterminedRunnerPlatform::WorkflowDefaultsForEveryJob,
+                    ),
                     NothingPrecedes,
                     NotACallSite,
                 ));

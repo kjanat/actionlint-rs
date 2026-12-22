@@ -339,7 +339,7 @@ test('the TypeScript declaration types lintFiles and its result', () => {
 			"export type ColumnUnitName = 'utf-16-code-units';",
 			'export interface LintDiagnostic {\n\trule: string;\n\tcode: string;\n\tseverity: DiagnosticSeverity;\n\tmessage: string;\n\thelp: string | null;\n\tlocation: SourceLocation;\n\treportedThrough: SourceLocation[];\n\tfixes: LintFix[];\n}',
 			'export interface SourceLocation {\n\tfile: string | null;\n\tbyteSpan: ByteSpan;\n\tstart: SourcePosition | null;\n\tend: SourcePosition | null;\n}',
-			"export type IncompletenessNote = { kind: 'analysis-incomplete'; reason: string; locations: SourceLocation[] } | {\n\tkind: 'rule-skipped';\n\trules: string[];\n\treason: string;\n\tlocations: SourceLocation[];\n} | { kind: 'plugin-not-available-here'; plugin: string };",
+			"export type IncompletenessNote = { kind: 'analysis-incomplete'; reason: string; locations: SourceLocation[] } | {\n\tkind: 'unevaluated';\n\trules: string[];\n\treason: string;\n\tlocations: SourceLocation[];\n} | { kind: 'plugin-not-available-here'; plugin: string };",
 		]
 	) {
 		assert.ok(declaration.includes(expected), expected);
@@ -518,23 +518,22 @@ jobs:
 	assert.deepStrictEqual([refused.id, refused.error.code, typeof refused.error.message], [5, -32803, 'string']);
 });
 
-test('a script under a shell the script rules skip is a rule-skipped note with its rules', () => {
+test('a script on a runner of unknown platform is a unevaluated note with its rules', () => {
 	const workflow = {
 		path: WORKFLOW_PATH,
 		text: `on: push
 permissions: {}
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: \${{ vars.RUNNER }}
     timeout-minutes: 5
     steps:
-      - run: Write-Output "$env:GITHUB_SHA"
-        shell: pwsh
+      - run: ./build.sh
 `,
 	};
 	const result = lintFiles([workflow]);
 	assert.deepStrictEqual(result.incompleteness.map(note => [note.kind, note.rules ?? [note.rule]]), [
-		['rule-skipped', ['invalid-output-file']],
+		['unevaluated', ['executable-bit']],
 	]);
 	const session = initializedSession();
 	opened(session, workflow.path, workflow.text);

@@ -8,7 +8,7 @@ use actionlint_project_model::{
 };
 use actionlint_workflow_model::{
     InheritedEnvironment, RunnerHosting, RunnerKnowledge, RunnerOperatingSystem, RunnerPlatform,
-    StepExecution, Templated,
+    StepExecution, Templated, UndeterminedRunnerPlatform,
 };
 
 fn workflow_project(text: &str) -> Project {
@@ -579,7 +579,9 @@ fn composite_steps_without_a_known_caller_inherit_nothing_known() {
     let invocation = only_invocation(&call_graph, &composite);
     similar_asserts::assert_eq!(
         actual: invocation.runner,
-        expected: RunnerKnowledge::UNDETERMINED
+        expected: RunnerKnowledge::undetermined(
+            UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller
+        )
     );
     similar_asserts::assert_eq!(
         actual: invocation.operating_system,
@@ -722,7 +724,9 @@ fn a_composite_action_that_only_calls_itself_has_an_unknown_caller() {
     let invocation = only_invocation(&call_graph, &run_step);
     similar_asserts::assert_eq!(
         actual: invocation.runner,
-        expected: RunnerKnowledge::UNDETERMINED
+        expected: RunnerKnowledge::undetermined(
+            UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller
+        )
     );
     similar_asserts::assert_eq!(actual: invocation.called_through.clone(), expected: []);
     similar_asserts::assert_eq!(
