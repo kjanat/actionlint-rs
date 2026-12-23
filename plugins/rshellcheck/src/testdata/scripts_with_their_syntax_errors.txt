@@ -206,6 +206,21 @@
 > help: write "END" alone on its line, without spaces around it
   echo after
 ---
+  cat <<"END (a) TEXT" | wc
+>     ^^ warning: no line ends this here document, the rest of the script becomes its text
+> help: add a line that holds only "END (a) TEXT"
+  hello
+---
+  cat <<END\ TEXT | wc
+>     ^^ warning: no line ends this here document, the rest of the script becomes its text
+> help: add a line that holds only "END TEXT"
+  hello
+---
+  cat <<'a'"b\$\c" | wc
+>     ^^ warning: no line ends this here document, the rest of the script becomes its text
+> help: add a line that holds only "ab$\c"
+  hello
+---
   # shellcheck disable=foo bar
 > ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ warning: ShellCheck can't read this directive, so it checks nothing in this script
   echo a

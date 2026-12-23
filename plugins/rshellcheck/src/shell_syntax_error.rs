@@ -553,17 +553,32 @@ fn first_token(text: &str) -> &str {
     &text[..end]
 }
 
+/// The word after `<<` without its quotes, as Bash compares it with each line.
 fn here_document_end_token(here_document: &str) -> Option<String> {
     let word = here_document
         .strip_prefix("<<")?
         .trim_start_matches('-')
         .trim_start_matches([' ', '\t']);
-    let end_token: String = word
-        .chars()
-        .take_while(|character| !character.is_whitespace() && !";&|<>()".contains(*character))
-        .filter(|character| !"'\"\\".contains(*character))
-        .collect();
-    (!end_token.is_empty()).then_some(end_token)
+    let mut end_token = String::new();
+    let mut open_quote = None;
+    let mut characters = word.chars().peekable();
+    while let Some(character) = characters.next() {
+        match (open_quote, character) {
+            (Some(quote), _) if character == quote => open_quote = None,
+            (Some('"'), '\\') => {
+                end_token.extend(
+                    characters
+                        .next_if(|next| "\"\\$`".contains(*next))
+                        .or(Some(character)),
+                );
+            }
+            (None, '\\') => end_token.extend(characters.next()),
+            (None, '"' | '\'') => open_quote = Some(character),
+            (None, _) if character.is_whitespace() || ";&|<>()".contains(character) => break,
+            _ => end_token.push(character),
+        }
+    }
+    (open_quote.is_none() && !end_token.is_empty()).then_some(end_token)
 }
 
 #[cfg(test)]
