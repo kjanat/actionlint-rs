@@ -72,6 +72,12 @@
     $operator "$b" ]&& echo a
 > no error
 ---
+  [ "$a" $operator "$b" ']' && [ "$a" $operator "$b" \]
+> no error
+---
+  [ "$a" $operator "$b" "]"
+> no error
+---
   if [[ $a \
       != $b ]]; then echo a; fi
 > no error

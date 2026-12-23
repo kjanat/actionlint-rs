@@ -482,16 +482,24 @@ const DELIMITERS: [(&str, &str); 14] = [
 
 /// Bash reads some test expressions that ShellCheck can't, such as `[ "$a" $operator "$b" ]`.
 fn test_expression_has_its_closing(test: &str, opening: &str) -> bool {
-    let code = without_quoted_text_and_comments(&test[opening.len()..]);
+    let after_the_opening = &test[opening.len()..];
     if opening == "[" {
-        return code
+        return without_quoted_text_and_comments(&with_quoted_brackets_unquoted(after_the_opening))
             .lines()
             .next()
             .is_some_and(|line| line.split(ends_a_word).any(|word| word == "]"));
     }
-    code.split(ends_a_word)
+    without_quoted_text_and_comments(after_the_opening)
+        .split(ends_a_word)
         .take_while(|word| !["[[", "then", "do"].contains(word))
         .any(|word| word == "]]")
+}
+
+/// `[` is a command, so its last argument `]` may stand in quotes.
+fn with_quoted_brackets_unquoted(test: &str) -> String {
+    ["']'", "\"]\"", "\\]"]
+        .into_iter()
+        .fold(test.to_owned(), |test, quoted| test.replace(quoted, "]"))
 }
 
 fn ends_a_word(character: char) -> bool {
