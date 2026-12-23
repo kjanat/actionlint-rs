@@ -5,6 +5,7 @@ mod rshellcheck_run;
 mod run_script_check;
 mod script_fixes;
 mod shell_script_parsing;
+mod shell_syntax_error;
 mod startup_line;
 mod template_variants;
 
@@ -169,31 +170,41 @@ mod tests {
     }
 
     #[test]
-    fn a_script_that_fails_to_parse_gets_no_finding_and_is_unevaluated_with_the_parser_message() {
-        let result = check(
-            "{}",
-            script(
-                "echo \"unterminated",
-                bash(script_file()),
-                RunnerPlatform::LinuxOrMacos,
-            ),
-        );
-        similar_asserts::assert_eq!(
-            actual: (
-                codes(&result),
-                result
-                    .unevaluated
-                    .iter()
-                    .map(|unevaluated| (unevaluated.span, unevaluated.explanation.as_str()))
-                    .collect::<Vec<_>>(),
-            ),
-            expected: (
-                Vec::<&str>::new(),
-                vec![(
-                    STEP,
-                    "cannot check a run script that fails to parse: Couldn't parse this double quoted string. Fix to allow more checks"
-                )]
+    fn a_syntax_error_is_the_only_finding_of_its_script_and_an_excluded_one_leaves_it_unevaluated()
+    {
+        let broken = |options| {
+            check(
+                options,
+                script(
+                    "echo $1; echo don't",
+                    bash(script_file()),
+                    RunnerPlatform::LinuxOrMacos,
+                ),
             )
+        };
+        similar_asserts::assert_eq!(
+            actual: broken("{}"),
+            expected: CheckResult {
+                reports: vec![Report {
+                    code: "SC1073".to_owned(),
+                    severity: Some(Severity::Error),
+                    origin: Span { start: 27, end: 28 },
+                    reported_through: Vec::new(),
+                    message: "this single quote is never closed, bash stops here".to_owned(),
+                    help: Some("put the text in double quotes to write an apostrophe".to_owned()),
+                    fixes: Vec::new(),
+                }],
+                unevaluated: Vec::new(),
+                failure: None,
+            }
+        );
+        let excluded = broken(r#"{"exclude": ["SC1073"]}"#);
+        similar_asserts::assert_eq!(
+            actual: (codes(&excluded), excluded.unevaluated.clone()),
+            expected: (Vec::<&str>::new(), vec![UnevaluatedSpan {
+                span: STEP,
+                explanation: "cannot check a run script that fails to parse: this single quote is never closed, bash stops here".to_owned(),
+            }])
         );
     }
 

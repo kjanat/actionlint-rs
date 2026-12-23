@@ -1,0 +1,252 @@
+  echo a
+  echo "b
+>      ^ error: this double quote is never closed, bash stops here
+  echo c
+---
+  echo "one
+>      ^ error: this double quote is never closed, bash stops here
+  echo "two"
+---
+  echo 'b
+>      ^ error: this single quote is never closed, bash stops here
+  echo c
+---
+  echo Can't stop
+>         ^ error: this single quote is never closed, bash stops here
+> help: put the text in double quotes to write an apostrophe
+---
+  echo `date
+>      ^ error: this backtick is never closed, bash stops here
+  echo b
+---
+  x=$(echo a
+>   ^^ error: this "$(" has no closing ")", bash stops here
+  echo b
+---
+  echo ${x
+>      ^^ error: this "${" has no closing "}", bash stops here
+  echo b
+---
+  echo $((1 + 2)
+>      ^^^ error: this "$((" has no closing "))", bash stops here
+  echo b
+---
+  diff <(ls a b
+>      ^^ error: this "<(" has no closing ")", bash stops here
+---
+  x=(a b
+>   ^ error: this "(" has no closing ")", bash stops here
+  echo c
+---
+  echo $'a
+>      ^^ error: this "$'" has no closing "'", bash stops here
+---
+  f() {
+>     ^ error: this "{" has no closing "}", bash stops here
+    echo a
+---
+  f() { echo a }
+>     ^ error: this "{" has no closing "}", bash stops here
+> help: a "}" ends the group only after a ";" or a new line
+---
+  if [[ -n $x
+>    ^^ error: this "[[" has no closing "]]", bash stops here
+  then echo a; fi
+---
+  if [[ -n "$x"
+>    ^^ error: this "[[" has no closing "]]", bash stops here
+  # ]]
+  then echo a; fi
+---
+  if [[ -n $x && "a ]]" != b
+>    ^^ error: this "[[" has no closing "]]", bash stops here
+  then echo a; fi
+---
+  if [ -n $x; then echo a; fi
+>    ^ error: this "[" has no closing "]", so the test always fails
+---
+  [ "$a" $operator "$b" ]
+> no error
+---
+  [ "$a" \
+    $operator "$b" ]&& echo a
+> no error
+---
+  if [[ $a \
+      != $b ]]; then echo a; fi
+> no error
+---
+  if [ -z $a]; then echo a; fi
+>            ^ error: You need a space before the ]
+---
+  if true; then
+> ^^ error: this "if" has no "fi", bash stops here
+    echo a
+---
+  if true
+> ^^ error: this "if" has no "then", bash stops here
+    echo a
+  fi
+---
+  if a; then b
+  elif c
+> ^^^^ error: this "elif" has no "then", bash stops here
+    d
+  fi
+---
+  if a; then b
+  else if c; then d
+> ^^^^ error: "else if" starts a second "if" that has no "fi", bash stops here
+> help: write "elif"
+  fi
+---
+  for x in a; do
+>             ^^ error: this "do" has no "done", bash stops here
+    echo b
+---
+  for x in a b
+> ^^^ error: this "for" has no "do", bash stops here
+    echo $x
+  done
+---
+  while read -r x
+> ^^^^^ error: this "while" has no "do", bash stops here
+    echo $x
+  done
+---
+  for x of a b; do echo $x; done
+>       ^^ error: "of" isn't valid in this "for", bash stops here
+---
+  case $x in
+> ^^^^ error: this "case" has no "esac", bash stops here
+    a) echo a ;;
+  echo b
+---
+  case $x in
+> ^^^^ error: this "case" has no "esac", bash stops here
+    a) echo "esac" ;; # esac
+---
+  case $x in
+    a) echo a
+    b) echo b ;;
+>   ^^ error: the "case" branch before this one has no ";;", bash stops here
+  esac
+---
+  case $x in
+    a) echo a ;;
+    echo b ;;
+>        ^ error: this branch of the "case" has no ")" after its pattern, bash stops here
+> help: end the branch before it with ";;" after its last command
+  esac
+---
+  if true; then
+>          ^^^^ error: "then" has no command after it, bash stops here
+> help: write "true" where nothing should run
+  fi
+---
+  if a; then b; else
+>               ^^^^ error: "else" has no command after it, bash stops here
+> help: write "true" where nothing should run
+  fi
+---
+  for x in a; do
+>             ^^ error: "do" has no command after it, bash stops here
+> help: write "true" where nothing should run
+  done
+---
+  f() {
+>     ^ error: "{" has no command after it, bash stops here
+> help: write "true" where nothing should run
+  }
+---
+  foo() echo a
+> ^^^ error: this function has no "{" before its body, bash stops here
+---
+  x=$(if true; then)
+>              ^^^^ error: this "then" isn't complete, bash stops here
+---
+  echo a
+  fi
+> ^^ error: this "fi" has no "if" before it, bash stops here
+---
+  echo a
+  done
+> ^^^^ error: this "done" has no "for", "while" or "until" before it, bash stops here
+---
+  echo a
+  }
+> ^ error: this "}" has no "{" before it, bash stops here
+---
+  echo a )
+>        ^ error: this ")" has no "(" before it, bash stops here
+---
+  x=$(echo a; fi)
+>             ^^ error: this "fi" has no "if" before it, bash stops here
+---
+  echo a;; echo b
+>       ^^ error: ";;" only ends a branch of a "case", bash stops here
+---
+  echo a
+  && echo b
+> ^^ error: a line can't start with "&&", bash stops here
+> help: put "&&" at the end of the line before
+---
+  echo a (b)
+>        ^ error: "(" isn't valid here, bash stops here
+> help: quote it to use it as text
+---
+  echo a |
+>        ^ error: "|" has no command after it, bash stops here
+---
+  make &&
+>      ^^ error: "&&" has no command after it, bash stops here
+---
+  echo a >
+>        ^ error: ">" has no file name after it, bash stops here
+---
+  cat <<EOF
+>     ^^ warning: no line ends this here document, the rest of the script becomes its text
+> help: add a line that holds only "EOF"
+  hello
+---
+  cat <<'EOF' > f
+  hello
+    EOF
+>   ^^^ warning: this line doesn't end the here document, the rest of the script becomes its text
+> help: write "EOF" alone on its line, without spaces around it
+  echo after
+---
+  cat <<END
+  hello
+  END ; echo x
+> ^^^^^^^^^^^^ warning: this line doesn't end the here document, the rest of the script becomes its text
+> help: write "END" alone on its line, without spaces around it
+  echo after
+---
+  cat <<"END (a) TEXT" | wc
+>     ^^ warning: no line ends this here document, the rest of the script becomes its text
+> help: add a line that holds only "END (a) TEXT"
+  hello
+---
+  cat <<--EOF
+>     ^^^ warning: no line ends this here document, the rest of the script becomes its text
+> help: add a line that holds only "-EOF"
+  hello
+---
+  cat <<END\ TEXT | wc
+>     ^^ warning: no line ends this here document, the rest of the script becomes its text
+> help: add a line that holds only "END TEXT"
+  hello
+---
+  cat <<'a'"b\$\c" | wc
+>     ^^ warning: no line ends this here document, the rest of the script becomes its text
+> help: add a line that holds only "ab$\c"
+  hello
+---
+  # shellcheck disable=foo bar
+> ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ warning: ShellCheck can't read this directive, so it checks nothing in this script
+  echo a
+---
+  # shellcheck disable=SC1072,SC1073
+  echo "a
+> no error

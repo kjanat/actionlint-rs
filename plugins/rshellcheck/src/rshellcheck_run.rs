@@ -19,6 +19,7 @@ pub(crate) struct Finding {
     pub severity: Severity,
     pub code: i64,
     pub description: String,
+    pub help: Option<String>,
     pub fix: Option<Vec<ScriptReplacement>>,
 }
 
@@ -28,6 +29,7 @@ impl Finding {
             && self.severity == other.severity
             && self.code == other.code
             && self.description == other.description
+            && self.help == other.help
     }
 }
 
@@ -51,7 +53,15 @@ pub(crate) fn run_rshellcheck(
     run: &RshellcheckRunSettings<'_>,
 ) -> RshellcheckRunResult {
     let prepared = PreparedScript::new(text, run.startup_line);
-    let parse_failure = parsed_shell_script(&prepared.text, run.dialect).err();
+    if let Err(failure) = parsed_shell_script(&prepared.text, run.dialect) {
+        return RshellcheckRunResult {
+            findings: syntax_error_finding(&failure, &prepared, run)
+                .into_iter()
+                .collect(),
+            dataflow_stop: None,
+            parse_failure: Some(failure),
+        };
+    }
     let spec = CheckSpec {
         script: prepared.text.clone(),
         excluded_warnings: run.excluded_codes.to_vec(),
@@ -78,6 +88,7 @@ pub(crate) fn run_rshellcheck(
                 severity: comment.comment.severity,
                 code: comment.comment.code,
                 description: comment.comment.message,
+                help: None,
                 fix: comment
                     .fix
                     .and_then(|fix| replacements_in_the_script(&prepared, &fix.replacements)),
@@ -89,8 +100,28 @@ pub(crate) fn run_rshellcheck(
         dataflow_stop: result
             .dataflow_error
             .map(|InternalError(internal_error)| internal_error),
-        parse_failure,
+        parse_failure: None,
     }
+}
+
+fn syntax_error_finding(
+    failure: &ShellScriptFailsToParse,
+    prepared: &PreparedScript,
+    run: &RshellcheckRunSettings<'_>,
+) -> Option<Finding> {
+    let error = failure
+        .syntax_error
+        .as_ref()
+        .filter(|error| !run.excluded_codes.contains(&error.code))
+        .filter(|error| error.severity <= run.minimum_severity)?;
+    Some(Finding {
+        byte_range: prepared.original_range(error.byte_range.clone())?,
+        severity: error.severity,
+        code: error.code,
+        description: error.statement.clone(),
+        help: error.help.clone(),
+        fix: None,
+    })
 }
 
 fn replacements_in_the_script(

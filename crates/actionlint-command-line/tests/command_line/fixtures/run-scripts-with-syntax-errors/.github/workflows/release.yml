@@ -1,0 +1,47 @@
+name: Release
+on: push
+permissions: {}
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: An if without a fi
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "tag"
+          echo "done"
+      - name: An else if for an elif
+        run: |
+          if [[ -f package.json ]]; then
+            npm test
+          else if [[ -f Cargo.toml ]]; then
+            cargo test
+          fi
+      - name: An apostrophe outside quotes
+        run: echo Can't publish without a tag
+      - name: A quote that never closes
+        run: |
+          echo "Publishing
+          echo "to npm"
+      - name: A done without a loop
+        run: |
+          for file in dist/*; do
+            sha256sum "$file"
+          done
+          done
+      - name: An indented end of a here document
+        run: |
+          cat > notes.md <<EOF
+          Release notes
+            EOF
+          gh release create v1 --notes-file notes.md
+      - name: A syntax error that one value of an expression causes
+        run: |
+          ${{ github.event_name == 'push' && 'if true; then' || 'true' }}
+          echo published
+      - name: A script that bash reads
+        run: |
+          for file in dist/*; do
+            sha256sum "$file"
+          done

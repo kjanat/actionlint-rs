@@ -583,6 +583,9 @@ Each step ends when its exit condition holds in CI.
   a rule named like its plugin. A plugin failure makes the analysis incomplete
   and exits 2.
 - **ShellCheck:** the plugin `plugins/rshellcheck`, under GPL-3.0-or-later.
+  It reports a syntax error of a script as one finding in its own words, at the
+  opening or the token that breaks the script, and no other finding of that
+  script.
   Nothing outside `plugins/rshellcheck` depends on `rshellcheck-core`. The rules
   that parse bash and sh scripts live in that plugin.
 - **Rule enablement:** policy over the rule set in

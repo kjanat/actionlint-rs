@@ -1611,7 +1611,8 @@ fn rshellcheck_findings_and_unevaluated_places(
     (findings, places)
 }
 
-const RSHELLCHECK_PARSE_FAILURE: &str = "cannot check a run script that fails to parse: Couldn't parse this double quoted string. Fix to allow more checks";
+const RSHELLCHECK_PARSE_FAILURE: &str = "cannot check a run script that fails to parse: this double quote is never closed, bash stops here";
+const RSHELLCHECK_SYNTAX_ERROR: &str = "rshellcheck/SC1073";
 const SHELL_READER_PARSE_FAILURE: &str =
     "cannot check a run script that fails to parse: syntax error: unterminated double quote";
 
@@ -1623,7 +1624,7 @@ fn unevaluated_by(rules: &[&str], explanation: &str) -> UnevaluatedPlace {
 }
 
 #[test]
-fn a_script_that_fails_to_parse_gets_a_tool_warning_and_no_finding_of_rshellcheck() {
+fn a_script_that_fails_to_parse_gets_one_finding_of_rshellcheck_and_a_note_of_each_other_rule() {
     let workflow = include_str!("fixtures/unterminated-quote-in-script-workflow.yml");
     let configurations = [
         ("every rule at its default", "lint: {}\n"),
@@ -1661,22 +1662,16 @@ fn a_script_that_fails_to_parse_gets_a_tool_warning_and_no_finding_of_rshellchec
             (
                 "every rule at its default",
                 (
-                    Vec::new(),
-                    vec![
-                        built_in_reader(),
-                        unevaluated_by(&["rshellcheck"], RSHELLCHECK_PARSE_FAILURE),
-                    ]
+                    vec![RSHELLCHECK_SYNTAX_ERROR.to_owned()],
+                    vec![built_in_reader()]
                 )
             ),
             ("rshellcheck disabled", (Vec::new(), vec![built_in_reader()])),
             (
                 "rshellcheck lowered to a warning",
                 (
-                    Vec::new(),
-                    vec![
-                        built_in_reader(),
-                        unevaluated_by(&["rshellcheck"], RSHELLCHECK_PARSE_FAILURE),
-                    ]
+                    vec![RSHELLCHECK_SYNTAX_ERROR.to_owned()],
+                    vec![built_in_reader()]
                 )
             ),
             (
@@ -1694,7 +1689,7 @@ fn a_script_that_fails_to_parse_gets_a_tool_warning_and_no_finding_of_rshellchec
 }
 
 #[test]
-fn an_ignore_of_rshellcheck_keeps_the_tool_warning_of_an_unparsable_script() {
+fn an_ignore_of_rshellcheck_hides_the_syntax_error_of_a_script() {
     let workflow = include_str!("fixtures/ignored-parse-error-workflow.yml");
     let configuration =
         include_str!("fixtures/rshellcheck-ignored-in-the-workflow-configuration.yaml");
@@ -1705,10 +1700,7 @@ fn an_ignore_of_rshellcheck_keeps_the_tool_warning_of_an_unparsable_script() {
         )),
         expected: (Vec::new(), vec![
             unevaluated_by(&["invalid-output-file"], SHELL_READER_PARSE_FAILURE),
-            unevaluated_by(
-                &["rshellcheck", "rshellcheck:errexit-status"],
-                RSHELLCHECK_PARSE_FAILURE
-            ),
+            unevaluated_by(&["rshellcheck:errexit-status"], RSHELLCHECK_PARSE_FAILURE),
         ]),
     );
 }
@@ -1792,13 +1784,13 @@ fn an_ignore_of_an_rshellcheck_rule_on_a_script_that_fails_to_parse_is_no_unused
             rshellcheck_findings_and_unevaluated_places(&checked),
             unused_suppressions
         ),
-        expected: ((Vec::new(), vec![
-            unevaluated_by(&["invalid-output-file"], SHELL_READER_PARSE_FAILURE),
-            unevaluated_by(
-                &["rshellcheck", "rshellcheck:errexit-status"],
-                RSHELLCHECK_PARSE_FAILURE
+        expected: (
+            (
+                vec![RSHELLCHECK_SYNTAX_ERROR.to_owned()],
+                vec![unevaluated_by(&["invalid-output-file"], SHELL_READER_PARSE_FAILURE)]
             ),
-        ]), Vec::<String>::new()),
+            Vec::<String>::new()
+        ),
     );
 }
 
