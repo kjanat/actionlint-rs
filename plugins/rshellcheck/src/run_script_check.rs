@@ -1,4 +1,4 @@
-use actionlint_plugin_sdk::Reporter;
+use actionlint_plugin_sdk::{DiagnosticWording, Reporter};
 use std::ops::Range;
 
 use actionlint_plugin_sdk::types::{
@@ -19,12 +19,14 @@ use crate::template_variants::{
 };
 
 pub(crate) fn unparsed_script_explanation(failure: &ShellScriptFailsToParse) -> String {
-    format!(
-        "cannot check a run script that fails to parse: {}",
-        failure
-            .parser_message
-            .strip_suffix('.')
-            .unwrap_or(&failure.parser_message)
+    failure.syntax_error.as_ref().map_or_else(
+        || "cannot check a run script that ShellCheck can't read".to_owned(),
+        |error| {
+            format!(
+                "cannot check a run script that fails to parse: {}",
+                error.statement
+            )
+        },
     )
 }
 
@@ -121,7 +123,9 @@ fn report_rshellcheck_run_result(
     run_result: RshellcheckRunResultOverTemplateVariants,
     report: &mut Reporter,
 ) {
-    if let Some(failure) = &run_result.parse_failure {
+    if let Some(failure) = &run_result.parse_failure
+        && run_result.findings.is_empty()
+    {
         report.unevaluated(script.step, unparsed_script_explanation(failure));
         return;
     }
@@ -151,11 +155,16 @@ fn report_rshellcheck_run_result(
             })
             .into_iter()
             .collect();
+        let statement = format!("{description}{}", condition_suffix(&reported_when));
+        let wording = match finding.help {
+            Some(help) => DiagnosticWording::stating(statement).with_help(help),
+            None => DiagnosticWording::stating(statement),
+        };
         report.report_family_code_with_fixes(
             &format!("SC{}", finding.code),
             severity_of(finding.severity),
             span,
-            format!("{description}{}", condition_suffix(&reported_when)),
+            wording,
             fixes,
         );
     }
@@ -351,6 +360,7 @@ mod tests {
                         severity: rshellcheck_core::Severity::WarningC,
                         code: 2154,
                         description: "Placed outside the script.".to_owned(),
+                        help: None,
                         fix: None,
                     },
                     reported_when: ReportedWhen::Always,

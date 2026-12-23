@@ -554,6 +554,7 @@ fn each_finding_has_the_shellcheck_code_and_the_severity_that_shellcheck_gives_i
     similar_asserts::assert_eq!(
         actual: codes_texts_and_severities,
         expected: [
+            ("SC1020", "]", Severity::Error),
             ("SC2164", "cd dir", Severity::Warning),
             ("SC2086", "$1", Severity::Information),
             ("SC2034", "x", Severity::Warning),
@@ -1130,7 +1131,7 @@ fn alternatives_with_unusual_characters_are_quoted_by_code_point() {
     similar_asserts::assert_eq!(
         actual: messages,
         expected: vec![
-            "Couldn't parse this double quoted string. Fix to allow more checks \
+            "this double quote is never closed, bash stops here \
              (when ${{ inputs.a && '$AU+200B\"x\\y' || 'y' }} is \"$AU+200B\\\"x\\\\y\")",
         ]
     );

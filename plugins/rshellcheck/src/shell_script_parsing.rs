@@ -1,12 +1,14 @@
 use actionlint_plugin_sdk::types::ShellDialect;
+use rshellcheck_core::Shell;
 use rshellcheck_core::ast::Token;
 use rshellcheck_core::interface::PositionMap;
 use rshellcheck_core::parser::parse_script_with;
-use rshellcheck_core::{Severity, Shell};
+
+use crate::shell_syntax_error::{ShellSyntaxError, shell_syntax_error, stops_the_parser};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ShellScriptFailsToParse {
-    pub(crate) parser_message: String,
+    pub(crate) syntax_error: Option<ShellSyntaxError>,
 }
 
 pub(crate) fn parsed_shell_script(
@@ -14,17 +16,10 @@ pub(crate) fn parsed_shell_script(
     shell: Shell,
 ) -> Result<(Token, PositionMap), ShellScriptFailsToParse> {
     let parsed = parse_script_with("", text, true, Some(shell));
-    let error = parsed
-        .notes
-        .iter()
-        .find(|note| note.severity == Severity::ErrorC);
-    match (error, parsed.root) {
-        (None, Some(root)) => Ok((root, parsed.positions)),
-        (Some(note), _) => Err(ShellScriptFailsToParse {
-            parser_message: note.message.clone(),
-        }),
-        (None, None) => Err(ShellScriptFailsToParse {
-            parser_message: "the parser returned no script".to_owned(),
+    match parsed.root {
+        Some(root) if !parsed.notes.iter().any(stops_the_parser) => Ok((root, parsed.positions)),
+        _ => Err(ShellScriptFailsToParse {
+            syntax_error: shell_syntax_error(text, shell, &parsed.notes),
         }),
     }
 }
