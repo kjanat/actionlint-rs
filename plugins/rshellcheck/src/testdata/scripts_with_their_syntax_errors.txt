@@ -53,10 +53,23 @@
 >    ^^ error: this "[[" has no closing "]]", bash stops here
   then echo a; fi
 ---
+  if [[ -n "$x"
+>    ^^ error: this "[[" has no closing "]]", bash stops here
+  # ]]
+  then echo a; fi
+---
+  if [[ -n $x && "a ]]" != b
+>    ^^ error: this "[[" has no closing "]]", bash stops here
+  then echo a; fi
+---
   if [ -n $x; then echo a; fi
 >    ^ error: this "[" has no closing "]", so the test always fails
 ---
   [ "$a" $operator "$b" ]
+> no error
+---
+  [ "$a" \
+    $operator "$b" ]&& echo a
 > no error
 ---
   if [[ $a \
@@ -108,6 +121,10 @@
 > ^^^^ error: this "case" has no "esac", bash stops here
     a) echo a ;;
   echo b
+---
+  case $x in
+> ^^^^ error: this "case" has no "esac", bash stops here
+    a) echo "esac" ;; # esac
 ---
   case $x in
     a) echo a
@@ -209,6 +226,11 @@
   cat <<"END (a) TEXT" | wc
 >     ^^ warning: no line ends this here document, the rest of the script becomes its text
 > help: add a line that holds only "END (a) TEXT"
+  hello
+---
+  cat <<--EOF
+>     ^^^ warning: no line ends this here document, the rest of the script becomes its text
+> help: add a line that holds only "-EOF"
   hello
 ---
   cat <<END\ TEXT | wc

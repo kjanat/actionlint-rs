@@ -297,9 +297,8 @@ impl<'script> ParseFailure<'script> {
             .into_iter()
             .flatten()
             .find(|(name, _)| *name == "case expression")?;
-        let closes = self
-            .rest(start)
-            .split(|character: char| character.is_whitespace() || ";&|()".contains(character))
+        let closes = without_quoted_text_and_comments(self.rest(start))
+            .split(ends_a_word)
             .any(|word| word == "esac");
         (!closes).then_some((start, PARSED_CONSTRUCT))
     }
@@ -392,7 +391,7 @@ impl<'script> ParseFailure<'script> {
             "'" if self.is_an_apostrophe(start) => {
                 error.with_help("put the text in double quotes to write an apostrophe")
             }
-            "{" if rest.contains('}') => {
+            "{" if without_quoted_text_and_comments(rest).contains('}') => {
                 error.with_help("a \"}\" ends the group only after a \";\" or a new line")
             }
             _ => error,
@@ -483,18 +482,51 @@ const DELIMITERS: [(&str, &str); 14] = [
 
 /// Bash reads some test expressions that ShellCheck can't, such as `[ "$a" $operator "$b" ]`.
 fn test_expression_has_its_closing(test: &str, opening: &str) -> bool {
-    let separates_words = |character: char| character.is_whitespace() || character == ';';
-    let after_the_opening = &test[opening.len()..];
+    let code = without_quoted_text_and_comments(&test[opening.len()..]);
     if opening == "[" {
-        return after_the_opening
+        return code
             .lines()
             .next()
-            .is_some_and(|line| line.split(separates_words).any(|word| word == "]"));
+            .is_some_and(|line| line.split(ends_a_word).any(|word| word == "]"));
     }
-    after_the_opening
-        .split(separates_words)
+    code.split(ends_a_word)
         .take_while(|word| !["[[", "then", "do"].contains(word))
-        .any(|word| word.ends_with("]]"))
+        .any(|word| word == "]]")
+}
+
+fn ends_a_word(character: char) -> bool {
+    character.is_whitespace() || ";&|()".contains(character)
+}
+
+/// The script with `_` for each quoted or escaped text, a space for each line continuation and
+/// no comments.
+fn without_quoted_text_and_comments(script: &str) -> String {
+    let mut code = String::new();
+    let mut open_quote = None;
+    let mut characters = script.chars();
+    while let Some(character) = characters.next() {
+        match (open_quote, character) {
+            (Some(quote), _) if character == quote => open_quote = None,
+            (Some('"') | None, '\\') => {
+                let escaped = characters.next();
+                if open_quote.is_none() {
+                    code.push(if escaped == Some('\n') { ' ' } else { '_' });
+                }
+            }
+            (None, '"' | '\'') => {
+                open_quote = Some(character);
+                code.push('_');
+            }
+            (None, '#') if code.chars().next_back().is_none_or(ends_a_word) => {
+                if characters.by_ref().any(|skipped| skipped == '\n') {
+                    code.push('\n');
+                }
+            }
+            (None, _) => code.push(character),
+            (Some(_), _) => {}
+        }
+    }
+    code
 }
 
 const CLOSING_KEYWORDS: [&str; 7] = ["then", "elif", "else", "fi", "done", "do", "esac"];
@@ -555,10 +587,10 @@ fn first_token(text: &str) -> &str {
 
 /// The word after `<<` without its quotes, as Bash compares it with each line.
 fn here_document_end_token(here_document: &str) -> Option<String> {
-    let word = here_document
-        .strip_prefix("<<")?
-        .trim_start_matches('-')
-        .trim_start_matches([' ', '\t']);
+    let after_the_operator = here_document
+        .strip_prefix("<<-")
+        .or_else(|| here_document.strip_prefix("<<"))?;
+    let word = after_the_operator.trim_start_matches([' ', '\t']);
     let mut end_token = String::new();
     let mut open_quote = None;
     let mut characters = word.chars().peekable();
