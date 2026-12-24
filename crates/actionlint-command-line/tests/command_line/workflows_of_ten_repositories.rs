@@ -1,16 +1,24 @@
 use std::path::Path;
 
 use actionlint_host_interfaces::{
-    CommitId, InMemoryRemoteRepositoryFiles, RemoteRepositoryFiles, RemoteRevision,
-    RevisionResolution,
+    CommitId, InMemoryRemoteRepositoryFiles, RemoteFileContent, RemoteRepositoryFiles,
+    RemoteRevision, RevisionResolution,
+};
+use serde_json::Value;
+
+use crate::command_line_test_support::{
+    ScratchTree, actionlint_in, file_at_commit, github_repository, text,
 };
 
-use crate::command_line_test_support::{ScratchTree, actionlint_in, github_repository, text};
-
 /// One `owner/repository ref commit` per line: the commit that each branch and tag in these
-/// workflows named on 2026-12-22. The check downloads the actions at those commits from GitHub.
+/// workflows named on 2026-12-22.
 const COMMITS_OF_NAMED_REFERENCES: &str =
     include_str!("fixtures/workflows-of-ten-repositories/commits-of-named-references.txt");
+
+/// Each file that the ten checks ask GitHub for, at its commit. The `text` is `null` for a path
+/// that the repository doesn't have.
+const DOWNLOADED_FILES: &str =
+    include_str!("fixtures/workflows-of-ten-repositories/downloaded-files.json");
 
 const DATE_OF_THE_RECORDED_COMMITS: &str = "2026-12-22";
 
@@ -35,9 +43,32 @@ fn cache_the_commits_of_named_references(tree: &ScratchTree) {
     }
 }
 
+fn cache_the_downloaded_files(tree: &ScratchTree) {
+    let files: Vec<Value> = serde_json::from_str(DOWNLOADED_FILES).unwrap();
+    for file in &files {
+        let field = |name: &str| file[name].as_str().unwrap();
+        let (owner, name) = field("repository").split_once('/').unwrap();
+        let location = file_at_commit(
+            github_repository(owner, name),
+            field("commit"),
+            field("path"),
+        );
+        match file["text"].as_str() {
+            Some(text) => tree.warm_cache_with_file_at_commit(&location, text),
+            None => similar_asserts::assert_eq!(
+                actual: tree
+                    .warming_cache(InMemoryRemoteRepositoryFiles::new())
+                    .fetch_file(&location),
+                expected: Ok(RemoteFileContent::NotFound),
+            ),
+        }
+    }
+}
+
 fn report_on(repository: &str, workflow: &str) -> String {
     let tree = ScratchTree::in_target_directory(&format!("ten-repositories-{repository}"));
     cache_the_commits_of_named_references(&tree);
+    cache_the_downloaded_files(&tree);
     let output = actionlint_in(
         &Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/command_line/fixtures/workflows-of-ten-repositories")
@@ -46,6 +77,7 @@ fn report_on(repository: &str, workflow: &str) -> String {
     .args([
         "check",
         "--no-config",
+        "--offline",
         "--as-of",
         DATE_OF_THE_RECORDED_COMMITS,
         "--output",
