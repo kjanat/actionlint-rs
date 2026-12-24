@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use actionlint_host_interfaces::{
     CommitId, CommittedFileLocation, InMemoryRemoteRepositoryFiles, RemoteCommit,
@@ -21,7 +22,9 @@ pub struct ScratchTree {
 
 impl ScratchTree {
     fn below(parent: &Path, name: &str) -> Self {
-        let directory = parent.join(format!("{name}-{}", std::process::id()));
+        static TREES: AtomicUsize = AtomicUsize::new(0);
+        let number = TREES.fetch_add(1, Ordering::Relaxed);
+        let directory = parent.join(format!("{name}-{}-{number}", std::process::id()));
         match fs::remove_dir_all(&directory) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => panic!("{error}"),
             _ => {}
