@@ -10,7 +10,6 @@ mod loose_mappings;
 mod lowerer;
 mod mapping_reading;
 mod problems;
-mod schema_positions;
 mod steps;
 mod triggers;
 mod uses_references;
@@ -34,7 +33,6 @@ pub use crate::problems::{
     ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, InsertedCollection, Lowered,
     LoweringProblem, LoweringProblemKind, ValueDomain,
 };
-pub use crate::schema_positions::{SCHEMA_DEFINITION_POSITIONS, SchemaDefinitionPosition};
 pub use crate::triggers::filter_pattern_kind;
 pub use crate::uses_references::{lower_job_uses, lower_step_uses};
 pub use crate::workflow::lower_workflow;

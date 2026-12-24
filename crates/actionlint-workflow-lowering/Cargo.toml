@@ -21,9 +21,8 @@ actionlint-workflow-model              = { workspace = true }
 actionlint-yaml-syntax                 = { workspace = true }
 
 [dev-dependencies]
-actionlint-conformance-testing = { path = "../actionlint-conformance-testing" }
-indoc                          = { workspace = true }
-similar-asserts.workspace      = true
+indoc                     = { workspace = true }
+similar-asserts.workspace = true
 
 [lints]
 workspace = true

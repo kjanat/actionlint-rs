@@ -21,7 +21,7 @@
 		"record:go-findings": "node scripts/record-go-findings.mjs",
 		"record:loose-mappings": "cargo run -p actionlint-conformance-testing --example record_loose_mapping_definitions",
 		"test:browser": "node --test tests/playground-browser.test.mjs",
-		"test:compatibility": "cargo test -p actionlint-conformance-testing --test comparison_against_go_findings --test reference_conformance --test yaml_parser_against_yamldotnet --test event_payload_table --test go_diagnostic_inventory --test loose_mapping_definitions --test expression_site_availability --test language_services_expression_cases -- --ignored && cargo test -p actionlint-workflow-lowering --test workflow_lowering -- --ignored",
+		"test:compatibility": "cargo test -p actionlint-conformance-testing --test comparison_against_go_findings --test reference_conformance --test yaml_parser_against_yamldotnet --test event_payload_table --test go_diagnostic_inventory --test loose_mapping_definitions --test expression_site_availability --test language_services_expression_cases --test workflow_schema_coverage -- --ignored",
 		"test:harness": "node --test scripts/compare.test.mjs scripts/record-go-findings.test.mjs",
 		"test:layers": "node --test scripts/check-crate-layers.test.mjs scripts/check-readable-string-literals.test.mjs scripts/check-binary-under-test-use.test.mjs scripts/check-fields-repeated-as-empty.test.mjs scripts/check-banned-words.test.mjs",
 		"test:playground": "node --test tests/playground-editor-data.test.mjs tests/playground-language-client.test.mjs tests/playground-language-server-worker.test.mjs tests/playground-panel-layout.test.mjs tests/playground-remote-retrieval.test.mjs tests/playground-workspace.test.mjs",

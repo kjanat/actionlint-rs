@@ -36,6 +36,7 @@ actionlint-compiled-plugins-for-tests  = { workspace = true }
 actionlint-expression-syntax           = { workspace = true }
 actionlint-expression-types            = { workspace = true }
 actionlint-github-runner-compatibility = { workspace = true }
+actionlint-template-tree               = { workspace = true }
 libtest-mimic                          = { workspace = true }
 similar-asserts.workspace              = true
 

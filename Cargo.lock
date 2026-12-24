@@ -155,6 +155,7 @@ dependencies = [
  "actionlint-rule-api",
  "actionlint-source-text",
  "actionlint-suppression-policy",
+ "actionlint-template-tree",
  "actionlint-workflow-lowering",
  "actionlint-workflow-model",
  "actionlint-yaml-syntax",
@@ -536,7 +537,6 @@ dependencies = [
 name = "actionlint-workflow-lowering"
 version = "0.0.0"
 dependencies = [
- "actionlint-conformance-testing",
  "actionlint-expression-syntax",
  "actionlint-github-runner-compatibility",
  "actionlint-glob-matching",
