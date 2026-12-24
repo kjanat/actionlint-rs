@@ -31,6 +31,9 @@ use actionlint::{
     resolved_lint_settings,
 };
 use actionlint::{PolicyNetworkAccess, acquire_enforced_lifecycle_policies};
+use actionlint_compiled_plugins_for_tests::{
+    misbehaving_plugin_component, rshellcheck_plugin_component, step_name_required_plugin_component,
+};
 use actionlint_github_runner_compatibility::{
     CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleRuleLevel,
     LifecycleSubject, NotificationSeverity, NotificationStart, ServerVersion, WorkflowService,
@@ -1165,12 +1168,6 @@ fn remote_action_files(
     ))
 }
 
-fn step_name_required_plugin_component() -> PathBuf {
-    actionlint_compiled_plugins_for_tests::compiled_plugin(
-        "actionlint_example_step_name_required_plugin.wasm",
-    )
-}
-
 #[test]
 fn every_remote_finding_with_plugins_notes_once_that_plugin_rules_skip_remote_documents() {
     let file_system = InMemoryFileSystem::new()
@@ -1185,7 +1182,7 @@ fn every_remote_finding_with_plugins_notes_once_that_plugin_rules_skip_remote_do
             ),
             &[PathBuf::from("repo")],
             &CommandLineSettings {
-                plugin_components: vec![step_name_required_plugin_component()],
+                plugin_components: vec![step_name_required_plugin_component().path()],
                 remote_findings,
                 ..CommandLineSettings::default()
             },
@@ -1206,12 +1203,6 @@ fn every_remote_finding_with_plugins_notes_once_that_plugin_rules_skip_remote_do
     similar_asserts::assert_eq!(actual: reasons(None), expected: Vec::<String>::new());
 }
 
-fn misbehaving_plugin_component() -> PathBuf {
-    actionlint_compiled_plugins_for_tests::compiled_plugin(
-        "actionlint_example_misbehaving_plugin.wasm",
-    )
-}
-
 #[test]
 fn a_shell_built_from_matrix_keys_takes_the_values_of_one_combination_at_a_time() {
     let file_system = InMemoryFileSystem::new()
@@ -1227,7 +1218,7 @@ fn a_shell_built_from_matrix_keys_takes_the_values_of_one_combination_at_a_time(
     let checked = check(
         &file_system,
         &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component()],
+            plugin_components: vec![misbehaving_plugin_component().path()],
             ..CommandLineSettings::default()
         },
     )
@@ -1261,7 +1252,7 @@ fn without_known_combinations_a_shell_takes_matrix_values_only_when_one_key_vari
     let checked = check(
         &file_system,
         &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component()],
+            plugin_components: vec![misbehaving_plugin_component().path()],
             ..CommandLineSettings::default()
         },
     )
@@ -1313,7 +1304,7 @@ fn a_script_rule_directive_stays_used_on_a_script_whose_shell_is_set_at_run_time
     let checked = check(
         &file_system,
         &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component()],
+            plugin_components: vec![misbehaving_plugin_component().path()],
             ..CommandLineSettings::default()
         },
     )
@@ -1338,7 +1329,7 @@ fn a_default_shell_set_at_run_time_is_noted_once_and_leaves_a_directive_on_a_che
     let checked = check(
         &file_system,
         &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component()],
+            plugin_components: vec![misbehaving_plugin_component().path()],
             ..CommandLineSettings::default()
         },
     )
@@ -1380,7 +1371,7 @@ fn a_script_without_a_plugin_is_noted_only_while_a_script_rule_is_enabled() {
         let checked = check(
             &file_system,
             &CommandLineSettings {
-                plugin_components: vec![misbehaving_plugin_component()],
+                plugin_components: vec![misbehaving_plugin_component().path()],
                 ..CommandLineSettings::default()
             },
         )
@@ -1420,7 +1411,7 @@ fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_note
     let checked = check(
         &file_system,
         &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component()],
+            plugin_components: vec![misbehaving_plugin_component().path()],
             ..CommandLineSettings::default()
         },
     )
@@ -1481,10 +1472,6 @@ fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_note
     );
 }
 
-fn rshellcheck_plugin_component() -> PathBuf {
-    actionlint_compiled_plugins_for_tests::compiled_plugin("actionlint_plugin_rshellcheck.wasm")
-}
-
 fn checked_with_rshellcheck(workflow: &str, configuration: &str) -> CheckedProject {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
@@ -1507,7 +1494,7 @@ fn checked_with_rshellcheck(workflow: &str, configuration: &str) -> CheckedProje
         &environment,
         &[PathBuf::from("repo")],
         &CommandLineSettings {
-            plugin_components: vec![rshellcheck_plugin_component()],
+            plugin_components: vec![rshellcheck_plugin_component().path()],
             ..CommandLineSettings::default()
         },
     )
@@ -1703,7 +1690,7 @@ fn an_ignored_shell_name_error_leaves_the_unchecked_script_note_on_the_shell() {
     let checked = check(
         &file_system,
         &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component()],
+            plugin_components: vec![misbehaving_plugin_component().path()],
             ..CommandLineSettings::default()
         },
     )
@@ -1736,7 +1723,7 @@ fn an_ignored_shell_name_error_leaves_no_script_note_while_every_script_rule_is_
     let checked = check(
         &file_system,
         &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component()],
+            plugin_components: vec![misbehaving_plugin_component().path()],
             ..CommandLineSettings::default()
         },
     )

@@ -369,7 +369,7 @@ fn every_missing_row_with_a_fixture_is_a_finding_only_go_reports_on_that_fixture
                 &recorded_go_findings().assessment_date,
                 recorded,
                 &ComparisonPlugins::rshellcheck(
-                    actionlint_compiled_plugins_for_tests::compiled_plugins_directory(),
+                    actionlint_compiled_plugins_for_tests::rshellcheck_plugin_component().path(),
                 ),
             )
             .unwrap_or_else(|error| panic!("{fixture}: {error:?}"));

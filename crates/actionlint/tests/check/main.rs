@@ -9,6 +9,7 @@ use actionlint::{
     PluginFailureCause, PluginLimits, PluginRuntime, check_paths, check_paths_with_plugins,
     check_verdict, load_plugins,
 };
+use actionlint_compiled_plugins_for_tests::misbehaving_plugin_component;
 use actionlint_host_interfaces::{
     CommitId, CommittedFileLocation, DirectoryEntry, DirectoryEntryKind,
     EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure, GitError,
@@ -1164,12 +1165,6 @@ fn a_wrong_input_type_between_two_remote_workflows_blocks_the_check() {
     );
 }
 
-fn misbehaving_plugin_component() -> PathBuf {
-    actionlint_compiled_plugins_for_tests::compiled_plugin(
-        "actionlint_example_misbehaving_plugin.wasm",
-    )
-}
-
 #[test]
 fn a_trapping_plugin_gives_the_plugin_failures_verdict() {
     let file_system = InMemoryFileSystem::new().with_file(
@@ -1192,7 +1187,7 @@ fn a_trapping_plugin_gives_the_plugin_failures_verdict() {
     );
     let plugins = load_plugins(
         &[ConfiguredPlugin::component(
-            misbehaving_plugin_component(),
+            misbehaving_plugin_component().path(),
             "{}".to_owned(),
         )],
         &runtime,

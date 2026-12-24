@@ -1,8 +1,8 @@
 use std::path::Path;
 
-use crate::command_line_test_support::{
-    RSHELLCHECK_PLUGIN, ScratchTree, actionlint_in, plugin_component, text,
-};
+use actionlint_compiled_plugins_for_tests::rshellcheck_plugin_component;
+
+use crate::command_line_test_support::{ScratchTree, actionlint_in, text};
 
 #[test]
 fn the_report_on_run_scripts_with_syntax_errors() {
@@ -21,7 +21,7 @@ fn the_report_on_run_scripts_with_syntax_errors() {
     ])
     .arg(tree.cache_directory())
     .arg("--plugin")
-    .arg(plugin_component(RSHELLCHECK_PLUGIN))
+    .arg(rshellcheck_plugin_component().path())
     .arg(".github/workflows/release.yml")
     .output()
     .expect("start the actionlint binary");

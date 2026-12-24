@@ -1,7 +1,7 @@
-use std::fs;
 use std::path::Path;
 use std::sync::OnceLock;
 
+use actionlint_compiled_plugins_for_tests::rshellcheck_plugin_component;
 use actionlint_diagnostic::{Completeness, IncompletenessNote, Severity};
 use actionlint_plugin_host::{
     CompiledComponentStorage, PluginCallFailure, PluginComponent, PluginFailureCause, PluginHost,
@@ -17,18 +17,9 @@ use indoc::{formatdoc, indoc};
 
 mod errexit_status;
 
-const COMPONENT: &str = "actionlint_plugin_rshellcheck.wasm";
-
 const RULE: &str = "rshellcheck";
 
 const NO_OPTIONS: &str = "{}";
-
-fn component_bytes() -> Vec<u8> {
-    fs::read(actionlint_compiled_plugins_for_tests::compiled_plugin(
-        COMPONENT,
-    ))
-    .unwrap()
-}
 
 fn shared_host() -> &'static PluginHost {
     static HOST: OnceLock<PluginHost> = OnceLock::new();
@@ -47,8 +38,8 @@ fn run_with_options(options: &str, project: &Project) -> PluginRun {
     let host = shared_host();
     let plugin = host
         .load(PluginComponent {
-            display_name: COMPONENT,
-            bytes: &component_bytes(),
+            display_name: rshellcheck_plugin_component().file_name(),
+            bytes: &rshellcheck_plugin_component().bytes(),
         })
         .unwrap()
         .with_options(options.to_owned());
@@ -339,8 +330,8 @@ const UNQUOTED_VARIABLE: &str = indoc! {r#"
 fn errexit_status_waits_for_the_configuration_and_shellcheck_runs_by_default() {
     let plugin = shared_host()
         .load(PluginComponent {
-            display_name: COMPONENT,
-            bytes: &component_bytes(),
+            display_name: rshellcheck_plugin_component().file_name(),
+            bytes: &rshellcheck_plugin_component().bytes(),
         })
         .unwrap();
     similar_asserts::assert_eq!(

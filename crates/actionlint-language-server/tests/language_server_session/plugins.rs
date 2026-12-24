@@ -1,7 +1,10 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use actionlint::{
     CommandLineSettings, CompiledComponentStorage, PluginLimits, PluginRuntime, PluginSupport,
+};
+use actionlint_compiled_plugins_for_tests::{
+    misbehaving_plugin_component, rshellcheck_plugin_component, step_name_required_plugin_component,
 };
 use indoc::indoc;
 
@@ -21,18 +24,14 @@ const WORKFLOW_WITH_AN_UNNAMED_STEP: &str = indoc! {r#"
           - run: echo unnamed
 "#};
 
-pub(crate) fn plugin_component(file_name: &str) -> PathBuf {
-    actionlint_compiled_plugins_for_tests::compiled_plugin(file_name)
-}
-
 #[test]
 fn a_plugin_compiles_once_for_all_analyses_and_again_after_its_component_file_changes() {
     let component = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
         "language-server-session-plugin-{}.wasm",
         std::process::id()
     ));
-    let step_name_required = plugin_component("actionlint_example_step_name_required_plugin.wasm");
-    let misbehaving = plugin_component("actionlint_example_misbehaving_plugin.wasm");
+    let step_name_required = step_name_required_plugin_component().path();
+    let misbehaving = misbehaving_plugin_component().path();
     std::fs::copy(&step_name_required, &component).unwrap();
     let runtime = PluginRuntime::new(
         PluginLimits::default(),
@@ -100,7 +99,7 @@ fn a_shellcheck_finding_offers_the_shellcheck_fix_as_a_quick_fix_that_needs_revi
     let mut editor = Editor::in_workspace();
     editor.plugins = PluginSupport::RunComponents(runtime);
     editor.settings = CommandLineSettings {
-        plugin_components: vec![plugin_component("actionlint_plugin_rshellcheck.wasm")],
+        plugin_components: vec![rshellcheck_plugin_component().path()],
         ..CommandLineSettings::default()
     };
     editor.open(WORKFLOW, 1, WORKFLOW_THAT_ECHOES_AN_UNQUOTED_VARIABLE);

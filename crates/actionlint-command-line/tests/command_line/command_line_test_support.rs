@@ -274,11 +274,3 @@ pub fn offline_json_check_report(
 ) -> JsonCheckReport {
     json_check_report_of(&offline_json_check(directory, cache_directory, arguments))
 }
-
-pub fn plugin_component(file_name: &str) -> PathBuf {
-    actionlint_compiled_plugins_for_tests::compiled_plugin(file_name)
-}
-
-pub const STEP_NAME_REQUIRED_PLUGIN: &str = "actionlint_example_step_name_required_plugin.wasm";
-pub const MISBEHAVING_PLUGIN: &str = "actionlint_example_misbehaving_plugin.wasm";
-pub const RSHELLCHECK_PLUGIN: &str = "actionlint_plugin_rshellcheck.wasm";

@@ -22,7 +22,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &repository_root(),
         &conformance_crate_directory().join(RECORDED_GO_FINDINGS_FILE),
         &ComparisonPlugins::rshellcheck(
-            actionlint_compiled_plugins_for_tests::compiled_plugins_directory(),
+            actionlint_compiled_plugins_for_tests::rshellcheck_plugin_component().path(),
         ),
     )
     .map_err(|error| format!("{error:?}"))?;

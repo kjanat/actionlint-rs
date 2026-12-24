@@ -3,13 +3,16 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Output, Stdio};
 
+use actionlint_compiled_plugins_for_tests::{
+    CompiledPluginComponent, misbehaving_plugin_component, rshellcheck_plugin_component,
+    step_name_required_plugin_component,
+};
 use serde_json::{Value, json};
 
 use crate::binary_under_test::actionlint_command;
 use crate::command_line_test_support::{
-    Finding, JsonCheckReport, MISBEHAVING_PLUGIN, RSHELLCHECK_PLUGIN, STEP_NAME_REQUIRED_PLUGIN,
-    ScratchTree, actionlint_in, file_at_named_reference, finding, github_repository,
-    json_check_report_of, offline_json_check_report, parsed_json, plugin_component, run_in, text,
+    Finding, JsonCheckReport, ScratchTree, actionlint_in, file_at_named_reference, finding,
+    github_repository, json_check_report_of, offline_json_check_report, parsed_json, run_in, text,
 };
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
@@ -107,7 +110,7 @@ fn an_installed_rshellcheck_plugin_reports_its_shellcheck_codes_and_the_configur
  {
     let tree = ScratchTree::git_repository_in_target_directory("cli-rshellcheck-plugin");
     tree.write(WORKFLOW, WORKFLOW_WITH_UNQUOTED_EXPANSIONS);
-    let component = plugin_component(RSHELLCHECK_PLUGIN);
+    let component = rshellcheck_plugin_component().path();
     let installed = run_in(
         tree.root(),
         &["plugin", "install", "--json", component.to_str().unwrap()],
@@ -711,13 +714,17 @@ const WORKFLOW_WITH_UNNAMED_STEPS: &str = indoc! {r#"
 
 const MISSING_STEP_NAME: &str = "example:step-name-required/missing-step-name";
 
-fn check_with_plugins(tree: &ScratchTree, components: &[&str], path: &str) -> Output {
+fn check_with_plugins(
+    tree: &ScratchTree,
+    components: &[CompiledPluginComponent],
+    path: &str,
+) -> Output {
     let mut command = actionlint_in(tree.root());
     command
         .args(["check", "--json", "--offline", "--cache-directory"])
         .arg(tree.cache_directory());
     for component in components {
-        command.arg("--plugin").arg(plugin_component(component));
+        command.arg("--plugin").arg(component.path());
     }
     command.arg(path).output().unwrap()
 }
@@ -740,7 +747,7 @@ fn reported_rules(output: &Output) -> Vec<String> {
 #[test]
 fn the_example_plugin_reports_through_check_and_an_inline_directive_suppresses_it() {
     let tree = repository_with_unnamed_steps("cli-plugin-flag");
-    let output = check_with_plugins(&tree, &[STEP_NAME_REQUIRED_PLUGIN], ".");
+    let output = check_with_plugins(&tree, &[step_name_required_plugin_component()], ".");
     similar_asserts::assert_eq!(
         actual: json_check_report_of(&output),
         expected: JsonCheckReport {
@@ -783,27 +790,27 @@ fn a_cache_directory_inside_the_repository_never_supplies_compiled_plugin_code()
               cache-directory: .cache/actionlint
         "#},
     );
-    let check_with = |component: &str| {
+    let check_with = |component: CompiledPluginComponent| {
         actionlint_in(tree.root())
             .args(["check", "--json", "--plugin"])
-            .arg(plugin_component(component))
+            .arg(component.path())
             .arg(WORKFLOW)
             .output()
             .unwrap()
     };
     similar_asserts::assert_eq!(
-        actual: reported_rules(&check_with(STEP_NAME_REQUIRED_PLUGIN)),
+        actual: reported_rules(&check_with(step_name_required_plugin_component())),
         expected: ["example:step-name-required"],
     );
     similar_asserts::assert_eq!(
-        actual: reported_rules(&check_with(MISBEHAVING_PLUGIN)),
+        actual: reported_rules(&check_with(misbehaving_plugin_component())),
         expected: ["misbehaving:misbehave", "inline-suppression"],
     );
     similar_asserts::assert_eq!(
         actual: files_below(&tree.path(".cache/actionlint")),
         expected: Vec::<PathBuf>::new(),
     );
-    let output = check_with(STEP_NAME_REQUIRED_PLUGIN);
+    let output = check_with(step_name_required_plugin_component());
     similar_asserts::assert_eq!(
         actual: (reported_rules(&output), output.status.code()),
         expected: (vec!["example:step-name-required".to_owned()], Some(0)),
@@ -832,7 +839,7 @@ fn compiled_plugin_code_lands_in_the_user_cache_directory_and_the_next_run_reads
             .args(["check", "--json", "--offline", "--cache-directory"])
             .arg(tree.cache_directory())
             .arg("--plugin")
-            .arg(plugin_component(STEP_NAME_REQUIRED_PLUGIN))
+            .arg(step_name_required_plugin_component().path())
             .env("HOME", tree.path("home"))
             .env("XDG_CACHE_HOME", &user_cache)
             .output()
@@ -881,7 +888,11 @@ fn a_trapping_plugin_leaves_the_report_incomplete_and_exits_with_status_two() {
                     run: echo named
         "#},
     );
-    let report = json_check_report_of(&check_with_plugins(&tree, &[MISBEHAVING_PLUGIN], "."));
+    let report = json_check_report_of(&check_with_plugins(
+        &tree,
+        &[misbehaving_plugin_component()],
+        ".",
+    ));
     similar_asserts::assert_eq!(
         actual: (report.findings, report.complete, report.exit_code),
         expected: (Vec::new(), false, Some(2)),
@@ -912,7 +923,14 @@ fn a_plugin_that_traps_on_one_file_leaves_the_findings_of_the_other_rules_plugin
         WORKFLOW,
         &workflow_with_an_unknown_key_and_an_unnamed_step("ordinary"),
     );
-    let output = check_with_plugins(&tree, &[MISBEHAVING_PLUGIN, STEP_NAME_REQUIRED_PLUGIN], ".");
+    let output = check_with_plugins(
+        &tree,
+        &[
+            misbehaving_plugin_component(),
+            step_name_required_plugin_component(),
+        ],
+        ".",
+    );
     let report = json_check_report_of(&output);
     let unknown_key = |file: &str| finding(file, "syntax-check/unknown-key", "error");
     let missing_step_name = |file: &str| {
@@ -960,7 +978,7 @@ fn a_text_report_leaves_the_note_of_a_trapping_plugin_on_standard_error() {
             .args(["check", "-o", format, "--offline", "--cache-directory"])
             .arg(tree.cache_directory())
             .arg("--plugin")
-            .arg(plugin_component(MISBEHAVING_PLUGIN))
+            .arg(misbehaving_plugin_component().path())
             .arg(".")
             .output()
             .unwrap();
@@ -988,7 +1006,14 @@ fn a_text_report_leaves_the_note_of_a_trapping_plugin_on_standard_error() {
 #[test]
 fn every_repeated_plugin_flag_runs_its_plugin() {
     let tree = repository_with_unnamed_steps("cli-repeated-plugin-flag");
-    let output = check_with_plugins(&tree, &[STEP_NAME_REQUIRED_PLUGIN, MISBEHAVING_PLUGIN], ".");
+    let output = check_with_plugins(
+        &tree,
+        &[
+            step_name_required_plugin_component(),
+            misbehaving_plugin_component(),
+        ],
+        ".",
+    );
     similar_asserts::assert_eq!(
         actual: (reported_rules(&output), output.status.code()),
         expected: (
@@ -1004,7 +1029,7 @@ fn every_repeated_plugin_flag_runs_its_plugin() {
 #[test]
 fn plugins_that_cannot_load_are_operational_failures() {
     let tree = repository_with_unnamed_steps("cli-plugins-that-cannot-load");
-    let step_name_required = plugin_component(STEP_NAME_REQUIRED_PLUGIN);
+    let step_name_required = step_name_required_plugin_component().path();
     let check_with = |components: &[&Path]| {
         let mut command = actionlint_in(tree.root());
         command

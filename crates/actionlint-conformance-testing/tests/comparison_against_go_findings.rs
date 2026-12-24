@@ -27,7 +27,7 @@ fn recorded_go_findings() -> Result<RecordedGoFindings, Failed> {
 
 fn comparison_plugins() -> ComparisonPlugins {
     ComparisonPlugins::rshellcheck(
-        actionlint_compiled_plugins_for_tests::compiled_plugins_directory(),
+        actionlint_compiled_plugins_for_tests::rshellcheck_plugin_component().path(),
     )
 }
 

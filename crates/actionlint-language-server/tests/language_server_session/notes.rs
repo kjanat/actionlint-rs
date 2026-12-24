@@ -1,11 +1,11 @@
 use actionlint::{
     CommandLineSettings, CompiledComponentStorage, PluginLimits, PluginRuntime, PluginSupport,
 };
+use actionlint_compiled_plugins_for_tests::rshellcheck_plugin_component;
 use actionlint_language_server::AnalysisNote;
 use indoc::indoc;
 use serde_json::{Value, json};
 
-use crate::plugins::plugin_component;
 use crate::{Editor, disk, methods, position_of, publication, publications, uri_of};
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
@@ -77,7 +77,7 @@ fn run_rshellcheck_plugin_in(editor: &mut Editor) {
         CompiledComponentStorage::ProcessMemory,
     ));
     editor.settings = CommandLineSettings {
-        plugin_components: vec![plugin_component("actionlint_plugin_rshellcheck.wasm")],
+        plugin_components: vec![rshellcheck_plugin_component().path()],
         ..CommandLineSettings::default()
     };
 }

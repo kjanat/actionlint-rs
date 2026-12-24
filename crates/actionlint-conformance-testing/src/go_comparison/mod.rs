@@ -23,8 +23,8 @@ pub use recorded_go_findings::{
 };
 pub use rust_findings::{
     ComparisonPlugins, EnforcedPolicyFixture, FixtureGoArgumentError, GoTestProject,
-    GoTestProjectFile, INPUT_CONFIGURATION_FILE_NAME, RSHELLCHECK_COMPONENT_FILE_NAME,
-    RUST_CONFIGURATION_WITHOUT_SETTINGS, RecordedGoCheckFlags, RustCheckInputs, RustFinding,
-    RustFindingsError, SHELLCHECK_RULE_OF_RSHELLCHECK, go_test_project, observe_rust_findings,
+    GoTestProjectFile, INPUT_CONFIGURATION_FILE_NAME, RUST_CONFIGURATION_WITHOUT_SETTINGS,
+    RecordedGoCheckFlags, RustCheckInputs, RustFinding, RustFindingsError,
+    SHELLCHECK_RULE_OF_RSHELLCHECK, go_test_project, observe_rust_findings,
     recorded_go_check_flags, rust_configuration_text, rust_findings_of_report,
 };

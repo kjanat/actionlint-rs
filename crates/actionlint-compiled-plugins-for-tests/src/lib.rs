@@ -1,21 +1,71 @@
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
-/// The path of a compiled plugin.
-///
-/// # Panics
-///
-/// When the plugin isn't compiled.
+/// A plugin component that `mise run plugins` compiles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CompiledPluginComponent {
+    file_name: &'static str,
+}
+
+/// The plugin of `plugins/rshellcheck`.
 #[must_use]
-pub fn compiled_plugin(file_name: &str) -> PathBuf {
-    let path = compiled_plugins_directory().join(file_name);
-    assert!(
-        path.is_file(),
-        "{}: `mise run plugins` builds the plugin components",
-        path.display()
-    );
-    path
+pub const fn rshellcheck_plugin_component() -> CompiledPluginComponent {
+    CompiledPluginComponent {
+        file_name: "actionlint_plugin_rshellcheck.wasm",
+    }
+}
+
+/// The plugin of `examples/plugins/step-name-required`.
+#[must_use]
+pub const fn step_name_required_plugin_component() -> CompiledPluginComponent {
+    CompiledPluginComponent {
+        file_name: "actionlint_example_step_name_required_plugin.wasm",
+    }
+}
+
+/// The plugin of `examples/plugins/misbehaving`.
+#[must_use]
+pub const fn misbehaving_plugin_component() -> CompiledPluginComponent {
+    CompiledPluginComponent {
+        file_name: "actionlint_example_misbehaving_plugin.wasm",
+    }
+}
+
+impl CompiledPluginComponent {
+    /// The name of the component file in the directory that `mise run plugins` writes to.
+    #[must_use]
+    pub const fn file_name(self) -> &'static str {
+        self.file_name
+    }
+
+    /// The path of the compiled component.
+    ///
+    /// # Panics
+    ///
+    /// When the plugin isn't compiled.
+    #[must_use]
+    pub fn path(self) -> PathBuf {
+        let path = compiled_plugins_directory().join(self.file_name);
+        assert!(
+            path.is_file(),
+            "{}: `mise run plugins` builds the plugin components",
+            path.display()
+        );
+        path
+    }
+
+    /// The bytes of the compiled component.
+    ///
+    /// # Panics
+    ///
+    /// When the plugin isn't compiled, or when its file can't be read.
+    #[must_use]
+    pub fn bytes(self) -> Vec<u8> {
+        let path = self.path();
+        fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+    }
 }
 
 const PLUGINS_IN_THE_TARGET_DIRECTORY: &str = "wasm32-wasip2/release";
@@ -31,8 +81,7 @@ const PLUGINS_IN_THE_TARGET_DIRECTORY: &str = "wasm32-wasip2/release";
 /// When `cargo metadata` gives no target directory.
 ///
 /// [build-dir]: https://doc.rust-lang.org/cargo/reference/config.html#buildbuild-dir
-#[must_use]
-pub fn compiled_plugins_directory() -> &'static Path {
+fn compiled_plugins_directory() -> &'static Path {
     static DIRECTORY: OnceLock<PathBuf> = OnceLock::new();
     DIRECTORY.get_or_init(|| {
         plugins_beside_the_running_test()
@@ -47,7 +96,7 @@ fn plugins_beside_the_running_test() -> Option<PathBuf> {
         .map(|directory| directory.join(PLUGINS_IN_THE_TARGET_DIRECTORY))
         .find(|directory| {
             directory
-                .join("actionlint_plugin_rshellcheck.wasm")
+                .join(rshellcheck_plugin_component().file_name())
                 .is_file()
         })
 }

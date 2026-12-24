@@ -41,8 +41,6 @@ const ENFORCED_POLICY_DIRECTORY: &str = "enforced-policies";
 /// The Go recording runs with `--no-tools`, which turns its ShellCheck rule off.
 pub const SHELLCHECK_RULE_OF_RSHELLCHECK: &str = "rshellcheck";
 
-pub const RSHELLCHECK_COMPONENT_FILE_NAME: &str = "actionlint_plugin_rshellcheck.wasm";
-
 #[derive(Clone)]
 pub struct ComparisonPlugins {
     pub runtime: PluginRuntime,
@@ -50,13 +48,13 @@ pub struct ComparisonPlugins {
 }
 
 impl ComparisonPlugins {
-    pub fn rshellcheck(component_directory: &Path) -> Self {
+    pub fn rshellcheck(component: PathBuf) -> Self {
         Self {
             runtime: PluginRuntime::new(
                 PluginLimits::default(),
                 CompiledComponentStorage::ProcessMemory,
             ),
-            components: vec![component_directory.join(RSHELLCHECK_COMPONENT_FILE_NAME)],
+            components: vec![component],
         }
     }
 }
