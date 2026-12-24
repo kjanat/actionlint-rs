@@ -373,9 +373,10 @@ server use that reading. A script in a language without a reader, and a Python,
 JavaScript or Rust script that fails to parse, is a place these rules leave
 unevaluated.
 
-`actionlint-workflow-command-parsing` parses the workflow command lines that the
-runner reads from the output of a step and the records of the environment files
-such as `GITHUB_OUTPUT`.
+The modules `workflow_command_lines` and `runner_file_records` of
+`actionlint-builtin-rules` parse the workflow command lines that the runner
+reads from the output of a step and the records of the environment files such
+as `GITHUB_OUTPUT`.
 
 A rule that parses a script, such as ShellCheck, Ruff or Shuck, is a plugin on
 the `run-script` subject. The host owns the rule, the diagnostic and the
@@ -474,11 +475,10 @@ that `actionlint-webassembly-bindings` depends on.
 | 1     | `actionlint-workflow-model`              | the typed model, job graph, matrix domains, runners, conditions        |
 | 1     | `actionlint-workflow-lowering`           | YAML tree to model, file dialects                                      |
 | 1     | `actionlint-analysis-cancellation`       | cooperative cancellation of a running analysis                         |
-| 1     | `actionlint-workflow-command-parsing`    | workflow command lines and environment file records                    |
 | 2     | `actionlint-project-model`               | the immutable `Project`, the call graph, the settings of each step     |
 | 2     | `actionlint-typed-project-expressions`   | every expression of the project with its type                          |
 | 2     | `actionlint-rule-api`                    | `Rule`, `Subject`, `RuleContext`, `Reporter`                           |
-| 2     | `actionlint-builtin-rules`               | the rules                                                              |
+| 2     | `actionlint-builtin-rules`               | the rules, workflow command lines and environment file records         |
 | 2     | `actionlint-suppression-policy`          | inline directives, configured ignores, thresholds                      |
 | 2     | `actionlint-shell-command-analysis`      | the language, interpreter, arguments and options of a shell command    |
 | 2     | `actionlint-run-script-template-values`  | constant values of a template in a run script                          |

@@ -31,10 +31,8 @@ shuck-semantic                    = { workspace = true }
 syn                               = { workspace = true }
 
 [dev-dependencies]
-actionlint-workflow-command-parsing = { workspace = true }
-indoc                               = { workspace = true }
-serde_json                          = { workspace = true }
-similar-asserts.workspace           = true
+indoc                     = { workspace = true }
+similar-asserts.workspace = true
 
 [lints]
 workspace = true

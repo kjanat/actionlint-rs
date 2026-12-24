@@ -1,4 +1,6 @@
-use actionlint_workflow_command_parsing::{WorkflowCommandLineProblem, WorkflowCommandReader};
+use actionlint_builtin_rules::workflow_command_lines::{
+    WorkflowCommandLineProblem, WorkflowCommandReader,
+};
 use serde_json::Value;
 
 /// The runner's `ActionCommand.TryParseV2` read each line of this capture, and the capture

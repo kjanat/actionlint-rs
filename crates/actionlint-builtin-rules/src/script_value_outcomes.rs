@@ -8,12 +8,12 @@ use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
 use actionlint_project_model::{EffectiveShell, SettingOrigin, steps_in_sequence};
 use actionlint_run_script_reading::{RunnerFile, literal_runner_file_contents, read_script};
 use actionlint_shell_command_analysis::CustomShells;
-use actionlint_workflow_command_parsing::runner_file_record_values;
 use actionlint_workflow_model::{
     ActionExecution, ActionManifest, EmbeddedExpression, InterpolatedSegment, RunnerPlatform, Step,
     StepExecution, StepSequenceItems, Templated, TemplatedMappingEntry, UndeterminedRunnerPlatform,
 };
 
+use crate::runner_file_records::runner_file_record_values;
 use crate::script_injection::GITHUB_SCRIPT_ACTION_PREFIX;
 use crate::script_interpolation::reference_path;
 use crate::script_shell::{ScriptReaderChoice, script_reader_choice};

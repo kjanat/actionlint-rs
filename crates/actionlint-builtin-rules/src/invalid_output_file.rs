@@ -4,13 +4,13 @@ use actionlint_rule_api::{
 };
 use actionlint_run_script_reading::{RunnerFile, literal_runner_file_contents};
 use actionlint_shell_command_analysis::CustomShells;
-use actionlint_workflow_command_parsing::{
-    RunnerFileLineEnds, RunnerFileRecordProblem, runner_file_record_problem,
-};
 use actionlint_workflow_model::RunnerPlatform;
 
 use crate::run_script_reading_or_unevaluated_place::read_run_script_or_report_the_unevaluated_place;
 use crate::run_script_source_span::source_span_of_run_script_bytes;
+use crate::runner_file_records::{
+    RunnerFileLineEnds, RunnerFileRecordProblem, runner_file_record_problem,
+};
 use crate::script_shell::{script_reader_choice, shell_command_options_stop_the_script_commands};
 
 pub struct InvalidOutputFile {

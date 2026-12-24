@@ -76,12 +76,12 @@ dependencies = [
  "actionlint-suppression-policy",
  "actionlint-template-tree",
  "actionlint-typed-project-expressions",
- "actionlint-workflow-command-parsing",
  "actionlint-workflow-lowering",
  "actionlint-workflow-model",
  "actionlint-yaml-syntax",
  "indoc",
  "jiff-tzdb",
+ "serde_json",
  "similar-asserts",
  "unicode-width",
 ]
@@ -397,7 +397,6 @@ version = "0.0.0"
 dependencies = [
  "actionlint-expression-syntax",
  "actionlint-shell-command-analysis",
- "actionlint-workflow-command-parsing",
  "indoc",
  "oxc_allocator",
  "oxc_ast",
@@ -409,7 +408,6 @@ dependencies = [
  "ruff_python_ast",
  "ruff_python_parser",
  "ruff_text_size",
- "serde_json",
  "shuck-ast",
  "shuck-indexer",
  "shuck-parser",
@@ -501,16 +499,6 @@ dependencies = [
  "similar-asserts",
  "tsify",
  "wasm-bindgen",
-]
-
-[[package]]
-name = "actionlint-workflow-command-parsing"
-version = "0.0.0"
-dependencies = [
- "actionlint-github-runner-compatibility",
- "indoc",
- "serde_json",
- "similar-asserts",
 ]
 
 [[package]]

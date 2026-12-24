@@ -1,8 +1,8 @@
+use actionlint_builtin_rules::workflow_command_lines::WorkflowCommandReader;
 use actionlint_run_script_reading::{
     ScriptReaderLanguage, WrittenText, literal_standard_output_lines, read_script,
 };
 use actionlint_shell_command_analysis::ShellDialect;
-use actionlint_workflow_command_parsing::WorkflowCommandReader;
 use serde_json::Value;
 
 /// Bash 5.3 ran each script of this capture with the runner's Bash options, and the capture
