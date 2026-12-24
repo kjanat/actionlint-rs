@@ -496,7 +496,7 @@ that `actionlint-webassembly-bindings` depends on.
 | 4     | `actionlint-fix-application`             | applies fixes, prints diffs                                            |
 | 4     | `actionlint`                             | the public library API, re-exported from the crates above              |
 | 4     | `actionlint-language-server`             | LSP                                                                    |
-| 4     | `actionlint-command-line`                | the `actionlint` binary                                                |
+| 4     | `actionlint-command-line`                | the command tree as a library, the `actionlint` binary that runs it    |
 | 4     | `actionlint-webassembly-bindings`        | the browser package                                                    |
 | 5     | `actionlint-conformance-testing`         | differential runs against `upstream/actionlint` and GitHub test data   |
 
