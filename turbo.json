@@ -256,23 +256,6 @@
 			],
 			"outputs": []
 		},
-		"//#lint:clippy-webassembly-crates": {
-			"env": [
-				"RUSTFLAGS"
-			],
-			"inputs": [
-				"crates/**",
-				"!crates/*/tools/*/bin/**",
-				"!crates/*/tools/*/obj/**",
-				"plugins/*/Cargo.toml",
-				"examples/plugins/*/Cargo.toml",
-				"Cargo.toml",
-				"Cargo.lock",
-				".cargo/**",
-				"clippy.toml"
-			],
-			"outputs": []
-		},
 		"//#check:layers": {
 			"env": [
 				"RUSTFLAGS"
@@ -287,7 +270,9 @@
 				"Cargo.lock",
 				".cargo/**",
 				"clippy.toml",
-				"scripts/check-crate-layers.mjs"
+				"scripts/check-crate-layers.mjs",
+				"scripts/check-fields-repeated-as-empty.mjs",
+				"scripts/check-readable-string-literals.mjs"
 			],
 			"outputs": []
 		},
@@ -485,7 +470,6 @@
 				"//#lint:format",
 				"//#lint:clippy",
 				"//#lint:clippy-webassembly-bindings",
-				"//#lint:clippy-webassembly-crates",
 				"//#check:layers",
 				"//#check:readable-string-literals",
 				"//#check:binary-under-test-use",

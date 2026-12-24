@@ -73,7 +73,7 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - A message names an invisible or unusual character by code point, such as `U+200B`.
 - Syntax differences between file kinds live in the `FileDialect` table.
 - File, Git and network access happens before analysis. Analysis reads an immutable `Project`.
-- Layer 1 and layer 2 crates build for `wasm32-unknown-unknown`.
+- A `portable` crate builds for `wasm32-unknown-unknown` and for the host from one source.
 
 ## GitHub Actions behaviour
 
@@ -159,7 +159,7 @@ also applies the machine setup of the global mise configuration.
 | Command                          | What it does                                                                                             |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `mise run format`                | Formats the repository with kprint.                                                                      |
-| `mise run lint`                  | Checks formatting and runs Clippy for the host and for WebAssembly.                                      |
+| `mise run lint`                  | Checks formatting, crate layers and compile-target classes. Runs Clippy for the host and WebAssembly.    |
 | `mise run test`                  | Runs the Rust tests.                                                                                     |
 | `mise run wasm`                  | Rebuilds `pkg/` and formats it.                                                                          |
 | `mise run test:js`               | Builds the site and runs the Node.js tests.                                                              |
@@ -174,11 +174,23 @@ also applies the machine setup of the global mise configuration.
 
 A crate declares each workspace crate it uses in its own `Cargo.toml`.
 Add a dependency only on a crate in the same layer or a lower one.
-A new crate sets `layer` under `[package.metadata.actionlint]`. `mise run lint`
-fails on an upward dependency, on a layer 1 or layer 2 crate that fails to build
-for WebAssembly, and on a native-only dependency in the facade or in a crate that
-`pkg/` links. Put native HTTP, Git, file system and plugin code behind
-`cfg(not(target_arch = "wasm32"))`.
+A new crate sets `layer` and `compile-target` under `[package.metadata.actionlint]`.
+The compile-target class is `portable`, `native`, `wasip2-guest`, `browser-artefact` or `development`.
+A `portable` crate is one source for `wasm32-unknown-unknown` and for the host.
+`mise run lint` fails on an upward dependency, and on a `portable` crate with one of these:
+
+- a Clippy warning or a build failure for WebAssembly
+- a normal dependency on a `native` crate
+- `std::fs`, `std::process`, `std::thread`, `std::env`, `std::net`, `SystemTime::now` or `Instant::now` outside tests
+- a `cfg` predicate with a name other than `test` and `target_pointer_width`
+- a dependency under a `[target.…]` table
+- an external dependency outside the list that `scripts/check-crate-layers.mjs` keeps for that crate
+
+It fails on a `wasip2-guest` crate with a normal dependency on a crate of another class.
+`scripts/check-crate-layers.mjs` lists the places that break these rules today.
+Delete an entry when its code moves. `mise run lint` fails on an entry whose violation is gone.
+Put new native HTTP, Git, file system and plugin code in a `native` crate,
+behind a trait that the `portable` crate declares.
 
 After a push to `master`, check the two workflows: CI and Pages. Compatibility starts by hand.
 

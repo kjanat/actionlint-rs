@@ -50,7 +50,7 @@ const wordsBeforeATypeDefinitionOrBlock = new Set([
 	'macro_rules',
 ]);
 
-function codeWithoutCommentsAndStringContents(rustSource) {
+export function codeWithoutCommentsAndStringContents(rustSource) {
 	const characters = rustSource.split('');
 	for (const piece of commentsStringsAndCharactersIn(rustSource)) {
 		const [from, to, replacement] = piece.kind === 'comment'
@@ -63,7 +63,7 @@ function codeWithoutCommentsAndStringContents(rustSource) {
 	return characters.join('');
 }
 
-function closingBraceOf(code, openingBrace) {
+export function closingBraceOf(code, openingBrace) {
 	let depth = 0;
 	for (let index = openingBrace; index < code.length; index++) {
 		if (code[index] === '{') depth++;
@@ -75,7 +75,7 @@ function closingBraceOf(code, openingBrace) {
 	return code.length;
 }
 
-function topLevelEntriesBetween(code, start, end) {
+export function topLevelEntriesBetween(code, start, end) {
 	const entries = [];
 	let depth = 0;
 	let entryStart = start;
@@ -115,7 +115,7 @@ function endOfItem(code, start) {
 	return code.length;
 }
 
-function rangesOfTestItems(code) {
+export function rangesOfTestItems(code) {
 	const ranges = [];
 	for (const attribute of code.matchAll(/#\[cfg\(([^\]]*)\)\]/g)) {
 		if (!predicateRequiresTest(attribute[1])) continue;
@@ -345,7 +345,7 @@ export function fieldsRepeatedAsEmpty(rustFiles) {
 		.sort((left, right) => right.count - left.count || left.typeName.localeCompare(right.typeName));
 }
 
-function rustSourceFilesBelow(directory) {
+export function rustSourceFilesBelow(directory) {
 	const files = [];
 	for (const entry of readdirSync(directory, { withFileTypes: true })) {
 		const path = join(directory, entry.name);

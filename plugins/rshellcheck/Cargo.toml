@@ -8,7 +8,8 @@ license     = "GPL-3.0-or-later"
 publish     = { workspace = true }
 
 [package.metadata.actionlint]
-layer = 4
+layer          = 4
+compile-target = "wasip2-guest"
 
 [lib]
 crate-type = ["cdylib"]

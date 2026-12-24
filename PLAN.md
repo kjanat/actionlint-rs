@@ -458,10 +458,15 @@ Each handler calls one library function and renders its result. Report formats:
 
 ## Crates
 
-A crate depends only on crates in its own layer or a lower one. Layer 1 and
-layer 2 crates build for `wasm32-unknown-unknown`. Each crate records its layer
-in `[package.metadata.actionlint]`. `scripts/check-crate-layers.mjs` checks both
-rules in `mise run lint`, and CI runs it.
+A crate depends only on crates in its own layer or a lower one. Each crate
+records its layer and its compile-target class in
+`[package.metadata.actionlint]`. The class is `portable`, `native`,
+`wasip2-guest`, `browser-artefact` or `development`. A `portable` crate builds
+for `wasm32-unknown-unknown` and for the host from one source. Every crate of
+layer 1 and layer 2 is `portable`, and so is every crate of layer 3 and layer 4
+that `actionlint-webassembly-bindings` depends on.
+`scripts/check-crate-layers.mjs` checks the layers and the classes in
+`mise run lint`, and CI runs it.
 
 | Layer | Crate                                    | Holds                                                                  |
 | ----- | ---------------------------------------- | ---------------------------------------------------------------------- |

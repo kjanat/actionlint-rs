@@ -16,7 +16,6 @@
 		"format:wasm-package": "kprint fmt --no-gitignore pkg",
 		"lint:clippy": "cargo clippy --workspace --all-targets -- -D warnings",
 		"lint:clippy-webassembly-bindings": "cargo clippy -p actionlint-webassembly-bindings --lib --target wasm32-unknown-unknown -- -D warnings",
-		"lint:clippy-webassembly-crates": "cargo clippy -p actionlint -p actionlint-host-interfaces -p actionlint-project-discovery -p actionlint-reference-resolution -p actionlint-configuration -p actionlint-plugin-registry -p actionlint-language-server --lib --target wasm32-unknown-unknown -- -D warnings",
 		"lint:format": "kprint check",
 		"record:event-payloads": "cargo run -p actionlint-conformance-testing --example record_event_payload_table",
 		"record:go-findings": "node scripts/record-go-findings.mjs",

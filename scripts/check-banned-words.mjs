@@ -151,6 +151,11 @@ export const linesThatKeepAnExternalName = [
 		reason: 'the line names a crate of crates.io',
 	},
 	{
+		path: 'scripts/check-crate-layers.mjs',
+		line: `\t\t'shuck-${wordForWhatSomethingMeans}',`,
+		reason: 'the line names a crate of crates.io',
+	},
+	{
 		path: 'crates/actionlint-run-script-reading/src/run_script_variables.rs',
 		line: `use shuck_${wordForWhatSomethingMeans}::{`,
 		reason: 'the line names a crate of crates.io',
