@@ -13,7 +13,6 @@ dependencies = [
  "actionlint-configuration-editing",
  "actionlint-diagnostic",
  "actionlint-fix-application",
- "actionlint-github-runner-compatibility",
  "actionlint-glob-matching",
  "actionlint-host-interfaces",
  "actionlint-native-host-implementations",
@@ -66,7 +65,6 @@ dependencies = [
  "actionlint-analysis-engine",
  "actionlint-diagnostic",
  "actionlint-github-actions-expressions",
- "actionlint-github-runner-compatibility",
  "actionlint-glob-matching",
  "actionlint-project-model",
  "actionlint-rule-api",
@@ -110,8 +108,8 @@ version = "0.0.0"
 dependencies = [
  "actionlint-builtin-rules",
  "actionlint-diagnostic",
- "actionlint-github-runner-compatibility",
  "actionlint-glob-matching",
+ "actionlint-project-model",
  "actionlint-rule-api",
  "actionlint-shell-command-analysis",
  "actionlint-source-text",
@@ -192,13 +190,6 @@ version = "0.0.0"
 dependencies = [
  "actionlint-source-text",
  "indoc",
- "similar-asserts",
-]
-
-[[package]]
-name = "actionlint-github-runner-compatibility"
-version = "0.0.0"
-dependencies = [
  "similar-asserts",
 ]
 
@@ -333,7 +324,6 @@ version = "0.0.0"
 dependencies = [
  "actionlint-diagnostic",
  "actionlint-github-actions-expressions",
- "actionlint-github-runner-compatibility",
  "actionlint-source-text",
  "actionlint-template-tree",
  "actionlint-workflow-lowering",
@@ -436,7 +426,6 @@ dependencies = [
  "actionlint-builtin-rules",
  "actionlint-diagnostic",
  "actionlint-github-actions-expressions",
- "actionlint-github-runner-compatibility",
  "actionlint-glob-matching",
  "actionlint-project-model",
  "actionlint-rule-api",

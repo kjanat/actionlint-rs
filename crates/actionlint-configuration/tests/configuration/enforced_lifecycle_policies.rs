@@ -4,7 +4,7 @@ use actionlint_configuration::{
     ConfigurationFormat, ConfigurationProblemKind, DeclaredLifecyclePolicies, ExpectedValue,
     ParsedEnforcedLifecyclePolicyLayer, parse_enforced_lifecycle_policy_layer,
 };
-use actionlint_github_runner_compatibility::{
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleSubject,
     NotificationSeverity, NotificationStart,
 };

@@ -22,11 +22,10 @@ actionlint-workflow-model             = { workspace = true }
 actionlint-yaml-syntax                = { workspace = true }
 
 [dev-dependencies]
-actionlint-analysis-engine             = { workspace = true }
-actionlint-builtin-rules               = { workspace = true }
-actionlint-github-runner-compatibility = { workspace = true }
-indoc                                  = { workspace = true }
-similar-asserts.workspace              = true
+actionlint-analysis-engine = { workspace = true }
+actionlint-builtin-rules   = { workspace = true }
+indoc                      = { workspace = true }
+similar-asserts.workspace  = true
 
 [build-dependencies]
 serde_json = { workspace = true }

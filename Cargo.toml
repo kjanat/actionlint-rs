@@ -21,7 +21,6 @@ actionlint-configuration-editing       = { path = "crates/actionlint-configurati
 actionlint-diagnostic                  = { path = "crates/actionlint-diagnostic" }
 actionlint-fix-application             = { path = "crates/actionlint-fix-application" }
 actionlint-github-actions-expressions  = { path = "crates/actionlint-github-actions-expressions" }
-actionlint-github-runner-compatibility = { path = "crates/actionlint-github-runner-compatibility" }
 actionlint-glob-matching               = { path = "crates/actionlint-glob-matching" }
 actionlint-host-interfaces             = { path = "crates/actionlint-host-interfaces" }
 actionlint-language-server             = { path = "crates/actionlint-language-server" }

@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{
     LifecyclePolicyEnforcement, LifecyclePolicyReport, LifecycleReport, Severity,
 };
-use actionlint_github_runner_compatibility::{
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     LifecycleEnforcement, LifecycleEvent, NotificationSeverity, ReportedLifecyclePolicy,
 };
 

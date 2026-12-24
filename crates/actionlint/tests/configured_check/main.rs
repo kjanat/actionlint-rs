@@ -31,10 +31,6 @@ use actionlint::{
     resolved_lint_settings,
 };
 use actionlint::{PolicyNetworkAccess, acquire_enforced_lifecycle_policies};
-use actionlint_github_runner_compatibility::{
-    CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleRuleLevel,
-    LifecycleSubject, NotificationSeverity, NotificationStart, ServerVersion, WorkflowService,
-};
 use actionlint_glob_matching::parse_runner_label_pattern;
 use actionlint_host_interfaces::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, HttpClient, HttpFailure,
@@ -44,6 +40,10 @@ use actionlint_host_interfaces::{
 use actionlint_plugin_host::compiled_plugins_for_tests::{
     host_protocol_probe_plugin_component, rshellcheck_plugin_component,
     step_name_required_plugin_component,
+};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
+    CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleRuleLevel,
+    LifecycleSubject, NotificationSeverity, NotificationStart, ServerVersion, WorkflowService,
 };
 use actionlint_suppression_policy::{RuleEnablement, SuppressionPermission};
 

@@ -1,6 +1,5 @@
 mod calendar_date;
 mod lifecycle;
-mod node_releases;
 mod runner_inventory;
 mod runner_support;
 
@@ -13,10 +12,6 @@ pub use lifecycle::{
     NotificationSeverity, NotificationStart, ProofCombination, ReportedLifecyclePolicy,
     SERVICE_KIND_NAMES, ServerVersion, ServiceKind, WorkflowService, WorkflowServiceProblem,
     assess_lifecycle_finding, assess_lifecycle_proof,
-};
-pub use node_releases::{
-    NODE_RELEASE_SCHEDULE_URL, NodeLifecycle, NodeRelease, NodeReleasePhase, node_lifecycle,
-    node_major_of_selector,
 };
 pub use runner_inventory::{InventoryFreshness, InventoryRunner, RunnerInventory};
 pub use runner_support::{

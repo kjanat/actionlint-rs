@@ -1,5 +1,5 @@
-use crate::calendar_date::CalendarDate;
-use crate::lifecycle::{
+use crate::runner_inventory_and_support_lifecycle::calendar_date::CalendarDate;
+use crate::runner_inventory_and_support_lifecycle::lifecycle::{
     LifecycleEvent, LifecycleEventKind, LifecycleEventTiming, LifecycleProof, LifecycleSubject,
     ProofCombination, ServerVersion, ServiceKind, WorkflowService,
 };
@@ -487,8 +487,8 @@ mod tests {
         RunnerSupportCatalog, RunnerSupportPolicy, ServiceScope, SupportChange, SupportState,
         builtin_runner_support_catalog, normalized_architecture, runner_support_problems,
     };
-    use crate::calendar_date::CalendarDate;
-    use crate::lifecycle::{
+    use crate::runner_inventory_and_support_lifecycle::calendar_date::CalendarDate;
+    use crate::runner_inventory_and_support_lifecycle::lifecycle::{
         LifecycleEventKind, LifecycleEventTiming, ProofCombination, WorkflowService,
     };
 

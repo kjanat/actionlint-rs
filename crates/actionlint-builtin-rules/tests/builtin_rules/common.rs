@@ -1,7 +1,7 @@
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_diagnostic::{EvaluationPoint, FixApplicability, ReportedText, Severity};
-use actionlint_github_runner_compatibility::CalendarDate;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
     ProjectBuilder, ReferenceUnavailability, RepositoryFileMode, RepositoryFileModes,

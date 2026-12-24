@@ -7,9 +7,9 @@ use actionlint_configuration::{
     ConfigurationFormat, ConfigurationProblemKind, DeclaredLifecyclePolicies,
     parse_enforced_lifecycle_policy_layer,
 };
-use actionlint_github_runner_compatibility::LifecyclePolicy;
 use actionlint_host_interfaces::{FileSystem, FileSystemError};
 use actionlint_project_discovery::lexically_normalized_path;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
 use actionlint_source_text::{ColumnUnit, SourceId, SourceText};
 use url::Url;
 

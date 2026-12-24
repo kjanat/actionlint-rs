@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use actionlint_github_runner_compatibility::{
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     CalendarDate, InventoryFreshness, InventoryRunner, RunnerCapability, RunnerHostingKind,
     RunnerInventory, RunnerOperatingSystemKind, RunnerSupportCatalog, RunnerSupportPolicy,
     ServerVersion, ServiceKind, ServiceScope, SupportChange, SupportState, normalized_architecture,

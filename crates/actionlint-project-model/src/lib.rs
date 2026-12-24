@@ -5,6 +5,7 @@ mod evaluation_points;
 mod project;
 mod project_call_graph;
 mod repository_files;
+pub mod runner_inventory_and_support_lifecycle;
 mod step_sequences;
 mod step_site_settings;
 mod step_sites;

@@ -28,10 +28,10 @@ pub use actionlint_configuration as configuration;
 pub use actionlint_configuration_editing as configuration_editing;
 pub use actionlint_diagnostic as diagnostic;
 pub use actionlint_fix_application as fix_application;
-pub use actionlint_github_runner_compatibility::{
+pub use actionlint_project_model as project_model;
+pub use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     CalendarDate, WorkflowService, WorkflowServiceProblem,
 };
-pub use actionlint_project_model as project_model;
 pub use actionlint_report_rendering as report_rendering;
 pub use actionlint_rule_api as rule_api;
 pub use actionlint_shell_command_analysis as shell_command_analysis;

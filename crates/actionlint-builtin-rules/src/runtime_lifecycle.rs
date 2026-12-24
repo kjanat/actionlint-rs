@@ -1,9 +1,8 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
-use actionlint_github_runner_compatibility::{
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     LifecycleFindingDecision, LifecyclePolicy, LifecyclePolicySets, LifecycleProof,
-    LifecycleRuleLevel, NODE_RELEASE_SCHEDULE_URL, NodeReleasePhase, WorkflowService,
-    assess_lifecycle_finding, node_lifecycle,
+    LifecycleRuleLevel, WorkflowService, assess_lifecycle_finding,
 };
 use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
@@ -11,6 +10,7 @@ use actionlint_rule_api::{
 use actionlint_workflow_model::{ActionHost, Templated, TemplatedMappingEntry, UsesReference};
 
 use crate::lifecycle_report::{lifecycle_report_of, severity_of};
+use crate::node_release_schedule::{NODE_RELEASE_SCHEDULE_URL, NodeReleasePhase, node_lifecycle};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RuntimeLifecycle {

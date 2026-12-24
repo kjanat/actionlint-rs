@@ -1,4 +1,4 @@
-use crate::calendar_date::CalendarDate;
+use crate::runner_inventory_and_support_lifecycle::calendar_date::CalendarDate;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LifecycleSubject {
@@ -563,7 +563,7 @@ mod tests {
         ServerVersion, ServiceKind, WorkflowService, WorkflowServiceProblem,
         assess_lifecycle_finding, assess_lifecycle_proof,
     };
-    use crate::calendar_date::CalendarDate;
+    use crate::runner_inventory_and_support_lifecycle::calendar_date::CalendarDate;
 
     fn reported_under_project_policies(
         proof: &LifecycleProof,

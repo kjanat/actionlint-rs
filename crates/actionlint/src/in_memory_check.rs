@@ -12,7 +12,7 @@ use actionlint_project_discovery::classify_discovered_file;
 use actionlint_project_model::RepositoryFileScope;
 
 use crate::check::{CheckError, CheckedProject, PluginSupport};
-use actionlint_github_runner_compatibility::CalendarDate;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 
 use crate::configured_check::{
     CheckEnvironment, CommandLineSettings, ConfigurationChoice, RunnerHostInputs,

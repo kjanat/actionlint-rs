@@ -3,7 +3,7 @@ use indoc::indoc;
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::{BuiltinRuleInputs, builtin_rule_set_with_inputs};
 use actionlint_diagnostic::{RuleId, Severity};
-use actionlint_github_runner_compatibility::{
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleSubject,
     NotificationSeverity, NotificationStart,
 };

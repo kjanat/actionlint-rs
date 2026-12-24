@@ -1,11 +1,11 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_runner_compatibility::{
+use actionlint_project_model::RunnerProvider;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     LifecycleEventKind, LifecycleEventTiming, LifecycleFindingDecision, LifecyclePolicy,
     LifecyclePolicySets, LifecycleRuleLevel, RunnerCandidate, RunnerHostingKind,
     RunnerOperatingSystemKind, RunnerSupportProblem, SupportState, WorkflowService,
     assess_lifecycle_finding, builtin_runner_support_catalog, runner_support_problems,
 };
-use actionlint_project_model::RunnerProvider;
 
 use crate::lifecycle_report::{lifecycle_report_of, severity_of};
 use actionlint_rule_api::{

@@ -3,7 +3,6 @@ use std::error::Error;
 use std::fmt;
 
 use actionlint_diagnostic::{Completeness, Location};
-use actionlint_github_runner_compatibility::{CalendarDate, RunnerInventory};
 use actionlint_source_text::{ByteOffset, SourceId, SourceText, SourceTextTooLarge, Span};
 use actionlint_template_tree::{TemplateProblem, TemplateProblemKind, read_template_tree};
 use actionlint_workflow_lowering::{
@@ -23,6 +22,7 @@ use crate::repository_files::{
     RepositoryFileMode, RepositoryFileModes, RepositoryFileScope, RepositoryPathPresence,
     UnknownRepositoryPathPresence,
 };
+use crate::runner_inventory_and_support_lifecycle::{CalendarDate, RunnerInventory};
 use crate::unavailable_references::{CachedAnswerAfterRefetchFailure, UnavailableReference};
 use crate::uses_sites::{InvocationKind, UsesResolution, UsesSite, UsesSiteId, uses_sites_of};
 use crate::workflow_names::{DeclaredWorkflowName, WorkflowNameDeclaration, WorkflowNameInventory};

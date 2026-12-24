@@ -56,6 +56,7 @@ mod missing_permissions;
 mod misspelled_action_metadata_key;
 mod mixed_type_comparisons;
 mod mixed_type_matrix_filters;
+mod node_release_schedule;
 mod numeric_values;
 mod object_rendered_as_text;
 mod parallel_steps;
@@ -110,10 +111,10 @@ mod yaml_syntax_problem_wording;
 mod yaml_syntax_problem_wording_tests;
 
 use actionlint_diagnostic::DiagnosticWording;
-use actionlint_github_runner_compatibility::{
+use actionlint_glob_matching::FilterPatternProblemKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     LifecyclePolicy, LifecycleRuleLevel, WorkflowService,
 };
-use actionlint_glob_matching::FilterPatternProblemKind;
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleSet};
 use actionlint_shell_command_analysis::CustomShells;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;

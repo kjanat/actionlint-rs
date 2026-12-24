@@ -1,7 +1,7 @@
 use indoc::indoc;
 
 use actionlint_configuration::{ConfigurationFormat, ConfigurationProblemKind, ExpectedValue};
-use actionlint_github_runner_compatibility::{
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleSubject,
     NotificationSeverity, NotificationStart, ServerVersion, ServiceKind, WorkflowService,
 };

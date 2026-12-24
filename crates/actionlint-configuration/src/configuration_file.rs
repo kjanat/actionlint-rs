@@ -5,13 +5,13 @@ use actionlint_builtin_rules::{
     MissingPermissions, PermissionRequirement, RepositoryNames, RepositoryRunnerLabels,
     TimeoutMinutes,
 };
-use actionlint_github_runner_compatibility::{
+use actionlint_glob_matching::{
+    FilterPattern, FilterPatternKind, parse_filter_pattern, parse_runner_label_pattern,
+};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     LIFECYCLE_EVENT_KIND_NAMES, LIFECYCLE_SUBJECT_NAMES, LifecycleEventKind, LifecycleNotification,
     LifecyclePolicy, LifecycleSubject, NOTIFICATION_SEVERITY_NAMES, NotificationSeverity,
     NotificationStart, SERVICE_KIND_NAMES, ServerVersion, ServiceKind, WorkflowService,
-};
-use actionlint_glob_matching::{
-    FilterPattern, FilterPatternKind, parse_filter_pattern, parse_runner_label_pattern,
 };
 use actionlint_rule_api::Rule;
 use actionlint_shell_command_analysis::{

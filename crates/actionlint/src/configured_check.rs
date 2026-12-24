@@ -16,10 +16,6 @@ use actionlint_configuration::{
     parse_runner_snapshot, resolve_lint_settings,
 };
 use actionlint_diagnostic::{Completeness, Diagnostic, DiagnosticCode, Location, RuleId, Severity};
-use actionlint_github_runner_compatibility::{
-    CalendarDate, LifecyclePolicy, LifecycleRuleLevel, NotificationSeverity, RunnerInventory,
-    WorkflowService,
-};
 use actionlint_host_interfaces::{
     DEFAULT_NAMED_REFERENCE_FRESHNESS, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
     GitRepository, NamedReferenceFreshness, NetworkAccess, RemoteFileCachePolicy,
@@ -30,6 +26,10 @@ use actionlint_project_discovery::{
     DiscoveredProject, DiscoveryError, LocatedProjectRoot, RequestedFileInProjectRoot,
     RequestedPathsInProjectRoot, discover_requested_paths, display_path_from_working_directory,
     lexically_normalized_path, locate_project_root,
+};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
+    CalendarDate, LifecyclePolicy, LifecycleRuleLevel, NotificationSeverity, RunnerInventory,
+    WorkflowService,
 };
 use actionlint_project_model::{Project, ProjectBuilder, RepositoryFileScope, RunnerProvider};
 use actionlint_rule_api::{Rule, RuleDeclaration};

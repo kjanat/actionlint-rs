@@ -3,9 +3,9 @@ use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
 use actionlint_github_actions_expressions::runner_values::LooseJsonValue;
-use actionlint_github_runner_compatibility::RunnerInventory;
 use actionlint_glob_matching::RunnerLabelPattern;
 use actionlint_project_model::RunnerProvider;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerInventory;
 use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
 };

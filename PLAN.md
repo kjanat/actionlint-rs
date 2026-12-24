@@ -467,7 +467,6 @@ that `actionlint-webassembly-bindings` depends on.
 | ----- | ---------------------------------------- | ---------------------------------------------------------------------- |
 | 1     | `actionlint-source-text`                 | source ids, spans, line index, column conversions                      |
 | 1     | `actionlint-diagnostic`                  | `Diagnostic`, `Severity`, `RuleId`, `Fix`, `Completeness`              |
-| 1     | `actionlint-github-runner-compatibility` | calendar dates, lifecycle policies, runner support, Node.js releases   |
 | 1     | `actionlint-yaml-syntax`                 | lossless YAML tree with anchors, aliases and tags                      |
 | 1     | `actionlint-github-actions-expressions`  | expression parser, .NET value rules, types, constants, taint tracing   |
 | 1     | `actionlint-glob-matching`               | syntax and matching of filter patterns and runner label patterns       |
@@ -475,7 +474,7 @@ that `actionlint-webassembly-bindings` depends on.
 | 1     | `actionlint-workflow-model`              | the typed model, job graph, matrix domains, runners, conditions        |
 | 1     | `actionlint-workflow-lowering`           | YAML tree to model, file dialects                                      |
 | 1     | `actionlint-analysis-cancellation`       | cooperative cancellation of a running analysis                         |
-| 2     | `actionlint-project-model`               | the immutable `Project`, the call graph, the settings of each step     |
+| 2     | `actionlint-project-model`               | `Project`, call graph, step settings, runner support and lifecycles    |
 | 2     | `actionlint-typed-project-expressions`   | every expression of the project with its type                          |
 | 2     | `actionlint-rule-api`                    | `Rule`, `Subject`, `RuleContext`, `Reporter`                           |
 | 2     | `actionlint-builtin-rules`               | the rules, workflow command lines and environment file records         |
@@ -508,8 +507,7 @@ Each step ends when its exit condition holds in CI.
    the harness into `actionlint-conformance-testing`. Exit: the harness runs the
    Go binary and the Rust binary over the corpus and writes a report.
 2. **Syntax.** `actionlint-source-text`, `actionlint-yaml-syntax`,
-   `actionlint-github-actions-expressions`,
-   `actionlint-github-runner-compatibility`, `actionlint-glob-matching`. Exit:
+   `actionlint-github-actions-expressions`, `actionlint-glob-matching`. Exit:
    the ported conformance data for expressions, YAML scalars and globs passes.
 3. **Model and lowering.** Both document kinds, the dialect table,
    `UsesReference`. Exit: every workflow and action manifest in the corpus

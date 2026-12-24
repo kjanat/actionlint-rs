@@ -1,4 +1,4 @@
-use crate::runner_support::{
+use crate::runner_inventory_and_support_lifecycle::runner_support::{
     RunnerCandidate, RunnerHostingKind, RunnerOperatingSystemKind, RunnerSupportCatalog,
     builtin_runner_support_catalog,
 };
@@ -98,7 +98,9 @@ impl RunnerInventory {
 #[cfg(test)]
 mod tests {
     use super::{InventoryFreshness, InventoryRunner, RunnerInventory};
-    use crate::runner_support::{RunnerHostingKind, RunnerOperatingSystemKind};
+    use crate::runner_inventory_and_support_lifecycle::runner_support::{
+        RunnerHostingKind, RunnerOperatingSystemKind,
+    };
 
     fn inventory() -> RunnerInventory {
         let runner = |name: &str, labels: &[&str], group: Option<&str>| InventoryRunner {
