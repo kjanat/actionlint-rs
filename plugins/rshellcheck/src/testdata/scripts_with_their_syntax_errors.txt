@@ -72,6 +72,21 @@
     $operator "$b" ]&& echo a
 > no error
 ---
+  [ "$a" $operator "$b" ']' && [ "$a" $operator "$b" \]
+> no error
+---
+  [ "$a" $operator "$b" "]"
+> no error
+---
+  [ "$a" $operator "\"]" ]
+> no error
+---
+  if [[ $a eq 2 ]]; then echo a; fi
+>    ^^ error: this "[[" holds no valid test, bash stops here
+---
+  if [ $a ] [ $b ]; then echo a; fi
+>           ^ error: "[" isn't valid in this "if"
+---
   if [[ $a \
       != $b ]]; then echo a; fi
 > no error
@@ -96,7 +111,7 @@
 ---
   if a; then b
   else if c; then d
-> ^^^^ error: "else if" starts a second "if" that has no "fi", bash stops here
+> ^^^^^^^ error: "else if" starts a second "if" that has no "fi", bash stops here
 > help: write "elif"
   fi
 ---
@@ -163,7 +178,8 @@
 > ^^^ error: this function has no "{" before its body, bash stops here
 ---
   x=$(if true; then)
->              ^^^^ error: this "then" isn't complete, bash stops here
+>              ^^^^ error: "then" has no command after it, bash stops here
+> help: write "true" where nothing should run
 ---
   echo a
   fi
@@ -171,7 +187,7 @@
 ---
   echo a
   done
-> ^^^^ error: this "done" has no "for", "while" or "until" before it, bash stops here
+> ^^^^ error: this "done" has no "for", "while", "until" or "select" before it, bash stops here
 ---
   echo a
   }
@@ -250,3 +266,58 @@
   # shellcheck disable=SC1072,SC1073
   echo "a
 > no error
+---
+  f() {
+    cat <<EOF
+    hello
+    EOF
+>   ^^^ error: this line doesn't end the here document, the rest of the script becomes its text, bash stops here
+> help: write "EOF" alone on its line, without spaces around it
+  }
+---
+  cat <<'a'b
+  hello
+  ab
+> no error
+---
+  echo `echo \$x; fi`
+>                 ^^ error: this "fi" has no "if" before it
+---
+  trap 'if true; then echo x' EXIT
+>       ^^ error: this "if" has no "fi"
+---
+  cat <<
+>     ^^ error: "<<" has no word after it, bash stops here
+  echo after
+---
+  echo $(( (1*)+1 ))
+>      ^^^ error: this "$((" isn't complete
+---
+  if a; then
+    b
+    # shellcheck disable=SC2086
+>   ^^^^^^^^^^^^^^^^^^^^^^^^^^^ warning: no command follows this directive, so ShellCheck checks nothing in this script
+> help: put the directive on the line above a command
+  fi
+---
+  echo a
+  # shellcheck disable=SC2086
+> ^^^^^^^^^^^^^^^^^^^^^^^^^^^ warning: no command follows this directive, so ShellCheck checks nothing in this script
+> help: put the directive on the line above a command
+---
+  git[ "$a"
+>    ^ error: this "[" starts an array index that has no closing "]", bash stops here
+  echo b
+---
+  echo a | then b
+>          ^^^^ error: this "then" has no "if" before it, bash stops here
+---
+  [[ $a -xz $b ]]
+>       ^^^ error: "-xz" isn't an operator in "[[", bash stops here
+---
+  a=(1 (2 3))
+  echo "${a[@]}"
+> no error
+---
+  time || echo a
+> ^^^^ error: "time" has no command after it, bash stops here

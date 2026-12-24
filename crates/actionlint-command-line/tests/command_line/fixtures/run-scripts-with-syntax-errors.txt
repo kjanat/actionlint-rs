@@ -4,7 +4,7 @@
 .github/workflows/release.yml:22:22: error: this single quote is never closed, bash stops here [rshellcheck/SC1073]
     help: put the text in double quotes to write an apostrophe
 .github/workflows/release.yml:25:16: error: this double quote is never closed, bash stops here [rshellcheck/SC1073]
-.github/workflows/release.yml:32:11: error: this "done" has no "for", "while" or "until" before it, bash stops here [rshellcheck/SC1089]
+.github/workflows/release.yml:32:11: error: this "done" has no "for", "while", "until" or "select" before it, bash stops here [rshellcheck/SC1089]
 .github/workflows/release.yml:37:13: warning: this line doesn't end the here document, the rest of the script becomes its text [rshellcheck/SC1039]
     help: write "EOF" alone on its line, without spaces around it
 .github/workflows/release.yml:41:11: error: this "if" has no "fi", bash stops here (when ${{ github.event_name == 'push' && 'if true; then' || 'true' }} is "if true; then") [rshellcheck/SC1046]

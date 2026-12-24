@@ -22,15 +22,7 @@ const WORKFLOW_WITH_AN_UNNAMED_STEP: &str = indoc! {r#"
 "#};
 
 pub(crate) fn plugin_component(file_name: &str) -> PathBuf {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("../wasm32-wasip2/release")
-        .join(file_name);
-    assert!(
-        path.is_file(),
-        "{}: `mise run plugins` builds the plugin components",
-        path.display()
-    );
-    path
+    actionlint_compiled_plugins_for_tests::compiled_plugin(file_name)
 }
 
 #[test]

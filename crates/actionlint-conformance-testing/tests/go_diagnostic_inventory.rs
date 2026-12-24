@@ -369,7 +369,7 @@ fn every_missing_row_with_a_fixture_is_a_finding_only_go_reports_on_that_fixture
                 &recorded_go_findings().assessment_date,
                 recorded,
                 &ComparisonPlugins::rshellcheck(
-                    &Path::new(env!("CARGO_TARGET_TMPDIR")).join("../wasm32-wasip2/release"),
+                    actionlint_compiled_plugins_for_tests::compiled_plugins_directory(),
                 ),
             )
             .unwrap_or_else(|error| panic!("{fixture}: {error:?}"));

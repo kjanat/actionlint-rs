@@ -1166,14 +1166,9 @@ fn remote_action_files(
 }
 
 fn step_name_required_plugin_component() -> PathBuf {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("../wasm32-wasip2/release/actionlint_example_step_name_required_plugin.wasm");
-    assert!(
-        path.is_file(),
-        "{}: `mise run plugins` builds the plugin components",
-        path.display()
-    );
-    path
+    actionlint_compiled_plugins_for_tests::compiled_plugin(
+        "actionlint_example_step_name_required_plugin.wasm",
+    )
 }
 
 #[test]
@@ -1212,14 +1207,9 @@ fn every_remote_finding_with_plugins_notes_once_that_plugin_rules_skip_remote_do
 }
 
 fn misbehaving_plugin_component() -> PathBuf {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("../wasm32-wasip2/release/actionlint_example_misbehaving_plugin.wasm");
-    assert!(
-        path.is_file(),
-        "{}: `mise run plugins` builds the plugin components",
-        path.display()
-    );
-    path
+    actionlint_compiled_plugins_for_tests::compiled_plugin(
+        "actionlint_example_misbehaving_plugin.wasm",
+    )
 }
 
 #[test]
@@ -1492,14 +1482,7 @@ fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_note
 }
 
 fn rshellcheck_plugin_component() -> PathBuf {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("../wasm32-wasip2/release/actionlint_plugin_rshellcheck.wasm");
-    assert!(
-        path.is_file(),
-        "{}: `mise run plugins` builds the plugin components",
-        path.display()
-    );
-    path
+    actionlint_compiled_plugins_for_tests::compiled_plugin("actionlint_plugin_rshellcheck.wasm")
 }
 
 fn checked_with_rshellcheck(workflow: &str, configuration: &str) -> CheckedProject {

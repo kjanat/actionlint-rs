@@ -1165,14 +1165,9 @@ fn a_wrong_input_type_between_two_remote_workflows_blocks_the_check() {
 }
 
 fn misbehaving_plugin_component() -> PathBuf {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("../wasm32-wasip2/release/actionlint_example_misbehaving_plugin.wasm");
-    assert!(
-        path.is_file(),
-        "{}: `mise run plugins` builds the plugin components",
-        path.display()
-    );
-    path
+    actionlint_compiled_plugins_for_tests::compiled_plugin(
+        "actionlint_example_misbehaving_plugin.wasm",
+    )
 }
 
 #[test]
