@@ -1,3 +1,4 @@
+use std::thread;
 use std::time::Duration;
 
 use ureq::Agent;
@@ -7,6 +8,12 @@ use crate::http_client::{HttpClient, HttpFailure, HttpGetRequest, HttpResponse, 
 
 const USER_AGENT: &str = concat!("actionlint/", env!("CARGO_PKG_VERSION"));
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
+const SERVICE_UNAVAILABLE: u16 = 503;
+
+/// The pause before each new attempt at a request that the server answered with status 503.
+const PAUSES_BEFORE_NEW_ATTEMPTS: [Duration; 2] =
+    [Duration::from_millis(500), Duration::from_secs(2)];
 
 #[derive(Debug, Clone)]
 pub struct NativeHttpClient {
@@ -24,16 +31,8 @@ impl NativeHttpClient {
             .into();
         Self { agent }
     }
-}
 
-impl Default for NativeHttpClient {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl HttpClient for NativeHttpClient {
-    fn get(&self, request: &HttpGetRequest) -> Result<HttpResponse, HttpFailure> {
+    fn send(&self, request: &HttpGetRequest) -> Result<HttpResponse, HttpFailure> {
         let mut builder = self.agent.get(&request.url);
         for (name, value) in request_headers(request) {
             builder = builder.header(name, value);
@@ -66,6 +65,33 @@ impl HttpClient for NativeHttpClient {
             media_type,
             body,
         })
+    }
+}
+
+/// The first answer with another status than 503, or the last answer.
+fn retrying_while_unavailable(
+    pauses: &[Duration],
+    mut send: impl FnMut() -> Result<HttpResponse, HttpFailure>,
+) -> Result<HttpResponse, HttpFailure> {
+    for pause in pauses {
+        let answer = send();
+        if !matches!(&answer, Ok(response) if response.status == SERVICE_UNAVAILABLE) {
+            return answer;
+        }
+        thread::sleep(*pause);
+    }
+    send()
+}
+
+impl Default for NativeHttpClient {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl HttpClient for NativeHttpClient {
+    fn get(&self, request: &HttpGetRequest) -> Result<HttpResponse, HttpFailure> {
+        retrying_while_unavailable(&PAUSES_BEFORE_NEW_ATTEMPTS, || self.send(request))
     }
 }
 
@@ -113,6 +139,46 @@ mod tests {
             expected: [
                 (ACCEPT, "application/vnd.github.sha".to_owned()),
                 (AUTHORIZATION, "Bearer token".to_owned()),
+            ]
+        );
+    }
+
+    fn answer(status: u16) -> Result<HttpResponse, HttpFailure> {
+        Ok(HttpResponse {
+            status,
+            media_type: None,
+            body: HttpResponseBody::Received(Vec::new()),
+        })
+    }
+
+    #[test]
+    fn a_request_is_sent_again_only_while_the_server_answers_with_status_503() {
+        let failure = || {
+            Err(HttpFailure {
+                detail: "connection refused".to_owned(),
+            })
+        };
+        let last_answer_and_unsent = |answers: Vec<Result<HttpResponse, HttpFailure>>| {
+            let mut answers = answers.into_iter();
+            let last = retrying_while_unavailable(&[Duration::ZERO; 2], || {
+                answers.next().expect("one attempt too many")
+            });
+            (last, answers.count())
+        };
+        similar_asserts::assert_eq!(
+            actual: [
+                last_answer_and_unsent(vec![answer(503), answer(503), answer(200)]),
+                last_answer_and_unsent(vec![answer(503), answer(404), answer(200)]),
+                last_answer_and_unsent(vec![answer(503), answer(503), answer(503)]),
+                last_answer_and_unsent(vec![answer(500), answer(200)]),
+                last_answer_and_unsent(vec![failure(), answer(200)]),
+            ],
+            expected: [
+                (answer(200), 0),
+                (answer(404), 1),
+                (answer(503), 0),
+                (answer(500), 1),
+                (failure(), 1),
             ]
         );
     }
