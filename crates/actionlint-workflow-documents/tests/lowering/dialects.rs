@@ -1,6 +1,7 @@
 use actionlint_workflow_documents::file_dialects::{
     ACTION_MANIFEST_DIALECT, AdditionalYamlDocuments, DialectViolation, FILE_DIALECTS,
     ObservationSource, Support, WORKFLOW_DIALECT, file_dialect,
+    github_rejects_the_file_for_a_yaml_syntax_problem,
 };
 use actionlint_workflow_documents::lowering::{
     ExpectedShape, FoundShape, GithubAcceptance, InsertedCollection, LooseMappingDefinition,
@@ -8,6 +9,7 @@ use actionlint_workflow_documents::lowering::{
 };
 use actionlint_workflow_documents::model::{DocumentKind, MappingPosition};
 use actionlint_workflow_documents::template_tree::KeyComparison;
+use actionlint_yaml_syntax::GithubYamlVerdict;
 use indoc::indoc;
 
 use crate::common::{Fixture, problem_texts, workflow_without_problems};
@@ -78,6 +80,48 @@ fn the_dialect_table_records_what_each_document_kind_accepts() {
             dialect.merge_keys.source,
             ObservationSource::GoImplementation { line: 448, .. }
         ));
+    }
+}
+
+/// The workflow service reads a workflow file, and the runner's YamlDotNet reads an action
+/// manifest.
+#[test]
+fn github_rejects_a_file_by_the_verdict_of_its_yaml_syntax_problem_and_its_document_kind() {
+    let expectations = [
+        (GithubYamlVerdict::RejectsTheFile, true, true),
+        (
+            GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts,
+            false,
+            true,
+        ),
+        (
+            GithubYamlVerdict::AcceptsAgainstTheYamlSpecification,
+            false,
+            false,
+        ),
+        (
+            GithubYamlVerdict::AcceptsLikeTheYamlSpecification,
+            false,
+            false,
+        ),
+    ];
+    for (verdict, rejects_a_workflow, rejects_an_action_manifest) in expectations {
+        similar_asserts::assert_eq!(
+            actual: github_rejects_the_file_for_a_yaml_syntax_problem(
+                verdict,
+                DocumentKind::Workflow
+            ),
+            expected: rejects_a_workflow,
+            "{verdict:?} in a workflow"
+        );
+        similar_asserts::assert_eq!(
+            actual: github_rejects_the_file_for_a_yaml_syntax_problem(
+                verdict,
+                DocumentKind::ActionManifest
+            ),
+            expected: rejects_an_action_manifest,
+            "{verdict:?} in an action manifest"
+        );
     }
 }
 

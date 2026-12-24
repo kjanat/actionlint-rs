@@ -1,3 +1,4 @@
+pub mod document_reading;
 pub mod file_dialects;
 pub mod lowering;
 pub mod model;

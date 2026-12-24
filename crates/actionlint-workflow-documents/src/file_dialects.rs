@@ -1,4 +1,4 @@
-use actionlint_yaml_syntax::{Node, NodeKind, YamlDocument};
+use actionlint_yaml_syntax::{GithubYamlVerdict, Node, NodeKind, YamlDocument};
 
 use crate::lowering::{LoweringProblem, LoweringProblemKind};
 use crate::model::DocumentKind;
@@ -192,6 +192,32 @@ pub fn file_dialect(document: DocumentKind) -> &'static FileDialect {
     match document {
         DocumentKind::Workflow => &WORKFLOW_DIALECT,
         DocumentKind::ActionManifest => &ACTION_MANIFEST_DIALECT,
+    }
+}
+
+/// Whether GitHub rejects a file of one kind that holds a YAML syntax problem with this verdict.
+///
+/// The workflow service reads a workflow file, and the runner's YamlDotNet reads an action
+/// manifest.
+pub fn github_rejects_the_file_for_a_yaml_syntax_problem(
+    verdict: GithubYamlVerdict,
+    document: DocumentKind,
+) -> bool {
+    match (verdict, document) {
+        (
+            GithubYamlVerdict::RejectsTheFile,
+            DocumentKind::Workflow | DocumentKind::ActionManifest,
+        )
+        | (
+            GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts,
+            DocumentKind::ActionManifest,
+        ) => true,
+        (GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts, DocumentKind::Workflow)
+        | (
+            GithubYamlVerdict::AcceptsAgainstTheYamlSpecification
+            | GithubYamlVerdict::AcceptsLikeTheYamlSpecification,
+            DocumentKind::Workflow | DocumentKind::ActionManifest,
+        ) => false,
     }
 }
 

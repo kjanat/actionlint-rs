@@ -1,0 +1,183 @@
+use actionlint_source_text::{SourceText, Span};
+use actionlint_yaml_syntax::{
+    Comment, Node, NodeKind, OmissionReason, YamlStream, YamlSyntaxProblem, YamlSyntaxProblemKind,
+    parse_yaml,
+};
+
+use crate::file_dialects::{file_dialect, github_rejects_the_file_for_a_yaml_syntax_problem};
+use crate::lowering::{LoweringProblem, lower_action_manifest, lower_workflow};
+use crate::model::{Document, DocumentKind};
+use crate::template_tree::{TemplateProblem, TemplateProblemKind, read_template_tree};
+
+/// What GitHub reads in the text of one workflow file or action manifest.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DocumentReading {
+    /// The typed document. `None` when GitHub reads no document from the text.
+    pub model: Option<Document>,
+    pub yaml_syntax_problems: Vec<YamlSyntaxProblem>,
+    pub template_problems: Vec<TemplateProblem>,
+    pub lowering_problems: Vec<LoweringProblem>,
+    /// The limits of this linter that cut the YAML tree short.
+    pub reasons_for_incompleteness: Vec<OmissionReason>,
+    pub comments: Vec<Comment>,
+    /// The spans of the scalars that cover more than one line.
+    pub multi_line_scalars: Vec<Span>,
+}
+
+/// Reads the text of one workflow file or action manifest as GitHub reads a file of that kind.
+pub fn read_document(source: &SourceText, kind: DocumentKind) -> DocumentReading {
+    let stream = parse_yaml(source);
+    let mut reading = DocumentReading {
+        model: None,
+        yaml_syntax_problems: yaml_syntax_problems_that_github_reads(&stream, kind),
+        template_problems: Vec::new(),
+        lowering_problems: Vec::new(),
+        reasons_for_incompleteness: stream.reasons_for_incompleteness.clone(),
+        comments: stream.comments.clone(),
+        multi_line_scalars: Vec::new(),
+    };
+    if let Some(rejected) =
+        first_yaml_syntax_problem_that_github_rejects(&reading.yaml_syntax_problems, kind).cloned()
+    {
+        reading.yaml_syntax_problems = vec![rejected];
+        return reading;
+    }
+    let Some(yaml_document) = stream.documents.first() else {
+        reading.lowering_problems = vec![LoweringProblem::source_without_yaml_document()];
+        return reading;
+    };
+    collect_multi_line_scalars(source, &yaml_document.root, &mut reading.multi_line_scalars);
+    let template = read_template_tree(
+        yaml_document,
+        file_dialect(kind).template_nesting_depth_limit.value,
+    );
+    reading.template_problems = template.problems.clone();
+    if kind == DocumentKind::Workflow
+        && let Some(recursive) = first_recursive_alias(&template.problems)
+    {
+        reading.yaml_syntax_problems = Vec::new();
+        reading.template_problems = vec![recursive.clone()];
+        return reading;
+    }
+    if let Some(limit) = runner_yaml_event_limit_problem(&template.problems) {
+        reading.yaml_syntax_problems = Vec::new();
+        reading.template_problems = vec![limit.clone()];
+        return reading;
+    }
+    reading.model = match kind {
+        DocumentKind::Workflow => {
+            let lowered = lower_workflow(&template, &stream.syntax_problems);
+            reading.lowering_problems = lowered.problems;
+            lowered.value.map(Document::WorkflowFile)
+        }
+        DocumentKind::ActionManifest => {
+            let lowered = lower_action_manifest(&template);
+            reading.lowering_problems = lowered.problems;
+            lowered.value.map(Document::ActionManifestFile)
+        }
+    };
+    reading
+        .lowering_problems
+        .extend(LoweringProblem::additional_yaml_documents(&stream, kind));
+    reading
+}
+
+/// GitHub stops at the first YAML syntax error of a workflow file. Run 49587896510 rejected a
+/// file with "You have an error in your yaml syntax on line 9" and named no later line. The
+/// runner reads an action manifest with YamlDotNet, which stops at its first error too.
+///
+/// The nesting depth limit and the node count limit belong to this linter, and the tree up to
+/// such a limit is the tree that GitHub reads.
+pub fn first_yaml_syntax_problem_that_github_rejects(
+    problems: &[YamlSyntaxProblem],
+    kind: DocumentKind,
+) -> Option<&YamlSyntaxProblem> {
+    problems
+        .iter()
+        .filter(|problem| {
+            !matches!(
+                problem.kind,
+                YamlSyntaxProblemKind::NestingDepthLimitExceeded { .. }
+                    | YamlSyntaxProblemKind::NodeCountLimitExceeded { .. }
+            )
+        })
+        .filter(|problem| {
+            github_rejects_the_file_for_a_yaml_syntax_problem(problem.github_verdict(), kind)
+        })
+        .min_by_key(|problem| problem.span.start())
+}
+
+/// GitHub reads the first document of a workflow file and ignores the later ones.
+///
+/// ```yaml
+/// jobs:
+///   probe:
+///     runs-on: ubuntu-slim
+///     steps:
+///       - run: echo ok
+/// ---
+/// foo: [unclosed
+/// ```
+///
+/// The run started. GitHub rejected the same `foo: [unclosed` inside the first document at load.
+fn yaml_syntax_problems_that_github_reads(
+    stream: &YamlStream,
+    kind: DocumentKind,
+) -> Vec<YamlSyntaxProblem> {
+    let start_of_the_second_document = match (kind, stream.documents.get(1)) {
+        (DocumentKind::Workflow, Some(second)) => second.span.start(),
+        (DocumentKind::Workflow, None) | (DocumentKind::ActionManifest, _) => {
+            return stream.syntax_problems.clone();
+        }
+    };
+    stream
+        .syntax_problems
+        .iter()
+        .filter(|problem| problem.span.start() < start_of_the_second_document)
+        .cloned()
+        .collect()
+}
+
+/// YamlDotNet defines an anchor when its node ends, so an alias inside that node names an anchor
+/// that does not exist yet, and the reader stops there with its first error.
+/// GitHub rejects a file whose YAML events pass the runner limit and reads nothing past it.
+fn runner_yaml_event_limit_problem(problems: &[TemplateProblem]) -> Option<&TemplateProblem> {
+    problems.iter().find(|problem| {
+        matches!(
+            problem.kind,
+            TemplateProblemKind::RunnerYamlEventLimitExceeded { .. }
+        )
+    })
+}
+
+fn first_recursive_alias(problems: &[TemplateProblem]) -> Option<&TemplateProblem> {
+    problems
+        .iter()
+        .filter(|problem| matches!(problem.kind, TemplateProblemKind::RecursiveAlias { .. }))
+        .min_by_key(|problem| problem.span.start())
+}
+
+fn collect_multi_line_scalars(source: &SourceText, node: &Node, spans: &mut Vec<Span>) {
+    match &node.kind {
+        NodeKind::Scalar(_) => {
+            if source
+                .slice(node.span)
+                .is_some_and(|text| text.contains('\n'))
+            {
+                spans.push(node.span);
+            }
+        }
+        NodeKind::Sequence(sequence) => {
+            for item in &sequence.items {
+                collect_multi_line_scalars(source, item, spans);
+            }
+        }
+        NodeKind::Mapping(mapping) => {
+            for entry in &mapping.entries {
+                collect_multi_line_scalars(source, &entry.key, spans);
+                collect_multi_line_scalars(source, &entry.value, spans);
+            }
+        }
+        NodeKind::Alias(_) | NodeKind::Omitted(_) => {}
+    }
+}

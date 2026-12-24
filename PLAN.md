@@ -470,7 +470,7 @@ that `actionlint-webassembly-bindings` depends on.
 | 1     | `actionlint-yaml-syntax`                 | lossless YAML tree with anchors, aliases and tags                      |
 | 1     | `actionlint-github-actions-expressions`  | expression parser, .NET value rules, types, constants, taint tracing   |
 | 1     | `actionlint-glob-matching`               | syntax and matching of filter patterns and runner label patterns       |
-| 1     | `actionlint-workflow-documents`          | template tree, typed model, model queries, lowering, file dialects     |
+| 1     | `actionlint-workflow-documents`          | `read_document`, template tree, model and queries, lowering, dialects  |
 | 1     | `actionlint-analysis-cancellation`       | cooperative cancellation of a running analysis                         |
 | 2     | `actionlint-project-model`               | `Project`, call graph, step settings, runner support and lifecycles    |
 | 2     | `actionlint-typed-project-expressions`   | every expression of the project with its type                          |

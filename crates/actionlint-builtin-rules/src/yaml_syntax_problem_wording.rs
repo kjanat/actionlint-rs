@@ -1,6 +1,8 @@
 use actionlint_diagnostic::DiagnosticWording;
 use actionlint_rule_api::RuleCode;
-use actionlint_workflow_documents::file_dialects::{Support, file_dialect};
+use actionlint_workflow_documents::file_dialects::{
+    Support, file_dialect, github_rejects_the_file_for_a_yaml_syntax_problem,
+};
 use actionlint_workflow_documents::model::DocumentKind;
 use actionlint_yaml_syntax::{
     GithubYamlVerdict, NodePropertyKind, ScalarQuote, YamlSyntaxProblemKind, YamlTokenCategory,
@@ -13,20 +15,13 @@ pub(crate) fn yaml_syntax_problem_is_reported(
     verdict: GithubYamlVerdict,
     document: DocumentKind,
 ) -> bool {
-    match (verdict, document) {
-        (
-            GithubYamlVerdict::RejectsTheFile | GithubYamlVerdict::AcceptsLikeTheYamlSpecification,
-            DocumentKind::Workflow | DocumentKind::ActionManifest,
-        )
-        | (
-            GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts,
-            DocumentKind::ActionManifest,
-        ) => true,
-        (GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts, DocumentKind::Workflow)
-        | (
-            GithubYamlVerdict::AcceptsAgainstTheYamlSpecification,
-            DocumentKind::Workflow | DocumentKind::ActionManifest,
-        ) => false,
+    match verdict {
+        GithubYamlVerdict::AcceptsLikeTheYamlSpecification => true,
+        GithubYamlVerdict::RejectsTheFile
+        | GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts
+        | GithubYamlVerdict::AcceptsAgainstTheYamlSpecification => {
+            github_rejects_the_file_for_a_yaml_syntax_problem(verdict, document)
+        }
     }
 }
 

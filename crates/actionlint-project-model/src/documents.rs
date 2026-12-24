@@ -1,11 +1,10 @@
 use actionlint_diagnostic::Completeness;
 use actionlint_source_text::{SourceId, SourceText, Span};
+use actionlint_workflow_documents::document_reading::first_yaml_syntax_problem_that_github_rejects;
 use actionlint_workflow_documents::lowering::{LoweringProblem, LoweringProblemKind};
 use actionlint_workflow_documents::model::{ActionManifest, Document, DocumentKind, Workflow};
 use actionlint_workflow_documents::template_tree::TemplateProblem;
-use actionlint_yaml_syntax::{
-    Comment, GithubYamlVerdict, YamlSyntaxProblem, YamlSyntaxProblemKind,
-};
+use actionlint_yaml_syntax::{Comment, YamlSyntaxProblem};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DocumentId(SourceId);
@@ -138,7 +137,10 @@ impl ProjectDocument {
     }
 
     pub fn first_yaml_syntax_problem_that_github_rejects(&self) -> Option<&YamlSyntaxProblem> {
-        first_yaml_problem_that_github_rejects(&self.problems.yaml_syntax_problems, self.kind)
+        first_yaml_syntax_problem_that_github_rejects(
+            &self.problems.yaml_syntax_problems,
+            self.kind,
+        )
     }
 
     pub fn holds_a_yaml_document(&self) -> bool {
@@ -152,39 +154,4 @@ impl ProjectDocument {
     pub fn layout(&self) -> &DocumentLayout {
         &self.layout
     }
-}
-
-/// GitHub stops at the first YAML syntax error of a workflow file. Run 49587896510 rejected a
-/// file with "You have an error in your yaml syntax on line 9" and named no later line. The
-/// runner reads an action manifest with YamlDotNet, which stops at its first error too.
-///
-/// The nesting depth limit and the node count limit belong to this linter, and the tree up to
-/// such a limit is the tree that GitHub reads.
-pub(crate) fn first_yaml_problem_that_github_rejects(
-    problems: &[YamlSyntaxProblem],
-    kind: DocumentKind,
-) -> Option<&YamlSyntaxProblem> {
-    problems
-        .iter()
-        .filter(|problem| {
-            !matches!(
-                problem.kind,
-                YamlSyntaxProblemKind::NestingDepthLimitExceeded { .. }
-                    | YamlSyntaxProblemKind::NodeCountLimitExceeded { .. }
-            )
-        })
-        .filter(|problem| match (problem.github_verdict(), kind) {
-            (GithubYamlVerdict::RejectsTheFile, _)
-            | (
-                GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts,
-                DocumentKind::ActionManifest,
-            ) => true,
-            (GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts, DocumentKind::Workflow)
-            | (
-                GithubYamlVerdict::AcceptsAgainstTheYamlSpecification
-                | GithubYamlVerdict::AcceptsLikeTheYamlSpecification,
-                _,
-            ) => false,
-        })
-        .min_by_key(|problem| problem.span.start())
 }
