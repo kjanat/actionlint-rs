@@ -13,6 +13,7 @@ use actionlint_conformance_testing::go_diagnostic_inventory::{
     message_matches_go_format, read_recorded_go_diagnostic_inventory, scan_go_source_diagnostics,
 };
 use actionlint_conformance_testing::upstream_checkouts;
+use actionlint_plugin_host::compiled_plugins_for_tests::rshellcheck_plugin_component;
 
 const FIXTURE_DIRECTORY: &str = "tests/fixtures/";
 const GO_CODE_FIXTURE_DIRECTORY: &str = "tests/fixtures/go-codes";
@@ -368,9 +369,7 @@ fn every_missing_row_with_a_fixture_is_a_finding_only_go_reports_on_that_fixture
                 &repository_root(),
                 &recorded_go_findings().assessment_date,
                 recorded,
-                &ComparisonPlugins::rshellcheck(
-                    actionlint_compiled_plugins_for_tests::rshellcheck_plugin_component().path(),
-                ),
+                &ComparisonPlugins::rshellcheck(rshellcheck_plugin_component().path()),
             )
             .unwrap_or_else(|error| panic!("{fixture}: {error:?}"));
             (!observed

@@ -1,8 +1,8 @@
 use std::path::Path;
 use std::sync::OnceLock;
 
-use actionlint_compiled_plugins_for_tests::rshellcheck_plugin_component;
 use actionlint_diagnostic::{Completeness, IncompletenessNote, Severity};
+use actionlint_plugin_host::compiled_plugins_for_tests::rshellcheck_plugin_component;
 use actionlint_plugin_host::{
     CompiledComponentStorage, PluginCallFailure, PluginComponent, PluginFailureCause, PluginHost,
     PluginLimits, PluginRun, run_plugins,

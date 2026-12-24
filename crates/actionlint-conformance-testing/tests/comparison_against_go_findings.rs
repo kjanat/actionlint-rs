@@ -8,6 +8,7 @@ use actionlint_conformance_testing::go_comparison::{
     read_recorded_go_findings, repository_root,
 };
 use actionlint_conformance_testing::upstream_checkouts::PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION;
+use actionlint_plugin_host::compiled_plugins_for_tests::rshellcheck_plugin_component;
 use indoc::formatdoc;
 use libtest_mimic::{Arguments, Failed, Trial};
 
@@ -26,9 +27,7 @@ fn recorded_go_findings() -> Result<RecordedGoFindings, Failed> {
 }
 
 fn comparison_plugins() -> ComparisonPlugins {
-    ComparisonPlugins::rshellcheck(
-        actionlint_compiled_plugins_for_tests::rshellcheck_plugin_component().path(),
-    )
+    ComparisonPlugins::rshellcheck(rshellcheck_plugin_component().path())
 }
 
 fn observed_input(assessment_date: &str, input: &RecordedGoInput) -> Result<ObservedInput, Failed> {

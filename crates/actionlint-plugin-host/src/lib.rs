@@ -6,6 +6,7 @@ mod bindings {
     });
 }
 
+pub mod compiled_plugins_for_tests;
 mod failures;
 mod host;
 mod occurrences;

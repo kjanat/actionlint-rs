@@ -489,10 +489,9 @@ that `actionlint-webassembly-bindings` depends on.
 | 3     | `actionlint-reference-resolution`        | local and remote actions, reusable workflows, the metadata cache       |
 | 3     | `actionlint-configuration`               | settings types, layered loading, schema generation                     |
 | 3     | `actionlint-configuration-editing`       | lossless edits of TOML, YAML and JSONC                                 |
-| 3     | `actionlint-plugin-host`                 | wasmtime component host, the versions of the plugin interface          |
+| 3     | `actionlint-plugin-host`                 | wasmtime host, plugin interface versions, compiled plugins for tests   |
 | 3     | `actionlint-plugin-registry`             | resolve, pin, verify, cache                                            |
 | 3     | `actionlint-plugin-sdk`                  | the WIT package, guest bindings for plugin authors                     |
-| 3     | `actionlint-compiled-plugins-for-tests`  | finds the compiled plugins that the tests load                         |
 | 4     | `actionlint-report-rendering`            | the report formats                                                     |
 | 4     | `actionlint-fix-application`             | applies fixes, prints diffs                                            |
 | 4     | `actionlint`                             | the public library API, re-exported from the crates above              |

@@ -20,14 +20,14 @@ actionlint-run-script-template-values = { workspace = true }
 actionlint-shell-command-analysis     = { workspace = true }
 actionlint-source-text                = { workspace = true }
 actionlint-workflow-model             = { workspace = true }
+serde_json                            = { workspace = true }
 sha2                                  = { workspace = true }
 wasmtime                              = { workspace = true, features = ["cache"] }
 wasmtime-wasi                         = { workspace = true }
 
 [dev-dependencies]
-actionlint-compiled-plugins-for-tests = { workspace = true }
-indoc                                 = { workspace = true }
-similar-asserts.workspace             = true
+indoc                     = { workspace = true }
+similar-asserts.workspace = true
 
 [lints]
 workspace = true

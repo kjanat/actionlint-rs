@@ -4,6 +4,7 @@ use actionlint_conformance_testing::go_comparison::{
     ComparisonPlugins, FindingPosition, RECORDED_GO_FINDINGS_FILE, conformance_crate_directory,
     observe_go_comparison, repository_root,
 };
+use actionlint_plugin_host::compiled_plugins_for_tests::rshellcheck_plugin_component;
 use serde_json::{Value, json};
 
 fn described(position: &FindingPosition, code: Option<&str>, message: Option<&str>) -> Value {
@@ -21,9 +22,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let observed = observe_go_comparison(
         &repository_root(),
         &conformance_crate_directory().join(RECORDED_GO_FINDINGS_FILE),
-        &ComparisonPlugins::rshellcheck(
-            actionlint_compiled_plugins_for_tests::rshellcheck_plugin_component().path(),
-        ),
+        &ComparisonPlugins::rshellcheck(rshellcheck_plugin_component().path()),
     )
     .map_err(|error| format!("{error:?}"))?;
     let mut differing = BTreeMap::new();

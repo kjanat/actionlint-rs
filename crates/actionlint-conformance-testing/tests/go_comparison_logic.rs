@@ -20,6 +20,7 @@ use actionlint_conformance_testing::go_comparison::{
     pinned_upstream_actionlint_commit, read_input_texts, read_recorded_go_findings,
     recorded_go_check_flags, rust_configuration_text, rust_findings_of_report, sha256_hexadecimal,
 };
+use actionlint_plugin_host::compiled_plugins_for_tests::rshellcheck_plugin_component;
 
 fn position(line: u32, rule: &str) -> FindingPosition {
     FindingPosition {
@@ -1092,7 +1093,7 @@ fn the_rust_check_of_an_input_takes_its_runner_inputs_and_runs_errexit_status_wi
         },
         enforced_lifecycle_policies: Vec::new(),
         plugins: Some(ComparisonPlugins::rshellcheck(
-            actionlint_compiled_plugins_for_tests::rshellcheck_plugin_component().path(),
+            rshellcheck_plugin_component().path(),
         )),
     };
     let findings = observe_rust_findings(

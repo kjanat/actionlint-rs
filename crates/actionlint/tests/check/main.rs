@@ -9,7 +9,6 @@ use actionlint::{
     PluginFailureCause, PluginLimits, PluginRuntime, check_paths, check_paths_with_plugins,
     check_verdict, load_plugins,
 };
-use actionlint_compiled_plugins_for_tests::host_protocol_probe_plugin_component;
 use actionlint_host_interfaces::{
     CommitId, CommittedFileLocation, DirectoryEntry, DirectoryEntryKind,
     EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure, GitError,
@@ -17,6 +16,7 @@ use actionlint_host_interfaces::{
     GitWorkingTreeListing, RemoteCommit, RemoteFileLocation, RemoteRepository,
     RemoteRepositoryHost, RemoteRevision, SystemClock,
 };
+use actionlint_plugin_host::compiled_plugins_for_tests::host_protocol_probe_plugin_component;
 use actionlint_project_discovery::DiscoveryError;
 use actionlint_reference_resolution::{
     CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,

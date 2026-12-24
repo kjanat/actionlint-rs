@@ -1,8 +1,8 @@
 use actionlint::{
     CommandLineSettings, CompiledComponentStorage, PluginLimits, PluginRuntime, PluginSupport,
 };
-use actionlint_compiled_plugins_for_tests::rshellcheck_plugin_component;
 use actionlint_language_server::AnalysisNote;
+use actionlint_plugin_host::compiled_plugins_for_tests::rshellcheck_plugin_component;
 use indoc::indoc;
 use serde_json::{Value, json};
 
