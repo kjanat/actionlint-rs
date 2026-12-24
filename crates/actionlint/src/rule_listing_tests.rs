@@ -1,7 +1,7 @@
-use actionlint::diagnostic::RuleId;
-use actionlint::rule_api::{DeclaredCodeFamily, RuleDeclaration};
+use actionlint_diagnostic::RuleId;
+use actionlint_rule_api::{DeclaredCodeFamily, RuleDeclaration};
 
-use crate::rule_explanation::listing;
+use crate::rule_listing::listing;
 use crate::{
     RuleCodeFamilyListing, RuleCodeListing, RuleListing, RulesListing, builtin_rule_listings,
     render_rules_listing, rule_explanation, rule_listings_with_plugin_rules,

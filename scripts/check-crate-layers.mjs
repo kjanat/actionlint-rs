@@ -34,7 +34,7 @@ export const portablePackageUsesCfgPredicate =
 
 /** The normal dependencies from outside the workspace that each portable package may have. */
 export const externalDependenciesAllowedInAPortablePackage = {
-	'actionlint': ['url'],
+	'actionlint': ['serde', 'url'],
 	'actionlint-builtin-rules': ['jiff-tzdb', 'unicode-width'],
 	'actionlint-configuration': ['jsonc-parser', 'serde', 'serde_json', 'toml_edit'],
 	'actionlint-configuration-editing': ['indoc'],

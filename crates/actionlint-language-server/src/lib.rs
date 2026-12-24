@@ -19,9 +19,6 @@ mod published_finding_validity;
 mod remote_document_files;
 #[cfg(not(target_arch = "wasm32"))]
 mod remote_document_files_in_directory;
-mod rule_explanation;
-#[cfg(test)]
-mod rule_explanation_tests;
 mod snapshot_analysis;
 mod text_change_mapping;
 mod uses_rewrites;
@@ -50,10 +47,5 @@ pub use crate::remote_document_files::{RemoteDocumentFiles, WithoutRemoteDocumen
 #[cfg(not(target_arch = "wasm32"))]
 pub use crate::remote_document_files_in_directory::{
     RemoteDocumentFilesBelowTheProjectCache, RemoteDocumentFilesInDirectory,
-};
-pub use crate::rule_explanation::{
-    RuleCodeDetail, RuleCodeFamilyListing, RuleCodeListing, RuleListing, RuleListingError,
-    RulesListing, builtin_rule_listings, render_rule_listing, render_rules_listing,
-    rule_explanation, rule_listings_of, rule_listings_with_plugin_rules, severity_name,
 };
 pub use crate::snapshot_analysis::{AnalysisSnapshot, CompletedAnalysis, analyze_snapshot};

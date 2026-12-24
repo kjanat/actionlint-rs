@@ -8,10 +8,10 @@ use actionlint::configuration_editing::starter_configuration;
 use actionlint::fix_application::unified_diff;
 use actionlint::report_rendering::{ReportFormat, ReportOptions, render_report};
 use actionlint::{
-    CommandLineSettings, InMemoryFileSystem, TerminalColors, builtin_rule_set,
-    check_configuration_file, effective_settings,
+    CommandLineSettings, InMemoryFileSystem, TerminalColors, builtin_rule_listings,
+    builtin_rule_set, check_configuration_file, effective_settings, render_rules_listing,
+    rule_explanation,
 };
-use actionlint_language_server::{builtin_rule_listings, render_rules_listing, rule_explanation};
 use serde_json::{Value, json};
 
 use crate::command_line_test_support::{

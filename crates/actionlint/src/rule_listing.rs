@@ -1,11 +1,12 @@
 use std::error::Error;
 use std::fmt::{self, Write};
 
-use actionlint::diagnostic::{GithubRejection, Severity};
-use actionlint::rule_api::{
+use actionlint_builtin_rules::builtin_rule_set;
+use actionlint_diagnostic::{GithubRejection, Severity};
+use actionlint_rule_api::{
     InvalidRuleDeclaration, RuleDeclaration, RuleDefaultState, subject_description,
 };
-use actionlint::{builtin_rule_set, go_rule_correspondence, go_rule_ids_selecting};
+use actionlint_suppression_policy::{go_rule_correspondence, go_rule_ids_selecting};
 use serde::Serialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

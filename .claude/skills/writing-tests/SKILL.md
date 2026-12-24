@@ -80,8 +80,8 @@ that meeting point and nothing below it. Examples:
    - `actionlint-report-rendering`: every report format, and the line
      `config validate` prints.
    - `actionlint-diagnostic`: the sentence of an incompleteness note.
-   - `actionlint-language-server`: the editor message, the hover Markdown and
-     the rule listing.
+   - `actionlint`: the rule listing.
+   - `actionlint-language-server`: the editor message and the hover Markdown.
    - `actionlint-command-line`: its own help texts and operational messages.
 
    A test above it compares typed data: rule codes, severities, counts and

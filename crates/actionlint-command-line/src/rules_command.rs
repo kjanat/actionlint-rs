@@ -1,9 +1,8 @@
 use actionlint::{
     CommandLineSettings, ConfigurationChoice, ConfiguredPlugin, NativeFileSystem, PluginLimits,
-    PluginRuntime, effective_settings, load_plugins, project_root_of_the_working_directory,
-};
-use actionlint_language_server::{
-    RulesListing, render_rules_listing, rule_explanation, rule_listings_with_plugin_rules,
+    PluginRuntime, RulesListing, effective_settings, load_plugins,
+    project_root_of_the_working_directory, render_rules_listing, rule_explanation,
+    rule_listings_with_plugin_rules,
 };
 use fujo::{CliError, Command, arg, group};
 

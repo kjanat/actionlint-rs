@@ -3,6 +3,9 @@ mod configuration_messages;
 mod configured_check;
 mod enforced_lifecycle_policies;
 mod in_memory_check;
+mod rule_listing;
+#[cfg(test)]
+mod rule_listing_tests;
 
 pub use crate::check::{
     CheckError, CheckPlugins, CheckVerdict, CheckedProject, ConfiguredPlugin, PluginFailure,
@@ -16,6 +19,11 @@ pub use crate::check::{
 pub use crate::in_memory_check::{
     InMemoryCheckError, InMemoryFile, InMemoryFilePathProblem, check_in_memory_files,
     check_in_memory_files_assessed_on,
+};
+pub use crate::rule_listing::{
+    RuleCodeDetail, RuleCodeFamilyListing, RuleCodeListing, RuleListing, RuleListingError,
+    RulesListing, builtin_rule_listings, render_rule_listing, render_rules_listing,
+    rule_explanation, rule_listings_of, rule_listings_with_plugin_rules, severity_name,
 };
 pub use actionlint_builtin_rules as builtin_rules;
 pub use actionlint_builtin_rules::builtin_rule_set;

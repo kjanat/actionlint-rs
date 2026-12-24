@@ -9,10 +9,8 @@ use actionlint::configuration_editing::{
 };
 use actionlint::{
     ConfigurationChoice, ConfiguredPlugin, NativeFileSystem, PluginLimits, PluginRuntime,
-    load_configuration, load_plugins, project_root_of_the_working_directory,
-};
-use actionlint_language_server::{
-    RuleCodeDetail, RuleListing, render_rule_listing, rule_listings_of,
+    RuleCodeDetail, RuleListing, load_configuration, load_plugins,
+    project_root_of_the_working_directory, render_rule_listing, rule_listings_of,
 };
 use actionlint_project_discovery::display_path_from_working_directory;
 use fujo::{CliError, Command, arg, flag, group};
