@@ -15,11 +15,6 @@ use crate::command_line_test_support::{
 const COMMITS_OF_NAMED_REFERENCES: &str =
     include_str!("fixtures/workflows-of-ten-repositories/commits-of-named-references.txt");
 
-/// Each file that the ten checks ask GitHub for, at its commit. The `text` is `null` for a path
-/// that the repository doesn't have.
-const DOWNLOADED_FILES: &str =
-    include_str!("fixtures/workflows-of-ten-repositories/downloaded-files.json");
-
 const DATE_OF_THE_RECORDED_COMMITS: &str = "2026-12-22";
 
 fn cache_the_commits_of_named_references(tree: &ScratchTree) {
@@ -43,8 +38,10 @@ fn cache_the_commits_of_named_references(tree: &ScratchTree) {
     }
 }
 
-fn cache_the_downloaded_files(tree: &ScratchTree) {
-    let files: Vec<Value> = serde_json::from_str(DOWNLOADED_FILES).unwrap();
+/// `downloaded_files` lists each file that the check asks GitHub for, at its commit. The `text` is
+/// `null` for a path that the repository doesn't have.
+fn cache_the_downloaded_files(tree: &ScratchTree, downloaded_files: &str) {
+    let files: Vec<Value> = serde_json::from_str(downloaded_files).unwrap();
     for file in &files {
         let field = |name: &str| file[name].as_str().unwrap();
         let (owner, name) = field("repository").split_once('/').unwrap();
@@ -65,10 +62,10 @@ fn cache_the_downloaded_files(tree: &ScratchTree) {
     }
 }
 
-fn report_on(repository: &str, workflow: &str) -> String {
+fn report_on(repository: &str, workflow: &str, downloaded_files: &str) -> String {
     let tree = ScratchTree::in_target_directory(&format!("ten-repositories-{repository}"));
     cache_the_commits_of_named_references(&tree);
-    cache_the_downloaded_files(&tree);
+    cache_the_downloaded_files(&tree, downloaded_files);
     let output = actionlint_in(
         &Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/command_line/fixtures/workflows-of-ten-repositories")
@@ -102,7 +99,15 @@ macro_rules! report_tests {
             #[test]
             fn $test() {
                 similar_asserts::assert_eq!(
-                    actual: report_on($repository, $workflow),
+                    actual: report_on(
+                        $repository,
+                        $workflow,
+                        include_str!(concat!(
+                            "fixtures/workflows-of-ten-repositories/",
+                            $repository,
+                            "-downloaded-files.json"
+                        )),
+                    ),
                     expected: include_str!(concat!(
                         "fixtures/workflows-of-ten-repositories/",
                         $repository,
