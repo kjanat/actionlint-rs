@@ -19,8 +19,8 @@ no Git repository and no network. Loading a fixture file with `include_str!`
 is fine.
 
 A crate whose logic is a native implementation tests it on the real thing:
-`actionlint-host-interfaces` runs `NativeFileSystem` and `git` on a directory
-the test makes, the remote file cache writes its files, and
+`actionlint-native-host-implementations` runs `NativeFileSystem` and `git` on a
+directory the test makes and writes the files of the remote file cache, and
 `actionlint-plugin-host` compiles a real component.
 
 **An integration test** covers what only exists when parts meet. It asserts

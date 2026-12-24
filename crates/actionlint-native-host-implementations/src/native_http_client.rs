@@ -1,10 +1,11 @@
 use std::thread;
 use std::time::Duration;
 
+use actionlint_host_interfaces::{
+    HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody,
+};
 use ureq::Agent;
 use ureq::http::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderName};
-
-use crate::http_client::{HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody};
 
 const USER_AGENT: &str = concat!("actionlint/", env!("CARGO_PKG_VERSION"));
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -131,7 +132,7 @@ mod tests {
         similar_asserts::assert_eq!(actual: request_headers(&bare), expected: []);
         let full = HttpGetRequest {
             accepted_media_type: Some("application/vnd.github.sha".to_owned()),
-            authorization: crate::http_client::BearerToken::new("token"),
+            authorization: actionlint_host_interfaces::BearerToken::new("token"),
             ..bare
         };
         similar_asserts::assert_eq!(

@@ -41,7 +41,6 @@ export const externalDependenciesAllowedInAPortablePackage = {
 	'actionlint-diagnostic': ['strsim'],
 	'actionlint-fix-application': ['indoc'],
 	'actionlint-language-server': ['indoc', 'lsp-types', 'serde', 'serde_json'],
-	'actionlint-reference-resolution': ['serde', 'serde_json'],
 	'actionlint-report-rendering': ['actions-rs', 'serde', 'serde_json', 'unicode-width'],
 	'actionlint-run-script-reading': [
 		'oxc_allocator',
@@ -73,29 +72,19 @@ export const violationsThatExistToday = {
 	},
 	[portablePackageHasTargetSpecificDependency]: {
 		'actionlint': ['actionlint-plugin-host', 'sha2'],
-		'actionlint-host-interfaces': ['ureq'],
 		'actionlint-language-server': ['lsp-server'],
 	},
 	[portablePackageHasExternalDependencyOutsideItsAllowList]: {
 		'actionlint': ['sha2'],
-		'actionlint-host-interfaces': ['ureq'],
 		'actionlint-language-server': ['lsp-server'],
-		'actionlint-reference-resolution': ['dirs', 'sha2'],
 	},
 	[portablePackageUsesStandardLibraryEffect]: {
-		'crates/actionlint-host-interfaces/src/clock.rs': ['SystemTime::now'],
-		'crates/actionlint-host-interfaces/src/native_file_system.rs': ['std::fs', 'std::env'],
-		'crates/actionlint-host-interfaces/src/native_git_repository.rs': ['std::process'],
-		'crates/actionlint-host-interfaces/src/native_http_client.rs': ['std::thread'],
 		'crates/actionlint-language-server/src/language_server.rs': ['std::thread', 'std::env'],
 		'crates/actionlint-language-server/src/remote_document_files_in_directory.rs': ['std::fs', 'std::process'],
 		'crates/actionlint-plugin-registry/src/lib.rs': ['std::fs'],
-		'crates/actionlint-reference-resolution/src/remote_file_cache.rs': ['std::fs', 'std::process'],
 		'crates/actionlint/src/enforced_lifecycle_policies.rs': ['std::fs', 'std::process'],
 	},
 	[portablePackageUsesCfgPredicate]: {
-		'crates/actionlint-host-interfaces/src/git_repository.rs': ['not(target_arch = "wasm32")'],
-		'crates/actionlint-host-interfaces/src/lib.rs': ['not(target_arch = "wasm32")'],
 		'crates/actionlint-language-server/src/file_uri.rs': ['windows'],
 		'crates/actionlint-language-server/src/language_server_session.rs': ['windows'],
 		'crates/actionlint-language-server/src/lib.rs': ['not(target_arch = "wasm32")'],

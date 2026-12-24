@@ -11,11 +11,13 @@ use actionlint::report_rendering::{ReportFormat, ReportOptions, render_report};
 use actionlint::rule_api::RuleDeclaration;
 use actionlint::source_text::SourceId;
 use actionlint::{
-    EffectiveSettings, LoadedConfiguration, NativeFileSystem, NativeHttpClient, NetworkAccess,
-    RuleState, TerminalColors, builtin_rule_set, check_configuration_file, check_verdict,
-    default_cache_directory, effective_settings, project_root_of_the_working_directory,
-    resolved_lint_settings,
+    EffectiveSettings, LoadedConfiguration, NetworkAccess, RuleState, TerminalColors,
+    builtin_rule_set, check_configuration_file, check_verdict, effective_settings,
+    project_root_of_the_working_directory, resolved_lint_settings,
 };
+use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
+use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
+use actionlint_native_host_implementations::user_cache_directory::default_cache_directory;
 use fujo::{CliError, Command, Output, flag, group};
 use serde::Serialize;
 

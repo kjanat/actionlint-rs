@@ -20,7 +20,7 @@ use actionlint_workflow_model::{ActionHost, RepositoryReference};
 
 use crate::OutsideGit;
 
-pub fn location(owner: &str, repository: &str, git_ref: &str, path: &str) -> RemoteFileLocation {
+fn location(owner: &str, repository: &str, git_ref: &str, path: &str) -> RemoteFileLocation {
     RemoteFileLocation {
         revision: RemoteRevision {
             repository: RemoteRepository {

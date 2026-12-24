@@ -1,6 +1,5 @@
 use indoc::{formatdoc, indoc};
 mod anchored_uses_shared_by_a_step_and_a_job;
-mod remote_file_cache;
 mod remote_references;
 
 use std::io;

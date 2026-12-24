@@ -12,10 +12,7 @@ pub use crate::check::{
     PluginSupport, builtin_rule_enablement, check_paths, check_paths_with_plugins, check_verdict,
 };
 #[cfg(not(target_arch = "wasm32"))]
-pub use crate::check::{
-    CompiledComponentStorage, GitHubRemoteFiles, PluginLimits, PluginRuntime, github_remote_files,
-    github_remote_files_with_policy, load_plugins,
-};
+pub use crate::check::{CompiledComponentStorage, PluginLimits, PluginRuntime, load_plugins};
 pub use crate::in_memory_check::{
     InMemoryCheckError, InMemoryFile, InMemoryFilePathProblem, check_in_memory_files,
     check_in_memory_files_assessed_on,
@@ -66,13 +63,12 @@ pub use actionlint_analysis_cancellation::{
 };
 pub use actionlint_analysis_engine::{AnalysisReport, analyze, unavailability_reason};
 pub use actionlint_host_interfaces::{
-    CommitId, CommittedFileLocation, FileSystem, GitRepository, HttpClient, HttpFailure,
-    HttpGetRequest, HttpResponse, HttpResponseBody, InMemoryFileSystem,
-    InMemoryRemoteRepositoryFiles, RemoteFileContent, RemoteFileLocation, RemoteRepositoryFiles,
-    RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
+    CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS, FileSystem, GitRepository,
+    HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody, InMemoryFileSystem,
+    InMemoryRemoteRepositoryFiles, NamedReferenceFreshness, NetworkAccess, RemoteFileCachePolicy,
+    RemoteFileContent, RemoteFileLocation, RemoteRepositoryFiles, RemoteRetrievalFailure,
+    RemoteRevision, RevisionResolution,
 };
-#[cfg(not(target_arch = "wasm32"))]
-pub use actionlint_host_interfaces::{GitCommandLine, NativeFileSystem, NativeHttpClient};
 #[cfg(not(target_arch = "wasm32"))]
 pub use actionlint_plugin_host::{
     PluginCallFailure, PluginFailureCause, PluginLoadError, PluginProtocolViolation,
@@ -80,10 +76,6 @@ pub use actionlint_plugin_host::{
 };
 pub use actionlint_plugin_registry::{PluginReference, PluginResolutionError};
 pub use actionlint_project_model::RepositoryFileScope;
-pub use actionlint_reference_resolution::{
-    DEFAULT_NAMED_REFERENCE_FRESHNESS, NamedReferenceFreshness, NetworkAccess,
-    RemoteFileCachePolicy, default_cache_directory,
-};
 pub use actionlint_report_rendering::{
     JsonIncompletenessNote, JsonReport, ProjectAnalysis, TerminalColors, json_report,
     render_check_summary, render_json_report, render_pretty_report,

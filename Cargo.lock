@@ -16,6 +16,7 @@ dependencies = [
  "actionlint-github-runner-compatibility",
  "actionlint-glob-matching",
  "actionlint-host-interfaces",
+ "actionlint-native-host-implementations",
  "actionlint-plugin-host",
  "actionlint-plugin-registry",
  "actionlint-project-discovery",
@@ -93,9 +94,9 @@ dependencies = [
  "actionlint",
  "actionlint-host-interfaces",
  "actionlint-language-server",
+ "actionlint-native-host-implementations",
  "actionlint-plugin-host",
  "actionlint-project-discovery",
- "actionlint-reference-resolution",
  "fujo",
  "indoc",
  "lsp-server",
@@ -228,9 +229,7 @@ dependencies = [
 name = "actionlint-host-interfaces"
 version = "0.0.0"
 dependencies = [
- "indoc",
  "similar-asserts",
- "ureq",
 ]
 
 [[package]]
@@ -241,9 +240,9 @@ dependencies = [
  "actionlint-expression-syntax",
  "actionlint-expression-types",
  "actionlint-host-interfaces",
+ "actionlint-native-host-implementations",
  "actionlint-plugin-host",
  "actionlint-project-discovery",
- "actionlint-reference-resolution",
  "actionlint-run-script-reading",
  "actionlint-shell-command-analysis",
  "actionlint-typed-project-expressions",
@@ -255,6 +254,23 @@ dependencies = [
  "serde",
  "serde_json",
  "similar-asserts",
+]
+
+[[package]]
+name = "actionlint-native-host-implementations"
+version = "0.0.0"
+dependencies = [
+ "actionlint-host-interfaces",
+ "actionlint-project-discovery",
+ "actionlint-project-model",
+ "actionlint-reference-resolution",
+ "dirs",
+ "indoc",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "similar-asserts",
+ "ureq",
 ]
 
 [[package]]
@@ -352,11 +368,7 @@ dependencies = [
  "actionlint-project-discovery",
  "actionlint-project-model",
  "actionlint-workflow-model",
- "dirs",
  "indoc",
- "serde",
- "serde_json",
- "sha2 0.11.3",
  "similar-asserts",
 ]
 

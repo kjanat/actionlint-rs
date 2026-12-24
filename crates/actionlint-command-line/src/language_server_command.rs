@@ -1,9 +1,8 @@
 use std::path::PathBuf;
 
-use actionlint::{
-    CalendarDate, CheckEnvironment, CommandLineSettings, ConfigurationChoice, NativeHttpClient,
-};
+use actionlint::{CalendarDate, CheckEnvironment, CommandLineSettings, ConfigurationChoice};
 use actionlint_language_server::{LanguageServerHost, ServerExit, serve};
+use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
 use fujo::{Command, Flag, Required};
 use lsp_server::Connection;
 

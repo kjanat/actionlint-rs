@@ -6,11 +6,10 @@ use std::path::{Path, PathBuf};
 use actionlint_diagnostic::Completeness;
 use actionlint_host_interfaces::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, InMemoryFileSystem,
-    RemoteRepositoryFiles,
+    RemoteFileCachePolicy, RemoteRepositoryFiles,
 };
 use actionlint_project_discovery::classify_discovered_file;
 use actionlint_project_model::RepositoryFileScope;
-use actionlint_reference_resolution::RemoteFileCachePolicy;
 
 use crate::check::{CheckError, CheckedProject, PluginSupport};
 use actionlint_github_runner_compatibility::CalendarDate;

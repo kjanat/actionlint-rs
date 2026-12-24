@@ -1,7 +1,5 @@
 use std::error::Error;
 use std::fmt;
-#[cfg(not(target_arch = "wasm32"))]
-use std::path::Path;
 use std::path::PathBuf;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, OnceLock};
@@ -24,10 +22,6 @@ use actionlint_diagnostic::{Completeness, Diagnostic, InvalidIdentifier};
 use actionlint_diagnostic::{IncompleteRuleAnalysis, Location, RuleId, Severity, UnevaluatedPlace};
 use actionlint_host_interfaces::{FileSystem, GitRepository, RemoteRepositoryFiles};
 #[cfg(not(target_arch = "wasm32"))]
-use actionlint_host_interfaces::{
-    GitHubRawFiles, NativeHttpClient, SystemClock, github_token_from_environment,
-};
-#[cfg(not(target_arch = "wasm32"))]
 pub use actionlint_plugin_host::{CompiledComponentStorage, PluginFailure, PluginLimits};
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_plugin_host::{
@@ -42,11 +36,6 @@ use actionlint_project_discovery::{
     inspect_action_execution_files, location_name, read_workflow_name_inventory,
 };
 use actionlint_project_model::{DocumentOrigin, Project, RepositoryFileScope};
-#[cfg(not(target_arch = "wasm32"))]
-use actionlint_reference_resolution::{
-    CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
-    RemoteFileCachePolicy, default_cache_directory,
-};
 use actionlint_reference_resolution::{ResolutionError, resolve_references_in_discovered_project};
 use actionlint_report_rendering::ProjectAnalysis;
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleDeclaration, RuleSet};
@@ -128,11 +117,11 @@ impl PluginRuntime {
         }
     }
 
-    pub fn in_user_cache_directory(limits: PluginLimits) -> Self {
-        Self::new(
-            limits,
-            compiled_component_storage(default_cache_directory()),
-        )
+    pub fn in_user_cache_directory(
+        limits: PluginLimits,
+        user_cache_directory: Option<PathBuf>,
+    ) -> Self {
+        Self::new(limits, compiled_component_storage(user_cache_directory))
     }
 
     pub fn compilation_count(&self) -> usize {
@@ -256,43 +245,6 @@ impl fmt::Display for CheckError {
 }
 
 impl Error for CheckError {}
-
-#[cfg(not(target_arch = "wasm32"))]
-pub type GitHubRemoteFiles =
-    CachedRemoteRepositoryFiles<GitHubRawFiles<NativeHttpClient>, SystemClock>;
-
-#[cfg(not(target_arch = "wasm32"))]
-pub fn github_remote_files(
-    network_access: NetworkAccess,
-    cache_directory: &Path,
-    read_environment_variable: impl Fn(&str) -> Option<String>,
-) -> GitHubRemoteFiles {
-    github_remote_files_with_policy(
-        RemoteFileCachePolicy {
-            network_access,
-            named_reference_freshness: DEFAULT_NAMED_REFERENCE_FRESHNESS,
-        },
-        cache_directory,
-        read_environment_variable,
-    )
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-pub fn github_remote_files_with_policy(
-    policy: RemoteFileCachePolicy,
-    cache_directory: &Path,
-    read_environment_variable: impl Fn(&str) -> Option<String>,
-) -> GitHubRemoteFiles {
-    CachedRemoteRepositoryFiles::new(
-        GitHubRawFiles::new(
-            NativeHttpClient::new(),
-            github_token_from_environment(read_environment_variable),
-        ),
-        SystemClock,
-        cache_directory,
-        policy,
-    )
-}
 
 #[cfg(not(target_arch = "wasm32"))]
 pub struct CheckPlugins {

@@ -10,18 +10,17 @@ use actionlint::{
     check_verdict, load_plugins,
 };
 use actionlint_host_interfaces::{
-    CommitId, CommittedFileLocation, DirectoryEntry, DirectoryEntryKind,
-    EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure, GitError,
-    GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
-    GitWorkingTreeListing, RemoteCommit, RemoteFileLocation, RemoteRepository,
-    RemoteRepositoryHost, RemoteRevision, SystemClock,
+    CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS, DirectoryEntry,
+    DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
+    FileSystemFailure, GitError, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode,
+    GitRepository, GitWorkingTreeListing, NetworkAccess, RemoteCommit, RemoteFileCachePolicy,
+    RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
 };
+use actionlint_native_host_implementations::clock::SystemClock;
+use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
 use actionlint_plugin_host::compiled_plugins_for_tests::host_protocol_probe_plugin_component;
 use actionlint_project_discovery::DiscoveryError;
-use actionlint_reference_resolution::{
-    CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
-    RemoteFileCachePolicy, ResolutionError,
-};
+use actionlint_reference_resolution::ResolutionError;
 use actionlint_rule_api::InvalidRuleDeclaration;
 use std::collections::BTreeSet;
 

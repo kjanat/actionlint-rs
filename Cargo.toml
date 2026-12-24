@@ -26,6 +26,7 @@ actionlint-github-runner-compatibility = { path = "crates/actionlint-github-runn
 actionlint-glob-matching               = { path = "crates/actionlint-glob-matching" }
 actionlint-host-interfaces             = { path = "crates/actionlint-host-interfaces" }
 actionlint-language-server             = { path = "crates/actionlint-language-server" }
+actionlint-native-host-implementations = { path = "crates/actionlint-native-host-implementations" }
 actionlint-plugin-host                 = { path = "crates/actionlint-plugin-host" }
 actionlint-plugin-registry             = { path = "crates/actionlint-plugin-registry" }
 actionlint-plugin-sdk                  = { path = "crates/actionlint-plugin-sdk" }

@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
 use actionlint::{
-    AnalysisReport, CheckVerdict, CheckedProject, CommandLineSettings, NativeHttpClient,
-    ProjectAnalysis, TerminalColors, check_paths_with_configuration, check_verdict,
-    render_check_summary,
+    AnalysisReport, CheckVerdict, CheckedProject, CommandLineSettings, ProjectAnalysis,
+    TerminalColors, check_paths_with_configuration, check_verdict, render_check_summary,
 };
+use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
 use fujo::{Arg, CliError, Command, Flag, Optional, Output, Required, arg, flag, value};
 
 use crate::operational_failure::{OPERATIONAL_FAILURE_EXIT_STATUS, operational_failure, with_help};

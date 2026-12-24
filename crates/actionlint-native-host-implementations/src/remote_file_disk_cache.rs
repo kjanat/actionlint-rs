@@ -1,48 +1,21 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use actionlint_host_interfaces::{
-    CachedRevisionResolution, Clock, CommitId, CommittedFileLocation, RemoteFileContent,
-    RemoteRepository, RemoteRepositoryFiles, RemoteRetrievalFailure, RemoteRevision,
-    RevisionResolution,
+    CachedRevisionResolution, CommitId, CommittedFileLocation, NamedReferenceFreshness,
+    NetworkAccess, RemoteFileCachePolicy, RemoteFileContent, RemoteRepository,
+    RemoteRepositoryFiles, RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-const CACHE_APPLICATION_DIRECTORY: &str = "actionlint";
+use crate::atomic_file_write::write_file_atomically;
+use crate::clock::Clock;
+
 const CACHE_FORMAT_DIRECTORY: &str = "remote-repository-files-v2";
 const KEY_SEPARATOR: &str = "\u{0}";
-const SECONDS_PER_DAY: u64 = 24 * 60 * 60;
-
-static TEMPORARY_FILES_WRITTEN: AtomicU64 = AtomicU64::new(0);
-
-pub const DEFAULT_NAMED_REFERENCE_FRESHNESS: NamedReferenceFreshness =
-    NamedReferenceFreshness::RefetchAfter(Duration::from_secs(SECONDS_PER_DAY));
-
-pub fn default_cache_directory() -> Option<PathBuf> {
-    dirs::cache_dir().map(|directory| directory.join(CACHE_APPLICATION_DIRECTORY))
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NetworkAccess {
-    Online,
-    Offline,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NamedReferenceFreshness {
-    RefetchAfter(Duration),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RemoteFileCachePolicy {
-    pub network_access: NetworkAccess,
-    pub named_reference_freshness: NamedReferenceFreshness,
-}
 
 pub struct CachedRemoteRepositoryFiles<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock> {
     upstream: Upstream,
@@ -230,18 +203,7 @@ impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock>
         entry: &CacheEntry<Record::Key, Record>,
     ) -> Result<(), RemoteRetrievalFailure> {
         let text = serde_json::to_string(entry).map_err(|error| cache_failure(&error))?;
-        let parent = path.parent().unwrap_or(&self.directory);
-        fs::create_dir_all(parent).map_err(|error| cache_failure(&error))?;
-        let temporary = path.with_extension(format!(
-            "json.{}.{}.tmp",
-            process::id(),
-            TEMPORARY_FILES_WRITTEN.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::write(&temporary, text).map_err(|error| cache_failure(&error))?;
-        fs::rename(&temporary, path).map_err(|error| {
-            let _ = fs::remove_file(&temporary);
-            cache_failure(&error)
-        })
+        write_file_atomically(path, &text).map_err(|error| cache_failure(&error))
     }
 
     fn cached<Record: CacheRecord>(

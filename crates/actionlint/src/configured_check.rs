@@ -21,7 +21,9 @@ use actionlint_github_runner_compatibility::{
     WorkflowService,
 };
 use actionlint_host_interfaces::{
-    EntryKindAfterFollowingLinks, FileSystem, FileSystemError, GitRepository, RemoteRepositoryFiles,
+    DEFAULT_NAMED_REFERENCE_FRESHNESS, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
+    GitRepository, NamedReferenceFreshness, NetworkAccess, RemoteFileCachePolicy,
+    RemoteRepositoryFiles,
 };
 use actionlint_plugin_registry::PluginReference;
 use actionlint_project_discovery::{
@@ -30,10 +32,6 @@ use actionlint_project_discovery::{
     lexically_normalized_path, locate_project_root,
 };
 use actionlint_project_model::{Project, ProjectBuilder, RepositoryFileScope, RunnerProvider};
-use actionlint_reference_resolution::{
-    DEFAULT_NAMED_REFERENCE_FRESHNESS, NamedReferenceFreshness, NetworkAccess,
-    RemoteFileCachePolicy,
-};
 use actionlint_rule_api::{Rule, RuleDeclaration};
 use actionlint_shell_command_analysis::CustomShells;
 use actionlint_source_text::{ColumnUnit, SourceId, SourceText, Span};

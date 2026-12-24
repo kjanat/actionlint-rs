@@ -4,12 +4,15 @@ use std::path::PathBuf;
 
 use actionlint::{
     CONFIGURATION_VARIABLE, CheckEnvironment, CommandLineSettings, ConfigurationChoice,
-    EnforcedLifecyclePolicyError, GitCommandLine, HttpClient, NativeFileSystem, NetworkAccess,
-    PluginLimits, PluginRuntime, PluginSupport, PolicyNetworkAccess,
-    REMOTE_FINDING_VISIBILITY_NAMES, RemoteFileCachePolicy, RemoteFindingVisibility,
-    RemoteRepositoryFiles, acquire_enforced_lifecycle_policies, configuration_choice_with_variable,
-    default_cache_directory, github_remote_files_with_policy,
+    EnforcedLifecyclePolicyError, HttpClient, NetworkAccess, PluginLimits, PluginRuntime,
+    PluginSupport, PolicyNetworkAccess, REMOTE_FINDING_VISIBILITY_NAMES, RemoteFileCachePolicy,
+    RemoteFindingVisibility, RemoteRepositoryFiles, acquire_enforced_lifecycle_policies,
+    configuration_choice_with_variable,
 };
+use actionlint_native_host_implementations::git_command_line::GitCommandLine;
+use actionlint_native_host_implementations::github_remote_files_with_disk_cache::github_remote_files_with_policy;
+use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
+use actionlint_native_host_implementations::user_cache_directory::default_cache_directory;
 use fujo::{Flag, Output, Required, flag, value};
 
 pub const GIT_PROGRAM: &str = "git";
@@ -163,7 +166,10 @@ impl NativeCheckHost {
         Self {
             file_system: NativeFileSystem,
             git: GitCommandLine::new(GIT_PROGRAM),
-            plugin_runtime: PluginRuntime::in_user_cache_directory(PluginLimits::default()),
+            plugin_runtime: PluginRuntime::in_user_cache_directory(
+                PluginLimits::default(),
+                default_cache_directory(),
+            ),
         }
     }
 

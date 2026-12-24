@@ -17,20 +17,20 @@ name = "actionlint"
 path = "src/main.rs"
 
 [dependencies]
-actionlint                   = { workspace = true }
-actionlint-language-server   = { workspace = true }
-actionlint-project-discovery = { workspace = true }
-fujo                         = { workspace = true }
-indoc                        = { workspace = true }
-lsp-server                   = { workspace = true }
-serde                        = { workspace = true }
-serde_json                   = { workspace = true }
+actionlint                             = { workspace = true }
+actionlint-language-server             = { workspace = true }
+actionlint-native-host-implementations = { workspace = true }
+actionlint-project-discovery           = { workspace = true }
+fujo                                   = { workspace = true }
+indoc                                  = { workspace = true }
+lsp-server                             = { workspace = true }
+serde                                  = { workspace = true }
+serde_json                             = { workspace = true }
 
 [dev-dependencies]
-actionlint-host-interfaces      = { workspace = true }
-actionlint-plugin-host          = { workspace = true }
-actionlint-reference-resolution = { workspace = true }
-similar-asserts.workspace       = true
+actionlint-host-interfaces = { workspace = true }
+actionlint-plugin-host     = { workspace = true }
+similar-asserts.workspace  = true
 
 [lints]
 workspace = true

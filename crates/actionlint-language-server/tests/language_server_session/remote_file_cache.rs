@@ -3,13 +3,12 @@ use std::sync::{Arc, Mutex};
 
 use actionlint::RemoteRepositoryFiles;
 use actionlint_host_interfaces::{
-    CommitId, CommittedFileLocation, RemoteFileContent, RemoteRetrievalFailure, RemoteRevision,
-    RevisionResolution, SystemClock,
+    CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
+    RemoteFileCachePolicy, RemoteFileContent, RemoteRetrievalFailure, RemoteRevision,
+    RevisionResolution,
 };
-use actionlint_reference_resolution::{
-    CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
-    RemoteFileCachePolicy,
-};
+use actionlint_native_host_implementations::clock::SystemClock;
+use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
 
 use crate::{Editor, publication, publications};
 

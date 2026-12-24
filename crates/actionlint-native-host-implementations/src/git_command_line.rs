@@ -3,10 +3,11 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use crate::git_repository::{
-    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, parse_ignore_matches,
-    parse_staged_files, parse_untracked_files,
+use actionlint_host_interfaces::{
+    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
 };
+
+use crate::git_output_parsing::{parse_ignore_matches, parse_staged_files, parse_untracked_files};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WorkingTreeLocation {

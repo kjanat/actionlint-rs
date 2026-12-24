@@ -9,19 +9,49 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use actionlint_host_interfaces::{
-    CachedRevisionResolution, Clock, CommitId, CommittedFileLocation, InMemoryFileSystem,
-    InMemoryRemoteRepositoryFiles, RemoteCommit, RemoteFileContent, RemoteFileLocation,
-    RemoteRepositoryFiles, RemoteRetrievalFailure, RemoteRevision, RevisionResolution, SystemClock,
+    CachedRevisionResolution, CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS,
+    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, InMemoryFileSystem,
+    InMemoryRemoteRepositoryFiles, NamedReferenceFreshness, NetworkAccess, RemoteCommit,
+    RemoteFileCachePolicy, RemoteFileContent, RemoteFileLocation, RemoteRepository,
+    RemoteRepositoryFiles, RemoteRepositoryHost, RemoteRetrievalFailure, RemoteRevision,
+    RevisionResolution,
 };
+use actionlint_native_host_implementations::clock::{Clock, SystemClock};
+use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
+use actionlint_native_host_implementations::user_cache_directory::default_cache_directory;
 use actionlint_project_discovery::discover_directory_selecting;
 use actionlint_project_model::ReferenceUnavailability;
-use actionlint_reference_resolution::{
-    CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NamedReferenceFreshness,
-    NetworkAccess, RemoteFileCachePolicy, default_cache_directory, resolve_references,
-};
+use actionlint_reference_resolution::resolve_references;
 
-use crate::OutsideGit;
-use crate::remote_references::location;
+struct OutsideGit;
+
+impl GitRepository for OutsideGit {
+    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
+        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
+    }
+
+    fn paths_matched_by_ignore_files(
+        &self,
+        _directory: &Path,
+        _paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
+        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
+    }
+}
+
+fn location(owner: &str, repository: &str, git_ref: &str, path: &str) -> RemoteFileLocation {
+    RemoteFileLocation {
+        revision: RemoteRevision {
+            repository: RemoteRepository {
+                host: RemoteRepositoryHost::GitHubDotCom,
+                owner: owner.to_owned(),
+                name: repository.to_owned(),
+            },
+            git_ref: git_ref.to_owned(),
+        },
+        path: path.to_owned(),
+    }
+}
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const COMMIT: &str = "3d3c42e5aac5ba805825da76410c181273ba90b1";

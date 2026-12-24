@@ -484,9 +484,10 @@ that `actionlint-webassembly-bindings` depends on.
 | 2     | `actionlint-run-script-template-values`  | constant values of a template in a run script                          |
 | 2     | `actionlint-run-script-reading`          | environment variables, output lines and runner file writes of a script |
 | 2     | `actionlint-analysis-engine`             | `analyze(&Project, &Settings, &ScriptProviders) -> AnalysisReport`     |
-| 3     | `actionlint-host-interfaces`             | `FileSystem`, `GitRepository`, `HttpClient`, `ProcessRunner`, `Clock`  |
+| 3     | `actionlint-host-interfaces`             | `FileSystem`, `GitRepository`, `HttpClient`, `ProcessRunner`           |
+| 3     | `actionlint-native-host-implementations` | native file system, Git, HTTPS, the remote file cache on disk          |
 | 3     | `actionlint-project-discovery`           | finds documents and assigns roles                                      |
-| 3     | `actionlint-reference-resolution`        | local and remote actions, reusable workflows, the metadata cache       |
+| 3     | `actionlint-reference-resolution`        | local and remote actions, reusable workflows                           |
 | 3     | `actionlint-configuration`               | settings types, layered loading, schema generation                     |
 | 3     | `actionlint-configuration-editing`       | lossless edits of TOML, YAML and JSONC                                 |
 | 3     | `actionlint-plugin-host`                 | wasmtime host, plugin interface versions, compiled plugins for tests   |
@@ -552,8 +553,9 @@ Each step ends when its exit condition holds in CI.
   varies one thing and triggers on `push` to `probe/**`. GitHub's verdict goes
   into `tests/pipeline_against_github_probes.rs`.
 - **Browser build:** the facade and the host crates build for
-  `wasm32-unknown-unknown`. Native HTTP, Git, file system and plugin hosting are
-  native-only through `cfg(not(target_arch = "wasm32"))`.
+  `wasm32-unknown-unknown`. Native HTTP, Git and file system code lives in
+  `actionlint-native-host-implementations`. Plugin hosting is native-only
+  through `cfg(not(target_arch = "wasm32"))`.
 - **Project root:** the root of an input path is the nearest directory, the
   input included, that holds `.git` or `.github`. The Go implementation looks
   for `.git` alone. Every input of that root shares one project and one

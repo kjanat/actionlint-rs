@@ -1,11 +1,10 @@
 use std::cell::RefCell;
-use std::time::SystemTime;
 
 use actionlint_host_interfaces::{
-    BearerToken, Clock, CommitId, CommittedFileLocation, GitHubRawFiles, HttpClient, HttpFailure,
+    BearerToken, CommitId, CommittedFileLocation, GitHubRawFiles, HttpClient, HttpFailure,
     HttpGetRequest, HttpResponse, HttpResponseBody, InMemoryRemoteRepositoryFiles, RemoteCommit,
     RemoteFileContent, RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles,
-    RemoteRepositoryHost, RemoteRetrievalFailure, RemoteRevision, RevisionResolution, SystemClock,
+    RemoteRepositoryHost, RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
     github_token_from_environment,
 };
 
@@ -470,10 +469,4 @@ fn the_in_memory_remote_pins_refs_records_fetches_and_compares_repositories_with
             location("octo", "act", COMMIT, "action.yml"),
         ]
     );
-}
-
-#[test]
-fn the_system_clock_reads_the_current_time() {
-    let before = SystemTime::now();
-    assert!(SystemClock.now() >= before);
 }

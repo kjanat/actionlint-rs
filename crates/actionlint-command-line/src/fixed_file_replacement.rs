@@ -4,7 +4,8 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use actionlint::{FileSystem, NativeFileSystem};
+use actionlint::FileSystem;
+use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
 
 static NEXT_STAGED_FILE_NUMBER: AtomicU64 = AtomicU64::new(0);
 

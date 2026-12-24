@@ -4,14 +4,13 @@ use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use actionlint_host_interfaces::{
-    CommitId, CommittedFileLocation, InMemoryRemoteRepositoryFiles, RemoteCommit,
+    CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS,
+    InMemoryRemoteRepositoryFiles, NetworkAccess, RemoteCommit, RemoteFileCachePolicy,
     RemoteFileContent, RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles,
-    RemoteRepositoryHost, RemoteRevision, RevisionResolution, SystemClock,
+    RemoteRepositoryHost, RemoteRevision, RevisionResolution,
 };
-use actionlint_reference_resolution::{
-    CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
-    RemoteFileCachePolicy,
-};
+use actionlint_native_host_implementations::clock::SystemClock;
+use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
 use serde_json::Value;
 
 use crate::binary_under_test::actionlint_command;
