@@ -20,28 +20,8 @@ pub const RELEASED_PLUGIN_INTERFACES: &[ReleasedPluginInterface] = &[];
 const RULES_INTERFACE_NAME: &str = "rules";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ReleasedPluginInterfaceVersion {}
-
-impl ReleasedPluginInterfaceVersion {
-    pub(crate) const ALL: [Self; 0] = [];
-
-    pub(crate) fn version(self) -> &'static str {
-        match self {}
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ExportedPluginInterfaceVersion {
     Working,
-    Released(ReleasedPluginInterfaceVersion),
-}
-
-pub(crate) fn supported_plugin_interface_versions() -> Vec<&'static str> {
-    ReleasedPluginInterfaceVersion::ALL
-        .into_iter()
-        .map(ReleasedPluginInterfaceVersion::version)
-        .chain([PLUGIN_INTERFACE_VERSION])
-        .collect()
 }
 
 pub(crate) fn plugin_interface_version_from_export_names<'names>(
@@ -55,16 +35,7 @@ pub(crate) fn plugin_interface_version_from_export_names<'names>(
     if exported_versions.is_empty() || exported_versions.contains(&PLUGIN_INTERFACE_VERSION) {
         return Ok(ExportedPluginInterfaceVersion::Working);
     }
-    ReleasedPluginInterfaceVersion::ALL
-        .into_iter()
-        .find(|released| exported_versions.contains(&released.version()))
-        .map(ExportedPluginInterfaceVersion::Released)
-        .ok_or_else(|| {
-            exported_versions
-                .iter()
-                .map(|version| (*version).to_owned())
-                .collect()
-        })
+    Err(exported_versions.into_iter().map(str::to_owned).collect())
 }
 
 pub(crate) fn plugin_interface_version_of(
@@ -181,16 +152,6 @@ mod tests {
             "{PLUGIN_INTERFACE_PACKAGE}@{PLUGIN_INTERFACE_VERSION} is released. Give the next \
              change to crates/actionlint-plugin-sdk/wit/plugin.wit a new version."
         );
-    }
-
-    #[test]
-    fn the_host_adapts_every_released_plugin_interface_version_and_runs_the_working_one() {
-        let released: Vec<&str> = RELEASED_PLUGIN_INTERFACES
-            .iter()
-            .map(|released| released.version)
-            .chain([PLUGIN_INTERFACE_VERSION])
-            .collect();
-        similar_asserts::assert_eq!(actual: supported_plugin_interface_versions(), expected: released);
     }
 
     #[test]

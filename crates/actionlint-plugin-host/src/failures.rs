@@ -6,9 +6,7 @@ use actionlint_diagnostic::{InvalidFix, InvalidIdentifier, RuleId, RuleNamespace
 use actionlint_rule_api::InvalidRuleDeclaration;
 use actionlint_shell_command_analysis::InvalidScriptLanguage;
 
-use crate::plugin_interface::{
-    PLUGIN_INTERFACE_PACKAGE, PLUGIN_INTERFACE_VERSION, supported_plugin_interface_versions,
-};
+use crate::plugin_interface::{PLUGIN_INTERFACE_PACKAGE, PLUGIN_INTERFACE_VERSION};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginCallFailure {
@@ -197,11 +195,7 @@ impl fmt::Display for PluginLoadError {
                     .map(|version| in_package(version))
                     .collect::<Vec<_>>()
                     .join(" and ");
-                let supported = supported_plugin_interface_versions()
-                    .into_iter()
-                    .map(in_package)
-                    .collect::<Vec<_>>()
-                    .join(" and ");
+                let supported = in_package(PLUGIN_INTERFACE_VERSION);
                 write!(
                     formatter,
                     "plugin component {component} was built for the plugin interface {built_for}. \

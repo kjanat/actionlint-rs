@@ -276,7 +276,6 @@ impl PluginHost {
         })?;
         match plugin_interface_version_of(&compiled_component, &self.engine) {
             Ok(ExportedPluginInterfaceVersion::Working) => {}
-            Ok(ExportedPluginInterfaceVersion::Released(released)) => match released {},
             Err(built_for_versions) => {
                 return Err(PluginLoadError::UnsupportedInterfaceVersion {
                     component: display_name,
