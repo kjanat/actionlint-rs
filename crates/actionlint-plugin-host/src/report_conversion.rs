@@ -3,7 +3,7 @@ use actionlint_diagnostic::{
 };
 use actionlint_rule_api::{CodeDeclaration, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, SourceText, Span};
-use actionlint_workflow_model::AliasUseSite;
+use actionlint_workflow_documents::model::AliasUseSite;
 
 use crate::bindings::actionlint::plugin::types::{self, Report, UnevaluatedSpan};
 use crate::failures::PluginProtocolViolation;

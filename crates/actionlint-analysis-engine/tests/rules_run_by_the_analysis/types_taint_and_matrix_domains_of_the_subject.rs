@@ -6,7 +6,7 @@ use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::ProjectBuilder;
 use actionlint_rule_api::{Expression, Job, Reporter, Rule, RuleContext, RuleMetadata, RuleSet};
 use actionlint_typed_project_expressions::{ExpressionMeaning, ExpressionOccurrence};
-use actionlint_workflow_model::MatrixDomains;
+use actionlint_workflow_documents::model_queries::MatrixDomains;
 use indoc::indoc;
 
 use crate::common::add_workflow;
@@ -101,11 +101,11 @@ impl Rule for RecordsTheMatrixKeysOfEveryJob {
 
     fn check<'project>(
         &self,
-        subject: &&'project actionlint_workflow_model::Job,
+        subject: &&'project actionlint_workflow_documents::model::Job,
         _context: &RuleContext<'project, Job>,
         _report: &mut Reporter,
     ) {
-        let keys = match actionlint_workflow_model::matrix_domains_of(subject) {
+        let keys = match actionlint_workflow_documents::model_queries::matrix_domains_of(subject) {
             MatrixDomains::NoMatrix => MatrixKeyNames::NoMatrix,
             MatrixDomains::Keys(keys) => {
                 MatrixKeyNames::Keys(keys.into_iter().map(|key| key.name).collect())

@@ -5,7 +5,7 @@ use actionlint_glob_matching::{
 use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, TriggerFilter, TriggerFilterView,
 };
-use actionlint_workflow_model::{ParsedFilterPattern, TriggerFilterKind};
+use actionlint_workflow_documents::model::{ParsedFilterPattern, TriggerFilterKind};
 
 use crate::syntax_check::code_point;
 

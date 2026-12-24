@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_glob_matching::FilterPatternProblemKind;
 use actionlint_rule_api::{Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
-use actionlint_workflow_model::{Job as JobDeclaration, JobKind, Snapshot};
+use actionlint_workflow_documents::model::{Job as JobDeclaration, JobKind, Snapshot};
 
 use crate::glob::filter_problem_description;
 

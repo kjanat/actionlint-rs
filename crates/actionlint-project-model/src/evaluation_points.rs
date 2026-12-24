@@ -1,13 +1,11 @@
 use actionlint_diagnostic::{EvaluationPoint, GithubRejection};
 use actionlint_source_text::Span;
-use actionlint_workflow_lowering::DocumentKind;
-use actionlint_workflow_model::{
-    Condition, DeploymentEnvironment, Document, Job, JobKind, Snapshot, Step, StepExecution,
-    Templated, UsesReference, Workflow,
+use actionlint_workflow_documents::model::{
+    Condition, DeploymentEnvironment, Document, DocumentKind, Job, JobKind, Snapshot, Step,
+    StepExecution, Templated, UsesReference, Workflow, step_sequences_of, steps_in_sequence,
 };
 
 use crate::documents::ProjectDocument;
-use crate::step_sequences::{step_sequences_of, steps_in_sequence};
 
 /// Where GitHub reads the place of a finding at `span` that it rejects.
 ///

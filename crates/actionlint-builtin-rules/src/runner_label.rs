@@ -10,10 +10,13 @@ use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
 };
 use actionlint_source_text::Span;
-use actionlint_workflow_model::{
-    EmbeddedExpression, Job, MatrixDomains, MatrixKeyDomain, MatrixKeyValues, RawValueKind,
-    RunnerLabelsOfCombination, RunsOn as RunsOnDeclaration, ScalarValue, Spanned, Templated,
-    matrix_domains_of, matrix_key_name, scheduled_runners_of_job,
+use actionlint_workflow_documents::model::{
+    EmbeddedExpression, Job, RawValueKind, RunsOn as RunsOnDeclaration, ScalarValue, Spanned,
+    Templated,
+};
+use actionlint_workflow_documents::model_queries::{
+    MatrixDomains, MatrixKeyDomain, MatrixKeyValues, RunnerLabelsOfCombination, matrix_domains_of,
+    matrix_key_name, scheduled_runners_of_job,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

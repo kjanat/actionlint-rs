@@ -4,7 +4,9 @@ use actionlint_rule_api::{
     GithubReading, ProposedEdit, ProposedFix, Reporter, RuleCode, RuleContext, Subject,
 };
 use actionlint_source_text::Span;
-use actionlint_workflow_model::{AliasUseSite, EmbeddedExpression, ExpressionDelimiters};
+use actionlint_workflow_documents::model::{
+    AliasUseSite, EmbeddedExpression, ExpressionDelimiters,
+};
 
 fn alias_uses_of_document(document: &ProjectDocument) -> &[AliasUseSite] {
     document

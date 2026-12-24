@@ -1,5 +1,7 @@
-use actionlint_workflow_lowering::PERMISSION_SCOPES;
-use actionlint_workflow_model::{PermissionGrant, PermissionLevel, PermissionScope, Permissions};
+use actionlint_workflow_documents::lowering::PERMISSION_SCOPES;
+use actionlint_workflow_documents::model::{
+    PermissionGrant, PermissionLevel, PermissionScope, Permissions,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum AccessRank {

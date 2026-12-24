@@ -1,7 +1,7 @@
 use actionlint::diagnostic::Location;
 use actionlint::project_model::{DocumentOrigin, Project, UsesSite};
 use actionlint::source_text::{ByteOffset, SourceText, Span};
-use actionlint_workflow_model::{RepositoryReference, UsesReference};
+use actionlint_workflow_documents::model::{RepositoryReference, UsesReference};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RewriteEdit {

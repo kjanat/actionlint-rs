@@ -9,7 +9,7 @@ use actionlint::project_model::{
 };
 use actionlint::source_text::SourceId;
 use actionlint::{CheckedProject, evaluation_point_of};
-use actionlint_workflow_model::UsesReference;
+use actionlint_workflow_documents::model::UsesReference;
 use indoc::formatdoc;
 use lsp_types::{
     CodeActionKind, DiagnosticRelatedInformation, DiagnosticSeverity, NumberOrString, Range,

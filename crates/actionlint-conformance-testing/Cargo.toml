@@ -21,8 +21,7 @@ actionlint-host-interfaces    = { workspace = true }
 actionlint-rule-api           = { workspace = true }
 actionlint-source-text        = { workspace = true }
 actionlint-suppression-policy = { workspace = true }
-actionlint-workflow-lowering  = { workspace = true }
-actionlint-workflow-model     = { workspace = true }
+actionlint-workflow-documents = { workspace = true }
 actionlint-yaml-syntax        = { workspace = true }
 indoc                         = { workspace = true }
 serde                         = { workspace = true }
@@ -34,7 +33,6 @@ yaml-rust2                    = { workspace = true }
 [dev-dependencies]
 actionlint-github-actions-expressions = { workspace = true }
 actionlint-plugin-host                = { workspace = true }
-actionlint-template-tree              = { workspace = true }
 libtest-mimic                         = { workspace = true }
 similar-asserts.workspace             = true
 

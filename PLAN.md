@@ -188,8 +188,8 @@ pub struct StepSequence<'p> {
 
 ### File dialects
 
-Syntax differences between file kinds live in one table in
-`actionlint-workflow-lowering`.
+Syntax differences between file kinds live in one table in the module
+`file_dialects` of `actionlint-workflow-documents`.
 
 ```rust
 pub struct FileDialect {
@@ -326,9 +326,9 @@ Subjects: `DocumentFile`, `WorkflowFile`, `Trigger`, `ScheduleTrigger`,
 
 What a rule reads beyond its subject lives with the data it is computed from:
 
-- `actionlint-workflow-model` computes what one workflow or job determines on
-  its own: the job graph, matrix domains, the runner of a job, constant
-  conditions and the environment a step inherits.
+- `actionlint-workflow-documents` computes what one workflow or job determines
+  on its own: the job graph, matrix domains, the runner of a job and constant
+  conditions.
 - `actionlint-github-actions-expressions` types an expression, evaluates
   constants and traces untrusted inputs.
 - `actionlint-project-model` holds `ProjectCallGraph`, the calls between the
@@ -470,9 +470,7 @@ that `actionlint-webassembly-bindings` depends on.
 | 1     | `actionlint-yaml-syntax`                 | lossless YAML tree with anchors, aliases and tags                      |
 | 1     | `actionlint-github-actions-expressions`  | expression parser, .NET value rules, types, constants, taint tracing   |
 | 1     | `actionlint-glob-matching`               | syntax and matching of filter patterns and runner label patterns       |
-| 1     | `actionlint-template-tree`               | YAML tree with expressions and `${{ insert }}` keys recognised         |
-| 1     | `actionlint-workflow-model`              | the typed model, job graph, matrix domains, runners, conditions        |
-| 1     | `actionlint-workflow-lowering`           | YAML tree to model, file dialects                                      |
+| 1     | `actionlint-workflow-documents`          | template tree, typed model, model queries, lowering, file dialects     |
 | 1     | `actionlint-analysis-cancellation`       | cooperative cancellation of a running analysis                         |
 | 2     | `actionlint-project-model`               | `Project`, call graph, step settings, runner support and lifecycles    |
 | 2     | `actionlint-typed-project-expressions`   | every expression of the project with its type                          |

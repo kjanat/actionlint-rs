@@ -3,7 +3,7 @@ use actionlint_rule_api::{
     Reporter, ReusableWorkflowCall, ReusableWorkflowCallView, Rule, RuleCode, RuleContext,
     RuleMetadata,
 };
-use actionlint_workflow_model::UsesReference;
+use actionlint_workflow_documents::model::UsesReference;
 
 pub struct ReusableWorkflowPath;
 

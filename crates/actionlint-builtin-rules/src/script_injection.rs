@@ -7,7 +7,7 @@ use actionlint_source_text::Span;
 use actionlint_typed_project_expressions::{
     ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
 };
-use actionlint_workflow_model::{StepExecution, Templated, TemplatedMappingEntry};
+use actionlint_workflow_documents::model::{StepExecution, Templated, TemplatedMappingEntry};
 
 use crate::expression_reference::reported_reference_spans;
 use crate::expression_rule_support::{quoted_list, source_span, subexpressions};

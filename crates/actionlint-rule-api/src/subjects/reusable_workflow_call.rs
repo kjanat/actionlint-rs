@@ -4,7 +4,7 @@ use actionlint_project_model::{
     workflow_call_configuration,
 };
 use actionlint_typed_project_expressions::ExpressionInputValue;
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     Job, JobKind, ReusableWorkflowCallJob, UsesSpecification, Workflow,
 };
 

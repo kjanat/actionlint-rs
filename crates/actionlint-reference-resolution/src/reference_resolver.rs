@@ -20,7 +20,7 @@ use actionlint_project_model::{
     ReferenceUnavailability, RepositoryFileScope, StepReference, UnavailableReference, UsesCaller,
     UsesResolution, UsesSiteId, checkout_before_step, step_site_at,
 };
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     ActionHost, RepositoryReference, StepSequenceOwner, UsesReference,
 };
 

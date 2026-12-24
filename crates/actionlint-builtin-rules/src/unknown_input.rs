@@ -6,7 +6,7 @@ use actionlint_rule_api::{
     Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
 };
 use actionlint_source_text::Span;
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     ActionExecution, ActionManifest, Templated, TemplatedMappingEntry,
 };
 

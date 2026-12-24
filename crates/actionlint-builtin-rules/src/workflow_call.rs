@@ -15,7 +15,7 @@ use actionlint_rule_api::{
 };
 use actionlint_source_text::Span;
 use actionlint_typed_project_expressions::ExpressionInputValue;
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     CacheMode, CalledWorkflowSecrets, Permissions, ScalarValue, Spanned, Templated,
     TemplatedMapping, TemplatedMappingEntry, Workflow, WorkflowCallInputType,
 };

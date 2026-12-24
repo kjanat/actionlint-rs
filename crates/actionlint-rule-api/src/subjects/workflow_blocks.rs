@@ -1,5 +1,5 @@
 use actionlint_project_model::{ProjectCallGraph, ProjectDocument};
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     ActionExecution, ActionManifest, CacheMode, Concurrency, Container, Defaults,
     EnvironmentVariables, Job, JobKind, Permissions, Spanned, Step, StepExecution, Templated,
     TemplatedMappingEntry, Workflow,

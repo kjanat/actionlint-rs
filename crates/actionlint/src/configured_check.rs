@@ -39,7 +39,7 @@ use actionlint_suppression_policy::{
     RemoteFindingVisibility, RepositoryRootInSourceNames, RuleEnablement, RuleState,
     SuppressionPolicy,
 };
-use actionlint_workflow_model::JobKind;
+use actionlint_workflow_documents::model::JobKind;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::check::load_plugins;

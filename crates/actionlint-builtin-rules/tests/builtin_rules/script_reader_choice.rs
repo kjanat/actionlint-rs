@@ -5,8 +5,9 @@ use actionlint_shell_command_analysis::{
     CustomShell, CustomShells, ScriptLanguage, ShellDialect, ShellInputOtherThanTheScriptFile,
     UnsupportedShellInvocation,
 };
-use actionlint_workflow_model::{
-    RunnerPlatform, StepSequenceOwner, UndeterminedRunnerPlatform, runner_knowledge_of_job,
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model_queries::{
+    RunnerPlatform, UndeterminedRunnerPlatform, runner_knowledge_of_job,
 };
 use indoc::indoc;
 

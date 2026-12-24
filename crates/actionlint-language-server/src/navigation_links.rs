@@ -12,11 +12,13 @@ use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
 use actionlint_run_script_reading::{RunnerFile, RunnerFileWriteMode, WrittenText, read_script};
 use actionlint_shell_command_analysis::CustomShells;
 use actionlint_typed_project_expressions::ExpressionOwner;
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     ActionManifest, CalledWorkflowSecrets, Condition, EmbeddedExpression, Job, JobKind,
-    RunnerPlatform, StepExecution, StepSequenceOwner, Templated, TemplatedMapping,
-    TemplatedMappingEntry, TriggerConfiguration, TriggerEvent, TriggerEventName,
-    UndeterminedRunnerPlatform, Workflow, WorkflowDispatchInputs, runner_knowledge_of_job,
+    StepExecution, StepSequenceOwner, Templated, TemplatedMapping, TemplatedMappingEntry,
+    TriggerConfiguration, TriggerEvent, TriggerEventName, Workflow, WorkflowDispatchInputs,
+};
+use actionlint_workflow_documents::model_queries::{
+    RunnerPlatform, UndeterminedRunnerPlatform, runner_knowledge_of_job,
 };
 
 use crate::callee_hover::with_keys_of_the_caller;

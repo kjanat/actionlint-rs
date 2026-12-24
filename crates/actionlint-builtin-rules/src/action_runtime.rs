@@ -2,7 +2,9 @@ use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_rule_api::{
     ActionExecution, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::{ActionExecution as ExecutionDeclaration, ActionRuns, NodeRuntime};
+use actionlint_workflow_documents::model::{
+    ActionExecution as ExecutionDeclaration, ActionRuns, NodeRuntime,
+};
 
 use crate::source_text_edits::verbatim_scalar_replacement;
 

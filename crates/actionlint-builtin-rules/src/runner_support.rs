@@ -12,9 +12,10 @@ use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
 };
 use actionlint_source_text::Span;
-use actionlint_workflow_model::{
-    RunnerHosting, RunnerLabelsOfCombination, RunnerOperatingSystem, RunsOn as RunsOnDeclaration,
-    ScheduledJobRunner, Templated, github_hosted_runner_architecture, scheduled_runners_of_job,
+use actionlint_workflow_documents::model::{RunsOn as RunsOnDeclaration, Templated};
+use actionlint_workflow_documents::model_queries::{
+    RunnerHosting, RunnerLabelsOfCombination, RunnerOperatingSystem, ScheduledJobRunner,
+    github_hosted_runner_architecture, scheduled_runners_of_job,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

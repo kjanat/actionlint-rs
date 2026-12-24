@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     CacheMode, Job, JobKind, Permissions, Spanned, StepExecution, TriggerConfiguration,
     TriggerEvent, TriggerEventName, UsesSpecification, Workflow, WorkflowCallConfiguration,
     WorkflowCallInputType,

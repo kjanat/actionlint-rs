@@ -1,4 +1,6 @@
-use actionlint_workflow_model::{TRIGGER_EVENT_NAMES, TriggerEvent, TriggerEventName, Workflow};
+use actionlint_workflow_documents::model::{
+    TRIGGER_EVENT_NAMES, TriggerEvent, TriggerEventName, Workflow,
+};
 
 /// The trust classes follow `cacheEventClasses` in the Go implementation and the GitHub
 /// documentation.

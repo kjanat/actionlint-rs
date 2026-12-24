@@ -2,7 +2,7 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunScript, RunScriptView,
 };
-use actionlint_workflow_model::Templated;
+use actionlint_workflow_documents::model::Templated;
 
 pub struct EmptyRun;
 

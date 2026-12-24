@@ -5,7 +5,7 @@ use actionlint_rule_api::{
     UsesReferenceSite, UsesReferenceView,
 };
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     ActionHost, RepositoryReference, UsesReference as UsesReferenceKind,
 };
 

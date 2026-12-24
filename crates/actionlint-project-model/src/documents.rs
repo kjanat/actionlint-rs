@@ -1,8 +1,8 @@
 use actionlint_diagnostic::Completeness;
 use actionlint_source_text::{SourceId, SourceText, Span};
-use actionlint_template_tree::TemplateProblem;
-use actionlint_workflow_lowering::{DocumentKind, LoweringProblem, LoweringProblemKind};
-use actionlint_workflow_model::{ActionManifest, Document, Workflow};
+use actionlint_workflow_documents::lowering::{LoweringProblem, LoweringProblemKind};
+use actionlint_workflow_documents::model::{ActionManifest, Document, DocumentKind, Workflow};
+use actionlint_workflow_documents::template_tree::TemplateProblem;
 use actionlint_yaml_syntax::{
     Comment, GithubYamlVerdict, YamlSyntaxProblem, YamlSyntaxProblemKind,
 };

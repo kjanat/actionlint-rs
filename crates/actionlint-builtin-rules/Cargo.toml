@@ -20,10 +20,8 @@ actionlint-rule-api                   = { workspace = true }
 actionlint-run-script-reading         = { workspace = true }
 actionlint-shell-command-analysis     = { workspace = true }
 actionlint-source-text                = { workspace = true }
-actionlint-template-tree              = { workspace = true }
 actionlint-typed-project-expressions  = { workspace = true }
-actionlint-workflow-lowering          = { workspace = true }
-actionlint-workflow-model             = { workspace = true }
+actionlint-workflow-documents         = { workspace = true }
 actionlint-yaml-syntax                = { workspace = true }
 jiff-tzdb                             = { workspace = true }
 unicode-width                         = { workspace = true }

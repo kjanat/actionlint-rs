@@ -53,7 +53,7 @@ that meeting point and nothing below it. Examples:
    the span, and the text before it when the same text occurs twice:
    `("run: ", "${{ x }}")`. The helpers do this: `findings` and `texts` in
    `actionlint-builtin-rules`, `problem_texts` in
-   `actionlint-workflow-lowering`,
+   `actionlint-workflow-documents`,
    `problems` in `actionlint-yaml-syntax`.
 3. **A number that names a place appears in the code that computes it.**
    These places compute one and test it with literal values on inline input:

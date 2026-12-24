@@ -8,7 +8,7 @@ use actionlint_rule_api::{
     DocumentFile, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     ActionExecution, Container, Document, EmbeddedExpression, EnvironmentVariables, Job, JobKind,
     Matrix, RawValue, RawValueKind, ReusableWorkflowCallJob, Step, StepExecution, StepSequenceItem,
     Templated, TemplatedMappingEntry, TriggerConfiguration, WorkflowCallInputType,

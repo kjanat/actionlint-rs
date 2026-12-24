@@ -5,7 +5,9 @@ use std::rc::Rc;
 use actionlint_diagnostic::{Diagnostic, GithubRejection, Location};
 use actionlint_project_model::{Project, ProjectDocument, UnavailableReference, UsesLocation};
 use actionlint_source_text::SourceId;
-use actionlint_workflow_model::{ActionManifest, AliasUseSite, Job, StepSequenceOwner, Workflow};
+use actionlint_workflow_documents::model::{
+    ActionManifest, AliasUseSite, Job, StepSequenceOwner, Workflow,
+};
 
 use crate::subject::{
     Callee, CalleeAvailability, EffectiveSettings, Occurrence, Preceding, Subject,

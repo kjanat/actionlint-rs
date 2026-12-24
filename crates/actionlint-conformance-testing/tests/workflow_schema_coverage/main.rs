@@ -6,8 +6,8 @@ use actionlint_conformance_testing::{
     ACTION_MANIFEST_ROOT_DEFINITION_NAME, DefinitionName, DefinitionShape, GithubTemplateSchema,
     WORKFLOW_ROOT_DEFINITION_NAME, WORKFLOW_STRICT_ROOT_DEFINITION_NAME,
 };
-use actionlint_workflow_lowering::{DocumentKind, recognised_keys, required_keys};
-use actionlint_workflow_model::MappingPosition;
+use actionlint_workflow_documents::lowering::{recognised_keys, required_keys};
+use actionlint_workflow_documents::model::{DocumentKind, MappingPosition};
 
 use crate::schema_positions::SCHEMA_DEFINITION_POSITIONS;
 

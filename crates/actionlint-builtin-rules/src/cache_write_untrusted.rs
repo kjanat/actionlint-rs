@@ -3,7 +3,7 @@ use actionlint_rule_api::{
     BlockSite, BlockView, CacheModeDeclaration, Reporter, Rule, RuleCode, RuleContext,
     RuleMetadata, ScopeOwner,
 };
-use actionlint_workflow_model::{CacheMode, Job, Spanned, Workflow};
+use actionlint_workflow_documents::model::{CacheMode, Job, Spanned, Workflow};
 
 use crate::trigger_trust::low_trust_event_names;
 

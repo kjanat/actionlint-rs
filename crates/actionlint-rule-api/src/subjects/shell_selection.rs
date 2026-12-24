@@ -1,6 +1,6 @@
-use actionlint_workflow_model::{
-    Defaults, JobKind, RunnerKnowledge, Step, StepExecution, Templated, UndeterminedRunnerPlatform,
-    runner_knowledge_of_job,
+use actionlint_workflow_documents::model::{Defaults, JobKind, Step, StepExecution, Templated};
+use actionlint_workflow_documents::model_queries::{
+    RunnerKnowledge, UndeterminedRunnerPlatform, runner_knowledge_of_job,
 };
 
 use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;

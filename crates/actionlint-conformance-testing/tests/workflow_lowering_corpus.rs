@@ -3,10 +3,12 @@ use std::path::{Path, PathBuf};
 
 use actionlint_conformance_testing::upstream_checkouts;
 use actionlint_source_text::{ByteOffset, SourceId, SourceText, Span};
-use actionlint_template_tree::read_template_tree;
-use actionlint_workflow_lowering::{
-    DocumentKind, LoweringProblem, file_dialect, lower_action_manifest, lower_workflow,
+use actionlint_workflow_documents::file_dialects::file_dialect;
+use actionlint_workflow_documents::lowering::{
+    LoweringProblem, lower_action_manifest, lower_workflow,
 };
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::template_tree::read_template_tree;
 use actionlint_yaml_syntax::parse_yaml;
 
 fn is_yaml_file(path: &Path) -> bool {

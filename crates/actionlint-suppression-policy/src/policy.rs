@@ -8,15 +8,14 @@ use actionlint_diagnostic::{
 use actionlint_glob_matching::{
     FilterPattern, FilterPatternKind, FilterPatternProblems, parse_filter_pattern,
 };
-use actionlint_project_model::{
-    DocumentOrigin, Project, ProjectDocument, evaluation_point, step_sequences_of,
-    steps_in_sequence,
-};
+use actionlint_project_model::{DocumentOrigin, Project, ProjectDocument, evaluation_point};
 use actionlint_rule_api::{
     DeclaredCode, InvalidRuleDeclaration, RuleCode, RuleDeclaration, RuleDefaultState,
 };
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{Document, JobKind, StepExecution, Templated};
+use actionlint_workflow_documents::model::{
+    Document, JobKind, StepExecution, Templated, step_sequences_of, steps_in_sequence,
+};
 
 use crate::call_chain_outcome::{
     CallChainOutcome, OriginGuards, call_chain_outcome, caller_establishes_the_failure,

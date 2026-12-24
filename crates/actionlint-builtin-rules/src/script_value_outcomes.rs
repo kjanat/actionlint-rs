@@ -6,13 +6,14 @@ use actionlint_github_actions_expressions::constant_evaluation::{
 use actionlint_github_actions_expressions::runner_values::{LooseJsonValue, is_truthy};
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
-use actionlint_project_model::{EffectiveShell, SettingOrigin, steps_in_sequence};
+use actionlint_project_model::{EffectiveShell, SettingOrigin};
 use actionlint_run_script_reading::{RunnerFile, literal_runner_file_contents, read_script};
 use actionlint_shell_command_analysis::CustomShells;
-use actionlint_workflow_model::{
-    ActionExecution, ActionManifest, EmbeddedExpression, InterpolatedSegment, RunnerPlatform, Step,
-    StepExecution, StepSequenceItems, Templated, TemplatedMappingEntry, UndeterminedRunnerPlatform,
+use actionlint_workflow_documents::model::{
+    ActionExecution, ActionManifest, EmbeddedExpression, InterpolatedSegment, Step, StepExecution,
+    StepSequenceItems, Templated, TemplatedMappingEntry, steps_in_sequence,
 };
+use actionlint_workflow_documents::model_queries::{RunnerPlatform, UndeterminedRunnerPlatform};
 
 use crate::runner_file_records::runner_file_record_values;
 use crate::script_injection::GITHUB_SCRIPT_ACTION_PREFIX;

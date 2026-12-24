@@ -1,9 +1,11 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use actionlint_workflow_model::{
-    InheritedEnvironment, Job, JobKind, RunnerKnowledge, RunnerOperatingSystem, StepExecution,
-    StepSequenceOwner, UndeterminedRunnerPlatform, Workflow, runner_knowledge_of_job,
+use actionlint_workflow_documents::model::{
+    Job, JobKind, StepExecution, StepSequenceOwner, Workflow,
+};
+use actionlint_workflow_documents::model_queries::{
+    RunnerKnowledge, RunnerOperatingSystem, UndeterminedRunnerPlatform, runner_knowledge_of_job,
     runner_operating_system_of_job,
 };
 
@@ -11,6 +13,7 @@ use crate::call_graph::{
     CacheModeGrant, CallEdges, CallerGrants, PermissionGrant, WorkflowCallSite, WorkflowInvocation,
     effective_caller_grants, merge_invocation, starts_from_events, workflow_call_sites_of,
 };
+use crate::inherited_environment::InheritedEnvironment;
 use crate::step_site_settings::{WorkspaceCheckout, initial_workspace_of_job};
 use crate::step_sites::{StepSite, index_step_sites};
 use crate::{DocumentId, DocumentOrigin, Project, ProjectDocument, StepReference, UsesLocation};

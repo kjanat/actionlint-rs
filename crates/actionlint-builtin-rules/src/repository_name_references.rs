@@ -9,7 +9,9 @@ use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::StepSite;
 use actionlint_source_text::Span;
 use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
-use actionlint_workflow_model::{JobKind, StepSequenceOwner, TriggerConfiguration, Workflow};
+use actionlint_workflow_documents::model::{
+    JobKind, StepSequenceOwner, TriggerConfiguration, Workflow,
+};
 
 use crate::expression_rule_support::{quoted_list, source_span, subexpressions};
 

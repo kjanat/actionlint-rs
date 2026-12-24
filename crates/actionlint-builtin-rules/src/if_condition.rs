@@ -6,7 +6,7 @@ use actionlint_github_actions_expressions::runner_values::is_truthy;
 use actionlint_rule_api::{Condition, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_source_text::Span;
 use actionlint_typed_project_expressions::ConditionOccurrence;
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     Condition as ConditionValue, EmbeddedExpression, InterpolatedSegment, Templated,
 };
 

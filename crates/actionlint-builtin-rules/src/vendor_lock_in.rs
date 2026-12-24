@@ -3,7 +3,7 @@ use actionlint_rule_api::{
     ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, UsesReference,
     UsesReferenceView,
 };
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     ActionHost, HostScheme, RepositoryReference, UsesReference as UsesReferenceDeclaration,
     UsesSpecification,
 };

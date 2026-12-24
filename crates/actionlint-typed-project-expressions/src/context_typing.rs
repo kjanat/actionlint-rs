@@ -11,7 +11,7 @@ use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
 use actionlint_project_model::{
     Project, ProjectDocument, StepPosition, StepSite, UsesResolution, UsesSiteId,
 };
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     ActionExecution, ActionManifest, Job, JobKind, Matrix, MatrixCombination, RawValue,
     RawValueKind, ScalarValue, Step, StepExecution, StepSequenceItem, StepSequenceItems,
     StepSequenceOwner, Strategy, Templated, TemplatedMappingEntry, TriggerConfiguration, Workflow,
@@ -536,7 +536,8 @@ impl MatrixValueTyping<'_> {
             RawValueKind::Mapping(entries) => {
                 let mut object = ObjectType::strict();
                 for entry in entries {
-                    let actionlint_workflow_model::MappingKey::Literal(key) = &entry.key else {
+                    let actionlint_workflow_documents::model::MappingKey::Literal(key) = &entry.key
+                    else {
                         return ObjectType::loose().into_value_type();
                     };
                     object = object.with_property(&key.value, self.raw_value_type(&entry.value));
@@ -649,7 +650,7 @@ mod tests {
     use actionlint_project_model::{
         DocumentKind, DocumentRole, ProjectBuilder, StepPosition, step_sites_of,
     };
-    use actionlint_workflow_model::StepSequenceOwner;
+    use actionlint_workflow_documents::model::StepSequenceOwner;
     use indoc::formatdoc;
 
     use super::{

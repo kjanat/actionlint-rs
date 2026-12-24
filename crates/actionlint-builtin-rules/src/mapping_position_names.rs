@@ -1,4 +1,4 @@
-use actionlint_workflow_model::MappingPosition;
+use actionlint_workflow_documents::model::MappingPosition;
 
 pub(crate) fn mapping_position_name(position: MappingPosition) -> &'static str {
     match position {

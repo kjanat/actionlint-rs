@@ -1,4 +1,4 @@
-use actionlint_workflow_model::{Job, JobKind, Step, StepExecution, UsesSpecification};
+use actionlint_workflow_documents::model::{Job, JobKind, Step, StepExecution, UsesSpecification};
 
 use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::{Scope, ScopeOwner};

@@ -3,7 +3,9 @@ use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_
 use actionlint_rule_api::{
     Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep, UsesStepView,
 };
-use actionlint_workflow_model::{ActionInput, StepInputs, Templated, TemplatedMappingEntry};
+use actionlint_workflow_documents::model::{
+    ActionInput, StepInputs, Templated, TemplatedMappingEntry,
+};
 
 pub struct RequiredInput;
 

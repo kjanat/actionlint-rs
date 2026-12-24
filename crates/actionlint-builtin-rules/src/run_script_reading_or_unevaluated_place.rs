@@ -2,7 +2,7 @@ use actionlint_rule_api::{Reporter, RunStepView};
 use actionlint_run_script_reading::{
     ScriptReading, UNCLOSED_OPENING_BRACE_LIMIT, UnlistedEnvironmentReadForm, read_script,
 };
-use actionlint_workflow_model::TextWithSourceMap;
+use actionlint_workflow_documents::model::TextWithSourceMap;
 
 use crate::run_script_source_span::source_span_of_run_script_bytes;
 use crate::script_shell::ScriptReaderChoice;

@@ -5,7 +5,9 @@ use actionlint_rule_api::{
     Condition, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_typed_project_expressions::ConditionOccurrence;
-use actionlint_workflow_model::{Condition as ConditionValue, EmbeddedExpression, Templated};
+use actionlint_workflow_documents::model::{
+    Condition as ConditionValue, EmbeddedExpression, Templated,
+};
 
 /// The Go implementation ships this rule disabled.
 ///

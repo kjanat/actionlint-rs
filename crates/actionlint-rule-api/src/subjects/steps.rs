@@ -1,4 +1,4 @@
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     RunScriptStep, Step as StepDeclaration, StepExecution, TextWithSourceMap,
 };
 

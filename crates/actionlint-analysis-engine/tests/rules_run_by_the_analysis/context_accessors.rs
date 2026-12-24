@@ -2,14 +2,16 @@ use actionlint_analysis_engine::analyze;
 use actionlint_diagnostic::{GithubRejection, Severity};
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, ProjectBuilder, StepPosition, UsesResolution,
-    UsesSiteId, steps_in_sequence,
+    UsesSiteId,
 };
 use actionlint_rule_api::{
     Job, Reporter, Resolution, ReusableWorkflowCall, ReusableWorkflowCallView,
     ReusableWorkflowCallee, Rule, RuleCode, RuleContext, RuleMetadata, RuleSet, ScopeOwner, Step,
     UsesStep, UsesStepView,
 };
-use actionlint_workflow_model::{StepSequenceOwner, Templated, TemplatedMappingEntry};
+use actionlint_workflow_documents::model::{
+    StepSequenceOwner, Templated, TemplatedMappingEntry, steps_in_sequence,
+};
 use indoc::indoc;
 
 use crate::common::{OBSERVED, add_action_manifest, add_workflow, observed, observed_findings};
@@ -24,7 +26,7 @@ impl Rule for ReportsTheOwnerOfEveryStep {
 
     fn check<'project>(
         &self,
-        subject: &&'project actionlint_workflow_model::Step,
+        subject: &&'project actionlint_workflow_documents::model::Step,
         context: &RuleContext<'project, Step>,
         report: &mut Reporter,
     ) {
@@ -109,7 +111,7 @@ impl Rule for ReportsTheInheritedEnvironmentNames {
 
     fn check<'project>(
         &self,
-        subject: &&'project actionlint_workflow_model::Step,
+        subject: &&'project actionlint_workflow_documents::model::Step,
         context: &RuleContext<'project, Step>,
         report: &mut Reporter,
     ) {
@@ -189,7 +191,7 @@ impl Rule for ReportsThePrecedingStepIds {
 
     fn check<'project>(
         &self,
-        subject: &&'project actionlint_workflow_model::Step,
+        subject: &&'project actionlint_workflow_documents::model::Step,
         context: &RuleContext<'project, Step>,
         report: &mut Reporter,
     ) {
@@ -381,7 +383,7 @@ impl Rule for RejectsEveryJobAtLoad {
 
     fn check<'project>(
         &self,
-        subject: &&'project actionlint_workflow_model::Job,
+        subject: &&'project actionlint_workflow_documents::model::Job,
         _context: &RuleContext<'project, Job>,
         report: &mut Reporter,
     ) {

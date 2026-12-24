@@ -191,11 +191,11 @@
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
-				"!crates/actionlint-workflow-lowering/src/loose_mapping_definitions.rs",
+				"!crates/actionlint-workflow-documents/src/lowering/loose_mapping_definitions.rs",
 				"mise.toml"
 			],
 			"outputs": [
-				"crates/actionlint-workflow-lowering/src/loose_mapping_definitions.rs"
+				"crates/actionlint-workflow-documents/src/lowering/loose_mapping_definitions.rs"
 			]
 		},
 		"//#test:compatibility": {

@@ -14,7 +14,8 @@ use actionlint_shell_command_analysis::{
     ShellOptionGroup, analyze_shell_invocation,
 };
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{RunnerPlatform, Spanned, Templated};
+use actionlint_workflow_documents::model::{Spanned, Templated};
+use actionlint_workflow_documents::model_queries::RunnerPlatform;
 
 pub struct ShellName;
 

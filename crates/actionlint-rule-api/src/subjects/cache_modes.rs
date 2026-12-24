@@ -1,7 +1,7 @@
 use actionlint_project_model::{
     CacheModeGrant, PermissionGrant, ProjectCallGraph, ProjectDocument, UsesLocation,
 };
-use actionlint_workflow_model::{CacheMode, Job, Spanned, Workflow};
+use actionlint_workflow_documents::model::{CacheMode, Job, Spanned, Workflow};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum JobCacheMode<'project> {

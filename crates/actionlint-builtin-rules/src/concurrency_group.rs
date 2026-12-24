@@ -7,7 +7,7 @@ use actionlint_rule_api::{
     BlockView, ConcurrencyBlock, GithubReading, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     Concurrency, ConcurrencyConfiguration, ConcurrencyQueue, EmbeddedExpression, Templated,
 };
 

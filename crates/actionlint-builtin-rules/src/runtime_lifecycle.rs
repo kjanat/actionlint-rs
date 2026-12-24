@@ -7,7 +7,9 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::{
 use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
 };
-use actionlint_workflow_model::{ActionHost, Templated, TemplatedMappingEntry, UsesReference};
+use actionlint_workflow_documents::model::{
+    ActionHost, Templated, TemplatedMappingEntry, UsesReference,
+};
 
 use crate::lifecycle_report::{lifecycle_report_of, severity_of};
 use crate::node_release_schedule::{NODE_RELEASE_SCHEDULE_URL, NodeReleasePhase, node_lifecycle};

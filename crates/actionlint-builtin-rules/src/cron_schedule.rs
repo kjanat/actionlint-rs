@@ -1,6 +1,6 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScheduleTrigger};
-use actionlint_workflow_model::ScheduleEntry;
+use actionlint_workflow_documents::model::ScheduleEntry;
 
 use crate::cron_expression::{
     CronExpressionProblem, CronField, CronFieldProblem, parse_cron_expression,

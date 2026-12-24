@@ -15,8 +15,8 @@ use actionlint_typed_project_expressions::{
     EventPayloadCoverage, ExpressionMeaning, ExpressionOccurrence, UntypedEventPayload,
     declared_event_names, event_payload_coverage,
 };
-use actionlint_workflow_lowering::activity_types_of;
-use actionlint_workflow_model::{Job, TriggerEvent};
+use actionlint_workflow_documents::lowering::activity_types_of;
+use actionlint_workflow_documents::model::{Job, TriggerEvent};
 use actionlint_yaml_syntax::{CollectionStyle, Node, NodeKind, ScalarStyle, parse_yaml};
 
 use crate::expression_rule_support::{

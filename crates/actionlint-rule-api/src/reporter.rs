@@ -4,7 +4,7 @@ use actionlint_diagnostic::{
 };
 use actionlint_project_model::UsesLocation;
 use actionlint_source_text::{SourceId, Span};
-use actionlint_workflow_model::AliasUseSite;
+use actionlint_workflow_documents::model::AliasUseSite;
 
 use crate::rule::{GithubReading, RuleCode, RuleCodeFamily};
 

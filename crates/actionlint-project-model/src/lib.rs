@@ -2,11 +2,11 @@ mod actions;
 mod call_graph;
 mod documents;
 mod evaluation_points;
+mod inherited_environment;
 mod project;
 mod project_call_graph;
 mod repository_files;
 pub mod runner_inventory_and_support_lifecycle;
-mod step_sequences;
 mod step_site_settings;
 mod step_sites;
 mod unavailable_references;
@@ -25,6 +25,7 @@ pub use crate::documents::{
     ProjectDocument, StepReference,
 };
 pub use crate::evaluation_points::evaluation_point;
+pub use crate::inherited_environment::InheritedEnvironment;
 pub use crate::project::{Project, ProjectBuilder, ProjectBuilderError, RunnerProvider};
 pub use crate::project_call_graph::{ProjectCallGraph, StepSequenceInvocation};
 pub use crate::repository_files::{
@@ -32,7 +33,6 @@ pub use crate::repository_files::{
     RepositoryFileScope, RepositoryPathPresence, UnavailableRepositoryFileModes,
     UnknownRepositoryPathPresence, action_execution_files, repository_path_in_action_directory,
 };
-pub use crate::step_sequences::{step_sequences_of, steps_in_sequence};
 pub use crate::step_site_settings::{
     EffectiveShell, EffectiveWorkingDirectory, SettingOrigin, StepCheckout, UndeterminedShell,
     WorkspaceCheckout, step_checkout,
@@ -51,4 +51,4 @@ pub use crate::workflow_names::{
     WorkflowNameInventory,
 };
 pub use crate::workspace_checkouts::{CheckoutBeforeStep, checkout_before_step};
-pub use actionlint_workflow_lowering::DocumentKind;
+pub use actionlint_workflow_documents::model::DocumentKind;

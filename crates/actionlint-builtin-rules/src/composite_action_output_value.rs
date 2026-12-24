@@ -2,7 +2,7 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     ActionOutputDeclaration, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
 };
-use actionlint_workflow_model::{ActionExecution, ActionOutput, ActionOutputValue};
+use actionlint_workflow_documents::model::{ActionExecution, ActionOutput, ActionOutputValue};
 
 pub struct CompositeActionOutputValue;
 

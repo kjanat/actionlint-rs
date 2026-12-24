@@ -37,10 +37,8 @@ actionlint-run-script-reading          = { path = "crates/actionlint-run-script-
 actionlint-shell-command-analysis      = { path = "crates/actionlint-shell-command-analysis", default-features = false }
 actionlint-source-text                 = { path = "crates/actionlint-source-text" }
 actionlint-suppression-policy          = { path = "crates/actionlint-suppression-policy" }
-actionlint-template-tree               = { path = "crates/actionlint-template-tree" }
 actionlint-typed-project-expressions   = { path = "crates/actionlint-typed-project-expressions" }
-actionlint-workflow-lowering           = { path = "crates/actionlint-workflow-lowering" }
-actionlint-workflow-model              = { path = "crates/actionlint-workflow-model" }
+actionlint-workflow-documents          = { path = "crates/actionlint-workflow-documents" }
 actionlint-yaml-syntax                 = { path = "crates/actionlint-yaml-syntax" }
 actions-rs                             = "0.1.2"
 dirs                                   = "7.0.0"

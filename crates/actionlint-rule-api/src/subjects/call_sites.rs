@@ -1,5 +1,5 @@
 use actionlint_project_model::{Action, Project, ProjectDocument, UsesResolution, UsesSiteId};
-use actionlint_workflow_model::UsesSpecification;
+use actionlint_workflow_documents::model::UsesSpecification;
 
 use crate::context::Resolution;
 

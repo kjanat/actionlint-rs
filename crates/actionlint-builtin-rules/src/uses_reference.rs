@@ -5,7 +5,7 @@ use actionlint_rule_api::{
     ScopeOwner, UsesReference, UsesReferenceSite, UsesReferenceView,
 };
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     RepositoryReference, RepositoryReferenceDefect, Spanned, StepSequenceOwner,
     UnresolvableRepositoryReference, UsesReference as UsesReferenceKind,
 };

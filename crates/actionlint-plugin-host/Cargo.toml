@@ -18,7 +18,7 @@ actionlint-project-model              = { workspace = true }
 actionlint-rule-api                   = { workspace = true }
 actionlint-shell-command-analysis     = { workspace = true }
 actionlint-source-text                = { workspace = true }
-actionlint-workflow-model             = { workspace = true }
+actionlint-workflow-documents         = { workspace = true }
 serde_json                            = { workspace = true }
 sha2                                  = { workspace = true }
 wasmtime                              = { workspace = true, features = ["cache"] }

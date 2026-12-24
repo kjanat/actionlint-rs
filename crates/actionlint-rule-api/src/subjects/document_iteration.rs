@@ -1,5 +1,5 @@
 use actionlint_project_model::{Project, ProjectDocument};
-use actionlint_workflow_model::{ActionManifest, Job, Workflow};
+use actionlint_workflow_documents::model::{ActionManifest, Job, Workflow};
 
 use crate::context::{Scope, ScopeOwner};
 

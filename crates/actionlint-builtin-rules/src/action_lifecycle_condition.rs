@@ -1,6 +1,6 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{ActionExecution, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     ActionExecution as ExecutionDeclaration, ActionRuns, Condition, Spanned,
 };
 

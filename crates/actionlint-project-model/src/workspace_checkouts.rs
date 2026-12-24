@@ -1,12 +1,12 @@
 use actionlint_source_text::Span;
-use actionlint_workflow_model::{
-    StaticCondition, Step, StepExecution, StepSequenceItem, StepSequenceItems, StepSequenceOwner,
-    Templated, static_condition,
+use actionlint_workflow_documents::model::{
+    Step, StepExecution, StepSequenceItem, StepSequenceItems, StepSequenceOwner, Templated,
+    steps_in_sequence,
 };
+use actionlint_workflow_documents::model_queries::{StaticCondition, static_condition};
 
 use crate::step_site_settings::{StepCheckout, step_checkout};
 use crate::step_sites::StepPosition;
-use crate::steps_in_sequence;
 
 /// What the latest `actions/checkout` before a step whose destination holds a workspace path
 /// leaves there.

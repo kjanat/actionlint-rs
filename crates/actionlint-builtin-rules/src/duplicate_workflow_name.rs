@@ -4,7 +4,7 @@ use actionlint_project_model::{
     WorkflowNameInventory,
 };
 use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile};
-use actionlint_workflow_model::{Spanned, Workflow};
+use actionlint_workflow_documents::model::{Spanned, Workflow};
 
 pub struct DuplicateWorkflowName;
 

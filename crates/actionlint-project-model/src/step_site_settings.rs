@@ -4,14 +4,16 @@ use actionlint_github_actions_expressions::constant_evaluation::{
 use actionlint_github_actions_expressions::runner_values::{
     StringConversion, convert_to_predicate_string,
 };
-use actionlint_workflow_model::{
-    ActionHost, Container, Defaults, EnvironmentVariables, InheritedEnvironment, Job, JobKind,
-    RunDefaults, RunnerHosting, RunnerPlatform, StaticCondition, Step, StepExecution,
-    StepRunningJob, StepSequenceItem, StepSequenceItems, StepSequenceOwner, Templated,
-    TemplatedMappingEntry, UsesActionStep, UsesReference, runner_knowledge_of_job,
-    static_condition,
+use actionlint_workflow_documents::model::{
+    ActionHost, Container, Defaults, EnvironmentVariables, Job, JobKind, RunDefaults, Step,
+    StepExecution, StepRunningJob, StepSequenceItem, StepSequenceItems, StepSequenceOwner,
+    Templated, TemplatedMappingEntry, UsesActionStep, UsesReference,
+};
+use actionlint_workflow_documents::model_queries::{
+    RunnerHosting, RunnerPlatform, StaticCondition, runner_knowledge_of_job, static_condition,
 };
 
+use crate::inherited_environment::InheritedEnvironment;
 use crate::project_call_graph::StepSequenceInvocation;
 use crate::step_sites::{StepPosition, StepSite};
 

@@ -1,8 +1,9 @@
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
-use actionlint_project_model::{
-    Project, UnavailableReference, step_sequences_of, steps_in_sequence,
+use actionlint_project_model::{Project, UnavailableReference};
+use actionlint_workflow_documents::model::{
+    JobKind, StepExecution, UsesOccurrenceIndex, UsesSpecification, step_sequences_of,
+    steps_in_sequence,
 };
-use actionlint_workflow_model::{JobKind, StepExecution, UsesOccurrenceIndex, UsesSpecification};
 
 use crate::expression_occurrences::ExpressionOccurrence;
 

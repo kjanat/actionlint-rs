@@ -1,5 +1,4 @@
-use actionlint_workflow_lowering::DocumentKind;
-use actionlint_workflow_model::MappingPosition;
+use actionlint_workflow_documents::model::{DocumentKind, MappingPosition};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SchemaDefinitionPosition {

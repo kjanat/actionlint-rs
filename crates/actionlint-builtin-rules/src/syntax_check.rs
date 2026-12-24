@@ -5,13 +5,15 @@ use actionlint_rule_api::{
     RuleMetadata,
 };
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_template_tree::{TemplateProblem, TemplateProblemKind};
-use actionlint_workflow_lowering::{
-    AdditionalYamlDocuments, DialectViolation, DocumentKind, ExpectedShape, ExpressionUsage,
-    FoundShape, GithubAcceptance, InsertedCollection, LoweringProblem, LoweringProblemKind,
-    ValueDomain,
+use actionlint_workflow_documents::file_dialects::{AdditionalYamlDocuments, DialectViolation};
+use actionlint_workflow_documents::lowering::{
+    ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, InsertedCollection,
+    LoweringProblem, LoweringProblemKind, ValueDomain,
 };
-use actionlint_workflow_model::{TRIGGER_EVENT_NAMES, TriggerEventName, UnknownUsesReason};
+use actionlint_workflow_documents::model::{
+    DocumentKind, TRIGGER_EVENT_NAMES, TriggerEventName, UnknownUsesReason,
+};
+use actionlint_workflow_documents::template_tree::{TemplateProblem, TemplateProblemKind};
 use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
 
 use crate::mapping_position_names::mapping_position_name;

@@ -3,7 +3,7 @@ use actionlint_rule_api::{
     ActionManifestFile, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
     RuleMetadata,
 };
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     ActionManifest, MappingPosition, ResemblanceToAnAbsentDocumentedKey,
 };
 

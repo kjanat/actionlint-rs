@@ -1,6 +1,7 @@
 use actionlint_diagnostic::DiagnosticWording;
 use actionlint_rule_api::RuleCode;
-use actionlint_workflow_lowering::{DocumentKind, Support, file_dialect};
+use actionlint_workflow_documents::file_dialects::{Support, file_dialect};
+use actionlint_workflow_documents::model::DocumentKind;
 use actionlint_yaml_syntax::{
     GithubYamlVerdict, NodePropertyKind, ScalarQuote, YamlSyntaxProblemKind, YamlTokenCategory,
 };

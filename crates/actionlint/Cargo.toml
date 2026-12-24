@@ -30,7 +30,7 @@ actionlint-rule-api               = { workspace = true }
 actionlint-shell-command-analysis = { workspace = true }
 actionlint-source-text            = { workspace = true }
 actionlint-suppression-policy     = { workspace = true }
-actionlint-workflow-model         = { workspace = true }
+actionlint-workflow-documents     = { workspace = true }
 serde                             = { workspace = true }
 url                               = { workspace = true }
 

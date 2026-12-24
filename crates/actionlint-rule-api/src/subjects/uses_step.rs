@@ -1,5 +1,5 @@
 use actionlint_project_model::Action;
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     Step, StepExecution, StepInputs, Templated, UsesActionStep, UsesSpecification,
 };
 

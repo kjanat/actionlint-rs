@@ -1,4 +1,4 @@
-use actionlint_workflow_model::Workflow;
+use actionlint_workflow_documents::model::Workflow;
 
 use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::Scope;

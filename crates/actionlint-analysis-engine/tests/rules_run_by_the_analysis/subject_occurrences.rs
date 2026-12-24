@@ -15,7 +15,7 @@ impl Rule for ReportsEveryJobAtItsId {
 
     fn check<'project>(
         &self,
-        subject: &&'project actionlint_workflow_model::Job,
+        subject: &&'project actionlint_workflow_documents::model::Job,
         _context: &RuleContext<'project, Job>,
         report: &mut Reporter,
     ) {
@@ -33,7 +33,7 @@ impl Rule for ReportsEveryStep {
 
     fn check<'project>(
         &self,
-        subject: &&'project actionlint_workflow_model::Step,
+        subject: &&'project actionlint_workflow_documents::model::Step,
         _context: &RuleContext<'project, Step>,
         report: &mut Reporter,
     ) {

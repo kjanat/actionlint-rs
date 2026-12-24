@@ -5,7 +5,7 @@ use actionlint_github_actions_expressions::syntax::{
 };
 use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_typed_project_expressions::ExpressionOccurrence;
-use actionlint_workflow_model::{InterpolatedSegment, InterpolatedText};
+use actionlint_workflow_documents::model::{InterpolatedSegment, InterpolatedText};
 
 use crate::expression_rule_support::{
     character_name, owning_workflow, quoted_short_visible_text, source_span,

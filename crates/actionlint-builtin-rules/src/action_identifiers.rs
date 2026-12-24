@@ -3,7 +3,7 @@ use actionlint_rule_api::{
     ActionInputDeclaration, ActionOutputDeclaration, Reporter, Rule, RuleCode, RuleContext,
     RuleMetadata,
 };
-use actionlint_workflow_model::{ActionInput, ActionOutput, Spanned};
+use actionlint_workflow_documents::model::{ActionInput, ActionOutput, Spanned};
 
 use crate::identifier_validation::{
     IdentifierDefect, describe_identifier_defect, identifier_defect,

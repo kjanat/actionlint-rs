@@ -4,11 +4,14 @@ use std::fmt;
 
 use actionlint_diagnostic::{Completeness, Location};
 use actionlint_source_text::{ByteOffset, SourceId, SourceText, SourceTextTooLarge, Span};
-use actionlint_template_tree::{TemplateProblem, TemplateProblemKind, read_template_tree};
-use actionlint_workflow_lowering::{
-    DocumentKind, LoweringProblem, file_dialect, lower_action_manifest, lower_workflow,
+use actionlint_workflow_documents::file_dialects::file_dialect;
+use actionlint_workflow_documents::lowering::{
+    LoweringProblem, lower_action_manifest, lower_workflow,
 };
-use actionlint_workflow_model::{ActionManifest, Document};
+use actionlint_workflow_documents::model::{ActionManifest, Document, DocumentKind};
+use actionlint_workflow_documents::template_tree::{
+    TemplateProblem, TemplateProblemKind, read_template_tree,
+};
 use actionlint_yaml_syntax::{
     Node, NodeKind, OmissionReason, YamlStream, YamlSyntaxProblem, parse_yaml,
 };

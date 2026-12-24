@@ -6,7 +6,7 @@ use actionlint_project_model::{
 use actionlint_rule_api::{
     ActionManifestFile, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::ActionManifest;
+use actionlint_workflow_documents::model::ActionManifest;
 
 pub struct MissingFile;
 

@@ -1,4 +1,4 @@
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     Spanned, Trigger as TriggerDeclaration, TriggerConfiguration, TriggerEventName,
     TriggerFilter as TriggerFilterDeclaration, WorkflowCallConfiguration,
     WorkflowDispatchInput as WorkflowDispatchInputDeclaration, WorkflowDispatchInputs,

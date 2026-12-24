@@ -1,11 +1,10 @@
 use actionlint_project_model::{
-    EffectiveShell, EffectiveWorkingDirectory, ProjectCallGraph, StepPosition,
-    StepSequenceInvocation, StepSite, UsesLocation, WorkspaceCheckout,
+    EffectiveShell, EffectiveWorkingDirectory, InheritedEnvironment, ProjectCallGraph,
+    StepPosition, StepSequenceInvocation, StepSite, UsesLocation, WorkspaceCheckout,
 };
 
-use actionlint_workflow_model::{
-    InheritedEnvironment, RunnerKnowledge, RunnerOperatingSystem, StepSequenceOwner,
-};
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model_queries::{RunnerKnowledge, RunnerOperatingSystem};
 
 use crate::context::{Scope, ScopeOwner};
 use crate::subjects::cache_modes::{StepCacheMode, job_cache_mode};

@@ -2,7 +2,7 @@ use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, ProjectBuilder,
     UsesResolution, UsesSiteId,
 };
-use actionlint_workflow_model::UsesReference;
+use actionlint_workflow_documents::model::UsesReference;
 use indoc::indoc;
 
 use crate::common::ProjectFixture;

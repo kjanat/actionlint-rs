@@ -10,9 +10,9 @@ use actionlint_project_model::{
     repository_path_in_action_directory,
 };
 use actionlint_source_text::{SourceId, SourceText};
-use actionlint_template_tree::TemplateProblemKind;
-use actionlint_workflow_lowering::LoweringProblem;
-use actionlint_workflow_model::{Document, UsesOccurrenceIndex};
+use actionlint_workflow_documents::lowering::LoweringProblem;
+use actionlint_workflow_documents::model::{Document, UsesOccurrenceIndex};
+use actionlint_workflow_documents::template_tree::TemplateProblemKind;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 use indoc::{formatdoc, indoc};
 

@@ -7,9 +7,11 @@ use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, Rul
 use actionlint_typed_project_expressions::{
     ExpressionMeaning, ExpressionOccurrence, ExpressionOwner, ExpressionPlacement,
 };
-use actionlint_workflow_model::{
-    Job, MappingKey, MatrixDomains, MatrixKeyValues, RawValue, RawValueKind, StepSequenceOwner,
-    matrix_domains_of,
+use actionlint_workflow_documents::model::{
+    Job, MappingKey, RawValue, RawValueKind, StepSequenceOwner,
+};
+use actionlint_workflow_documents::model_queries::{
+    MatrixDomains, MatrixKeyValues, matrix_domains_of,
 };
 
 use crate::source_text_edits::{

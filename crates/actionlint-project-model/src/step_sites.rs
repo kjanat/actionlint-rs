@@ -1,9 +1,10 @@
 use actionlint_source_text::Span;
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     ActionExecution, JobKind, Step, StepSequenceItem, StepSequenceItems, StepSequenceOwner,
+    step_sequences_of, steps_in_sequence,
 };
 
-use crate::{Project, ProjectDocument, StepReference, step_sequences_of, steps_in_sequence};
+use crate::{Project, ProjectDocument, StepReference};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum StepPosition<'project> {

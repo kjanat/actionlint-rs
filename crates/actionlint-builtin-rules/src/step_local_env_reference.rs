@@ -1,16 +1,17 @@
 use actionlint_diagnostic::{DiagnosticWording, Location, Severity};
 use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
 use actionlint_github_actions_expressions::syntax::{Expression as ExpressionNode, ExpressionKind};
-use actionlint_project_model::{ProjectDocument, StepPosition, StepSite, steps_in_sequence};
+use actionlint_project_model::{ProjectDocument, StepPosition, StepSite};
 use actionlint_rule_api::{
     Expression, ExpressionSettings, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
 use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
-use actionlint_workflow_model::{
-    Defaults, EnvironmentVariables, RunnerPlatform, Step, StepExecution, StepSequenceOwner,
-    Templated, TemplatedMappingEntry,
+use actionlint_workflow_documents::model::{
+    Defaults, EnvironmentVariables, Step, StepExecution, StepSequenceOwner, Templated,
+    TemplatedMappingEntry, steps_in_sequence,
 };
+use actionlint_workflow_documents::model_queries::RunnerPlatform;
 
 use crate::expression_rule_support::{evaluated_subexpressions, source_span};
 
@@ -170,7 +171,8 @@ impl<'project> EarlierStepEnvironment<'project> {
         let StepSequenceOwner::Job { workflow, job } = site.owner else {
             return None;
         };
-        let actionlint_workflow_model::JobKind::StepRunning(step_running) = &job.kind else {
+        let actionlint_workflow_documents::model::JobKind::StepRunning(step_running) = &job.kind
+        else {
             return None;
         };
         let document = site.document;

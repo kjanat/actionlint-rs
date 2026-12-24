@@ -14,7 +14,7 @@ compile-target = "portable"
 [dependencies]
 actionlint-github-actions-expressions = { workspace = true }
 actionlint-project-model              = { workspace = true }
-actionlint-workflow-model             = { workspace = true }
+actionlint-workflow-documents         = { workspace = true }
 
 [dev-dependencies]
 indoc                     = { workspace = true }

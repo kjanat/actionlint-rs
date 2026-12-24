@@ -13,7 +13,7 @@ use actionlint_source_text::Span;
 use actionlint_typed_project_expressions::{
     ExpressionMeaning, ExpressionOccurrence, ExpressionOwner, declared_event_names,
 };
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     EmbeddedExpression, Job, StepSequenceOwner, TriggerEventName, Workflow,
 };
 

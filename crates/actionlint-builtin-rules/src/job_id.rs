@@ -1,6 +1,6 @@
 use actionlint_diagnostic::{GithubRejection, Severity};
 use actionlint_rule_api::{Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
-use actionlint_workflow_model::Job as JobDeclaration;
+use actionlint_workflow_documents::model::Job as JobDeclaration;
 
 use crate::identifier_validation::{
     IdentifierDefect, describe_identifier_defect, identifier_defect,

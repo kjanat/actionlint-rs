@@ -3,7 +3,7 @@ use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_
 use actionlint_rule_api::{
     Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
 };
-use actionlint_workflow_model::{Templated, TemplatedMappingEntry};
+use actionlint_workflow_documents::model::{Templated, TemplatedMappingEntry};
 
 pub struct DeprecatedInput;
 

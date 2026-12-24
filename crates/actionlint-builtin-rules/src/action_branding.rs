@@ -1,6 +1,6 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{ActionBranding, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
-use actionlint_workflow_model::{BRANDING_COLOR_NAMES, Branding, BrandingColorName};
+use actionlint_workflow_documents::model::{BRANDING_COLOR_NAMES, Branding, BrandingColorName};
 
 use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
 

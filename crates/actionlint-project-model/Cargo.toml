@@ -15,9 +15,7 @@ compile-target = "portable"
 actionlint-diagnostic                 = { workspace = true }
 actionlint-github-actions-expressions = { workspace = true }
 actionlint-source-text                = { workspace = true }
-actionlint-template-tree              = { workspace = true }
-actionlint-workflow-lowering          = { workspace = true }
-actionlint-workflow-model             = { workspace = true }
+actionlint-workflow-documents         = { workspace = true }
 actionlint-yaml-syntax                = { workspace = true }
 
 [dev-dependencies]

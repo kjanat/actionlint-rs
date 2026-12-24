@@ -26,7 +26,7 @@ dependencies = [
  "actionlint-shell-command-analysis",
  "actionlint-source-text",
  "actionlint-suppression-policy",
- "actionlint-workflow-model",
+ "actionlint-workflow-documents",
  "indoc",
  "serde",
  "sha2 0.11.3",
@@ -53,7 +53,7 @@ dependencies = [
  "actionlint-source-text",
  "actionlint-suppression-policy",
  "actionlint-typed-project-expressions",
- "actionlint-workflow-model",
+ "actionlint-workflow-documents",
  "indoc",
  "similar-asserts",
 ]
@@ -72,10 +72,8 @@ dependencies = [
  "actionlint-shell-command-analysis",
  "actionlint-source-text",
  "actionlint-suppression-policy",
- "actionlint-template-tree",
  "actionlint-typed-project-expressions",
- "actionlint-workflow-lowering",
- "actionlint-workflow-model",
+ "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
  "jiff-tzdb",
@@ -144,9 +142,7 @@ dependencies = [
  "actionlint-rule-api",
  "actionlint-source-text",
  "actionlint-suppression-policy",
- "actionlint-template-tree",
- "actionlint-workflow-lowering",
- "actionlint-workflow-model",
+ "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
  "libtest-mimic",
@@ -222,7 +218,7 @@ dependencies = [
  "actionlint-run-script-reading",
  "actionlint-shell-command-analysis",
  "actionlint-typed-project-expressions",
- "actionlint-workflow-model",
+ "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
  "lsp-server",
@@ -259,7 +255,7 @@ dependencies = [
  "actionlint-rule-api",
  "actionlint-shell-command-analysis",
  "actionlint-source-text",
- "actionlint-workflow-model",
+ "actionlint-workflow-documents",
  "indoc",
  "serde_json",
  "sha2 0.11.3",
@@ -325,9 +321,7 @@ dependencies = [
  "actionlint-diagnostic",
  "actionlint-github-actions-expressions",
  "actionlint-source-text",
- "actionlint-template-tree",
- "actionlint-workflow-lowering",
- "actionlint-workflow-model",
+ "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
  "similar-asserts",
@@ -341,7 +335,7 @@ dependencies = [
  "actionlint-host-interfaces",
  "actionlint-project-discovery",
  "actionlint-project-model",
- "actionlint-workflow-model",
+ "actionlint-workflow-documents",
  "indoc",
  "similar-asserts",
 ]
@@ -372,7 +366,7 @@ dependencies = [
  "actionlint-project-model",
  "actionlint-source-text",
  "actionlint-typed-project-expressions",
- "actionlint-workflow-model",
+ "actionlint-workflow-documents",
  "indoc",
  "similar-asserts",
 ]
@@ -430,21 +424,10 @@ dependencies = [
  "actionlint-project-model",
  "actionlint-rule-api",
  "actionlint-source-text",
- "actionlint-workflow-model",
+ "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
  "serde_json",
- "similar-asserts",
-]
-
-[[package]]
-name = "actionlint-template-tree"
-version = "0.0.0"
-dependencies = [
- "actionlint-github-actions-expressions",
- "actionlint-source-text",
- "actionlint-yaml-syntax",
- "indoc",
  "similar-asserts",
 ]
 
@@ -454,7 +437,7 @@ version = "0.0.0"
 dependencies = [
  "actionlint-github-actions-expressions",
  "actionlint-project-model",
- "actionlint-workflow-model",
+ "actionlint-workflow-documents",
  "indoc",
  "similar-asserts",
 ]
@@ -476,28 +459,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-workflow-lowering"
+name = "actionlint-workflow-documents"
 version = "0.0.0"
 dependencies = [
  "actionlint-github-actions-expressions",
  "actionlint-glob-matching",
  "actionlint-source-text",
- "actionlint-template-tree",
- "actionlint-workflow-model",
- "actionlint-yaml-syntax",
- "indoc",
- "similar-asserts",
-]
-
-[[package]]
-name = "actionlint-workflow-model"
-version = "0.0.0"
-dependencies = [
- "actionlint-github-actions-expressions",
- "actionlint-glob-matching",
- "actionlint-source-text",
- "actionlint-template-tree",
- "actionlint-workflow-lowering",
  "actionlint-yaml-syntax",
  "indoc",
  "similar-asserts",

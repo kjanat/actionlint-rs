@@ -4,7 +4,7 @@ use actionlint_rule_api::{
     JobCacheMode, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, StepCacheMode, UsesStep,
     UsesStepView,
 };
-use actionlint_workflow_model::CacheMode;
+use actionlint_workflow_documents::model::CacheMode;
 
 pub struct CacheOperation;
 

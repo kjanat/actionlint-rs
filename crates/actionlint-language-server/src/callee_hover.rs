@@ -1,13 +1,14 @@
 use actionlint::diagnostic::Location;
 use actionlint::project_model::{
     ActionDeclaration, ActionIdentity, DocumentOrigin, Project, ProjectDocument, UsesCaller,
-    UsesResolution, UsesSite, step_sequences_of, steps_in_sequence, workflow_call_configuration,
+    UsesResolution, UsesSite, workflow_call_configuration,
 };
 use actionlint::source_text::{SourceText, Span};
 use actionlint::unavailability_reason;
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     ActionHost, ActionManifest, JobKind, ScalarValue, Spanned, StepExecution, Templated,
-    TemplatedMapping, TemplatedMappingEntry, UsesReference, Workflow,
+    TemplatedMapping, TemplatedMappingEntry, UsesReference, Workflow, step_sequences_of,
+    steps_in_sequence,
 };
 
 use crate::hover_content::{HoverBlock, HoverInline, paragraph, text};

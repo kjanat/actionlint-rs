@@ -16,7 +16,7 @@ use actionlint_project_model::{
 use actionlint_reference_resolution::{
     ResolutionError, resolve_references, resolve_references_in_discovered_project,
 };
-use actionlint_workflow_model::{ActionHost, RepositoryReference};
+use actionlint_workflow_documents::model::{ActionHost, RepositoryReference};
 
 use crate::OutsideGit;
 

@@ -22,7 +22,7 @@ actionlint-typed-project-expressions = { workspace = true }
 actionlint-github-actions-expressions = { workspace = true }
 actionlint-source-text                = { workspace = true }
 actionlint-suppression-policy         = { workspace = true }
-actionlint-workflow-model             = { workspace = true }
+actionlint-workflow-documents         = { workspace = true }
 indoc                                 = { workspace = true }
 similar-asserts.workspace             = true
 

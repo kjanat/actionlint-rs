@@ -8,7 +8,7 @@ use actionlint_project_model::{
 use actionlint_suppression_policy::{
     PolicyOutcome, SuppressionPolicy, SuppressionSource, apply_policy,
 };
-use actionlint_workflow_model::{ActionHost, RepositoryReference};
+use actionlint_workflow_documents::model::{ActionHost, RepositoryReference};
 use indoc::{formatdoc, indoc};
 
 const REMOTE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";

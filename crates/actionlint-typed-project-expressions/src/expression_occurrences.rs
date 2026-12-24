@@ -5,7 +5,7 @@ use actionlint_github_actions_expressions::type_inference::{
     ContextTypes, ExpressionAnalysis, ExpressionEnvironment, analyze_expression,
 };
 use actionlint_project_model::{Project, ProjectDocument, StepSite};
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     ActionExecution, ActionManifest, CalledWorkflowSecrets, ComputedKey, Concurrency, Condition,
     Container, ContainerCredentials, Defaults, DeploymentEnvironment, Document, EmbeddedExpression,
     EnvironmentVariables, InterpolatedSegment, InterpolatedText, Job, JobKind, Matrix,
@@ -408,7 +408,9 @@ impl<'project> Collector<'project, '_> {
             }
             RawValueKind::Mapping(entries) => {
                 for entry in entries {
-                    if let actionlint_workflow_model::MappingKey::Computed(key) = &entry.key {
+                    if let actionlint_workflow_documents::model::MappingKey::Computed(key) =
+                        &entry.key
+                    {
                         self.computed_key(site, key);
                     }
                     self.raw_value(site, &entry.value);

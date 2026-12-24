@@ -5,7 +5,7 @@ use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowCallInterface,
 };
 use actionlint_source_text::Span;
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     EmbeddedExpression, InterpolatedSegment, ScalarValue, Templated, WorkflowCallConfiguration,
     WorkflowCallInput, WorkflowCallInputType,
 };

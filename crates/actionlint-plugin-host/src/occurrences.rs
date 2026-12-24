@@ -4,8 +4,8 @@ use actionlint_github_actions_expressions::syntax::{
     Expression, ExpressionKind, scan_template_expressions,
 };
 use actionlint_project_model::{
-    DocumentId, DocumentKind, EffectiveShell, Project, ProjectDocument, SettingOrigin,
-    UndeterminedShell, UsesLocation,
+    DocumentId, DocumentKind, EffectiveShell, InheritedEnvironment, Project, ProjectDocument,
+    SettingOrigin, UndeterminedShell, UsesLocation,
 };
 use actionlint_rule_api::{
     CallGraphAndTypedExpressions, RunScript, ScopeOwner, StepSettings, Subject,
@@ -17,12 +17,14 @@ use actionlint_shell_command_analysis::{
     analyze_shell_invocation, sh_family_dialect, shell_interpreter_name, shell_language,
 };
 use actionlint_source_text::{SourceText, Span};
-use actionlint_workflow_model::{
-    AliasUseSite, EmbeddedExpression, InheritedEnvironment, InterpolatedSegment, Job, JobKind,
-    MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, RawValue, RawValueKind,
-    RunnerPlatform, ScalarValue, Spanned, Step, StepExecution, StepSequenceOwner, Templated,
-    TemplatedMappingEntry, TextSourceOrigin, TextWithSourceMap, matrix_combinations_of,
-    matrix_domains_of,
+use actionlint_workflow_documents::model::{
+    AliasUseSite, EmbeddedExpression, InterpolatedSegment, Job, JobKind, RawValue, RawValueKind,
+    ScalarValue, Spanned, Step, StepExecution, StepSequenceOwner, Templated, TemplatedMappingEntry,
+    TextSourceOrigin, TextWithSourceMap,
+};
+use actionlint_workflow_documents::model_queries::{
+    MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, RunnerPlatform,
+    matrix_combinations_of, matrix_domains_of,
 };
 
 use crate::bindings::actionlint::plugin::types::{self, Document, Occurrence};

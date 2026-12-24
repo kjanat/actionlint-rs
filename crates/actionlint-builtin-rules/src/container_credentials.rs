@@ -4,7 +4,9 @@ use actionlint_rule_api::{
     RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
-use actionlint_workflow_model::{Container, ContainerCredentials as Credentials, Templated};
+use actionlint_workflow_documents::model::{
+    Container, ContainerCredentials as Credentials, Templated,
+};
 
 pub struct ContainerCredentials;
 

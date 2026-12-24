@@ -2,13 +2,14 @@ use indoc::{formatdoc, indoc};
 
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole,
-    EffectiveShell, EffectiveWorkingDirectory, Project, ProjectBuilder, ProjectCallGraph,
-    SettingOrigin, StepPosition, StepReference, StepSequenceInvocation, StepSite,
+    EffectiveShell, EffectiveWorkingDirectory, InheritedEnvironment, Project, ProjectBuilder,
+    ProjectCallGraph, SettingOrigin, StepPosition, StepReference, StepSequenceInvocation, StepSite,
     UndeterminedShell, UsesLocation, UsesResolution, UsesSiteId, WorkspaceCheckout,
 };
-use actionlint_workflow_model::{
-    InheritedEnvironment, RunnerHosting, RunnerKnowledge, RunnerOperatingSystem, RunnerPlatform,
-    StepExecution, Templated, UndeterminedRunnerPlatform,
+use actionlint_workflow_documents::model::{StepExecution, Templated, TemplatedMappingEntry};
+use actionlint_workflow_documents::model_queries::{
+    RunnerHosting, RunnerKnowledge, RunnerOperatingSystem, RunnerPlatform,
+    UndeterminedRunnerPlatform,
 };
 
 fn workflow_project(text: &str) -> Project {
@@ -430,13 +431,9 @@ fn environment_names(environment: &InheritedEnvironment<'_>) -> Vec<String> {
                 .entries
                 .iter()
                 .map(|entry| match entry {
-                    actionlint_workflow_model::TemplatedMappingEntry::Named { name, .. } => {
-                        name.value.clone()
-                    }
-                    actionlint_workflow_model::TemplatedMappingEntry::ComputedName { .. }
-                    | actionlint_workflow_model::TemplatedMappingEntry::Inserted { .. } => {
-                        String::new()
-                    }
+                    TemplatedMappingEntry::Named { name, .. } => name.value.clone(),
+                    TemplatedMappingEntry::ComputedName { .. }
+                    | TemplatedMappingEntry::Inserted { .. } => String::new(),
                 })
         })
         .collect()

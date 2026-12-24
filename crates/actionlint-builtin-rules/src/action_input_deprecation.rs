@@ -2,7 +2,7 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     ActionInputDeclaration, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::ActionInput;
+use actionlint_workflow_documents::model::ActionInput;
 
 pub struct ActionInputDeprecation;
 

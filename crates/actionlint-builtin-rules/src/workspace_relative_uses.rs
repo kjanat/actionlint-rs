@@ -9,7 +9,7 @@ use actionlint_rule_api::{
     ScopeOwner, UsesStep, UsesStepView,
 };
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{UsesReference, UsesSpecification};
+use actionlint_workflow_documents::model::{UsesReference, UsesSpecification};
 
 pub struct WorkspaceRelativeUses;
 

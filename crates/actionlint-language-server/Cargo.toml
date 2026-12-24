@@ -19,7 +19,7 @@ actionlint-project-discovery          = { workspace = true }
 actionlint-run-script-reading         = { workspace = true }
 actionlint-shell-command-analysis     = { workspace = true }
 actionlint-typed-project-expressions  = { workspace = true }
-actionlint-workflow-model             = { workspace = true }
+actionlint-workflow-documents         = { workspace = true }
 actionlint-yaml-syntax                = { workspace = true }
 indoc                                 = { workspace = true }
 lsp-types                             = { workspace = true }

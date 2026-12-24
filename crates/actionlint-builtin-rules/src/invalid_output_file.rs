@@ -4,7 +4,7 @@ use actionlint_rule_api::{
 };
 use actionlint_run_script_reading::{RunnerFile, literal_runner_file_contents};
 use actionlint_shell_command_analysis::CustomShells;
-use actionlint_workflow_model::RunnerPlatform;
+use actionlint_workflow_documents::model_queries::RunnerPlatform;
 
 use crate::run_script_reading_or_unevaluated_place::read_run_script_or_report_the_unevaluated_place;
 use crate::run_script_source_span::source_span_of_run_script_bytes;

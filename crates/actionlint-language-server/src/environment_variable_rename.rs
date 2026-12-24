@@ -24,10 +24,12 @@ use actionlint_shell_command_analysis::{
     UnsupportedShellInvocation,
 };
 use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
-use actionlint_workflow_model::{
-    AliasUseSite, Container, EnvironmentVariables, Job, JobKind, RunScriptStep, RunnerPlatform,
-    Step, StepExecution, StepRunningJob, StepSequenceOwner, Templated, TemplatedMappingEntry,
-    UndeterminedRunnerPlatform, Workflow, runner_knowledge_of_job,
+use actionlint_workflow_documents::model::{
+    AliasUseSite, Container, EnvironmentVariables, Job, JobKind, RunScriptStep, Step,
+    StepExecution, StepRunningJob, StepSequenceOwner, Templated, TemplatedMappingEntry, Workflow,
+};
+use actionlint_workflow_documents::model_queries::{
+    RunnerPlatform, UndeterminedRunnerPlatform, runner_knowledge_of_job,
 };
 
 use indoc::formatdoc;

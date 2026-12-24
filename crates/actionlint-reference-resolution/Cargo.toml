@@ -16,7 +16,7 @@ actionlint-analysis-cancellation = { workspace = true }
 actionlint-host-interfaces       = { workspace = true }
 actionlint-project-discovery     = { workspace = true }
 actionlint-project-model         = { workspace = true }
-actionlint-workflow-model        = { workspace = true }
+actionlint-workflow-documents    = { workspace = true }
 
 [dev-dependencies]
 indoc                     = { workspace = true }

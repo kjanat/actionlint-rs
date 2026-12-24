@@ -22,10 +22,12 @@ use actionlint_shell_command_analysis::ShellDialect;
 use actionlint_typed_project_expressions::{
     ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
 };
-use actionlint_workflow_model::{
-    EnvironmentVariables, MappingKey, MatrixDomains, MatrixKeyPresence, MatrixKeyValues, RawValue,
-    RawValueKind, RunnerPlatform, ScalarValue, StepExecution, StepSequenceOwner, Templated,
-    TemplatedMappingEntry, matrix_domains_of,
+use actionlint_workflow_documents::model::{
+    EnvironmentVariables, MappingKey, RawValue, RawValueKind, ScalarValue, StepExecution,
+    StepSequenceOwner, Templated, TemplatedMappingEntry,
+};
+use actionlint_workflow_documents::model_queries::{
+    MatrixDomains, MatrixKeyPresence, MatrixKeyValues, RunnerPlatform, matrix_domains_of,
 };
 
 use crate::expression_rule_support::source_span;

@@ -6,7 +6,7 @@ use actionlint_github_actions_expressions::runner_values::{
 use actionlint_rule_api::{
     MatrixStrategy, MatrixStrategyView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     MappingKey, Matrix as MatrixDeclaration, MatrixCombination, RawMappingEntry, RawValue,
     RawValueKind, ScalarValue, Spanned, Templated, TemplatedMappingEntry,
 };

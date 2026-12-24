@@ -1,5 +1,7 @@
 use actionlint_project_model::ProjectCallGraph;
-use actionlint_workflow_model::{ActionInput, ActionManifest, ActionOutput, ActionRuns, Branding};
+use actionlint_workflow_documents::model::{
+    ActionInput, ActionManifest, ActionOutput, ActionRuns, Branding,
+};
 
 use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};

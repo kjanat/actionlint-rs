@@ -1,4 +1,4 @@
-use actionlint_workflow_model::{ScheduleEntry, TriggerConfiguration};
+use actionlint_workflow_documents::model::{ScheduleEntry, TriggerConfiguration};
 
 use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::{Scope, ScopeOwner};

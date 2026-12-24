@@ -2,7 +2,7 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
 };
-use actionlint_workflow_model::{ActionExecution, Templated, TemplatedMappingEntry};
+use actionlint_workflow_documents::model::{ActionExecution, Templated, TemplatedMappingEntry};
 
 pub struct ContainerActionOverridePrecedence;
 

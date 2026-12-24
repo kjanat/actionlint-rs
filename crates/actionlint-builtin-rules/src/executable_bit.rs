@@ -11,7 +11,8 @@ use actionlint_shell_command_analysis::{
     ShellOptionGroup, ShellOptionState, UnsupportedShellInvocation,
 };
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{RunnerPlatform, Templated, UndeterminedRunnerPlatform};
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model_queries::{RunnerPlatform, UndeterminedRunnerPlatform};
 
 pub struct ExecutableBit;
 

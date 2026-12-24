@@ -5,7 +5,7 @@ use actionlint_project_model::{
 use actionlint_rule_api::{
     Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep, UsesStepView,
 };
-use actionlint_workflow_model::{ActionExecution, Step, StepExecution, UsesReference};
+use actionlint_workflow_documents::model::{ActionExecution, Step, StepExecution, UsesReference};
 
 pub struct LocalActionPreHook;
 

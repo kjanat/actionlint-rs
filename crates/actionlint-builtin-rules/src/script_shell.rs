@@ -7,7 +7,8 @@ use actionlint_shell_command_analysis::{
     UnsupportedShellInvocation, analyze_shell_invocation, interpreter_reads_the_script_file,
     shell_language,
 };
-use actionlint_workflow_model::{RunnerPlatform, Templated, UndeterminedRunnerPlatform};
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model_queries::{RunnerPlatform, UndeterminedRunnerPlatform};
 
 const BASH_COMMAND: &str = "bash";
 const WINDOWS_DEFAULT_COMMAND: &str = "pwsh";

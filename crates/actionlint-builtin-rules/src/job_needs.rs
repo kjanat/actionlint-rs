@@ -2,7 +2,7 @@ use actionlint_diagnostic::{GithubRejection, Severity};
 use actionlint_rule_api::{
     JobNeeds, JobNeedsView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::RejectedNeedReason;
+use actionlint_workflow_documents::model_queries::RejectedNeedReason;
 
 use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
 

@@ -18,7 +18,7 @@ actionlint-glob-matching              = { workspace = true }
 actionlint-project-model              = { workspace = true }
 actionlint-rule-api                   = { workspace = true }
 actionlint-source-text                = { workspace = true }
-actionlint-workflow-model             = { workspace = true }
+actionlint-workflow-documents         = { workspace = true }
 actionlint-yaml-syntax                = { workspace = true }
 
 [dev-dependencies]
