@@ -37,7 +37,7 @@ WASM_BINDGEN_VERSION                   = { value = "{{ tools['wasm-bindgen'].ver
 [bootstrap.repos]  # tombi: format.rules.table-keys-order = "ascending"
 "upstream/actionlint"               = {
   url    = "https://github.com/kjanat/actionlint.git",
-  ref    = "d9c7425c3475f777a42398c982420f4676a958f9",
+  ref    = "3cb0ccb2dfcd802fdcf21530e96aa136aea11599",
   filter = "blob:none"
 }
 "upstream/actions-languageservices" = {
