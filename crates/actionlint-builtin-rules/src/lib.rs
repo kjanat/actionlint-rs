@@ -115,7 +115,6 @@ use actionlint_github_runner_compatibility::{
 use actionlint_glob_matching::FilterPatternProblemKind;
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleSet};
 use actionlint_shell_command_analysis::CustomShells;
-use actionlint_suppression_policy::RuleEnablement;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
 pub use crate::action_branding::{
@@ -497,10 +496,4 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(ExcessiveMacOsRunnerUsage {
             limit: inputs.mac_os_jobs_per_matrix_limit,
         })
-}
-
-pub fn builtin_rule_enablement() -> Result<RuleEnablement, InvalidRuleDeclaration> {
-    Ok(RuleEnablement::defaults_declared_by(
-        &builtin_rule_set()?.declarations(),
-    ))
 }

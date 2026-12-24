@@ -203,24 +203,15 @@ pub struct FileDialect {
 Each entry records the runner version it was observed on. Lowering reports a
 dialect violation as a syntax diagnostic with its own code.
 
-### Parse results
-
-```rust
-pub struct Parsed<T> {
-    pub value: Option<T>,
-    pub diagnostics: Vec<Diagnostic>,
-    pub completeness: Completeness,
-}
-```
-
-A syntax diagnostic and an incomplete analysis are separate values.
-
 ## Diagnostics
 
 `actionlint-diagnostic` defines the one `Diagnostic` type. Its constructor
 requires a `RuleId` and a `Code`. A diagnostic has one origin location and a
 list of locations it was reported through. Suppression is evaluated at the
 origin.
+
+A syntax diagnostic and an incomplete analysis are separate values, a
+`Diagnostic` and a `Completeness`.
 
 A diagnostic in a remote document lists the calls in project files that reach
 the document as reported-through locations. A diagnostic of an invocation lists

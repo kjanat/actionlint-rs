@@ -9,7 +9,7 @@ mod suppressions_of_rules_that_left_a_location_unchecked;
 mod unused_selector_removal;
 
 use actionlint_analysis_engine::analyze;
-use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
+use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_diagnostic::{
     Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, IncompletenessNote, Location,
     RuleId, RuleNamespace, Severity, UnevaluatedPlace,
@@ -590,7 +590,9 @@ fn configured_ignores_select_by_file_job_step_and_uses() {
                 IgnoreLocation::new(Some("other/**"), None, None, None).unwrap(),
             ),
         ],
-        enablement: builtin_rule_enablement().unwrap(),
+        enablement: RuleEnablement::defaults_declared_by(
+            &builtin_rule_set().unwrap().declarations(),
+        ),
         ..SuppressionPolicy::default()
     };
     let outcome = outcome(&project, &policy);

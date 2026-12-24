@@ -799,31 +799,6 @@ impl Completeness {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Parsed<T> {
-    pub value: Option<T>,
-    pub diagnostics: Vec<Diagnostic>,
-    pub completeness: Completeness,
-}
-
-impl<T> Parsed<T> {
-    pub fn complete(value: T) -> Self {
-        Self {
-            value: Some(value),
-            diagnostics: Vec::new(),
-            completeness: Completeness::complete(),
-        }
-    }
-
-    pub fn map<U>(self, transform: impl FnOnce(T) -> U) -> Parsed<U> {
-        Parsed {
-            value: self.value.map(transform),
-            diagnostics: self.diagnostics,
-            completeness: self.completeness,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use actionlint_source_text::ByteOffset;
@@ -1346,26 +1321,5 @@ mod tests {
                 ),
             ]
         );
-    }
-
-    #[test]
-    fn a_syntax_diagnostic_leaves_a_parse_complete() {
-        let diagnostic = Diagnostic::new(
-            RuleId::new("syntax-check").unwrap(),
-            DiagnosticCode::new("unused-anchor").unwrap(),
-            Severity::Error,
-            location(0, 3, 5),
-            "anchor \"a\" is defined and unused",
-        );
-        let parsed = Parsed {
-            value: Some(41),
-            diagnostics: vec![diagnostic],
-            completeness: Completeness::complete(),
-        };
-        let mapped = parsed.map(|value| value + 1);
-        similar_asserts::assert_eq!(actual: mapped.value, expected: Some(42));
-        similar_asserts::assert_eq!(actual: mapped.diagnostics.len(), expected: 1);
-        assert!(mapped.completeness.is_complete());
-        similar_asserts::assert_eq!(actual: Parsed::complete("tree").value, expected: Some("tree"));
     }
 }

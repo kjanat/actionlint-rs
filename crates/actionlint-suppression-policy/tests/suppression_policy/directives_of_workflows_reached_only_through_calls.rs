@@ -1,10 +1,10 @@
 use actionlint_analysis_engine::analyze;
-use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
+use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, ProjectBuilder, UsesResolution, UsesSiteId,
 };
 use actionlint_suppression_policy::{
-    IgnoreLocation, PolicyOutcome, SuppressionPolicy,
+    IgnoreLocation, PolicyOutcome, RuleEnablement, SuppressionPolicy,
     apply_policy_counting_findings_withheld_from_the_report,
 };
 use indoc::indoc;
@@ -119,7 +119,9 @@ fn a_configured_ignore_that_selects_only_a_withheld_finding_of_a_called_workflow
             whole("expression-reference"),
             IgnoreLocation::new(Some(".github/workflows/called.yml"), None, None, None).unwrap(),
         )],
-        enablement: builtin_rule_enablement().unwrap(),
+        enablement: RuleEnablement::defaults_declared_by(
+            &builtin_rule_set().unwrap().declarations(),
+        ),
         ..SuppressionPolicy::default()
     };
     let outcome = outcome_of_the_check_of_the_caller(&project, &policy);
@@ -143,7 +145,9 @@ fn an_unused_configured_ignore_beside_a_called_workflow_is_still_reported() {
             whole("expression-reference"),
             IgnoreLocation::new(Some(".github/workflows/called.yml"), None, None, None).unwrap(),
         )],
-        enablement: builtin_rule_enablement().unwrap(),
+        enablement: RuleEnablement::defaults_declared_by(
+            &builtin_rule_set().unwrap().declarations(),
+        ),
         ..SuppressionPolicy::default()
     };
     let outcome = outcome_of_the_check_of_the_caller(&project, &policy);

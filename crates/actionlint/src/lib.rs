@@ -6,7 +6,7 @@ mod in_memory_check;
 
 pub use crate::check::{
     CheckError, CheckPlugins, CheckVerdict, CheckedProject, ConfiguredPlugin, PluginFailure,
-    PluginSupport, check_paths, check_paths_with_plugins, check_verdict,
+    PluginSupport, builtin_rule_enablement, check_paths, check_paths_with_plugins, check_verdict,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use crate::check::{
@@ -18,7 +18,7 @@ pub use crate::in_memory_check::{
     check_in_memory_files_assessed_on,
 };
 pub use actionlint_builtin_rules as builtin_rules;
-pub use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
+pub use actionlint_builtin_rules::builtin_rule_set;
 pub use actionlint_configuration as configuration;
 pub use actionlint_configuration_editing as configuration_editing;
 pub use actionlint_diagnostic as diagnostic;

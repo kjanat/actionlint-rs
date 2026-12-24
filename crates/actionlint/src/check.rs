@@ -600,6 +600,12 @@ pub fn load_plugins(
     })
 }
 
+pub fn builtin_rule_enablement() -> Result<RuleEnablement, InvalidRuleDeclaration> {
+    Ok(RuleEnablement::defaults_declared_by(
+        &builtin_rule_set()?.declarations(),
+    ))
+}
+
 pub fn check_paths(
     file_system: &dyn FileSystem,
     git: &dyn GitRepository,
