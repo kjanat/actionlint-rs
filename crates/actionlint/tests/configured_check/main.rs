@@ -32,7 +32,8 @@ use actionlint::{
 };
 use actionlint::{PolicyNetworkAccess, acquire_enforced_lifecycle_policies};
 use actionlint_compiled_plugins_for_tests::{
-    misbehaving_plugin_component, rshellcheck_plugin_component, step_name_required_plugin_component,
+    host_protocol_probe_plugin_component, rshellcheck_plugin_component,
+    step_name_required_plugin_component,
 };
 use actionlint_github_runner_compatibility::{
     CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleRuleLevel,
@@ -1218,7 +1219,7 @@ fn a_shell_built_from_matrix_keys_takes_the_values_of_one_combination_at_a_time(
     let checked = check(
         &file_system,
         &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component().path()],
+            plugin_components: vec![host_protocol_probe_plugin_component().path()],
             ..CommandLineSettings::default()
         },
     )
@@ -1252,7 +1253,7 @@ fn without_known_combinations_a_shell_takes_matrix_values_only_when_one_key_vari
     let checked = check(
         &file_system,
         &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component().path()],
+            plugin_components: vec![host_protocol_probe_plugin_component().path()],
             ..CommandLineSettings::default()
         },
     )
@@ -1304,7 +1305,7 @@ fn a_script_rule_directive_stays_used_on_a_script_whose_shell_is_set_at_run_time
     let checked = check(
         &file_system,
         &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component().path()],
+            plugin_components: vec![host_protocol_probe_plugin_component().path()],
             ..CommandLineSettings::default()
         },
     )
@@ -1329,7 +1330,7 @@ fn a_default_shell_set_at_run_time_is_noted_once_and_leaves_a_directive_on_a_che
     let checked = check(
         &file_system,
         &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component().path()],
+            plugin_components: vec![host_protocol_probe_plugin_component().path()],
             ..CommandLineSettings::default()
         },
     )
@@ -1371,7 +1372,7 @@ fn a_script_without_a_plugin_is_noted_only_while_a_script_rule_is_enabled() {
         let checked = check(
             &file_system,
             &CommandLineSettings {
-                plugin_components: vec![misbehaving_plugin_component().path()],
+                plugin_components: vec![host_protocol_probe_plugin_component().path()],
                 ..CommandLineSettings::default()
             },
         )
@@ -1411,7 +1412,7 @@ fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_note
     let checked = check(
         &file_system,
         &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component().path()],
+            plugin_components: vec![host_protocol_probe_plugin_component().path()],
             ..CommandLineSettings::default()
         },
     )
@@ -1690,7 +1691,7 @@ fn an_ignored_shell_name_error_leaves_the_unchecked_script_note_on_the_shell() {
     let checked = check(
         &file_system,
         &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component().path()],
+            plugin_components: vec![host_protocol_probe_plugin_component().path()],
             ..CommandLineSettings::default()
         },
     )
@@ -1723,7 +1724,7 @@ fn an_ignored_shell_name_error_leaves_no_script_note_while_every_script_rule_is_
     let checked = check(
         &file_system,
         &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component().path()],
+            plugin_components: vec![host_protocol_probe_plugin_component().path()],
             ..CommandLineSettings::default()
         },
     )

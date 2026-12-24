@@ -9,7 +9,7 @@ use actionlint::{
     PluginFailureCause, PluginLimits, PluginRuntime, check_paths, check_paths_with_plugins,
     check_verdict, load_plugins,
 };
-use actionlint_compiled_plugins_for_tests::misbehaving_plugin_component;
+use actionlint_compiled_plugins_for_tests::host_protocol_probe_plugin_component;
 use actionlint_host_interfaces::{
     CommitId, CommittedFileLocation, DirectoryEntry, DirectoryEntryKind,
     EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure, GitError,
@@ -1187,7 +1187,7 @@ fn a_trapping_plugin_gives_the_plugin_failures_verdict() {
     );
     let plugins = load_plugins(
         &[ConfiguredPlugin::component(
-            misbehaving_plugin_component().path(),
+            host_protocol_probe_plugin_component().path(),
             "{}".to_owned(),
         )],
         &runtime,

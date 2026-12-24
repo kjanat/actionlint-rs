@@ -3,7 +3,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use actionlint_compiled_plugins_for_tests::{
-    CompiledPluginComponent, misbehaving_plugin_component, step_name_required_plugin_component,
+    CompiledPluginComponent, host_protocol_probe_plugin_component,
+    step_name_required_plugin_component,
 };
 use actionlint_diagnostic::{FixApplicability, Severity};
 use actionlint_plugin_host::{
@@ -61,7 +62,7 @@ fn workflow_project(text: &str) -> Project {
 
 fn run_misbehaving(limits: PluginLimits, text: &str) -> PluginRun {
     let host = host_with(limits);
-    let plugin = load(&host, misbehaving_plugin_component()).unwrap();
+    let plugin = load(&host, host_protocol_probe_plugin_component()).unwrap();
     run_plugins(
         &host,
         &[plugin],
@@ -128,7 +129,7 @@ fn a_host_compiles_each_distinct_component_once() {
     let first = load(&host, step_name_required_plugin_component()).unwrap();
     let second = load(&host, step_name_required_plugin_component()).unwrap();
     similar_asserts::assert_eq!(actual: host.compilation_count(), expected: 1);
-    let misbehaving = load(&host, misbehaving_plugin_component()).unwrap();
+    let misbehaving = load(&host, host_protocol_probe_plugin_component()).unwrap();
     similar_asserts::assert_eq!(actual: host.compilation_count(), expected: 2);
     similar_asserts::assert_eq!(actual: misbehaving.name().as_str(), expected: "misbehaving");
     let not_a_component = host.load(PluginComponent {
@@ -211,7 +212,7 @@ fn no_plugins_and_documents_from_other_repositories_cost_no_plugin_call() {
         actual: run_plugins(&host, &[], &workflow_project("on: push\n"), &CustomShells::default()),
         expected: PluginRun::default()
     );
-    let plugin = load(&host, misbehaving_plugin_component()).unwrap();
+    let plugin = load(&host, host_protocol_probe_plugin_component()).unwrap();
     let mut builder = ProjectBuilder::new();
     builder
         .add_remote_document(
@@ -244,7 +245,7 @@ fn a_plugin_report_on_a_document_becomes_a_diagnostic_with_its_declared_severity
 #[test]
 fn a_plugin_reports_a_code_of_its_declared_code_family_with_the_severity_of_the_finding() {
     let host = host_with(PluginLimits::default());
-    let plugin = load(&host, misbehaving_plugin_component()).unwrap();
+    let plugin = load(&host, host_protocol_probe_plugin_component()).unwrap();
     let project = workflow_project("on: push # plugin-wrapped-tool-finding\n");
     let run = run_plugins(&host, &[plugin], &project, &CustomShells::default());
     similar_asserts::assert_eq!(actual: run.failures, expected: []);
@@ -276,7 +277,7 @@ fn a_plugin_reports_a_code_of_its_declared_code_family_with_the_severity_of_the_
 #[test]
 fn a_job_rule_of_a_plugin_receives_each_job() {
     let host = host_with(PluginLimits::default());
-    let plugin = load(&host, misbehaving_plugin_component()).unwrap();
+    let plugin = load(&host, host_protocol_probe_plugin_component()).unwrap();
     let project = workflow_project(include_str!(
         "fixtures/a-job-rule-of-a-plugin-receives-each-job.yml"
     ));
@@ -307,7 +308,7 @@ fn a_job_rule_of_a_plugin_receives_each_job() {
 #[test]
 fn a_fix_reported_by_a_plugin_arrives_as_a_fix_on_the_diagnostic() {
     let host = host_with(PluginLimits::default());
-    let plugin = load(&host, misbehaving_plugin_component()).unwrap();
+    let plugin = load(&host, host_protocol_probe_plugin_component()).unwrap();
     let project = workflow_project(include_str!(
         "fixtures/a-fix-reported-by-a-plugin-arrives-as-a-fix-on-the-diagnostic.yml"
     ));
@@ -398,7 +399,7 @@ fn an_unevaluated_span_of_a_plugin_becomes_an_unevaluated_place() {
         "fixtures/an-unevaluated-span-of-a-plugin-becomes-an-unevaluated-place.yml"
     ));
     let host = host_with(PluginLimits::default());
-    let plugin = load(&host, misbehaving_plugin_component()).unwrap();
+    let plugin = load(&host, host_protocol_probe_plugin_component()).unwrap();
     let run = run_plugins(&host, &[plugin], &project, &CustomShells::default());
     similar_asserts::assert_eq!(actual: run.failures, expected: []);
     similar_asserts::assert_eq!(actual: run.diagnostics, expected: []);
@@ -429,7 +430,7 @@ fn an_unevaluated_span_of_a_plugin_becomes_an_unevaluated_place() {
 #[test]
 fn a_plugin_receives_its_options_as_json_text() {
     let host = host_with(PluginLimits::default());
-    let plugin = load(&host, misbehaving_plugin_component())
+    let plugin = load(&host, host_protocol_probe_plugin_component())
         .unwrap()
         .with_options(r#"{"level":2}"#.to_owned());
     let run = run_plugins(
@@ -445,7 +446,7 @@ fn a_plugin_receives_its_options_as_json_text() {
         .map(|diagnostic| diagnostic.message())
         .collect();
     similar_asserts::assert_eq!(actual: received, expected: [r#"{"level":2}"#]);
-    let plugin = load(&host, misbehaving_plugin_component()).unwrap();
+    let plugin = load(&host, host_protocol_probe_plugin_component()).unwrap();
     similar_asserts::assert_eq!(actual: plugin.options(), expected: "{}");
 }
 
@@ -549,9 +550,9 @@ fn components_that_are_not_plugins_fail_to_load_with_typed_errors() {
         ..PluginLimits::default()
     });
     similar_asserts::assert_eq!(
-        actual: load(&starved, misbehaving_plugin_component()).err(),
+        actual: load(&starved, host_protocol_probe_plugin_component()).err(),
         expected: Some(PluginLoadError::Description {
-            component: misbehaving_plugin_component().file_name().to_owned(),
+            component: host_protocol_probe_plugin_component().file_name().to_owned(),
             failure: PluginCallFailure::MemoryLimitExceeded { limit_bytes: 1 },
         })
     );
@@ -608,7 +609,7 @@ fn a_plugin_built_for_an_interface_version_this_host_lacks_fails_to_load_with_th
 #[test]
 fn a_script_reaches_every_rule_that_reads_its_language_and_other_scripts_are_noted() {
     let host = host_with(PluginLimits::default());
-    let plugin = load(&host, misbehaving_plugin_component()).unwrap();
+    let plugin = load(&host, host_protocol_probe_plugin_component()).unwrap();
     let script_rules: Vec<(&str, &[String])> = plugin
         .rules()
         .iter()

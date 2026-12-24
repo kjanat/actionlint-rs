@@ -18,6 +18,7 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/*/Cargo.toml",
 				"examples/plugins/*/Cargo.toml",
+				"test-fixtures/plugins/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**"
@@ -51,6 +52,7 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/**",
 				"examples/plugins/**",
+				"test-fixtures/plugins/**",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**"
@@ -85,6 +87,7 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/*/Cargo.toml",
 				"examples/plugins/*/Cargo.toml",
+				"test-fixtures/plugins/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**"
@@ -104,6 +107,7 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/**",
 				"examples/plugins/**",
+				"test-fixtures/plugins/**",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**"
@@ -111,7 +115,7 @@
 			"outputs": [
 				"target/wasm32-wasip2/release/actionlint_plugin_rshellcheck.wasm",
 				"target/wasm32-wasip2/release/actionlint_example_step_name_required_plugin.wasm",
-				"target/wasm32-wasip2/release/actionlint_example_misbehaving_plugin.wasm"
+				"target/wasm32-wasip2/release/actionlint_plugin_host_protocol_probe_test_fixture_plugin.wasm"
 			]
 		},
 		"//#test:rust": {
@@ -128,6 +132,7 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/**",
 				"examples/plugins/**",
+				"test-fixtures/plugins/**",
 				"tests/fixtures/**",
 				".github/workflows/**",
 				"Cargo.toml",
@@ -161,6 +166,7 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/*/Cargo.toml",
 				"examples/plugins/*/Cargo.toml",
+				"test-fixtures/plugins/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
@@ -181,6 +187,7 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/*/Cargo.toml",
 				"examples/plugins/*/Cargo.toml",
+				"test-fixtures/plugins/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
@@ -206,6 +213,7 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/*/Cargo.toml",
 				"examples/plugins/*/Cargo.toml",
+				"test-fixtures/plugins/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
@@ -231,6 +239,7 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/**",
 				"examples/plugins/**",
+				"test-fixtures/plugins/**",
 				"tests/fixtures/**",
 				"Cargo.toml",
 				"Cargo.lock",
@@ -249,6 +258,7 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/*/Cargo.toml",
 				"examples/plugins/*/Cargo.toml",
+				"test-fixtures/plugins/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
@@ -266,6 +276,7 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/**",
 				"examples/plugins/**",
+				"test-fixtures/plugins/**",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
@@ -281,6 +292,7 @@
 				"crates/**/*.rs",
 				"plugins/**/*.rs",
 				"examples/**/*.rs",
+				"test-fixtures/**/*.rs",
 				"scripts/check-readable-string-literals.mjs"
 			],
 			"outputs": []
@@ -297,6 +309,7 @@
 				"crates/**/*.rs",
 				"plugins/**/*.rs",
 				"examples/plugins/**/*.rs",
+				"test-fixtures/plugins/**/*.rs",
 				"scripts/check-fields-repeated-as-empty.mjs",
 				"scripts/check-readable-string-literals.mjs"
 			],

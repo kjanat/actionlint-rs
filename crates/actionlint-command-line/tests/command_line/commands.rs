@@ -13,7 +13,7 @@ use actionlint::{
     rule_explanation,
 };
 use actionlint_compiled_plugins_for_tests::{
-    misbehaving_plugin_component, step_name_required_plugin_component,
+    host_protocol_probe_plugin_component, step_name_required_plugin_component,
 };
 use serde_json::{Value, json};
 
@@ -1036,7 +1036,7 @@ fn rules_list_prints_the_listing_of_the_builtin_rules() {
 fn rules_list_adds_the_rules_of_the_configured_plugins_with_their_script_languages() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-rules-list-plugin-rules");
     fs::copy(
-        misbehaving_plugin_component().path(),
+        host_protocol_probe_plugin_component().path(),
         tree.path("misbehaving.wasm"),
     )
     .unwrap();
@@ -1086,7 +1086,7 @@ fn rules_list_adds_the_rules_of_the_configured_plugins_with_their_script_languag
 fn rules_list_and_rules_explain_in_a_subdirectory_load_the_plugins_of_the_project_root() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-rules-in-a-subdirectory");
     fs::copy(
-        misbehaving_plugin_component().path(),
+        host_protocol_probe_plugin_component().path(),
         tree.path("misbehaving.wasm"),
     )
     .unwrap();
@@ -1122,7 +1122,7 @@ fn rules_list_and_rules_explain_load_the_plugins_of_the_configuration_variable()
     let tree =
         ScratchTree::git_repository_in_target_directory("commands-rules-configuration-variable");
     fs::copy(
-        misbehaving_plugin_component().path(),
+        host_protocol_probe_plugin_component().path(),
         tree.path("misbehaving.wasm"),
     )
     .unwrap();
@@ -1159,7 +1159,7 @@ fn rules_list_and_rules_explain_load_the_plugins_of_the_configuration_variable()
 
 #[test]
 fn plugin_inspect_lists_the_rules_of_a_component_with_their_script_languages() {
-    let component = misbehaving_plugin_component().path();
+    let component = host_protocol_probe_plugin_component().path();
     let component = component.to_str().unwrap();
     let inspected = parsed_json(&run_in(
         manifest_directory(),

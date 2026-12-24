@@ -4,7 +4,8 @@ use actionlint::{
     CommandLineSettings, CompiledComponentStorage, PluginLimits, PluginRuntime, PluginSupport,
 };
 use actionlint_compiled_plugins_for_tests::{
-    misbehaving_plugin_component, rshellcheck_plugin_component, step_name_required_plugin_component,
+    host_protocol_probe_plugin_component, rshellcheck_plugin_component,
+    step_name_required_plugin_component,
 };
 use indoc::indoc;
 
@@ -31,7 +32,7 @@ fn a_plugin_compiles_once_for_all_analyses_and_again_after_its_component_file_ch
         std::process::id()
     ));
     let step_name_required = step_name_required_plugin_component().path();
-    let misbehaving = misbehaving_plugin_component().path();
+    let misbehaving = host_protocol_probe_plugin_component().path();
     std::fs::copy(&step_name_required, &component).unwrap();
     let runtime = PluginRuntime::new(
         PluginLimits::default(),

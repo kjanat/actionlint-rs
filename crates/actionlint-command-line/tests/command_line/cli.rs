@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Output, Stdio};
 
 use actionlint_compiled_plugins_for_tests::{
-    CompiledPluginComponent, misbehaving_plugin_component, rshellcheck_plugin_component,
+    CompiledPluginComponent, host_protocol_probe_plugin_component, rshellcheck_plugin_component,
     step_name_required_plugin_component,
 };
 use serde_json::{Value, json};
@@ -803,7 +803,7 @@ fn a_cache_directory_inside_the_repository_never_supplies_compiled_plugin_code()
         expected: ["example:step-name-required"],
     );
     similar_asserts::assert_eq!(
-        actual: reported_rules(&check_with(misbehaving_plugin_component())),
+        actual: reported_rules(&check_with(host_protocol_probe_plugin_component())),
         expected: ["misbehaving:misbehave", "inline-suppression"],
     );
     similar_asserts::assert_eq!(
@@ -890,7 +890,7 @@ fn a_trapping_plugin_leaves_the_report_incomplete_and_exits_with_status_two() {
     );
     let report = json_check_report_of(&check_with_plugins(
         &tree,
-        &[misbehaving_plugin_component()],
+        &[host_protocol_probe_plugin_component()],
         ".",
     ));
     similar_asserts::assert_eq!(
@@ -926,7 +926,7 @@ fn a_plugin_that_traps_on_one_file_leaves_the_findings_of_the_other_rules_plugin
     let output = check_with_plugins(
         &tree,
         &[
-            misbehaving_plugin_component(),
+            host_protocol_probe_plugin_component(),
             step_name_required_plugin_component(),
         ],
         ".",
@@ -978,7 +978,7 @@ fn a_text_report_leaves_the_note_of_a_trapping_plugin_on_standard_error() {
             .args(["check", "-o", format, "--offline", "--cache-directory"])
             .arg(tree.cache_directory())
             .arg("--plugin")
-            .arg(misbehaving_plugin_component().path())
+            .arg(host_protocol_probe_plugin_component().path())
             .arg(".")
             .output()
             .unwrap();
@@ -1010,7 +1010,7 @@ fn every_repeated_plugin_flag_runs_its_plugin() {
         &tree,
         &[
             step_name_required_plugin_component(),
-            misbehaving_plugin_component(),
+            host_protocol_probe_plugin_component(),
         ],
         ".",
     );

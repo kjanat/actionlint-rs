@@ -179,13 +179,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-example-misbehaving-plugin"
-version = "0.0.0"
-dependencies = [
- "actionlint-plugin-sdk",
-]
-
-[[package]]
 name = "actionlint-example-step-name-required-plugin"
 version = "0.0.0"
 dependencies = [
@@ -290,6 +283,13 @@ dependencies = [
  "similar-asserts",
  "wasmtime",
  "wasmtime-wasi",
+]
+
+[[package]]
+name = "actionlint-plugin-host-protocol-probe-test-fixture-plugin"
+version = "0.0.0"
+dependencies = [
+ "actionlint-plugin-sdk",
 ]
 
 [[package]]

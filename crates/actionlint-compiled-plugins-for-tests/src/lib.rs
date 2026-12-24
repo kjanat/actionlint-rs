@@ -25,11 +25,11 @@ pub const fn step_name_required_plugin_component() -> CompiledPluginComponent {
     }
 }
 
-/// The plugin of `examples/plugins/misbehaving`.
+/// The plugin of `test-fixtures/plugins/host-protocol-probe`.
 #[must_use]
-pub const fn misbehaving_plugin_component() -> CompiledPluginComponent {
+pub const fn host_protocol_probe_plugin_component() -> CompiledPluginComponent {
     CompiledPluginComponent {
-        file_name: "actionlint_example_misbehaving_plugin.wasm",
+        file_name: "actionlint_plugin_host_protocol_probe_test_fixture_plugin.wasm",
     }
 }
 
