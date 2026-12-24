@@ -1,7 +1,7 @@
 use std::fmt;
 
-use actionlint_builtin_rules::{RunnerLabelPatternProblem, TimeoutMinutes};
-use actionlint_glob_matching::FilterPatternProblems;
+use actionlint_builtin_rules::TimeoutMinutes;
+use actionlint_glob_matching::{FilterPatternProblems, RunnerLabelPatternProblem};
 use actionlint_shell_command_analysis::InvalidScriptLanguage;
 use actionlint_source_text::Span;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;

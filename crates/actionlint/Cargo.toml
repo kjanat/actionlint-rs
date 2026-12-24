@@ -20,6 +20,7 @@ actionlint-configuration-editing       = { workspace = true }
 actionlint-diagnostic                  = { workspace = true }
 actionlint-fix-application             = { workspace = true }
 actionlint-github-runner-compatibility = { workspace = true }
+actionlint-glob-matching               = { workspace = true }
 actionlint-host-interfaces             = { workspace = true }
 actionlint-plugin-registry             = { workspace = true }
 actionlint-project-discovery           = { workspace = true }

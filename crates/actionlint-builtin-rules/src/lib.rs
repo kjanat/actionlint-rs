@@ -67,7 +67,6 @@ mod reusable_workflow_path;
 mod run_script_reading_or_unevaluated_place;
 mod run_script_source_span;
 mod runner_label;
-mod runner_label_patterns;
 mod runner_support;
 mod runtime_lifecycle;
 mod script_injection;
@@ -269,9 +268,6 @@ pub use crate::reusable_workflow_path::{
 pub use crate::runner_label::{
     CONFLICTING_RUNNER_LABELS, EMPTY_RUNNER_LABEL_LIST, INVALID_RUNNER_GROUP_NAME,
     NO_RUNNER_MATCHES_INVENTORY, RepositoryRunnerLabels, RunnerLabel, UNKNOWN_RUNNER_LABEL,
-};
-pub use crate::runner_label_patterns::{
-    RunnerLabelPattern, RunnerLabelPatternProblem, parse_runner_label_pattern,
 };
 pub use crate::runner_support::{
     RUNNER_DEPRECATED, RUNNER_SUPPORT_ENDS, RUNNER_SUPPORT_STARTS, RUNNER_UNSUPPORTED,

@@ -2,9 +2,9 @@ use actionlint_analysis_engine::{AnalysisReport, analyze};
 use actionlint_builtin_rules::{
     BuiltinRuleInputs, JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement,
     RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes, builtin_rule_set_with_inputs,
-    parse_runner_label_pattern,
 };
 use actionlint_diagnostic::{FixApplicability, IncompletenessNote};
+use actionlint_glob_matching::parse_runner_label_pattern;
 use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, ProjectBuilder, ReferenceUnavailability,
     UnavailableReference, UsesSiteId,

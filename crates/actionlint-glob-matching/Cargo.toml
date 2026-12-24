@@ -2,7 +2,7 @@
 name        = "actionlint-glob-matching"
 version     = { workspace = true }
 edition     = { workspace = true }
-description = "Filter pattern syntax and matching for branches, tags and paths"
+description = "Syntax and matching of filter patterns for branches, tags and paths, and of runner label patterns"
 repository  = { workspace = true }
 license     = { workspace = true }
 publish     = { workspace = true }

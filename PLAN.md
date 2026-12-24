@@ -469,7 +469,7 @@ that `actionlint-webassembly-bindings` depends on.
 | 1     | `actionlint-yaml-syntax`                 | lossless YAML tree with anchors, aliases and tags                      |
 | 1     | `actionlint-expression-syntax`           | expression lexer and parser                                            |
 | 1     | `actionlint-expression-types`            | types, contexts, functions, constant evaluation, untrusted inputs      |
-| 1     | `actionlint-glob-matching`               | filter pattern syntax and matching                                     |
+| 1     | `actionlint-glob-matching`               | syntax and matching of filter patterns and runner label patterns       |
 | 1     | `actionlint-template-tree`               | YAML tree with expressions and `${{ insert }}` keys recognised         |
 | 1     | `actionlint-workflow-model`              | the typed model, job graph, matrix domains, runners, conditions        |
 | 1     | `actionlint-workflow-lowering`           | YAML tree to model, file dialects                                      |

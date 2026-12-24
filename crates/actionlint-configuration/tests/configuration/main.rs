@@ -10,7 +10,7 @@ use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
 use actionlint_builtin_rules::{
     JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement, RepositoryRunnerLabels,
-    RunnerLabelPatternProblem, TimeoutMinutes,
+    TimeoutMinutes,
 };
 use actionlint_configuration::{
     CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat, ConfigurationProblemKind,
@@ -21,6 +21,7 @@ use actionlint_configuration::{
     resolve_lint_settings,
 };
 use actionlint_diagnostic::{DiagnosticCode, RuleId, Severity};
+use actionlint_glob_matching::RunnerLabelPatternProblem;
 use actionlint_rule_api::{DeclaredCode, DeclaredCodeFamily, RuleCode, RuleDeclaration};
 use actionlint_shell_command_analysis::{InvalidScriptLanguage, ShellOptionGroup};
 use actionlint_source_text::{SourceId, SourceText};

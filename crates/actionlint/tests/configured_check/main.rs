@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use actionlint::builtin_rules::{
     BuiltinRuleInputs, JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement,
-    RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes, parse_runner_label_pattern,
+    RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes,
 };
 use actionlint::configuration::{
     ConfigurationProblemKind, ResolvedLintSettings, RunnerSnapshotProblem, SettingPath,
@@ -35,6 +35,7 @@ use actionlint_github_runner_compatibility::{
     CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleRuleLevel,
     LifecycleSubject, NotificationSeverity, NotificationStart, ServerVersion, WorkflowService,
 };
+use actionlint_glob_matching::parse_runner_label_pattern;
 use actionlint_host_interfaces::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, HttpClient, HttpFailure,
     HttpGetRequest, HttpResponse, HttpResponseBody, RemoteFileLocation, RemoteRepository,

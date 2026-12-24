@@ -1,12 +1,11 @@
-use actionlint_builtin_rules::{
-    RunnerLabelPatternProblem, filter_pattern_problem_message, yaml_syntax_problem_wording,
-};
+use actionlint_builtin_rules::{filter_pattern_problem_message, yaml_syntax_problem_wording};
 use actionlint_configuration::{
     ConfigurationProblemKind, ExpectedValue, JsonKind, JsonShapeProblem,
     LocalActionDirectoryDefect, RunnerSnapshotPart, RunnerSnapshotProblem,
     RunnerSupportPolicyDefect, UnsupportedSettingReason,
 };
 use actionlint_diagnostic::DiagnosticWording;
+use actionlint_glob_matching::RunnerLabelPatternProblem;
 use actionlint_shell_command_analysis::InvalidScriptLanguage;
 
 fn runner_label_pattern_problem(problem: RunnerLabelPatternProblem) -> &'static str {

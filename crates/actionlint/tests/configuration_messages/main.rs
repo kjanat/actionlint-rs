@@ -6,7 +6,8 @@ use actionlint::configuration::{
 use actionlint::shell_command_analysis::InvalidScriptLanguage;
 use actionlint::source_text::{SourceId, SourceText};
 use actionlint::{CheckError, configuration_problem_wording};
-use actionlint_builtin_rules::{RunnerLabelPatternProblem, TimeoutMinutes};
+use actionlint_builtin_rules::TimeoutMinutes;
+use actionlint_glob_matching::RunnerLabelPatternProblem;
 use indoc::indoc;
 
 fn path(text: &str) -> SettingPath {

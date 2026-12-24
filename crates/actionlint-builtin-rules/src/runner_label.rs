@@ -1,6 +1,7 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_expression_types::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::{LooseJsonValue, RunnerInventory};
+use actionlint_glob_matching::RunnerLabelPattern;
 use actionlint_project_model::RunnerProvider;
 use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
@@ -11,8 +12,6 @@ use actionlint_workflow_model::{
     RunnerLabelsOfCombination, RunsOn as RunsOnDeclaration, ScalarValue, Spanned, Templated,
     matrix_domains_of, matrix_key_name, scheduled_runners_of_job,
 };
-
-use crate::runner_label_patterns::RunnerLabelPattern;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum RepositoryRunnerLabels {
