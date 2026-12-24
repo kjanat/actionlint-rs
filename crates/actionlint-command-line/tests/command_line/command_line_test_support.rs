@@ -273,15 +273,7 @@ pub fn offline_json_check_report(
 }
 
 pub fn plugin_component(file_name: &str) -> PathBuf {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("../wasm32-wasip2/release")
-        .join(file_name);
-    assert!(
-        path.is_file(),
-        "{}: `mise run plugins` builds the plugin components",
-        path.display()
-    );
-    path
+    actionlint_compiled_plugins_for_tests::compiled_plugin(file_name)
 }
 
 pub const STEP_NAME_REQUIRED_PLUGIN: &str = "actionlint_example_step_name_required_plugin.wasm";

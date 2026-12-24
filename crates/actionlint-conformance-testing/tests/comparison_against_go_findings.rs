@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
-use std::path::Path;
 
 use actionlint_conformance_testing::go_comparison::{
     ComparisonInputIdentifier, ComparisonPlugins, FindingPosition, GoComparisonError,
@@ -28,7 +27,7 @@ fn recorded_go_findings() -> Result<RecordedGoFindings, Failed> {
 
 fn comparison_plugins() -> ComparisonPlugins {
     ComparisonPlugins::rshellcheck(
-        &Path::new(env!("CARGO_TARGET_TMPDIR")).join("../wasm32-wasip2/release"),
+        actionlint_compiled_plugins_for_tests::compiled_plugins_directory(),
     )
 }
 

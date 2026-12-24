@@ -1092,7 +1092,7 @@ fn the_rust_check_of_an_input_takes_its_runner_inputs_and_runs_errexit_status_wi
         },
         enforced_lifecycle_policies: Vec::new(),
         plugins: Some(ComparisonPlugins::rshellcheck(
-            &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("../wasm32-wasip2/release"),
+            actionlint_compiled_plugins_for_tests::compiled_plugins_directory(),
         )),
     };
     let findings = observe_rust_findings(

@@ -31,6 +31,7 @@ toml_edit                     = { workspace = true }
 yaml-rust2                    = { workspace = true }
 
 [dev-dependencies]
+actionlint-compiled-plugins-for-tests  = { workspace = true }
 actionlint-expression-syntax           = { workspace = true }
 actionlint-expression-types            = { workspace = true }
 actionlint-github-runner-compatibility = { workspace = true }

@@ -9,6 +9,7 @@ dependencies = [
  "actionlint-analysis-cancellation",
  "actionlint-analysis-engine",
  "actionlint-builtin-rules",
+ "actionlint-compiled-plugins-for-tests",
  "actionlint-configuration",
  "actionlint-configuration-editing",
  "actionlint-diagnostic",
@@ -89,6 +90,7 @@ name = "actionlint-command-line"
 version = "0.0.0"
 dependencies = [
  "actionlint",
+ "actionlint-compiled-plugins-for-tests",
  "actionlint-host-interfaces",
  "actionlint-language-server",
  "actionlint-project-discovery",
@@ -99,6 +101,13 @@ dependencies = [
  "serde",
  "serde_json",
  "similar-asserts",
+]
+
+[[package]]
+name = "actionlint-compiled-plugins-for-tests"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
@@ -137,6 +146,7 @@ name = "actionlint-conformance-testing"
 version = "0.0.0"
 dependencies = [
  "actionlint",
+ "actionlint-compiled-plugins-for-tests",
  "actionlint-expression-syntax",
  "actionlint-expression-types",
  "actionlint-github-runner-compatibility",
@@ -240,6 +250,7 @@ name = "actionlint-language-server"
 version = "0.0.0"
 dependencies = [
  "actionlint",
+ "actionlint-compiled-plugins-for-tests",
  "actionlint-expression-syntax",
  "actionlint-expression-types",
  "actionlint-host-interfaces",
@@ -262,6 +273,7 @@ dependencies = [
 name = "actionlint-plugin-host"
 version = "0.0.0"
 dependencies = [
+ "actionlint-compiled-plugins-for-tests",
  "actionlint-diagnostic",
  "actionlint-expression-syntax",
  "actionlint-plugin-interface",
@@ -297,6 +309,7 @@ dependencies = [
 name = "actionlint-plugin-rshellcheck"
 version = "0.0.0"
 dependencies = [
+ "actionlint-compiled-plugins-for-tests",
  "actionlint-diagnostic",
  "actionlint-plugin-host",
  "actionlint-plugin-sdk",

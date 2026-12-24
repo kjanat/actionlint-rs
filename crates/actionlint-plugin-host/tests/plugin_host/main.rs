@@ -14,15 +14,10 @@ const STEP_NAME_REQUIRED_COMPONENT: &str = "actionlint_example_step_name_require
 const MISBEHAVING_COMPONENT: &str = "actionlint_example_misbehaving_plugin.wasm";
 
 fn component_bytes(file_name: &str) -> Vec<u8> {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("../wasm32-wasip2/release")
-        .join(file_name);
-    fs::read(&path).unwrap_or_else(|error| {
-        panic!(
-            "{}: {error}. `mise run plugins` builds the plugin components",
-            path.display()
-        )
-    })
+    fs::read(actionlint_compiled_plugins_for_tests::compiled_plugin(
+        file_name,
+    ))
+    .unwrap()
 }
 
 fn host_with(limits: PluginLimits) -> PluginHost {

@@ -24,15 +24,10 @@ const RULE: &str = "rshellcheck";
 const NO_OPTIONS: &str = "{}";
 
 fn component_bytes() -> Vec<u8> {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("../wasm32-wasip2/release")
-        .join(COMPONENT);
-    fs::read(&path).unwrap_or_else(|error| {
-        panic!(
-            "{}: {error}. `mise run plugins` builds the plugin components",
-            path.display()
-        )
-    })
+    fs::read(actionlint_compiled_plugins_for_tests::compiled_plugin(
+        COMPONENT,
+    ))
+    .unwrap()
 }
 
 fn shared_host() -> &'static PluginHost {

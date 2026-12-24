@@ -495,6 +495,7 @@ rules in `mise run lint`, and CI runs it.
 | 3     | `actionlint-plugin-host`                 | wasmtime component host                                                |
 | 3     | `actionlint-plugin-registry`             | resolve, pin, verify, cache                                            |
 | 3     | `actionlint-plugin-sdk`                  | guest bindings for plugin authors                                      |
+| 3     | `actionlint-compiled-plugins-for-tests`  | finds the compiled plugins that the tests load                         |
 | 4     | `actionlint-report-rendering`            | the report formats                                                     |
 | 4     | `actionlint-fix-application`             | applies fixes, prints diffs                                            |
 | 4     | `actionlint`                             | the public library API, re-exported from the crates above              |
