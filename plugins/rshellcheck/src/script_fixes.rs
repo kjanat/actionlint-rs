@@ -1,6 +1,4 @@
-use actionlint_plugin_sdk::types::{
-    Fix, FixApplicability, RunScript, SourceSegmentKind, Span, TextEdit,
-};
+use actionlint_plugin_sdk::types::{Fix, FixApplicability, RunScript, TextEdit};
 
 use crate::rshellcheck_run::ScriptReplacement;
 
@@ -79,20 +77,6 @@ impl ScalarStyle {
     }
 }
 
-/// The document span of `start..end` of the script text, when both ends lie in one segment that
-/// the document holds verbatim.
-fn exact_document_span(script: &RunScript, start: u32, end: u32) -> Option<Span> {
-    let segment = script.segments.iter().find(|segment| {
-        segment.kind == SourceSegmentKind::Copied
-            && segment.text.start <= start
-            && end <= segment.text.end
-    })?;
-    Some(Span {
-        start: segment.document.start + (start - segment.text.start),
-        end: segment.document.start + (end - segment.text.start),
-    })
-}
-
 pub(crate) fn shellcheck_fix(
     script: &RunScript,
     document_text: &str,
@@ -107,8 +91,7 @@ pub(crate) fn shellcheck_fix(
     let edits = replacements
         .iter()
         .map(|replacement| {
-            let span = exact_document_span(
-                script,
+            let span = script.exact_document_span(
                 u32::try_from(replacement.byte_range.start).ok()?,
                 u32::try_from(replacement.byte_range.end).ok()?,
             )?;
@@ -137,66 +120,7 @@ pub(crate) fn shellcheck_fix(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_plugin_sdk::types::{
-        EnvironmentNames, RunnerPlatform, ShellCommand, ShellOrigin, SourceSegment, TextRange,
-    };
-
     use super::*;
-
-    fn segment(text: (u32, u32), document: (u32, u32), kind: SourceSegmentKind) -> SourceSegment {
-        SourceSegment {
-            text: TextRange {
-                start: text.0,
-                end: text.1,
-            },
-            document: Span {
-                start: document.0,
-                end: document.1,
-            },
-            kind,
-        }
-    }
-
-    #[test]
-    fn a_replacement_maps_only_inside_one_segment_that_the_document_holds_verbatim() {
-        let script = RunScript {
-            step: Span { start: 0, end: 30 },
-            span: Span { start: 9, end: 22 },
-            text: "echo\tx $a".to_owned(),
-            segments: vec![
-                segment((0, 4), (10, 14), SourceSegmentKind::Copied),
-                segment((4, 5), (14, 16), SourceSegmentKind::EscapeSequence),
-                segment((5, 10), (16, 21), SourceSegmentKind::Copied),
-            ],
-            templates: Vec::new(),
-            language: "bash".to_owned(),
-            shell: ShellCommand {
-                command_line: "bash".to_owned(),
-                origin: ShellOrigin::RunnerDefault,
-                interpreter: "bash".to_owned(),
-                sh_family: None,
-            },
-            platform: RunnerPlatform::LinuxOrMacos,
-            environment: EnvironmentNames {
-                names: Vec::new(),
-                complete: true,
-            },
-        };
-        let span = |start, end| {
-            exact_document_span(&script, start, end).map(|span| (span.start, span.end))
-        };
-        similar_asserts::assert_eq!(
-            actual: [span(1, 3), span(4, 4), span(4, 5), span(3, 6), span(8, 10), span(10, 10)],
-            expected: [
-                Some((11, 13)),
-                Some((14, 14)),
-                None,
-                None,
-                Some((19, 21)),
-                Some((21, 21)),
-            ]
-        );
-    }
 
     #[test]
     fn a_replacement_is_written_for_its_scalar_style_or_dropped() {

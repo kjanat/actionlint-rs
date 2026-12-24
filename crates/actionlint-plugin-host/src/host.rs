@@ -24,9 +24,7 @@ use crate::bindings::actionlint::plugin::types::{
 };
 use crate::bindings::{Plugin, PluginPre};
 use crate::failures::{PluginCallFailure, PluginLoadError};
-use crate::plugin_interface_versions::{
-    ExportedPluginInterfaceVersion, plugin_interface_version_of,
-};
+use crate::plugin_interface::{ExportedPluginInterfaceVersion, plugin_interface_version_of};
 
 const MEBIBYTE: usize = 1 << 20;
 

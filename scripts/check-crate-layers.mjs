@@ -71,13 +71,6 @@ export const violationsThatExistToday = {
 	[portablePackageDependsOnNativePackage]: {
 		'actionlint': ['actionlint-plugin-host'],
 	},
-	[guestPackageDependsOnPackageOfAnotherClass]: {
-		'actionlint-plugin-sdk': [
-			'actionlint-diagnostic',
-			'actionlint-github-runner-compatibility',
-			'actionlint-plugin-interface',
-		],
-	},
 	[portablePackageHasTargetSpecificDependency]: {
 		'actionlint': ['actionlint-plugin-host', 'sha2'],
 		'actionlint-host-interfaces': ['ureq'],

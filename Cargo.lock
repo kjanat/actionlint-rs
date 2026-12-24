@@ -271,7 +271,6 @@ dependencies = [
  "actionlint-compiled-plugins-for-tests",
  "actionlint-diagnostic",
  "actionlint-expression-syntax",
- "actionlint-plugin-interface",
  "actionlint-project-model",
  "actionlint-rule-api",
  "actionlint-run-script-template-values",
@@ -290,14 +289,6 @@ name = "actionlint-plugin-host-protocol-probe-test-fixture-plugin"
 version = "0.0.0"
 dependencies = [
  "actionlint-plugin-sdk",
-]
-
-[[package]]
-name = "actionlint-plugin-interface"
-version = "0.0.0"
-dependencies = [
- "sha2 0.11.3",
- "similar-asserts",
 ]
 
 [[package]]
@@ -328,9 +319,6 @@ dependencies = [
 name = "actionlint-plugin-sdk"
 version = "0.0.0"
 dependencies = [
- "actionlint-diagnostic",
- "actionlint-github-runner-compatibility",
- "actionlint-plugin-interface",
  "similar-asserts",
  "wit-bindgen",
 ]

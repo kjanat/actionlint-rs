@@ -386,12 +386,13 @@ suppression.
 Three kinds of provider sit behind the same traits:
 
 1. Rust crates compiled into the binary.
-2. WebAssembly components run by wasmtime. `actionlint-plugin-interface` holds
-   one WIT package with one world and optional exports. The host compiles each
-   component from its WebAssembly bytes and sets a memory limit and a deadline
-   per call. It links a WASI context with random numbers and clocks, and
-   without files, network, environment variables and arguments. Script linters
-   live in `plugins/`: `plugins/rshellcheck` runs ShellCheck.
+2. WebAssembly components run by wasmtime. `actionlint-plugin-sdk` holds one
+   WIT package with one world and optional exports in `wit/plugin.wit`, and
+   `actionlint-plugin-host` generates its bindings from that file. The host
+   compiles each component from its WebAssembly bytes and sets a memory limit
+   and a deadline per call. It links a WASI context with random numbers and
+   clocks, and without files, network, environment variables and arguments.
+   Script linters live in `plugins/`: `plugins/rshellcheck` runs ShellCheck.
 3. An external command that prints SARIF.
 
 A plugin rule declares `code-families` next to its `codes`. A `report` of a
@@ -421,13 +422,14 @@ unevaluated-span note of a plugin rule where an error of the same plugin is
 shown inside its place.
 
 The WIT package is `actionlint:plugin@0.0.0` until the first release, and it
-changes in place. A release copies the text to
-`wit/versions/<version>/plugin.wit` and adds an entry with its SHA-256 to
-`RELEASED_PLUGIN_INTERFACES`. A test fails when a released text changes. After a
-release, a change to the interface needs a new version and a host adapter for
-each released version. The host reads the version a component exports before it
-instantiates it, and an unknown version fails to load with the versions the host
-supports.
+changes in place. `actionlint-plugin-host` names the package, its version and
+its released versions. A release copies the text to
+`crates/actionlint-plugin-host/released_plugin_interfaces/<version>/plugin.wit`
+and adds an entry with its SHA-256 to `RELEASED_PLUGIN_INTERFACES`. A test fails
+when a released text changes. After a release, a change to the interface needs a
+new version and a host adapter for each released version. The host reads the
+version a component exports before it instantiates it, and an unknown version
+fails to load with the versions the host supports.
 
 `actionlint-plugin-registry` resolves, pins, verifies and caches plugin
 artifacts. It runs for a resolved plan that contains plugins.
@@ -487,10 +489,9 @@ that `actionlint-webassembly-bindings` depends on.
 | 3     | `actionlint-reference-resolution`        | local and remote actions, reusable workflows, the metadata cache       |
 | 3     | `actionlint-configuration`               | settings types, layered loading, schema generation                     |
 | 3     | `actionlint-configuration-editing`       | lossless edits of TOML, YAML and JSONC                                 |
-| 3     | `actionlint-plugin-interface`            | the WIT package and its shared types                                   |
-| 3     | `actionlint-plugin-host`                 | wasmtime component host                                                |
+| 3     | `actionlint-plugin-host`                 | wasmtime component host, the versions of the plugin interface          |
 | 3     | `actionlint-plugin-registry`             | resolve, pin, verify, cache                                            |
-| 3     | `actionlint-plugin-sdk`                  | guest bindings for plugin authors                                      |
+| 3     | `actionlint-plugin-sdk`                  | the WIT package, guest bindings for plugin authors                     |
 | 3     | `actionlint-compiled-plugins-for-tests`  | finds the compiled plugins that the tests load                         |
 | 4     | `actionlint-report-rendering`            | the report formats                                                     |
 | 4     | `actionlint-fix-application`             | applies fixes, prints diffs                                            |

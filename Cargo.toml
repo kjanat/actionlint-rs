@@ -28,7 +28,6 @@ actionlint-glob-matching               = { path = "crates/actionlint-glob-matchi
 actionlint-host-interfaces             = { path = "crates/actionlint-host-interfaces" }
 actionlint-language-server             = { path = "crates/actionlint-language-server" }
 actionlint-plugin-host                 = { path = "crates/actionlint-plugin-host" }
-actionlint-plugin-interface            = { path = "crates/actionlint-plugin-interface" }
 actionlint-plugin-registry             = { path = "crates/actionlint-plugin-registry" }
 actionlint-plugin-sdk                  = { path = "crates/actionlint-plugin-sdk" }
 actionlint-project-discovery           = { path = "crates/actionlint-project-discovery" }

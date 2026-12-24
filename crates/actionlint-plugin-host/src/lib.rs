@@ -1,6 +1,6 @@
 mod bindings {
     wasmtime::component::bindgen!({
-        path: "../actionlint-plugin-interface/wit",
+        path: "../actionlint-plugin-sdk/wit",
         world: "plugin",
         additional_derives: [PartialEq, Eq],
     });
@@ -9,7 +9,7 @@ mod bindings {
 mod failures;
 mod host;
 mod occurrences;
-mod plugin_interface_versions;
+mod plugin_interface;
 mod report_conversion;
 mod running;
 mod unchecked_scripts;
@@ -21,6 +21,10 @@ pub use crate::failures::{
 pub use crate::host::{
     CompiledComponentStorage, LoadedPlugin, LoadedPluginRule, NO_PLUGIN_OPTIONS, PluginComponent,
     PluginHost, PluginHostError, PluginLimits, PluginRuleSubject,
+};
+pub use crate::plugin_interface::{
+    PLUGIN_INTERFACE_PACKAGE, PLUGIN_INTERFACE_VERSION, PLUGIN_INTERFACE_WIT, PLUGIN_WORLD,
+    RELEASED_PLUGIN_INTERFACES, ReleasedPluginInterface,
 };
 pub use crate::report_conversion::diagnostics_from_reports;
 pub use crate::running::{PluginRun, run_plugins};

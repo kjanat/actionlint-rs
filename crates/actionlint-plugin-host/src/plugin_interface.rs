@@ -1,10 +1,13 @@
+use wasmtime::Engine;
+use wasmtime::component::Component;
+
 pub const PLUGIN_INTERFACE_PACKAGE: &str = "actionlint:plugin";
 
 pub const PLUGIN_INTERFACE_VERSION: &str = "0.0.0";
 
 pub const PLUGIN_WORLD: &str = "plugin";
 
-pub const PLUGIN_INTERFACE_WIT: &str = include_str!("../wit/plugin.wit");
+pub const PLUGIN_INTERFACE_WIT: &str = include_str!("../../actionlint-plugin-sdk/wit/plugin.wit");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReleasedPluginInterface {
@@ -13,6 +16,64 @@ pub struct ReleasedPluginInterface {
 }
 
 pub const RELEASED_PLUGIN_INTERFACES: &[ReleasedPluginInterface] = &[];
+
+const RULES_INTERFACE_NAME: &str = "rules";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReleasedPluginInterfaceVersion {}
+
+impl ReleasedPluginInterfaceVersion {
+    pub(crate) const ALL: [Self; 0] = [];
+
+    pub(crate) fn version(self) -> &'static str {
+        match self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ExportedPluginInterfaceVersion {
+    Working,
+    Released(ReleasedPluginInterfaceVersion),
+}
+
+pub(crate) fn supported_plugin_interface_versions() -> Vec<&'static str> {
+    ReleasedPluginInterfaceVersion::ALL
+        .into_iter()
+        .map(ReleasedPluginInterfaceVersion::version)
+        .chain([PLUGIN_INTERFACE_VERSION])
+        .collect()
+}
+
+pub(crate) fn plugin_interface_version_from_export_names<'names>(
+    export_names: impl IntoIterator<Item = &'names str>,
+) -> Result<ExportedPluginInterfaceVersion, Vec<String>> {
+    let prefix = format!("{PLUGIN_INTERFACE_PACKAGE}/{RULES_INTERFACE_NAME}@");
+    let exported_versions: Vec<&str> = export_names
+        .into_iter()
+        .filter_map(|name| name.strip_prefix(prefix.as_str()))
+        .collect();
+    if exported_versions.is_empty() || exported_versions.contains(&PLUGIN_INTERFACE_VERSION) {
+        return Ok(ExportedPluginInterfaceVersion::Working);
+    }
+    ReleasedPluginInterfaceVersion::ALL
+        .into_iter()
+        .find(|released| exported_versions.contains(&released.version()))
+        .map(ExportedPluginInterfaceVersion::Released)
+        .ok_or_else(|| {
+            exported_versions
+                .iter()
+                .map(|version| (*version).to_owned())
+                .collect()
+        })
+}
+
+pub(crate) fn plugin_interface_version_of(
+    component: &Component,
+    engine: &Engine,
+) -> Result<ExportedPluginInterfaceVersion, Vec<String>> {
+    let component_type = component.component_type();
+    plugin_interface_version_from_export_names(component_type.exports(engine).map(|(name, _)| name))
+}
 
 #[cfg(test)]
 mod tests {
@@ -40,7 +101,7 @@ mod tests {
     }
 
     fn released_texts_directory() -> PathBuf {
-        crate_directory().join("wit/versions")
+        crate_directory().join("released_plugin_interfaces")
     }
 
     fn subdirectory_names(directory: &Path) -> Vec<String> {
@@ -118,7 +179,43 @@ mod tests {
             actual: released_working_versions,
             expected: Vec::<&String>::new(),
             "{PLUGIN_INTERFACE_PACKAGE}@{PLUGIN_INTERFACE_VERSION} is released. Give the next \
-             change to wit/plugin.wit a new version."
+             change to crates/actionlint-plugin-sdk/wit/plugin.wit a new version."
+        );
+    }
+
+    #[test]
+    fn the_host_adapts_every_released_plugin_interface_version_and_runs_the_working_one() {
+        let released: Vec<&str> = RELEASED_PLUGIN_INTERFACES
+            .iter()
+            .map(|released| released.version)
+            .chain([PLUGIN_INTERFACE_VERSION])
+            .collect();
+        similar_asserts::assert_eq!(actual: supported_plugin_interface_versions(), expected: released);
+    }
+
+    #[test]
+    fn the_exported_rules_interface_decides_the_version() {
+        similar_asserts::assert_eq!(
+            actual: plugin_interface_version_from_export_names(["actionlint:plugin/rules@0.0.0"]),
+            expected: Ok(ExportedPluginInterfaceVersion::Working)
+        );
+        similar_asserts::assert_eq!(
+            actual: plugin_interface_version_from_export_names([
+                "actionlint:plugin/rules@0.9.0",
+                "actionlint:plugin/rules@0.0.0",
+            ]),
+            expected: Ok(ExportedPluginInterfaceVersion::Working)
+        );
+        similar_asserts::assert_eq!(
+            actual: plugin_interface_version_from_export_names(["other:package/rules@1.0.0"]),
+            expected: Ok(ExportedPluginInterfaceVersion::Working)
+        );
+        similar_asserts::assert_eq!(
+            actual: plugin_interface_version_from_export_names([
+                "actionlint:plugin/rules@0.9.0",
+                "actionlint:plugin/rules@1.0.0",
+            ]),
+            expected: Err(vec!["0.9.0".to_owned(), "1.0.0".to_owned()])
         );
     }
 }

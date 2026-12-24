@@ -1,8 +1,7 @@
-use actionlint_diagnostic::DiagnosticWording;
-
 use crate::bindings::actionlint::plugin::types::{
     CheckResult, Fix, Report, Severity, Span, UnevaluatedSpan,
 };
+use crate::diagnostic_wording::DiagnosticWording;
 use crate::rule::RuleCode;
 
 #[derive(Debug, Default)]
