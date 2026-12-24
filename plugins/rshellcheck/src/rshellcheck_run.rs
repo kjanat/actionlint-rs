@@ -1,9 +1,9 @@
 use std::ops::Range;
 
 use rshellcheck_core::cfg::InternalError;
-use rshellcheck_core::{CheckSpec, Position, Replacement, Severity, Shell, check_script};
+use rshellcheck_core::{CheckSpec, ParsedScript, Position, Replacement, Severity, Shell};
 
-use crate::shell_script_parsing::{ShellScriptFailsToParse, parsed_shell_script};
+use crate::shell_script_parsing::ShellScriptFailsToParse;
 
 const TAB_STOP_WIDTH: usize = 8;
 
@@ -53,7 +53,15 @@ pub(crate) fn run_rshellcheck(
     run: &RshellcheckRunSettings<'_>,
 ) -> RshellcheckRunResult {
     let prepared = PreparedScript::new(text, run.startup_line);
-    if let Err(failure) = parsed_shell_script(&prepared.text, run.dialect) {
+    let spec = CheckSpec {
+        script: prepared.text.clone(),
+        excluded_warnings: run.excluded_codes.to_vec(),
+        shell_type_override: Some(run.dialect),
+        min_severity: run.minimum_severity,
+        ..CheckSpec::default()
+    };
+    let parsed = ParsedScript::parse(&spec);
+    if let Some(failure) = ShellScriptFailsToParse::of(&parsed, &prepared.text, run.dialect) {
         return RshellcheckRunResult {
             findings: syntax_error_finding(&failure, &prepared, run)
                 .into_iter()
@@ -62,14 +70,7 @@ pub(crate) fn run_rshellcheck(
             parse_failure: Some(failure),
         };
     }
-    let spec = CheckSpec {
-        script: prepared.text.clone(),
-        excluded_warnings: run.excluded_codes.to_vec(),
-        shell_type_override: Some(run.dialect),
-        min_severity: run.minimum_severity,
-        ..CheckSpec::default()
-    };
-    let result = check_script(&spec);
+    let result = parsed.check();
     let findings = result
         .comments
         .into_iter()
@@ -335,6 +336,12 @@ mod tests {
         similar_asserts::assert_eq!(actual: codes(Shell::Bash, &[2154, 2086], Severity::StyleC), expected: Vec::<i64>::new());
         similar_asserts::assert_eq!(actual: codes(Shell::Sh, &[2154], Severity::StyleC), expected: [3010, 2086]);
         similar_asserts::assert_eq!(actual: codes(Shell::Sh, &[2154], Severity::WarningC), expected: [3010]);
+    }
+
+    #[test]
+    fn a_script_in_which_bash_refuses_one_command_gets_every_finding() {
+        let text = concat!("a=(1 (2 3))\n", "echo ${a[0]}\n");
+        similar_asserts::assert_eq!(actual: codes_and_texts(text, None), expected: [(9003, "("), (2086, "${a[0]}")]);
     }
 
     #[test]
