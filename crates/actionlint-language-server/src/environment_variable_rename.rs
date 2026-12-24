@@ -11,8 +11,9 @@ use actionlint::project_model::{
 };
 use actionlint::rule_api::CallGraphAndTypedExpressions;
 use actionlint::source_text::{ByteOffset, SourceText, Span};
-use actionlint_expression_syntax::{Expression, ExpressionKind};
-use actionlint_expression_types::{ContextName, ExpressionSite};
+use actionlint_github_actions_expressions::context_names::ContextName;
+use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
+use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
 use actionlint_project_discovery::classify_named_file;
 use actionlint_run_script_reading::{
     EnvironmentVariableAccess, ShellVariableName, UNCLOSED_OPENING_BRACE_LIMIT,

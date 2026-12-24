@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_syntax::{Expression as ExpressionNode, ExpressionKind};
-use actionlint_expression_types::ValueType;
-use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
+use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
+use actionlint_github_actions_expressions::syntax::{Expression as ExpressionNode, ExpressionKind};
+use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::StepSite;
 use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_typed_project_expressions::{

@@ -1,9 +1,12 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_expression_types::{
-    BuiltinFunction, ConstantValue, ExpressionProblemKind, ExpressionSite, ParameterType,
-    ValueType, evaluate_constant,
+use actionlint_github_actions_expressions::builtin_functions::{BuiltinFunction, ParameterType};
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
 };
-use actionlint_github_runner_compatibility::LooseJsonValue;
+use actionlint_github_actions_expressions::expression_problems::ExpressionProblemKind;
+use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
+use actionlint_github_actions_expressions::runner_values::LooseJsonValue;
+use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_rule_api::{
     Expression, GithubReading, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };

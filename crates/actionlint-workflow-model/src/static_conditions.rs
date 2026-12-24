@@ -1,6 +1,9 @@
-use actionlint_expression_syntax::{Expression, ExpressionKind, parse_expression};
-use actionlint_expression_types::{BuiltinFunction, ConstantValue, evaluate_constant};
-use actionlint_github_runner_compatibility::is_truthy;
+use actionlint_github_actions_expressions::builtin_functions::BuiltinFunction;
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
+};
+use actionlint_github_actions_expressions::runner_values::is_truthy;
+use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, parse_expression};
 
 use crate::{Condition, Templated};
 

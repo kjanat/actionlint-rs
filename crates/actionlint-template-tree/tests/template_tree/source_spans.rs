@@ -1,4 +1,4 @@
-use actionlint_expression_syntax::SyntaxErrorKind;
+use actionlint_github_actions_expressions::syntax::SyntaxErrorKind;
 use actionlint_template_tree::{InterpolationSegment, TemplateScalar};
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 use indoc::indoc;

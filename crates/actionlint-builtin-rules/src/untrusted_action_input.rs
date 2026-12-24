@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_types::{TaintSource, tainted_values_in_rendered_text};
+use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
 use actionlint_project_model::{
     ActionDeclaration, DocumentId, Project, ProjectDocument, StepPosition, UsesResolution,
     UsesSiteId, steps_in_sequence,

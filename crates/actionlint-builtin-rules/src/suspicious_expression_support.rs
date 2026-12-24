@@ -1,7 +1,12 @@
-use actionlint_expression_syntax::{ComparisonOperator, Expression, ExpressionKind};
-use actionlint_expression_types::{
-    ConstantValue, ExpressionAnalysis, ExpressionSite, ValueType, evaluate_constant,
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
 };
+use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
+use actionlint_github_actions_expressions::syntax::{
+    ComparisonOperator, Expression, ExpressionKind,
+};
+use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
+use actionlint_github_actions_expressions::value_types::ValueType;
 
 pub(crate) fn ungrouped(expression: &Expression) -> &Expression {
     match &expression.kind {

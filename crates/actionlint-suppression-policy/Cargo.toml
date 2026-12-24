@@ -12,21 +12,21 @@ layer          = 2
 compile-target = "portable"
 
 [dependencies]
-actionlint-diagnostic                  = { workspace = true }
-actionlint-expression-types            = { workspace = true }
-actionlint-github-runner-compatibility = { workspace = true }
-actionlint-glob-matching               = { workspace = true }
-actionlint-project-model               = { workspace = true }
-actionlint-rule-api                    = { workspace = true }
-actionlint-source-text                 = { workspace = true }
-actionlint-workflow-model              = { workspace = true }
-actionlint-yaml-syntax                 = { workspace = true }
+actionlint-diagnostic                 = { workspace = true }
+actionlint-github-actions-expressions = { workspace = true }
+actionlint-glob-matching              = { workspace = true }
+actionlint-project-model              = { workspace = true }
+actionlint-rule-api                   = { workspace = true }
+actionlint-source-text                = { workspace = true }
+actionlint-workflow-model             = { workspace = true }
+actionlint-yaml-syntax                = { workspace = true }
 
 [dev-dependencies]
-actionlint-analysis-engine = { workspace = true }
-actionlint-builtin-rules   = { workspace = true }
-indoc                      = { workspace = true }
-similar-asserts.workspace  = true
+actionlint-analysis-engine             = { workspace = true }
+actionlint-builtin-rules               = { workspace = true }
+actionlint-github-runner-compatibility = { workspace = true }
+indoc                                  = { workspace = true }
+similar-asserts.workspace              = true
 
 [build-dependencies]
 serde_json = { workspace = true }

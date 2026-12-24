@@ -1,4 +1,4 @@
-use actionlint_expression_types::{ObjectType, ValueType};
+use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
     ProjectBuilder, UsesResolution,

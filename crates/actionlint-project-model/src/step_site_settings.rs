@@ -1,5 +1,9 @@
-use actionlint_expression_types::{ConstantValue, evaluate_constant};
-use actionlint_github_runner_compatibility::{StringConversion, convert_to_predicate_string};
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
+};
+use actionlint_github_actions_expressions::runner_values::{
+    StringConversion, convert_to_predicate_string,
+};
 use actionlint_workflow_model::{
     ActionHost, Container, Defaults, EnvironmentVariables, InheritedEnvironment, Job, JobKind,
     RunDefaults, RunnerHosting, RunnerPlatform, StaticCondition, Step, StepExecution,

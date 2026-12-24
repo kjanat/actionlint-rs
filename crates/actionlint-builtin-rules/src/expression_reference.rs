@@ -1,8 +1,12 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity, single_close_spelling};
-use actionlint_expression_syntax::{Expression as SyntaxExpression, ExpressionKind};
-use actionlint_expression_types::{
-    ConfigurationVariableNameDefect, ContextName, ExpressionProblemKind, ObjectType, ValueType,
+use actionlint_github_actions_expressions::context_names::ContextName;
+use actionlint_github_actions_expressions::expression_problems::{
+    ConfigurationVariableNameDefect, ExpressionProblemKind,
 };
+use actionlint_github_actions_expressions::syntax::{
+    Expression as SyntaxExpression, ExpressionKind,
+};
+use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
 use actionlint_rule_api::{
     Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -142,7 +146,7 @@ impl Rule for ExpressionReference {
                         format!(
                             "the functions are {}",
                             quoted_list(
-                                actionlint_expression_types::BuiltinFunction::ALL
+                                actionlint_github_actions_expressions::builtin_functions::BuiltinFunction::ALL
                                     .iter()
                                     .map(|function| function.canonical_name())
                             )
@@ -150,7 +154,7 @@ impl Rule for ExpressionReference {
                     ),
                     rename(
                         spelling,
-                        actionlint_expression_types::BuiltinFunction::ALL
+                        actionlint_github_actions_expressions::builtin_functions::BuiltinFunction::ALL
                             .iter()
                             .map(|function| function.canonical_name().to_owned())
                             .collect(),

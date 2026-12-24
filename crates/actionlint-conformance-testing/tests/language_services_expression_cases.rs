@@ -2,12 +2,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use actionlint_conformance_testing::upstream_checkouts;
-use actionlint_expression_syntax::{Expression, ExpressionKind, parse_expression};
-use actionlint_expression_types::{
-    BuiltinFunction, ConstantValue, ContextName, ContextTypes, ExpressionEnvironment,
-    ExpressionProblemKind, SiteAvailability, analyze_expression, evaluate_constant,
+use actionlint_github_actions_expressions::builtin_functions::BuiltinFunction;
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
 };
-use actionlint_github_runner_compatibility::LooseJsonValue;
+use actionlint_github_actions_expressions::context_names::ContextName;
+use actionlint_github_actions_expressions::expression_problems::ExpressionProblemKind;
+use actionlint_github_actions_expressions::expression_sites::SiteAvailability;
+use actionlint_github_actions_expressions::runner_values::LooseJsonValue;
+use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, parse_expression};
+use actionlint_github_actions_expressions::type_inference::{
+    ContextTypes, ExpressionEnvironment, analyze_expression,
+};
 use serde_json::Value;
 
 const EXPRESSION_TEST_DATA_DIRECTORY: &str = "expressions/testdata";

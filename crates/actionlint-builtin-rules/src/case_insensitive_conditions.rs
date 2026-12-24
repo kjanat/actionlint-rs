@@ -1,8 +1,8 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_syntax::{
+use actionlint_github_actions_expressions::builtin_functions::BuiltinFunction;
+use actionlint_github_actions_expressions::syntax::{
     ComparisonOperator, Expression as ExpressionTree, ExpressionKind,
 };
-use actionlint_expression_types::BuiltinFunction;
 use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_typed_project_expressions::{ExpressionMeaning, ExpressionOccurrence};
 

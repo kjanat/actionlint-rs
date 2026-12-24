@@ -1,4 +1,4 @@
-use actionlint_expression_types::ExpressionSite;
+use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
 use actionlint_typed_project_expressions::{
     ExpressionMeaning, ExpressionPlacement, TypedProjectExpressions,

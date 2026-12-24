@@ -2281,7 +2281,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/expression-syntax/invalid-syntax-invalid-float-literal.yml",
-			"note": "The runner's Double.TryParse reads 1e999 as Infinity and accepts the token: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/ExpressionUtility.cs#L234. Rust parse_runner_number in actionlint-github-runner-compatibility/src/number_coercion.rs returns Infinity likewise."
+			"note": "The runner's Double.TryParse reads 1e999 as Infinity and accepts the token: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/ExpressionUtility.cs#L234. Rust parse_runner_number in actionlint-github-actions-expressions/src/runner_values/number_coercion.rs returns Infinity likewise."
 		},
 		{
 			"rule": "expression-syntax",

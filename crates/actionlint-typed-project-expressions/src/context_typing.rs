@@ -1,8 +1,13 @@
-use actionlint_expression_syntax::Expression;
-use actionlint_expression_types::{
-    ConstantValue, ContextName, ContextTypes, ExpressionEnvironment, ExpressionSite, ObjectType,
-    ValueType, analyze_expression, evaluate_constant,
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
 };
+use actionlint_github_actions_expressions::context_names::ContextName;
+use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
+use actionlint_github_actions_expressions::syntax::Expression;
+use actionlint_github_actions_expressions::type_inference::{
+    ContextTypes, ExpressionEnvironment, analyze_expression,
+};
+use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
 use actionlint_project_model::{
     Project, ProjectDocument, StepPosition, StepSite, UsesResolution, UsesSiteId,
 };
@@ -639,7 +644,8 @@ fn declared_outputs_base(manifest: &ActionManifest) -> ObjectType {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_expression_types::{ContextName, ValueType};
+    use actionlint_github_actions_expressions::context_names::ContextName;
+    use actionlint_github_actions_expressions::value_types::ValueType;
     use actionlint_project_model::{
         DocumentKind, DocumentRole, ProjectBuilder, StepPosition, step_sites_of,
     };

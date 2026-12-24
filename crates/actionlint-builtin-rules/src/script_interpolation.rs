@@ -1,12 +1,15 @@
 use std::collections::BTreeMap;
 
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
-use actionlint_expression_types::{
-    ConstantValue, ExpressionAnalysis, ExpressionProblemKind, ValueType, evaluate_constant,
-    tainted_values_in_rendered_text,
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
 };
-use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
+use actionlint_github_actions_expressions::expression_problems::ExpressionProblemKind;
+use actionlint_github_actions_expressions::runner_values::{LooseJsonValue, is_truthy};
+use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, LogicalOperator};
+use actionlint_github_actions_expressions::taint::tainted_values_in_rendered_text;
+use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
+use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::StepSite;
 use actionlint_rule_api::{
     Expression as ExpressionSubject, ExpressionSettings, Reporter, Rule, RuleCode, RuleContext,

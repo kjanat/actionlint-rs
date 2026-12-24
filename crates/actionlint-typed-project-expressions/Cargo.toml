@@ -12,10 +12,9 @@ layer          = 2
 compile-target = "portable"
 
 [dependencies]
-actionlint-expression-syntax = { workspace = true }
-actionlint-expression-types  = { workspace = true }
-actionlint-project-model     = { workspace = true }
-actionlint-workflow-model    = { workspace = true }
+actionlint-github-actions-expressions = { workspace = true }
+actionlint-project-model              = { workspace = true }
+actionlint-workflow-model             = { workspace = true }
 
 [dev-dependencies]
 indoc                     = { workspace = true }

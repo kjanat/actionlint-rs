@@ -1,8 +1,11 @@
 use actionlint_diagnostic::DiagnosticWording;
-use actionlint_expression_syntax::{Expression as SyntaxExpression, ExpressionKind};
-use actionlint_expression_types::{
-    ContextName, ExpressionAnalysis, ExpressionProblemKind, ValueType,
+use actionlint_github_actions_expressions::context_names::ContextName;
+use actionlint_github_actions_expressions::expression_problems::ExpressionProblemKind;
+use actionlint_github_actions_expressions::syntax::{
+    Expression as SyntaxExpression, ExpressionKind,
 };
+use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
+use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::StepSite;
 use actionlint_source_text::Span;
 use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};

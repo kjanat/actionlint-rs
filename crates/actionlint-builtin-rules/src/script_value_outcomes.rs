@@ -1,10 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
-use actionlint_expression_types::{
-    ConstantValue, TaintSource, evaluate_constant, tainted_values_in_rendered_text,
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
 };
-use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
+use actionlint_github_actions_expressions::runner_values::{LooseJsonValue, is_truthy};
+use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, LogicalOperator};
+use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
 use actionlint_project_model::{EffectiveShell, SettingOrigin, steps_in_sequence};
 use actionlint_run_script_reading::{RunnerFile, literal_runner_file_contents, read_script};
 use actionlint_shell_command_analysis::CustomShells;

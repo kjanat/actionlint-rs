@@ -1,5 +1,5 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
+use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
 use actionlint_project_model::steps_of_sequence_owner;
 use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner, Step};
 use actionlint_workflow_model::Step as StepDeclaration;

@@ -1,6 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_expression_types::{ConstantValue, evaluate_constant};
-use actionlint_github_runner_compatibility::{LooseJsonValue, RunnerInventory};
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
+};
+use actionlint_github_actions_expressions::runner_values::LooseJsonValue;
+use actionlint_github_runner_compatibility::RunnerInventory;
 use actionlint_glob_matching::RunnerLabelPattern;
 use actionlint_project_model::RunnerProvider;
 use actionlint_rule_api::{

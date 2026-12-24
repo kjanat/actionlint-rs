@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use actionlint_expression_syntax::parse_expression;
+use actionlint_github_actions_expressions::syntax::parse_expression;
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_template_tree::{
     InterpolatedString, InterpolationSegment, LiteralScalar, TemplateExpression, TemplateNode,

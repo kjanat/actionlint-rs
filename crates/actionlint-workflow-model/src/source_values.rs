@@ -1,4 +1,4 @@
-use actionlint_expression_syntax::{Expression, SyntaxError};
+use actionlint_github_actions_expressions::syntax::{Expression, SyntaxError};
 use actionlint_source_text::Span;
 
 use crate::text_source_map::TextSourceMap;

@@ -2,7 +2,7 @@
 name        = "actionlint-github-runner-compatibility"
 version     = { workspace = true }
 edition     = { workspace = true }
-description = "String comparison, number coercion and JSON reading as the GitHub Actions runner does them"
+description = "Calendar dates, lifecycle policies, runner support, the runner inventory and the Node.js release schedule"
 repository  = { workspace = true }
 license     = { workspace = true }
 publish     = { workspace = true }
@@ -14,7 +14,6 @@ compile-target = "portable"
 [dependencies]
 
 [dev-dependencies]
-indoc                     = { workspace = true }
 similar-asserts.workspace = true
 
 [lints]

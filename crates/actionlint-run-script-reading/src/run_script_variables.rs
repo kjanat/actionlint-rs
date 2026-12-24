@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use actionlint_expression_syntax::scan_template_expressions;
+use actionlint_github_actions_expressions::syntax::scan_template_expressions;
 use actionlint_shell_command_analysis::ShellDialect;
 use shuck_ast::{
     Assignment, AssignmentValue, BourneParameterExpansion, Command, CompoundCommand,

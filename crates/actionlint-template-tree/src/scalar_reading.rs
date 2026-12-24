@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use actionlint_expression_syntax::{
+use actionlint_github_actions_expressions::syntax::{
     ExpressionKind, RUNNER_EXPRESSION_LENGTH_LIMIT, runner_expression_length,
     scan_template_expressions,
 };

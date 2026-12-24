@@ -1,8 +1,10 @@
 use std::collections::BTreeSet;
 
 use actionlint_diagnostic::{EvaluationPoint, Location};
-use actionlint_expression_types::{ConstantValue, evaluate_constant};
-use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
+};
+use actionlint_github_actions_expressions::runner_values::{LooseJsonValue, is_truthy};
 use actionlint_project_model::{
     ActionDeclaration, DocumentId, Project, UsesCaller, UsesResolution, UsesSite,
     step_sequences_of, steps_in_sequence,

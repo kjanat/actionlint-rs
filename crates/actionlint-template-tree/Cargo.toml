@@ -12,9 +12,9 @@ layer          = 1
 compile-target = "portable"
 
 [dependencies]
-actionlint-expression-syntax = { workspace = true }
-actionlint-source-text       = { workspace = true }
-actionlint-yaml-syntax       = { workspace = true }
+actionlint-github-actions-expressions = { workspace = true }
+actionlint-source-text                = { workspace = true }
+actionlint-yaml-syntax                = { workspace = true }
 
 [dev-dependencies]
 indoc                     = { workspace = true }

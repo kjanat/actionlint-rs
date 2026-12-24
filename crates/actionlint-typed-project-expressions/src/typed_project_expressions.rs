@@ -1,6 +1,6 @@
 use std::cell::OnceCell;
 
-use actionlint_expression_types::ValueType;
+use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::{Project, step_sites_of};
 use actionlint_workflow_model::{
     EmbeddedExpression, ReusableWorkflowCallJob, Spanned, Templated, TemplatedMappingEntry,

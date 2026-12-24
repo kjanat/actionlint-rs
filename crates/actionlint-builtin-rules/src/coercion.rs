@@ -1,11 +1,14 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_syntax::{
+use actionlint_github_actions_expressions::builtin_functions::BuiltinFunction;
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
+};
+use actionlint_github_actions_expressions::runner_values::{LooseJsonValue, is_truthy};
+use actionlint_github_actions_expressions::syntax::{
     ComparisonOperator, Expression as ExpressionTree, ExpressionKind, LogicalOperator,
 };
-use actionlint_expression_types::{
-    BuiltinFunction, ConstantValue, ExpressionAnalysis, ValueType, evaluate_constant,
-};
-use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
+use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
+use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_typed_project_expressions::{ExpressionMeaning, ExpressionOccurrence};
 

@@ -1,8 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
 use actionlint_github_runner_compatibility::{
     LifecycleFindingDecision, LifecyclePolicy, LifecyclePolicySets, LifecycleProof,
     LifecycleRuleLevel, NODE_RELEASE_SCHEDULE_URL, NodeReleasePhase, WorkflowService,
-    assess_lifecycle_finding, equals_ordinal_ignore_case, node_lifecycle,
+    assess_lifecycle_finding, node_lifecycle,
 };
 use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,

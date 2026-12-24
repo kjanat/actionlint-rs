@@ -1,4 +1,4 @@
-use actionlint_expression_types::{ObjectType, ValueType};
+use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
 
 /// The property tables follow `BuiltinGlobalVariableTypes` in the Go implementation.
 ///

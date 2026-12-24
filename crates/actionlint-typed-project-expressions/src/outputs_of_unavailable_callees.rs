@@ -1,4 +1,4 @@
-use actionlint_expression_syntax::{Expression, ExpressionKind};
+use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
 use actionlint_project_model::{
     Project, UnavailableReference, step_sequences_of, steps_in_sequence,
 };

@@ -1,6 +1,6 @@
 use actionlint_diagnostic::{DiagnosticWording, Location, Severity};
-use actionlint_expression_syntax::{Expression as ExpressionNode, ExpressionKind};
-use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
+use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
+use actionlint_github_actions_expressions::syntax::{Expression as ExpressionNode, ExpressionKind};
 use actionlint_project_model::{ProjectDocument, StepPosition, StepSite, steps_in_sequence};
 use actionlint_rule_api::{
     Expression, ExpressionSettings, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,

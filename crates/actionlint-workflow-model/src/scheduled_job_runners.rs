@@ -1,4 +1,4 @@
-use actionlint_expression_syntax::{Expression, ExpressionKind};
+use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
 
 use crate::matrix_domains::matrix_combinations_of;
 use crate::runner_knowledge::{

@@ -12,11 +12,9 @@ layer          = 1
 compile-target = "portable"
 
 [dependencies]
-actionlint-expression-syntax           = { workspace = true }
-actionlint-expression-types            = { workspace = true }
-actionlint-github-runner-compatibility = { workspace = true }
-actionlint-glob-matching               = { workspace = true }
-actionlint-source-text                 = { workspace = true }
+actionlint-github-actions-expressions = { workspace = true }
+actionlint-glob-matching              = { workspace = true }
+actionlint-source-text                = { workspace = true }
 
 [dev-dependencies]
 actionlint-template-tree     = { workspace = true }

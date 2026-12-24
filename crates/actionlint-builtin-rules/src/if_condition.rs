@@ -1,6 +1,8 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_types::{ConstantValue, evaluate_constant};
-use actionlint_github_runner_compatibility::is_truthy;
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
+};
+use actionlint_github_actions_expressions::runner_values::is_truthy;
 use actionlint_rule_api::{Condition, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_source_text::Span;
 use actionlint_typed_project_expressions::ConditionOccurrence;

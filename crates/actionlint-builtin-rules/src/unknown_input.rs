@@ -1,5 +1,5 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_runner_compatibility::{
+use actionlint_github_actions_expressions::runner_values::{
     compare_ordinal_ignore_case, equals_ordinal_ignore_case,
 };
 use actionlint_rule_api::{

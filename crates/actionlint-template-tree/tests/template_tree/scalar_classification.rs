@@ -1,4 +1,4 @@
-use actionlint_expression_syntax::{ExpressionKind, SyntaxErrorKind, TokenKind};
+use actionlint_github_actions_expressions::syntax::{ExpressionKind, SyntaxErrorKind, TokenKind};
 use actionlint_template_tree::{InterpolationSegment, TemplateProblemKind, TemplateScalar};
 use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
 use indoc::indoc;

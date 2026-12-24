@@ -1,5 +1,8 @@
 use actionlint_diagnostic::Location;
-use actionlint_expression_syntax::{Expression, ExpressionKind, scan_template_expressions};
+use actionlint_github_actions_expressions::string_alternatives::template_string_alternatives;
+use actionlint_github_actions_expressions::syntax::{
+    Expression, ExpressionKind, scan_template_expressions,
+};
 use actionlint_project_model::{
     DocumentId, DocumentKind, EffectiveShell, Project, ProjectDocument, SettingOrigin,
     UndeterminedShell, UsesLocation,
@@ -7,7 +10,6 @@ use actionlint_project_model::{
 use actionlint_rule_api::{
     CallGraphAndTypedExpressions, RunScript, ScopeOwner, StepSettings, Subject,
 };
-use actionlint_run_script_template_values::template_string_alternatives;
 use actionlint_shell_command_analysis::{
     CustomShells, ScriptLanguage, ShellArgumentPlatform, ShellCommandOrigin, ShellDialect,
     ShellInputOtherThanTheScriptFile, ShellInvocation, ShellLanguage, ShellOptionGroup,

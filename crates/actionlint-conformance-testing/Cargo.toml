@@ -32,13 +32,11 @@ toml_edit                     = { workspace = true }
 yaml-rust2                    = { workspace = true }
 
 [dev-dependencies]
-actionlint-expression-syntax           = { workspace = true }
-actionlint-expression-types            = { workspace = true }
-actionlint-github-runner-compatibility = { workspace = true }
-actionlint-plugin-host                 = { workspace = true }
-actionlint-template-tree               = { workspace = true }
-libtest-mimic                          = { workspace = true }
-similar-asserts.workspace              = true
+actionlint-github-actions-expressions = { workspace = true }
+actionlint-plugin-host                = { workspace = true }
+actionlint-template-tree              = { workspace = true }
+libtest-mimic                         = { workspace = true }
+similar-asserts.workspace             = true
 
 [lints]
 workspace = true

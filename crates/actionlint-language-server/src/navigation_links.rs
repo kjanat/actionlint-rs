@@ -8,7 +8,7 @@ use actionlint::project_model::{
 };
 use actionlint::rule_api::CallGraphAndTypedExpressions;
 use actionlint::source_text::{ByteOffset, SourceId, Span};
-use actionlint_expression_syntax::{Expression, ExpressionKind};
+use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
 use actionlint_run_script_reading::{RunnerFile, RunnerFileWriteMode, WrittenText, read_script};
 use actionlint_shell_command_analysis::CustomShells;
 use actionlint_typed_project_expressions::ExpressionOwner;

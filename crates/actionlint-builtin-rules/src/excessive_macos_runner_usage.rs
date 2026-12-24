@@ -1,7 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_syntax::{Expression, ExpressionKind};
-use actionlint_expression_types::{ConstantValue, evaluate_constant};
-use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
+};
+use actionlint_github_actions_expressions::runner_values::{LooseJsonValue, is_truthy};
+use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
 use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile};
 use actionlint_workflow_model::{
     Concurrency, Condition, EmbeddedExpression, InterpolatedSegment, Job, RawValue, RunnerHosting,

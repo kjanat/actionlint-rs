@@ -1,5 +1,5 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_expression_syntax::ExpressionKind;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
 use actionlint_rule_api::{
     Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };

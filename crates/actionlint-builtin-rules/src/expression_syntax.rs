@@ -1,5 +1,5 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_expression_syntax::{
+use actionlint_github_actions_expressions::syntax::{
     RUNNER_EXPRESSION_LENGTH_LIMIT, SyntaxError, SyntaxErrorKind, TokenKind, UnexpectedInput,
     runner_expression_length,
 };

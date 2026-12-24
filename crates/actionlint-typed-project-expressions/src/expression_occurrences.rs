@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
-use actionlint_expression_types::{
-    ContextTypes, ExpressionAnalysis, ExpressionEnvironment, ExpressionSite, analyze_expression,
+use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
+use actionlint_github_actions_expressions::type_inference::{
+    ContextTypes, ExpressionAnalysis, ExpressionEnvironment, analyze_expression,
 };
 use actionlint_project_model::{Project, ProjectDocument, StepSite};
 use actionlint_workflow_model::{

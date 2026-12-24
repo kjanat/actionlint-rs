@@ -1,6 +1,6 @@
 use actionlint_diagnostic::{GithubRejection, Severity};
-use actionlint_expression_syntax::{Expression, ExpressionKind};
-use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
+use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
+use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
 use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowCallInterface,
 };

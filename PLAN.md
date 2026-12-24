@@ -329,8 +329,8 @@ What a rule reads beyond its subject lives with the data it is computed from:
 - `actionlint-workflow-model` computes what one workflow or job determines on
   its own: the job graph, matrix domains, the runner of a job, constant
   conditions and the environment a step inherits.
-- `actionlint-expression-types` types an expression, evaluates constants and
-  traces untrusted inputs.
+- `actionlint-github-actions-expressions` types an expression, evaluates
+  constants and traces untrusted inputs.
 - `actionlint-project-model` holds `ProjectCallGraph`, the calls between the
   files of a project, and the shell, working directory, environment and
   checkout of each step.
@@ -359,8 +359,9 @@ and forbidden suppressions.
 
 `actionlint-shell-command-analysis` reads the `shell:` command of a step: its
 language, and for a command such as `bash -e {0}` its interpreter and options.
-It holds no shell grammar. `actionlint-run-script-template-values` lists the
-constant values of a `${{ }}` template in a script.
+It holds no shell grammar. The module `string_alternatives` of
+`actionlint-github-actions-expressions` lists the constant values of a `${{ }}`
+template in a script.
 
 `actionlint-run-script-reading` reads a script in each language with a reader:
 the environment variables it reads and sets, the literal text it prints, the
@@ -466,10 +467,9 @@ that `actionlint-webassembly-bindings` depends on.
 | ----- | ---------------------------------------- | ---------------------------------------------------------------------- |
 | 1     | `actionlint-source-text`                 | source ids, spans, line index, column conversions                      |
 | 1     | `actionlint-diagnostic`                  | `Diagnostic`, `Severity`, `RuleId`, `Fix`, `Completeness`              |
-| 1     | `actionlint-github-runner-compatibility` | .NET string comparison, number coercion, loose JSON                    |
+| 1     | `actionlint-github-runner-compatibility` | calendar dates, lifecycle policies, runner support, Node.js releases   |
 | 1     | `actionlint-yaml-syntax`                 | lossless YAML tree with anchors, aliases and tags                      |
-| 1     | `actionlint-expression-syntax`           | expression lexer and parser                                            |
-| 1     | `actionlint-expression-types`            | types, contexts, functions, constant evaluation, untrusted inputs      |
+| 1     | `actionlint-github-actions-expressions`  | expression parser, .NET value rules, types, constants, taint tracing   |
 | 1     | `actionlint-glob-matching`               | syntax and matching of filter patterns and runner label patterns       |
 | 1     | `actionlint-template-tree`               | YAML tree with expressions and `${{ insert }}` keys recognised         |
 | 1     | `actionlint-workflow-model`              | the typed model, job graph, matrix domains, runners, conditions        |
@@ -481,7 +481,6 @@ that `actionlint-webassembly-bindings` depends on.
 | 2     | `actionlint-builtin-rules`               | the rules, workflow command lines and environment file records         |
 | 2     | `actionlint-suppression-policy`          | inline directives, configured ignores, thresholds                      |
 | 2     | `actionlint-shell-command-analysis`      | the language, interpreter, arguments and options of a shell command    |
-| 2     | `actionlint-run-script-template-values`  | constant values of a template in a run script                          |
 | 2     | `actionlint-run-script-reading`          | environment variables, output lines and runner file writes of a script |
 | 2     | `actionlint-analysis-engine`             | `analyze(&Project, &Settings, &ScriptProviders) -> AnalysisReport`     |
 | 3     | `actionlint-host-interfaces`             | `FileSystem`, `GitRepository`, `HttpClient`, `ProcessRunner`           |
@@ -509,9 +508,9 @@ Each step ends when its exit condition holds in CI.
    the harness into `actionlint-conformance-testing`. Exit: the harness runs the
    Go binary and the Rust binary over the corpus and writes a report.
 2. **Syntax.** `actionlint-source-text`, `actionlint-yaml-syntax`,
-   `actionlint-expression-syntax`, `actionlint-github-runner-compatibility`,
-   `actionlint-glob-matching`. Exit: the ported conformance data for
-   expressions, YAML scalars and globs passes.
+   `actionlint-github-actions-expressions`,
+   `actionlint-github-runner-compatibility`, `actionlint-glob-matching`. Exit:
+   the ported conformance data for expressions, YAML scalars and globs passes.
 3. **Model and lowering.** Both document kinds, the dialect table,
    `UsesReference`. Exit: every workflow and action manifest in the corpus
    lowers, and round-trips its source spans.

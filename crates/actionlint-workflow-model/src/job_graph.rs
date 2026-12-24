@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
+use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
 
 use crate::{Job, Spanned, Workflow};
 

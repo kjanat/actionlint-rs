@@ -13,8 +13,7 @@ compile-target = "portable"
 
 [dependencies]
 actionlint-diagnostic                  = { workspace = true }
-actionlint-expression-syntax           = { workspace = true }
-actionlint-expression-types            = { workspace = true }
+actionlint-github-actions-expressions  = { workspace = true }
 actionlint-github-runner-compatibility = { workspace = true }
 actionlint-glob-matching               = { workspace = true }
 actionlint-project-model               = { workspace = true }
