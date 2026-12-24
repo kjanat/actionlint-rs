@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use actionlint_plugin_sdk::DiagnosticWording;
 use rshellcheck_core::syntax_error::{Construct, ErrorKind};
 use rshellcheck_core::{Severity, Shell, SyntaxError};
 
@@ -14,27 +15,6 @@ pub(crate) struct ShellSyntaxError {
     pub(crate) help: Option<String>,
 }
 
-struct Wording {
-    statement: String,
-    help: Option<String>,
-}
-
-impl Wording {
-    fn stating(statement: impl Into<String>) -> Self {
-        Self {
-            statement: statement.into(),
-            help: None,
-        }
-    }
-
-    fn with_help(self, help: impl Into<String>) -> Self {
-        Self {
-            help: Some(help.into()),
-            ..self
-        }
-    }
-}
-
 /// `None` for a script that the shell reads and ShellCheck's parser doesn't.
 pub(crate) fn shell_syntax_error(
     text: &str,
@@ -44,12 +24,12 @@ pub(crate) fn shell_syntax_error(
     if error.kind == ErrorKind::UnreadableTest && !error.stops_the_shell {
         return None;
     }
-    let Wording { statement, help } = wording_of(text, error);
+    let wording = wording_of(text, error);
     let statement = if error.stops_the_shell && !matches!(error.kind, ErrorKind::Explained { .. }) {
         let shell = if shell == Shell::Sh { "sh" } else { "bash" };
-        format!("{statement}, {shell} stops here")
+        format!("{}, {shell} stops here", wording.statement())
     } else {
-        statement
+        wording.statement().to_owned()
     };
     Some(ShellSyntaxError {
         byte_range: place_of(error),
@@ -60,7 +40,7 @@ pub(crate) fn shell_syntax_error(
             Severity::ErrorC
         },
         statement,
-        help,
+        help: wording.help().map(str::to_owned),
     })
 }
 
@@ -87,47 +67,47 @@ fn place_of(error: &SyntaxError) -> Range<usize> {
     }
 }
 
-fn wording_of(text: &str, error: &SyntaxError) -> Wording {
+fn wording_of(text: &str, error: &SyntaxError) -> DiagnosticWording {
     let blamed = &text[error.byte_range.clone()];
     match &error.kind {
         ErrorKind::Unclosed { opening: "[", .. } if error.code == REFUSED_BY_BASH => {
-            Wording::stating("this \"[\" starts an array index that has no closing \"]\"")
+            DiagnosticWording::stating("this \"[\" starts an array index that has no closing \"]\"")
         }
         ErrorKind::Unexpected { text }
             if error.code == REFUSED_BY_BASH && text.starts_with('-') =>
         {
-            Wording::stating(format!("\"{text}\" isn't an operator in \"[[\""))
+            DiagnosticWording::stating(format!("\"{text}\" isn't an operator in \"[[\""))
         }
         ErrorKind::Unclosed { opening, closing } => unclosed(text, error, opening, closing),
         ErrorKind::Unopened { closing, openings } if closing.starts_with(';') => {
-            Wording::stating(format!(
+            DiagnosticWording::stating(format!(
                 "\"{closing}\" only ends a branch of a {}",
                 alternatives(openings)
             ))
         }
-        ErrorKind::Unopened { closing, openings } => Wording::stating(format!(
+        ErrorKind::Unopened { closing, openings } => DiagnosticWording::stating(format!(
             "this \"{closing}\" has no {} before it",
             alternatives(openings)
         )),
         ErrorKind::Missing { expected: ";;" } => {
-            Wording::stating("the \"case\" branch before this one has no \";;\"")
+            DiagnosticWording::stating("the \"case\" branch before this one has no \";;\"")
         }
         ErrorKind::Missing { expected: ")" } => {
-            Wording::stating("this branch of the \"case\" has no \")\" after its pattern")
+            DiagnosticWording::stating("this branch of the \"case\" has no \")\" after its pattern")
                 .with_help("end the branch before it with \";;\" after its last command")
         }
         ErrorKind::Missing { expected: "{" } => {
-            Wording::stating("this function has no \"{\" before its body")
+            DiagnosticWording::stating("this function has no \"{\" before its body")
         }
         ErrorKind::Missing { expected } => {
-            Wording::stating(format!("this \"{blamed}\" has no \"{expected}\""))
+            DiagnosticWording::stating(format!("this \"{blamed}\" has no \"{expected}\""))
         }
         ErrorKind::EmptyBody { opening } => {
-            Wording::stating(format!("\"{opening}\" has no command after it"))
+            DiagnosticWording::stating(format!("\"{opening}\" has no command after it"))
                 .with_help("write \"true\" where nothing should run")
         }
         ErrorKind::MissingCommand { operator } => {
-            Wording::stating(format!("\"{operator}\" has no command after it"))
+            DiagnosticWording::stating(format!("\"{operator}\" has no command after it"))
         }
         ErrorKind::MissingRedirectionTarget { operator } => {
             let target = if operator.starts_with("<<") {
@@ -135,49 +115,52 @@ fn wording_of(text: &str, error: &SyntaxError) -> Wording {
             } else {
                 "file name"
             };
-            Wording::stating(format!("\"{operator}\" has no {target} after it"))
+            DiagnosticWording::stating(format!("\"{operator}\" has no {target} after it"))
         }
         ErrorKind::LeadingOperator { operator } => {
-            Wording::stating(format!("a line can't start with \"{operator}\""))
+            DiagnosticWording::stating(format!("a line can't start with \"{operator}\""))
                 .with_help(format!("put \"{operator}\" at the end of the line before"))
         }
         ErrorKind::ElseIf => {
-            Wording::stating("\"else if\" starts a second \"if\" that has no \"fi\"")
+            DiagnosticWording::stating("\"else if\" starts a second \"if\" that has no \"fi\"")
                 .with_help("write \"elif\"")
         }
         ErrorKind::UnterminatedHereDocument {
             end_token,
             near_miss,
         } => unterminated_here_document(end_token, near_miss.is_some()),
-        ErrorKind::UnreadableDirective => Wording::stating(
+        ErrorKind::UnreadableDirective => DiagnosticWording::stating(
             "ShellCheck can't read this directive, so it checks nothing in this script",
         ),
-        ErrorKind::DirectiveWithoutCommand => Wording::stating(
+        ErrorKind::DirectiveWithoutCommand => DiagnosticWording::stating(
             "no command follows this directive, so ShellCheck checks nothing in this script",
         )
         .with_help("put the directive on the line above a command"),
         ErrorKind::UnreadableTest => {
-            Wording::stating(format!("this \"{blamed}\" holds no valid test"))
+            DiagnosticWording::stating(format!("this \"{blamed}\" holds no valid test"))
         }
-        ErrorKind::Explained { message } => Wording::stating(message.clone()),
+        ErrorKind::Explained { message } => DiagnosticWording::stating(message.clone()),
         ErrorKind::Unexpected { text } if text == "(" => {
-            Wording::stating("\"(\" isn't valid here").with_help("quote it to use it as text")
+            DiagnosticWording::stating("\"(\" isn't valid here")
+                .with_help("quote it to use it as text")
         }
         ErrorKind::Unexpected { text } => {
-            Wording::stating(format!("\"{text}\" isn't valid{}", place_in(error)))
+            DiagnosticWording::stating(format!("\"{text}\" isn't valid{}", place_in(error)))
         }
-        ErrorKind::Incomplete | _ => Wording::stating(format!("this \"{blamed}\" isn't complete")),
+        ErrorKind::Incomplete | _ => {
+            DiagnosticWording::stating(format!("this \"{blamed}\" isn't complete"))
+        }
     }
 }
 
-fn unclosed(text: &str, error: &SyntaxError, opening: &str, closing: &str) -> Wording {
+fn unclosed(text: &str, error: &SyntaxError, opening: &str, closing: &str) -> DiagnosticWording {
     let start = error.byte_range.start;
     let after = &text[error.byte_range.end..];
     match opening {
-        "\"" => Wording::stating("this double quote is never closed"),
-        "`" => Wording::stating("this backtick is never closed"),
+        "\"" => DiagnosticWording::stating("this double quote is never closed"),
+        "`" => DiagnosticWording::stating("this backtick is never closed"),
         "'" => {
-            let wording = Wording::stating("this single quote is never closed");
+            let wording = DiagnosticWording::stating("this single quote is never closed");
             let is_an_apostrophe = text[..start].ends_with(char::is_alphabetic)
                 && after.starts_with(char::is_alphabetic);
             if is_an_apostrophe {
@@ -186,13 +169,16 @@ fn unclosed(text: &str, error: &SyntaxError, opening: &str, closing: &str) -> Wo
                 wording
             }
         }
-        "[" => Wording::stating("this \"[\" has no closing \"]\", so the test always fails"),
+        "[" => {
+            DiagnosticWording::stating("this \"[\" has no closing \"]\", so the test always fails")
+        }
         "if" | "do" | "case" => {
-            Wording::stating(format!("this \"{opening}\" has no \"{closing}\""))
+            DiagnosticWording::stating(format!("this \"{opening}\" has no \"{closing}\""))
         }
         _ => {
-            let wording =
-                Wording::stating(format!("this \"{opening}\" has no closing \"{closing}\""));
+            let wording = DiagnosticWording::stating(format!(
+                "this \"{opening}\" has no closing \"{closing}\""
+            ));
             if opening == "{" && after.lines().any(|line| line.ends_with(" }")) {
                 wording.with_help("a \"}\" ends the group only after a \";\" or a new line")
             } else {
@@ -202,17 +188,19 @@ fn unclosed(text: &str, error: &SyntaxError, opening: &str, closing: &str) -> Wo
     }
 }
 
-fn unterminated_here_document(end_token: &str, has_a_near_miss: bool) -> Wording {
+fn unterminated_here_document(end_token: &str, has_a_near_miss: bool) -> DiagnosticWording {
     if has_a_near_miss {
-        Wording::stating(
+        DiagnosticWording::stating(
             "this line doesn't end the here document, the rest of the script becomes its text",
         )
         .with_help(format!(
             "write \"{end_token}\" alone on its line, without spaces around it"
         ))
     } else {
-        Wording::stating("no line ends this here document, the rest of the script becomes its text")
-            .with_help(format!("add a line that holds only \"{end_token}\""))
+        DiagnosticWording::stating(
+            "no line ends this here document, the rest of the script becomes its text",
+        )
+        .with_help(format!("add a line that holds only \"{end_token}\""))
     }
 }
 
