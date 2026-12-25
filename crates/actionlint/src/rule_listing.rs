@@ -79,20 +79,22 @@ fn is_enabled_by_default(state: RuleDefaultState) -> bool {
 }
 
 pub(crate) fn listing(declaration: &RuleDeclaration) -> RuleListing {
+    let rule_is_enabled_by_default = is_enabled_by_default(declaration.default_state());
     RuleListing {
         rule: declaration.id().to_string(),
         description: declaration.description().to_owned(),
         subject: declaration.subject(),
         subject_occurs_in: subject_description(declaration.subject())
             .map_or(UNDESCRIBED_SUBJECT, |subject| subject.occurs_in),
-        enabled_by_default: is_enabled_by_default(declaration.default_state()),
+        enabled_by_default: rule_is_enabled_by_default,
         codes: declaration
             .codes()
             .iter()
             .map(|declared| RuleCodeListing {
                 code: declared.code.to_string(),
                 default_severity: severity_name(declared.default_severity),
-                enabled_by_default: is_enabled_by_default(declared.default_state),
+                enabled_by_default: rule_is_enabled_by_default
+                    && is_enabled_by_default(declared.default_state),
                 github_rejection: github_rejection_name(declared.github_rejection),
             })
             .collect(),
