@@ -1,47 +1,44 @@
-use actionlint::RepositoryFileScope;
+use actionlint_project_model::RepositoryFileScope;
 use indoc::{formatdoc, indoc};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use actionlint::builtin_rules::{
-    BuiltinRuleInputs, JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement,
-    RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes,
-};
 use actionlint::configuration::{
     ConfigurationProblemKind, ResolvedLintSettings, RunnerSnapshotProblem, SettingPath,
     parse_runner_snapshot,
 };
-use actionlint::diagnostic::{IncompletenessNote, RuleId, Severity};
-use actionlint::project_model::RunnerProvider;
-use actionlint::source_text::{ByteOffset, SourceId, Span};
 use actionlint::{
-    AnalysisCancellationRequester, AnalysisCancelled, CheckEnvironment, CheckError, CheckSettings,
-    CheckedProject, ConfigurationChoice, ConfigurationLoadError, ConfiguredPlugin,
-    EnforcedLifecyclePolicyProblem, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
-    NamedReferenceFreshness, NetworkAccess, RemoteFileCachePolicy, RemoteFindingVisibility,
-    RemoteRepositoryFiles, RuleState, RunnerHostInputs, RunnerProviderChoice, RunnerTarget,
-    SettingOrigin, SettingValue, UncheckedScriptReason, builtin_rule_enablement, builtin_rule_set,
-    check_configuration_file, check_paths_with_configuration,
-    check_paths_with_configuration_until_cancelled, effective_settings, load_configuration,
-    resolved_lint_settings,
+    CachedDocument, CheckEnvironment, CheckError, CheckSettings, CheckedProject,
+    ConfigurationChoice, ConfigurationLoadError, DownloadedDocumentCache,
+    DownloadedDocumentCacheFailure, EnforcedLifecyclePolicyProblem, PolicyNetworkAccess,
+    RunnerHostInputs, RunnerProviderChoice, RunnerTarget, SettingOrigin, SettingValue,
+    acquire_enforced_lifecycle_policies, builtin_rule_enablement, check_configuration_file,
+    check_paths_with_configuration, check_paths_with_configuration_until_cancelled,
+    effective_settings, load_configuration, resolved_lint_settings,
 };
-use actionlint::{
-    CachedDocument, DownloadedDocumentCache, DownloadedDocumentCacheFailure, PolicyNetworkAccess,
-    acquire_enforced_lifecycle_policies,
+use actionlint_builtin_rules::{
+    BuiltinRuleInputs, JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement,
+    RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes, builtin_rule_set,
 };
 use actionlint_compiled_plugin_components_for_tests::{
     host_protocol_probe_plugin_component, rshellcheck_plugin_component,
     step_name_required_plugin_component,
 };
+use actionlint_diagnostic::{IncompletenessNote, RuleId, Severity};
 use actionlint_glob_matching::parse_runner_label_pattern;
 use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
+use actionlint_project_model::RunnerProvider;
+use actionlint_project_model::cancellation::{AnalysisCancellationRequester, AnalysisCancelled};
 use actionlint_project_model::host_ports::{
-    HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody, RemoteFileLocation,
-    RemoteRepository, RemoteRepositoryHost, RemoteRevision,
+    HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody,
+    NamedReferenceFreshness, NetworkAccess, RemoteFileCachePolicy, RemoteFileLocation,
+    RemoteRepository, RemoteRepositoryFiles, RemoteRepositoryHost, RemoteRevision,
 };
-use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_project_model::hosts_without_effects::{
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
+};
 use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleRuleLevel,
     LifecycleSubject, NotificationSeverity, NotificationStart, ServerVersion, WorkflowService,
@@ -49,9 +46,13 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::{
 use actionlint_project_model::step_shells::{
     CustomShell, CustomShells, ScriptLanguage, UnknownScriptLanguageReason,
 };
-use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
-use actionlint_rule_analysis::rule_enablement::RuleEnablement;
+use actionlint_rule_analysis::external_rule_providers::{
+    ConfiguredPlugin, LoaderThatReportsEachPluginAsUnavailable, UncheckedScriptReason,
+};
+use actionlint_rule_analysis::finding_completion::RemoteFindingVisibility;
+use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
 use actionlint_rule_analysis::suppression::SuppressionPermission;
+use actionlint_source_text::{ByteOffset, SourceId, Span};
 
 mod call_path_to_a_workflow_github_rejects;
 mod checkout_directory_fix;

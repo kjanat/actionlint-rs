@@ -1,6 +1,6 @@
 use actionlint::CheckedProject;
-use actionlint::diagnostic::{IncompletenessNote, Location, RuleId};
-use actionlint::project_model::Project;
+use actionlint_diagnostic::{IncompletenessNote, Location, RuleId};
+use actionlint_project_model::Project;
 
 pub type TextBeforeOnTheLineAndTextUnderTheSpan<'project> = (&'project str, &'project str);
 

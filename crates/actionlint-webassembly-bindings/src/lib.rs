@@ -6,12 +6,12 @@ use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::{JsError, JsValue};
 
-use actionlint::CalendarDate;
 use actionlint::in_memory_check::{
     CheckWithRemoteDataRetrievedByTheCaller, InMemoryCheckError, InMemoryFile,
     check_in_memory_files_with_remote_data_retrieved_by_the_caller,
 };
 use actionlint_language_server::CallerDrivenLanguageServer;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 
 pub use crate::lint_result::{
     ByteSpan, ColumnUnitName, DiagnosticSeverity, FixSafety, IncompletenessNote, LintDiagnostic,

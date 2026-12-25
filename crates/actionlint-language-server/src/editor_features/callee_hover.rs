@@ -1,10 +1,10 @@
-use actionlint::diagnostic::Location;
-use actionlint::project_model::{
+use actionlint_diagnostic::Location;
+use actionlint_project_model::{
     ActionDeclaration, ActionIdentity, DocumentOrigin, Project, ProjectDocument, UsesCaller,
     UsesResolution, UsesSite, workflow_call_configuration,
 };
-use actionlint::source_text::{SourceText, Span};
-use actionlint::unavailability_reason;
+use actionlint_rule_analysis::project_analysis::unavailability_reason;
+use actionlint_source_text::{SourceText, Span};
 use actionlint_workflow_documents::model::{
     ActionHost, ActionManifest, JobKind, ScalarValue, Spanned, StepExecution, Templated,
     TemplatedMapping, TemplatedMappingEntry, UsesReference, Workflow, step_sequences_of,

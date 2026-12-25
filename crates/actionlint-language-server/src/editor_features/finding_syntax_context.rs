@@ -1,4 +1,4 @@
-use actionlint::source_text::{SourceText, Span};
+use actionlint_source_text::{SourceText, Span};
 use actionlint_yaml_syntax::{Node, NodeKind, NodePathSegment, ScalarStyle, YamlStream};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,7 +102,7 @@ impl<'text> ParsedYamlText<'text> {
 
 #[cfg(test)]
 mod tests {
-    use actionlint::source_text::{ByteOffset, SourceId};
+    use actionlint_source_text::{ByteOffset, SourceId};
     use actionlint_yaml_syntax::{BlockScalarChompingIndicator, BlockScalarHeader, parse_yaml};
     use indoc::indoc;
 

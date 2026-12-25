@@ -53,6 +53,7 @@ name = "actionlint-command-line"
 version = "0.0.0"
 dependencies = [
  "actionlint",
+ "actionlint-builtin-rules",
  "actionlint-compiled-plugin-components-for-tests",
  "actionlint-diagnostic",
  "actionlint-language-server",
@@ -144,13 +145,16 @@ name = "actionlint-language-server"
 version = "0.0.0"
 dependencies = [
  "actionlint",
+ "actionlint-builtin-rules",
  "actionlint-compiled-plugin-components-for-tests",
+ "actionlint-diagnostic",
  "actionlint-github-actions-expressions",
  "actionlint-native-host-implementations",
  "actionlint-plugin-host",
  "actionlint-project-model",
  "actionlint-rule-analysis",
  "actionlint-run-script-reading",
+ "actionlint-source-text",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
@@ -289,9 +293,11 @@ name = "actionlint-webassembly-bindings"
 version = "0.0.0"
 dependencies = [
  "actionlint",
+ "actionlint-diagnostic",
  "actionlint-language-server",
  "actionlint-project-model",
  "actionlint-rule-analysis",
+ "actionlint-source-text",
  "indoc",
  "js-sys",
  "serde",

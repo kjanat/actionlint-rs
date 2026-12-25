@@ -101,9 +101,9 @@ that meeting point and nothing below it. Examples:
    Probe files and Go fixtures are shared on purpose. A test on one of them
    compares GitHub's verdict and the codes that support it.
 7. **A test runs the product.** A test that checks the pipeline uses
-   `actionlint::builtin_rule_set()` and the product's resolver. A test of one
-   rule filters the findings to that rule. A test builds no rule list and no
-   resolver of its own.
+   `actionlint_builtin_rules::builtin_rule_set()` and the product's resolver. A
+   test of one rule filters the findings to that rule. A test builds no rule
+   list and no resolver of its own.
 8. **A command-line test asserts command-line behaviour.** Flags, the exit
    code, the stream, the file it found, the file it wrote.
 9. **The language server session is tested without a driver.**

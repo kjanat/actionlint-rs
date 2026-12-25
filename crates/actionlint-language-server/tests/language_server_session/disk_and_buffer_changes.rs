@@ -2,11 +2,11 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use actionlint::InMemoryFileSystem;
 use actionlint_project_model::host_ports::{
     DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, GitError,
     GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
 };
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
 use indoc::indoc;
 use serde_json::{Value, json};
 

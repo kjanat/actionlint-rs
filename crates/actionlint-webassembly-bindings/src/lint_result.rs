@@ -1,14 +1,14 @@
-use actionlint::diagnostic::serialized_findings::{
+use actionlint::in_memory_check;
+use actionlint::report_rendering::JsonRuleDefect;
+use actionlint_diagnostic::serialized_findings::{
     SerializedByteSpan, SerializedDiagnostic, SerializedFix, SerializedFixApplicability,
     SerializedIncompletenessNote, SerializedLocation, SerializedPosition, SerializedSeverity,
     SerializedTextEdit,
 };
-use actionlint::diagnostic::{Diagnostic, IncompletenessNote as CompletenessNote};
-use actionlint::in_memory_check;
-use actionlint::report_rendering::JsonRuleDefect;
-use actionlint::source_text::ColumnUnit;
+use actionlint_diagnostic::{Diagnostic, IncompletenessNote as CompletenessNote};
 use actionlint_project_model::Project;
 use actionlint_rule_analysis::rule_defects::RuleDefect;
+use actionlint_source_text::ColumnUnit;
 use serde::{Deserialize, Serialize};
 use tsify::Tsify;
 
@@ -430,14 +430,14 @@ pub fn rule_defect_report(defect: &RuleDefect) -> RuleDefectReport {
 
 #[cfg(test)]
 mod tests {
-    use actionlint::diagnostic::serialized_findings::SerializedColumnUnit;
-    use actionlint::diagnostic::{
+    use actionlint_diagnostic::serialized_findings::SerializedColumnUnit;
+    use actionlint_diagnostic::{
         Blocking, DiagnosticCode, DiagnosticWording, Fix, FixApplicability, InvalidFix,
         LifecycleReport, Location, RuleId, Severity, TextEdit,
     };
-    use actionlint::source_text::{ByteOffset, SourceId, Span};
     use actionlint_project_model::ProjectBuilder;
     use actionlint_rule_analysis::rule_defects::PanicPayload;
+    use actionlint_source_text::{ByteOffset, SourceId, Span};
     use indoc::indoc;
     use serde_json::{Map, Value, json};
 

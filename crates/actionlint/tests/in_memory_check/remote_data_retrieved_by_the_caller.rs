@@ -1,9 +1,9 @@
-use actionlint::diagnostic::IncompletenessNote;
 use actionlint::in_memory_check::{
     CheckWithRemoteDataRetrievedByTheCaller, RemoteRequest, RetrievedCommitOfRevision,
     RetrievedRemoteData, RetrievedTextOfFile,
     check_in_memory_files_with_remote_data_retrieved_by_the_caller,
 };
+use actionlint_diagnostic::IncompletenessNote;
 use indoc::indoc;
 
 use crate::file;

@@ -4,9 +4,10 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use actionlint::diagnostic::ReportedText;
-use actionlint::source_text::{SourceId, SourceText};
-use actionlint::{AnalysisCancellationRequester, CheckError};
+use actionlint::CheckError;
+use actionlint_diagnostic::ReportedText;
+use actionlint_project_model::cancellation::AnalysisCancellationRequester;
+use actionlint_source_text::{SourceId, SourceText};
 use lsp_types::notification::{
     DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument, DidOpenTextDocument,
     DidSaveTextDocument, Exit, LogMessage, Notification as _, PublishDiagnostics, ShowMessage,
@@ -1646,7 +1647,7 @@ mod tests {
 
     use super::*;
     use crate::protocol::published_diagnostics::{PublishedFile, TrackedTextEdit};
-    use actionlint::AnalysisCancelled;
+    use actionlint_project_model::cancellation::AnalysisCancelled;
     use serde_json::json;
 
     fn initialized_session() -> LanguageServerSession {
@@ -1845,7 +1846,7 @@ mod tests {
             reported_text: None,
             github_verdict: crate::protocol::published_diagnostics::FindingGithubVerdict {
                 evaluation_point: None,
-                blocking: actionlint::diagnostic::Blocking::BlocksTheCheck,
+                blocking: actionlint_diagnostic::Blocking::BlocksTheCheck,
             },
             diagnostic: lsp_types::Diagnostic {
                 range: tracked_edit("/repository/a.yml", 0, "name: a").edits[0]

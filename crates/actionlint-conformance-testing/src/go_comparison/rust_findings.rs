@@ -1,20 +1,23 @@
 use std::path::{Path, PathBuf};
 
 use actionlint::configuration::{ConfigurationFormat, parse_enforced_lifecycle_policy_layer};
-use actionlint::source_text::{SourceId, SourceText};
+use actionlint::report_rendering::{JsonReport, ProjectAnalysis, json_report};
 use actionlint::{
-    CalendarDate, CheckEnvironment, CheckError, CheckSettings, CheckedProject, ConfigurationChoice,
-    InMemoryFileSystem, JsonReport, NetworkAccess, ProjectAnalysis, RemoteFileCachePolicy,
-    RepositoryFileScope, RunnerHostInputs, RunnerProviderChoice, RunnerTarget, WorkflowService,
-    WorkflowServiceProblem, check_paths_with_configuration, json_report,
+    CheckEnvironment, CheckError, CheckSettings, CheckedProject, ConfigurationChoice,
+    RunnerHostInputs, RunnerProviderChoice, RunnerTarget, check_paths_with_configuration,
 };
 use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
+use actionlint_project_model::RepositoryFileScope;
 use actionlint_project_model::host_ports::{
-    CommittedFileLocation, RemoteFileContent, RemoteRepositoryFiles, RemoteRetrievalFailure,
-    RemoteRevision, RevisionResolution,
+    CommittedFileLocation, NetworkAccess, RemoteFileCachePolicy, RemoteFileContent,
+    RemoteRepositoryFiles, RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
 };
-use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_project_model::hosts_without_effects::{InMemoryFileSystem, NoGitRepository};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
+    CalendarDate, WorkflowService, WorkflowServiceProblem,
+};
 use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_source_text::{SourceId, SourceText};
 
 use super::finding_differences::FindingPosition;
 use super::recorded_go_findings::{

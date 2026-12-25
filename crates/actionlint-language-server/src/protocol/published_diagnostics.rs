@@ -1,14 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use actionlint::diagnostic::{
+use actionlint::CheckedProject;
+use actionlint_diagnostic::{
     Blocking, Diagnostic, Fix, FixApplicability, Location, ReportedText, Severity,
 };
-use actionlint::project_model::{
+use actionlint_project_model::{
     ActionDeclaration, DocumentOrigin, EvaluationPoint, Project, ProjectDocument, UsesResolution,
 };
-use actionlint::source_text::SourceId;
-use actionlint::{CheckedProject, evaluation_point_of};
+use actionlint_rule_analysis::finding_completion::evaluation_point_of;
+use actionlint_source_text::SourceId;
 use actionlint_workflow_documents::model::UsesReference;
 use indoc::formatdoc;
 use lsp_types::{
@@ -683,12 +684,12 @@ mod tests {
 
     use super::*;
     use crate::protocol::remote_document_files::WithoutRemoteDocumentFiles;
-    use actionlint::AnalysisReport;
-    use actionlint::diagnostic::{
+    use actionlint_diagnostic::{
         Completeness, DiagnosticCode, DiagnosticWording, RuleId, TextEdit as FixEdit,
     };
-    use actionlint::project_model::ProjectBuilder;
-    use actionlint::source_text::{ByteOffset, SourceId, Span};
+    use actionlint_project_model::ProjectBuilder;
+    use actionlint_rule_analysis::analysis_report::AnalysisReport;
+    use actionlint_source_text::{ByteOffset, SourceId, Span};
 
     fn location(source: SourceId, start: u32, end: u32) -> Location {
         Location {
@@ -787,7 +788,7 @@ mod tests {
                     reported_text: None,
                     github_verdict: crate::protocol::published_diagnostics::FindingGithubVerdict {
                         evaluation_point: None,
-                        blocking: actionlint::diagnostic::Blocking::BlocksTheCheck,
+                        blocking: actionlint_diagnostic::Blocking::BlocksTheCheck,
                     },
                     diagnostic: lsp_types::Diagnostic {
                         range: range(0, 1),
@@ -921,11 +922,12 @@ mod tests {
     #[test]
     fn a_finding_depends_on_the_files_its_document_reaches_through_calls_and_reported_through_callers()
      {
-        use actionlint::InMemoryRemoteRepositoryFiles;
         use actionlint::in_memory_check::{InMemoryFile, check_in_memory_files};
         use actionlint_project_model::host_ports::{
-            RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
+            RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles, RemoteRepositoryHost,
+            RemoteRevision,
         };
+        use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
         let file = |path: &str, text: &str| InMemoryFile {
             path: path.to_owned(),
             text: text.to_owned(),
@@ -997,11 +999,10 @@ mod tests {
             },
             path: "action.yml".to_owned(),
         };
-        let remote_files =
-            |_policy, _directory: &Path| -> Box<dyn actionlint::RemoteRepositoryFiles> {
-                Box::new(InMemoryRemoteRepositoryFiles::new().with_file(
-                    &remote_action,
-                    indoc! {r#"
+        let remote_files = |_policy, _directory: &Path| -> Box<dyn RemoteRepositoryFiles> {
+            Box::new(InMemoryRemoteRepositoryFiles::new().with_file(
+                &remote_action,
+                indoc! {r#"
                     name: remote
                     description: remote
                     runs:
@@ -1009,8 +1010,8 @@ mod tests {
                       steps:
                         - uses: ./local
                 "#},
-                ))
-            };
+            ))
+        };
         let checked = check_in_memory_files(&files, None, &remote_files).unwrap();
         let project = &checked[0].project;
         let source_named = |name: &str| {

@@ -6,18 +6,20 @@ use actionlint::configuration::{
     CONFIGURATION_DIRECTORY, CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat,
     default_configuration_file_path, duration_text,
 };
-use actionlint::diagnostic::Severity;
-use actionlint::report_rendering::{ReportFormat, ReportOptions, render_report};
-use actionlint::source_text::SourceId;
+use actionlint::report_rendering::{ReportFormat, ReportOptions, TerminalColors, render_report};
 use actionlint::{
-    EffectiveSettings, LoadedConfiguration, NetworkAccess, RuleState, SettingOrigin,
-    TerminalColors, builtin_rule_set, check_configuration_file, check_verdict, effective_settings,
-    project_root_of_the_working_directory, resolved_lint_settings,
+    EffectiveSettings, LoadedConfiguration, SettingOrigin, check_configuration_file, check_verdict,
+    effective_settings, project_root_of_the_working_directory, resolved_lint_settings,
 };
+use actionlint_builtin_rules::builtin_rule_set;
+use actionlint_diagnostic::Severity;
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
 use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
 use actionlint_native_host_implementations::user_cache_directory::user_cache_directory_of;
+use actionlint_project_model::host_ports::NetworkAccess;
 use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
+use actionlint_rule_analysis::rule_enablement::RuleState;
+use actionlint_source_text::{SourceId, Span};
 use fujo::{CliError, Command, Output, flag, group};
 use serde::Serialize;
 
@@ -54,10 +56,7 @@ fn origin_label(settings: &EffectiveSettings, origin: SettingOrigin) -> String {
     }
 }
 
-fn origin_of_span(
-    loaded: Option<&LoadedConfiguration>,
-    span: actionlint::source_text::Span,
-) -> String {
+fn origin_of_span(loaded: Option<&LoadedConfiguration>, span: Span) -> String {
     loaded.map_or_else(
         || "default".to_owned(),
         |loaded| loaded.location_label(span),
@@ -392,7 +391,8 @@ pub fn config_command() -> Command {
 
 #[cfg(test)]
 mod tests {
-    use actionlint::{CheckSettings, InMemoryFileSystem};
+    use actionlint::CheckSettings;
+    use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
 
     use super::*;
 

@@ -2,15 +2,16 @@ use indoc::formatdoc;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-use actionlint::project_model::{DocumentOrigin, Project};
 use actionlint::report_rendering::{
-    TerminalColors, render_incompleteness_note_lines, render_rule_defect_lines,
+    TerminalColors, render_check_summary, render_incompleteness_note_lines, render_pretty_report,
+    render_rule_defect_lines,
 };
-use actionlint::source_text::{ColumnUnit, SourceId};
-use actionlint::{CheckedProject, check_verdict, render_check_summary, render_pretty_report};
+use actionlint::{CheckedProject, check_verdict};
 use actionlint_diagnostic::{
     FixSelection, SkippedFix, SkippedFixReason, SourceEditability, apply_text_edits, plan_fixes,
 };
+use actionlint_project_model::{DocumentOrigin, Project};
+use actionlint_source_text::{ColumnUnit, SourceId};
 use fujo::{Arg, CliError, Command, Flag, Optional, Required, flag};
 
 use crate::check_command::{
@@ -208,11 +209,11 @@ pub fn fix_command() -> Command {
 
 #[cfg(test)]
 mod tests {
-    use actionlint::project_model::{DocumentKind, DocumentRole, ProjectBuilder};
-    use actionlint::source_text::{ByteOffset, SourceId, Span};
     use actionlint_diagnostic::{
         Diagnostic, DiagnosticCode, Fix, FixApplicability, Location, RuleId, Severity, TextEdit,
     };
+    use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder};
+    use actionlint_source_text::{ByteOffset, SourceId, Span};
 
     use super::*;
 

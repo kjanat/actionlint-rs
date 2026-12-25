@@ -1,15 +1,15 @@
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use actionlint::diagnostic::Diagnostic;
 use actionlint::in_memory_check::{InMemoryCheckError, InMemoryFile, check_in_memory_files};
-use actionlint::project_model::EvaluationPoint;
-use actionlint::source_text::{SourceId, SourceText, SourceTextTooLarge};
-use actionlint::{
-    InMemoryRemoteRepositoryFiles, RemoteFileCachePolicy, RemoteRepositoryFiles, builtin_rule_set,
-    evaluation_point_of,
-};
+use actionlint_builtin_rules::builtin_rule_set;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_project_model::EvaluationPoint;
+use actionlint_project_model::host_ports::{RemoteFileCachePolicy, RemoteRepositoryFiles};
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use actionlint_rule_analysis::finding_completion::evaluation_point_of;
 use actionlint_rule_analysis::rule_declarations::{InvalidRuleDeclaration, RuleDeclaration};
+use actionlint_source_text::{SourceId, SourceText, SourceTextTooLarge};
 use actionlint_workflow_documents::file_dialects::github_rejects_the_file_for_a_yaml_syntax_problem;
 use actionlint_workflow_documents::model::DocumentKind;
 use actionlint_yaml_syntax::{YamlSyntaxProblemKind, parse_yaml};

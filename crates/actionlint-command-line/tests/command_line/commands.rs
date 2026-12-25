@@ -5,15 +5,17 @@ use std::process::{Command, Output};
 
 use actionlint::configuration::editing::starter_configuration;
 use actionlint::configuration::{ConfigurationFormat, default_configuration_file_path};
-use actionlint::report_rendering::{ReportFormat, ReportOptions, render_report};
+use actionlint::report_rendering::{ReportFormat, ReportOptions, TerminalColors, render_report};
 use actionlint::{
-    CheckSettings, InMemoryFileSystem, TerminalColors, builtin_rule_listings, builtin_rule_set,
-    check_configuration_file, effective_settings, render_rules_listing, rule_explanation,
+    CheckSettings, builtin_rule_listings, check_configuration_file, effective_settings,
+    render_rules_listing, rule_explanation,
 };
+use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_command_line::terminal_output::unified_diff;
 use actionlint_compiled_plugin_components_for_tests::{
     host_protocol_probe_plugin_component, step_name_required_plugin_component,
 };
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
 use serde_json::{Value, json};
 
 use crate::command_line_test_support::{

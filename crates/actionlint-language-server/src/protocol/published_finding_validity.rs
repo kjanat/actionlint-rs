@@ -2,7 +2,7 @@ use std::cell::OnceCell;
 use std::path::Path;
 
 use actionlint::configuration::CONFIGURATION_FILE_CANDIDATES;
-use actionlint::source_text::{ByteOffset, SourceId, SourceText, Span};
+use actionlint_source_text::{ByteOffset, SourceId, SourceText, Span};
 use actionlint_yaml_syntax::parse_yaml;
 use lsp_types::Range;
 
@@ -378,7 +378,7 @@ mod tests {
                     reported_text: None,
                     github_verdict: crate::protocol::published_diagnostics::FindingGithubVerdict {
                         evaluation_point: None,
-                        blocking: actionlint::diagnostic::Blocking::BlocksTheCheck,
+                        blocking: actionlint_diagnostic::Blocking::BlocksTheCheck,
                     },
                     diagnostic: lsp_types::Diagnostic {
                         range: range(1, 5, 8),

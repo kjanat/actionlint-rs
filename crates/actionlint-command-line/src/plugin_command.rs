@@ -8,13 +8,14 @@ use actionlint::configuration::{
     ConfigurationFormat, NO_PLUGIN_OPTIONS, default_configuration_file_path,
 };
 use actionlint::{
-    ConfigurationChoice, ConfiguredPlugin, RuleCodeDetail, RuleListing, load_configuration,
-    load_plugins, project_root_of_the_working_directory, render_rule_listing, rule_listings_of,
+    ConfigurationChoice, RuleCodeDetail, RuleListing, load_configuration, load_plugins,
+    project_root_of_the_working_directory, render_rule_listing, rule_listings_of,
 };
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
 use actionlint_native_host_implementations::user_cache_directory::user_cache_directory_of;
 use actionlint_plugin_host::{PluginLimits, WasmtimeRuleProviderLoader};
 use actionlint_project_model::host_ports::display_path_from_working_directory;
+use actionlint_rule_analysis::external_rule_providers::ConfiguredPlugin;
 use fujo::{CliError, Command, arg, flag, group};
 use serde::Serialize;
 

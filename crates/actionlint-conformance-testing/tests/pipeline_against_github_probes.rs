@@ -1,17 +1,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use actionlint::diagnostic::{GithubRejection, Severity};
-use actionlint::project_model::{ActionDeclaration, EvaluationPoint, Project, UsesResolution};
-use actionlint::source_text::SourceId;
-use actionlint::{
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, check_paths, evaluation_point_of,
-};
+use actionlint::check_paths;
+use actionlint_diagnostic::{GithubRejection, Severity};
 use actionlint_project_model::host_ports::{
     GitError, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
     GitWorkingTreeListing, RemoteFileLocation, RemoteRepository, RemoteRepositoryHost,
     RemoteRevision,
 };
+use actionlint_project_model::hosts_without_effects::{
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
+};
+use actionlint_project_model::{ActionDeclaration, EvaluationPoint, Project, UsesResolution};
+use actionlint_rule_analysis::finding_completion::evaluation_point_of;
+use actionlint_source_text::SourceId;
 
 /// What GitHub did with a probe file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,16 +1,15 @@
-use actionlint::RepositoryFileScope;
+use actionlint_project_model::RepositoryFileScope;
 use indoc::indoc;
 use std::path::{Path, PathBuf};
 
-use actionlint::{
-    CheckEnvironment, CheckSettings, CheckedProject, InMemoryFileSystem,
-    InMemoryRemoteRepositoryFiles, RemoteFileCachePolicy, RemoteRepositoryFiles,
-    check_paths_with_configuration,
-};
+use actionlint::{CheckEnvironment, CheckSettings, CheckedProject, check_paths_with_configuration};
 use actionlint_diagnostic::{
     FixApplicability, FixSelection, SourceEditability, apply_text_edits, plan_fixes,
 };
-use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_project_model::host_ports::{RemoteFileCachePolicy, RemoteRepositoryFiles};
+use actionlint_project_model::hosts_without_effects::{
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
+};
 use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 
 fn no_remote_files(

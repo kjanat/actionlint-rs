@@ -2,13 +2,12 @@ use indoc::{formatdoc, indoc};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use actionlint::diagnostic::{Blocking, RuleId, RuleNamespace};
 use actionlint::{
-    CheckError, CheckVerdict, CheckedProject, ConfiguredPlugin, InMemoryFileSystem,
-    InMemoryRemoteRepositoryFiles, PluginCallFailure, PluginFailure, PluginFailureCause,
-    check_paths, check_paths_with_plugins, check_verdict, load_plugins,
+    CheckError, CheckVerdict, CheckedProject, check_paths, check_paths_with_plugins, check_verdict,
+    load_plugins,
 };
 use actionlint_compiled_plugin_components_for_tests::host_protocol_probe_plugin_component;
+use actionlint_diagnostic::{Blocking, RuleId, RuleNamespace};
 use actionlint_native_host_implementations::clock::SystemClock;
 use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
 use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
@@ -19,8 +18,13 @@ use actionlint_project_model::host_ports::{
     GitRepository, GitWorkingTreeListing, NetworkAccess, RemoteCommit, RemoteFileCachePolicy,
     RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
 };
-use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_project_model::hosts_without_effects::{
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
+};
 use actionlint_project_model::loading::{DiscoveryError, ResolutionError};
+use actionlint_rule_analysis::external_rule_providers::{
+    ConfiguredPlugin, PluginCallFailure, PluginFailure, PluginFailureCause,
+};
 use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
 use std::collections::BTreeSet;
 

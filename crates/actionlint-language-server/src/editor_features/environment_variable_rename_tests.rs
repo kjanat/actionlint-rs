@@ -1,8 +1,9 @@
 use std::path::Path;
 
-use actionlint::InMemoryRemoteRepositoryFiles;
 use actionlint::in_memory_check::{InMemoryFile, check_in_memory_files};
-use actionlint::source_text::ByteOffset;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use actionlint_source_text::ByteOffset;
 use indoc::{formatdoc, indoc};
 
 use crate::editor_features::environment_variable_rename::{
@@ -390,10 +391,9 @@ fn an_empty_run_keeps_the_rename_of_the_key() {
 }
 
 fn finding_codes(text: &str) -> Vec<String> {
-    let no_remote_files =
-        |_policy, _directory: &Path| -> Box<dyn actionlint::RemoteRepositoryFiles> {
-            Box::new(InMemoryRemoteRepositoryFiles::new())
-        };
+    let no_remote_files = |_policy, _directory: &Path| -> Box<dyn RemoteRepositoryFiles> {
+        Box::new(InMemoryRemoteRepositoryFiles::new())
+    };
     let projects = check_in_memory_files(
         &[InMemoryFile {
             path: ".github/workflows/rename.yml".to_owned(),

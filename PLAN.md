@@ -11,7 +11,7 @@ code. Steps 1 to 9 of the order of work have code on `master`.
 
 - `actionlint check`, `fix`, `config`, `rules`, `plugin` and `lsp` run the
   pipeline below.
-- `pkg/` runs the same pipeline in the browser through the `actionlint` facade.
+- `pkg/` runs the same pipeline in the browser through the `actionlint` crate.
 - `crates/actionlint-conformance-testing` holds four oracles:
   - 79 workflows that GitHub loaded or rejected, each with GitHub's verdict.
   - The verdict of YamlDotNet.Signed 5.3.0 on 763 YAML inputs.

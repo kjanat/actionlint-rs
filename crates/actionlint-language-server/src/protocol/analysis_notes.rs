@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use actionlint::CheckedProject;
-use actionlint::diagnostic::serialized_findings::{
+use actionlint_diagnostic::serialized_findings::{
     SerializedIncompletenessNote, SerializedLocation,
 };
 use lsp_types::Uri;
@@ -140,8 +140,8 @@ mod tests {
     use std::str::FromStr;
 
     use super::*;
-    use actionlint::diagnostic::{Completeness, Location, RuleId, UnevaluatedPlace};
-    use actionlint::source_text::{SourceId, Span};
+    use actionlint_diagnostic::{Completeness, Location, RuleId, UnevaluatedPlace};
+    use actionlint_source_text::{ByteOffset, SourceId, Span};
     use serde_json::json;
 
     fn range(line: u32, start: u32, end: u32) -> lsp_types::Range {
@@ -212,7 +212,7 @@ mod tests {
     fn an_unevaluated_place_reads_as_the_completeness_words_it() {
         let location = Location {
             source: SourceId::new(0),
-            span: Span::empty_at(actionlint::source_text::ByteOffset::new(0)),
+            span: Span::empty_at(ByteOffset::new(0)),
         };
         for rules in [
             vec!["workflow-command-syntax"],

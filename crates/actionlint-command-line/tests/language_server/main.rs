@@ -5,19 +5,22 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
-use actionlint::{
-    CalendarDate, CheckEnvironment, CheckSettings, ConfigurationChoice, InMemoryFileSystem,
-    InMemoryRemoteRepositoryFiles, RemoteFileCachePolicy, RemoteRepositoryFiles,
-    RepositoryFileScope, RunnerHostInputs, WorkflowService,
-};
+use actionlint::{CheckEnvironment, CheckSettings, ConfigurationChoice, RunnerHostInputs};
 use actionlint_command_line::language_server_over_standard_streams::{
     LanguageServerError, LanguageServerHost, serve,
 };
 use actionlint_language_server::ServerExit;
+use actionlint_project_model::RepositoryFileScope;
 use actionlint_project_model::host_ports::{
-    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
+    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, RemoteFileCachePolicy,
+    RemoteRepositoryFiles,
 };
-use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_project_model::hosts_without_effects::{
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
+};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
+    CalendarDate, WorkflowService,
+};
 use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 use indoc::indoc;
 use lsp_server::{Connection, Message, Notification, Request, RequestId};

@@ -1,7 +1,6 @@
 use std::ops::Range;
 
-use actionlint::diagnostic::Location;
-use actionlint::source_text::{ByteOffset, SourceId, Span};
+use actionlint_diagnostic::Location;
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::typed_expressions::{CallGraphAndTypedExpressions, ExpressionOwner};
@@ -13,6 +12,7 @@ use actionlint_run_script_reading::{
     RunnerFile, RunnerFileWriteMode, ScriptReaderChoice, WrittenText, read_script,
     script_reader_choice,
 };
+use actionlint_source_text::{ByteOffset, SourceId, Span};
 use actionlint_workflow_documents::model::{
     ActionManifest, CalledWorkflowSecrets, Condition, EmbeddedExpression, Job, JobKind,
     StepExecution, StepSequenceOwner, Templated, TemplatedMapping, TemplatedMappingEntry,

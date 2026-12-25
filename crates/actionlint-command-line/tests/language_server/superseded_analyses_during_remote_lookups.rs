@@ -1,12 +1,12 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
 
-use actionlint::{CheckSettings, InMemoryFileSystem, RemoteRepositoryFiles};
+use actionlint::CheckSettings;
 use actionlint_project_model::host_ports::{
-    CommittedFileLocation, RemoteFileContent, RemoteRetrievalFailure, RemoteRevision,
-    RevisionResolution,
+    CommittedFileLocation, RemoteFileContent, RemoteRepositoryFiles, RemoteRetrievalFailure,
+    RemoteRevision, RevisionResolution,
 };
-use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_project_model::hosts_without_effects::{InMemoryFileSystem, NoGitRepository};
 
 use crate::{
     RECEIVE_DEADLINE, RemoteFilesForCheck, SWAPPED_ARGUMENTS, ServerExit, TestHost, WORKFLOW_URI,

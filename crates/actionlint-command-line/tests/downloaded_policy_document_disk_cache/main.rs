@@ -3,12 +3,13 @@ use std::path::{Path, PathBuf};
 
 use actionlint::{
     DownloadedDocumentCache, DownloadedPolicyDocuments, EnforcedLifecyclePolicyProblem,
-    InMemoryFileSystem, PolicyNetworkAccess, acquire_enforced_lifecycle_policies,
+    PolicyNetworkAccess, acquire_enforced_lifecycle_policies,
 };
 use actionlint_command_line::downloaded_policy_document_disk_cache::DownloadedPolicyDocumentDiskCache;
 use actionlint_project_model::host_ports::{
     HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody,
 };
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
 use indoc::indoc;
 
 const POLICY: &str = indoc! {r#"

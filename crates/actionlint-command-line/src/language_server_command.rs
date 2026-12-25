@@ -1,9 +1,10 @@
 use std::path::PathBuf;
 
-use actionlint::{CalendarDate, CheckEnvironment, CheckSettings, ConfigurationChoice};
+use actionlint::{CheckEnvironment, CheckSettings, ConfigurationChoice};
 use actionlint_language_server::ServerExit;
 use actionlint_native_host_implementations::clock::{SystemClock, today_in_utc};
 use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use fujo::{Command, Flag, Required};
 use lsp_server::Connection;
 

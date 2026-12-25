@@ -6,12 +6,13 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
-use actionlint::{CalendarDate, CheckEnvironment, CheckSettings, ConfigurationChoice};
+use actionlint::{CheckEnvironment, CheckSettings, ConfigurationChoice};
 use actionlint_language_server::{
     AnalysisSnapshot, ClientMessageOutcome, CompletedAnalysis, JsonRpcMessage,
     LanguageServerSession, LanguageServerSessionError, PathConvention, ServerExit,
     analyze_snapshot,
 };
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use lsp_server::{Connection, Message, ProtocolError};
 
 use crate::check_error_help::check_error_help;

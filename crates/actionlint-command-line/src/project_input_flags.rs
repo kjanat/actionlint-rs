@@ -1,18 +1,22 @@
-use actionlint::RepositoryFileScope;
+use actionlint_project_model::RepositoryFileScope;
 use std::env;
 use std::path::PathBuf;
 
 use actionlint::{
     CheckEnvironment, CheckSettings, ConfigurationChoice, DownloadedDocumentCache,
-    EnforcedLifecyclePolicyError, HttpClient, NetworkAccess, PolicyNetworkAccess,
-    REMOTE_FINDING_VISIBILITY_NAMES, RemoteFileCachePolicy, RemoteFindingVisibility,
-    RemoteRepositoryFiles, acquire_enforced_lifecycle_policies,
+    EnforcedLifecyclePolicyError, PolicyNetworkAccess, acquire_enforced_lifecycle_policies,
 };
 use actionlint_native_host_implementations::git_command_line::GitCommandLine;
 use actionlint_native_host_implementations::github_remote_files_with_disk_cache::github_remote_files_with_policy;
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
 use actionlint_native_host_implementations::user_cache_directory::user_cache_directory_of;
 use actionlint_plugin_host::{PluginLimits, WasmtimeRuleProviderLoader};
+use actionlint_project_model::host_ports::{
+    HttpClient, NetworkAccess, RemoteFileCachePolicy, RemoteRepositoryFiles,
+};
+use actionlint_rule_analysis::finding_completion::{
+    REMOTE_FINDING_VISIBILITY_NAMES, RemoteFindingVisibility,
+};
 use fujo::{Flag, Output, Required, flag, value};
 
 use crate::downloaded_policy_document_disk_cache::DownloadedPolicyDocumentDiskCache;
@@ -216,6 +220,10 @@ impl NativeCheckHost {
 
 #[cfg(test)]
 mod tests {
+    use actionlint_project_model::host_ports::{
+        HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody,
+    };
+
     use super::*;
 
     struct Flags {
@@ -362,14 +370,11 @@ mod tests {
     struct PolicyServer;
 
     impl HttpClient for PolicyServer {
-        fn get(
-            &self,
-            _request: &actionlint::HttpGetRequest,
-        ) -> Result<actionlint::HttpResponse, actionlint::HttpFailure> {
-            Ok(actionlint::HttpResponse {
+        fn get(&self, _request: &HttpGetRequest) -> Result<HttpResponse, HttpFailure> {
+            Ok(HttpResponse {
                 status: 200,
                 media_type: None,
-                body: actionlint::HttpResponseBody::Received(
+                body: HttpResponseBody::Received(
                     indoc::indoc! {r#"
                         lint:
                           lifecycle:

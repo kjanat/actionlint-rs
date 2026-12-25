@@ -2,12 +2,12 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use actionlint::InMemoryRemoteRepositoryFiles;
 use actionlint_language_server::RemoteDocumentFiles;
 use actionlint_project_model::host_ports::{
     CommitId, CommittedFileLocation, RemoteCommit, RemoteRepository, RemoteRepositoryHost,
     RemoteRevision,
 };
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 use serde_json::{Value, json};
 
 use crate::uses_rewrites::github_with_the_remote_setup_action;

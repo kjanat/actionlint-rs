@@ -1,9 +1,8 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use actionlint::builtin_rules::invalid_environment_variable_name_wording;
-use actionlint::diagnostic::DiagnosticWording;
-use actionlint::source_text::{ByteOffset, SourceText, Span};
+use actionlint_builtin_rules::invalid_environment_variable_name_wording;
+use actionlint_diagnostic::DiagnosticWording;
 use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
@@ -21,6 +20,7 @@ use actionlint_run_script_reading::{
     EnvironmentVariableAccess, ScriptReaderChoice, ShellVariableName, UNCLOSED_OPENING_BRACE_LIMIT,
     UnlistedEnvironmentReadForm, read_script, script_reader_choice,
 };
+use actionlint_source_text::{ByteOffset, SourceText, Span};
 use actionlint_workflow_documents::model::{
     AliasUseSite, Container, EnvironmentVariables, Job, JobKind, RunScriptStep, StepExecution,
     StepRunningJob, StepSequenceOwner, Templated, TemplatedMappingEntry, Workflow,

@@ -13,16 +13,18 @@ mod uses_rewrites;
 
 use std::path::{Path, PathBuf};
 
-use actionlint::{
-    CheckEnvironment, CheckSettings, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
-    RemoteFileCachePolicy, RemoteRepositoryFiles, RepositoryFileScope,
-};
+use actionlint::{CheckEnvironment, CheckSettings};
 use actionlint_language_server::{
     AnalysisNote, AnalysisSnapshot, ClientMessageOutcome, JsonRpcMessage, LanguageServerSession,
     PathConvention, RemoteDocumentFiles, ServerExit, WithoutRemoteDocumentFiles, analyze_snapshot,
 };
-use actionlint_project_model::host_ports::{FileSystem, GitRepository};
-use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_project_model::RepositoryFileScope;
+use actionlint_project_model::host_ports::{
+    FileSystem, GitRepository, RemoteFileCachePolicy, RemoteRepositoryFiles,
+};
+use actionlint_project_model::hosts_without_effects::{
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
+};
 use actionlint_rule_analysis::external_rule_providers::{
     ExternalRuleProviderLoader, LoaderThatReportsEachPluginAsUnavailable,
 };

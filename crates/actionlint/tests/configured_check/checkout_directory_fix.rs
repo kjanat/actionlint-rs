@@ -1,9 +1,8 @@
 use std::path::PathBuf;
 
-use actionlint::project_model::{ActionDeclaration, Project, UsesResolution};
-use actionlint::{
-    CheckSettings, CheckedProject, InMemoryFileSystem, check_paths_with_configuration,
-};
+use actionlint::{CheckSettings, CheckedProject, check_paths_with_configuration};
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_model::{ActionDeclaration, Project, UsesResolution};
 use indoc::indoc;
 
 use super::{environment, no_remote_files};

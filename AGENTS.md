@@ -6,8 +6,9 @@ interface, the crate layers and the order of work.
 Read it before you change a crate boundary, a model type or the `Rule` trait.
 
 Every crate in PLAN.md exists under `crates/<crate name>` and holds code.
-`actionlint` is the facade: the command line, the language server and the
-browser package call its `check` pipeline.
+`actionlint` checks a repository as configured: the command line, the language
+server and the browser package call its `check` pipeline. It re-exports nothing
+from another crate. Import a type from the crate that declares it.
 
 ## The Go implementation
 

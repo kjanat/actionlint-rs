@@ -2,10 +2,7 @@ use indoc::indoc;
 use std::collections::BTreeSet;
 
 use actionlint::report_rendering::{JsonReport, JsonRuleDefect};
-use actionlint::{
-    CalendarDate, RunnerHostInputs, RunnerProviderChoice, RunnerTarget, WorkflowService,
-    WorkflowServiceProblem,
-};
+use actionlint::{RunnerHostInputs, RunnerProviderChoice, RunnerTarget};
 use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
 use actionlint_conformance_testing::go_comparison::{
     BOUNDED_FIXTURE_MANIFEST, CodedFindingPosition, ComparisonInputIdentifier, ComparisonPlugins,
@@ -22,6 +19,9 @@ use actionlint_conformance_testing::go_comparison::{
 use actionlint_diagnostic::serialized_findings::{
     SerializedBlocking, SerializedByteSpan, SerializedColumnUnit, SerializedDiagnostic,
     SerializedLocation, SerializedPosition, SerializedSeverity,
+};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
+    CalendarDate, WorkflowService, WorkflowServiceProblem,
 };
 
 fn position(line: u32, rule: &str) -> FindingPosition {

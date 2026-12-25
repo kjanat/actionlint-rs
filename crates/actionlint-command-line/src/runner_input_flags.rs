@@ -2,9 +2,9 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use actionlint::{
-    CalendarDate, RunnerHostInputs, RunnerProviderChoice, RunnerTarget, WorkflowService,
-    WorkflowServiceProblem,
+use actionlint::{RunnerHostInputs, RunnerProviderChoice, RunnerTarget};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
+    CalendarDate, WorkflowService, WorkflowServiceProblem,
 };
 use fujo::{CliError, Flag, flag};
 

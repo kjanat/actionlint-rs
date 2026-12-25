@@ -1,12 +1,14 @@
 use std::path::PathBuf;
 
-use actionlint::report_rendering::ReportFormat;
+use actionlint::report_rendering::{
+    ProjectAnalysis, ReportFormat, TerminalColors, render_check_summary,
+};
 use actionlint::{
-    AnalysisReport, CheckSettings, CheckVerdict, CheckedProject, ProjectAnalysis, TerminalColors,
-    check_paths_with_configuration, check_verdict, render_check_summary,
+    CheckSettings, CheckVerdict, CheckedProject, check_paths_with_configuration, check_verdict,
 };
 use actionlint_native_host_implementations::clock::{SystemClock, today_in_utc};
 use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
+use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use fujo::{Arg, CliError, Command, Flag, Optional, Output, Required, arg, flag, value};
 
 use crate::check_error_help::{check_error_help, enforced_policy_error_message};

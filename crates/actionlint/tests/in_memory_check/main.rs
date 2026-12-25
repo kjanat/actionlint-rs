@@ -6,14 +6,14 @@ use std::path::{Path, PathBuf};
 use actionlint::in_memory_check::{
     InMemoryCheckError, InMemoryFile, InMemoryFilePathProblem, check_in_memory_files,
 };
-use actionlint::{
-    CheckError, CheckedProject, InMemoryRemoteRepositoryFiles, PluginReference,
-    RemoteFileCachePolicy, RemoteRepositoryFiles,
-};
+use actionlint::{CheckError, CheckedProject};
 use actionlint_project_model::DocumentOrigin;
 use actionlint_project_model::host_ports::{
-    RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
+    RemoteFileCachePolicy, RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles,
+    RemoteRepositoryHost, RemoteRevision,
 };
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use actionlint_rule_analysis::external_rule_providers::PluginReference;
 
 #[path = "../shared_support/located_text.rs"]
 mod located_text;

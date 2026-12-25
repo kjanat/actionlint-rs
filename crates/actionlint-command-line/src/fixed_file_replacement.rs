@@ -3,11 +3,11 @@ use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use actionlint::FileSystem;
 use actionlint_native_host_implementations::atomic_file_write::{
     ExistingTemporaryFile, FileSynchronization, StagedFile, StagedFileOptions,
 };
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
+use actionlint_project_model::host_ports::FileSystem;
 
 static NEXT_STAGED_FILE_NUMBER: AtomicU64 = AtomicU64::new(0);
 

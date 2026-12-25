@@ -1,5 +1,5 @@
-use actionlint::diagnostic::serialized_findings::SerializedPosition;
-use actionlint::source_text::{ByteOffset, ColumnUnit, LineColumn, SourceText, Span};
+use actionlint_diagnostic::serialized_findings::SerializedPosition;
+use actionlint_source_text::{ByteOffset, ColumnUnit, LineColumn, SourceText, Span};
 use lsp_types::{Position, Range};
 
 pub const LANGUAGE_SERVER_COLUMN_UNIT: ColumnUnit = ColumnUnit::Utf16CodeUnits;
@@ -60,7 +60,7 @@ pub fn byte_span_of(source: &SourceText, range: Range) -> Option<Span> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint::source_text::SourceId;
+    use actionlint_source_text::SourceId;
     use indoc::indoc;
 
     fn source(text: &str) -> SourceText {

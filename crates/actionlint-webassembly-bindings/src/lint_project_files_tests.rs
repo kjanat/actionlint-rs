@@ -1,4 +1,4 @@
-use actionlint::CalendarDate;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use indoc::indoc;
 
 use crate::lint_result::{ColumnUnitName, IncompletenessNote, LintResult, ProjectFile};
@@ -288,7 +288,7 @@ fn a_configuration_applies_and_a_configured_plugin_is_a_note() {
 }
 
 #[test]
-fn invalid_paths_are_errors_with_the_facade_wording() {
+fn invalid_paths_are_errors_with_the_message_and_help_of_the_in_memory_check() {
     let error = lint_project_files(&[file("/a.yml", "")], None, &[], None).unwrap_err();
     similar_asserts::assert_eq!(
         actual: error.to_string(),

@@ -9,11 +9,11 @@ use actionlint::in_memory_check::{
     RemoteDataRetrievedByTheCaller, RemoteRequest, RetrievedCommitOfRevision, RetrievedRemoteData,
     RetrievedRemoteDataByRequest, RetrievedTextOfFile,
 };
-use actionlint::{
-    CalendarDate, CheckEnvironment, CheckSettings, RemoteFileCachePolicy, RemoteRepositoryFiles,
-    RepositoryFileScope, RunnerHostInputs,
-};
+use actionlint::{CheckEnvironment, CheckSettings, RunnerHostInputs};
+use actionlint_project_model::RepositoryFileScope;
+use actionlint_project_model::host_ports::{RemoteFileCachePolicy, RemoteRepositoryFiles};
 use actionlint_project_model::hosts_without_effects::{EmptyWorkspaceFolders, NoGitRepository};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 use serde::{Deserialize, Serialize};
 

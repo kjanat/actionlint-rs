@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use actionlint::{
-    AnalysisCancellation, CheckEnvironment, CheckError, CheckSettings,
-    check_paths_with_configuration_until_cancelled,
+    CheckEnvironment, CheckError, CheckSettings, check_paths_with_configuration_until_cancelled,
 };
+use actionlint_project_model::cancellation::AnalysisCancellation;
 use lsp_types::Uri;
 
 use crate::protocol::analysis_notes::{AnalysisNote, analysis_notes};

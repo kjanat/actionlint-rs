@@ -1,6 +1,6 @@
-use actionlint::diagnostic::Location;
-use actionlint::project_model::{DocumentOrigin, Project, UsesSite};
-use actionlint::source_text::{ByteOffset, SourceText, Span};
+use actionlint_diagnostic::Location;
+use actionlint_project_model::{DocumentOrigin, Project, UsesSite};
+use actionlint_source_text::{ByteOffset, SourceText, Span};
 use actionlint_workflow_documents::model::{
     RepositoryReference, UsesReference, is_full_commit_object_id,
 };
