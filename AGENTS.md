@@ -6,8 +6,10 @@ where new code goes. It describes the model and the rule interface.
 Read it before you add a module or change a crate boundary, a model type or the `Rule` trait.
 
 `actionlint` checks a repository as configured: the command line, the language
-server and the browser package call its `check` pipeline. It re-exports nothing
-from another crate. Import a type from the crate that declares it.
+server and the browser package call its `check` pipeline.
+
+No crate re-exports an item of another workspace crate. Import a type from the
+crate that declares it.
 
 ## The Go implementation
 
@@ -89,7 +91,7 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - `uses: docker://image` runs a registry image as an action.
 - The runner parses YAML with YamlDotNet.Signed 5.3.0. The workflow service accepts two things that parser rejects: `:` inside a plain scalar in a flow collection, and a bare `!` tag. Both fail in an action manifest.
 - An event name matches without case: `PULL_REQUEST` is `pull_request`, and `push` next to `PUSH` is a duplicate key. An unknown event name fails the file.
-- GitHub loads a file with an unknown key, filter or activity type under an event. It rejects an unknown key at the workflow root and on a step.
+- GitHub loads a file with an unknown key, filter or activity type under an event other than `workflow_call`. Lowering reports an unknown key under `workflow_call` as rejected, after `workflow-call-mapping` of the runner schema, and no probe has measured it. GitHub rejects an unknown key at the workflow root and on a step.
 - `schedule` needs at least one entry with `cron`, and a known time zone. `workflow_run` rejects `workflows: []`.
 - A job container mapping needs a non-empty `image`. `container: ''` runs the job without a container. A service needs an image.
 - `background` takes no expression. `wait` and `cancel` take one. `wait-all: false` fails the file.
@@ -205,8 +207,8 @@ behind a trait that the `portable` crate declares.
 After a push to `master`, check the two workflows: CI and Pages. Compatibility starts by hand.
 
 A test that checks a recording against an `upstream/` pin or against Go at `master` carries
-`#[ignore]` and runs in `mise run test:compatibility`: the Go comparison, the event payload table,
-the freshness of the YamlDotNet verdicts and the case counts of the reference suites.
+`#[ignore]` and runs in `mise run test:compatibility`. The `test:compatibility` script in
+`package.json` names its test targets.
 `mise run test` stays green when a pin moves. A test of our own behaviour against a reference stays in `mise run test`.
 
 Name crates, types and functions in full words that say what they hold or do:

@@ -81,11 +81,10 @@ that meeting point and nothing below it. Examples:
    its own small input.
    - `actionlint-diagnostic`: the sentence of an incompleteness note.
    - `actionlint-rule-analysis`: the sentence of a rule defect.
-   - `actionlint`: every report format, the line `config validate` prints
-     and the rule listing.
+   - `actionlint`: every report format and the rule listing.
    - `actionlint-language-server`: the editor message and the hover Markdown.
-   - `actionlint-command-line`: its own help texts, operational messages and
-     unified diffs.
+   - `actionlint-command-line`: its own help texts, operational messages, the
+     line `config validate` prints and unified diffs.
 
    A test above it compares typed data: rule codes, severities, counts and
    the typed parts of a note, read from the library or from `--json`.
@@ -102,8 +101,9 @@ that meeting point and nothing below it. Examples:
    compares GitHub's verdict and the codes that support it.
 7. **A test runs the product.** A test that checks the pipeline uses
    `actionlint_builtin_rules::builtin_rule_set()` and the product's resolver. A
-   test of one rule filters the findings to that rule. A test builds no rule
-   list and no resolver of its own.
+   test of one rule filters the findings to that rule. A test above
+   `actionlint-rule-analysis` builds no rule list and no resolver of its own. A
+   test of `actionlint-rule-analysis` declares the rules it runs.
 8. **A command-line test asserts command-line behaviour.** Flags, the exit
    code, the stream, the file it found, the file it wrote.
 9. **The language server session is tested without a driver.**

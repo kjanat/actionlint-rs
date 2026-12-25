@@ -4,7 +4,6 @@ extends            = "https://raw.githubusercontent.com/kjanat/kjanat/refs/heads
 # tombi: format.rules.array-values-order = "ascending"
 excludes           = [
   "crates/actionlint-command-line/tests/command_line/fixtures/workflows-of-ten-repositories",
-  "crates/actionlint-command-line/tests/fixtures",
   "crates/actionlint-conformance-testing/probes",
   # Whitespace is part of the measured GitHub parser input.
   "crates/actionlint-workflow-documents/src/lowering/tests/fixtures/flow-event-keys-ending-in-colon.yml",

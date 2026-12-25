@@ -41,6 +41,7 @@ and `actionlint-plugin-host` has the one that loads plugins.
 | A value that one file determines, such as the job graph                   | `model_queries` of `actionlint-workflow-documents`                             |
 | A value that takes several files, such as a call graph                    | `actionlint-project-model`                                                     |
 | A function, a context, a type or the taint of an expression               | `actionlint-github-actions-expressions`                                        |
+| The payload of an event                                                   | `github_event_payloads` of `actionlint-project-model`                          |
 | A `shell:` command: its language, interpreter and options                 | `step_shells` of `actionlint-project-model`                                    |
 | What a script reads, prints or writes                                     | `actionlint-run-script-reading`                                                |
 | A configuration key                                                       | `actionlint::configuration`                                                    |
@@ -49,7 +50,8 @@ and `actionlint-plugin-host` has the one that loads plugins.
 | An editor feature                                                         | `editor_features` of `actionlint-language-server`                              |
 | A message or type of the Language Server Protocol                         | `protocol` of `actionlint-language-server`                                     |
 | A command, a flag or a text that names a flag                             | `actionlint-command-line`                                                      |
-| A read or write of files, Git, the network or the clock                   | a trait in the portable crate that needs it, implemented in a `native` crate   |
+| A read or write of files, Git or the network                              | a trait in the portable crate that needs it, implemented in a `native` crate   |
+| A read of the clock                                                       | a `native` crate or the browser host. A check receives its date as a value     |
 | A type or function that a plugin sees                                     | `actionlint-plugin-sdk`: `wit/plugin.wit` and the guest code                   |
 | A comparison with GitHub, the runner, YamlDotNet or the Go implementation | `actionlint-conformance-testing`                                               |
 
@@ -63,7 +65,7 @@ A new crate needs one of these reasons:
 4. **Dependency:** it keeps a heavy dependency away from crates that do without
    it.
 5. **Format:** it declares a format with its own release schedule.
-6. **Tests:** only tests link it.
+6. **Development:** only tests or mise tasks use it.
 
 ## Crates
 
@@ -89,7 +91,7 @@ A package of `crates/` lies in the directory with its name.
 | `actionlint-yaml-syntax`                                    | `portable`         | YAML as GitHub reads it: tree with spans and comments, problems with GitHub's verdict                    | used alone             |
 | `actionlint-glob-matching`                                  | `portable`         | branch, tag and path filter patterns, runner label patterns                                              | used alone             |
 | `actionlint-github-actions-expressions`                     | `portable`         | the `${{ }}` language: parser, runner value rules, types, constants, taint                               | used alone             |
-| `actionlint-diagnostic`                                     | `portable`         | findings, incompleteness notes, their JSON, fix planning, text edits                                     | used alone, format     |
+| `actionlint-diagnostic`                                     | `portable`         | findings, incompleteness notes, their JSON, fix planning, text edits, close spellings of a name          | used alone, format     |
 | `actionlint-workflow-documents`                             | `portable`         | `read_document`: one workflow or action manifest as a typed model, with queries on that model            | used alone             |
 | `actionlint-project-model`                                  | `portable`         | host traits, loading, the resolved `Project`, call graph, step shells, typed expressions, runner support | used alone             |
 | `actionlint-rule-analysis`                                  | `portable`         | `Rule`, subjects, `analyze`, external rule providers, rule enablement, suppression                       | used alone             |
@@ -104,9 +106,9 @@ A package of `crates/` lies in the directory with its name.
 | `actionlint-plugin-sdk`                                     | `wasip2-guest`     | `wit/plugin.wit`, guest bindings, `Plugin`, `Rule`, `export_plugin!`                                     | used alone, format     |
 | `actionlint-plugin-rshellcheck`                             | `wasip2-guest`     | ShellCheck findings on run scripts, in `plugins/rshellcheck`                                             | licence, target        |
 | `actionlint-example-step-name-required-plugin`              | `wasip2-guest`     | the plugin that an author copies, in `examples/plugins/step-name-required`                               | target                 |
-| `actionlint-plugin-host-protocol-probe-test-fixture-plugin` | `wasip2-guest`     | the plugin that fails on request, in `test-fixtures/plugins/host-protocol-probe`                         | tests                  |
-| `actionlint-compiled-plugin-components-for-tests`           | `development`      | paths and bytes of the compiled plugins                                                                  | tests                  |
-| `actionlint-conformance-testing`                            | `development`      | comparisons with GitHub, YamlDotNet, the reference suites and Go, generators of recorded tables          | tests                  |
+| `actionlint-plugin-host-protocol-probe-test-fixture-plugin` | `wasip2-guest`     | the plugin that fails on request, in `test-fixtures/plugins/host-protocol-probe`                         | development            |
+| `actionlint-compiled-plugin-components-for-tests`           | `development`      | paths and bytes of the compiled plugins                                                                  | development            |
+| `actionlint-conformance-testing`                            | `development`      | comparisons with GitHub, YamlDotNet, the reference suites and Go, generators of recorded tables          | development            |
 
 A crate is listed below with the crates it builds on. It can also import every
 crate that those build on, and its `Cargo.toml` names each crate it imports.
@@ -135,13 +137,13 @@ actionlint-compiled-plugin-components-for-tests
 ```
 
 `actionlint-plugin-host` reads `wit/plugin.wit` of `actionlint-plugin-sdk` by
-path and links no guest code. `actionlint` re-exports nothing from another
+path and links no guest code. No crate re-exports an item of another workspace
 crate. Tests of `actionlint`, `actionlint-language-server` and
 `plugins/rshellcheck` also link native crates.
 
 ### Host traits
 
-A trait for an effect stands in the portable crate that calls it.
+A portable crate declares the trait for each effect that it calls.
 
 | Trait                                                                | Declared in                                         | Native implementation                    |
 | -------------------------------------------------------------------- | --------------------------------------------------- | ---------------------------------------- |
@@ -150,9 +152,11 @@ A trait for an effect stands in the portable crate that calls it.
 | `DownloadedDocumentCache`                                            | `actionlint`                                        | `actionlint-command-line`                |
 | `RemoteDocumentFiles`                                                | `actionlint-language-server`                        | `actionlint-command-line`                |
 
-Hosts without effects, such as `InMemoryFileSystem` and `NoGitRepository`, are
-in `actionlint_project_model::hosts_without_effects`. The date of a check is a
-value that the caller passes.
+The hosts without effects of the first row are in
+`actionlint_project_model::hosts_without_effects`.
+`LoaderThatReportsEachPluginAsUnavailable` and `WithoutRemoteDocumentFiles`
+stand beside their traits. The date of a check is a value that the caller
+passes.
 
 ## Pipeline
 
@@ -189,14 +193,19 @@ package call it.
   callers give it.
 - `typed_expressions` types every expression with the contexts and event
   payloads of its place.
-- `FileDialect` holds the syntax differences between the two file kinds, each
-  with the runner source line or the probe that shows it.
+- `FileDialect` holds the syntax rules of each file kind. Each entry records its
+  source, which is a runner source line, runner output or a measurement on
+  GitHub, and the runner version or date.
 
 ## Diagnostics
 
 A `Diagnostic` has a `RuleId`, a `DiagnosticCode`, one origin location and the
-locations of the calls it was reported through. Suppression is evaluated at the
-origin. An incomplete analysis is a `Completeness`, a value of its own.
+locations of the calls it was reported through. An incomplete analysis is a
+`Completeness`, a value of its own.
+
+Suppression is evaluated at the origin, and then at each call the finding was
+reported through. A directive or configured ignore at a call removes that call
+from the finding, and the finding is suppressed when no call is left.
 
 A finding in a remote file blocks the check when its code fails the run and the
 calls that reach it establish the failure. `actionlint-project-model` computes
@@ -303,8 +312,9 @@ built-in rules. A check in the browser runs no plugin and uses
 - A provider of rules that runs an external command and reads its SARIF.
 - A plugin registry: its protocol and index path.
 - The commands `config migrate`, `config schema`, `plugin update`,
-  `plugin validate`, `plugin test`, `plugin status`, `cache`, `doctor` and
-  `completion`.
+  `plugin validate`, `plugin test`, `plugin status`, `cache list`, `cache dir`,
+  `cache warm`, `cache remove`, `cache prune`, `cache clean`, `doctor`,
+  `completion` and `version`.
 
 ## Unresolved questions
 
