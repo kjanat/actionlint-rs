@@ -1,0 +1,1056 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use actionlint::CheckedProject;
+use actionlint_diagnostic::{
+    Blocking, Diagnostic, Fix, FixApplicability, Location, ReportedText, Severity,
+};
+use actionlint_project_model::{
+    ActionDeclaration, DocumentOrigin, EvaluationPoint, Project, ProjectDocument, UsesResolution,
+};
+use actionlint_rule_analysis::finding_completion::evaluation_point_of;
+use actionlint_source_text::SourceId;
+use actionlint_workflow_documents::model::UsesReference;
+use indoc::formatdoc;
+use lsp_types::{
+    CodeActionKind, DiagnosticRelatedInformation, DiagnosticSeverity, NumberOrString, Range,
+    TextEdit, Uri,
+};
+
+use crate::editor_features::callee_hover::{HoverTargetContent, described_uses_locations};
+use crate::editor_features::finding_syntax_context::{FindingSyntaxContext, ParsedYamlText};
+use crate::editor_features::navigation_links::navigation_links;
+use crate::editor_features::uses_rewrites::{DescribedRewrite, uses_rewrites};
+use crate::protocol::analysis_notes::AnalysisNote;
+use crate::protocol::file_uri::{PathConvention, file_uri_of_path};
+use crate::protocol::position_conversion::lsp_range;
+use crate::protocol::remote_document_files::RemoteDocumentFiles;
+
+const DIAGNOSTIC_SOURCE: &str = "actionlint";
+const REPORTED_THROUGH_MESSAGE: &str = "the finding is reported through this location";
+pub const RELATED_LOCATION_MESSAGE: &str = "the finding refers to this location";
+pub const NEEDS_REVIEW_FIX_KIND: &str = "quickfix.needs-review";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublishedValidity {
+    MatchesTheCurrentText,
+    WithheldUntilTheRecheck,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrackedTextEdit {
+    pub edit: TextEdit,
+    pub replaced_text: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileEdits {
+    pub path: PathBuf,
+    pub uri: Uri,
+    pub edits: Vec<TrackedTextEdit>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PublishedFix {
+    pub title: String,
+    pub kind: CodeActionKind,
+    pub preferred: FixPreference,
+    pub edits: Vec<FileEdits>,
+    pub validity: PublishedValidity,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FixPreference {
+    PreferredSafeFix,
+    NeedsReview,
+}
+
+/// Where GitHub fails on a finding, and whether every call that reaches it establishes the
+/// failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FindingGithubVerdict {
+    pub evaluation_point: Option<EvaluationPoint>,
+    pub blocking: Blocking,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PublishedDiagnostic {
+    pub rule: String,
+    pub code: String,
+    pub statement: String,
+    pub help: Option<String>,
+    pub reported_text: Option<ReportedText>,
+    pub github_verdict: FindingGithubVerdict,
+    pub diagnostic: lsp_types::Diagnostic,
+    pub fixes: Vec<PublishedFix>,
+    pub origin_text: String,
+    pub syntax_context: FindingSyntaxContext,
+    pub depends_on: BTreeSet<PathBuf>,
+    pub validity: PublishedValidity,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PublishedFile {
+    pub path: PathBuf,
+    pub uri: Uri,
+    pub diagnostics: Vec<PublishedDiagnostic>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PublishedHoverTarget {
+    pub path: PathBuf,
+    pub range: Range,
+    pub origin_text: String,
+    pub content_reads: Vec<TextUnderRange>,
+    pub syntax_context: FindingSyntaxContext,
+    pub depends_on: BTreeSet<PathBuf>,
+    pub content: HoverTargetContent,
+    pub validity: PublishedValidity,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlacedText {
+    pub path: PathBuf,
+    pub uri: Uri,
+    pub range: Range,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PublishedNavigationLink {
+    pub reference: PlacedText,
+    pub declaration: PlacedText,
+    pub bindings: Vec<PlacedText>,
+    pub validity: PublishedValidity,
+}
+
+impl PublishedNavigationLink {
+    pub fn places(&self) -> impl Iterator<Item = &PlacedText> {
+        [&self.reference, &self.declaration]
+            .into_iter()
+            .chain(&self.bindings)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PublishedRewrite {
+    pub path: PathBuf,
+    pub range: Range,
+    pub origin_text: String,
+    pub syntax_context: FindingSyntaxContext,
+    pub depends_on: BTreeSet<PathBuf>,
+    pub rewrite: PublishedFix,
+    pub validity: PublishedValidity,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextUnderRange {
+    pub range: Range,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UnplacedLocationReason {
+    SourceIsMissing,
+    PathHasNoFileUri(PathBuf),
+    SpanIsNotOnCharacterBoundaries,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnplacedDiagnostic {
+    pub rule: String,
+    pub message: String,
+    pub reason: UnplacedLocationReason,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PublishedAnalysis {
+    pub files: Vec<PublishedFile>,
+    pub hover_targets: Vec<PublishedHoverTarget>,
+    pub rewrites: Vec<PublishedRewrite>,
+    pub navigation_links: Vec<PublishedNavigationLink>,
+    pub unplaced: Vec<UnplacedDiagnostic>,
+    pub notes: Vec<AnalysisNote>,
+}
+
+struct PlacedLocation {
+    path: PathBuf,
+    uri: Uri,
+    range: Range,
+    text: String,
+}
+
+fn place(
+    project: &Project,
+    location: Location,
+    uri_of: &dyn Fn(&Path) -> Option<Uri>,
+) -> Result<PlacedLocation, UnplacedLocationReason> {
+    let source = project
+        .source(location.source)
+        .ok_or(UnplacedLocationReason::SourceIsMissing)?;
+    let path = PathBuf::from(source.name());
+    let uri =
+        uri_of(&path).ok_or_else(|| UnplacedLocationReason::PathHasNoFileUri(path.clone()))?;
+    let range = lsp_range(source, location.span)
+        .ok_or(UnplacedLocationReason::SpanIsNotOnCharacterBoundaries)?;
+    let text = source
+        .slice(location.span)
+        .ok_or(UnplacedLocationReason::SpanIsNotOnCharacterBoundaries)?
+        .to_owned();
+    Ok(PlacedLocation {
+        path,
+        uri,
+        range,
+        text,
+    })
+}
+
+fn repository_path_segments(reference_path: &str) -> Vec<&str> {
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in reference_path.split('/') {
+        match segment {
+            "" | "." | "$" => {}
+            ".." => {
+                segments.pop();
+            }
+            name => segments.push(name),
+        }
+    }
+    segments
+}
+
+fn repository_root_of(project: &Project, document: &ProjectDocument) -> Option<PathBuf> {
+    let repository_path = project.document_repository_path(document.id())?;
+    Path::new(document.source().name())
+        .ancestors()
+        .nth(repository_path.split('/').count())
+        .map(Path::to_path_buf)
+}
+
+fn project_file_document(project: &Project, source: SourceId) -> Option<&ProjectDocument> {
+    project.documents().iter().find(|document| {
+        document.id().source() == source && document.origin() == DocumentOrigin::ProjectFile
+    })
+}
+
+fn callee_documents_and_files(project: &Project, document: &ProjectDocument) -> Vec<SourceId> {
+    let mut reached = Vec::new();
+    for site in project.uses_sites() {
+        if site.id.document != document.id() {
+            continue;
+        }
+        match project.uses_resolution(site.id) {
+            Some(UsesResolution::ReusableWorkflow(callee)) => reached.push(callee.source()),
+            Some(UsesResolution::Action(action)) => {
+                match project.action(action).map(|action| &action.declaration) {
+                    Some(ActionDeclaration::ManifestFile { manifest }) => {
+                        reached.push(manifest.source());
+                    }
+                    Some(ActionDeclaration::DockerfileWithoutManifest { dockerfile }) => {
+                        reached.push(*dockerfile);
+                    }
+                    Some(ActionDeclaration::ContainerImageInUses { .. }) | None => {}
+                }
+            }
+            Some(
+                UsesResolution::LocalWorkflowFileMissing | UsesResolution::DependsOnCallerCheckout,
+            )
+            | None => {}
+        }
+    }
+    reached
+}
+
+fn local_reference_paths(project: &Project, document: &ProjectDocument) -> Vec<PathBuf> {
+    let Some(root) = repository_root_of(project, document) else {
+        return Vec::new();
+    };
+    project
+        .uses_sites()
+        .into_iter()
+        .filter(|site| site.id.document == document.id())
+        .filter_map(|site| match &site.specification.reference {
+            UsesReference::Workspace { path } | UsesReference::SelfRepository { path } => Some(
+                repository_path_segments(path)
+                    .into_iter()
+                    .fold(root.clone(), |directory, segment| directory.join(segment)),
+            ),
+            UsesReference::Repository(_)
+            | UsesReference::UnresolvableRepository(_)
+            | UsesReference::ContainerImage { .. }
+            | UsesReference::Unknown(_) => None,
+        })
+        .collect()
+}
+
+fn files_the_finding_depends_on(
+    project: &Project,
+    diagnostic: &Diagnostic,
+    origin_path: &Path,
+) -> BTreeSet<PathBuf> {
+    files_a_location_depends_on(
+        project,
+        diagnostic.origin(),
+        diagnostic
+            .reported_through()
+            .iter()
+            .chain(diagnostic.related_locations()),
+        origin_path,
+    )
+}
+
+fn files_a_location_depends_on<'location>(
+    project: &Project,
+    origin: Location,
+    other_locations: impl Iterator<Item = &'location Location>,
+    origin_path: &Path,
+) -> BTreeSet<PathBuf> {
+    let mut depends_on: BTreeSet<PathBuf> = other_locations
+        .filter_map(|location| project.source(location.source))
+        .map(|source| PathBuf::from(source.name()))
+        .collect();
+    let mut visited = BTreeSet::new();
+    let mut pending = vec![origin.source];
+    while let Some(source) = pending.pop() {
+        if !visited.insert(source) {
+            continue;
+        }
+        if let Some(name) = project.source(source).map(|source| source.name()) {
+            depends_on.insert(PathBuf::from(name));
+        }
+        let Some(document) = project_file_document(project, source) else {
+            continue;
+        };
+        depends_on.extend(local_reference_paths(project, document));
+        pending.extend(callee_documents_and_files(project, document));
+    }
+    depends_on.remove(origin_path);
+    depends_on
+}
+
+fn lsp_severity(severity: Severity) -> DiagnosticSeverity {
+    match severity {
+        Severity::Error => DiagnosticSeverity::ERROR,
+        Severity::Warning => DiagnosticSeverity::WARNING,
+        Severity::Information => DiagnosticSeverity::INFORMATION,
+    }
+}
+
+fn editor_message_of(diagnostic: &Diagnostic) -> String {
+    match diagnostic.help() {
+        Some(help) => formatdoc! {r#"
+            {statement}
+
+            help: {help}"#,
+            statement = diagnostic.message(),
+        },
+        None => diagnostic.message().to_owned(),
+    }
+}
+
+fn published_fix(
+    project: &Project,
+    fix: &Fix,
+    uri_of: &dyn Fn(&Path) -> Option<Uri>,
+) -> Result<PublishedFix, UnplacedLocationReason> {
+    let mut edits: Vec<FileEdits> = Vec::new();
+    for edit in fix.edits() {
+        let placed = place(project, edit.location, uri_of)?;
+        let text_edit = TrackedTextEdit {
+            edit: TextEdit {
+                range: placed.range,
+                new_text: edit.replacement.clone(),
+            },
+            replaced_text: placed.text,
+        };
+        match edits.iter_mut().find(|file| file.path == placed.path) {
+            Some(file) => file.edits.push(text_edit),
+            None => edits.push(FileEdits {
+                path: placed.path,
+                uri: placed.uri,
+                edits: vec![text_edit],
+            }),
+        }
+    }
+    let (kind, preferred) = match fix.applicability() {
+        FixApplicability::Safe => (CodeActionKind::QUICKFIX, FixPreference::PreferredSafeFix),
+        FixApplicability::NeedsReview => (
+            CodeActionKind::new(NEEDS_REVIEW_FIX_KIND),
+            FixPreference::NeedsReview,
+        ),
+    };
+    Ok(PublishedFix {
+        title: fix.title().to_owned(),
+        kind,
+        preferred,
+        edits,
+        validity: PublishedValidity::MatchesTheCurrentText,
+    })
+}
+
+fn placed_text(
+    checked: &CheckedProject,
+    location: Location,
+    uri_of: &dyn Fn(&Path) -> Option<Uri>,
+    remote_document_files: &dyn RemoteDocumentFiles,
+    path_convention: PathConvention,
+) -> Option<PlacedText> {
+    let project = &checked.project;
+    match place(project, location, uri_of) {
+        Ok(placed) => Some(PlacedText {
+            path: placed.path,
+            uri: placed.uri,
+            range: placed.range,
+            text: placed.text,
+        }),
+        Err(UnplacedLocationReason::PathHasNoFileUri(_)) => {
+            let source = project.source(location.source)?;
+            let path = remote_document_files.file_of(
+                checked.cache_directory.as_deref(),
+                source.name(),
+                source.text(),
+            )?;
+            Some(PlacedText {
+                uri: file_uri_of_path(&path, path_convention)?,
+                path,
+                range: lsp_range(source, location.span)?,
+                text: source.slice(location.span)?.to_owned(),
+            })
+        }
+        Err(
+            UnplacedLocationReason::SourceIsMissing
+            | UnplacedLocationReason::SpanIsNotOnCharacterBoundaries,
+        ) => None,
+    }
+}
+
+fn published_rewrite(
+    project: &Project,
+    rewrite: &DescribedRewrite,
+    uri_of: &dyn Fn(&Path) -> Option<Uri>,
+) -> Result<PublishedRewrite, UnplacedLocationReason> {
+    let origin = place(project, rewrite.location, uri_of)?;
+    let edits = rewrite
+        .edits
+        .iter()
+        .map(|edit| {
+            place(
+                project,
+                Location {
+                    source: rewrite.location.source,
+                    span: edit.span,
+                },
+                uri_of,
+            )
+            .map(|placed| TrackedTextEdit {
+                edit: TextEdit {
+                    range: placed.range,
+                    new_text: edit.replacement.clone(),
+                },
+                replaced_text: placed.text,
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(PublishedRewrite {
+        depends_on: files_a_location_depends_on(
+            project,
+            rewrite.location,
+            std::iter::empty(),
+            &origin.path,
+        ),
+        syntax_context: syntax_context_of(project, rewrite.location),
+        rewrite: PublishedFix {
+            title: rewrite.title.clone(),
+            kind: CodeActionKind::REFACTOR_REWRITE,
+            preferred: FixPreference::NeedsReview,
+            edits: vec![FileEdits {
+                path: origin.path.clone(),
+                uri: origin.uri,
+                edits,
+            }],
+            validity: PublishedValidity::MatchesTheCurrentText,
+        },
+        path: origin.path,
+        range: origin.range,
+        origin_text: origin.text,
+        validity: PublishedValidity::MatchesTheCurrentText,
+    })
+}
+
+fn syntax_context_of(project: &Project, origin: Location) -> FindingSyntaxContext {
+    let Some(document) = project
+        .documents()
+        .iter()
+        .find(|document| document.source().id() == origin.source)
+    else {
+        return FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest;
+    };
+    ParsedYamlText::new(document.source(), &document.layout().yaml_stream).context_of(origin.span)
+}
+
+fn published_diagnostic(
+    project: &Project,
+    diagnostic: &Diagnostic,
+    uri_of: &dyn Fn(&Path) -> Option<Uri>,
+) -> Result<(PathBuf, Uri, PublishedDiagnostic), UnplacedLocationReason> {
+    let origin = place(project, diagnostic.origin(), uri_of)?;
+    let related_information = diagnostic
+        .reported_through()
+        .iter()
+        .map(|location| (location, REPORTED_THROUGH_MESSAGE))
+        .chain(
+            diagnostic
+                .related_locations()
+                .iter()
+                .map(|location| (location, RELATED_LOCATION_MESSAGE)),
+        )
+        .map(|(location, message)| {
+            place(project, *location, uri_of).map(|placed| DiagnosticRelatedInformation {
+                location: lsp_types::Location {
+                    uri: placed.uri,
+                    range: placed.range,
+                },
+                message: message.to_owned(),
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let fixes = diagnostic
+        .fixes()
+        .iter()
+        .map(|fix| published_fix(project, fix, uri_of))
+        .collect::<Result<Vec<_>, _>>()?;
+    let rule = diagnostic.rule().to_string();
+    let code = diagnostic.code().to_string();
+    let depends_on = files_the_finding_depends_on(project, diagnostic, &origin.path);
+    let lsp_diagnostic = lsp_types::Diagnostic {
+        range: origin.range,
+        severity: Some(lsp_severity(diagnostic.severity())),
+        code: Some(NumberOrString::String(code.clone())),
+        code_description: None,
+        source: Some(DIAGNOSTIC_SOURCE.to_owned()),
+        message: editor_message_of(diagnostic),
+        related_information: (!related_information.is_empty()).then_some(related_information),
+        tags: None,
+        data: None,
+    };
+    Ok((
+        origin.path,
+        origin.uri,
+        PublishedDiagnostic {
+            rule,
+            code,
+            statement: diagnostic.message().to_owned(),
+            help: diagnostic.help().map(str::to_owned),
+            reported_text: diagnostic.reported_text(),
+            github_verdict: FindingGithubVerdict {
+                evaluation_point: evaluation_point_of(project, diagnostic),
+                blocking: diagnostic.blocking(),
+            },
+            diagnostic: lsp_diagnostic,
+            fixes,
+            origin_text: origin.text,
+            syntax_context: syntax_context_of(project, diagnostic.origin()),
+            depends_on,
+            validity: PublishedValidity::MatchesTheCurrentText,
+        },
+    ))
+}
+
+pub fn published_analysis(
+    projects: &[CheckedProject],
+    uri_of: &dyn Fn(&Path) -> Option<Uri>,
+    remote_document_files: &dyn RemoteDocumentFiles,
+    path_convention: PathConvention,
+) -> PublishedAnalysis {
+    let placed_text_at = |checked: &CheckedProject, location: Location| {
+        placed_text(
+            checked,
+            location,
+            uri_of,
+            remote_document_files,
+            path_convention,
+        )
+    };
+    let mut files: BTreeMap<PathBuf, PublishedFile> = BTreeMap::new();
+    let mut hover_targets = Vec::new();
+    let mut rewrites: Vec<PublishedRewrite> = Vec::new();
+    let mut links: Vec<PublishedNavigationLink> = Vec::new();
+    let mut unplaced = Vec::new();
+    for checked in projects {
+        for described in described_uses_locations(&checked.project) {
+            let Ok(placed) = place(&checked.project, described.location, uri_of) else {
+                continue;
+            };
+            let Ok(content_reads) = described
+                .content_reads
+                .iter()
+                .map(|location| {
+                    place(&checked.project, *location, uri_of).map(|read| TextUnderRange {
+                        range: read.range,
+                        text: read.text,
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()
+            else {
+                continue;
+            };
+            hover_targets.push(PublishedHoverTarget {
+                depends_on: files_a_location_depends_on(
+                    &checked.project,
+                    described.location,
+                    std::iter::empty(),
+                    &placed.path,
+                ),
+                syntax_context: syntax_context_of(&checked.project, described.location),
+                path: placed.path,
+                range: placed.range,
+                origin_text: placed.text,
+                content_reads,
+                content: described.content,
+                validity: PublishedValidity::MatchesTheCurrentText,
+            });
+        }
+        for link in navigation_links(&checked.project) {
+            let (Some(reference), Some(declaration)) = (
+                placed_text_at(checked, link.reference),
+                placed_text_at(checked, link.declaration),
+            ) else {
+                continue;
+            };
+            let Some(bindings) = link
+                .bindings
+                .iter()
+                .map(|binding| placed_text_at(checked, *binding))
+                .collect::<Option<Vec<PlacedText>>>()
+            else {
+                continue;
+            };
+            let published = PublishedNavigationLink {
+                reference,
+                declaration,
+                bindings,
+                validity: PublishedValidity::MatchesTheCurrentText,
+            };
+            if !links.contains(&published) {
+                links.push(published);
+            }
+        }
+        for rewrite in uses_rewrites(&checked.project) {
+            let Ok(published) = published_rewrite(&checked.project, &rewrite, uri_of) else {
+                continue;
+            };
+            let already_published = rewrites.iter().any(|earlier| {
+                earlier.path == published.path
+                    && earlier.range == published.range
+                    && earlier.rewrite.title == published.rewrite.title
+            });
+            if !already_published {
+                rewrites.push(published);
+            }
+        }
+        for diagnostic in &checked.analysis.diagnostics {
+            match published_diagnostic(&checked.project, diagnostic, uri_of) {
+                Ok((path, uri, published)) => files
+                    .entry(path.clone())
+                    .or_insert_with(|| PublishedFile {
+                        path,
+                        uri,
+                        diagnostics: Vec::new(),
+                    })
+                    .diagnostics
+                    .push(published),
+                Err(reason) => unplaced.push(UnplacedDiagnostic {
+                    rule: diagnostic.rule().to_string(),
+                    message: editor_message_of(diagnostic),
+                    reason,
+                }),
+            }
+        }
+    }
+    PublishedAnalysis {
+        files: files.into_values().collect(),
+        hover_targets,
+        rewrites,
+        navigation_links: links,
+        unplaced,
+        notes: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use indoc::indoc;
+    use std::str::FromStr;
+
+    use super::*;
+    use crate::protocol::remote_document_files::WithoutRemoteDocumentFiles;
+    use actionlint_diagnostic::{
+        Completeness, DiagnosticCode, DiagnosticWording, RuleId, TextEdit as FixEdit,
+    };
+    use actionlint_project_model::ProjectBuilder;
+    use actionlint_rule_analysis::analysis_report::AnalysisReport;
+    use actionlint_source_text::{ByteOffset, SourceId, Span};
+
+    fn location(source: SourceId, start: u32, end: u32) -> Location {
+        Location {
+            source,
+            span: Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap(),
+        }
+    }
+
+    fn diagnostic(origin: Location) -> Diagnostic {
+        Diagnostic::new(
+            RuleId::new("job-id").unwrap(),
+            DiagnosticCode::new("invalid-job-id").unwrap(),
+            Severity::Information,
+            origin,
+            "job id is invalid",
+        )
+    }
+
+    fn uri(text: &str) -> Uri {
+        Uri::from_str(text).unwrap()
+    }
+
+    #[test]
+    fn findings_carry_their_reported_through_and_related_locations_and_fixes_or_name_why_they_have_no_place()
+     {
+        let mut builder = ProjectBuilder::new();
+        let first = builder.add_source("/repository/a.yml", "aé\n").unwrap();
+        let second = builder.add_source("/repository/b.yml", "bb\n").unwrap();
+        let project = builder.build();
+        let fix = Fix::new(
+            "Rename",
+            FixApplicability::Safe,
+            vec![FixEdit {
+                location: location(second, 0, 2),
+                replacement: "c".to_owned(),
+            }],
+        )
+        .unwrap();
+        let placed = diagnostic(location(first, 0, 1))
+            .with_reported_through(location(second, 1, 2))
+            .with_related_location(location(second, 0, 1))
+            .with_fix(fix);
+        let unfixable_edit = Fix::new(
+            "Rename",
+            FixApplicability::Safe,
+            vec![FixEdit {
+                location: location(first, 2, 3),
+                replacement: "c".to_owned(),
+            }],
+        )
+        .unwrap();
+        let checked = CheckedProject {
+            project,
+            analysis: AnalysisReport::new(Completeness::complete()).with_diagnostics(vec![
+                placed,
+                diagnostic(location(SourceId::new(9), 0, 0)),
+                diagnostic(location(first, 2, 3)),
+                diagnostic(location(first, 0, 1)).with_fix(unfixable_edit),
+                diagnostic(location(first, 0, 1)).with_reported_through(location(
+                    SourceId::new(9),
+                    0,
+                    0,
+                )),
+            ]),
+            plugin_failures: Vec::new(),
+            unavailable_plugins: Vec::new(),
+            hidden_remote_findings: 0,
+            cache_directory: None,
+        };
+        let published = published_analysis(
+            std::slice::from_ref(&checked),
+            &|path| Uri::from_str(&format!("file://{}", path.display())).ok(),
+            &WithoutRemoteDocumentFiles,
+            PathConvention::Posix,
+        );
+        let range = |start: u32, end: u32| Range {
+            start: lsp_types::Position {
+                line: 0,
+                character: start,
+            },
+            end: lsp_types::Position {
+                line: 0,
+                character: end,
+            },
+        };
+        similar_asserts::assert_eq!(
+            actual: published.files,
+            expected: [PublishedFile {
+                path: PathBuf::from("/repository/a.yml"),
+                uri: uri("file:///repository/a.yml"),
+                diagnostics: vec![PublishedDiagnostic {
+                    rule: "job-id".to_owned(),
+                    code: "invalid-job-id".to_owned(),
+                    statement: "job id is invalid".to_owned(),
+                    help: None,
+                    reported_text: None,
+                    github_verdict: crate::protocol::published_diagnostics::FindingGithubVerdict {
+                        evaluation_point: None,
+                        blocking: actionlint_diagnostic::Blocking::BlocksTheCheck,
+                    },
+                    diagnostic: lsp_types::Diagnostic {
+                        range: range(0, 1),
+                        severity: Some(DiagnosticSeverity::INFORMATION),
+                        code: Some(NumberOrString::String("invalid-job-id".to_owned())),
+                        code_description: None,
+                        source: Some(DIAGNOSTIC_SOURCE.to_owned()),
+                        message: "job id is invalid".to_owned(),
+                        related_information: Some(vec![
+                            DiagnosticRelatedInformation {
+                                location: lsp_types::Location {
+                                    uri: uri("file:///repository/b.yml"),
+                                    range: range(1, 2),
+                                },
+                                message: REPORTED_THROUGH_MESSAGE.to_owned(),
+                            },
+                            DiagnosticRelatedInformation {
+                                location: lsp_types::Location {
+                                    uri: uri("file:///repository/b.yml"),
+                                    range: range(0, 1),
+                                },
+                                message: RELATED_LOCATION_MESSAGE.to_owned(),
+                            },
+                        ]),
+                        tags: None,
+                        data: None,
+                    },
+                    fixes: vec![PublishedFix {
+                        title: "Rename".to_owned(),
+                        kind: CodeActionKind::QUICKFIX,
+                        preferred: FixPreference::PreferredSafeFix,
+                        edits: vec![FileEdits {
+                            path: PathBuf::from("/repository/b.yml"),
+                            uri: uri("file:///repository/b.yml"),
+                            edits: vec![TrackedTextEdit {
+                                edit: TextEdit {
+                                    range: range(0, 2),
+                                    new_text: "c".to_owned(),
+                                },
+                                replaced_text: "bb".to_owned(),
+                            }],
+                        }],
+                        validity: PublishedValidity::MatchesTheCurrentText,
+                    }],
+                    origin_text: "a".to_owned(),
+                    syntax_context: FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
+                    depends_on: BTreeSet::from([PathBuf::from("/repository/b.yml")]),
+                    validity: PublishedValidity::MatchesTheCurrentText,
+                }],
+            }]
+        );
+        let unplaced = |reason| UnplacedDiagnostic {
+            rule: "job-id".to_owned(),
+            message: "job id is invalid".to_owned(),
+            reason,
+        };
+        similar_asserts::assert_eq!(
+            actual: published.unplaced,
+            expected: [
+                unplaced(UnplacedLocationReason::SourceIsMissing),
+                unplaced(UnplacedLocationReason::SpanIsNotOnCharacterBoundaries),
+                unplaced(UnplacedLocationReason::SpanIsNotOnCharacterBoundaries),
+                unplaced(UnplacedLocationReason::SourceIsMissing),
+            ]
+        );
+        let without_uris = published_analysis(
+            &[checked],
+            &|_| None,
+            &WithoutRemoteDocumentFiles,
+            PathConvention::Posix,
+        );
+        assert!(without_uris.files.is_empty());
+        similar_asserts::assert_eq!(
+            actual: without_uris.unplaced[0],
+            expected: unplaced(UnplacedLocationReason::PathHasNoFileUri(PathBuf::from(
+                "/repository/a.yml"
+            )))
+        );
+    }
+
+    #[test]
+    fn the_editor_message_of_a_finding_with_help_holds_the_statement_a_blank_line_and_the_help() {
+        let mut builder = ProjectBuilder::new();
+        let first = builder.add_source("/repository/a.yml", "aé\n").unwrap();
+        let project = builder.build();
+        let with_help = |origin| {
+            Diagnostic::new(
+                RuleId::new("job-id").unwrap(),
+                DiagnosticCode::new("invalid-job-id").unwrap(),
+                Severity::Information,
+                origin,
+                DiagnosticWording::stating("job id is invalid")
+                    .with_help(r#"an id starts with an ASCII letter or "_""#),
+            )
+        };
+        let editor_message = indoc! {r#"
+            job id is invalid
+
+            help: an id starts with an ASCII letter or "_""#};
+        let checked = CheckedProject {
+            project,
+            analysis: AnalysisReport::new(Completeness::complete()).with_diagnostics(vec![
+                with_help(location(first, 0, 1)),
+                with_help(location(first, 2, 3)),
+            ]),
+            plugin_failures: Vec::new(),
+            unavailable_plugins: Vec::new(),
+            hidden_remote_findings: 0,
+            cache_directory: None,
+        };
+        let published = published_analysis(
+            &[checked],
+            &|path| Uri::from_str(&format!("file://{}", path.display())).ok(),
+            &WithoutRemoteDocumentFiles,
+            PathConvention::Posix,
+        );
+        similar_asserts::assert_eq!(
+            actual: published.files[0].diagnostics[0].diagnostic.message,
+            expected: editor_message
+        );
+        similar_asserts::assert_eq!(
+            actual: published.unplaced,
+            expected: [UnplacedDiagnostic {
+                rule: "job-id".to_owned(),
+                message: editor_message.to_owned(),
+                reason: UnplacedLocationReason::SpanIsNotOnCharacterBoundaries,
+            }]
+        );
+    }
+
+    #[test]
+    fn a_finding_depends_on_the_files_its_document_reaches_through_calls_and_reported_through_callers()
+     {
+        use actionlint::in_memory_check::{InMemoryFile, check_in_memory_files};
+        use actionlint_project_model::host_ports::{
+            RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles, RemoteRepositoryHost,
+            RemoteRevision,
+        };
+        use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+        let file = |path: &str, text: &str| InMemoryFile {
+            path: path.to_owned(),
+            text: text.to_owned(),
+        };
+        let files = [
+            file(
+                ".github/workflows/ci.yml",
+                indoc! {r#"
+                    on: push
+                    jobs:
+                      build:
+                        runs-on: ubuntu-latest
+                        steps:
+                          - uses: ./actions/setup
+                          - uses: ./docker-only
+                          - uses: docker://alpine:3
+                          - uses: ./missing
+                          - uses: octo/remote@v1
+                      call:
+                        uses: ./.github/workflows/reusable.yml
+                      absent:
+                        uses: ./.github/workflows/absent.yml
+                "#},
+            ),
+            file(
+                ".github/workflows/reusable.yml",
+                indoc! {r#"
+                    on: workflow_call
+                    jobs:
+                      run:
+                        runs-on: ubuntu-latest
+                        steps:
+                          - run: echo
+                "#},
+            ),
+            file(
+                "actions/setup/action.yml",
+                indoc! {r#"
+                    name: setup
+                    description: setup
+                    runs:
+                      using: composite
+                      steps:
+                        - uses: ./actions/inner
+                "#},
+            ),
+            file(
+                "actions/inner/action.yml",
+                indoc! {r#"
+                    name: inner
+                    description: inner
+                    runs:
+                      using: composite
+                      steps:
+                        - run: echo
+                          shell: bash
+                "#},
+            ),
+            file("docker-only/Dockerfile", "FROM alpine\n"),
+        ];
+        let remote_action = RemoteFileLocation {
+            revision: RemoteRevision {
+                repository: RemoteRepository {
+                    host: RemoteRepositoryHost::GitHubDotCom,
+                    owner: "octo".to_owned(),
+                    name: "remote".to_owned(),
+                },
+                git_ref: "v1".to_owned(),
+            },
+            path: "action.yml".to_owned(),
+        };
+        let remote_files = |_policy, _directory: &Path| -> Box<dyn RemoteRepositoryFiles> {
+            Box::new(InMemoryRemoteRepositoryFiles::new().with_file(
+                &remote_action,
+                indoc! {r#"
+                    name: remote
+                    description: remote
+                    runs:
+                      using: composite
+                      steps:
+                        - uses: ./local
+                "#},
+            ))
+        };
+        let checked = check_in_memory_files(&files, None, &remote_files).unwrap();
+        let project = &checked[0].project;
+        let source_named = |name: &str| {
+            project
+                .documents()
+                .iter()
+                .find(|document| document.source().name() == name)
+                .map(|document| document.source().id())
+                .unwrap()
+        };
+        let remote_name = project
+            .documents()
+            .iter()
+            .find(|document| document.origin() == DocumentOrigin::RemoteRepositoryFile)
+            .map(|document| document.source().name().to_owned())
+            .unwrap();
+        let finding = diagnostic(location(source_named(".github/workflows/ci.yml"), 0, 2))
+            .with_reported_through(location(
+                source_named(".github/workflows/reusable.yml"),
+                0,
+                2,
+            ));
+        similar_asserts::assert_eq!(
+            actual: files_the_finding_depends_on(project, &finding, Path::new(".github/workflows/ci.yml")),
+            expected: [
+                ".github/workflows/absent.yml",
+                ".github/workflows/reusable.yml",
+                "actions/inner",
+                "actions/inner/action.yml",
+                "actions/setup",
+                "actions/setup/action.yml",
+                "docker-only",
+                "docker-only/Dockerfile",
+                "missing",
+                remote_name.as_str(),
+            ]
+            .into_iter()
+            .map(PathBuf::from)
+            .collect::<BTreeSet<_>>()
+        );
+    }
+}

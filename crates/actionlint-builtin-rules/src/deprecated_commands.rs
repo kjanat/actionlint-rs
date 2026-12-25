@@ -1,7 +1,8 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunScript, RunScriptView,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{RunScript, RunScriptView};
 
 use crate::run_script_source_span::source_span_of_run_script_bytes;
 

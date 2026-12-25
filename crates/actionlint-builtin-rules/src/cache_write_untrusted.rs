@@ -1,9 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_api::{
-    BlockSite, BlockView, CacheModeDeclaration, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata, ScopeOwner,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
 };
-use actionlint_workflow_model::{CacheMode, Job, Spanned, Workflow};
+use actionlint_rule_analysis::subjects::{BlockSite, BlockView, CacheModeDeclaration};
+use actionlint_workflow_documents::model::{CacheMode, Job, Spanned, Workflow};
 
 use crate::trigger_trust::low_trust_event_names;
 

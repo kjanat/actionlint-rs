@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     CacheMode, Job, JobKind, Permissions, Spanned, StepExecution, TriggerConfiguration,
     TriggerEvent, TriggerEventName, UsesSpecification, Workflow, WorkflowCallConfiguration,
     WorkflowCallInputType,
@@ -286,14 +286,6 @@ impl<'project> WorkflowCallTrigger<'project> {
                 .collect(),
         }
     }
-}
-
-pub(crate) fn starts_from_events(workflow: &Workflow) -> bool {
-    workflow
-        .triggers
-        .iter()
-        .flat_map(|triggers| &triggers.triggers)
-        .any(|trigger| trigger.event.value != TriggerEventName::Known(TriggerEvent::WorkflowCall))
 }
 
 fn effective_permissions<'project>(

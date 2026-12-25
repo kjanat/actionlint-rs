@@ -1,10 +1,10 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::CacheModeGrant;
-use actionlint_rule_api::{
-    JobCacheMode, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, StepCacheMode, UsesStep,
-    UsesStepView,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::CacheMode;
+use actionlint_rule_analysis::subjects::{JobCacheMode, StepCacheMode, UsesStep, UsesStepView};
+use actionlint_workflow_documents::model::CacheMode;
 
 pub struct CacheOperation;
 

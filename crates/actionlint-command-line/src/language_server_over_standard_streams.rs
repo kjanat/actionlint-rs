@@ -1,0 +1,299 @@
+use std::error::Error;
+use std::fmt;
+use std::iter;
+use std::path::{MAIN_SEPARATOR, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
+
+use actionlint::{CheckEnvironment, CheckSettings, ConfigurationChoice};
+use actionlint_language_server::{
+    AnalysisSnapshot, ClientMessageOutcome, CompletedAnalysis, JsonRpcMessage,
+    LanguageServerSession, LanguageServerSessionError, PathConvention, ServerExit,
+    analyze_snapshot,
+};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
+use lsp_server::{Connection, Message, ProtocolError};
+
+use crate::check_error_help::check_error_help;
+use crate::remote_document_files_in_directory::RemoteDocumentFilesBelowTheProjectCache;
+
+#[derive(Debug)]
+pub enum LanguageServerError {
+    Protocol(ProtocolError),
+    InvalidInitializeParameters(serde_json::Error),
+    MessageSerialization(serde_json::Error),
+    ConnectionClosedBeforeExit,
+    AnalysisWorkerStopped,
+}
+
+impl fmt::Display for LanguageServerError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Protocol(error) => write!(formatter, "the protocol failed: {error}"),
+            Self::InvalidInitializeParameters(error) => {
+                write!(formatter, "the initialize parameters are invalid: {error}")
+            }
+            Self::MessageSerialization(error) => {
+                write!(formatter, "a message could not be serialized: {error}")
+            }
+            Self::ConnectionClosedBeforeExit => {
+                formatter.write_str("the client closed the connection before the exit notification")
+            }
+            Self::AnalysisWorkerStopped => {
+                formatter.write_str("the analysis worker stopped before the exit notification")
+            }
+        }
+    }
+}
+
+impl Error for LanguageServerError {}
+
+impl From<LanguageServerSessionError> for LanguageServerError {
+    fn from(error: LanguageServerSessionError) -> Self {
+        match error {
+            LanguageServerSessionError::InvalidInitializeParameters(error) => {
+                Self::InvalidInitializeParameters(error)
+            }
+            LanguageServerSessionError::MessageSerialization(error) => {
+                Self::MessageSerialization(error)
+            }
+        }
+    }
+}
+
+enum ServerEvent {
+    ClientMessage(Message),
+    ClientConnectionClosed,
+    AnalysisCompleted(Box<CompletedAnalysis>),
+    AnalysisWorkerStopped,
+}
+
+struct AnalysisThreadPanicNotice {
+    events: Sender<ServerEvent>,
+}
+
+impl Drop for AnalysisThreadPanicNotice {
+    fn drop(&mut self) {
+        if thread::panicking() {
+            self.events.send(ServerEvent::AnalysisWorkerStopped).ok();
+        }
+    }
+}
+
+fn path_convention_of_this_platform() -> PathConvention {
+    if MAIN_SEPARATOR == '\\' {
+        PathConvention::Windows
+    } else {
+        PathConvention::Posix
+    }
+}
+
+fn configuration_file_of(settings: &CheckSettings) -> Option<PathBuf> {
+    match &settings.configuration {
+        ConfigurationChoice::UseFile(path) => Some(
+            std::env::current_dir().map_or_else(|_| path.clone(), |directory| directory.join(path)),
+        ),
+        ConfigurationChoice::DiscoverInProjectRoot | ConfigurationChoice::NoConfiguration => None,
+    }
+}
+
+fn session_message_of(message: Message) -> Result<JsonRpcMessage, LanguageServerError> {
+    serde_json::to_value(message)
+        .and_then(serde_json::from_value)
+        .map_err(LanguageServerError::MessageSerialization)
+}
+
+fn connection_message_of(message: &JsonRpcMessage) -> Result<Message, LanguageServerError> {
+    serde_json::to_value(message)
+        .and_then(serde_json::from_value)
+        .map_err(LanguageServerError::MessageSerialization)
+}
+
+fn forward_client_messages(connection: &Connection, events: Sender<ServerEvent>) {
+    let messages = connection.receiver.clone();
+    thread::spawn(move || {
+        messages
+            .into_iter()
+            .map(ServerEvent::ClientMessage)
+            .chain(iter::once(ServerEvent::ClientConnectionClosed))
+            .try_for_each(|event| events.send(event))
+            .ok();
+    });
+}
+
+struct LanguageServer<'server> {
+    connection: &'server Connection,
+    session: LanguageServerSession,
+    start_analysis: Box<dyn Fn(AnalysisSnapshot) + 'server>,
+}
+
+impl LanguageServer<'_> {
+    fn send_outgoing_messages(&mut self) -> Result<(), LanguageServerError> {
+        for message in self.session.take_outgoing_messages() {
+            self.connection
+                .sender
+                .send(connection_message_of(&message)?)
+                .map_err(|_| LanguageServerError::ConnectionClosedBeforeExit)?;
+        }
+        Ok(())
+    }
+
+    fn start_scheduled_analyses(&mut self) {
+        for snapshot in self.session.take_analyses_to_start() {
+            (self.start_analysis)(snapshot);
+        }
+    }
+
+    fn client_message(
+        &mut self,
+        message: Message,
+    ) -> Result<ClientMessageOutcome, LanguageServerError> {
+        let outcome = self
+            .session
+            .handle_client_message(session_message_of(message)?)?;
+        self.send_outgoing_messages()?;
+        self.start_scheduled_analyses();
+        Ok(outcome)
+    }
+
+    fn analysis_completed(
+        &mut self,
+        completed: CompletedAnalysis,
+    ) -> Result<(), LanguageServerError> {
+        self.session.complete_analysis(completed)?;
+        self.start_scheduled_analyses();
+        self.send_outgoing_messages()
+    }
+
+    fn serve_events(
+        mut self,
+        events: Receiver<ServerEvent>,
+    ) -> Result<ServerExit, LanguageServerError> {
+        for event in events {
+            match event {
+                ServerEvent::ClientMessage(message) => {
+                    if let ClientMessageOutcome::Exit(exit) = self.client_message(message)? {
+                        return Ok(exit);
+                    }
+                }
+                ServerEvent::AnalysisCompleted(completed) => {
+                    self.analysis_completed(*completed)?;
+                }
+                ServerEvent::AnalysisWorkerStopped => {
+                    return Err(LanguageServerError::AnalysisWorkerStopped);
+                }
+                ServerEvent::ClientConnectionClosed => break,
+            }
+        }
+        Err(LanguageServerError::ConnectionClosedBeforeExit)
+    }
+}
+
+pub trait LanguageServerHost: Send + Sync + 'static {
+    fn check_environment(&self) -> CheckEnvironment<'_>;
+
+    /// The date of the host clock, which each analysis takes as its assessment date unless the
+    /// settings name one.
+    fn today(&self) -> CalendarDate;
+}
+
+fn start_analysis_thread<Host: LanguageServerHost>(
+    host: Arc<Host>,
+    mut settings: CheckSettings,
+    snapshot: AnalysisSnapshot,
+    events: Sender<ServerEvent>,
+) {
+    thread::spawn(move || {
+        settings
+            .runner_host_inputs
+            .assessment_date
+            .get_or_insert_with(|| host.today());
+        let _panic_notice = AnalysisThreadPanicNotice {
+            events: events.clone(),
+        };
+        let environment = host.check_environment();
+        let completed = analyze_snapshot(
+            &environment,
+            &settings,
+            &snapshot,
+            &[],
+            &RemoteDocumentFilesBelowTheProjectCache,
+        );
+        events
+            .send(ServerEvent::AnalysisCompleted(Box::new(completed)))
+            .ok();
+    });
+}
+
+pub fn serve<Host: LanguageServerHost>(
+    connection: &Connection,
+    host: Host,
+    settings: &CheckSettings,
+) -> Result<ServerExit, LanguageServerError> {
+    let (initialize_id, initialize_parameters) = connection
+        .initialize_start()
+        .map_err(LanguageServerError::Protocol)?;
+    let mut session = LanguageServerSession::new(
+        configuration_file_of(settings),
+        path_convention_of_this_platform(),
+    )
+    .with_help_for_check_errors(check_error_help);
+    let result = session.initialize(initialize_parameters)?;
+    connection
+        .initialize_finish(initialize_id, result)
+        .map_err(LanguageServerError::Protocol)?;
+    let (events, received_events) = mpsc::channel();
+    let host = Arc::new(host);
+    let analysis_settings = settings.clone();
+    let analysis_events = events.clone();
+    let mut server = LanguageServer {
+        connection,
+        session,
+        start_analysis: Box::new(move |snapshot| {
+            start_analysis_thread(
+                Arc::clone(&host),
+                analysis_settings.clone(),
+                snapshot,
+                analysis_events.clone(),
+            );
+        }),
+    };
+    server.send_outgoing_messages()?;
+    forward_client_messages(connection, events);
+    server.serve_events(received_events)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use actionlint_language_server::{file_uri_of_path, path_of_file_uri};
+
+    #[test]
+    fn an_absolute_path_of_this_platform_and_its_file_uri_convert_both_ways() {
+        let directory = std::env::current_dir().unwrap();
+        let convention = path_convention_of_this_platform();
+        let uri = file_uri_of_path(&directory, convention).unwrap();
+        similar_asserts::assert_eq!(actual: path_of_file_uri(&uri, convention), expected: Ok(directory));
+    }
+
+    #[test]
+    fn an_explicit_configuration_file_is_watched_by_its_absolute_path() {
+        let settings = |configuration| CheckSettings {
+            configuration,
+            ..CheckSettings::default()
+        };
+        similar_asserts::assert_eq!(
+            actual: configuration_file_of(&settings(ConfigurationChoice::UseFile(PathBuf::from(
+                "lint.yaml"
+            )))),
+            expected: std::env::current_dir()
+                .ok()
+                .map(|directory| directory.join("lint.yaml"))
+        );
+        similar_asserts::assert_eq!(
+            actual: configuration_file_of(&settings(ConfigurationChoice::NoConfiguration)),
+            expected: None
+        );
+    }
+}

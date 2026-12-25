@@ -1,20 +1,22 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_runner_compatibility::{
+use actionlint_project_model::RunnerProvider;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     LifecycleEventKind, LifecycleEventTiming, LifecycleFindingDecision, LifecyclePolicy,
     LifecyclePolicySets, LifecycleRuleLevel, RunnerCandidate, RunnerHostingKind,
     RunnerOperatingSystemKind, RunnerSupportProblem, SupportState, WorkflowService,
     assess_lifecycle_finding, builtin_runner_support_catalog, runner_support_problems,
 };
-use actionlint_project_model::RunnerProvider;
 
 use crate::lifecycle_report::{lifecycle_report_of, severity_of};
-use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{RunsOn, RunsOnView};
 use actionlint_source_text::Span;
-use actionlint_workflow_model::{
-    RunnerHosting, RunnerLabelsOfCombination, RunnerOperatingSystem, RunsOn as RunsOnDeclaration,
-    ScheduledJobRunner, Templated, github_hosted_runner_architecture, scheduled_runners_of_job,
+use actionlint_workflow_documents::model::{RunsOn as RunsOnDeclaration, Templated};
+use actionlint_workflow_documents::model_queries::{
+    RunnerHosting, RunnerLabelsOfCombination, RunnerOperatingSystem, ScheduledJobRunner,
+    github_hosted_runner_architecture, scheduled_runners_of_job,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

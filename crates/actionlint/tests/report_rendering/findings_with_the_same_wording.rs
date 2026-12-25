@@ -1,0 +1,120 @@
+use actionlint::report_rendering::{ProjectAnalysis, ReportFormat, render_check_summary};
+use actionlint_diagnostic::{Diagnostic, DiagnosticWording, Severity};
+use indoc::indoc;
+
+use crate::{ProjectWithOneSourceFile, complete_report_of, finding, rendered_findings};
+
+fn workflow() -> ProjectWithOneSourceFile {
+    ProjectWithOneSourceFile::named(
+        "ci.yml",
+        indoc! {r#"
+            a: bad bad
+            b: bad
+            c: worse
+            d: bad
+        "#},
+    )
+}
+
+fn bad_values(workflow: &ProjectWithOneSourceFile, texts_before: &[&str]) -> Vec<Diagnostic> {
+    texts_before
+        .iter()
+        .map(|before| {
+            finding(
+                Severity::Error,
+                "bad-value",
+                workflow.location_of(before, "bad"),
+                DiagnosticWording::stating("the value is bad").with_help("write a good one"),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn findings_with_the_same_wording_are_one_finding_that_names_the_other_lines() {
+    let workflow = workflow();
+    let mut findings = bad_values(&workflow, &["a: ", "a: bad ", "b: "]);
+    findings.push(finding(
+        Severity::Error,
+        "bad-value",
+        workflow.location_of("c: ", "worse"),
+        "the value is worse",
+    ));
+    findings.extend(bad_values(&workflow, &["d: "]));
+    let rendered = |format| rendered_findings(format, &workflow.project, findings.clone());
+    similar_asserts::assert_eq!(
+        actual: rendered(ReportFormat::Text),
+        expected: indoc! {r#"
+            ci.yml:1:4: error: the value is bad (also lines 2, 4) [sample-rule/bad-value]
+                help: write a good one
+            ci.yml:3:4: error: the value is worse [sample-rule/bad-value]
+        "#},
+    );
+    similar_asserts::assert_eq!(
+        actual: rendered(ReportFormat::OneLine),
+        expected: indoc! {r#"
+            ci.yml:1:4: error: the value is bad (also lines 2, 4) [sample-rule/bad-value]
+            ci.yml:3:4: error: the value is worse [sample-rule/bad-value]
+        "#},
+    );
+    similar_asserts::assert_eq!(
+        actual: rendered(ReportFormat::Pretty),
+        expected: indoc! {r#"
+            ci.yml:1:4: error: the value is bad (also lines 2, 4) [sample-rule/bad-value]
+              |
+            1 | a: bad bad
+              |    ^^^
+              = help: write a good one
+
+            ci.yml:3:4: error: the value is worse [sample-rule/bad-value]
+              |
+            3 | c: worse
+              |    ^^^^^
+
+        "#},
+    );
+    let analysis = complete_report_of(findings.clone());
+    similar_asserts::assert_eq!(
+        actual: render_check_summary(&[ProjectAnalysis {
+            project: &workflow.project,
+            analysis: &analysis,
+        }]),
+        expected: "Checked 0 files: 2 errors, 0 warnings\n",
+    );
+}
+
+#[test]
+fn one_other_line_is_a_line_and_another_severity_is_another_finding() {
+    let workflow = workflow();
+    let mut findings = bad_values(&workflow, &["a: ", "b: "]);
+    findings.extend(
+        bad_values(&workflow, &["d: "])
+            .into_iter()
+            .map(|finding| finding.with_severity(Severity::Warning)),
+    );
+    similar_asserts::assert_eq!(
+        actual: rendered_findings(ReportFormat::OneLine, &workflow.project, findings),
+        expected: indoc! {r#"
+            ci.yml:1:4: error: the value is bad (also line 2) [sample-rule/bad-value]
+            ci.yml:4:4: warning: the value is bad [sample-rule/bad-value]
+        "#},
+    );
+}
+
+#[test]
+fn an_editor_format_states_each_place_on_its_own_line() {
+    let workflow = workflow();
+    similar_asserts::assert_eq!(
+        actual: rendered_findings(
+            ReportFormat::Gcc,
+            &workflow.project,
+            bad_values(&workflow, &["a: ", "b: "]),
+        ),
+        expected: indoc! {r#"
+            ci.yml:1:4: error: the value is bad [sample-rule/bad-value]
+            ci.yml:1:4: note: write a good one
+            ci.yml:2:4: error: the value is bad [sample-rule/bad-value]
+            ci.yml:2:4: note: write a good one
+        "#},
+    );
+}

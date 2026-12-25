@@ -1,10 +1,10 @@
 use std::time::{Duration, Instant};
 
+use actionlint_project_model::step_shells::ShellDialect;
 use actionlint_run_script_reading::{
     ComputedNameUse, RunScriptReadingFailure, ShellVariablePlaceKind, UNCLOSED_OPENING_BRACE_LIMIT,
     read_run_script_variables,
 };
-use actionlint_shell_command_analysis::ShellDialect;
 use indoc::indoc;
 
 fn places_and_texts(script: &str) -> Vec<(ShellVariablePlaceKind, String, &str)> {

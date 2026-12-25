@@ -1,6 +1,4 @@
 use std::collections::{BTreeSet, HashMap};
-use std::error::Error;
-use std::fmt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -9,10 +7,12 @@ use std::thread;
 use std::time::Duration;
 
 use actionlint_diagnostic::{DiagnosticCode, RuleId, RuleNamespace, Severity};
-use actionlint_rule_api::{
-    DeclaredCode, DeclaredCodeFamily, InvalidRuleDeclaration, RuleDeclaration, Subject,
+use actionlint_project_model::step_shells::ScriptLanguage;
+use actionlint_rule_analysis::external_rule_providers::{PluginCallFailure, PluginLoadError};
+use actionlint_rule_analysis::rule_declarations::{
+    DeclaredCode, DeclaredCodeFamily, InvalidRuleDeclaration, RuleDeclaration,
 };
-use actionlint_shell_command_analysis::ScriptLanguage;
+use actionlint_rule_analysis::rule_interface::Subject;
 use sha2::{Digest, Sha256};
 use wasmtime::component::{Component, Linker, ResourceTable};
 use wasmtime::{Cache, CacheConfig, Config, Engine, ResourceLimiter, Store, Trap};
@@ -23,9 +23,8 @@ use crate::bindings::actionlint::plugin::types::{
     self, CheckResult, Document, Occurrence, PluginDescription, RuleSubject,
 };
 use crate::bindings::{Plugin, PluginPre};
-use crate::failures::{PluginCallFailure, PluginLoadError};
-use crate::plugin_interface_versions::{
-    ExportedPluginInterfaceVersion, plugin_interface_version_of,
+use crate::plugin_interface::{
+    ExportedPluginInterfaceVersion, HOST_PLUGIN_INTERFACE, plugin_interface_version_of,
 };
 
 const MEBIBYTE: usize = 1 << 20;
@@ -34,7 +33,7 @@ const TABLE_ELEMENT_LIMIT: usize = 1 << 16;
 
 const STANDARD_ERROR_CAPACITY: usize = 64 * 1024;
 
-pub const NO_PLUGIN_OPTIONS: &str = "{}";
+const NO_PLUGIN_OPTIONS: &str = "{}";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PluginLimits {
@@ -50,23 +49,6 @@ impl Default for PluginLimits {
         }
     }
 }
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PluginHostError {
-    detail: String,
-}
-
-impl fmt::Display for PluginHostError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "the plugin runtime cannot start: {}",
-            self.detail
-        )
-    }
-}
-
-impl Error for PluginHostError {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PluginComponent<'bytes> {
@@ -92,7 +74,7 @@ pub struct PluginHost {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PluginRuleSubject {
+pub(crate) enum PluginRuleSubject {
     DocumentFile,
     Job,
     Step,
@@ -100,7 +82,7 @@ pub enum PluginRuleSubject {
 }
 
 impl PluginRuleSubject {
-    pub fn reads_script_language(&self, language: &ScriptLanguage) -> bool {
+    pub(crate) fn reads_script_language(&self, language: &ScriptLanguage) -> bool {
         match self {
             Self::RunScript { languages } => languages.contains(language),
             Self::DocumentFile | Self::Job | Self::Step => false,
@@ -111,7 +93,7 @@ impl PluginRuleSubject {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadedPluginRule {
     pub local_id: String,
-    pub subject: PluginRuleSubject,
+    pub(crate) subject: PluginRuleSubject,
     pub declaration: RuleDeclaration,
 }
 
@@ -204,7 +186,7 @@ impl PluginHost {
     pub fn new(
         limits: PluginLimits,
         storage: CompiledComponentStorage,
-    ) -> Result<Self, PluginHostError> {
+    ) -> Result<Self, PluginLoadError> {
         let mut config = Config::new();
         config.epoch_interruption(true);
         config.wasm_backtrace_max_frames(None);
@@ -215,7 +197,7 @@ impl PluginHost {
             }
         };
         config.cache(compilation_cache_in_directory.clone());
-        let engine = Engine::new(&config).map_err(|error| PluginHostError {
+        let engine = Engine::new(&config).map_err(|error| PluginLoadError::RuntimeCannotStart {
             detail: error.to_string(),
         })?;
         Ok(Self {
@@ -226,10 +208,6 @@ impl PluginHost {
             compilation_cache_in_directory,
             load_from_cache_directory_count: AtomicUsize::new(0),
         })
-    }
-
-    pub fn limits(&self) -> PluginLimits {
-        self.limits
     }
 
     pub fn compilation_count(&self) -> usize {
@@ -278,16 +256,17 @@ impl PluginHost {
         })?;
         match plugin_interface_version_of(&compiled_component, &self.engine) {
             Ok(ExportedPluginInterfaceVersion::Working) => {}
-            Ok(ExportedPluginInterfaceVersion::Released(released)) => match released {},
             Err(built_for_versions) => {
                 return Err(PluginLoadError::UnsupportedInterfaceVersion {
                     component: display_name,
                     built_for_versions,
+                    host_interface: HOST_PLUGIN_INTERFACE,
                 });
             }
         }
         let instantiation_failure = |error: wasmtime::Error| PluginLoadError::Instantiation {
             component: display_name.clone(),
+            host_interface: HOST_PLUGIN_INTERFACE,
             detail: error.to_string(),
         };
         let mut linker = Linker::new(&self.engine);
@@ -413,10 +392,10 @@ pub(crate) fn severity_of(severity: types::Severity) -> Severity {
 
 pub(crate) fn subject_name(subject: &PluginRuleSubject) -> &'static str {
     match subject {
-        PluginRuleSubject::DocumentFile => actionlint_rule_api::DocumentFile::NAME,
-        PluginRuleSubject::Job => actionlint_rule_api::Job::NAME,
-        PluginRuleSubject::Step => actionlint_rule_api::Step::NAME,
-        PluginRuleSubject::RunScript { .. } => actionlint_rule_api::RunScript::NAME,
+        PluginRuleSubject::DocumentFile => actionlint_rule_analysis::subjects::DocumentFile::NAME,
+        PluginRuleSubject::Job => actionlint_rule_analysis::subjects::Job::NAME,
+        PluginRuleSubject::Step => actionlint_rule_analysis::subjects::Step::NAME,
+        PluginRuleSubject::RunScript { .. } => actionlint_rule_analysis::subjects::RunScript::NAME,
     }
 }
 
@@ -538,7 +517,8 @@ pub(crate) fn validated_description(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_rule_api::RuleDefaultState;
+    use actionlint_project_model::step_shells::InvalidScriptLanguage;
+    use actionlint_rule_analysis::rule_interface::RuleDefaultState;
 
     use super::*;
 
@@ -744,9 +724,7 @@ mod tests {
                     plugin: example,
                     rule: scripts,
                     language: "Python".to_owned(),
-                    error: actionlint_shell_command_analysis::InvalidScriptLanguage::UnexpectedCharacter(
-                        'P'
-                    ),
+                    error: InvalidScriptLanguage::UnexpectedCharacter('P'),
                 },
             ]
         );
@@ -773,7 +751,7 @@ mod tests {
     }
 
     #[test]
-    fn a_declared_default_state_maps_to_the_rule_api_default_state() {
+    fn a_declared_default_state_maps_to_the_default_state_of_a_rule() {
         let (_, rules) = validated_description(
             "plugin.wasm",
             description(
@@ -923,17 +901,6 @@ mod tests {
             !limiter
                 .table_growing(0, TABLE_ELEMENT_LIMIT + 1, None)
                 .unwrap()
-        );
-    }
-
-    #[test]
-    fn the_host_error_names_the_runtime() {
-        let error = PluginHostError {
-            detail: "no executable memory".to_owned(),
-        };
-        similar_asserts::assert_eq!(
-            actual: error.to_string(),
-            expected: "the plugin runtime cannot start: no executable memory"
         );
     }
 }

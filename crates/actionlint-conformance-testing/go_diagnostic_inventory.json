@@ -1416,7 +1416,7 @@
 				"expression-type/result-type"
 			],
 			"fixture": "tests/fixtures/go-codes/expression/runs-on-labels-not-string-or-array.yml",
-			"note": "Rust reports an object only when it has a key other than group or labels (expression_type.rs:254); a number, bool or null labels value gives no Rust finding."
+			"note": "Rust reports an object only when it has a key other than group or labels (RUNS_ON_MAPPING_KEYS in expression_type.rs); a number, bool or null labels value gives no Rust finding."
 		},
 		{
 			"rule": "expression",
@@ -2281,7 +2281,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/expression-syntax/invalid-syntax-invalid-float-literal.yml",
-			"note": "The runner's Double.TryParse reads 1e999 as Infinity and accepts the token: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/ExpressionUtility.cs#L234. Rust parse_runner_number in actionlint-github-runner-compatibility/src/number_coercion.rs returns Infinity likewise."
+			"note": "The runner's Double.TryParse reads 1e999 as Infinity and accepts the token: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/ExpressionUtility.cs#L234. Rust parse_runner_number in actionlint-github-actions-expressions/src/runner_values/number_coercion.rs returns Infinity likewise."
 		},
 		{
 			"rule": "expression-syntax",
@@ -2599,7 +2599,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/glob/single-character-class.yml",
-			"note": "GitHub loads and runs the workflow (probe crates/actionlint-conformance-testing/probes/github/2026-12-08-run-effects/probe-filter-pattern-single-character-class.yml in tests/pipeline_against_github_probes.rs) and [x] matches x as written; Rust's glob.rs:177 maps SingleCharacterClass to MatchesAsWritten"
+			"note": "GitHub loads and runs the workflow (probe crates/actionlint-conformance-testing/probes/github/2026-12-08-run-effects/probe-filter-pattern-single-character-class.yml in tests/pipeline_against_github_probes.rs) and [x] matches x as written; Rust's github_handling in glob.rs maps SingleCharacterClass to MatchesAsWritten"
 		},
 		{
 			"rule": "glob",
@@ -2653,7 +2653,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/glob/path-leading-space.yml",
-			"note": "GitHub loads and runs the workflow (probe crates/actionlint-conformance-testing/probes/github/2026-12-08-run-effects/probe-filter-pattern-leading-space-in-path.yml in tests/pipeline_against_github_probes.rs) and the space matches as written; Rust's glob.rs:178 maps LeadingOrTrailingSpace to MatchesAsWritten"
+			"note": "GitHub loads and runs the workflow (probe crates/actionlint-conformance-testing/probes/github/2026-12-08-run-effects/probe-filter-pattern-leading-space-in-path.yml in tests/pipeline_against_github_probes.rs) and the space matches as written; Rust's github_handling in glob.rs maps LeadingOrTrailingSpace to MatchesAsWritten"
 		},
 		{
 			"rule": "glob",
@@ -2676,7 +2676,7 @@
 				"glob/filter-pattern-that-matches-nothing"
 			],
 			"fixture": "tests/fixtures/go-codes/glob/newline-in-pattern.yml",
-			"note": "wrapped by filterpattern.go:194; Rust reports a line break only in branch and tag filters and treats it as matching as written in paths (crates/actionlint-builtin-rules/src/glob.rs:173), probe probe-filter-pattern-line-break.yml run 48170481746 loaded"
+			"note": "wrapped by filterpattern.go:194; Rust reports a line break only in branch and tag filters and treats it as matching as written in paths (github_handling in crates/actionlint-builtin-rules/src/glob.rs), probe probe-filter-pattern-line-break.yml run 48170481746 loaded"
 		},
 		{
 			"rule": "glob",
@@ -3418,7 +3418,7 @@
 			"source": "internal/checking/rules/conventions/missing-action-metadata.go",
 			"classification": "missing",
 			"rust": [],
-			"note": "Help suffix of :79. Rust records ReferenceUnavailability::HostNotSupported as a completeness reason only (project_analysis.rs:227)."
+			"note": "Help suffix of :79. Rust records ReferenceUnavailability::HostNotSupported as a completeness reason only (project_analysis.rs unavailability_reason)."
 		},
 		{
 			"rule": "missing-action-metadata",
@@ -4008,7 +4008,7 @@
 				"shell-name/unknown-shell-name"
 			],
 			"fixture": "tests/fixtures/go-codes/shell-name/shell-name-is-invalid.yml",
-			"note": "Rust unknown-shell-name (shell_name.rs:20) covers it. The %s after invalid is \"\", \" on Windows\" or \" on macOS or Linux\"."
+			"note": "Rust unknown-shell-name (UNKNOWN_SHELL_NAME in shell_name.rs) covers it. The %s after invalid is \"\", \" on Windows\" or \" on macOS or Linux\"."
 		},
 		{
 			"rule": "shell-name",
@@ -4029,7 +4029,7 @@
 				"shell-name/invalid-shell-option-value"
 			],
 			"fixture": "tests/fixtures/go-codes/shell-name/invalid-option-value.yml",
-			"note": "Rust invalid-shell-option-value (shell_name.rs:44, InvalidOptionValue in shell_invocation.rs:638) covers invalid-option-value. The %s is \"set\" or \"shopt\"."
+			"note": "Rust invalid-shell-option-value (INVALID_SHELL_OPTION_VALUE in shell_name.rs, InvalidOptionValue in shell_invocation.rs) covers invalid-option-value. The %s is \"set\" or \"shopt\"."
 		},
 		{
 			"rule": "shell-name",
@@ -4041,7 +4041,7 @@
 				"shell-name/missing-shell-option-value"
 			],
 			"fixture": "tests/fixtures/go-codes/shell-name/missing-option-argument.yml",
-			"note": "Rust missing-shell-option-value (shell_name.rs:52, MissingOptionValue in shell_invocation.rs:754) covers missing-option-argument. The fixture puts {0} under --rcfile so the shell holds {0}; without {0} Rust reports shell-arguments-without-script-placeholder first (shell_name.rs:121)."
+			"note": "Rust missing-shell-option-value (MISSING_SHELL_OPTION_VALUE in shell_name.rs, MissingOptionNameListsTheOptions in shell_invocation.rs) covers missing-option-argument. The fixture puts {0} under --rcfile so the shell holds {0}; without {0} Rust reports shell-arguments-without-script-placeholder first (SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER in shell_name.rs)."
 		},
 		{
 			"rule": "shell-name",
@@ -4065,7 +4065,7 @@
 				"shell-name/long-shell-option-after-short-option"
 			],
 			"fixture": "tests/fixtures/go-codes/shell-name/option-order.yml",
-			"note": "Rust long-shell-option-after-short-option (shell_name.rs:60, LongOptionAfterShortOption in shell_invocation.rs:585) covers option-order. Go reports at the start of the shell value (shell_validation.go:37); Rust at the option."
+			"note": "Rust long-shell-option-after-short-option (LONG_SHELL_OPTION_AFTER_SHORT_OPTION in shell_name.rs, LongOptionAfterShortOption in shell_invocation.rs) covers option-order. Go reports at the start of the shell value (shell_validation.go:37); Rust at the option."
 		},
 		{
 			"rule": "shell-name",
@@ -4077,7 +4077,7 @@
 				"shell-name/unknown-shell-option"
 			],
 			"fixture": "tests/fixtures/go-codes/shell-name/unknown-option.yml",
-			"note": "Rust unknown-shell-option (shell_name.rs:36, UnknownShortOption and UnknownLongOption in shell_invocation.rs:724, :738) covers unknown-option. Only bash fails in Go; sh, dash and ksh set UnknownOptions (shells.go:7) and return Unknown."
+			"note": "Rust unknown-shell-option (UNKNOWN_SHELL_OPTION in shell_name.rs, UnknownShortOption and UnknownLongOption in shell_invocation.rs) covers unknown-option. Only bash fails in Go; sh, dash and ksh set UnknownOptions (shells.go:7) and return Unknown."
 		},
 		{
 			"rule": "shellcheck",
@@ -4432,7 +4432,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/syntax-check/empty-value-empty-string.yml",
-			"note": "GitHub loaded and ran run-name: '' (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-empty-run-name.yml (crates/actionlint-conformance-testing/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-empty-run-name.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311706949). Rust lowers run-name with Emptiness::Allowed (crates/actionlint-workflow-lowering/src/workflow.rs:39-41) and reports nothing, as GitHub does."
+			"note": "GitHub loaded and ran run-name: '' (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-empty-run-name.yml (crates/actionlint-conformance-testing/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-empty-run-name.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311706949). Rust lowers run-name with Emptiness::Allowed (crates/actionlint-workflow-documents/src/lowering/workflow.rs:49-51) and reports nothing, as GitHub does."
 		},
 		{
 			"rule": "syntax-check",
@@ -4514,7 +4514,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/syntax-check/flow-null.yml",
-			"note": "GitHub loaded and ran env: {A:} (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-flow-mapping-key-with-colon-and-no-value.yml (crates/actionlint-conformance-testing/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-flow-mapping-key-with-colon-and-no-value.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311699240). Rust computes ColonInsideFlowPlainScalar at the colon (crates/actionlint-yaml-syntax/src/scanner/flow_scalars.rs:179) with the verdict RunnerRejectsAndWorkflowServiceAccepts and reports nothing in workflows, as GitHub does."
+			"note": "GitHub loaded and ran env: {A:} (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-flow-mapping-key-with-colon-and-no-value.yml (crates/actionlint-conformance-testing/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-flow-mapping-key-with-colon-and-no-value.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311699240). Rust computes ColonInsideFlowPlainScalar at the colon (plain_scalar_ends_at in crates/actionlint-yaml-syntax/src/scanner/flow_scalars.rs) with the verdict RunnerRejectsAndWorkflowServiceAccepts and reports nothing in workflows, as GitHub does."
 		},
 		{
 			"rule": "syntax-check",
@@ -4665,7 +4665,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/syntax-check/invalid-value-float-infinity.yml",
-			"note": "GitHub loaded and ran timeout-minutes: .inf (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-timeout-minutes-infinity.yml (crates/actionlint-conformance-testing/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-timeout-minutes-infinity.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311699330). Rust reads .inf as a core-schema float in Lowerer::number (crates/actionlint-workflow-lowering/src/lowerer.rs:162) and reports nothing, as GitHub does. max-parallel: .inf fails at load and reaches the Go message of parse.go:332 instead."
+			"note": "GitHub loaded and ran timeout-minutes: .inf (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-timeout-minutes-infinity.yml (crates/actionlint-conformance-testing/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-timeout-minutes-infinity.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311699330). Rust reads .inf as a core-schema float in Lowerer::number (crates/actionlint-workflow-documents/src/lowering/lowerer.rs:210) and reports nothing, as GitHub does. max-parallel: .inf fails at load and reaches the Go message of parse.go:332 instead."
 		},
 		{
 			"rule": "syntax-check",
@@ -5102,7 +5102,7 @@
 				"syntax-check/template-limit-exceeded"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/nesting-depth/action.yml",
-			"note": "Go and Rust both reject 100 nested ${{ insert }} keys. Rust reads a workflow with at most 50 levels and an action manifest with at most 100 levels, as the runner does (template_nesting_depth_limit in the FileDialect table of crates/actionlint-workflow-lowering/src/dialects.rs)."
+			"note": "Go and Rust both reject 100 nested ${{ insert }} keys. Rust reads a workflow with at most 50 levels and an action manifest with at most 100 levels, as the runner does (template_nesting_depth_limit in the FileDialect table of crates/actionlint-workflow-documents/src/file_dialects.rs)."
 		},
 		{
 			"rule": "syntax-check",
@@ -5352,7 +5352,7 @@
 				"syntax-check/unknown-key"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/unknown-key-call-key-without-uses.yml",
-			"note": "GitHub loaded and ran run-name: '' (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-empty-run-name.yml (crates/actionlint-conformance-testing/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-empty-run-name.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311706949). Rust lowers run-name with Emptiness::Allowed (crates/actionlint-workflow-lowering/src/workflow.rs:39-41) and reports nothing, as GitHub does."
+			"note": "GitHub loaded and ran run-name: '' (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-empty-run-name.yml (crates/actionlint-conformance-testing/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-empty-run-name.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311706949). Rust lowers run-name with Emptiness::Allowed (crates/actionlint-workflow-documents/src/lowering/workflow.rs:49-51) and reports nothing, as GitHub does."
 		},
 		{
 			"rule": "syntax-check",
@@ -5364,7 +5364,7 @@
 				"syntax-check/unknown-key"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/unknown-key-single-expected-key.yml",
-			"note": "Rust reports the key as ignored because GitHub loads an unknown key under an event (probe-unknown-key-under-workflow-dispatch.yml, run 48015369372)"
+			"note": "Rust reports the key as ignored because GitHub loads an unknown key under an event (probe-unknown-key-under-workflow-dispatch.yml, run 48015369417)"
 		},
 		{
 			"rule": "syntax-check",
@@ -5443,7 +5443,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/syntax-check/unknown-tag-non-specific-tag.yml",
-			"note": "GitHub loaded run: ! echo ran (probes/github/2026-12-08-yaml-service-parser/probe-bare-exclamation-tag.yml, run 48019676893); Rust marks NonSpecificTag RunnerRejectsAndWorkflowServiceAccepts (crates/actionlint-yaml-syntax/src/syntax_problems.rs:68) and reports it only in action manifests"
+			"note": "GitHub loaded run: ! echo ran (probes/github/2026-12-08-yaml-service-parser/probe-bare-exclamation-tag.yml, run 48019676893); Rust marks NonSpecificTag RunnerRejectsAndWorkflowServiceAccepts (github_verdict in crates/actionlint-yaml-syntax/src/syntax_problems.rs) and reports it only in action manifests"
 		},
 		{
 			"rule": "syntax-check",

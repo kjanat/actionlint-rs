@@ -1,12 +1,14 @@
 use actionlint::{
-    CommandLineSettings, ConfigurationChoice, ConfiguredPlugin, NativeFileSystem, PluginLimits,
-    PluginRuntime, effective_settings, load_plugins, project_root_of_the_working_directory,
+    CheckSettings, ConfigurationChoice, ConfiguredPlugin, RulesListing, effective_settings,
+    load_plugins, project_root_of_the_working_directory, render_rules_listing, rule_explanation,
+    rule_listings_with_plugin_rules,
 };
-use actionlint_language_server::{
-    RulesListing, render_rules_listing, rule_explanation, rule_listings_with_plugin_rules,
-};
+use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
+use actionlint_native_host_implementations::user_cache_directory::user_cache_directory_of;
+use actionlint_plugin_host::{PluginLimits, WasmtimeRuleProviderLoader};
 use fujo::{CliError, Command, arg, group};
 
+use crate::native_check_host::CACHE_APPLICATION_DIRECTORY;
 use crate::operational_failure::operational_failure;
 use crate::project_input_flags::configuration_choice_from_environment;
 
@@ -16,11 +18,11 @@ fn listings() -> Result<RulesListing, CliError> {
     let settings = effective_settings(
         &NativeFileSystem,
         &project_root,
-        &CommandLineSettings {
+        &CheckSettings {
             configuration: configuration_choice_from_environment(
                 ConfigurationChoice::DiscoverInProjectRoot,
             ),
-            ..CommandLineSettings::default()
+            ..CheckSettings::default()
         },
         None,
     )
@@ -32,7 +34,11 @@ fn listings() -> Result<RulesListing, CliError> {
         .collect();
     let plugins = load_plugins(
         &configured,
-        &PluginRuntime::in_user_cache_directory(PluginLimits::default()),
+        &NativeFileSystem,
+        &WasmtimeRuleProviderLoader::in_user_cache_directory(
+            PluginLimits::default(),
+            user_cache_directory_of(CACHE_APPLICATION_DIRECTORY),
+        ),
     )
     .map_err(|error| operational_failure("PLUGIN_FAILED", error))?;
     rule_listings_with_plugin_rules(&plugins.declarations())

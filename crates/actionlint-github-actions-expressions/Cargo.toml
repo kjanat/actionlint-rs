@@ -1,0 +1,25 @@
+[package]
+name        = "actionlint-github-actions-expressions"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Parser, runner value rules, types, constant evaluation and untrusted inputs of GitHub Actions expressions"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
+
+[package.metadata.actionlint]
+compile-target = "portable"
+
+[[example]]
+name = "type_and_taint_one_expression"
+test = true
+
+[dependencies]
+actionlint-source-text = { workspace = true }
+
+[dev-dependencies]
+indoc                     = { workspace = true }
+similar-asserts.workspace = true
+
+[lints]
+workspace = true

@@ -1,4 +1,4 @@
-use actionlint_workflow_model::{TRIGGER_EVENT_NAMES, TriggerEvent, TriggerEventName, Workflow};
+use actionlint_workflow_documents::model::{TriggerEvent, TriggerEventName, Workflow};
 
 /// The trust classes follow `cacheEventClasses` in the Go implementation and the GitHub
 /// documentation.
@@ -34,10 +34,7 @@ pub(crate) fn low_trust_event_names(workflow: &Workflow) -> Vec<&'static str> {
         .iter()
         .flat_map(|triggers| &triggers.triggers)
         .filter_map(|trigger| match &trigger.event.value {
-            TriggerEventName::Known(event) if is_low_trust(*event) => TRIGGER_EVENT_NAMES
-                .iter()
-                .find(|(known, _)| known == event)
-                .map(|(_, name)| *name),
+            TriggerEventName::Known(event) if is_low_trust(*event) => Some(event.name()),
             TriggerEventName::Known(_) | TriggerEventName::Unrecognized(_) => None,
         })
         .collect();

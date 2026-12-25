@@ -1,15 +1,21 @@
 use std::path::PathBuf;
 
-use actionlint::{
-    AnalysisReport, CheckVerdict, CheckedProject, CommandLineSettings, NativeHttpClient,
-    ProjectAnalysis, TerminalColors, check_paths_with_configuration, check_verdict,
-    render_check_summary,
+use actionlint::report_rendering::{
+    ProjectAnalysis, ReportFormat, TerminalColors, render_check_summary,
 };
+use actionlint::{
+    CheckSettings, CheckVerdict, CheckedProject, check_paths_with_configuration, check_verdict,
+};
+use actionlint_native_host_implementations::clock::{SystemClock, today_in_utc};
+use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
+use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use fujo::{Arg, CliError, Command, Flag, Optional, Output, Required, arg, flag, value};
 
+use crate::check_error_help::{check_error_help, enforced_policy_error_message};
+use crate::native_check_host::{HTTP_USER_AGENT, NativeCheckHost};
 use crate::operational_failure::{OPERATIONAL_FAILURE_EXIT_STATUS, operational_failure, with_help};
 use crate::project_input_flags::{
-    NativeCheckHost, ProjectInputFlags, command_line_settings, project_input_flags,
+    ProjectInputFlags, command_line_settings, project_input_flags,
     with_downloaded_enforced_policies,
 };
 use crate::report_targets::{
@@ -18,9 +24,9 @@ use crate::report_targets::{
 };
 use crate::runner_input_flags::{
     RunnerInputFlags, RunnerInputValues, read_runner_snapshot, runner_host_inputs,
-    runner_input_flags, today_in_utc,
+    runner_input_flags,
 };
-use actionlint::report_rendering::{ReportDetail, ReportFormat, analysis_shown_to_a_person};
+use crate::terminal_output::{ReportDetail, analysis_shown_to_a_person};
 
 pub fn exit_status_of(verdict: CheckVerdict) -> i32 {
     match verdict {
@@ -88,18 +94,22 @@ pub fn run_check(
     let mut runner_host_inputs = runner_host_inputs(runner_inputs, &read_runner_snapshot)?;
     runner_host_inputs
         .assessment_date
-        .get_or_insert_with(today_in_utc);
+        .get_or_insert_with(|| today_in_utc(&SystemClock));
     let settings = with_downloaded_enforced_policies(
-        CommandLineSettings {
+        CheckSettings {
             runner_host_inputs,
             ..command_line_settings(project_inputs)
         },
-        &NativeHttpClient::new(),
+        &NativeHttpClient::new(HTTP_USER_AGENT),
         output,
     )
-    .map_err(|error| operational_failure("CHECK_FAILED", &error))?;
-    check_paths_with_configuration(&host.environment(), paths, &settings)
-        .map_err(|error| with_help(operational_failure("CHECK_FAILED", &error), error.help()))
+    .map_err(|error| operational_failure("CHECK_FAILED", enforced_policy_error_message(&error)))?;
+    check_paths_with_configuration(&host.environment(), paths, &settings).map_err(|error| {
+        with_help(
+            operational_failure("CHECK_FAILED", &error),
+            check_error_help(&error),
+        )
+    })
 }
 
 fujo::inputs! {

@@ -8,38 +8,31 @@ license     = { workspace = true }
 publish     = { workspace = true }
 
 [package.metadata.actionlint]
-layer = 4
+compile-target = "portable"
 
 [dependencies]
-actionlint-analysis-cancellation       = { workspace = true }
-actionlint-analysis-engine             = { workspace = true }
-actionlint-builtin-rules               = { workspace = true }
-actionlint-configuration               = { workspace = true }
-actionlint-configuration-editing       = { workspace = true }
-actionlint-diagnostic                  = { workspace = true }
-actionlint-fix-application             = { workspace = true }
-actionlint-github-runner-compatibility = { workspace = true }
-actionlint-host-interfaces             = { workspace = true }
-actionlint-plugin-registry             = { workspace = true }
-actionlint-project-discovery           = { workspace = true }
-actionlint-project-model               = { workspace = true }
-actionlint-reference-resolution        = { workspace = true }
-actionlint-report-rendering            = { workspace = true }
-actionlint-rule-api                    = { workspace = true }
-actionlint-shell-command-analysis      = { workspace = true }
-actionlint-source-text                 = { workspace = true }
-actionlint-suppression-policy          = { workspace = true }
-actionlint-workflow-model              = { workspace = true }
-url                                    = { workspace = true }
+actionlint-builtin-rules      = { workspace = true }
+actionlint-diagnostic         = { workspace = true }
+actionlint-glob-matching      = { workspace = true }
+actionlint-project-model      = { workspace = true }
+actionlint-rule-analysis      = { workspace = true }
+actionlint-source-text        = { workspace = true }
+actionlint-workflow-documents = { workspace = true }
+actionlint-yaml-syntax        = { workspace = true }
+actions-rs                    = { workspace = true }
+indoc                         = { workspace = true }
+jsonc-parser                  = { workspace = true }
+serde                         = { workspace = true }
+serde_json                    = { workspace = true }
+toml_edit                     = { workspace = true }
+unicode-width                 = { workspace = true }
+url                           = { workspace = true }
 
 [dev-dependencies]
-actionlint-compiled-plugins-for-tests = { workspace = true }
-indoc                                 = { workspace = true }
-similar-asserts.workspace             = true
-
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-actionlint-plugin-host = { workspace = true }
-sha2                   = { workspace = true }
+actionlint-compiled-plugin-components-for-tests = { workspace = true }
+actionlint-native-host-implementations          = { workspace = true }
+actionlint-plugin-host                          = { workspace = true }
+similar-asserts.workspace                       = true
 
 [lints]
 workspace = true

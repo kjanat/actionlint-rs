@@ -18,6 +18,7 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/*/Cargo.toml",
 				"examples/plugins/*/Cargo.toml",
+				"test-fixtures/plugins/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**"
@@ -51,6 +52,7 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/**",
 				"examples/plugins/**",
+				"test-fixtures/plugins/**",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**"
@@ -85,6 +87,7 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/*/Cargo.toml",
 				"examples/plugins/*/Cargo.toml",
+				"test-fixtures/plugins/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**"
@@ -104,6 +107,7 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/**",
 				"examples/plugins/**",
+				"test-fixtures/plugins/**",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**"
@@ -111,7 +115,7 @@
 			"outputs": [
 				"target/wasm32-wasip2/release/actionlint_plugin_rshellcheck.wasm",
 				"target/wasm32-wasip2/release/actionlint_example_step_name_required_plugin.wasm",
-				"target/wasm32-wasip2/release/actionlint_example_misbehaving_plugin.wasm"
+				"target/wasm32-wasip2/release/actionlint_plugin_host_protocol_probe_test_fixture_plugin.wasm"
 			]
 		},
 		"//#test:rust": {
@@ -128,8 +132,11 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/**",
 				"examples/plugins/**",
+				"test-fixtures/plugins/**",
 				"tests/fixtures/**",
+				".github/actionlint.toml",
 				".github/workflows/**",
+				"editors/vscode/test/fixtures/**",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
@@ -161,14 +168,15 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/*/Cargo.toml",
 				"examples/plugins/*/Cargo.toml",
+				"test-fixtures/plugins/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
-				"!crates/actionlint-typed-project-expressions/src/event_payload_table.rs",
+				"!crates/actionlint-project-model/src/github_event_payloads/event_payload_table.rs",
 				"mise.toml"
 			],
 			"outputs": [
-				"crates/actionlint-typed-project-expressions/src/event_payload_table.rs"
+				"crates/actionlint-project-model/src/github_event_payloads/event_payload_table.rs"
 			]
 		},
 		"//#record:loose-mappings": {
@@ -181,14 +189,15 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/*/Cargo.toml",
 				"examples/plugins/*/Cargo.toml",
+				"test-fixtures/plugins/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
-				"!crates/actionlint-workflow-lowering/src/loose_mapping_definitions.rs",
+				"!crates/actionlint-workflow-documents/src/lowering/loose_mapping_definitions.rs",
 				"mise.toml"
 			],
 			"outputs": [
-				"crates/actionlint-workflow-lowering/src/loose_mapping_definitions.rs"
+				"crates/actionlint-workflow-documents/src/lowering/loose_mapping_definitions.rs"
 			]
 		},
 		"//#test:compatibility": {
@@ -206,6 +215,7 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/*/Cargo.toml",
 				"examples/plugins/*/Cargo.toml",
+				"test-fixtures/plugins/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
@@ -231,6 +241,7 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/**",
 				"examples/plugins/**",
+				"test-fixtures/plugins/**",
 				"tests/fixtures/**",
 				"Cargo.toml",
 				"Cargo.lock",
@@ -249,6 +260,7 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/*/Cargo.toml",
 				"examples/plugins/*/Cargo.toml",
+				"test-fixtures/plugins/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
@@ -256,24 +268,7 @@
 			],
 			"outputs": []
 		},
-		"//#lint:clippy-webassembly-crates": {
-			"env": [
-				"RUSTFLAGS"
-			],
-			"inputs": [
-				"crates/**",
-				"!crates/*/tools/*/bin/**",
-				"!crates/*/tools/*/obj/**",
-				"plugins/*/Cargo.toml",
-				"examples/plugins/*/Cargo.toml",
-				"Cargo.toml",
-				"Cargo.lock",
-				".cargo/**",
-				"clippy.toml"
-			],
-			"outputs": []
-		},
-		"//#check:layers": {
+		"//#check:crate-boundaries": {
 			"env": [
 				"RUSTFLAGS"
 			],
@@ -283,11 +278,12 @@
 				"!crates/*/tools/*/obj/**",
 				"plugins/**",
 				"examples/plugins/**",
+				"test-fixtures/plugins/**",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
-				"clippy.toml",
-				"scripts/check-crate-layers.mjs"
+				"scripts/check-crate-boundaries.mjs",
+				"scripts/clippy-for-portable-crates/**"
 			],
 			"outputs": []
 		},
@@ -296,6 +292,7 @@
 				"crates/**/*.rs",
 				"plugins/**/*.rs",
 				"examples/**/*.rs",
+				"test-fixtures/**/*.rs",
 				"scripts/check-readable-string-literals.mjs"
 			],
 			"outputs": []
@@ -312,6 +309,7 @@
 				"crates/**/*.rs",
 				"plugins/**/*.rs",
 				"examples/plugins/**/*.rs",
+				"test-fixtures/plugins/**/*.rs",
 				"scripts/check-fields-repeated-as-empty.mjs",
 				"scripts/check-readable-string-literals.mjs"
 			],
@@ -361,7 +359,7 @@
 				"//#build:actionlint-command-line-binary"
 			],
 			"inputs": [
-				"crates/actionlint-suppression-policy/go_rule_correspondences.json",
+				"crates/actionlint-builtin-rules/go_rule_correspondences.json",
 				"scripts/compare.mjs",
 				"scripts/compare.test.mjs",
 				"scripts/record-go-findings.mjs",
@@ -371,7 +369,7 @@
 			],
 			"outputs": []
 		},
-		"//#test:layers": {
+		"//#test:repository-checks": {
 			"inputs": [
 				"scripts/check-*.mjs"
 			],
@@ -475,7 +473,7 @@
 				"//#test:playground",
 				"//#test:browser",
 				"//#test:harness",
-				"//#test:layers",
+				"//#test:repository-checks",
 				"//#test:renovate",
 				"actionlint-rs#test:unit"
 			]
@@ -485,8 +483,7 @@
 				"//#lint:format",
 				"//#lint:clippy",
 				"//#lint:clippy-webassembly-bindings",
-				"//#lint:clippy-webassembly-crates",
-				"//#check:layers",
+				"//#check:crate-boundaries",
 				"//#check:readable-string-literals",
 				"//#check:binary-under-test-use",
 				"//#check:fields-repeated-as-empty",

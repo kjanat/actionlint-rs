@@ -3,26 +3,20 @@ use std::error::Error;
 use std::fmt;
 
 use actionlint_diagnostic::{Completeness, Location};
-use actionlint_github_runner_compatibility::{CalendarDate, RunnerInventory};
 use actionlint_source_text::{ByteOffset, SourceId, SourceText, SourceTextTooLarge, Span};
-use actionlint_template_tree::{TemplateProblem, TemplateProblemKind, read_template_tree};
-use actionlint_workflow_lowering::{
-    DocumentKind, LoweringProblem, file_dialect, lower_action_manifest, lower_workflow,
-};
-use actionlint_workflow_model::{ActionManifest, Document};
-use actionlint_yaml_syntax::{
-    Node, NodeKind, OmissionReason, YamlStream, YamlSyntaxProblem, parse_yaml,
-};
+use actionlint_workflow_documents::document_reading::read_document;
+use actionlint_workflow_documents::model::{ActionManifest, DocumentKind};
+use actionlint_yaml_syntax::OmissionReason;
 
 use crate::actions::{Action, ActionDeclaration, ActionId};
 use crate::documents::{
     DocumentId, DocumentLayout, DocumentOrigin, DocumentProblems, DocumentRole, ProjectDocument,
-    first_yaml_problem_that_github_rejects,
 };
 use crate::repository_files::{
     RepositoryFileMode, RepositoryFileModes, RepositoryFileScope, RepositoryPathPresence,
     UnknownRepositoryPathPresence,
 };
+use crate::runner_inventory_and_support_lifecycle::{CalendarDate, RunnerInventory};
 use crate::unavailable_references::{CachedAnswerAfterRefetchFailure, UnavailableReference};
 use crate::uses_sites::{InvocationKind, UsesResolution, UsesSite, UsesSiteId, uses_sites_of};
 use crate::workflow_names::{DeclaredWorkflowName, WorkflowNameDeclaration, WorkflowNameInventory};
@@ -290,7 +284,7 @@ impl ProjectBuilder {
     ) -> Result<DocumentId, ProjectBuilderError> {
         let source = SourceText::new(self.next_source_id()?, name, text)
             .map_err(ProjectBuilderError::SourceTextTooLarge)?;
-        let document = parse_and_lower(source, kind, role, origin);
+        let document = project_document_read_from(source, kind, role, origin);
         let id = document.id();
         self.project.documents.push(document);
         Ok(id)
@@ -463,7 +457,7 @@ impl ProjectBuilder {
             .insert(action_directory.into(), source_directory.into());
     }
 
-    pub fn local_action_source(&self, action_directory: &str) -> Option<&str> {
+    pub(crate) fn local_action_source(&self, action_directory: &str) -> Option<&str> {
         self.project.local_action_source(action_directory)
     }
 
@@ -487,7 +481,7 @@ impl ProjectBuilder {
         }
         let source = SourceText::new(self.next_source_id()?, name, text)
             .map_err(ProjectBuilderError::SourceTextTooLarge)?;
-        let document = parse_and_lower(
+        let document = project_document_read_from(
             source,
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
@@ -528,19 +522,19 @@ fn incompleteness_reason_text(reason: OmissionReason) -> &'static str {
     }
 }
 
-fn parse_and_lower(
+fn project_document_read_from(
     source: SourceText,
     kind: DocumentKind,
     role: DocumentRole,
     origin: DocumentOrigin,
 ) -> ProjectDocument {
-    let stream = parse_yaml(&source);
-    let read_syntax_problems = yaml_syntax_problems_that_github_reads(&stream, kind);
-    let mut problems = DocumentProblems {
-        yaml_syntax_problems: read_syntax_problems.clone(),
-        template_problems: Vec::new(),
-        lowering_problems: Vec::new(),
-        completeness: stream
+    let reading = read_document(&source, kind);
+    let problems = DocumentProblems {
+        yaml_syntax_problems: reading.yaml_syntax_problems,
+        template_problems: reading.template_problems,
+        lowering_problems: reading.lowering_problems,
+        completeness: reading
+            .yaml_stream
             .reasons_for_incompleteness
             .iter()
             .map(|reason| {
@@ -554,134 +548,9 @@ fn parse_and_lower(
             })
             .fold(Completeness::complete(), Completeness::combined_with),
     };
-    if let Some(rejected) = first_yaml_problem_that_github_rejects(&read_syntax_problems, kind) {
-        problems.yaml_syntax_problems = vec![rejected.clone()];
-        let layout = DocumentLayout {
-            comments: stream.comments.clone(),
-            multi_line_scalars: Vec::new(),
-        };
-        return ProjectDocument::new(source, kind, role, origin, None, problems, layout);
-    }
-    let Some(yaml_document) = stream.documents.first() else {
-        problems.lowering_problems = vec![LoweringProblem::source_without_yaml_document()];
-        let layout = DocumentLayout {
-            comments: stream.comments.clone(),
-            multi_line_scalars: Vec::new(),
-        };
-        return ProjectDocument::new(source, kind, role, origin, None, problems, layout);
-    };
-    let mut multi_line_scalars = Vec::new();
-    collect_multi_line_scalars(&source, &yaml_document.root, &mut multi_line_scalars);
     let layout = DocumentLayout {
-        comments: stream.comments.clone(),
-        multi_line_scalars,
+        yaml_stream: reading.yaml_stream,
+        multi_line_scalars: reading.multi_line_scalars,
     };
-    let template = read_template_tree(
-        yaml_document,
-        file_dialect(kind).template_nesting_depth_limit.value,
-    );
-    problems.template_problems = template.problems.clone();
-    if kind == DocumentKind::Workflow
-        && let Some(recursive) = first_recursive_alias(&template.problems)
-    {
-        problems.yaml_syntax_problems = Vec::new();
-        problems.template_problems = vec![recursive.clone()];
-        return ProjectDocument::new(source, kind, role, origin, None, problems, layout);
-    }
-    if let Some(limit) = runner_yaml_event_limit_problem(&template.problems) {
-        problems.yaml_syntax_problems = Vec::new();
-        problems.template_problems = vec![limit.clone()];
-        return ProjectDocument::new(source, kind, role, origin, None, problems, layout);
-    }
-    let model = match kind {
-        DocumentKind::Workflow => {
-            let lowered = lower_workflow(&template, &stream.syntax_problems);
-            problems.lowering_problems = lowered.problems;
-            lowered.value.map(Document::WorkflowFile)
-        }
-        DocumentKind::ActionManifest => {
-            let lowered = lower_action_manifest(&template);
-            problems.lowering_problems = lowered.problems;
-            lowered.value.map(Document::ActionManifestFile)
-        }
-    };
-    problems
-        .lowering_problems
-        .extend(LoweringProblem::additional_yaml_documents(&stream, kind));
-    ProjectDocument::new(source, kind, role, origin, model, problems, layout)
-}
-
-/// GitHub reads the first document of a workflow file and ignores the later ones.
-///
-/// ```yaml
-/// jobs:
-///   probe:
-///     runs-on: ubuntu-slim
-///     steps:
-///       - run: echo ok
-/// ---
-/// foo: [unclosed
-/// ```
-///
-/// The run started. GitHub rejected the same `foo: [unclosed` inside the first document at load.
-fn yaml_syntax_problems_that_github_reads(
-    stream: &YamlStream,
-    kind: DocumentKind,
-) -> Vec<YamlSyntaxProblem> {
-    let start_of_the_second_document = match (kind, stream.documents.get(1)) {
-        (DocumentKind::Workflow, Some(second)) => second.span.start(),
-        (DocumentKind::Workflow, None) | (DocumentKind::ActionManifest, _) => {
-            return stream.syntax_problems.clone();
-        }
-    };
-    stream
-        .syntax_problems
-        .iter()
-        .filter(|problem| problem.span.start() < start_of_the_second_document)
-        .cloned()
-        .collect()
-}
-
-/// YamlDotNet defines an anchor when its node ends, so an alias inside that node names an anchor
-/// that does not exist yet, and the reader stops there with its first error.
-/// GitHub rejects a file whose YAML events pass the runner limit and reads nothing past it.
-fn runner_yaml_event_limit_problem(problems: &[TemplateProblem]) -> Option<&TemplateProblem> {
-    problems.iter().find(|problem| {
-        matches!(
-            problem.kind,
-            TemplateProblemKind::RunnerYamlEventLimitExceeded { .. }
-        )
-    })
-}
-
-fn first_recursive_alias(problems: &[TemplateProblem]) -> Option<&TemplateProblem> {
-    problems
-        .iter()
-        .filter(|problem| matches!(problem.kind, TemplateProblemKind::RecursiveAlias { .. }))
-        .min_by_key(|problem| problem.span.start())
-}
-
-fn collect_multi_line_scalars(source: &SourceText, node: &Node, spans: &mut Vec<Span>) {
-    match &node.kind {
-        NodeKind::Scalar(_) => {
-            if source
-                .slice(node.span)
-                .is_some_and(|text| text.contains('\n'))
-            {
-                spans.push(node.span);
-            }
-        }
-        NodeKind::Sequence(sequence) => {
-            for item in &sequence.items {
-                collect_multi_line_scalars(source, item, spans);
-            }
-        }
-        NodeKind::Mapping(mapping) => {
-            for entry in &mapping.entries {
-                collect_multi_line_scalars(source, &entry.key, spans);
-                collect_multi_line_scalars(source, &entry.value, spans);
-            }
-        }
-        NodeKind::Alias(_) | NodeKind::Omitted(_) => {}
-    }
+    ProjectDocument::new(source, kind, role, origin, reading.model, problems, layout)
 }

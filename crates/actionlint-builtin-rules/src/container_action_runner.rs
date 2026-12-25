@@ -1,10 +1,12 @@
 use actionlint_diagnostic::{GithubRejection, Severity};
 use actionlint_project_model::{Action, ActionDeclaration, Project};
-use actionlint_rule_api::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep, UsesStepView,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::{
-    ActionExecution, RunnerOperatingSystem, StaticCondition, UsesReference, static_condition,
+use actionlint_rule_analysis::subjects::{UsesStep, UsesStepView};
+use actionlint_workflow_documents::model::{ActionExecution, UsesReference};
+use actionlint_workflow_documents::model_queries::{
+    RunnerOperatingSystem, StaticCondition, static_condition,
 };
 
 pub struct ContainerActionRunner;

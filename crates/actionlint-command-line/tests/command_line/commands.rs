@@ -3,21 +3,24 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
 
+use actionlint::configuration::editing::starter_configuration;
 use actionlint::configuration::{ConfigurationFormat, default_configuration_file_path};
-use actionlint::configuration_editing::starter_configuration;
-use actionlint::fix_application::unified_diff;
-use actionlint::report_rendering::{ReportFormat, ReportOptions, render_report};
+use actionlint::report_rendering::{ReportFormat, ReportOptions, TerminalColors, render_report};
 use actionlint::{
-    CommandLineSettings, InMemoryFileSystem, TerminalColors, builtin_rule_set,
-    check_configuration_file, effective_settings,
+    CheckSettings, builtin_rule_listings, check_configuration_file, effective_settings,
+    render_rules_listing, rule_explanation,
 };
-use actionlint_language_server::{builtin_rule_listings, render_rules_listing, rule_explanation};
+use actionlint_builtin_rules::builtin_rule_set;
+use actionlint_command_line::terminal_output::unified_diff;
+use actionlint_compiled_plugin_components_for_tests::{
+    host_protocol_probe_plugin_component, step_name_required_plugin_component,
+};
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
 use serde_json::{Value, json};
 
 use crate::command_line_test_support::{
-    Finding, JsonCheckReport, MISBEHAVING_PLUGIN, STEP_NAME_REQUIRED_PLUGIN, ScratchTree,
-    actionlint_in, finding, findings_of_json_report, json_check_report_of,
-    offline_json_check_report, parsed_json, plugin_component, run_in, text,
+    Finding, JsonCheckReport, ScratchTree, actionlint_in, finding, findings_of_json_report,
+    json_check_report_of, offline_json_check_report, parsed_json, run_in, text,
 };
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
@@ -835,7 +838,7 @@ fn config_validate_prints_the_text_report_of_the_configuration_problems() {
     let settings = effective_settings(
         &file_system,
         Path::new("."),
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
         None,
     )
     .unwrap();
@@ -1034,7 +1037,7 @@ fn rules_list_prints_the_listing_of_the_builtin_rules() {
 fn rules_list_adds_the_rules_of_the_configured_plugins_with_their_script_languages() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-rules-list-plugin-rules");
     fs::copy(
-        plugin_component(MISBEHAVING_PLUGIN),
+        host_protocol_probe_plugin_component().path(),
         tree.path("misbehaving.wasm"),
     )
     .unwrap();
@@ -1084,7 +1087,7 @@ fn rules_list_adds_the_rules_of_the_configured_plugins_with_their_script_languag
 fn rules_list_and_rules_explain_in_a_subdirectory_load_the_plugins_of_the_project_root() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-rules-in-a-subdirectory");
     fs::copy(
-        plugin_component(MISBEHAVING_PLUGIN),
+        host_protocol_probe_plugin_component().path(),
         tree.path("misbehaving.wasm"),
     )
     .unwrap();
@@ -1120,7 +1123,7 @@ fn rules_list_and_rules_explain_load_the_plugins_of_the_configuration_variable()
     let tree =
         ScratchTree::git_repository_in_target_directory("commands-rules-configuration-variable");
     fs::copy(
-        plugin_component(MISBEHAVING_PLUGIN),
+        host_protocol_probe_plugin_component().path(),
         tree.path("misbehaving.wasm"),
     )
     .unwrap();
@@ -1157,7 +1160,7 @@ fn rules_list_and_rules_explain_load_the_plugins_of_the_configuration_variable()
 
 #[test]
 fn plugin_inspect_lists_the_rules_of_a_component_with_their_script_languages() {
-    let component = plugin_component(MISBEHAVING_PLUGIN);
+    let component = host_protocol_probe_plugin_component().path();
     let component = component.to_str().unwrap();
     let inspected = parsed_json(&run_in(
         manifest_directory(),
@@ -1224,7 +1227,7 @@ const MISSING_STEP_NAME: &str = "example:step-name-required/missing-step-name";
 fn repository_with_the_example_plugin_file(name: &str) -> ScratchTree {
     let tree = ScratchTree::git_repository_in_target_directory(name);
     fs::copy(
-        plugin_component(STEP_NAME_REQUIRED_PLUGIN),
+        step_name_required_plugin_component().path(),
         tree.path("example.wasm"),
     )
     .unwrap();

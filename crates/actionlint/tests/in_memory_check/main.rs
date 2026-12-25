@@ -1,15 +1,18 @@
+mod remote_data_retrieved_by_the_caller;
+
 use indoc::{formatdoc, indoc};
 use std::path::{Path, PathBuf};
 
-use actionlint::{
-    CheckError, CheckedProject, InMemoryCheckError, InMemoryFile, InMemoryFilePathProblem,
-    InMemoryRemoteRepositoryFiles, PluginReference, RemoteFileCachePolicy, RemoteRepositoryFiles,
-    check_in_memory_files,
+use actionlint::in_memory_check::{
+    InMemoryCheckError, InMemoryFile, InMemoryFilePathProblem, check_in_memory_files,
 };
-use actionlint_host_interfaces::{
-    RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
-};
+use actionlint::{CheckError, CheckedProject, PluginReference};
 use actionlint_project_model::DocumentOrigin;
+use actionlint_project_model::host_ports::{
+    RemoteFileCachePolicy, RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles,
+    RemoteRepositoryHost, RemoteRevision,
+};
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 
 #[path = "../shared_support/located_text.rs"]
 mod located_text;
@@ -231,7 +234,7 @@ fn paths_must_be_relative_repository_paths_given_once() {
     );
     similar_asserts::assert_eq!(
         actual: InMemoryCheckError::Check(CheckError::NoCacheDirectory).help(),
-        expected: Some("pass --cache-directory or set network.cache-directory")
+        expected: None
     );
     similar_asserts::assert_eq!(
         actual: check_in_memory_files(&[], None, &remote_with_checkout),

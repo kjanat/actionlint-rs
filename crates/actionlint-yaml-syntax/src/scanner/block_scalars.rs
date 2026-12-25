@@ -1,4 +1,5 @@
-use crate::positions::span_between;
+use actionlint_source_text::Span;
+
 use crate::scalar_source_map::{DecodedScalarBuilder, ScalarSourceSegmentOrigin};
 use crate::scanner::{Scanner, is_blank, is_line_break};
 use crate::syntax_problems::YamlSyntaxProblemKind;
@@ -98,7 +99,7 @@ impl Scanner<'_> {
                 value,
                 source_map,
             }),
-            span_between(start, content_end),
+            Span::between_offsets_saturating(start, content_end),
         );
     }
 
@@ -151,7 +152,7 @@ impl Scanner<'_> {
                 Some('0') if explicit_indentation_indicator.is_none() => {
                     self.report(
                         YamlSyntaxProblemKind::InvalidBlockScalarHeader,
-                        span_between(self.position, self.position + 1),
+                        Span::between_offsets_saturating(self.position, self.position + 1),
                     );
                 }
                 _ => break,
@@ -178,7 +179,7 @@ impl Scanner<'_> {
             }
             self.report(
                 YamlSyntaxProblemKind::InvalidBlockScalarHeader,
-                span_between(start, self.position),
+                Span::between_offsets_saturating(start, self.position),
             );
         }
         self.advance();
@@ -211,7 +212,7 @@ impl Scanner<'_> {
                 // [block-scalar-tab]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1527-L1530
                 self.report(
                     YamlSyntaxProblemKind::TabInIndentation,
-                    span_between(self.position, self.position + 1),
+                    Span::between_offsets_saturating(self.position, self.position + 1),
                 );
                 let line_is_empty = self
                     .rest()

@@ -3,6 +3,7 @@ mod core_schema;
 mod expression_keys;
 mod github_yaml_verdicts;
 mod never_panics;
+mod node_at_span;
 mod parse_limits;
 mod scalar_source_maps;
 mod specification_examples;

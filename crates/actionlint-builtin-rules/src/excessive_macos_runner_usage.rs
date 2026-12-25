@@ -1,13 +1,20 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_syntax::{Expression, ExpressionKind};
-use actionlint_expression_types::{ConstantValue, evaluate_constant};
-use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
-use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile};
-use actionlint_workflow_model::{
-    Concurrency, Condition, EmbeddedExpression, InterpolatedSegment, Job, RawValue, RunnerHosting,
-    RunnerOperatingSystem, ScheduledJobRunner, StaticCondition, TRIGGER_EVENT_NAMES, Templated,
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
+};
+use actionlint_github_actions_expressions::runner_values::{RunnerExpressionValue, is_truthy};
+use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::WorkflowFile;
+use actionlint_workflow_documents::model::{
+    Concurrency, Condition, EmbeddedExpression, InterpolatedSegment, Job, RawValue, Templated,
     TemplatedMappingEntry, Trigger, TriggerConfiguration, TriggerEvent, TriggerEventName, Workflow,
-    raw_values_equal, scheduled_runners_of_job, static_condition,
+};
+use actionlint_workflow_documents::model_queries::{
+    RunnerHosting, RunnerOperatingSystem, ScheduledJobRunner, StaticCondition, raw_values_equal,
+    scheduled_runners_of_job, static_condition,
 };
 
 use crate::expression_rule_support::{reference_path, substituted};
@@ -112,10 +119,7 @@ fn mac_os_jobs(workflow: &Workflow) -> Vec<MacOsJob<'_>> {
 
 fn event_name(trigger: &Trigger) -> &str {
     match &trigger.event.value {
-        TriggerEventName::Known(event) => TRIGGER_EVENT_NAMES
-            .iter()
-            .find(|(known, _)| known == event)
-            .map_or("", |(_, name)| name),
+        TriggerEventName::Known(event) => event.name(),
         TriggerEventName::Unrecognized(name) => name,
     }
 }
@@ -355,8 +359,8 @@ fn may_cancel_in_progress(concurrency: Option<&Concurrency>, event: &str) -> boo
         }
         Some(Concurrency::Group(Templated::SingleExpression(expression))) => {
             match evaluate_for_run(&expression.expression, event, None) {
-                ConstantValue::Known(LooseJsonValue::Object(mapping)) => {
-                    mapping.get("cancel-in-progress") == Some(&LooseJsonValue::Boolean(true))
+                ConstantValue::Known(RunnerExpressionValue::Object(mapping)) => {
+                    mapping.get("cancel-in-progress") == Some(&RunnerExpressionValue::Boolean(true))
                 }
                 ConstantValue::Known(_) => false,
                 ConstantValue::DependsOnRuntime => {
@@ -377,7 +381,7 @@ fn may_cancel_in_progress(concurrency: Option<&Concurrency>, event: &str) -> boo
                 Some(Templated::SingleExpression(expression)) => {
                     match evaluate_for_run(&expression.expression, event, None) {
                         ConstantValue::Known(value) => {
-                            value == LooseJsonValue::Boolean(true) && !per_run()
+                            value == RunnerExpressionValue::Boolean(true) && !per_run()
                         }
                         ConstantValue::DependsOnRuntime => true,
                     }
@@ -467,10 +471,12 @@ fn mapping_has_per_run_group(expression: &Expression, event: &str) -> bool {
     }
     let group_of =
         |run_identifier: &str| match evaluate_for_run(expression, event, Some(run_identifier)) {
-            ConstantValue::Known(LooseJsonValue::Object(mapping)) => match mapping.get("group") {
-                Some(LooseJsonValue::String(group)) => Some(group.clone()),
-                Some(_) | None => None,
-            },
+            ConstantValue::Known(RunnerExpressionValue::Object(mapping)) => {
+                match mapping.get("group") {
+                    Some(RunnerExpressionValue::String(group)) => Some(group.clone()),
+                    Some(_) | None => None,
+                }
+            }
             ConstantValue::Known(_) | ConstantValue::DependsOnRuntime => None,
         };
     let Some(group) = group_of(RUN_IDENTIFIER_MARKER) else {

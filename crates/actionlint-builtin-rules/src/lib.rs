@@ -38,6 +38,7 @@ mod expression_type;
 mod glob;
 #[cfg(test)]
 mod glob_tests;
+pub mod go_rule_names;
 mod identifier_validation;
 mod if_condition;
 mod inserted_mapping;
@@ -56,6 +57,7 @@ mod missing_permissions;
 mod misspelled_action_metadata_key;
 mod mixed_type_comparisons;
 mod mixed_type_matrix_filters;
+mod node_release_schedule;
 mod numeric_values;
 mod object_rendered_as_text;
 mod parallel_steps;
@@ -66,8 +68,8 @@ mod required_input;
 mod reusable_workflow_path;
 mod run_script_reading_or_unevaluated_place;
 mod run_script_source_span;
+pub mod runner_file_records;
 mod runner_label;
-mod runner_label_patterns;
 mod runner_support;
 mod runtime_lifecycle;
 mod script_injection;
@@ -98,6 +100,7 @@ mod uses_reference;
 mod vendor_lock_in;
 mod workflow_call;
 mod workflow_call_interface;
+pub mod workflow_command_lines;
 mod workflow_command_syntax;
 mod workflow_dispatch_input;
 mod workflow_entry_job;
@@ -109,13 +112,13 @@ mod yaml_syntax_problem_wording;
 mod yaml_syntax_problem_wording_tests;
 
 use actionlint_diagnostic::DiagnosticWording;
-use actionlint_github_runner_compatibility::{
+use actionlint_glob_matching::FilterPatternProblemKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     LifecyclePolicy, LifecycleRuleLevel, WorkflowService,
 };
-use actionlint_glob_matching::FilterPatternProblemKind;
-use actionlint_rule_api::{InvalidRuleDeclaration, RuleSet};
-use actionlint_shell_command_analysis::CustomShells;
-use actionlint_suppression_policy::RuleEnablement;
+use actionlint_project_model::step_shells::CustomShells;
+use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
+use actionlint_rule_analysis::rule_runner::RuleSet;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
 pub use crate::action_branding::{
@@ -271,9 +274,6 @@ pub use crate::runner_label::{
     CONFLICTING_RUNNER_LABELS, EMPTY_RUNNER_LABEL_LIST, INVALID_RUNNER_GROUP_NAME,
     NO_RUNNER_MATCHES_INVENTORY, RepositoryRunnerLabels, RunnerLabel, UNKNOWN_RUNNER_LABEL,
 };
-pub use crate::runner_label_patterns::{
-    RunnerLabelPattern, RunnerLabelPatternProblem, parse_runner_label_pattern,
-};
 pub use crate::runner_support::{
     RUNNER_DEPRECATED, RUNNER_SUPPORT_ENDS, RUNNER_SUPPORT_STARTS, RUNNER_UNSUPPORTED,
     RunnerSupport,
@@ -284,10 +284,6 @@ pub use crate::runtime_lifecycle::{
 pub use crate::script_injection::{SECRET_INTERPOLATION, ScriptInjection, UNTRUSTED_INTERPOLATION};
 pub use crate::script_interpolation::{
     SCALAR_PASTED_INTO_SCRIPT_TEXT, ScriptInterpolation, VALUE_MAY_CHANGE_SCRIPT_SYNTAX,
-};
-pub use crate::script_shell::{
-    ScriptReaderChoice, ScriptShell, UncheckedScriptShell, posix_shell_invocation,
-    script_reader_choice,
 };
 pub use crate::shell_name::{
     SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER, ShellName, UNKNOWN_SHELL_NAME,
@@ -497,10 +493,4 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(ExcessiveMacOsRunnerUsage {
             limit: inputs.mac_os_jobs_per_matrix_limit,
         })
-}
-
-pub fn builtin_rule_enablement() -> Result<RuleEnablement, InvalidRuleDeclaration> {
-    Ok(RuleEnablement::defaults_declared_by(
-        &builtin_rule_set()?.declarations(),
-    ))
 }

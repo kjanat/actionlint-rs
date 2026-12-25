@@ -1,10 +1,13 @@
 use std::fmt;
-use std::fs::{self, OpenOptions};
-use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::fs;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use actionlint::{FileSystem, NativeFileSystem};
+use actionlint_native_host_implementations::atomic_file_write::{
+    ExistingTemporaryFile, FileSynchronization, StagedFile, StagedFileOptions,
+};
+use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
+use actionlint_project_model::host_ports::FileSystem;
 
 static NEXT_STAGED_FILE_NUMBER: AtomicU64 = AtomicU64::new(0);
 
@@ -43,17 +46,7 @@ impl fmt::Display for FixedFileReplacementFailure {
 
 struct StagedReplacement<'file> {
     file: &'file FixedFile,
-    target: PathBuf,
-    staged: PathBuf,
-    renamed: bool,
-}
-
-impl Drop for StagedReplacement<'_> {
-    fn drop(&mut self) {
-        if !self.renamed {
-            drop(fs::remove_file(&self.staged));
-        }
-    }
+    staged: StagedFile,
 }
 
 pub struct StagedReplacements<'file> {
@@ -79,25 +72,19 @@ fn stage(file: &FixedFile) -> std::io::Result<StagedReplacement<'_>> {
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let staged_path = target.with_file_name(format!(
-        ".{file_name}.actionlint-fix-{}-{}",
-        std::process::id(),
-        NEXT_STAGED_FILE_NUMBER.fetch_add(1, Ordering::Relaxed)
-    ));
-    let mut staged_file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&staged_path)?;
-    let replacement = StagedReplacement {
-        file,
-        target,
-        staged: staged_path,
-        renamed: false,
+    let options = StagedFileOptions {
+        temporary_file_name: format!(
+            ".{file_name}.actionlint-fix-{}-{}",
+            std::process::id(),
+            NEXT_STAGED_FILE_NUMBER.fetch_add(1, Ordering::Relaxed)
+        )
+        .into(),
+        existing_temporary_file: ExistingTemporaryFile::Reject,
+        permissions: Some(permissions),
+        synchronization: FileSynchronization::SynchronizeWithTheDisk,
     };
-    staged_file.write_all(file.fixed_text.as_bytes())?;
-    staged_file.set_permissions(permissions)?;
-    staged_file.sync_all()?;
-    Ok(replacement)
+    let staged = StagedFile::stage(&target, file.fixed_text.as_bytes(), &options)?;
+    Ok(StagedReplacement { file, staged })
 }
 
 pub fn stage_replacements(
@@ -129,7 +116,7 @@ pub fn commit_replacements(
         written: Vec::new(),
         changed_after_the_check: staged.changed_after_the_check,
     };
-    for mut replacement in staged.staged {
+    for replacement in staged.staged {
         let path = replacement.file.path.clone();
         let unchanged = unchanged_since_the_check(replacement.file).map_err(|failure| {
             FixedFileReplacementFailure {
@@ -141,14 +128,14 @@ pub fn commit_replacements(
             replacements.changed_after_the_check.push(path);
             continue;
         }
-        fs::rename(&replacement.staged, &replacement.target).map_err(|error| {
-            FixedFileReplacementFailure {
+        replacement
+            .staged
+            .replace_target()
+            .map_err(|error| FixedFileReplacementFailure {
                 path: path.clone(),
                 detail: error.to_string(),
                 written: replacements.written.clone(),
-            }
-        })?;
-        replacement.renamed = true;
+            })?;
         replacements.written.push(path);
     }
     Ok(replacements)
@@ -157,7 +144,7 @@ pub fn commit_replacements(
 #[cfg(all(test, unix))]
 mod tests {
     use std::os::unix::fs::PermissionsExt;
-    use std::path::Path;
+    use std::path::PathBuf;
 
     use super::*;
 

@@ -1,11 +1,14 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_expression_syntax::{
+use actionlint_github_actions_expressions::syntax::{
     RUNNER_EXPRESSION_LENGTH_LIMIT, SyntaxError, SyntaxErrorKind, TokenKind, UnexpectedInput,
     runner_expression_length,
 };
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
-use actionlint_typed_project_expressions::ExpressionOccurrence;
-use actionlint_workflow_model::{InterpolatedSegment, InterpolatedText};
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::Expression;
+use actionlint_workflow_documents::model::{InterpolatedSegment, InterpolatedText};
 
 use crate::expression_rule_support::{
     character_name, owning_workflow, quoted_short_visible_text, source_span,
@@ -179,7 +182,6 @@ fn syntax_error_wording(
 fn syntax_error_message(error: &SyntaxError, written: &str, refusal: &str) -> String {
     match &error.kind {
         SyntaxErrorKind::NulCharacter => "the expression contains U+0000".to_owned(),
-        SyntaxErrorKind::UnexpectedEndOfInput => "the expression ends too early".to_owned(),
         SyntaxErrorKind::UnexpectedCharacterInExpression { found } => format!(
             "{} isn't valid inside ${{{{ }}}}, {refusal}",
             character_name(*found)

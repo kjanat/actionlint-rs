@@ -3,15 +3,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use actionlint_host_interfaces::{
-    CommitId, CommittedFileLocation, InMemoryRemoteRepositoryFiles, RemoteCommit,
-    RemoteFileContent, RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles,
-    RemoteRepositoryHost, RemoteRevision, RevisionResolution, SystemClock,
+use actionlint_native_host_implementations::clock::SystemClock;
+use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
+use actionlint_project_model::host_ports::{
+    CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
+    RemoteCommit, RemoteFileCachePolicy, RemoteFileContent, RemoteFileLocation, RemoteRepository,
+    RemoteRepositoryFiles, RemoteRepositoryHost, RemoteRevision, RevisionResolution,
 };
-use actionlint_reference_resolution::{
-    CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
-    RemoteFileCachePolicy,
-};
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 use serde_json::Value;
 
 use crate::binary_under_test::actionlint_command;
@@ -274,11 +273,3 @@ pub fn offline_json_check_report(
 ) -> JsonCheckReport {
     json_check_report_of(&offline_json_check(directory, cache_directory, arguments))
 }
-
-pub fn plugin_component(file_name: &str) -> PathBuf {
-    actionlint_compiled_plugins_for_tests::compiled_plugin(file_name)
-}
-
-pub const STEP_NAME_REQUIRED_PLUGIN: &str = "actionlint_example_step_name_required_plugin.wasm";
-pub const MISBEHAVING_PLUGIN: &str = "actionlint_example_misbehaving_plugin.wasm";
-pub const RSHELLCHECK_PLUGIN: &str = "actionlint_plugin_rshellcheck.wasm";

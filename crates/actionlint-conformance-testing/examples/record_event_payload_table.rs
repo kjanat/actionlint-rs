@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use actionlint_conformance_testing::event_payload_table::{
+use actionlint_conformance_testing::source_generators::event_payload_table::{
     generate_event_payload_table, generated_event_payload_table_path, payload_catalogue_path,
 };
 

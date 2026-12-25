@@ -1,7 +1,11 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_expression_types::{ExpressionProblemKind, ExpressionSite};
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
-use actionlint_typed_project_expressions::ExpressionOccurrence;
+use actionlint_github_actions_expressions::expression_problems::ExpressionProblemKind;
+use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::Expression;
 
 use crate::expression_rule_support::{analyzed_problems, context_list, quoted_list, source_span};
 

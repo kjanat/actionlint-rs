@@ -1,0 +1,33 @@
+on: push
+jobs:
+  on-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo linux
+  on-windows:
+    runs-on: windows-latest
+    steps:
+      - run: echo windows
+  in-a-container:
+    runs-on: ubuntu-latest
+    container: alpine:3
+    steps:
+      - run: echo container
+  on-a-label:
+    runs-on: my-runner
+    steps:
+      - run: print(1)
+        shell: python
+      - run: echo label
+  with-a-default-from-an-expression:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: ${{ inputs.shell }}
+    steps:
+      - run: echo defaults
+  in-a-container-from-an-expression:
+    runs-on: ubuntu-latest
+    container: ${{ vars.IMAGE }}
+    steps:
+      - run: echo container expression

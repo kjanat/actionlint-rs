@@ -1,9 +1,12 @@
 use actionlint_diagnostic::{GithubRejection, Severity};
-use actionlint_rule_api::{
-    ContainerOrService, ContainerOrServiceView, ContainerRole, Reporter, Rule, RuleCode,
-    RuleContext, RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::{Container, RunnerOperatingSystem, Templated};
+use actionlint_rule_analysis::subjects::{
+    ContainerOrService, ContainerOrServiceView, ContainerRole,
+};
+use actionlint_workflow_documents::model::{Container, Templated};
+use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
 
 pub struct ContainerRunner;
 

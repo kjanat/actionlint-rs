@@ -1,9 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
-use actionlint_rule_api::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, UsesReference,
-    UsesReferenceView,
+use actionlint_rule_analysis::rule_interface::{
+    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::{
+use actionlint_rule_analysis::subjects::{UsesReference, UsesReferenceView};
+use actionlint_workflow_documents::model::{
     ActionHost, HostScheme, RepositoryReference, UsesReference as UsesReferenceDeclaration,
     UsesSpecification,
 };

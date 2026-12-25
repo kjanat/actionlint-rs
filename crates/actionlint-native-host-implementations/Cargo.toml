@@ -1,0 +1,26 @@
+[package]
+name        = "actionlint-native-host-implementations"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "File system, Git, HTTPS and the remote file cache on disk for a native host"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
+
+[package.metadata.actionlint]
+compile-target = "native"
+
+[dependencies]
+actionlint-project-model = { workspace = true }
+dirs                     = { workspace = true }
+serde                    = { workspace = true }
+serde_json               = { workspace = true }
+sha2                     = { workspace = true }
+ureq                     = { workspace = true }
+
+[dev-dependencies]
+indoc                     = { workspace = true }
+similar-asserts.workspace = true
+
+[lints]
+workspace = true

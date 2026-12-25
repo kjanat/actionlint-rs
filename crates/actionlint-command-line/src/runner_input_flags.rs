@@ -1,11 +1,10 @@
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use actionlint::{
-    CalendarDate, RunnerHostInputs, RunnerProviderChoice, RunnerTarget, WorkflowService,
-    WorkflowServiceProblem,
+use actionlint::{RunnerHostInputs, RunnerProviderChoice, RunnerTarget};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
+    CalendarDate, WorkflowService, WorkflowServiceProblem,
 };
 use fujo::{CliError, Flag, flag};
 
@@ -63,13 +62,6 @@ pub fn runner_input_flags() -> RunnerInputFlags {
             .value_hint("version")
             .describe("GitHub Enterprise Server version, when known"),
     }
-}
-
-pub fn today_in_utc() -> CalendarDate {
-    let seconds = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs());
-    CalendarDate::from_days_since_unix_epoch(i64::try_from(seconds / 86_400).unwrap_or(i64::MAX))
 }
 
 pub fn read_runner_snapshot(path: &Path) -> io::Result<Vec<u8>> {

@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const directoriesWithRustSources = ['crates', 'plugins', 'examples'];
+const directoriesWithRustSources = ['crates', 'plugins', 'examples', 'test-fixtures'];
 const mostEscapedLineBreaksInOneStringLiteral = 1;
 
 export function commentsStringsAndCharactersIn(rustSource) {

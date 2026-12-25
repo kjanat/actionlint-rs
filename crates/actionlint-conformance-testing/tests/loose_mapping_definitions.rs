@@ -1,5 +1,5 @@
 use actionlint_conformance_testing::GithubTemplateSchema;
-use actionlint_conformance_testing::loose_mapping_definitions::{
+use actionlint_conformance_testing::source_generators::loose_mapping_definitions::{
     LooseMappingDocumentKind, LooseMappingTableRow, LooseMappingValueAcceptance,
     generate_loose_mapping_definitions, generated_loose_mapping_definitions_path,
     loose_mapping_table_rows,
@@ -16,7 +16,7 @@ fn the_checked_in_loose_mapping_table_matches_the_upstream_schemas() {
     similar_asserts::assert_eq!(
         actual: generate_loose_mapping_definitions(&workflow, &action_manifest).unwrap(),
         expected: recorded,
-        "run `mise run record:loose-mappings` and commit crates/actionlint-workflow-lowering/src/loose_mapping_definitions.rs"
+        "run `mise run record:loose-mappings` and commit crates/actionlint-workflow-documents/src/lowering/loose_mapping_definitions.rs"
     );
 }
 

@@ -1,24 +1,27 @@
 use indoc::indoc;
 use std::collections::BTreeSet;
 
-use actionlint::report_rendering::{
-    JsonBlocking, JsonByteSpan, JsonColumnUnit, JsonDiagnostic, JsonLocation, JsonPosition,
-    JsonReport, JsonRuleDefect, JsonSeverity,
-};
-use actionlint::{
-    CalendarDate, RunnerHostInputs, RunnerProviderChoice, RunnerTarget, WorkflowService,
-    WorkflowServiceProblem,
-};
+use actionlint::report_rendering::{JsonReport, JsonRuleDefect};
+use actionlint::{RunnerHostInputs, RunnerProviderChoice, RunnerTarget};
+use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
 use actionlint_conformance_testing::go_comparison::{
     BOUNDED_FIXTURE_MANIFEST, CodedFindingPosition, ComparisonInputIdentifier, ComparisonPlugins,
     EnforcedPolicyFixture, FindingDifferences, FindingPosition, FixtureGoArgumentError,
     GoTestProject, GoTestProjectFile, INPUT_CONFIGURATION_FILE_NAME, InputTexts,
-    REFERENCE_CHECKOUT_DIRECTORY, REFERENCE_CORPUS_DIRECTORY, RUST_CONFIGURATION_WITHOUT_SETTINGS,
-    RecordedGoCheckFlags, RecordedGoFinding, RecordedGoFindings, RecordedGoFindingsError,
-    RecordedGoInput, RustCheckInputs, RustFinding, RustFindingsError, comparison_input_identifiers,
-    finding_differences, go_test_project, is_reference_corpus_workflow, observe_rust_findings,
-    pinned_upstream_actionlint_commit, read_input_texts, read_recorded_go_findings,
-    recorded_go_check_flags, rust_configuration_text, rust_findings_of_report, sha256_hexadecimal,
+    PluginComponentFile, REFERENCE_CHECKOUT_DIRECTORY, REFERENCE_CORPUS_DIRECTORY,
+    RUST_CONFIGURATION_WITHOUT_SETTINGS, RecordedGoCheckFlags, RecordedGoFinding,
+    RecordedGoFindings, RecordedGoFindingsError, RecordedGoInput, RustCheckInputs, RustFinding,
+    RustFindingsError, comparison_input_identifiers, finding_differences, go_test_project,
+    is_reference_corpus_workflow, observe_rust_findings, pinned_upstream_actionlint_commit,
+    read_input_texts, read_recorded_go_findings, recorded_go_check_flags, rust_configuration_text,
+    rust_findings_of_report, sha256_hexadecimal,
+};
+use actionlint_diagnostic::serialized_findings::{
+    SerializedBlocking, SerializedByteSpan, SerializedColumnUnit, SerializedDiagnostic,
+    SerializedLocation, SerializedPosition, SerializedSeverity,
+};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
+    CalendarDate, WorkflowService, WorkflowServiceProblem,
 };
 
 fn position(line: u32, rule: &str) -> FindingPosition {
@@ -360,9 +363,12 @@ fn the_rust_check_runs_offline_on_the_input_with_the_configuration_of_the_fixtur
     );
 }
 
-fn report_with(diagnostics: Vec<JsonDiagnostic>, rule_defects: Vec<JsonRuleDefect>) -> JsonReport {
+fn report_with(
+    diagnostics: Vec<SerializedDiagnostic>,
+    rule_defects: Vec<JsonRuleDefect>,
+) -> JsonReport {
     JsonReport {
-        column_unit: JsonColumnUnit::UnicodeScalarValues,
+        column_unit: SerializedColumnUnit::UnicodeScalarValues,
         complete: true,
         reasons_for_incompleteness: Vec::new(),
         diagnostics,
@@ -372,22 +378,22 @@ fn report_with(diagnostics: Vec<JsonDiagnostic>, rule_defects: Vec<JsonRuleDefec
     }
 }
 
-fn diagnostic_at(file: Option<&str>, start: Option<JsonPosition>) -> JsonDiagnostic {
-    JsonDiagnostic {
+fn diagnostic_at(file: Option<&str>, start: Option<SerializedPosition>) -> SerializedDiagnostic {
+    SerializedDiagnostic {
         rule: "events".to_owned(),
         code: "code".to_owned(),
-        severity: JsonSeverity::Error,
+        severity: SerializedSeverity::Error,
         message: "text".to_owned(),
         help: None,
-        location: JsonLocation {
+        location: SerializedLocation {
             file: file.map(str::to_owned),
-            byte_span: JsonByteSpan { start: 0, end: 0 },
+            byte_span: SerializedByteSpan { start: 0, end: 0 },
             start,
             end: start,
         },
         reported_through: Vec::new(),
         fixes: Vec::new(),
-        blocking: JsonBlocking::BlocksTheCheck,
+        blocking: SerializedBlocking::BlocksTheCheck,
         lifecycle: None,
     }
 }
@@ -395,7 +401,7 @@ fn diagnostic_at(file: Option<&str>, start: Option<JsonPosition>) -> JsonDiagnos
 #[test]
 fn a_report_becomes_findings_unless_it_has_rule_defects_or_unplaced_diagnostics() {
     let identifier = input("bounded/workflow.yml");
-    let position = Some(JsonPosition { line: 2, column: 3 });
+    let position = Some(SerializedPosition { line: 2, column: 3 });
     let findings = rust_findings_of_report(
         &identifier,
         report_with(
@@ -1092,7 +1098,10 @@ fn the_rust_check_of_an_input_takes_its_runner_inputs_and_runs_errexit_status_wi
         },
         enforced_lifecycle_policies: Vec::new(),
         plugins: Some(ComparisonPlugins::rshellcheck(
-            actionlint_compiled_plugins_for_tests::compiled_plugins_directory(),
+            PluginComponentFile {
+                path: rshellcheck_plugin_component().path(),
+                bytes: rshellcheck_plugin_component().bytes(),
+            },
         )),
     };
     let findings = observe_rust_findings(

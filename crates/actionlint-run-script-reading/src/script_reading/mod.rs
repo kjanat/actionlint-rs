@@ -6,8 +6,7 @@ mod rust_language;
 
 use std::ops::Range;
 
-use actionlint_shell_command_analysis::ScriptLanguage;
-use actionlint_shell_command_analysis::ShellDialect;
+use actionlint_project_model::step_shells::{ScriptLanguage, ShellDialect};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ScriptReaderLanguage {
@@ -18,7 +17,7 @@ pub enum ScriptReaderLanguage {
 }
 
 impl ScriptReaderLanguage {
-    pub fn of_script_language(language: &ScriptLanguage) -> Option<Self> {
+    pub(crate) fn of_script_language(language: &ScriptLanguage) -> Option<Self> {
         Some(match language.as_str() {
             "bash" => Self::PosixShell(ShellDialect::Bash),
             "sh" => Self::PosixShell(ShellDialect::Sh),

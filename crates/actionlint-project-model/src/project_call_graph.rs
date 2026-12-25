@@ -1,16 +1,19 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use actionlint_workflow_model::{
-    InheritedEnvironment, Job, JobKind, RunnerKnowledge, RunnerOperatingSystem, StepExecution,
-    StepSequenceOwner, UndeterminedRunnerPlatform, Workflow, runner_knowledge_of_job,
+use actionlint_workflow_documents::model::{
+    Job, JobKind, StepExecution, StepSequenceOwner, Workflow,
+};
+use actionlint_workflow_documents::model_queries::{
+    RunnerKnowledge, RunnerOperatingSystem, UndeterminedRunnerPlatform, runner_knowledge_of_job,
     runner_operating_system_of_job,
 };
 
 use crate::call_graph::{
     CacheModeGrant, CallEdges, CallerGrants, PermissionGrant, WorkflowCallSite, WorkflowInvocation,
-    effective_caller_grants, merge_invocation, starts_from_events, workflow_call_sites_of,
+    effective_caller_grants, merge_invocation, workflow_call_sites_of,
 };
+use crate::inherited_environment::InheritedEnvironment;
 use crate::step_site_settings::{WorkspaceCheckout, initial_workspace_of_job};
 use crate::step_sites::{StepSite, index_step_sites};
 use crate::{DocumentId, DocumentOrigin, Project, ProjectDocument, StepReference, UsesLocation};
@@ -237,7 +240,9 @@ impl<'project> ProjectCallGraph<'project> {
         let mut cut_short = false;
         let callers = self.callers_that_invoke(document.id());
         let mut merged: Vec<(CallerGrants<'project>, Vec<UsesLocation>)> = Vec::new();
-        let starts_by_itself = document.workflow().is_none_or(starts_from_events);
+        let starts_by_itself = document
+            .workflow()
+            .is_none_or(Workflow::starts_from_an_event_other_than_workflow_call);
         if starts_by_itself || callers.is_empty() {
             merged.push((GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS, Vec::new()));
         }

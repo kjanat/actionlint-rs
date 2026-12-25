@@ -1,12 +1,12 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_project_model::UsesSiteId;
-use actionlint_rule_api::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, UsesReference,
-    UsesReferenceSite, UsesReferenceView,
+use actionlint_rule_analysis::rule_interface::{
+    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{UsesReference, UsesReferenceSite, UsesReferenceView};
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{
-    ActionHost, RepositoryReference, UsesReference as UsesReferenceKind,
+use actionlint_workflow_documents::model::{
+    ActionHost, RepositoryReference, UsesReference as UsesReferenceKind, is_full_commit_object_id,
 };
 
 /// The Go implementation ships this rule disabled.
@@ -137,12 +137,6 @@ fn written_ref_span(written: Option<&str>, value_span: Span, git_ref: &str) -> O
         ByteOffset::from_usize(start)?,
         ByteOffset::from_usize(start + git_ref.len())?,
     )
-}
-
-/// Git object ids are 40 hexadecimal digits for SHA-1 and 64 for SHA-256:
-/// https://git-scm.com/docs/hash-function-transition
-fn is_full_commit_object_id(git_ref: &str) -> bool {
-    matches!(git_ref.len(), 40 | 64) && git_ref.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 /// The OCI digest grammar is algorithm ":" encoded, with algorithm components [a-z0-9]+ joined by

@@ -4,7 +4,8 @@ use actionlint_conformance_testing::{
     ACTION_MANIFEST_ROOT_DEFINITION_NAME, AllowedContext, DefinitionName, GithubTemplateSchema,
     MaximumArgumentCount as SchemaMaximumArgumentCount, SchemaPath, WORKFLOW_ROOT_DEFINITION_NAME,
 };
-use actionlint_expression_types::{ExpressionSite, MaximumArgumentCount, SiteAvailability};
+use actionlint_github_actions_expressions::builtin_functions::MaximumArgumentCount;
+use actionlint_github_actions_expressions::expression_sites::{ExpressionSite, SiteAvailability};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SchemaDocument {

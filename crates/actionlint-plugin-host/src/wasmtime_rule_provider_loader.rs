@@ -1,0 +1,124 @@
+use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
+
+use actionlint_rule_analysis::external_rule_providers::{
+    ExternalRuleProvider, ExternalRuleProviderLoader, PluginLoadError, PluginSupport,
+};
+
+use crate::host::{CompiledComponentStorage, PluginComponent, PluginHost, PluginLimits};
+use crate::wasmtime_rule_provider::WasmtimeRuleProvider;
+
+const COMPILED_PLUGIN_COMPONENT_DIRECTORY: &str = "compiled-plugin-components";
+
+fn compiled_component_storage(user_cache_directory: Option<PathBuf>) -> CompiledComponentStorage {
+    match user_cache_directory {
+        Some(directory) => CompiledComponentStorage::ProcessMemoryAndUserCacheDirectory {
+            directory: directory.join(COMPILED_PLUGIN_COMPONENT_DIRECTORY),
+        },
+        None => CompiledComponentStorage::ProcessMemory,
+    }
+}
+
+/// Loads plugins into one [`PluginHost`], which every clone of the loader shares.
+#[derive(Clone)]
+pub struct WasmtimeRuleProviderLoader {
+    shared: Arc<HostOfTheLoader>,
+}
+
+struct HostOfTheLoader {
+    limits: PluginLimits,
+    storage: CompiledComponentStorage,
+    host: OnceLock<Result<Arc<PluginHost>, PluginLoadError>>,
+}
+
+impl WasmtimeRuleProviderLoader {
+    pub fn new(limits: PluginLimits, storage: CompiledComponentStorage) -> Self {
+        Self {
+            shared: Arc::new(HostOfTheLoader {
+                limits,
+                storage,
+                host: OnceLock::new(),
+            }),
+        }
+    }
+
+    pub fn in_user_cache_directory(
+        limits: PluginLimits,
+        user_cache_directory: Option<PathBuf>,
+    ) -> Self {
+        Self::new(limits, compiled_component_storage(user_cache_directory))
+    }
+
+    pub fn compilation_count(&self) -> usize {
+        self.shared
+            .host
+            .get()
+            .and_then(|host| host.as_ref().ok())
+            .map_or(0, |host| host.compilation_count())
+    }
+
+    fn host(&self) -> Result<Arc<PluginHost>, PluginLoadError> {
+        let shared = &*self.shared;
+        shared
+            .host
+            .get_or_init(|| PluginHost::new(shared.limits, shared.storage.clone()).map(Arc::new))
+            .clone()
+    }
+}
+
+impl ExternalRuleProviderLoader for WasmtimeRuleProviderLoader {
+    fn start(&self) -> Result<PluginSupport<'_>, PluginLoadError> {
+        let host = self.host()?;
+        Ok(PluginSupport::LoadsComponents(Box::new(move |component| {
+            let plugin = host
+                .load(PluginComponent {
+                    display_name: component.display_name,
+                    bytes: component.bytes,
+                })?
+                .with_options(component.options.to_owned());
+            let provider: Box<dyn ExternalRuleProvider> = Box::new(WasmtimeRuleProvider {
+                host: Arc::clone(&host),
+                plugin,
+            });
+            Ok(provider)
+        })))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compiled_components_go_below_the_user_cache_directory_when_the_platform_has_one() {
+        similar_asserts::assert_eq!(
+            actual: compiled_component_storage(Some(PathBuf::from("/home/user/.cache/actionlint"))),
+            expected: CompiledComponentStorage::ProcessMemoryAndUserCacheDirectory {
+                directory: PathBuf::from("/home/user/.cache/actionlint/compiled-plugin-components"),
+            }
+        );
+        similar_asserts::assert_eq!(
+            actual: compiled_component_storage(None),
+            expected: CompiledComponentStorage::ProcessMemory
+        );
+    }
+
+    #[test]
+    fn a_loader_makes_its_host_when_it_starts_and_every_clone_shares_that_host() {
+        let loader = WasmtimeRuleProviderLoader::new(
+            PluginLimits::default(),
+            CompiledComponentStorage::ProcessMemory,
+        );
+        let clone = loader.clone();
+        assert!(loader.shared.host.get().is_none());
+        similar_asserts::assert_eq!(actual: loader.compilation_count(), expected: 0);
+        assert!(matches!(
+            loader.start(),
+            Ok(PluginSupport::LoadsComponents(_))
+        ));
+        assert!(matches!(clone.shared.host.get(), Some(Ok(_))));
+        assert!(clone.start().is_ok());
+        assert!(Arc::ptr_eq(&loader.host().unwrap(), &clone.host().unwrap()));
+        similar_asserts::assert_eq!(actual: loader.compilation_count(), expected: 0);
+    }
+}

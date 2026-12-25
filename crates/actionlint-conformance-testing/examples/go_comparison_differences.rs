@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 
+use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
 use actionlint_conformance_testing::go_comparison::{
-    ComparisonPlugins, FindingPosition, RECORDED_GO_FINDINGS_FILE, conformance_crate_directory,
-    observe_go_comparison, repository_root,
+    ComparisonPlugins, FindingPosition, PluginComponentFile, RECORDED_GO_FINDINGS_FILE,
+    conformance_crate_directory, observe_go_comparison, repository_root,
 };
 use serde_json::{Value, json};
 
@@ -21,9 +22,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let observed = observe_go_comparison(
         &repository_root(),
         &conformance_crate_directory().join(RECORDED_GO_FINDINGS_FILE),
-        &ComparisonPlugins::rshellcheck(
-            actionlint_compiled_plugins_for_tests::compiled_plugins_directory(),
-        ),
+        &ComparisonPlugins::rshellcheck(PluginComponentFile {
+            path: rshellcheck_plugin_component().path(),
+            bytes: rshellcheck_plugin_component().bytes(),
+        }),
     )
     .map_err(|error| format!("{error:?}"))?;
     let mut differing = BTreeMap::new();

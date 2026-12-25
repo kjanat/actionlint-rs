@@ -1,11 +1,12 @@
-use actionlint_rule_api::{Reporter, RunStepView};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::subjects::RunStepView;
 use actionlint_run_script_reading::{
-    ScriptReading, UNCLOSED_OPENING_BRACE_LIMIT, UnlistedEnvironmentReadForm, read_script,
+    ScriptReaderChoice, ScriptReading, UNCLOSED_OPENING_BRACE_LIMIT, UnlistedEnvironmentReadForm,
+    read_script,
 };
-use actionlint_workflow_model::TextWithSourceMap;
+use actionlint_workflow_documents::model::TextWithSourceMap;
 
 use crate::run_script_source_span::source_span_of_run_script_bytes;
-use crate::script_shell::ScriptReaderChoice;
 
 /// Reads the run script with the reader of its language. A script in a language without a
 /// reader, and a script that fails to parse, is a place the rule leaves unevaluated.

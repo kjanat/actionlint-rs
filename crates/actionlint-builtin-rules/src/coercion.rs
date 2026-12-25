@@ -1,13 +1,19 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_syntax::{
+use actionlint_github_actions_expressions::builtin_functions::BuiltinFunction;
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
+};
+use actionlint_github_actions_expressions::runner_values::{RunnerExpressionValue, is_truthy};
+use actionlint_github_actions_expressions::syntax::{
     ComparisonOperator, Expression as ExpressionTree, ExpressionKind, LogicalOperator,
 };
-use actionlint_expression_types::{
-    BuiltinFunction, ConstantValue, ExpressionAnalysis, ValueType, evaluate_constant,
+use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
+use actionlint_github_actions_expressions::value_types::ValueType;
+use actionlint_project_model::typed_expressions::{ExpressionMeaning, ExpressionOccurrence};
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
-use actionlint_typed_project_expressions::{ExpressionMeaning, ExpressionOccurrence};
+use actionlint_rule_analysis::subjects::Expression;
 
 use crate::expression_rule_support::{source_span, subexpressions};
 use crate::suspicious_expression_support::{
@@ -246,18 +252,18 @@ fn argument_demand(
         BuiltinFunction::StartsWith | BuiltinFunction::EndsWith | BuiltinFunction::Contains => {
             let contains = matches!(function, BuiltinFunction::Contains);
             match constant {
-                ConstantValue::Known(LooseJsonValue::Object(_)) => EvaluationDemand::Skipped,
-                ConstantValue::Known(LooseJsonValue::Array(items))
+                ConstantValue::Known(RunnerExpressionValue::Object(_)) => EvaluationDemand::Skipped,
+                ConstantValue::Known(RunnerExpressionValue::Array(items))
                     if contains && !items.is_empty() =>
                 {
                     EvaluationDemand::Required
                 }
-                ConstantValue::Known(LooseJsonValue::Array(_)) => EvaluationDemand::Skipped,
+                ConstantValue::Known(RunnerExpressionValue::Array(_)) => EvaluationDemand::Skipped,
                 ConstantValue::Known(
-                    LooseJsonValue::Null
-                    | LooseJsonValue::Boolean(_)
-                    | LooseJsonValue::Number(_)
-                    | LooseJsonValue::String(_),
+                    RunnerExpressionValue::Null
+                    | RunnerExpressionValue::Boolean(_)
+                    | RunnerExpressionValue::Number(_)
+                    | RunnerExpressionValue::String(_),
                 ) => EvaluationDemand::Required,
                 ConstantValue::DependsOnRuntime => match subexpression_type(analysis, first) {
                     ValueType::Any => EvaluationDemand::Conditional,
@@ -272,7 +278,7 @@ fn argument_demand(
             }
         }
         BuiltinFunction::Join => match constant {
-            ConstantValue::Known(LooseJsonValue::Array(items)) if items.len() >= 2 => {
+            ConstantValue::Known(RunnerExpressionValue::Array(items)) if items.len() >= 2 => {
                 EvaluationDemand::Required
             }
             ConstantValue::Known(_) => EvaluationDemand::Skipped,

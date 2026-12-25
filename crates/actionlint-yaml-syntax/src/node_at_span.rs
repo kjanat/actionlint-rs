@@ -1,0 +1,105 @@
+use actionlint_source_text::Span;
+
+use crate::syntax_tree::{
+    CollectionStyle, MappingEntry, MappingNode, Node, NodeKind, SequenceNode, YamlStream,
+};
+
+/// The innermost node that covers a span, with the way to it from the root of its document.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NodeAtSpan<'stream> {
+    pub document_index: usize,
+    /// The collections around `node`, outermost first. Empty when `node` is the root.
+    pub path: Vec<NodePathSegment<'stream>>,
+    pub node: &'stream Node,
+}
+
+impl NodeAtSpan<'_> {
+    pub fn is_inside_a_flow_collection(&self) -> bool {
+        self.path
+            .iter()
+            .any(|segment| segment.collection_style() == CollectionStyle::Flow)
+    }
+}
+
+/// One collection on the way to a node, and the child that the way continues with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NodePathSegment<'stream> {
+    KeyOfEntry {
+        mapping: &'stream MappingNode,
+        entry: &'stream MappingEntry,
+    },
+    ValueOfEntry {
+        mapping: &'stream MappingNode,
+        entry: &'stream MappingEntry,
+    },
+    SequenceItem {
+        sequence: &'stream SequenceNode,
+        item_index: usize,
+    },
+}
+
+impl NodePathSegment<'_> {
+    pub fn collection_style(&self) -> CollectionStyle {
+        match self {
+            Self::KeyOfEntry { mapping, .. } | Self::ValueOfEntry { mapping, .. } => mapping.style,
+            Self::SequenceItem { sequence, .. } => sequence.style,
+        }
+    }
+}
+
+impl YamlStream {
+    /// Finds the innermost node whose span contains `span`.
+    ///
+    /// The first node in source order wins where two neighbours both contain an empty span.
+    /// `None` when no document root contains `span`, such as for a span in a trailing comment.
+    pub fn node_at_span(&self, span: Span) -> Option<NodeAtSpan<'_>> {
+        let (document_index, document) = self
+            .documents
+            .iter()
+            .enumerate()
+            .find(|(_, document)| document.root.span.contains_span(span))?;
+        let mut path = Vec::new();
+        let mut node = &document.root;
+        while let Some((segment, child)) = child_that_contains(node, span) {
+            path.push(segment);
+            node = child;
+        }
+        Some(NodeAtSpan {
+            document_index,
+            path,
+            node,
+        })
+    }
+}
+
+fn child_that_contains(node: &Node, span: Span) -> Option<(NodePathSegment<'_>, &Node)> {
+    match &node.kind {
+        NodeKind::Mapping(mapping) => mapping.entries.iter().find_map(|entry| {
+            if entry.key.span.contains_span(span) {
+                Some((NodePathSegment::KeyOfEntry { mapping, entry }, &entry.key))
+            } else if entry.value.span.contains_span(span) {
+                Some((
+                    NodePathSegment::ValueOfEntry { mapping, entry },
+                    &entry.value,
+                ))
+            } else {
+                None
+            }
+        }),
+        NodeKind::Sequence(sequence) => sequence
+            .items
+            .iter()
+            .enumerate()
+            .find(|(_, item)| item.span.contains_span(span))
+            .map(|(item_index, item)| {
+                (
+                    NodePathSegment::SequenceItem {
+                        sequence,
+                        item_index,
+                    },
+                    item,
+                )
+            }),
+        NodeKind::Scalar(_) | NodeKind::Alias(_) | NodeKind::Omitted(_) => None,
+    }
+}

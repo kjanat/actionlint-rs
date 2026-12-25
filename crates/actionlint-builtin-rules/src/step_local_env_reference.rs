@@ -1,16 +1,18 @@
 use actionlint_diagnostic::{DiagnosticWording, Location, Severity};
-use actionlint_expression_syntax::{Expression as ExpressionNode, ExpressionKind};
-use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
-use actionlint_project_model::{ProjectDocument, StepPosition, StepSite, steps_in_sequence};
-use actionlint_rule_api::{
-    Expression, ExpressionSettings, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
+use actionlint_github_actions_expressions::syntax::{Expression as ExpressionNode, ExpressionKind};
+use actionlint_project_model::typed_expressions::{ExpressionOccurrence, ExpressionOwner};
+use actionlint_project_model::{ProjectDocument, StepPosition, StepSite};
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{Expression, ExpressionSettings};
 use actionlint_source_text::Span;
-use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
-use actionlint_workflow_model::{
-    Defaults, EnvironmentVariables, RunnerPlatform, Step, StepExecution, StepSequenceOwner,
-    Templated, TemplatedMappingEntry,
+use actionlint_workflow_documents::model::{
+    Defaults, EnvironmentVariables, StepExecution, StepSequenceOwner, Templated,
+    TemplatedMappingEntry, steps_in_sequence,
 };
+use actionlint_workflow_documents::model_queries::RunnerPlatform;
 
 use crate::expression_rule_support::{evaluated_subexpressions, source_span};
 
@@ -170,7 +172,8 @@ impl<'project> EarlierStepEnvironment<'project> {
         let StepSequenceOwner::Job { workflow, job } = site.owner else {
             return None;
         };
-        let actionlint_workflow_model::JobKind::StepRunning(step_running) = &job.kind else {
+        let actionlint_workflow_documents::model::JobKind::StepRunning(step_running) = &job.kind
+        else {
             return None;
         };
         let document = site.document;
@@ -178,7 +181,7 @@ impl<'project> EarlierStepEnvironment<'project> {
         for environment in [
             workflow.environment_variables.as_ref(),
             step_running.environment_variables.as_ref(),
-            step_environment(site.step),
+            site.step.environment_variables(),
         ] {
             shared_and_own.extend(complete_names(environment)?);
             if mentions_export(document, environment.map(Templated::span)) {
@@ -219,7 +222,7 @@ impl<'project> EarlierStepEnvironment<'project> {
                     None => {}
                 }
             }
-            if let Some(Templated::Literal(environment)) = step_environment(step) {
+            if let Some(Templated::Literal(environment)) = step.environment_variables() {
                 for entry in &environment.value.entries {
                     if let TemplatedMappingEntry::Named { name, value } = entry
                         && !earlier.iter().any(|known| known.name == name.value)
@@ -270,18 +273,6 @@ impl<'project> EarlierStepEnvironment<'project> {
                     .iter()
                     .find(|declaration| may_name(declaration.name))
             })
-    }
-}
-
-fn step_environment(step: &Step) -> Option<&Templated<EnvironmentVariables>> {
-    match &step.execution {
-        StepExecution::RunScript(run) => run.environment_variables.as_ref(),
-        StepExecution::UsesAction(uses) => uses.environment_variables.as_ref(),
-        StepExecution::WaitForBackgroundSteps(_)
-        | StepExecution::WaitForAllBackgroundSteps(_)
-        | StepExecution::CancelBackgroundStep(_)
-        | StepExecution::Ambiguous(_)
-        | StepExecution::Undetermined => None,
     }
 }
 

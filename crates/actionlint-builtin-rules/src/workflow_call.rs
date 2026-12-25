@@ -1,21 +1,23 @@
 use std::collections::BTreeSet;
 
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Location, Severity};
-use actionlint_expression_types::ValueType;
-use actionlint_github_runner_compatibility::{
+use actionlint_github_actions_expressions::runner_values::{
     compare_ordinal_ignore_case, equals_ordinal_ignore_case,
 };
+use actionlint_github_actions_expressions::value_types::ValueType;
+use actionlint_project_model::typed_expressions::ExpressionInputValue;
 use actionlint_project_model::{
     CacheModeGrant, CallableInterface, DocumentId, PermissionGrant, Project, ProjectDocument,
     UsesCaller, UsesLocation, UsesResolution, workflow_call_configuration,
 };
-use actionlint_rule_api::{
-    JobCacheMode, Reporter, ReusableWorkflowCall, ReusableWorkflowCallView, ReusableWorkflowCallee,
-    Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::{
+    JobCacheMode, ReusableWorkflowCall, ReusableWorkflowCallView, ReusableWorkflowCallee,
 };
 use actionlint_source_text::Span;
-use actionlint_typed_project_expressions::ExpressionInputValue;
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     CacheMode, CalledWorkflowSecrets, Permissions, ScalarValue, Spanned, Templated,
     TemplatedMapping, TemplatedMappingEntry, Workflow, WorkflowCallInputType,
 };

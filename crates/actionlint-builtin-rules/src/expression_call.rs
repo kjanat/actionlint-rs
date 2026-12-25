@@ -1,13 +1,17 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
-use actionlint_expression_types::{
-    ArgumentCountRange, ExpressionProblemKind, JsonArgumentDefect, MaximumArgumentCount,
+use actionlint_github_actions_expressions::builtin_functions::{
+    ArgumentCountRange, MaximumArgumentCount,
 };
-use actionlint_github_runner_compatibility::LooseJsonSyntaxErrorReason;
-use actionlint_rule_api::{
-    Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_github_actions_expressions::expression_problems::{
+    ExpressionProblemKind, JsonArgumentDefect,
 };
+use actionlint_github_actions_expressions::runner_values::LooseJsonSyntaxErrorReason;
+use actionlint_project_model::typed_expressions::{ExpressionMeaning, ExpressionOccurrence};
+use actionlint_rule_analysis::rule_interface::{
+    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::Expression;
 use actionlint_source_text::Span;
-use actionlint_typed_project_expressions::{ExpressionMeaning, ExpressionOccurrence};
 
 use crate::expression_rule_support::{
     EventNamesAndSubexpressionTypes, PossibleEventNames, analyzed_problems, character_name,

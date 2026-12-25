@@ -1,13 +1,15 @@
 # Repository instructions
 
 actionlint-rs is the Rust implementation of actionlint, a linter for GitHub
-Actions workflows and actions. [PLAN.md](PLAN.md) holds the model, the rule
-interface, the crate layers and the order of work.
-Read it before you change a crate boundary, a model type or the `Rule` trait.
+Actions workflows and actions. [PLAN.md](PLAN.md) says which crate holds what and
+where new code goes. It describes the model and the rule interface.
+Read it before you add a module or change a crate boundary, a model type or the `Rule` trait.
 
-Every crate in PLAN.md exists under `crates/<crate name>` and holds code.
-`actionlint` is the facade: the command line, the language server and the
-browser package call its `check` pipeline.
+`actionlint` checks a repository as configured: the command line, the language
+server and the browser package call its `check` pipeline.
+
+No crate re-exports an item of another workspace crate. Import a type from the
+crate that declares it.
 
 ## The Go implementation
 
@@ -65,7 +67,7 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 <!-- rumdl-disable line-length -->
 
 - A document is a file: `WorkflowFile` or `ActionManifestFile`. An action is the target of a `uses:`.
-- Discovery and resolution assign a document's role. Lowering and rules receive it.
+- Discovery and resolution assign a document's role. `read_document` receives the document kind, and rules read the role.
 - A rule names one subject type. The engine runs the rule on every occurrence of that subject. Applicability comes from the subject.
 - A rule reads extra data through `scope()`, `inherited()`, `preceding()` and `callee()`.
 - Every rule owns the code that produces its diagnostics.
@@ -73,7 +75,7 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - A message names an invisible or unusual character by code point, such as `U+200B`.
 - Syntax differences between file kinds live in the `FileDialect` table.
 - File, Git and network access happens before analysis. Analysis reads an immutable `Project`.
-- Layer 1 and layer 2 crates build for `wasm32-unknown-unknown`.
+- A `portable` crate builds for `wasm32-unknown-unknown` and for the host from one source.
 
 ## GitHub Actions behaviour
 
@@ -89,7 +91,7 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - `uses: docker://image` runs a registry image as an action.
 - The runner parses YAML with YamlDotNet.Signed 5.3.0. The workflow service accepts two things that parser rejects: `:` inside a plain scalar in a flow collection, and a bare `!` tag. Both fail in an action manifest.
 - An event name matches without case: `PULL_REQUEST` is `pull_request`, and `push` next to `PUSH` is a duplicate key. An unknown event name fails the file.
-- GitHub loads a file with an unknown key, filter or activity type under an event. It rejects an unknown key at the workflow root and on a step.
+- GitHub loads a file with an unknown key, filter or activity type under an event other than `workflow_call`. Lowering reports an unknown key under `workflow_call` as rejected, after `workflow-call-mapping` of the runner schema, and no probe has measured it. GitHub rejects an unknown key at the workflow root and on a step.
 - `schedule` needs at least one entry with `cron`, and a known time zone. `workflow_run` rejects `workflows: []`.
 - A job container mapping needs a non-empty `image`. `container: ''` runs the job without a container. A service needs an image.
 - `background` takes no expression. `wait` and `cancel` take one. `wait-all: false` fails the file.
@@ -159,13 +161,13 @@ also applies the machine setup of the global mise configuration.
 | Command                          | What it does                                                                                             |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `mise run format`                | Formats the repository with kprint.                                                                      |
-| `mise run lint`                  | Checks formatting and runs Clippy for the host and for WebAssembly.                                      |
+| `mise run lint`                  | Checks formatting and crate boundaries. Runs Clippy for the host and WebAssembly.                        |
 | `mise run test`                  | Runs the Rust tests.                                                                                     |
 | `mise run wasm`                  | Rebuilds `pkg/` and formats it.                                                                          |
 | `mise run test:js`               | Builds the site and runs the Node.js tests.                                                              |
 | `mise run test:compatibility`    | Builds the plugins, records Go findings, then checks each recording. The Compatibility workflow runs it. |
 | `mise run check`                 | Runs `test:js`, `test` and `lint` through Turborepo.                                                     |
-| `mise run plugins`               | Builds the plugins and the example plugins for `wasm32-wasip2`. `test` runs it first.                    |
+| `mise run plugins`               | Builds the plugins, the example plugin and the fixture plugin for `wasm32-wasip2`. `test` runs it first. |
 | `mise run record:go-findings`    | Rebuilds `go_findings.json` with the Go package that pkg.pr.new builds from `master`.                    |
 | `mise run record:event-payloads` | Rebuilds the `github.event` payload table from the Go checkout's payload catalogue.                      |
 | `mise run record:loose-mappings` | Rebuilds the table of mappings without properties from the workflow and action schemas.                  |
@@ -173,22 +175,44 @@ also applies the machine setup of the global mise configuration.
 `pkg/` is build output and stays out of Git. `mise run wasm` and `mise run test:js` build it.
 
 A crate declares each workspace crate it uses in its own `Cargo.toml`.
-Add a dependency only on a crate in the same layer or a lower one.
-A new crate sets `layer` under `[package.metadata.actionlint]`. `mise run lint`
-fails on an upward dependency, on a layer 1 or layer 2 crate that fails to build
-for WebAssembly, and on a native-only dependency in the facade or in a crate that
-`pkg/` links. Put native HTTP, Git, file system and plugin code behind
-`cfg(not(target_arch = "wasm32"))`.
+A new crate needs one of the reasons in PLAN.md and sets `compile-target` under `[package.metadata.actionlint]`.
+The compile-target class is `portable`, `native`, `wasip2-guest`, `browser-artefact` or `development`.
+A `portable` crate is one source for `wasm32-unknown-unknown` and for the host.
+`mise run lint` fails on a crate without a class, and on a `portable` crate with one of these:
+
+- a Clippy warning or a build failure for WebAssembly or for the host
+- a normal dependency on a crate of another class
+- a call or a type of the standard library that touches files, processes, threads, the network,
+  environment variables or the clock, outside tests.
+  `scripts/clippy-for-portable-crates/clippy.toml` lists them for Clippy and says where such code goes
+- a line with a `cfg`, `cfg_attr` or `cfg!` that names `target_os`, `target_arch`, `target_family`,
+  `target_env`, `unix`, `windows` or `feature`, in a comment or a test too
+- a dependency under a `[target.…]` table
+- a normal external dependency outside the list that `scripts/check-crate-boundaries.mjs` keeps for that crate
+
+It fails on a `wasip2-guest` crate with a normal dependency on a crate of another class,
+on a `native` or `browser-artefact` crate with a normal dependency on a `development` crate,
+and on `lsp_types` in `crates/actionlint-language-server/src/editor_features`, in a comment or a test too.
+
+A program outside this workspace can use `actionlint-yaml-syntax`, `actionlint-glob-matching`,
+`actionlint-github-actions-expressions` and `actionlint-workflow-documents` alone. An example of
+each shows the main calls of the crate on one built-in input, in at most 80 lines, and holds one
+test of its output. The example program imports only the crate and its normal dependencies.
+`mise run lint` fails on such a crate without an example, on an example without `test = true` in
+the `Cargo.toml`, and on a workspace crate that only the dev dependencies name.
+
+Put new native HTTP, Git, file system and plugin code in a `native` crate,
+behind a trait that the `portable` crate declares.
 
 After a push to `master`, check the two workflows: CI and Pages. Compatibility starts by hand.
 
 A test that checks a recording against an `upstream/` pin or against Go at `master` carries
-`#[ignore]` and runs in `mise run test:compatibility`: the Go comparison, the event payload table,
-the freshness of the YamlDotNet verdicts and the case counts of the reference suites.
+`#[ignore]` and runs in `mise run test:compatibility`. The `test:compatibility` script in
+`package.json` names its test targets.
 `mise run test` stays green when a pin moves. A test of our own behaviour against a reference stays in `mise run test`.
 
 Name crates, types and functions in full words that say what they hold or do:
-`actionlint-github-runner-compatibility`, `StepSequenceOwner`, `lower_action_manifest`.
+`actionlint-github-actions-expressions`, `StepSequenceOwner`, `lower_action_manifest`.
 `mise run lint` fails on a banned word in any text file of the repository. The words and the
 reason for each are listed in `scripts/check-banned-words.mjs`.
 

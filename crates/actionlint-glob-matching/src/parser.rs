@@ -88,19 +88,11 @@ struct LocatedCharacter {
     span: Span,
 }
 
-fn offset_of(index: usize) -> ByteOffset {
-    ByteOffset::new(u32::try_from(index).unwrap_or(u32::MAX))
-}
-
-fn span_between(start: usize, end: usize) -> Span {
-    Span::new(offset_of(start), offset_of(end)).unwrap_or(Span::empty_at(offset_of(start)))
-}
-
 fn locate_characters(text: &str) -> Vec<LocatedCharacter> {
     text.char_indices()
         .map(|(start, character)| LocatedCharacter {
             character,
-            span: span_between(start, start + character.len_utf8()),
+            span: Span::between_offsets_saturating(start, start + character.len_utf8()),
         })
         .collect()
 }
@@ -140,7 +132,7 @@ pub(crate) fn parse_filter_pattern(
         }
         FilterPatternKind::WorkflowName => {}
     }
-    let whole_pattern = span_between(0, text.len());
+    let whole_pattern = Span::between_offsets_saturating(0, text.len());
     let Parser {
         characters,
         problems,

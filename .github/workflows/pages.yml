@@ -5,6 +5,10 @@ on:
     branches: [master]
     paths:
       - crates/**
+      - plugins/**
+      - examples/plugins/**
+      - test-fixtures/plugins/**
+      - editors/shared/**
       - examples/index.html
       - examples/playground*
       - scripts/*

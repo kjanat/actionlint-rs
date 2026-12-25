@@ -1,11 +1,14 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_expression_types::{ConstantValue, evaluate_constant};
-use actionlint_github_runner_compatibility::LooseJsonValue;
-use actionlint_rule_api::{
-    BlockView, ConcurrencyBlock, GithubReading, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
 };
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
+use actionlint_rule_analysis::rule_interface::{
+    GithubReading, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::{BlockView, ConcurrencyBlock};
 use actionlint_source_text::Span;
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     Concurrency, ConcurrencyConfiguration, ConcurrencyQueue, EmbeddedExpression, Templated,
 };
 
@@ -149,7 +152,7 @@ fn queue_maximum_source(queue: &Templated<ConcurrencyQueue>) -> Option<SettingSo
         }
         Templated::SingleExpression(expression) => matches!(
             evaluate_constant(&expression.expression),
-            ConstantValue::Known(LooseJsonValue::String(text)) if text == "max"
+            ConstantValue::Known(RunnerExpressionValue::String(text)) if text == "max"
         )
         .then_some(SettingSource::Expression(expression.delimited_span)),
         Templated::Interpolated(_) => None,
@@ -163,7 +166,7 @@ fn cancel_in_progress_true_source(cancel_in_progress: &Templated<bool>) -> Optio
             .then_some(SettingSource::Written(cancel_in_progress.span)),
         Templated::SingleExpression(expression) => matches!(
             evaluate_constant(&expression.expression),
-            ConstantValue::Known(LooseJsonValue::Boolean(true))
+            ConstantValue::Known(RunnerExpressionValue::Boolean(true))
         )
         .then_some(SettingSource::Expression(expression.delimited_span)),
         Templated::Interpolated(_) => None,
@@ -174,18 +177,18 @@ fn check_whole_expression_queue_with_cancel_in_progress(
     expression: &EmbeddedExpression,
     report: &mut Reporter,
 ) {
-    let ConstantValue::Known(LooseJsonValue::Object(properties)) =
+    let ConstantValue::Known(RunnerExpressionValue::Object(properties)) =
         evaluate_constant(&expression.expression)
     else {
         return;
     };
     let queue_is_maximum = matches!(
         properties.get("queue"),
-        Some(LooseJsonValue::String(text)) if text == "max"
+        Some(RunnerExpressionValue::String(text)) if text == "max"
     );
     let cancels_in_progress = matches!(
         properties.get("cancel-in-progress"),
-        Some(LooseJsonValue::Boolean(true))
+        Some(RunnerExpressionValue::Boolean(true))
     );
     if queue_is_maximum && cancels_in_progress {
         report_queue_maximum_with_cancel_in_progress_in_expression(

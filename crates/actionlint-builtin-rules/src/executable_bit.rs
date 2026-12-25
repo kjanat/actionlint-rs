@@ -1,17 +1,20 @@
-use crate::script_shell::{ScriptShell, UncheckedScriptShell, shell_invocation_of};
+use crate::script_shell::shell_invocation_of;
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
+use actionlint_project_model::step_shells::{
+    ScriptShell, ShellOptionGroup, ShellOptionState, UncheckedScriptShell,
+    UnsupportedShellInvocation,
+};
 use actionlint_project_model::{
     EffectiveWorkingDirectory, RepositoryFileMode, RepositoryFileModes,
     UnavailableRepositoryFileModes, UndeterminedShell, WorkspaceCheckout,
 };
-use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView, StepSettings,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_shell_command_analysis::{
-    ShellOptionGroup, ShellOptionState, UnsupportedShellInvocation,
-};
+use actionlint_rule_analysis::subjects::{RunStep, RunStepView, StepSettings};
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{RunnerPlatform, Templated, UndeterminedRunnerPlatform};
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model_queries::{RunnerPlatform, UndeterminedRunnerPlatform};
 
 pub struct ExecutableBit;
 

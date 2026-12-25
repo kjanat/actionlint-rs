@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use actionlint_shell_command_analysis::ShellDialect;
+use actionlint_project_model::step_shells::ShellDialect;
 use shuck_ast::{
     BinaryOp, BuiltinCommand, Command, CompoundCommand, DeclOperand, Heredoc, HeredocBodyPart,
     Redirect, RedirectKind, RedirectTarget, Stmt, StmtSeq, Word, normalize_command,

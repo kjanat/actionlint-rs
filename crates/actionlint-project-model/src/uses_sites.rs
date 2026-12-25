@@ -1,11 +1,11 @@
 use actionlint_source_text::Span;
-use actionlint_workflow_model::{
-    Document, JobKind, StepExecution, UsesOccurrenceIndex, UsesSpecification,
+use actionlint_workflow_documents::model::{
+    Document, JobKind, StepExecution, UsesOccurrenceIndex, UsesSpecification, step_sequences_of,
+    steps_in_sequence,
 };
 
 use crate::actions::ActionId;
 use crate::documents::{DocumentId, JobReference, ProjectDocument, StepReference};
-use crate::step_sequences::{step_sequences_of, steps_in_sequence};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct UsesLocation {

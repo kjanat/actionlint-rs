@@ -2,10 +2,11 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::{
     Action, ActionDeclaration, DocumentId, Project, UsesResolution, UsesSiteId,
 };
-use actionlint_rule_api::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep, UsesStepView,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::{ActionExecution, Step, StepExecution, UsesReference};
+use actionlint_rule_analysis::subjects::{UsesStep, UsesStepView};
+use actionlint_workflow_documents::model::{ActionExecution, Step, StepExecution, UsesReference};
 
 pub struct LocalActionPreHook;
 

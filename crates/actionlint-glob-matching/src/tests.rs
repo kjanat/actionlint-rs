@@ -327,6 +327,52 @@ fn filterpattern_test_go_syntax_problems() {
     }
 }
 #[test]
+fn a_problem_kind_tells_whether_the_pattern_breaks_the_filter_pattern_syntax() {
+    use FilterPatternProblemKind as K;
+    for (kind, expected) in [
+        (K::ZeroOrOnceWithoutPrecedingCharacter, true),
+        (K::OneOrMoreWithoutPrecedingCharacter, true),
+        (K::EmptyCharacterClass, true),
+        (K::UnterminatedCharacterClass, true),
+        (K::InvalidCharacterClassMember { character: '_' }, true),
+        (K::MissingRangeEnd, true),
+        (
+            K::RangeEndsOfDifferentKinds {
+                first: 'a',
+                last: '9',
+            },
+            true,
+        ),
+        (
+            K::ReversedRange {
+                first: '9',
+                last: '1',
+            },
+            true,
+        ),
+        (K::EmptyPattern, false),
+        (K::NothingAfterNegation, false),
+        (K::PatternOfOnlyPlusMatchesNothing, false),
+        (K::LineBreakInPattern { character: '\n' }, false),
+        (K::SingleCharacterClass, false),
+        (
+            reference_character('.', GitReferenceNameViolation::ConsecutiveDots),
+            false,
+        ),
+        (K::LeadingOrTrailingSpace, false),
+        (K::DotSegment, false),
+        (K::LeadingSlash, false),
+        (K::ConsecutiveSlashes, false),
+        (K::TrailingSlash, false),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: kind.breaks_the_filter_pattern_syntax(),
+            expected: expected,
+            "{kind:?}"
+        );
+    }
+}
+#[test]
 fn filterpattern_test_go_single_character_class() {
     for (label, kind) in ALL_KINDS {
         let expected: &[FilterPatternProblemKind] = if kind == FilterPatternKind::WorkflowName {
@@ -1002,23 +1048,6 @@ fn workflow_run_ordered_filters_test_go_selection() {
 }
 
 #[test]
-fn workflow_run_glob_requires_positive_pattern() {
-    for (patterns, has_positive) in [
-        (vec!["!Build"], false),
-        (vec!["!Build", "!Test*"], false),
-        (vec!["Build", "!Test*"], true),
-        (vec!["Build*", "!Build docs"], true),
-        (vec![r"\!Build"], true),
-    ] {
-        similar_asserts::assert_eq!(
-            actual: list_of(&patterns).contains_inclusion(),
-            expected: has_positive,
-            "{patterns:?}"
-        );
-    }
-}
-
-#[test]
 fn github_documentation_filter_pattern_cheat_sheet_matching() {
     for (pattern, value, matches) in [
         ("feature/*", "feature/my-branch", true),
@@ -1076,7 +1105,6 @@ fn selection_ignores_exclusions_until_something_was_included() {
     let only_exclusions = list_of(&["!a", "!b"]);
     assert!(!only_exclusions.selects("c"));
     assert!(!FilterPatternList::default().selects("c"));
-    assert!(!FilterPatternList::default().contains_inclusion());
     similar_asserts::assert_eq!(actual: only_exclusions.patterns().len(), expected: 2);
 }
 

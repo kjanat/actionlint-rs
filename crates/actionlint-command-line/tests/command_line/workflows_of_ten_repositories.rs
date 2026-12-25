@@ -1,9 +1,9 @@
 use std::path::Path;
 
-use actionlint_host_interfaces::{
-    CommitId, InMemoryRemoteRepositoryFiles, RemoteFileContent, RemoteRepositoryFiles,
-    RemoteRevision, RevisionResolution,
+use actionlint_project_model::host_ports::{
+    CommitId, RemoteFileContent, RemoteRepositoryFiles, RemoteRevision, RevisionResolution,
 };
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 use serde_json::Value;
 
 use crate::command_line_test_support::{

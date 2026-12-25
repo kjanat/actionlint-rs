@@ -1,4 +1,5 @@
-use crate::positions::span_between;
+use actionlint_source_text::Span;
+
 use crate::scalar_source_map::{DecodedScalarBuilder, ScalarSourceSegmentOrigin};
 use crate::scanner::{
     ScanPosition, Scanner, is_blank, is_blank_or_line_break_or_end, is_flow_indicator,
@@ -130,7 +131,7 @@ impl Scanner<'_> {
                     // [plain-scalar-tab]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1930-L1933
                     self.report(
                         YamlSyntaxProblemKind::TabInIndentation,
-                        span_between(self.position, self.position + 1),
+                        Span::between_offsets_saturating(self.position, self.position + 1),
                     );
                     tab_reported = true;
                 }
@@ -155,7 +156,7 @@ impl Scanner<'_> {
                 value,
                 source_map,
             }),
-            span_between(start, end),
+            Span::between_offsets_saturating(start, end),
         );
     }
 
@@ -172,7 +173,7 @@ impl Scanner<'_> {
             // [flow-plain-colon]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1859-L1862
             self.report(
                 YamlSyntaxProblemKind::ColonInsideFlowPlainScalar,
-                span_between(self.position, self.position + 1),
+                Span::between_offsets_saturating(self.position, self.position + 1),
             );
             return is_flow_indicator(next);
         }
@@ -217,7 +218,7 @@ impl Scanner<'_> {
                     let length = current.map_or(0, char::len_utf8);
                     self.report(
                         YamlSyntaxProblemKind::FlowContentLineNotIndented,
-                        span_between(self.position, self.position + length),
+                        Span::between_offsets_saturating(self.position, self.position + length),
                     );
                 }
                 QuotedContinuation::Indented => {}
@@ -285,7 +286,7 @@ impl Scanner<'_> {
         if !terminated {
             self.report(
                 YamlSyntaxProblemKind::UnterminatedQuotedScalar,
-                span_between(start, start + 1),
+                Span::between_offsets_saturating(start, start + 1),
             );
         }
         if terminated
@@ -301,9 +302,9 @@ impl Scanner<'_> {
             self.report(
                 YamlSyntaxProblemKind::QuoteClosesScalarInsideItsText {
                     quote,
-                    misread_text: span_between(start, line_end),
+                    misread_text: Span::between_offsets_saturating(start, line_end),
                 },
-                span_between(content_end - 1, content_end),
+                Span::between_offsets_saturating(content_end - 1, content_end),
             );
         }
         let (value, source_map) = builder.finish();
@@ -317,7 +318,7 @@ impl Scanner<'_> {
                 value,
                 source_map,
             }),
-            span_between(start, content_end),
+            Span::between_offsets_saturating(start, content_end),
         );
     }
 
@@ -367,7 +368,7 @@ impl Scanner<'_> {
                 // [single-quote-escape]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L54
                 self.report(
                     YamlSyntaxProblemKind::EscapedSingleQuoteInDoubleQuotedScalar,
-                    span_between(start, self.position + 1),
+                    Span::between_offsets_saturating(start, self.position + 1),
                 );
             }
             self.advance();
@@ -413,7 +414,7 @@ impl Scanner<'_> {
                     YamlSyntaxProblemKind::InvalidEscape {
                         sequence: sequence.to_owned(),
                     },
-                    span_between(start, self.position),
+                    Span::between_offsets_saturating(start, self.position),
                 );
             }
         }

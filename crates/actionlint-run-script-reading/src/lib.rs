@@ -1,4 +1,5 @@
 mod run_script_variables;
+mod script_reader_choice;
 mod script_reading;
 mod shell_variable_name;
 mod template_places;
@@ -8,6 +9,7 @@ pub use crate::run_script_variables::{
     ShellVariablePlace, ShellVariablePlaceKind, UNCLOSED_OPENING_BRACE_LIMIT,
     read_run_script_variables,
 };
+pub use crate::script_reader_choice::{ScriptReaderChoice, script_reader_choice};
 pub use crate::script_reading::{
     EnvironmentVariableAccess, EnvironmentVariableMention, RunnerFile, RunnerFileContents,
     RunnerFileWrite, RunnerFileWriteMode, ScriptReaderLanguage, ScriptReading, StandardOutputLine,

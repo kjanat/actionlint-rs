@@ -1,5 +1,7 @@
 use std::ops::Range;
 
+use crate::run_script_variables::{script_with_templates_masked, template_ranges};
+
 use super::{RunnerFile, RunnerFileWriteMode, ScriptReading, WrittenText};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -165,15 +167,9 @@ pub(crate) struct TemplateMaskedScript {
 
 impl TemplateMaskedScript {
     pub(crate) fn of(script: &str) -> Self {
-        let template_ranges = crate::run_script_variables::template_ranges(script);
-        let mut bytes = script.as_bytes().to_vec();
-        for range in &template_ranges {
-            if let Some(template) = bytes.get_mut(range.clone()) {
-                template.fill(b'_');
-            }
-        }
+        let template_ranges = template_ranges(script);
         Self {
-            text: String::from_utf8(bytes).unwrap_or_else(|_| script.to_owned()),
+            text: script_with_templates_masked(script, &template_ranges, b'_'),
             template_ranges,
         }
     }

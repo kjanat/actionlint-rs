@@ -1,12 +1,15 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
-use actionlint_expression_types::{ConstantValue, evaluate_constant};
-use actionlint_github_runner_compatibility::LooseJsonValue;
-use actionlint_project_model::{ProjectDocument, UsesResolution, UsesSiteId};
-use actionlint_rule_api::{
-    DocumentFile, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
 };
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
+use actionlint_project_model::{ProjectDocument, UsesResolution, UsesSiteId};
+use actionlint_rule_analysis::rule_interface::{
+    ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::DocumentFile;
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     ActionExecution, Container, Document, EmbeddedExpression, EnvironmentVariables, Job, JobKind,
     Matrix, RawValue, RawValueKind, ReusableWorkflowCallJob, Step, StepExecution, StepSequenceItem,
     Templated, TemplatedMappingEntry, TriggerConfiguration, WorkflowCallInputType,
@@ -181,7 +184,7 @@ impl NumberWalk<'_, '_> {
     }
 
     fn max_parallel_from_expression(&mut self, expression: &EmbeddedExpression) {
-        if let ConstantValue::Known(LooseJsonValue::Number(value)) =
+        if let ConstantValue::Known(RunnerExpressionValue::Number(value)) =
             evaluate_constant(&expression.expression)
         {
             self.max_parallel_after_truncation(

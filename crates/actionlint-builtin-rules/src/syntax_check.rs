@@ -1,17 +1,19 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
 use actionlint_project_model::{DocumentOrigin, ProjectDocument};
-use actionlint_rule_api::{
-    DocumentFile, GithubReading, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    GithubReading, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::DocumentFile;
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_template_tree::{TemplateProblem, TemplateProblemKind};
-use actionlint_workflow_lowering::{
-    AdditionalYamlDocuments, DialectViolation, DocumentKind, ExpectedShape, ExpressionUsage,
-    FoundShape, GithubAcceptance, InsertedCollection, LoweringProblem, LoweringProblemKind,
-    ValueDomain,
+use actionlint_workflow_documents::document_reading::{TemplateProblem, TemplateProblemKind};
+use actionlint_workflow_documents::file_dialects::{AdditionalYamlDocuments, DialectViolation};
+use actionlint_workflow_documents::lowering::{
+    ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, InsertedCollection,
+    LoweringProblem, LoweringProblemKind, ValueDomain,
 };
-use actionlint_workflow_model::{TRIGGER_EVENT_NAMES, TriggerEventName, UnknownUsesReason};
+use actionlint_workflow_documents::model::{
+    DocumentKind, TRIGGER_EVENT_NAMES, TriggerEventName, UnknownUsesReason,
+};
 use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
 
 use crate::mapping_position_names::mapping_position_name;
@@ -349,10 +351,7 @@ fn lowering_problem_fix(
                 .into_iter()
                 .flat_map(|triggers| &triggers.triggers)
                 .filter_map(|trigger| match &trigger.event.value {
-                    TriggerEventName::Known(event) => TRIGGER_EVENT_NAMES
-                        .iter()
-                        .find(|(known, _)| known == event)
-                        .map(|(_, event_name)| *event_name),
+                    TriggerEventName::Known(event) => Some(event.name()),
                     TriggerEventName::Unrecognized(_) => None,
                 })
                 .collect();

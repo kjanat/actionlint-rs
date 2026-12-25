@@ -1,12 +1,17 @@
 use actionlint_diagnostic::DiagnosticWording;
-use actionlint_expression_syntax::{Expression as SyntaxExpression, ExpressionKind};
-use actionlint_expression_types::{
-    ContextName, ExpressionAnalysis, ExpressionProblemKind, ValueType,
+use actionlint_github_actions_expressions::context_names::ContextName;
+use actionlint_github_actions_expressions::expression_problems::ExpressionProblemKind;
+use actionlint_github_actions_expressions::syntax::{
+    Expression as SyntaxExpression, ExpressionKind,
 };
+use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
+use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::StepSite;
+use actionlint_project_model::typed_expressions::{ExpressionOccurrence, ExpressionOwner};
 use actionlint_source_text::Span;
-use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
-use actionlint_workflow_model::{JobKind, StepSequenceOwner, TriggerConfiguration, Workflow};
+use actionlint_workflow_documents::model::{
+    JobKind, StepSequenceOwner, TriggerConfiguration, Workflow,
+};
 
 use crate::expression_rule_support::{quoted_list, source_span, subexpressions};
 

@@ -1,7 +1,7 @@
-use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_diagnostic::Location;
 use actionlint_project_model::Project;
+use actionlint_rule_analysis::project_analysis::analyze;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallLocation {

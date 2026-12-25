@@ -1,19 +1,23 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity, single_close_spelling};
-use actionlint_expression_syntax::{Expression as SyntaxExpression, ExpressionKind};
-use actionlint_expression_types::{
-    ConfigurationVariableNameDefect, ContextName, ExpressionProblemKind, ObjectType, ValueType,
+use actionlint_github_actions_expressions::context_names::ContextName;
+use actionlint_github_actions_expressions::expression_problems::{
+    ConfigurationVariableNameDefect, ExpressionProblemKind,
 };
-use actionlint_rule_api::{
-    Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_github_actions_expressions::syntax::{
+    Expression as SyntaxExpression, ExpressionKind,
 };
-use actionlint_source_text::{ByteOffset, SourceText, Span};
-use actionlint_typed_project_expressions::{
-    EventPayloadCoverage, ExpressionMeaning, ExpressionOccurrence, UntypedEventPayload,
-    declared_event_names, event_payload_coverage,
+use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
+use actionlint_project_model::github_event_payloads::{
+    EventPayloadCoverage, UntypedEventPayload, declared_event_names, event_payload_coverage,
 };
-use actionlint_workflow_lowering::activity_types_of;
-use actionlint_workflow_model::{Job, TriggerEvent};
-use actionlint_yaml_syntax::{CollectionStyle, Node, NodeKind, ScalarStyle, parse_yaml};
+use actionlint_project_model::typed_expressions::{ExpressionMeaning, ExpressionOccurrence};
+use actionlint_rule_analysis::rule_interface::{
+    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::Expression;
+use actionlint_source_text::{ByteOffset, Span};
+use actionlint_workflow_documents::model::{Job, TriggerEvent, activity_types_of};
+use actionlint_yaml_syntax::{ScalarStyle, YamlStream};
 
 use crate::expression_rule_support::{
     analyzed_problems, character_name, owning_job, owning_workflow, quoted_list,
@@ -142,7 +146,7 @@ impl Rule for ExpressionReference {
                         format!(
                             "the functions are {}",
                             quoted_list(
-                                actionlint_expression_types::BuiltinFunction::ALL
+                                actionlint_github_actions_expressions::builtin_functions::BuiltinFunction::ALL
                                     .iter()
                                     .map(|function| function.canonical_name())
                             )
@@ -150,7 +154,7 @@ impl Rule for ExpressionReference {
                     ),
                     rename(
                         spelling,
-                        actionlint_expression_types::BuiltinFunction::ALL
+                        actionlint_github_actions_expressions::builtin_functions::BuiltinFunction::ALL
                             .iter()
                             .map(|function| function.canonical_name().to_owned())
                             .collect(),
@@ -465,9 +469,9 @@ fn property_rename(
         ByteOffset::new(span.start().to_u32().checked_sub(1)?),
         span.end(),
     )?;
-    let source = context.scope().document.source();
+    let yaml_stream = &context.scope().document.layout().yaml_stream;
     if editable_source_text(context, dot_and_property)? != format!(".{written}")
-        || !bracket_access_fits_the_scalar_around(source, span)
+        || !bracket_access_fits_the_scalar_around(yaml_stream, span)
     {
         return None;
     }
@@ -484,45 +488,17 @@ fn property_rename(
 
 /// YAML reads `[`, `]` and `'` as written in a plain scalar outside a flow collection, in a
 /// double-quoted scalar and in a block scalar.
-fn bracket_access_fits_the_scalar_around(source: &SourceText, span: Span) -> bool {
-    parse_yaml(source)
-        .documents
-        .iter()
-        .any(|document| bracket_access_fits_in(&document.root, span, CollectionStyle::Block))
-}
-
-fn bracket_access_fits_in(node: &Node, span: Span, enclosing: CollectionStyle) -> bool {
-    if !node.span.contains_span(span) {
+fn bracket_access_fits_the_scalar_around(yaml_stream: &YamlStream, span: Span) -> bool {
+    let Some(found) = yaml_stream.node_at_span(span) else {
         return false;
-    }
-    match &node.kind {
-        NodeKind::Scalar(scalar) => match scalar.style {
-            ScalarStyle::Plain => enclosing == CollectionStyle::Block,
-            ScalarStyle::DoubleQuoted | ScalarStyle::Literal(_) | ScalarStyle::Folded(_) => true,
-            ScalarStyle::SingleQuoted => false,
-        },
-        NodeKind::Sequence(sequence) => {
-            let style = collection_style_within(enclosing, sequence.style);
-            sequence
-                .items
-                .iter()
-                .any(|item| bracket_access_fits_in(item, span, style))
-        }
-        NodeKind::Mapping(mapping) => {
-            let style = collection_style_within(enclosing, mapping.style);
-            mapping.entries.iter().any(|entry| {
-                bracket_access_fits_in(&entry.key, span, style)
-                    || bracket_access_fits_in(&entry.value, span, style)
-            })
-        }
-        NodeKind::Alias(_) | NodeKind::Omitted(_) => false,
-    }
-}
-
-fn collection_style_within(enclosing: CollectionStyle, own: CollectionStyle) -> CollectionStyle {
-    match (enclosing, own) {
-        (CollectionStyle::Block, CollectionStyle::Block) => CollectionStyle::Block,
-        (CollectionStyle::Flow, _) | (_, CollectionStyle::Flow) => CollectionStyle::Flow,
+    };
+    let Some(scalar) = found.node.as_scalar() else {
+        return false;
+    };
+    match scalar.style {
+        ScalarStyle::Plain => !found.is_inside_a_flow_collection(),
+        ScalarStyle::DoubleQuoted | ScalarStyle::Literal(_) | ScalarStyle::Folded(_) => true,
+        ScalarStyle::SingleQuoted => false,
     }
 }
 

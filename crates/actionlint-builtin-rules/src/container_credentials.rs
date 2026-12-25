@@ -1,10 +1,14 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_api::{
-    ContainerOrService, ContainerOrServiceView, ContainerRole, Reporter, Rule, RuleCode,
-    RuleContext, RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::{
+    ContainerOrService, ContainerOrServiceView, ContainerRole,
 };
 use actionlint_source_text::Span;
-use actionlint_workflow_model::{Container, ContainerCredentials as Credentials, Templated};
+use actionlint_workflow_documents::model::{
+    Container, ContainerCredentials as Credentials, Templated,
+};
 
 pub struct ContainerCredentials;
 

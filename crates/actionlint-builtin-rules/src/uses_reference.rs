@@ -1,11 +1,12 @@
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
-use actionlint_rule_api::{
+use actionlint_rule_analysis::rule_interface::{
     GithubReading, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    ScopeOwner, UsesReference, UsesReferenceSite, UsesReferenceView,
+    ScopeOwner,
 };
+use actionlint_rule_analysis::subjects::{UsesReference, UsesReferenceSite, UsesReferenceView};
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{
+use actionlint_workflow_documents::model::{
     RepositoryReference, RepositoryReferenceDefect, Spanned, StepSequenceOwner,
     UnresolvableRepositoryReference, UsesReference as UsesReferenceKind,
 };

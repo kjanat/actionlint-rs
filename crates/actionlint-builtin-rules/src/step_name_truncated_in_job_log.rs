@@ -1,6 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, Step};
-use actionlint_workflow_model::{Step as StepDeclaration, Templated};
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::Step;
+use actionlint_workflow_documents::model::{Step as StepDeclaration, Templated};
 use unicode_width::UnicodeWidthStr;
 
 /// The Go implementation ships this rule disabled.

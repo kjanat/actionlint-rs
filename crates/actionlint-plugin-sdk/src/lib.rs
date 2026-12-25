@@ -1,12 +1,14 @@
 extern crate self as actionlint_plugin_sdk;
 
+mod diagnostic_wording;
 mod reporter;
 mod rule;
+mod script_text_spans;
 mod subjects;
 
 pub mod bindings {
     wit_bindgen::generate!({
-        path: "../actionlint-plugin-interface/wit",
+        path: "wit",
         world: "plugin",
         additional_derives: [PartialEq, Eq],
         pub_export_macro: true,
@@ -16,15 +18,10 @@ pub mod bindings {
     });
 }
 
-pub mod runner_string_comparison {
-    pub use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
-}
-
-pub use actionlint_diagnostic::DiagnosticWording;
-pub use actionlint_plugin_interface::{PLUGIN_INTERFACE_PACKAGE, PLUGIN_INTERFACE_VERSION};
 pub use wit_bindgen;
 
 pub use crate::bindings::actionlint::plugin::types;
+pub use crate::diagnostic_wording::DiagnosticWording;
 pub use crate::reporter::Reporter;
 pub use crate::rule::{
     CheckInput, Plugin, PluginRules, Rule, RuleCode, RuleCodeFamily, RuleMetadata,

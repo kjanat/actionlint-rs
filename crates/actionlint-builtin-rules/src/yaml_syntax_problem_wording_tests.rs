@@ -1,6 +1,6 @@
 use actionlint_diagnostic::Severity;
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_lowering::DocumentKind;
+use actionlint_workflow_documents::model::DocumentKind;
 use actionlint_yaml_syntax::{
     GithubYamlVerdict, NodePropertyKind, ScalarQuote, YamlSyntaxProblemKind, YamlTokenCategory,
 };

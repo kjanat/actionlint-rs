@@ -1,8 +1,14 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_expression_types::{ConstantValue, ExpressionSite, evaluate_constant};
-use actionlint_github_runner_compatibility::LooseJsonValue;
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
-use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionPlacement};
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
+};
+use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
+use actionlint_project_model::typed_expressions::{ExpressionOccurrence, ExpressionPlacement};
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::Expression;
 
 pub struct InsertedMapping;
 
@@ -53,7 +59,7 @@ impl Rule for InsertedMapping {
         if !subject.expression.syntax_errors.is_empty() {
             return;
         }
-        let ConstantValue::Known(LooseJsonValue::Object(entries)) =
+        let ConstantValue::Known(RunnerExpressionValue::Object(entries)) =
             evaluate_constant(&subject.expression.expression)
         else {
             return;

@@ -1,9 +1,8 @@
-pub mod event_payload_table;
 mod github_template_schema;
 pub mod go_comparison;
 pub mod go_diagnostic_inventory;
-pub mod loose_mapping_definitions;
 pub mod reference_conformance;
+pub mod source_generators;
 pub mod upstream_checkouts;
 
 pub use github_template_schema::{

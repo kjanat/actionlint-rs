@@ -1,19 +1,22 @@
 use std::path::PathBuf;
 
-use actionlint::{
-    CalendarDate, CheckEnvironment, CommandLineSettings, ConfigurationChoice, NativeHttpClient,
-};
-use actionlint_language_server::{LanguageServerHost, ServerExit, serve};
+use actionlint::{CheckEnvironment, CheckSettings, ConfigurationChoice};
+use actionlint_language_server::ServerExit;
+use actionlint_native_host_implementations::clock::{SystemClock, today_in_utc};
+use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use fujo::{Command, Flag, Required};
 use lsp_server::Connection;
 
+use crate::check_error_help::enforced_policy_error_message;
+use crate::language_server_over_standard_streams::{LanguageServerHost, serve};
+use crate::native_check_host::{HTTP_USER_AGENT, NativeCheckHost};
 use crate::operational_failure::operational_failure;
 use crate::project_input_flags::{
-    NativeCheckHost, configuration_choice_from_environment, enforce_policy_flag,
-    with_downloaded_enforced_policies,
+    configuration_choice_from_environment, enforce_policy_flag, with_downloaded_enforced_policies,
 };
 use crate::runner_input_flags::{
-    RunnerInputFlags, read_runner_snapshot, runner_host_inputs, runner_input_flags, today_in_utc,
+    RunnerInputFlags, read_runner_snapshot, runner_host_inputs, runner_input_flags,
 };
 
 fujo::inputs! {
@@ -38,7 +41,7 @@ impl LanguageServerHost for NativeCheckHost {
     }
 
     fn today(&self) -> CalendarDate {
-        today_in_utc()
+        today_in_utc(&SystemClock)
     }
 }
 
@@ -51,18 +54,23 @@ pub fn language_server_command() -> Command {
         })
         .action(|context, values: LanguageServerValues<'_>, ()| {
             let settings = with_downloaded_enforced_policies(
-                CommandLineSettings {
+                CheckSettings {
                     configuration: configuration_choice_from_environment(
                         ConfigurationChoice::DiscoverInProjectRoot,
                     ),
                     runner_host_inputs: runner_host_inputs(&values.runners, &read_runner_snapshot)?,
                     enforced_lifecycle_policy_files: values.enforce_policy.clone(),
-                    ..CommandLineSettings::default()
+                    ..CheckSettings::default()
                 },
-                &NativeHttpClient::new(),
+                &NativeHttpClient::new(HTTP_USER_AGENT),
                 context.out,
             )
-            .map_err(|error| operational_failure("LANGUAGE_SERVER_FAILED", error))?;
+            .map_err(|error| {
+                operational_failure(
+                    "LANGUAGE_SERVER_FAILED",
+                    enforced_policy_error_message(&error),
+                )
+            })?;
             let (connection, input_output_threads) = Connection::stdio();
             let exit = serve(&connection, NativeCheckHost::new(), &settings)
                 .map_err(|error| operational_failure("LANGUAGE_SERVER_FAILED", error))?;

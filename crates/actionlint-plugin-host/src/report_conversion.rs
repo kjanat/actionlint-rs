@@ -1,12 +1,12 @@
 use actionlint_diagnostic::{
     Diagnostic, DiagnosticWording, Fix, FixApplicability, Location, TextEdit, UnevaluatedPlace,
 };
-use actionlint_rule_api::{CodeDeclaration, RuleDeclaration};
+use actionlint_rule_analysis::external_rule_providers::PluginProtocolViolation;
+use actionlint_rule_analysis::rule_declarations::{CodeDeclaration, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, SourceText, Span};
-use actionlint_workflow_model::AliasUseSite;
+use actionlint_workflow_documents::model::AliasUseSite;
 
 use crate::bindings::actionlint::plugin::types::{self, Report, UnevaluatedSpan};
-use crate::failures::PluginProtocolViolation;
 use crate::host::severity_of;
 
 fn document_length(source: &SourceText) -> u32 {
@@ -69,7 +69,7 @@ pub(crate) fn unevaluated_places_from(
         .collect()
 }
 
-pub fn diagnostics_from_reports(
+pub(crate) fn diagnostics_from_reports(
     rule: &RuleDeclaration,
     source: &SourceText,
     alias_uses: &[AliasUseSite],
@@ -142,7 +142,7 @@ pub fn diagnostics_from_reports(
 #[cfg(test)]
 mod tests {
     use actionlint_diagnostic::{DiagnosticCode, InvalidFix, RuleId, RuleNamespace, Severity};
-    use actionlint_rule_api::{DeclaredCode, DeclaredCodeFamily};
+    use actionlint_rule_analysis::rule_declarations::{DeclaredCode, DeclaredCodeFamily};
     use actionlint_source_text::SourceId;
 
     use super::*;

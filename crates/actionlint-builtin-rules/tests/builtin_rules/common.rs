@@ -1,15 +1,16 @@
-use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::builtin_rule_set;
-use actionlint_diagnostic::{EvaluationPoint, FixApplicability, ReportedText, Severity};
-use actionlint_github_runner_compatibility::CalendarDate;
+use actionlint_diagnostic::{FixApplicability, ReportedText, Severity};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
+    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentRole, EvaluationPoint, Project,
     ProjectBuilder, ReferenceUnavailability, RepositoryFileMode, RepositoryFileModes,
     RepositoryPathPresence, RunnerProvider, StepReference, UnavailableReference, UsesCaller,
     UsesResolution, UsesSiteId, WorkflowNameCoverage, WorkflowNameEntry, WorkflowNameInventory,
 };
-use actionlint_rule_api::RuleSet;
-use actionlint_suppression_policy::evaluation_point_of;
+use actionlint_rule_analysis::finding_completion::evaluation_point_of;
+use actionlint_rule_analysis::project_analysis::analyze;
+use actionlint_rule_analysis::rule_runner::RuleSet;
+use actionlint_workflow_documents::model::DocumentKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {

@@ -8,7 +8,7 @@ license     = { workspace = true }
 publish     = { workspace = true }
 
 [package.metadata.actionlint]
-layer = 4
+compile-target = "native"
 
 [[bin]]
 doc  = false
@@ -16,20 +16,26 @@ name = "actionlint"
 path = "src/main.rs"
 
 [dependencies]
-actionlint                   = { workspace = true }
-actionlint-language-server   = { workspace = true }
-actionlint-project-discovery = { workspace = true }
-fujo                         = { workspace = true }
-indoc                        = { workspace = true }
-lsp-server                   = { workspace = true }
-serde                        = { workspace = true }
-serde_json                   = { workspace = true }
+actionlint                             = { workspace = true }
+actionlint-builtin-rules               = { workspace = true }
+actionlint-diagnostic                  = { workspace = true }
+actionlint-language-server             = { workspace = true }
+actionlint-native-host-implementations = { workspace = true }
+actionlint-plugin-host                 = { workspace = true }
+actionlint-project-model               = { workspace = true }
+actionlint-rule-analysis               = { workspace = true }
+actionlint-source-text                 = { workspace = true }
+fujo                                   = { workspace = true }
+indoc                                  = { workspace = true }
+lsp-server                             = { workspace = true }
+serde                                  = { workspace = true }
+serde_json                             = { workspace = true }
+sha2                                   = { workspace = true }
 
 [dev-dependencies]
-actionlint-compiled-plugins-for-tests = { workspace = true }
-actionlint-host-interfaces            = { workspace = true }
-actionlint-reference-resolution       = { workspace = true }
-similar-asserts.workspace             = true
+actionlint-compiled-plugin-components-for-tests = { workspace = true }
+actionlint-workflow-documents                   = { workspace = true }
+similar-asserts.workspace                       = true
 
 [lints]
 workspace = true

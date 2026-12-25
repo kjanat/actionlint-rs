@@ -1,16 +1,17 @@
 use std::collections::{BTreeSet, HashMap};
 
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_types::{TaintSource, tainted_values_in_rendered_text};
+use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
 use actionlint_project_model::{
-    ActionDeclaration, DocumentId, Project, ProjectDocument, StepPosition, UsesResolution,
-    UsesSiteId, steps_in_sequence,
+    ActionDeclaration, DocumentId, InheritedEnvironment, Project, ProjectDocument, StepPosition,
+    UsesResolution, UsesSiteId,
 };
-use actionlint_rule_api::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::{
-    InheritedEnvironment, Step, StepExecution, Templated, TemplatedMappingEntry, UsesActionStep,
+use actionlint_rule_analysis::subjects::{StepWith, StepWithView};
+use actionlint_workflow_documents::model::{
+    Step, StepExecution, Templated, TemplatedMappingEntry, UsesActionStep, steps_in_sequence,
 };
 
 use crate::expression_rule_support::{quoted_list, source_span};

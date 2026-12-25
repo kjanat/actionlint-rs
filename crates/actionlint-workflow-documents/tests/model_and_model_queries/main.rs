@@ -1,0 +1,20 @@
+mod matrix_domains;
+mod questions_about_one_model_value;
+mod runner_knowledge;
+mod scheduled_job_runners;
+mod source_values;
+mod static_conditions;
+mod step_execution_candidates;
+mod text_source_maps;
+
+use actionlint_source_text::{SourceId, SourceText};
+use actionlint_workflow_documents::document_reading::read_document;
+use actionlint_workflow_documents::model::{Document, DocumentKind, Workflow};
+
+fn lowered_workflow(text: &str) -> Workflow {
+    let source = SourceText::new(SourceId::new(0), "workflow.yml", text).unwrap();
+    match read_document(&source, DocumentKind::Workflow).model {
+        Some(Document::WorkflowFile(workflow)) => workflow,
+        model @ (Some(Document::ActionManifestFile(_)) | None) => panic!("{model:?}"),
+    }
+}

@@ -1,12 +1,12 @@
-use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::{BuiltinRuleInputs, builtin_rule_set_with_inputs};
 use actionlint_diagnostic::{
     LifecyclePolicyEnforcement, LifecyclePolicyReport, LifecycleReport, Severity,
 };
-use actionlint_github_runner_compatibility::{
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleRuleLevel,
     LifecycleSubject, NotificationSeverity, NotificationStart,
 };
+use actionlint_rule_analysis::project_analysis::analyze;
 use indoc::indoc;
 
 use crate::common::ProjectFixture;

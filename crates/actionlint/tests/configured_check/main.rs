@@ -1,46 +1,58 @@
-use actionlint::RepositoryFileScope;
+use actionlint_project_model::RepositoryFileScope;
 use indoc::{formatdoc, indoc};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use actionlint::builtin_rules::{
-    BuiltinRuleInputs, JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement,
-    RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes, parse_runner_label_pattern,
-};
 use actionlint::configuration::{
     ConfigurationProblemKind, ResolvedLintSettings, RunnerSnapshotProblem, SettingPath,
     parse_runner_snapshot,
 };
-use actionlint::diagnostic::{IncompletenessNote, RuleId, Severity};
-use actionlint::project_model::RunnerProvider;
-use actionlint::shell_command_analysis::{CustomShell, CustomShells, ScriptLanguage};
-use actionlint::source_text::{ByteOffset, SourceId, Span};
 use actionlint::{
-    AnalysisCancellationRequester, AnalysisCancelled, CONFIGURATION_VARIABLE, CheckEnvironment,
-    CheckError, CheckedProject, CommandLineSettings, CompiledComponentStorage, ConfigurationChoice,
-    ConfigurationLoadError, ConfiguredPlugin, DownloadedPolicyDocuments,
-    EnforcedLifecyclePolicyProblem, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
-    NamedReferenceFreshness, NetworkAccess, PluginLimits, PluginRuntime, PluginSupport,
-    RemoteFileCachePolicy, RemoteFindingVisibility, RemoteRepositoryFiles, RuleState,
+    CachedDocument, CheckEnvironment, CheckError, CheckSettings, CheckedProject,
+    ConfigurationChoice, ConfigurationLoadError, ConfiguredPlugin, DownloadedDocumentCache,
+    DownloadedDocumentCacheFailure, EnforcedLifecyclePolicyProblem, PolicyNetworkAccess,
     RunnerHostInputs, RunnerProviderChoice, RunnerTarget, SettingOrigin, SettingValue,
-    UncheckedScriptReason, builtin_rule_enablement, builtin_rule_set, check_configuration_file,
+    acquire_enforced_lifecycle_policies, builtin_rule_enablement, check_configuration_file,
     check_paths_with_configuration, check_paths_with_configuration_until_cancelled,
-    configuration_choice_with_variable, effective_settings, load_configuration,
-    resolved_lint_settings,
+    effective_settings, load_configuration, resolved_lint_settings,
 };
-use actionlint::{PolicyNetworkAccess, acquire_enforced_lifecycle_policies};
-use actionlint_github_runner_compatibility::{
+use actionlint_builtin_rules::{
+    BuiltinRuleInputs, JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement,
+    RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes, builtin_rule_set,
+};
+use actionlint_compiled_plugin_components_for_tests::{
+    host_protocol_probe_plugin_component, rshellcheck_plugin_component,
+    step_name_required_plugin_component,
+};
+use actionlint_diagnostic::{IncompletenessNote, RuleId, Severity};
+use actionlint_glob_matching::parse_runner_label_pattern;
+use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
+use actionlint_project_model::RunnerProvider;
+use actionlint_project_model::cancellation::{AnalysisCancellationRequester, AnalysisCancelled};
+use actionlint_project_model::host_ports::{
+    HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody,
+    NamedReferenceFreshness, NetworkAccess, RemoteFileCachePolicy, RemoteFileLocation,
+    RemoteRepository, RemoteRepositoryFiles, RemoteRepositoryHost, RemoteRevision,
+};
+use actionlint_project_model::hosts_without_effects::{
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
+};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleRuleLevel,
     LifecycleSubject, NotificationSeverity, NotificationStart, ServerVersion, WorkflowService,
 };
-use actionlint_host_interfaces::{
-    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, HttpClient, HttpFailure,
-    HttpGetRequest, HttpResponse, HttpResponseBody, RemoteFileLocation, RemoteRepository,
-    RemoteRepositoryHost, RemoteRevision,
+use actionlint_project_model::step_shells::{
+    CustomShell, CustomShells, ScriptLanguage, UnknownScriptLanguageReason,
 };
-use actionlint_suppression_policy::{RuleEnablement, SuppressionPermission};
+use actionlint_rule_analysis::external_rule_providers::{
+    LoaderThatReportsEachPluginAsUnavailable, UncheckedScriptReason,
+};
+use actionlint_rule_analysis::finding_completion::RemoteFindingVisibility;
+use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
+use actionlint_rule_analysis::suppression::SuppressionPermission;
+use actionlint_source_text::{ByteOffset, SourceId, Span};
 
 mod call_path_to_a_workflow_github_rejects;
 mod checkout_directory_fix;
@@ -53,22 +65,6 @@ use located_text::{
     rules_and_located_texts_of_each_incompleteness_note,
     text_before_on_the_line_and_text_under_the_span,
 };
-
-struct OutsideGit;
-
-impl GitRepository for OutsideGit {
-    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
-        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
-    }
-
-    fn paths_matched_by_ignore_files(
-        &self,
-        _directory: &Path,
-        _paths: &[String],
-    ) -> Result<GitIgnoreFileMatches, GitError> {
-        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
-    }
-}
 
 const WORKFLOW: &str = indoc! {r#"
     on: push
@@ -132,29 +128,49 @@ fn environment<'host>(
 ) -> CheckEnvironment<'host> {
     CheckEnvironment {
         file_system,
-        git: &OutsideGit,
+        git: &NoGitRepository,
         platform_cache_directory,
         remote_files,
-        plugins: PluginSupport::RunComponents(PluginRuntime::new(
-            PluginLimits::default(),
-            CompiledComponentStorage::ProcessMemory,
-        )),
+        external_rule_provider_loader: &LoaderThatReportsEachPluginAsUnavailable,
         repository_file_scope: RepositoryFileScope::WholeRepository,
     }
 }
 
+/// The files with the component of each plugin that the check settings name.
+fn with_plugin_components(
+    file_system: &InMemoryFileSystem,
+    check_settings: &CheckSettings,
+) -> InMemoryFileSystem {
+    check_settings
+        .plugin_components
+        .iter()
+        .fold(file_system.clone(), |file_system, component| {
+            file_system.with_file_of_bytes(component, std::fs::read(component).unwrap())
+        })
+}
+
+fn plugins_compiled_in_memory() -> WasmtimeRuleProviderLoader {
+    WasmtimeRuleProviderLoader::new(
+        PluginLimits::default(),
+        CompiledComponentStorage::ProcessMemory,
+    )
+}
+
 fn check(
     file_system: &InMemoryFileSystem,
-    command_line: &CommandLineSettings,
+    check_settings: &CheckSettings,
 ) -> Result<Vec<CheckedProject>, CheckError> {
     check_paths_with_configuration(
-        &environment(
-            file_system,
-            &no_remote_files,
-            Some(PathBuf::from("platform-cache")),
-        ),
+        &CheckEnvironment {
+            external_rule_provider_loader: &plugins_compiled_in_memory(),
+            ..environment(
+                &with_plugin_components(file_system, check_settings),
+                &no_remote_files,
+                Some(PathBuf::from("platform-cache")),
+            )
+        },
         &[PathBuf::from("repo")],
-        command_line,
+        check_settings,
     )
 }
 
@@ -213,7 +229,7 @@ fn configuration_findings(checked: &CheckedProject) -> Vec<ConfigurationFinding<
 
 #[test]
 fn the_project_configuration_sets_levels_selects_files_and_ignores_findings() {
-    let checked = check(&repository(CONFIGURATION), &CommandLineSettings::default()).unwrap();
+    let checked = check(&repository(CONFIGURATION), &CheckSettings::default()).unwrap();
     similar_asserts::assert_eq!(
         actual: checked[0]
             .project
@@ -266,7 +282,7 @@ fn unsupported_settings_make_the_analysis_incomplete_and_withhold_unused_ignores
           - base.yml
     "#
     );
-    let checked = check(&repository(&configuration), &CommandLineSettings::default()).unwrap();
+    let checked = check(&repository(&configuration), &CheckSettings::default()).unwrap();
     similar_asserts::assert_eq!(
         actual: findings(&checked)
             .into_iter()
@@ -297,7 +313,7 @@ fn invalid_configuration_values_are_error_diagnostics_in_the_configuration_file(
               rules:
                 preset: most
         "#}),
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
     )
     .unwrap();
     similar_asserts::assert_eq!(
@@ -322,9 +338,9 @@ fn no_configuration_and_an_explicit_configuration_file_replace_discovery() {
     );
     let checked = check(
         &file_system,
-        &CommandLineSettings {
+        &CheckSettings {
             configuration: ConfigurationChoice::NoConfiguration,
-            ..CommandLineSettings::default()
+            ..CheckSettings::default()
         },
     )
     .unwrap();
@@ -337,9 +353,9 @@ fn no_configuration_and_an_explicit_configuration_file_replace_discovery() {
     )));
     let checked = check(
         &file_system,
-        &CommandLineSettings {
+        &CheckSettings {
             configuration: ConfigurationChoice::UseFile(PathBuf::from("other.toml")),
-            ..CommandLineSettings::default()
+            ..CheckSettings::default()
         },
     )
     .unwrap();
@@ -353,12 +369,12 @@ fn configuration_files_that_cannot_be_loaded_stop_the_check() {
         .with_file("repo/.github/workflows/ci.yml", WORKFLOW)
         .with_file("repo/.github/actionlint.yaml/inside", "");
     assert!(matches!(
-        check(&directory, &CommandLineSettings::default()),
+        check(&directory, &CheckSettings::default()),
         Err(CheckError::Configuration(ConfigurationLoadError::NotAFile(path))) if path == Path::new("repo/.github/actionlint.yaml")
     ));
-    let unknown_format = CommandLineSettings {
+    let unknown_format = CheckSettings {
         configuration: ConfigurationChoice::UseFile(PathBuf::from("settings.ini")),
-        ..CommandLineSettings::default()
+        ..CheckSettings::default()
     };
     assert!(matches!(
         check(&repository(CONFIGURATION), &unknown_format),
@@ -366,9 +382,9 @@ fn configuration_files_that_cannot_be_loaded_stop_the_check() {
             ConfigurationLoadError::UnknownFormat(_)
         ))
     ));
-    let missing = CommandLineSettings {
+    let missing = CheckSettings {
         configuration: ConfigurationChoice::UseFile(PathBuf::from("missing.toml")),
-        ..CommandLineSettings::default()
+        ..CheckSettings::default()
     };
     let error = check(&repository(CONFIGURATION), &missing).unwrap_err();
     assert!(matches!(
@@ -411,7 +427,7 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
     let from_file = effective_settings(
         &file_system,
         root,
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
         Some(PathBuf::from("platform-cache")),
     )
     .unwrap();
@@ -455,7 +471,7 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
     let loaded = from_file.configuration.as_ref().unwrap();
     let text_at_the_origin = |origin: SettingOrigin| match origin {
         SettingOrigin::ConfigurationFile { span } => loaded.source.slice(span),
-        SettingOrigin::BuiltInDefault | SettingOrigin::CommandLine => None,
+        SettingOrigin::BuiltInDefault | SettingOrigin::CheckSettings => None,
     };
     similar_asserts::assert_eq!(
         actual: [
@@ -467,13 +483,13 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
     let from_flags = effective_settings(
         &file_system,
         root,
-        &CommandLineSettings {
+        &CheckSettings {
             configuration: ConfigurationChoice::DiscoverInProjectRoot,
             network_access: Some(NetworkAccess::Online),
             cache_directory: Some(PathBuf::from("flag-cache")),
             plugin_components: vec![PathBuf::from("flag.wasm")],
             remote_findings: Some(RemoteFindingVisibility::OnlyFindingsThatFailTheRun),
-            ..CommandLineSettings::default()
+            ..CheckSettings::default()
         },
         Some(PathBuf::from("platform-cache")),
     )
@@ -482,15 +498,11 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
         actual: from_flags.remote_findings,
         expected: SettingValue {
             value: RemoteFindingVisibility::OnlyFindingsThatFailTheRun,
-            origin: SettingOrigin::CommandLine,
+            origin: SettingOrigin::CheckSettings,
         }
     );
     similar_asserts::assert_eq!(actual: from_flags.network_access.value, expected: NetworkAccess::Online);
-    similar_asserts::assert_eq!(actual: from_flags.network_access.origin, expected: SettingOrigin::CommandLine);
-    similar_asserts::assert_eq!(
-        actual: from_flags.origin_label(from_flags.network_access.origin),
-        expected: "command line"
-    );
+    similar_asserts::assert_eq!(actual: from_flags.network_access.origin, expected: SettingOrigin::CheckSettings);
     similar_asserts::assert_eq!(
         actual: from_flags.cache_directory.value,
         expected: Some(PathBuf::from("flag-cache"))
@@ -501,7 +513,7 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
             .iter()
             .map(|plugin| (
                 plugin.value.clone(),
-                plugin.origin == SettingOrigin::CommandLine
+                plugin.origin == SettingOrigin::CheckSettings
             ))
             .collect::<Vec<_>>(),
         expected: [
@@ -521,7 +533,7 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
     let defaults = effective_settings(
         &InMemoryFileSystem::new().with_file("repo/.git/HEAD", ""),
         root,
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
         Some(PathBuf::from("platform-cache")),
     )
     .unwrap();
@@ -537,10 +549,6 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
     similar_asserts::assert_eq!(
         actual: defaults.network_access.origin,
         expected: SettingOrigin::BuiltInDefault
-    );
-    similar_asserts::assert_eq!(
-        actual: defaults.origin_label(defaults.network_access.origin),
-        expected: "default"
     );
     similar_asserts::assert_eq!(
         actual: defaults.cache_directory.value,
@@ -560,8 +568,7 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
                   offline: false
             "#},
         );
-    let online =
-        effective_settings(&online_file, root, &CommandLineSettings::default(), None).unwrap();
+    let online = effective_settings(&online_file, root, &CheckSettings::default(), None).unwrap();
     similar_asserts::assert_eq!(actual: online.network_access.value, expected: NetworkAccess::Online);
     similar_asserts::assert_eq!(actual: online.cache_directory.value, expected: None);
 }
@@ -585,7 +592,7 @@ fn the_check_builds_remote_files_with_the_effective_policy_and_cache_directory()
             Some(PathBuf::from("platform-cache")),
         ),
         &[PathBuf::from("repo")],
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
     )
     .unwrap();
     check_paths_with_configuration(
@@ -595,10 +602,10 @@ fn the_check_builds_remote_files_with_the_effective_policy_and_cache_directory()
             Some(PathBuf::from("platform-cache")),
         ),
         &[PathBuf::from("repo")],
-        &CommandLineSettings {
+        &CheckSettings {
             network_access: Some(NetworkAccess::Online),
             cache_directory: Some(PathBuf::from("flag-cache")),
-            ..CommandLineSettings::default()
+            ..CheckSettings::default()
         },
     )
     .unwrap();
@@ -616,16 +623,12 @@ fn the_check_builds_remote_files_with_the_effective_policy_and_cache_directory()
     let no_cache = check_paths_with_configuration(
         &environment(&file_system, &no_remote_files, None),
         &[PathBuf::from("repo")],
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
     );
     assert!(matches!(no_cache, Err(CheckError::NoCacheDirectory)));
     similar_asserts::assert_eq!(
         actual: CheckError::NoCacheDirectory.to_string(),
         expected: "the platform has no cache directory"
-    );
-    similar_asserts::assert_eq!(
-        actual: CheckError::NoCacheDirectory.help(),
-        expected: Some("pass --cache-directory or set network.cache-directory")
     );
 }
 
@@ -648,7 +651,7 @@ fn named_files_are_checked_with_the_configuration_of_the_current_directory_even_
     let checked = check_paths_with_configuration(
         &environment(&file_system, &no_remote_files, Some(PathBuf::from("cache"))),
         &[PathBuf::from("skipped.yml")],
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
     )
     .unwrap();
     similar_asserts::assert_eq!(
@@ -702,7 +705,7 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_ru
     let settings = effective_settings(
         &file_system,
         Path::new("repo"),
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
         None,
     )
     .unwrap();
@@ -750,7 +753,7 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_ru
     let without_configuration = effective_settings(
         &InMemoryFileSystem::new().with_file("repo/.git/HEAD", ""),
         Path::new("repo"),
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
         None,
     )
     .unwrap();
@@ -765,7 +768,7 @@ fn the_rule_inputs_carry_the_configured_level_of_each_lifecycle_rule() {
     let settings = effective_settings(
         &InMemoryFileSystem::new().with_file("repo/.git/HEAD", ""),
         Path::new("repo"),
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
         None,
     )
     .unwrap();
@@ -819,7 +822,7 @@ fn invalid_repository_settings_are_configuration_errors() {
                   secrets: [TOKEN]
             "#},
         );
-    let checked = check(&file_system, &CommandLineSettings::default()).unwrap();
+    let checked = check(&file_system, &CheckSettings::default()).unwrap();
     similar_asserts::assert_eq!(
         actual: findings(&checked),
         expected: [
@@ -909,7 +912,7 @@ fn local_actions_map_generated_action_directories_to_their_source() {
                   ./mapped-missing: ./nowhere
             "#},
         );
-    let checked = check(&file_system, &CommandLineSettings::default()).unwrap();
+    let checked = check(&file_system, &CheckSettings::default()).unwrap();
     let ci_findings: Vec<Finding> = findings(&checked)
         .into_iter()
         .filter(|(file, _, _, _)| file == CI)
@@ -960,7 +963,7 @@ fn invalid_local_action_directories_are_configuration_errors() {
                   ./number: 1
             "#},
         );
-    let checked = check(&file_system, &CommandLineSettings::default()).unwrap();
+    let checked = check(&file_system, &CheckSettings::default()).unwrap();
     similar_asserts::assert_eq!(
         actual: configuration_findings(&checked[0]),
         expected: [
@@ -1043,45 +1046,6 @@ fn the_configuration_file_comes_from_the_project_root_of_the_start_directory() {
     similar_asserts::assert_eq!(actual: configuration_name(&outside, "bare"), expected: None);
 }
 
-/// `ACTIONLINT_CONFIG` acts like `--config` only without a flag.
-///
-/// - [`config.md`, lines 19 and 20][configuration-variable]
-///
-/// [configuration-variable]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L19-L20
-#[test]
-fn the_configuration_variable_replaces_discovery_only() {
-    similar_asserts::assert_eq!(actual: CONFIGURATION_VARIABLE, expected: "ACTIONLINT_CONFIG");
-    similar_asserts::assert_eq!(
-        actual: configuration_choice_with_variable(
-            ConfigurationChoice::DiscoverInProjectRoot,
-            Some("ci/actionlint.toml")
-        ),
-        expected: ConfigurationChoice::UseFile(PathBuf::from("ci/actionlint.toml"))
-    );
-    similar_asserts::assert_eq!(
-        actual: configuration_choice_with_variable(ConfigurationChoice::DiscoverInProjectRoot, Some("")),
-        expected: ConfigurationChoice::DiscoverInProjectRoot
-    );
-    similar_asserts::assert_eq!(
-        actual: configuration_choice_with_variable(ConfigurationChoice::DiscoverInProjectRoot, None),
-        expected: ConfigurationChoice::DiscoverInProjectRoot
-    );
-    similar_asserts::assert_eq!(
-        actual: configuration_choice_with_variable(
-            ConfigurationChoice::UseFile(PathBuf::from("flag.toml")),
-            Some("ci/actionlint.toml")
-        ),
-        expected: ConfigurationChoice::UseFile(PathBuf::from("flag.toml"))
-    );
-    similar_asserts::assert_eq!(
-        actual: configuration_choice_with_variable(
-            ConfigurationChoice::NoConfiguration,
-            Some("ci/actionlint.toml")
-        ),
-        expected: ConfigurationChoice::NoConfiguration
-    );
-}
-
 #[test]
 fn an_unrequested_cancellation_checks_like_the_command_line_and_a_request_stops_the_check() {
     let file_system = repository(CONFIGURATION);
@@ -1091,7 +1055,7 @@ fn an_unrequested_cancellation_checks_like_the_command_line_and_a_request_stops_
         Some(PathBuf::from("platform-cache")),
     );
     let paths = [PathBuf::from("repo")];
-    let settings = CommandLineSettings::default();
+    let settings = CheckSettings::default();
     let requester = AnalysisCancellationRequester::new();
     let checked = check_paths_with_configuration_until_cancelled(
         &environment,
@@ -1165,30 +1129,28 @@ fn remote_action_files(
     ))
 }
 
-fn step_name_required_plugin_component() -> PathBuf {
-    actionlint_compiled_plugins_for_tests::compiled_plugin(
-        "actionlint_example_step_name_required_plugin.wasm",
-    )
-}
-
 #[test]
 fn every_remote_finding_with_plugins_notes_once_that_plugin_rules_skip_remote_documents() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file("repo/.github/workflows/ci.yml", REMOTE_ACTION_WORKFLOW);
     let reasons = |remote_findings: Option<RemoteFindingVisibility>| {
+        let check_settings = CheckSettings {
+            plugin_components: vec![step_name_required_plugin_component().path()],
+            remote_findings,
+            ..CheckSettings::default()
+        };
         let checked = check_paths_with_configuration(
-            &environment(
-                &file_system,
-                &remote_action_files,
-                Some(PathBuf::from("platform-cache")),
-            ),
-            &[PathBuf::from("repo")],
-            &CommandLineSettings {
-                plugin_components: vec![step_name_required_plugin_component()],
-                remote_findings,
-                ..CommandLineSettings::default()
+            &CheckEnvironment {
+                external_rule_provider_loader: &plugins_compiled_in_memory(),
+                ..environment(
+                    &with_plugin_components(&file_system, &check_settings),
+                    &remote_action_files,
+                    Some(PathBuf::from("platform-cache")),
+                )
             },
+            &[PathBuf::from("repo")],
+            &check_settings,
         )
         .unwrap();
         checked[0]
@@ -1206,12 +1168,6 @@ fn every_remote_finding_with_plugins_notes_once_that_plugin_rules_skip_remote_do
     similar_asserts::assert_eq!(actual: reasons(None), expected: Vec::<String>::new());
 }
 
-fn misbehaving_plugin_component() -> PathBuf {
-    actionlint_compiled_plugins_for_tests::compiled_plugin(
-        "actionlint_example_misbehaving_plugin.wasm",
-    )
-}
-
 #[test]
 fn a_shell_built_from_matrix_keys_takes_the_values_of_one_combination_at_a_time() {
     let file_system = InMemoryFileSystem::new()
@@ -1226,9 +1182,9 @@ fn a_shell_built_from_matrix_keys_takes_the_values_of_one_combination_at_a_time(
         );
     let checked = check(
         &file_system,
-        &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component()],
-            ..CommandLineSettings::default()
+        &CheckSettings {
+            plugin_components: vec![host_protocol_probe_plugin_component().path()],
+            ..CheckSettings::default()
         },
     )
     .unwrap();
@@ -1260,9 +1216,9 @@ fn without_known_combinations_a_shell_takes_matrix_values_only_when_one_key_vari
         );
     let checked = check(
         &file_system,
-        &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component()],
-            ..CommandLineSettings::default()
+        &CheckSettings {
+            plugin_components: vec![host_protocol_probe_plugin_component().path()],
+            ..CheckSettings::default()
         },
     )
     .unwrap();
@@ -1293,9 +1249,11 @@ fn without_known_combinations_a_shell_takes_matrix_values_only_when_one_key_vari
     similar_asserts::assert_eq!(
         actual: unchecked_scripts,
         expected: [(
-            UncheckedScriptReason::ShellSetAtRunTime {
-                shell: two_keys.to_owned(),
-            }
+            UncheckedScriptReason::ScriptLanguageUnknown(
+                UnknownScriptLanguageReason::ShellSetAtRunTime {
+                    shell: two_keys.to_owned(),
+                }
+            )
             .to_string(),
             vec![("shell: ", two_keys)],
         )],
@@ -1312,9 +1270,9 @@ fn a_script_rule_directive_stays_used_on_a_script_whose_shell_is_set_at_run_time
         );
     let checked = check(
         &file_system,
-        &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component()],
-            ..CommandLineSettings::default()
+        &CheckSettings {
+            plugin_components: vec![host_protocol_probe_plugin_component().path()],
+            ..CheckSettings::default()
         },
     )
     .unwrap();
@@ -1337,9 +1295,9 @@ fn a_default_shell_set_at_run_time_is_noted_once_and_leaves_a_directive_on_a_che
         );
     let checked = check(
         &file_system,
-        &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component()],
-            ..CommandLineSettings::default()
+        &CheckSettings {
+            plugin_components: vec![host_protocol_probe_plugin_component().path()],
+            ..CheckSettings::default()
         },
     )
     .unwrap();
@@ -1379,9 +1337,9 @@ fn a_script_without_a_plugin_is_noted_only_while_a_script_rule_is_enabled() {
         }
         let checked = check(
             &file_system,
-            &CommandLineSettings {
-                plugin_components: vec![misbehaving_plugin_component()],
-                ..CommandLineSettings::default()
+            &CheckSettings {
+                plugin_components: vec![host_protocol_probe_plugin_component().path()],
+                ..CheckSettings::default()
             },
         )
         .unwrap();
@@ -1419,9 +1377,9 @@ fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_note
         );
     let checked = check(
         &file_system,
-        &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component()],
-            ..CommandLineSettings::default()
+        &CheckSettings {
+            plugin_components: vec![host_protocol_probe_plugin_component().path()],
+            ..CheckSettings::default()
         },
     )
     .unwrap();
@@ -1464,16 +1422,18 @@ fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_note
         actual: reasons_and_located_texts,
         expected: [
             (
-                UncheckedScriptReason::NoPluginReadsLanguage {
+                UncheckedScriptReason::NoProviderReadsLanguage {
                     language: ScriptLanguage::new("pwsh").unwrap(),
                 }
                 .to_string(),
                 vec![("shell: ", "pwsh")],
             ),
             (
-                UncheckedScriptReason::UnknownShell {
-                    command: "perl {0}".to_owned(),
-                }
+                UncheckedScriptReason::ScriptLanguageUnknown(
+                    UnknownScriptLanguageReason::UnknownShell {
+                        command: "perl {0}".to_owned(),
+                    }
+                )
                 .to_string(),
                 vec![("shell: ", "perl {0}")],
             ),
@@ -1481,38 +1441,32 @@ fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_note
     );
 }
 
-fn rshellcheck_plugin_component() -> PathBuf {
-    actionlint_compiled_plugins_for_tests::compiled_plugin("actionlint_plugin_rshellcheck.wasm")
-}
-
 fn checked_with_rshellcheck(workflow: &str, configuration: &str) -> CheckedProject {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file("repo/.github/workflows/ci.yml", workflow)
         .with_file("repo/.github/actionlint.yaml", configuration);
+    let check_settings = CheckSettings {
+        plugin_components: vec![rshellcheck_plugin_component().path()],
+        ..CheckSettings::default()
+    };
+    let file_system = with_plugin_components(&file_system, &check_settings);
     let environment = CheckEnvironment {
-        plugins: PluginSupport::RunComponents(PluginRuntime::new(
+        external_rule_provider_loader: &WasmtimeRuleProviderLoader::new(
             PluginLimits::default(),
             CompiledComponentStorage::ProcessMemoryAndUserCacheDirectory {
                 directory: Path::new(env!("CARGO_TARGET_TMPDIR")).join("rshellcheck-compiled-code"),
             },
-        )),
+        ),
         ..environment(
             &file_system,
             &no_remote_files,
             Some(PathBuf::from("platform-cache")),
         )
     };
-    check_paths_with_configuration(
-        &environment,
-        &[PathBuf::from("repo")],
-        &CommandLineSettings {
-            plugin_components: vec![rshellcheck_plugin_component()],
-            ..CommandLineSettings::default()
-        },
-    )
-    .unwrap()
-    .remove(0)
+    check_paths_with_configuration(&environment, &[PathBuf::from("repo")], &check_settings)
+        .unwrap()
+        .remove(0)
 }
 
 #[test]
@@ -1702,17 +1656,19 @@ fn an_ignored_shell_name_error_leaves_the_unchecked_script_note_on_the_shell() {
         );
     let checked = check(
         &file_system,
-        &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component()],
-            ..CommandLineSettings::default()
+        &CheckSettings {
+            plugin_components: vec![host_protocol_probe_plugin_component().path()],
+            ..CheckSettings::default()
         },
     )
     .unwrap();
     similar_asserts::assert_eq!(
         actual: checked[0].analysis.completeness.reasons_for_incompleteness(),
-        expected: [UncheckedScriptReason::UnknownShell {
-            command: "bsh".to_owned(),
-        }
+        expected: [UncheckedScriptReason::ScriptLanguageUnknown(
+            UnknownScriptLanguageReason::UnknownShell {
+                command: "bsh".to_owned(),
+            }
+        )
         .to_string()],
     );
 }
@@ -1735,9 +1691,9 @@ fn an_ignored_shell_name_error_leaves_no_script_note_while_every_script_rule_is_
         );
     let checked = check(
         &file_system,
-        &CommandLineSettings {
-            plugin_components: vec![misbehaving_plugin_component()],
-            ..CommandLineSettings::default()
+        &CheckSettings {
+            plugin_components: vec![host_protocol_probe_plugin_component().path()],
+            ..CheckSettings::default()
         },
     )
     .unwrap();
@@ -1821,7 +1777,7 @@ fn fixture_findings(workflow: &str, configuration: &str) -> Vec<Finding> {
         .with_file("repo/.git/HEAD", "")
         .with_file("repo/.github/workflows/ci.yml", workflow)
         .with_file("repo/.github/actionlint.yaml", configuration);
-    findings(&check(&file_system, &CommandLineSettings::default()).unwrap())
+    findings(&check(&file_system, &CheckSettings::default()).unwrap())
 }
 
 const VARIABLE_AND_SECRET_WORKFLOW: &str = indoc! {r#"
@@ -1842,7 +1798,7 @@ fn checked_fixture(workflow: &str, configuration: &str) -> CheckedProject {
         .with_file("repo/.git/HEAD", "")
         .with_file("repo/.github/workflows/ci.yml", workflow)
         .with_file("repo/.github/actionlint.yaml", configuration);
-    check(&file_system, &CommandLineSettings::default())
+    check(&file_system, &CheckSettings::default())
         .unwrap()
         .remove(0)
 }
@@ -2088,7 +2044,7 @@ fn two_project_roots_in_one_check_each_apply_their_own_configuration_file() {
             PathBuf::from("configured"),
             PathBuf::from("unconfigured/.github/workflows/ci.yml"),
         ],
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
     )
     .unwrap();
     similar_asserts::assert_eq!(
@@ -2124,7 +2080,7 @@ fn a_location_label_names_the_file_the_line_and_the_column_in_characters() {
     let settings = effective_settings(
         &file_system,
         Path::new("repo"),
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
         None,
     )
     .unwrap();
@@ -2134,16 +2090,15 @@ fn a_location_label_names_the_file_the_line_and_the_column_in_characters() {
             settings.remote_findings.origin,
             settings.cache_directory.origin,
             settings.network_access.origin,
-            SettingOrigin::BuiltInDefault,
-            SettingOrigin::CommandLine,
         ]
-        .map(|origin| loaded.origin_label(origin)),
+        .map(|origin| match origin {
+            SettingOrigin::ConfigurationFile { span } => Some(loaded.location_label(span)),
+            SettingOrigin::BuiltInDefault | SettingOrigin::CheckSettings => None,
+        }),
         expected: [
-            "repo/.github/actionlint.yaml:1:26",
-            "repo/.github/actionlint.yaml:2:29",
-            "repo/.github/actionlint.yaml:2:46",
-            "default",
-            "command line",
+            Some("repo/.github/actionlint.yaml:1:26".to_owned()),
+            Some("repo/.github/actionlint.yaml:2:29".to_owned()),
+            Some("repo/.github/actionlint.yaml:2:46".to_owned()),
         ],
     );
     let after_the_end_of_the_file = Span::empty_at(ByteOffset::new(1000));
@@ -2183,7 +2138,7 @@ fn the_lint_settings_of_the_configuration_file_resolve_against_the_declared_rule
     let settings = effective_settings(
         &file_system,
         Path::new("repo"),
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
         None,
     )
     .unwrap();
@@ -2242,7 +2197,7 @@ fn the_lint_settings_of_the_configuration_file_resolve_against_the_declared_rule
     let without_configuration = effective_settings(
         &InMemoryFileSystem::new().with_file("repo/.git/HEAD", ""),
         Path::new("repo"),
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
         None,
     )
     .unwrap();
@@ -2273,7 +2228,7 @@ fn the_configuration_file_alone_is_checked_for_its_problems() {
     let settings = effective_settings(
         &file_system,
         Path::new("repo"),
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
         None,
     )
     .unwrap();
@@ -2290,7 +2245,7 @@ fn the_configuration_file_alone_is_checked_for_its_problems() {
     let without_configuration = effective_settings(
         &InMemoryFileSystem::new().with_file("repo/.git/HEAD", ""),
         Path::new("repo"),
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
         None,
     )
     .unwrap();
@@ -2327,9 +2282,9 @@ fn the_runner_host_inputs_give_the_project_its_assessment_date_and_runner_invent
     let with_inputs = |runner_host_inputs: RunnerHostInputs| {
         check(
             &file_system,
-            &CommandLineSettings {
+            &CheckSettings {
                 runner_host_inputs,
-                ..CommandLineSettings::default()
+                ..CheckSettings::default()
             },
         )
     };
@@ -2384,13 +2339,13 @@ fn a_runner_snapshot_of_another_scope_fails_the_check() {
     similar_asserts::assert_eq!(
         actual: check(
             &file_system,
-            &CommandLineSettings {
+            &CheckSettings {
                 runner_host_inputs: RunnerHostInputs {
                     provider: RunnerProviderChoice::RunnerInventorySnapshot,
                     snapshot_text: Some(runner_snapshot_of_scope("octo-org/example")),
                     ..RunnerHostInputs::default()
                 },
-                ..CommandLineSettings::default()
+                ..CheckSettings::default()
             },
         )
         .map(|_| ()),
@@ -2428,13 +2383,13 @@ fn the_service_of_the_command_line_replaces_the_service_of_the_configuration_fil
         findings(
             &check(
                 &file_system,
-                &CommandLineSettings {
+                &CheckSettings {
                     runner_host_inputs: RunnerHostInputs {
                         assessment_date: CalendarDate::parse("2026-12-08"),
                         service,
                         ..RunnerHostInputs::default()
                     },
-                    ..CommandLineSettings::default()
+                    ..CheckSettings::default()
                 },
             )
             .unwrap(),
@@ -2454,12 +2409,12 @@ fn the_service_of_the_command_line_replaces_the_service_of_the_configuration_fil
 
 #[test]
 fn a_runner_target_without_a_provider_fails_a_check_of_a_job_with_runs_on_only() {
-    let custom_target = CommandLineSettings {
+    let custom_target = CheckSettings {
         runner_host_inputs: RunnerHostInputs {
             target: RunnerTarget::Other("custom".to_owned()),
             ..RunnerHostInputs::default()
         },
-        ..CommandLineSettings::default()
+        ..CheckSettings::default()
     };
     let with_runs_on = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
@@ -2511,10 +2466,10 @@ fn enforced_policies_of(
     effective_settings(
         file_system,
         Path::new("repo"),
-        &CommandLineSettings {
+        &CheckSettings {
             configuration: ConfigurationChoice::NoConfiguration,
             enforced_lifecycle_policy_files: files.iter().map(PathBuf::from).collect(),
-            ..CommandLineSettings::default()
+            ..CheckSettings::default()
         },
         None,
     )
@@ -2747,11 +2702,11 @@ fn an_https_policy_and_its_extends_chain_are_downloaded_before_the_check_and_rea
     let policies = effective_settings(
         &file_system,
         Path::new("repo"),
-        &CommandLineSettings {
+        &CheckSettings {
             configuration: ConfigurationChoice::NoConfiguration,
             enforced_lifecycle_policy_files: addresses.to_vec(),
             downloaded_enforced_lifecycle_policies: downloaded,
-            ..CommandLineSettings::default()
+            ..CheckSettings::default()
         },
         None,
     )
@@ -2888,196 +2843,151 @@ fn an_https_policy_that_does_not_download_stops_the_check_and_a_remote_base_stay
     );
 }
 
-fn empty_cache_directory(name: &str) -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-    match std::fs::remove_dir_all(&directory) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => panic!("{}: {error}", directory.display()),
+/// Answers each read from `answers`, records each write, and fails a write with `write_failure`.
+#[derive(Default)]
+struct RecordedDocumentCache {
+    answers: BTreeMap<String, Result<CachedDocument, DownloadedDocumentCacheFailure>>,
+    write_failure: Option<DownloadedDocumentCacheFailure>,
+    read_limits_in_bytes: RefCell<Vec<u64>>,
+    writes: RefCell<Vec<(String, String)>>,
+}
+
+impl DownloadedDocumentCache for RecordedDocumentCache {
+    fn read(
+        &self,
+        address: &str,
+        limit_in_bytes: u64,
+    ) -> Result<CachedDocument, DownloadedDocumentCacheFailure> {
+        self.read_limits_in_bytes.borrow_mut().push(limit_in_bytes);
+        self.answers
+            .get(address)
+            .cloned()
+            .unwrap_or(Ok(CachedDocument::NotCached))
     }
-    std::fs::create_dir_all(&directory).unwrap();
-    directory
+
+    fn write(&self, address: &str, text: &str) -> Result<(), DownloadedDocumentCacheFailure> {
+        self.writes
+            .borrow_mut()
+            .push((address.to_owned(), text.to_owned()));
+        self.write_failure.clone().map_or(Ok(()), Err)
+    }
 }
 
-/// A download is kept under `configs` of the cache directory, named by the SHA-256 digest of its
-/// address, and an offline check reads it from there. Without a cached copy, the offline check
-/// fails with the message of the Go implementation.
-///
-/// - [`disk_cache.go`, lines 16 to 70][go-cache]
-/// - [`session.go`, lines 75 to 81][go-missing]
-///
-/// [go-cache]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/disk_cache.go#L16-L70
-/// [go-missing]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/integrations/network/session.go#L75-L81
 #[test]
-fn an_offline_check_reads_a_downloaded_policy_from_the_cache_and_fails_without_it() {
-    let cache_directory = empty_cache_directory("enforced-policy-cache");
-    let file_system = InMemoryFileSystem::new();
-    let address = "https://example.com/policy.yml";
-    let text = enforced_policy_layer(&[("remote", "remote")]);
-    let server = RecordedPolicyServer::answering(vec![(address, served(&text))]);
-    let acquired = |network_access, addresses: &[&str]| {
-        acquire_enforced_lifecycle_policies(
-            &file_system,
-            network_access,
-            Some(&cache_directory),
-            &addresses.iter().map(PathBuf::from).collect::<Vec<_>>(),
-        )
+fn an_offline_check_reads_a_cached_policy_and_each_other_answer_of_the_cache_stops_it() {
+    let failure = DownloadedDocumentCacheFailure {
+        detail: "denied".to_owned(),
     };
-    let online = acquired(PolicyNetworkAccess::Online(&server), &[address]).unwrap();
-    let cached_name = "8ee334320640affe55ebab2f193cb3a9329e304e175bd7f6ee170f6958983653";
-    let offline = acquired(PolicyNetworkAccess::Offline, &[address]).unwrap();
-    let missing = acquired(
-        PolicyNetworkAccess::Offline,
-        &["https://example.org/missing.yml?ref=main"],
-    )
-    .map(|acquired| acquired.documents)
-    .map_err(|error| error.to_string());
-    similar_asserts::assert_eq!(
-        actual: (
-            online.cache_warnings.clone(),
-            std::fs::read_dir(cache_directory.join("configs"))
-                .unwrap()
-                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-                .collect::<Vec<_>>(),
-            offline == online,
-            server.requests.borrow().len(),
-            missing,
-        ),
-        expected: (
-            Vec::<String>::new(),
-            vec![cached_name.to_owned()],
-            true,
-            1,
-            Err(
-                "https://example.org/missing.yml is not cached: network access is disabled by --offline"
-                    .to_owned()
-            ),
-        ),
-    );
-}
-
-#[test]
-fn a_download_the_cache_cannot_keep_is_a_warning_and_the_check_reads_the_download() {
-    let blocked = empty_cache_directory("enforced-policy-cache-blocked");
-    std::fs::write(blocked.join("configs"), "").unwrap();
-    let address = "https://example.com/policy.yml";
-    let server = RecordedPolicyServer::answering(vec![(
-        address,
-        served(&enforced_policy_layer(&[("remote", "remote")])),
-    )]);
-    let acquired = acquire_enforced_lifecycle_policies(
-        &InMemoryFileSystem::new(),
-        PolicyNetworkAccess::Online(&server),
-        Some(&blocked),
-        &[PathBuf::from(address)],
-    )
-    .unwrap();
-    similar_asserts::assert_eq!(
-        actual: (
-            acquired.documents == DownloadedPolicyDocuments::default(),
-            acquired
-                .cache_warnings
-                .iter()
-                .map(|warning| warning.starts_with(
-                    "Could not cache configuration https://example.com/policy.yml: "
-                ))
-                .collect::<Vec<_>>(),
-        ),
-        expected: (false, vec![true]),
-    );
-}
-
-#[test]
-fn an_offline_cached_copy_that_cannot_be_read_or_is_too_large_stops_the_check() {
-    let cache_directory = empty_cache_directory("enforced-policy-cache-defects");
-    let configs = cache_directory.join("configs");
-    std::fs::create_dir_all(
-        configs.join("0838a674129bb09f81253fb5810abb23d64fdcec6e6a608819d28974280d797d"),
-    )
-    .unwrap();
-    std::fs::write(
-        configs.join("59368649eb924ff02287af9432dd6040f520128df45c31a6a05a5526542ba400"),
-        vec![b' '; (4 << 20) + 1],
-    )
-    .unwrap();
-    let problem = |cache_directory: Option<&Path>, address: &str| {
+    let policy = enforced_policy_layer(&[("remote", "remote")]);
+    let cache = RecordedDocumentCache {
+        answers: [
+            ("found", Ok(CachedDocument::Found(policy.into_bytes()))),
+            ("binary", Ok(CachedDocument::Found(vec![0xff]))),
+            ("large", Ok(CachedDocument::ExceedsLimit)),
+            ("unreadable", Err(failure)),
+        ]
+        .into_iter()
+        .map(|(name, answer)| (format!("https://example.com/{name}.yml"), answer))
+        .collect(),
+        ..RecordedDocumentCache::default()
+    };
+    let problem = |name: &str| {
         acquire_enforced_lifecycle_policies(
             &InMemoryFileSystem::new(),
             PolicyNetworkAccess::Offline,
-            cache_directory,
-            &[PathBuf::from(address)],
+            Some(&cache),
+            &[PathBuf::from(format!("https://example.com/{name}.yml"))],
         )
-        .map(|acquired| acquired.documents)
+        .map(|acquired| acquired.cache_warnings)
         .map_err(|error| error.problem)
     };
-    let unreadable = match problem(Some(&cache_directory), "https://example.com/folder.yml") {
-        Err(EnforcedLifecyclePolicyProblem::CacheUnreadable(_)) => true,
-        Ok(_) | Err(_) => false,
+    similar_asserts::assert_eq!(
+        actual: ["found", "binary", "large", "unreadable", "missing"].map(problem),
+        expected: [
+            Ok(Vec::new()),
+            Err(EnforcedLifecyclePolicyProblem::NotText),
+            Err(EnforcedLifecyclePolicyProblem::CachedTooLarge),
+            Err(EnforcedLifecyclePolicyProblem::CacheUnreadable("denied".to_owned())),
+            Err(EnforcedLifecyclePolicyProblem::NotCachedWhileOffline(
+                "https://example.com/missing.yml".to_owned()
+            )),
+        ],
+    );
+    similar_asserts::assert_eq!(
+        actual: cache.read_limits_in_bytes.into_inner(),
+        expected: vec![4 << 20; 5],
+    );
+}
+
+/// Without a cached copy, an offline check fails with a message that names the address without
+/// its query, as the message of the Go implementation does.
+///
+/// - [`session.go`, lines 75 to 81][go-missing]
+///
+/// [go-missing]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/integrations/network/session.go#L75-L81
+#[test]
+fn an_offline_check_without_a_cached_policy_or_without_a_cache_names_the_address_that_is_missing() {
+    let empty_cache = RecordedDocumentCache::default();
+    let error = |cache: Option<&dyn DownloadedDocumentCache>, address: &str| {
+        acquire_enforced_lifecycle_policies(
+            &InMemoryFileSystem::new(),
+            PolicyNetworkAccess::Offline,
+            cache,
+            &[PathBuf::from(address)],
+        )
+        .unwrap_err()
     };
     similar_asserts::assert_eq!(
-        actual: (
-            problem(None, "https://example.com/policy.yml"),
-            problem(Some(&cache_directory), "https://example.com/large.yml"),
-            unreadable,
-        ),
-        expected: (
-            Err(EnforcedLifecyclePolicyProblem::NotCachedWhileOffline(
-                "https://example.com/policy.yml".to_owned()
-            )),
-            Err(EnforcedLifecyclePolicyProblem::CachedTooLarge),
-            true,
+        actual: error(
+            Some(&empty_cache),
+            "https://example.org/missing.yml?ref=main",
+        )
+        .to_string(),
+        expected: "https://example.org/missing.yml is not cached: network access is disabled",
+    );
+    similar_asserts::assert_eq!(
+        actual: error(None, "https://example.com/policy.yml").problem,
+        expected: EnforcedLifecyclePolicyProblem::NotCachedWhileOffline(
+            "https://example.com/policy.yml".to_owned()
         ),
     );
 }
 
-/// The Go implementation names a cached copy by the SHA-256 digest of the address text as
-/// written, so an address without a path and one with a query keep their text.
-///
-/// - [`disk_cache.go`, lines 16 to 22][cache-path]
-/// - [`load.go`, lines 86 to 113][read-path]
-///
-/// [cache-path]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/disk_cache.go#L16-L22
-/// [read-path]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/document/load.go#L86-L113
 #[test]
-fn a_cached_copy_is_named_by_the_digest_of_the_address_text_as_written() {
-    let cache_directory = empty_cache_directory("enforced-policy-cache-names");
-    let text = enforced_policy_layer(&[("remote", "remote")]);
-    let without_path = "https://example.com";
-    let with_query = "https://example.com/policy.yml?ref=main";
-    let server = RecordedPolicyServer::answering(vec![
-        (without_path, served(&text)),
-        (with_query, served(&text)),
-    ]);
-    acquire_enforced_lifecycle_policies(
-        &InMemoryFileSystem::new(),
-        PolicyNetworkAccess::Online(&server),
-        Some(&cache_directory),
-        &[PathBuf::from(without_path), PathBuf::from(with_query)],
-    )
-    .unwrap();
-    let mut names: Vec<String> = std::fs::read_dir(cache_directory.join("configs"))
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-        .collect();
-    names.sort();
-    let mut expected = vec![
-        "100680ad546ce6a577f42f52df33b4cfdca756859e664b8d7de329b150d09ce9".to_owned(),
-        "48529b737c1c1f9c2a8f8e6d2fcad25d25a253c9d6e7d57cfc58b8e1b07c0b1c".to_owned(),
-    ];
-    expected.sort();
+fn a_download_goes_into_the_cache_under_its_address_and_a_failed_write_is_a_warning() {
+    let address = "https://example.com/policy.yml?ref=main";
+    let policy = enforced_policy_layer(&[("remote", "remote")]);
+    let server = RecordedPolicyServer::answering(vec![(address, served(&policy))]);
+    let acquired_with = |write_failure| {
+        let cache = RecordedDocumentCache {
+            write_failure,
+            ..RecordedDocumentCache::default()
+        };
+        let acquired = acquire_enforced_lifecycle_policies(
+            &InMemoryFileSystem::new(),
+            PolicyNetworkAccess::Online(&server),
+            Some(&cache),
+            &[PathBuf::from(address)],
+        )
+        .unwrap();
+        (acquired, cache.writes.into_inner())
+    };
+    let (kept, writes) = acquired_with(None);
+    let (not_kept, _) = acquired_with(Some(DownloadedDocumentCacheFailure {
+        detail: "denied".to_owned(),
+    }));
     similar_asserts::assert_eq!(
         actual: (
-            names,
-            server
-                .requests
-                .borrow()
-                .iter()
-                .map(|request| request.url.clone())
-                .collect::<Vec<_>>(),
+            writes,
+            kept.cache_warnings,
+            not_kept.cache_warnings,
+            not_kept.documents == kept.documents,
         ),
         expected: (
-            expected,
-            vec![without_path.to_owned(), with_query.to_owned()],
+            vec![(address.to_owned(), policy.clone())],
+            Vec::new(),
+            vec!["Could not cache configuration https://example.com/policy.yml: denied".to_owned()],
+            true,
         ),
     );
 }

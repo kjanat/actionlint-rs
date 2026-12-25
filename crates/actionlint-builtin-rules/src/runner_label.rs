@@ -1,18 +1,24 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_expression_types::{ConstantValue, evaluate_constant};
-use actionlint_github_runner_compatibility::{LooseJsonValue, RunnerInventory};
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
+};
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
+use actionlint_glob_matching::RunnerLabelPattern;
 use actionlint_project_model::RunnerProvider;
-use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerInventory;
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{RunsOn, RunsOnView};
 use actionlint_source_text::Span;
-use actionlint_workflow_model::{
-    EmbeddedExpression, Job, MatrixDomains, MatrixKeyDomain, MatrixKeyValues, RawValueKind,
-    RunnerLabelsOfCombination, RunsOn as RunsOnDeclaration, ScalarValue, Spanned, Templated,
-    matrix_domains_of, matrix_key_name, scheduled_runners_of_job,
+use actionlint_workflow_documents::model::{
+    EmbeddedExpression, Job, RawValueKind, RunsOn as RunsOnDeclaration, ScalarValue, Spanned,
+    Templated,
 };
-
-use crate::runner_label_patterns::RunnerLabelPattern;
+use actionlint_workflow_documents::model_queries::{
+    MatrixDomains, MatrixKeyDomain, MatrixKeyValues, RunnerLabelsOfCombination, matrix_domains_of,
+    matrix_key_name, scheduled_runners_of_job,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum RepositoryRunnerLabels {
@@ -99,44 +105,66 @@ const WINDOWS_IMAGES: &[RunnerImage] = &[
 /// - [`labels.go`, line 59][default-runner-os-compats]
 ///
 /// [default-runner-os-compats]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/runners/labels.go#L59
-fn images_of_label(label: &str) -> Option<&'static [RunnerImage]> {
-    let images: &'static [RunnerImage] = match label {
-        "ubuntu-slim"
-        | "ubuntu-latest-4-cores"
-        | "ubuntu-latest-8-cores"
-        | "ubuntu-latest-16-cores"
-        | "ubuntu-24.04" => &[RunnerImage::Ubuntu2404],
-        "ubuntu-latest" => &[RunnerImage::Ubuntu2404, RunnerImage::Ubuntu2604],
-        "ubuntu-26.04" => &[RunnerImage::Ubuntu2604],
-        "ubuntu-26.04-arm" => &[RunnerImage::Ubuntu2604Arm],
-        "ubuntu-24.04-arm" => &[RunnerImage::Ubuntu2404Arm],
-        "ubuntu-22.04" => &[RunnerImage::Ubuntu2204],
-        "ubuntu-22.04-arm" => &[RunnerImage::Ubuntu2204Arm],
-        "xcode-27" => &[RunnerImage::Xcode27],
-        "xcode-27-xlarge" => &[RunnerImage::Xcode27ExtraLarge],
-        "macos-latest-xlarge" | "macos-26-xlarge" => &[RunnerImage::MacOs26ExtraLarge],
-        "macos-latest-large" | "macos-26-large" => &[RunnerImage::MacOs26Large],
-        "macos-latest" | "macos-26" => &[RunnerImage::MacOs26],
-        "macos-26-intel" => &[RunnerImage::MacOs26Intel],
-        "macos-15-intel" => &[RunnerImage::MacOs15Intel],
-        "macos-15-xlarge" => &[RunnerImage::MacOs15ExtraLarge],
-        "macos-15-large" => &[RunnerImage::MacOs15Large],
-        "macos-15" => &[RunnerImage::MacOs15],
-        "windows-latest" | "windows-2025" | "windows-2025-vs2026" => {
-            &[RunnerImage::Windows2025VisualStudio2026]
-        }
-        "windows-latest-8-cores" | "windows-2022" => &[RunnerImage::Windows2022],
-        "windows-11-arm" => &[
+const RUNNER_IMAGES_OF_EACH_LABEL: &[(&str, &[RunnerImage])] = &[
+    ("ubuntu-slim", &[RunnerImage::Ubuntu2404]),
+    ("ubuntu-latest-4-cores", &[RunnerImage::Ubuntu2404]),
+    ("ubuntu-latest-8-cores", &[RunnerImage::Ubuntu2404]),
+    ("ubuntu-latest-16-cores", &[RunnerImage::Ubuntu2404]),
+    ("ubuntu-24.04", &[RunnerImage::Ubuntu2404]),
+    (
+        "ubuntu-latest",
+        &[RunnerImage::Ubuntu2404, RunnerImage::Ubuntu2604],
+    ),
+    ("ubuntu-26.04", &[RunnerImage::Ubuntu2604]),
+    ("ubuntu-26.04-arm", &[RunnerImage::Ubuntu2604Arm]),
+    ("ubuntu-24.04-arm", &[RunnerImage::Ubuntu2404Arm]),
+    ("ubuntu-22.04", &[RunnerImage::Ubuntu2204]),
+    ("ubuntu-22.04-arm", &[RunnerImage::Ubuntu2204Arm]),
+    ("xcode-27", &[RunnerImage::Xcode27]),
+    ("xcode-27-xlarge", &[RunnerImage::Xcode27ExtraLarge]),
+    ("macos-latest-xlarge", &[RunnerImage::MacOs26ExtraLarge]),
+    ("macos-26-xlarge", &[RunnerImage::MacOs26ExtraLarge]),
+    ("macos-latest-large", &[RunnerImage::MacOs26Large]),
+    ("macos-26-large", &[RunnerImage::MacOs26Large]),
+    ("macos-latest", &[RunnerImage::MacOs26]),
+    ("macos-26", &[RunnerImage::MacOs26]),
+    ("macos-26-intel", &[RunnerImage::MacOs26Intel]),
+    ("macos-15-intel", &[RunnerImage::MacOs15Intel]),
+    ("macos-15-xlarge", &[RunnerImage::MacOs15ExtraLarge]),
+    ("macos-15-large", &[RunnerImage::MacOs15Large]),
+    ("macos-15", &[RunnerImage::MacOs15]),
+    (
+        "windows-latest",
+        &[RunnerImage::Windows2025VisualStudio2026],
+    ),
+    ("windows-2025", &[RunnerImage::Windows2025VisualStudio2026]),
+    (
+        "windows-2025-vs2026",
+        &[RunnerImage::Windows2025VisualStudio2026],
+    ),
+    ("windows-latest-8-cores", &[RunnerImage::Windows2022]),
+    ("windows-2022", &[RunnerImage::Windows2022]),
+    (
+        "windows-11-arm",
+        &[
             RunnerImage::Windows11Arm,
             RunnerImage::Windows11VisualStudio2026Arm,
         ],
-        "windows-11-vs2026-arm" => &[RunnerImage::Windows11VisualStudio2026Arm],
-        "linux" => LINUX_IMAGES,
-        "macos" => MAC_OS_IMAGES,
-        "windows" => WINDOWS_IMAGES,
-        _ => return None,
-    };
-    Some(images)
+    ),
+    (
+        "windows-11-vs2026-arm",
+        &[RunnerImage::Windows11VisualStudio2026Arm],
+    ),
+    ("linux", LINUX_IMAGES),
+    ("macos", MAC_OS_IMAGES),
+    ("windows", WINDOWS_IMAGES),
+];
+
+fn images_of_label(label: &str) -> Option<&'static [RunnerImage]> {
+    RUNNER_IMAGES_OF_EACH_LABEL
+        .iter()
+        .find(|(known_label, _)| *known_label == label)
+        .map(|(_, images)| *images)
 }
 
 impl Rule for RunnerLabel {
@@ -268,13 +296,13 @@ fn report_empty_label_list(span: Span, report: &mut Reporter) {
 
 fn yields_an_empty_array(expression: &EmbeddedExpression) -> bool {
     match evaluate_constant(&expression.expression) {
-        ConstantValue::Known(LooseJsonValue::Array(items)) => items.is_empty(),
+        ConstantValue::Known(RunnerExpressionValue::Array(items)) => items.is_empty(),
         ConstantValue::Known(
-            LooseJsonValue::Null
-            | LooseJsonValue::Boolean(_)
-            | LooseJsonValue::Number(_)
-            | LooseJsonValue::String(_)
-            | LooseJsonValue::Object(_),
+            RunnerExpressionValue::Null
+            | RunnerExpressionValue::Boolean(_)
+            | RunnerExpressionValue::Number(_)
+            | RunnerExpressionValue::String(_)
+            | RunnerExpressionValue::Object(_),
         )
         | ConstantValue::DependsOnRuntime => false,
     }
@@ -419,4 +447,27 @@ fn check_group_name(group: &Spanned<String>, report: &mut Reporter) {
         .with_help("name a group directly, or prefix it with \"organization/\" or \"enterprise/\""),
     };
     report.report(&INVALID_RUNNER_GROUP_NAME, group.span, message);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use actionlint_workflow_documents::model_queries::GITHUB_HOSTED_RUNNER_LABELS;
+
+    use super::*;
+
+    #[test]
+    fn the_github_hosted_labels_and_three_operating_system_names_have_runner_images() {
+        let labels_with_images: BTreeSet<&str> = RUNNER_IMAGES_OF_EACH_LABEL
+            .iter()
+            .map(|(label, _)| *label)
+            .collect();
+        let expected_labels: BTreeSet<&str> = GITHUB_HOSTED_RUNNER_LABELS
+            .iter()
+            .map(|(label, _)| *label)
+            .chain(["linux", "macos", "windows"])
+            .collect();
+        similar_asserts::assert_eq!(actual: labels_with_images, expected: expected_labels);
+    }
 }

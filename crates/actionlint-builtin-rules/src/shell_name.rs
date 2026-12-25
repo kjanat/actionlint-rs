@@ -1,20 +1,20 @@
 use std::ops::Range;
 
-use crate::script_shell::shell_argument_platform;
 use crate::source_text_edits::{
     close_spelling_rename, report_with_fix_when_available, verbatim_scalar_replacement,
 };
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_rule_api::{
-    ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ShellSelection,
-    ShellSelectionView,
-};
-use actionlint_shell_command_analysis::{
+use actionlint_project_model::step_shells::{
     InvalidShellArgument, InvalidShellArguments, ShellCommandOrigin, ShellDialect, ShellInvocation,
-    ShellOptionGroup, analyze_shell_invocation,
+    ShellOptionGroup, analyze_shell_invocation, shell_argument_platform,
 };
+use actionlint_rule_analysis::rule_interface::{
+    ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::{ShellSelection, ShellSelectionView};
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_model::{RunnerPlatform, Spanned, Templated};
+use actionlint_workflow_documents::model::{Spanned, Templated};
+use actionlint_workflow_documents::model_queries::RunnerPlatform;
 
 pub struct ShellName;
 

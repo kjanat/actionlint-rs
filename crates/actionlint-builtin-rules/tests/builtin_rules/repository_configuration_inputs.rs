@@ -1,14 +1,16 @@
-use actionlint_analysis_engine::{AnalysisReport, analyze};
 use actionlint_builtin_rules::{
     BuiltinRuleInputs, JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement,
     RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes, builtin_rule_set_with_inputs,
-    parse_runner_label_pattern,
 };
 use actionlint_diagnostic::{FixApplicability, IncompletenessNote};
+use actionlint_glob_matching::parse_runner_label_pattern;
 use actionlint_project_model::{
-    DocumentKind, DocumentRole, Project, ProjectBuilder, ReferenceUnavailability,
-    UnavailableReference, UsesSiteId,
+    DocumentRole, Project, ProjectBuilder, ReferenceUnavailability, UnavailableReference,
+    UsesSiteId,
 };
+use actionlint_rule_analysis::analysis_report::AnalysisReport;
+use actionlint_rule_analysis::project_analysis::analyze;
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::{formatdoc, indoc};
 
 use crate::common::{ProjectFixture, applied_fix, applied_fixes_of_rule_set};

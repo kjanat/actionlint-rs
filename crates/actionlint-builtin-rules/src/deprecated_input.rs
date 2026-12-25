@@ -1,9 +1,10 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
-use actionlint_rule_api::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
+use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::{Templated, TemplatedMappingEntry};
+use actionlint_rule_analysis::subjects::{StepWith, StepWithView};
+use actionlint_workflow_documents::model::{Templated, TemplatedMappingEntry};
 
 pub struct DeprecatedInput;
 

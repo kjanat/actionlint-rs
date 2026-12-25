@@ -1,25 +1,28 @@
-mod browser_language_server;
+#[cfg(test)]
+mod lint_project_files_tests;
 mod lint_result;
-mod project_file_linting;
 
 use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::{JsError, JsValue};
 
-use actionlint::CalendarDate;
-
-pub use crate::browser_language_server::{
-    BrowserLanguageServer, BrowserLanguageServerError, RETRIEVE_REMOTE_DATA_METHOD,
+use actionlint::in_memory_check::{
+    CheckWithRemoteDataRetrievedByTheCaller, InMemoryCheckError, InMemoryFile,
+    check_in_memory_files_with_remote_data_retrieved_by_the_caller,
 };
+use actionlint_language_server::CallerDrivenLanguageServer;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
+
 pub use crate::lint_result::{
     ByteSpan, ColumnUnitName, DiagnosticSeverity, FixSafety, IncompletenessNote, LintDiagnostic,
     LintFix, LintResult, ProjectFile, RemoteRequest, RetrievedCommitOfRevision,
     RetrievedRemoteData, RetrievedTextOfFile, RuleDefectReport, SourceLocation, SourcePosition,
     TextReplacement,
 };
-pub use crate::project_file_linting::{
-    ProjectFileLintError, calendar_date_of_utc_fields, lint_project_files,
-};
+use crate::lint_result::{incompleteness_note, lint_diagnostic, rule_defect_report};
+
+const NOT_RETRIEVED_BY_THE_CALLER_OF_LINT_FILES: &str =
+    "the caller of lintFiles has not retrieved it";
 
 #[wasm_bindgen(js_name = lintFiles)]
 pub fn lint_files(
@@ -57,9 +60,85 @@ pub fn lint_files(
     Ok(result.into_ts().map_err(JsError::from)?)
 }
 
+fn lint_project_files(
+    files: &[ProjectFile],
+    configuration: Option<&ProjectFile>,
+    retrieved: &[RetrievedRemoteData],
+    assessment_date: Option<CalendarDate>,
+) -> Result<LintResult, InMemoryCheckError> {
+    let files: Vec<InMemoryFile> = files.iter().map(in_memory_file).collect();
+    let configuration = configuration.map(in_memory_file);
+    check_in_memory_files_with_remote_data_retrieved_by_the_caller(
+        &files,
+        configuration.as_ref(),
+        retrieved.iter().cloned().map(Into::into),
+        NOT_RETRIEVED_BY_THE_CALLER_OF_LINT_FILES,
+        assessment_date,
+    )
+    .map(lint_result)
+}
+
+fn in_memory_file(file: &ProjectFile) -> InMemoryFile {
+    InMemoryFile {
+        path: file.path.clone(),
+        text: file.text.clone(),
+    }
+}
+
+fn lint_result(
+    CheckWithRemoteDataRetrievedByTheCaller {
+        checked_projects,
+        unanswered_remote_requests,
+    }: CheckWithRemoteDataRetrievedByTheCaller,
+) -> LintResult {
+    let mut incompleteness: Vec<IncompletenessNote> = checked_projects
+        .iter()
+        .flat_map(|checked| {
+            checked
+                .analysis
+                .completeness
+                .notes()
+                .into_iter()
+                .map(|note| incompleteness_note(&checked.project, note))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    incompleteness.extend(
+        checked_projects
+            .iter()
+            .flat_map(|project| &project.unavailable_plugins)
+            .map(|plugin| IncompletenessNote::PluginNotAvailableHere {
+                plugin: plugin.to_string(),
+            }),
+    );
+    LintResult {
+        column_unit: ColumnUnitName::Utf16CodeUnits,
+        complete: incompleteness.is_empty(),
+        incompleteness,
+        diagnostics: checked_projects
+            .iter()
+            .flat_map(|project| {
+                project
+                    .analysis
+                    .diagnostics
+                    .iter()
+                    .map(|diagnostic| lint_diagnostic(&project.project, diagnostic))
+            })
+            .collect(),
+        rule_defects: checked_projects
+            .iter()
+            .flat_map(|project| project.analysis.rule_defects.iter().map(rule_defect_report))
+            .collect(),
+        unanswered_remote_requests: unanswered_remote_requests
+            .into_iter()
+            .map(Into::into)
+            .collect(),
+    }
+}
+
 #[wasm_bindgen(js_name = LanguageServer)]
 pub struct WebAssemblyLanguageServer {
-    server: BrowserLanguageServer,
+    server: CallerDrivenLanguageServer,
 }
 
 #[wasm_bindgen(js_class = LanguageServer)]
@@ -67,7 +146,7 @@ impl WebAssemblyLanguageServer {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Result<WebAssemblyLanguageServer, JsError> {
         Ok(Self {
-            server: BrowserLanguageServer::new()
+            server: CallerDrivenLanguageServer::new()
                 .map_err(|error| JsError::new(&error.to_string()))?,
         })
     }
@@ -99,6 +178,13 @@ impl WebAssemblyLanguageServer {
     }
 }
 
+/// A JavaScript `Date` gives its UTC year, its month from 0 and its day of the month, and an
+/// invalid `Date` gives `NaN`, which reaches Rust as 0.
+fn calendar_date_of_utc_fields(year: u32, month_from_zero: u32, day: u32) -> Option<CalendarDate> {
+    let month = month_from_zero.checked_add(1)?;
+    CalendarDate::parse(&format!("{year:04}-{month:02}-{day:02}"))
+}
+
 fn calendar_date_of(date: &js_sys::Date) -> Result<CalendarDate, JsError> {
     calendar_date_of_utc_fields(
         date.get_utc_full_year(),
@@ -108,7 +194,7 @@ fn calendar_date_of(date: &js_sys::Date) -> Result<CalendarDate, JsError> {
     .ok_or_else(|| JsError::new("the assessment date is an invalid Date"))
 }
 
-fn error_with_help(error: &ProjectFileLintError) -> JsValue {
+fn error_with_help(error: &InMemoryCheckError) -> JsValue {
     let thrown = js_sys::Error::new(&error.to_string());
     let help = error.help().map_or(JsValue::NULL, JsValue::from);
     match js_sys::Reflect::set(&thrown, &JsValue::from("help"), &help) {

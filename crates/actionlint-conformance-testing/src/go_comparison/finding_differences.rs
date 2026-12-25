@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
-use actionlint_suppression_policy::{CorrespondingCheck, go_rule_correspondence};
+use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
+use actionlint_rule_analysis::legacy_rule_names::CorrespondingCheck;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -119,14 +120,16 @@ fn reports_the_go_rule(go: &FindingPosition, rust: &CodedFindingPosition) -> boo
     go.file == position.file
         && go.line == position.line
         && go.column == position.column
-        && go_rule_correspondence(&go.rule).is_some_and(|correspondence| {
-            correspondence.checks.iter().any(|check| match check {
-                CorrespondingCheck::WholeRule { rule } => *rule == position.rule,
-                CorrespondingCheck::OneCode { rule, code } => {
-                    *rule == position.rule && *code == rust.code
-                }
+        && GO_RULE_NAMES
+            .go_rule_correspondence(&go.rule)
+            .is_some_and(|correspondence| {
+                correspondence.checks.iter().any(|check| match check {
+                    CorrespondingCheck::WholeRule { rule } => *rule == position.rule,
+                    CorrespondingCheck::OneCode { rule, code } => {
+                        *rule == position.rule && *code == rust.code
+                    }
+                })
             })
-        })
 }
 
 pub fn finding_differences(

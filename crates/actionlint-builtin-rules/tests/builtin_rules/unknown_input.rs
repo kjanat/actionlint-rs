@@ -1,8 +1,9 @@
 use actionlint_diagnostic::FixApplicability;
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, Project, ProjectBuilder,
+    Action, ActionDeclaration, ActionIdentity, DocumentRole, Project, ProjectBuilder,
     UsesResolution,
 };
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::{formatdoc, indoc};
 
 use crate::common::{ProjectFixture, applied_fix, applied_fixes, findings, texts};

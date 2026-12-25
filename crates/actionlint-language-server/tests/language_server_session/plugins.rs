@@ -1,12 +1,16 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use actionlint::{
-    CommandLineSettings, CompiledComponentStorage, PluginLimits, PluginRuntime, PluginSupport,
+use actionlint::CheckSettings;
+use actionlint_compiled_plugin_components_for_tests::{
+    CompiledPluginComponent, host_protocol_probe_plugin_component,
+    step_name_required_plugin_component,
 };
+use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
 use indoc::indoc;
 
 use serde_json::{Value, json};
 
+use crate::notes::run_rshellcheck_plugin_in;
 use crate::{Editor, offset_of, position_at, publication, publications, range_of, uri_of};
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
@@ -21,28 +25,25 @@ const WORKFLOW_WITH_AN_UNNAMED_STEP: &str = indoc! {r#"
           - run: echo unnamed
 "#};
 
-pub(crate) fn plugin_component(file_name: &str) -> PathBuf {
-    actionlint_compiled_plugins_for_tests::compiled_plugin(file_name)
-}
-
 #[test]
 fn a_plugin_compiles_once_for_all_analyses_and_again_after_its_component_file_changes() {
-    let component = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "language-server-session-plugin-{}.wasm",
-        std::process::id()
-    ));
-    let step_name_required = plugin_component("actionlint_example_step_name_required_plugin.wasm");
-    let misbehaving = plugin_component("actionlint_example_misbehaving_plugin.wasm");
-    std::fs::copy(&step_name_required, &component).unwrap();
-    let runtime = PluginRuntime::new(
+    let component_file = PathBuf::from("/plugins/component.wasm");
+    let store_on_disk = |editor: &mut Editor, component: CompiledPluginComponent| {
+        editor.disk = editor
+            .disk
+            .clone()
+            .with_file_of_bytes(&component_file, component.bytes());
+    };
+    let loader = WasmtimeRuleProviderLoader::new(
         PluginLimits::default(),
         CompiledComponentStorage::ProcessMemory,
     );
     let mut editor = Editor::in_workspace();
-    editor.plugins = PluginSupport::RunComponents(runtime.clone());
-    editor.settings = CommandLineSettings {
-        plugin_components: vec![component.clone()],
-        ..CommandLineSettings::default()
+    editor.external_rule_provider_loader = Box::new(loader.clone());
+    store_on_disk(&mut editor, step_name_required_plugin_component());
+    editor.settings = CheckSettings {
+        plugin_components: vec![component_file.clone()],
+        ..CheckSettings::default()
     };
     editor.open(WORKFLOW, 1, WORKFLOW_WITH_AN_UNNAMED_STEP);
     let mut published = vec![publications(&editor.analyze())];
@@ -50,16 +51,15 @@ fn a_plugin_compiles_once_for_all_analyses_and_again_after_its_component_file_ch
         editor.replace_text(WORKFLOW, version, WORKFLOW_WITH_AN_UNNAMED_STEP);
         published.push(publications(&editor.analyze()));
     }
-    let compilations_of_the_first_component = runtime.compilation_count();
-    std::fs::copy(&misbehaving, &component).unwrap();
+    let compilations_of_the_first_component = loader.compilation_count();
+    store_on_disk(&mut editor, host_protocol_probe_plugin_component());
     editor.replace_text(WORKFLOW, 4, WORKFLOW_WITH_AN_UNNAMED_STEP);
     published.push(publications(&editor.analyze()));
-    let compilations_after_the_change = runtime.compilation_count();
-    std::fs::copy(&step_name_required, &component).unwrap();
+    let compilations_after_the_change = loader.compilation_count();
+    store_on_disk(&mut editor, step_name_required_plugin_component());
     editor.replace_text(WORKFLOW, 5, WORKFLOW_WITH_AN_UNNAMED_STEP);
     published.push(publications(&editor.analyze()));
-    let compilations_after_the_change_back = runtime.compilation_count();
-    std::fs::remove_file(&component).unwrap();
+    let compilations_after_the_change_back = loader.compilation_count();
     similar_asserts::assert_eq!(
         actual: published,
         expected: vec![
@@ -93,16 +93,8 @@ const WORKFLOW_THAT_ECHOES_AN_UNQUOTED_VARIABLE: &str = indoc! {r#"
 
 #[test]
 fn a_shellcheck_finding_offers_the_shellcheck_fix_as_a_quick_fix_that_needs_review() {
-    let runtime = PluginRuntime::new(
-        PluginLimits::default(),
-        CompiledComponentStorage::ProcessMemory,
-    );
     let mut editor = Editor::in_workspace();
-    editor.plugins = PluginSupport::RunComponents(runtime);
-    editor.settings = CommandLineSettings {
-        plugin_components: vec![plugin_component("actionlint_plugin_rshellcheck.wasm")],
-        ..CommandLineSettings::default()
-    };
+    run_rshellcheck_plugin_in(&mut editor);
     editor.open(WORKFLOW, 1, WORKFLOW_THAT_ECHOES_AN_UNQUOTED_VARIABLE);
     editor.analyze();
     let text = WORKFLOW_THAT_ECHOES_AN_UNQUOTED_VARIABLE;

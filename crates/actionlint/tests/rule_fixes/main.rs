@@ -1,33 +1,16 @@
-use actionlint::RepositoryFileScope;
+use actionlint_project_model::RepositoryFileScope;
 use indoc::indoc;
 use std::path::{Path, PathBuf};
 
-use actionlint::diagnostic::FixApplicability;
-use actionlint::fix_application::{FixSelection, SourceEditability, apply_text_edits, plan_fixes};
-use actionlint::{
-    CheckEnvironment, CheckedProject, CommandLineSettings, CompiledComponentStorage,
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, PluginLimits, PluginRuntime, PluginSupport,
-    RemoteFileCachePolicy, RemoteRepositoryFiles, check_paths_with_configuration,
+use actionlint::{CheckEnvironment, CheckSettings, CheckedProject, check_paths_with_configuration};
+use actionlint_diagnostic::{
+    FixApplicability, FixSelection, SourceEditability, apply_text_edits, plan_fixes,
 };
-use actionlint_host_interfaces::{
-    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
+use actionlint_project_model::host_ports::{RemoteFileCachePolicy, RemoteRepositoryFiles};
+use actionlint_project_model::hosts_without_effects::{
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
 };
-
-struct OutsideGit;
-
-impl GitRepository for OutsideGit {
-    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
-        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
-    }
-
-    fn paths_matched_by_ignore_files(
-        &self,
-        _directory: &Path,
-        _paths: &[String],
-    ) -> Result<GitIgnoreFileMatches, GitError> {
-        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
-    }
-}
+use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 
 fn no_remote_files(
     _policy: RemoteFileCachePolicy,
@@ -51,17 +34,14 @@ fn check(path: &str, text: &str) -> CheckedProject {
     let mut checked = check_paths_with_configuration(
         &CheckEnvironment {
             file_system: &file_system,
-            git: &OutsideGit,
+            git: &NoGitRepository,
             platform_cache_directory: Some(PathBuf::from("cache")),
             remote_files: &no_remote_files,
-            plugins: PluginSupport::RunComponents(PluginRuntime::new(
-                PluginLimits::default(),
-                CompiledComponentStorage::ProcessMemory,
-            )),
+            external_rule_provider_loader: &LoaderThatReportsEachPluginAsUnavailable,
             repository_file_scope: RepositoryFileScope::WholeRepository,
         },
         &[PathBuf::from("repo")],
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
     )
     .unwrap();
     checked.remove(0)

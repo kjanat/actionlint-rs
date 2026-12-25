@@ -2,26 +2,30 @@ use indoc::{formatdoc, indoc};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use actionlint::diagnostic::{Blocking, RuleId, RuleNamespace};
 use actionlint::{
-    CheckError, CheckVerdict, CheckedProject, CompiledComponentStorage, ConfiguredPlugin,
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, PluginCallFailure, PluginFailure,
-    PluginFailureCause, PluginLimits, PluginRuntime, check_paths, check_paths_with_plugins,
-    check_verdict, load_plugins,
+    CheckError, CheckVerdict, CheckedProject, ConfiguredPlugin, check_paths,
+    check_paths_with_plugins, check_verdict, load_plugins,
 };
-use actionlint_host_interfaces::{
-    CommitId, CommittedFileLocation, DirectoryEntry, DirectoryEntryKind,
-    EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure, GitError,
-    GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
-    GitWorkingTreeListing, RemoteCommit, RemoteFileLocation, RemoteRepository,
-    RemoteRepositoryHost, RemoteRevision, SystemClock,
+use actionlint_compiled_plugin_components_for_tests::host_protocol_probe_plugin_component;
+use actionlint_diagnostic::{Blocking, RuleId, RuleNamespace};
+use actionlint_native_host_implementations::clock::SystemClock;
+use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
+use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
+use actionlint_project_model::host_ports::{
+    CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS, DirectoryEntry,
+    DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
+    FileSystemFailure, GitError, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode,
+    GitRepository, GitWorkingTreeListing, NetworkAccess, RemoteCommit, RemoteFileCachePolicy,
+    RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
 };
-use actionlint_project_discovery::DiscoveryError;
-use actionlint_reference_resolution::{
-    CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
-    RemoteFileCachePolicy, ResolutionError,
+use actionlint_project_model::hosts_without_effects::{
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
 };
-use actionlint_rule_api::InvalidRuleDeclaration;
+use actionlint_project_model::loading::{DiscoveryError, ResolutionError};
+use actionlint_rule_analysis::external_rule_providers::{
+    PluginCallFailure, PluginFailure, PluginFailureCause,
+};
+use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
 use std::collections::BTreeSet;
 
 #[path = "../shared_support/located_text.rs"]
@@ -31,22 +35,6 @@ use located_text::{
     TextBeforeOnTheLineAndTextUnderTheSpan, rules_and_located_texts_of_each_incompleteness_note,
     text_before_on_the_line_and_text_under_the_span,
 };
-
-struct OutsideGit;
-
-impl GitRepository for OutsideGit {
-    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
-        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
-    }
-
-    fn paths_matched_by_ignore_files(
-        &self,
-        _directory: &Path,
-        _paths: &[String],
-    ) -> Result<GitIgnoreFileMatches, GitError> {
-        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
-    }
-}
 
 const WORKFLOW: &str = indoc! {r#"
     on: push
@@ -109,7 +97,7 @@ fn finding(file: &str, rule: &str, code: &str) -> (String, String, String) {
 fn directories_and_named_files_run_through_discovery_resolution_and_analysis() {
     let checked = check_paths(
         &repository(),
-        &OutsideGit,
+        &NoGitRepository,
         &InMemoryRemoteRepositoryFiles::new(),
         &[PathBuf::from("loose.yml"), PathBuf::from("repo")],
     )
@@ -141,7 +129,7 @@ fn no_paths_check_the_current_directory() {
     let file_system = InMemoryFileSystem::new().with_file(".github/workflows/ci.yml", WORKFLOW);
     let checked = check_paths(
         &file_system,
-        &OutsideGit,
+        &NoGitRepository,
         &InMemoryRemoteRepositoryFiles::new(),
         &[],
     )
@@ -168,7 +156,7 @@ fn a_missing_path_is_a_discovery_error() {
     similar_asserts::assert_eq!(
         actual: check_paths(
             &repository(),
-            &OutsideGit,
+            &NoGitRepository,
             &InMemoryRemoteRepositoryFiles::new(),
             &[PathBuf::from("missing.yml")]
         ),
@@ -179,7 +167,7 @@ fn a_missing_path_is_a_discovery_error() {
     similar_asserts::assert_eq!(
         actual: check_paths(
             &repository(),
-            &OutsideGit,
+            &NoGitRepository,
             &InMemoryRemoteRepositoryFiles::new(),
             &[PathBuf::from("repo"), PathBuf::from("missing")]
         ),
@@ -226,6 +214,12 @@ impl FileSystem for FailingFileSystem {
         self.inner.read_text_file(path)
     }
 
+    fn read_file_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
+        self.read_text_file(path)
+            .map(String::into_bytes)
+            .map_err(io::Error::other)
+    }
+
     fn working_directory(&self) -> Option<PathBuf> {
         self.inner.working_directory()
     }
@@ -252,7 +246,7 @@ fn discovery_failures_stop_the_check_and_unreadable_references_leave_it_incomple
     similar_asserts::assert_eq!(
         actual: check_paths(
             &failing("repo"),
-            &OutsideGit,
+            &NoGitRepository,
             &InMemoryRemoteRepositoryFiles::new(),
             &[PathBuf::from("repo")]
         ),
@@ -262,7 +256,7 @@ fn discovery_failures_stop_the_check_and_unreadable_references_leave_it_incomple
     );
     let unreadable_manifest = check_paths(
         &failing("./actions/setup/action.yml"),
-        &OutsideGit,
+        &NoGitRepository,
         &InMemoryRemoteRepositoryFiles::new(),
         &[PathBuf::from("loose.yml")],
     )
@@ -328,7 +322,7 @@ fn check_applies_the_suppression_policy() {
     );
     let checked = check_paths(
         &file_system,
-        &OutsideGit,
+        &NoGitRepository,
         &InMemoryRemoteRepositoryFiles::new(),
         &[PathBuf::from("policy")],
     )
@@ -376,7 +370,7 @@ fn the_verdict_ranks_rule_defects_over_plugin_failures_over_error_diagnostics() 
         );
     let clean = check_paths(
         &file_system,
-        &OutsideGit,
+        &NoGitRepository,
         &InMemoryRemoteRepositoryFiles::new(),
         &[PathBuf::from("clean")],
     )
@@ -387,7 +381,7 @@ fn the_verdict_ranks_rule_defects_over_plugin_failures_over_error_diagnostics() 
     );
     let warning = check_paths(
         &file_system,
-        &OutsideGit,
+        &NoGitRepository,
         &InMemoryRemoteRepositoryFiles::new(),
         &[PathBuf::from("warning")],
     )
@@ -406,7 +400,7 @@ fn the_verdict_ranks_rule_defects_over_plugin_failures_over_error_diagnostics() 
     );
     let errors = check_paths(
         &repository(),
-        &OutsideGit,
+        &NoGitRepository,
         &InMemoryRemoteRepositoryFiles::new(),
         &[PathBuf::from("repo")],
     )
@@ -430,10 +424,12 @@ fn the_verdict_ranks_rule_defects_over_plugin_failures_over_error_diagnostics() 
         expected: CheckVerdict::PluginFailures,
     );
     let mut defective = failed_plugin.clone();
-    defective[0].analysis.rule_defects = vec![actionlint_rule_api::RuleDefect::UndeclaredCode {
-        rule: RuleId::new("shell-name").unwrap(),
-        code: "missing".to_owned(),
-    }];
+    defective[0].analysis.rule_defects = vec![
+        actionlint_rule_analysis::rule_defects::RuleDefect::UndeclaredCode {
+            rule: RuleId::new("shell-name").unwrap(),
+            code: "missing".to_owned(),
+        },
+    ];
     similar_asserts::assert_eq!(
         actual: check_verdict(&defective),
         expected: CheckVerdict::RuleDefects,
@@ -501,7 +497,7 @@ fn call_site_rules_run_offline_from_a_warm_cache() {
         &cache_directory,
         NetworkAccess::Offline,
     );
-    let unwarmed = check_paths(&file_system, &OutsideGit, &cold, &paths).unwrap();
+    let unwarmed = check_paths(&file_system, &NoGitRepository, &cold, &paths).unwrap();
     similar_asserts::assert_eq!(
         actual: rules_and_located_texts_of_each_incompleteness_note(&unwarmed[0]),
         expected: [
@@ -526,13 +522,13 @@ fn call_site_rules_run_offline_from_a_warm_cache() {
         &cache_directory,
         NetworkAccess::Online,
     );
-    let warmed = check_paths(&file_system, &OutsideGit, &online, &paths).unwrap();
+    let warmed = check_paths(&file_system, &NoGitRepository, &online, &paths).unwrap();
     let offline = cache_over(
         InMemoryRemoteRepositoryFiles::new(),
         &cache_directory,
         NetworkAccess::Offline,
     );
-    let from_cache = check_paths(&file_system, &OutsideGit, &offline, &paths).unwrap();
+    let from_cache = check_paths(&file_system, &NoGitRepository, &offline, &paths).unwrap();
     similar_asserts::assert_eq!(actual: offline.upstream().fetches(), expected: []);
     similar_asserts::assert_eq!(
         actual: rules_and_located_texts_of_each_incompleteness_note(&from_cache[0]),
@@ -639,7 +635,7 @@ fn missing_execution_files_are_inspected_after_resolution() {
         )]
     );
     similar_asserts::assert_eq!(
-        actual: checked_manifest(BUILD_OUTPUT_MANIFEST, &OutsideGit),
+        actual: checked_manifest(BUILD_OUTPUT_MANIFEST, &NoGitRepository),
         expected: [finding(
             "repo/action.yml",
             "missing-file",
@@ -701,6 +697,12 @@ impl FileSystem for WorkflowDirectoryWithSymbolicLinks {
         self.inner.read_text_file(path)
     }
 
+    fn read_file_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
+        self.read_text_file(path)
+            .map(String::into_bytes)
+            .map_err(io::Error::other)
+    }
+
     fn working_directory(&self) -> Option<PathBuf> {
         self.inner.working_directory()
     }
@@ -719,7 +721,7 @@ fn a_symbolic_link_in_the_workflows_directory_is_reported_outside_git() {
     };
     let checked = check_paths(
         &file_system,
-        &OutsideGit,
+        &NoGitRepository,
         &InMemoryRemoteRepositoryFiles::new(),
         &[PathBuf::from("repo")],
     )
@@ -834,7 +836,7 @@ fn an_offline_reference_used_by_two_steps_is_one_note_with_both_places() {
     );
     let checked = check_paths(
         &file_system,
-        &OutsideGit,
+        &NoGitRepository,
         &offline,
         &[PathBuf::from("repo")],
     )
@@ -872,7 +874,7 @@ fn a_workflow_named_like_a_sibling_workflow_is_reported_when_only_it_is_checked(
         .with_file("repo/.github/workflows/nightly.yml", workflow_named("ci"));
     let checked = check_paths(
         &file_system,
-        &OutsideGit,
+        &NoGitRepository,
         &InMemoryRemoteRepositoryFiles::new(),
         &[PathBuf::from("repo/.github/workflows/ci.yml")],
     )
@@ -941,7 +943,7 @@ fn a_workflow_its_called_workflow_and_its_local_action_are_one_project() {
         .with_file("repo/actions/setup/action.yml", MANIFEST);
     let checked = check_paths(
         &file_system,
-        &OutsideGit,
+        &NoGitRepository,
         &InMemoryRemoteRepositoryFiles::new(),
         &[PathBuf::from("repo/.github/workflows/ci.yml")],
     )
@@ -1052,7 +1054,7 @@ fn a_named_workflow_and_its_directory_give_the_same_findings_for_a_shared_compos
         let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
         let checked = check_paths(
             &file_system,
-            &OutsideGit,
+            &NoGitRepository,
             &InMemoryRemoteRepositoryFiles::new(),
             &paths,
         )
@@ -1127,8 +1129,13 @@ fn a_wrong_input_type_between_two_remote_workflows_blocks_the_check() {
                       - run: echo build
             "#},
         );
-    let checked =
-        check_paths(&file_system, &OutsideGit, &remote, &[PathBuf::from("repo")]).unwrap();
+    let checked = check_paths(
+        &file_system,
+        &NoGitRepository,
+        &remote,
+        &[PathBuf::from("repo")],
+    )
+    .unwrap();
     let findings_with_blocking: Vec<(&str, &str, Blocking)> = checked[0]
         .analysis
         .diagnostics
@@ -1164,12 +1171,6 @@ fn a_wrong_input_type_between_two_remote_workflows_blocks_the_check() {
     );
 }
 
-fn misbehaving_plugin_component() -> PathBuf {
-    actionlint_compiled_plugins_for_tests::compiled_plugin(
-        "actionlint_example_misbehaving_plugin.wasm",
-    )
-}
-
 #[test]
 fn a_trapping_plugin_gives_the_plugin_failures_verdict() {
     let file_system = InMemoryFileSystem::new().with_file(
@@ -1186,21 +1187,24 @@ fn a_trapping_plugin_gives_the_plugin_failures_verdict() {
                     run: echo named
         "#},
     );
-    let runtime = PluginRuntime::new(
+    let component = host_protocol_probe_plugin_component();
+    let file_system = file_system.with_file_of_bytes(component.path(), component.bytes());
+    let loader = WasmtimeRuleProviderLoader::new(
         PluginLimits::default(),
         CompiledComponentStorage::ProcessMemory,
     );
     let plugins = load_plugins(
         &[ConfiguredPlugin::component(
-            misbehaving_plugin_component(),
+            component.path(),
             "{}".to_owned(),
         )],
-        &runtime,
+        &file_system,
+        &loader,
     )
     .unwrap_or_else(|error| panic!("{error}"));
     let checked = check_paths_with_plugins(
         &file_system,
-        &OutsideGit,
+        &NoGitRepository,
         &InMemoryRemoteRepositoryFiles::new(),
         &[PathBuf::from("repo")],
         &plugins,
@@ -1266,7 +1270,7 @@ fn a_check_of_the_entry_alone_reports_an_invalid_remote_path_behind_a_local_call
     let remote = InMemoryRemoteRepositoryFiles::new();
     let checked = check_paths(
         &file_system,
-        &OutsideGit,
+        &NoGitRepository,
         &remote,
         &[PathBuf::from("repo/.github/workflows/entry.yml")],
     )
@@ -1314,7 +1318,7 @@ fn a_remote_callee_that_calls_a_local_workflow_outside_the_workflows_directory_f
     );
     let checked = check_paths(
         &file_system,
-        &OutsideGit,
+        &NoGitRepository,
         &remote,
         &[PathBuf::from("repo/.github/workflows/entry.yml")],
     )
@@ -1367,7 +1371,7 @@ fn a_workflow_past_the_yaml_event_limit_has_only_the_limit_finding() {
         InMemoryFileSystem::new().with_file("repo/.github/workflows/large.yml", &workflow);
     let checked = check_paths(
         &file_system,
-        &OutsideGit,
+        &NoGitRepository,
         &InMemoryRemoteRepositoryFiles::new(),
         &[PathBuf::from("repo/.github/workflows/large.yml")],
     )
@@ -1441,7 +1445,7 @@ fn a_manifest_load_failure_of_a_self_or_remote_action_stays_under_a_skipped_step
         );
     let checked = check_paths(
         &file_system,
-        &OutsideGit,
+        &NoGitRepository,
         &remote,
         &[PathBuf::from("repo/.github/workflows/ci.yml")],
     )

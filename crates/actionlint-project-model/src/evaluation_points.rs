@@ -1,13 +1,26 @@
-use actionlint_diagnostic::{EvaluationPoint, GithubRejection};
+use actionlint_diagnostic::GithubRejection;
 use actionlint_source_text::Span;
-use actionlint_workflow_lowering::DocumentKind;
-use actionlint_workflow_model::{
-    Condition, DeploymentEnvironment, Document, Job, JobKind, Snapshot, Step, StepExecution,
-    Templated, UsesReference, Workflow,
+use actionlint_workflow_documents::model::{
+    Condition, DeploymentEnvironment, Document, DocumentKind, Job, JobKind, Snapshot, Step,
+    StepExecution, Templated, UsesReference, Workflow, step_sequences_of, steps_in_sequence,
 };
 
 use crate::documents::ProjectDocument;
-use crate::step_sequences::{step_sequences_of, steps_in_sequence};
+
+/// Where GitHub reads the place of a finding that it rejects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum EvaluationPoint {
+    /// GitHub rejects the workflow file, or fails the run at startup before any job.
+    WorkflowLoad,
+    /// The runner loads the action manifest and fails the step that uses the action.
+    ActionLoadAtTheUsingStep,
+    /// The runner sets up the job and fails it before its first step.
+    JobSetUp,
+    /// The runner evaluates the `env` or `if` of a step and fails the step.
+    StepEnvironmentOrCondition,
+    /// The runner runs the step and fails it.
+    StepRun,
+}
 
 /// Where GitHub reads the place of a finding at `span` that it rejects.
 ///

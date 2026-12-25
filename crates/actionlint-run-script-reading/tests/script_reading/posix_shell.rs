@@ -1,10 +1,10 @@
 use std::time::{Duration, Instant};
 
+use actionlint_project_model::step_shells::ShellDialect;
 use actionlint_run_script_reading::{
     EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReaderLanguage,
     UnlistedEnvironmentReadForm,
 };
-use actionlint_shell_command_analysis::ShellDialect;
 use indoc::indoc;
 
 use crate::{ReadingTexts, appended, printed, read, reads};

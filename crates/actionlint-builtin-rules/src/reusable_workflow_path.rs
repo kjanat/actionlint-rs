@@ -1,9 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_rule_api::{
-    Reporter, ReusableWorkflowCall, ReusableWorkflowCallView, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::UsesReference;
+use actionlint_rule_analysis::subjects::{ReusableWorkflowCall, ReusableWorkflowCallView};
+use actionlint_workflow_documents::model::UsesReference;
 
 pub struct ReusableWorkflowPath;
 

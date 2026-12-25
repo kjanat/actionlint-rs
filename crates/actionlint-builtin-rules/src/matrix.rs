@@ -1,12 +1,14 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_github_runner_compatibility::{
-    ComparisonOperator, ConditionComparison, LooseJsonValue, compare_condition_values,
+use actionlint_github_actions_expressions::runner_values::{
+    ConditionComparison, RunnerExpressionValue, compare_condition_values,
     equals_ordinal_ignore_case, parse_runner_number,
 };
-use actionlint_rule_api::{
-    MatrixStrategy, MatrixStrategyView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_github_actions_expressions::syntax::ComparisonOperator;
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::{
+use actionlint_rule_analysis::subjects::{MatrixStrategy, MatrixStrategyView};
+use actionlint_workflow_documents::model::{
     MappingKey, Matrix as MatrixDeclaration, MatrixCombination, RawMappingEntry, RawValue,
     RawValueKind, ScalarValue, Spanned, Templated, TemplatedMappingEntry,
 };
@@ -228,12 +230,12 @@ fn report_duplicate_values(vector: &Vector<'_>, report: &mut Reporter) {
         return;
     };
     for (index, value) in values.iter().enumerate() {
-        if !is_known(value) {
+        if !value.holds_only_literal_values() {
             continue;
         }
         let repeated = values[..index]
             .iter()
-            .any(|earlier| is_known(earlier) && values_equal(earlier, value));
+            .any(|earlier| earlier.holds_only_literal_values() && values_equal(earlier, value));
         if repeated {
             report.report(
                 &DUPLICATE_MATRIX_VALUE,
@@ -260,19 +262,6 @@ fn vector_list(vectors: &[Vector<'_>]) -> String {
             .collect::<Vec<_>>()
             .join(", ")
     )
-}
-
-fn is_known(value: &RawValue) -> bool {
-    match &value.kind {
-        RawValueKind::Scalar(_) => true,
-        RawValueKind::Sequence(items) => items.iter().all(is_known),
-        RawValueKind::Mapping(entries) => entries
-            .iter()
-            .all(|entry| matches!(entry.key, MappingKey::Literal(_)) && is_known(&entry.value)),
-        RawValueKind::SingleExpression(_)
-        | RawValueKind::Interpolated(_)
-        | RawValueKind::Unavailable => false,
-    }
 }
 
 fn values_equal(left: &RawValue, right: &RawValue) -> bool {
@@ -389,7 +378,7 @@ fn member_by_position(target: FilterTarget<'_>, position: usize) -> FilterTarget
 
 fn leaf_equals(target: FilterTarget<'_>, literal: &ScalarValue) -> bool {
     let candidate = match target {
-        FilterTarget::Missing => LooseJsonValue::Null,
+        FilterTarget::Missing => RunnerExpressionValue::Null,
         FilterTarget::Value(RawValue {
             kind: RawValueKind::Scalar(scalar),
             ..
@@ -417,12 +406,12 @@ fn leaf_equals(target: FilterTarget<'_>, literal: &ScalarValue) -> bool {
     )
 }
 
-fn loose_json_scalar(scalar: &ScalarValue) -> LooseJsonValue {
+fn loose_json_scalar(scalar: &ScalarValue) -> RunnerExpressionValue {
     match scalar {
-        ScalarValue::Null => LooseJsonValue::Null,
-        ScalarValue::Boolean(boolean) => LooseJsonValue::Boolean(*boolean),
-        ScalarValue::Number(number) => LooseJsonValue::Number(*number),
-        ScalarValue::String(text) => LooseJsonValue::String(text.clone()),
+        ScalarValue::Null => RunnerExpressionValue::Null,
+        ScalarValue::Boolean(boolean) => RunnerExpressionValue::Boolean(*boolean),
+        ScalarValue::Number(number) => RunnerExpressionValue::Number(*number),
+        ScalarValue::String(text) => RunnerExpressionValue::String(text.clone()),
     }
 }
 

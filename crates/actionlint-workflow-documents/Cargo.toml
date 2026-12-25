@@ -1,0 +1,28 @@
+[package]
+name        = "actionlint-workflow-documents"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Template tree, typed model and lowering of one workflow file or action manifest, with the job graph, matrix keys, runners, constant conditions and the file dialects"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
+
+[package.metadata.actionlint]
+compile-target = "portable"
+
+[[example]]
+name = "print_the_jobs_of_one_file"
+test = true
+
+[dependencies]
+actionlint-github-actions-expressions = { workspace = true }
+actionlint-glob-matching              = { workspace = true }
+actionlint-source-text                = { workspace = true }
+actionlint-yaml-syntax                = { workspace = true }
+
+[dev-dependencies]
+indoc                     = { workspace = true }
+similar-asserts.workspace = true
+
+[lints]
+workspace = true

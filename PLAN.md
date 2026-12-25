@@ -1,605 +1,325 @@
 # Plan
 
-actionlint-rs becomes the Rust implementation of actionlint: a linter for GitHub
+actionlint-rs is the Rust implementation of actionlint: a linter for GitHub
 Actions workflows and actions, with a command line, a language server, a browser
-build and plugins. The binary is named `actionlint`.
+package and plugins. The binary is named `actionlint`.
 
-## Current state
-
-Every crate in the table below exists under `crates/<crate name>` and holds
-code. Steps 1 to 9 of the order of work have code on `master`.
-
-- `actionlint check`, `fix`, `config`, `rules`, `plugin` and `lsp` run the
-  pipeline below.
-- `pkg/` runs the same pipeline in the browser through the `actionlint` facade.
-- `crates/actionlint-conformance-testing` holds four oracles:
-  - 79 workflows that GitHub loaded or rejected, each with GitHub's verdict.
-  - The verdict of YamlDotNet.Signed 5.3.0 on 763 YAML inputs.
-  - 632 fixtures of `actions/languageservices`, `actions/runner` and the YAML
-    Test Suite, with an assessment per difference.
-  - The findings of the Go implementation on 355 inputs, with an assessment per
-    difference. 188 inputs report the same findings.
-
-## What comes from the Go implementation
-
-The Go implementation at `upstream/actionlint` is a source of GitHub behaviour.
-Each ported item arrives with the test data or the cited source that proves it.
-
-| Ported with its source                                                    | Where the source lives in `upstream/actionlint`                 |
-| ------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Branch, tag and path filter glob matching                                 | the `glob` rule and its tests                                   |
-| Expression evaluation, coercion, number parsing, `fromJSON`               | `docs/expression-behavior.md`, `tests/conformance/expressions`  |
-| .NET ordinal comparison and JSON member collisions                        | `internal/languages/runnerjson`, issue 615                      |
-| YAML scalar source positions                                              | `tests/conformance/yaml`                                        |
-| `uses:` reference forms                                                   | `internal/model/calls/callreferences`, `docs/remote-actions.md` |
-| Action invocation inputs and container builtin inputs                     | `tests/conformance/testdata/action-invocation`                  |
-| Output behaviour of real shells                                           | `tests/conformance/scripts`                                     |
-| Context availability per key, event payloads, runner labels, runtime ages | the generated tables                                            |
-| File dialect rules                                                        | issue 338 (anchors in `action.yml`)                             |
-
-Document kinds, parsing flow, model shapes, rule declaration, rule registration,
-rule applicability, suppression, configuration scoping and the plugin protocol
-are designed in this document.
-
-When a behaviour question comes up, the answer is what GitHub does. A rule runs
-wherever its subject exists.
-
-## Pipeline
+This document says which crate holds what and where new code goes.
+[AGENTS.md](AGENTS.md) holds the measured behaviour of GitHub, the commands and
+the checks of `mise run lint`.
 
 <!-- rumdl-disable line-length -->
+
+## Where a user starts
+
+| User                                                      | Starts at                                                                                       |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| A person or a CI job                                      | the `actionlint` binary of `actionlint-command-line`                                            |
+| An editor that starts a process                           | `actionlint lsp`                                                                                |
+| An editor host in Rust                                    | `LanguageServerSession` or `CallerDrivenLanguageServer` of `actionlint-language-server`         |
+| A web page or an editor in the browser                    | `lintFiles` and `LanguageServer` of `pkg/`, which `actionlint-webassembly-bindings` builds      |
+| A Rust program that checks a repository                   | `check_paths_with_configuration` of `actionlint`, or `actionlint::in_memory_check` for texts    |
+| A Rust program with its own rules                         | `actionlint_rule_analysis::project_analysis::analyze`                                           |
+| A Rust program that reads one file, expression or pattern | `actionlint-workflow-documents`, or one of the three syntax crates it builds on                 |
+| A plugin author                                           | `actionlint-plugin-sdk`, with `examples/plugins/step-name-required` to copy                     |
+| A rule author                                             | `actionlint-builtin-rules`, with the `Rule` trait of `actionlint_rule_analysis::rule_interface` |
+
+A program that embeds `actionlint` passes its hosts in a `CheckEnvironment`.
+`actionlint-native-host-implementations` has hosts for the disk, Git and HTTPS,
+and `actionlint-plugin-host` has the one that loads plugins.
+
+## Where new code goes
+
+| New code                                                                  | Place                                                                          |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| A rule                                                                    | a module of `actionlint-builtin-rules`, added to `builtin_rule_set`            |
+| A linter for one script language, or a rule that parses with it           | a plugin in `plugins/`                                                         |
+| A subject of rules, or data that a rule reads through its context         | `actionlint-rule-analysis`: `subjects`, `rule_interface`                       |
+| Suppression, the state of a rule, a selector of rules                     | `actionlint-rule-analysis`: `suppression`, `rule_enablement`, `rule_selectors` |
+| A key of a workflow or an action manifest                                 | `actionlint-workflow-documents`: `model`, `lowering`                           |
+| A syntax difference between workflow files and action manifests           | the table in `file_dialects` of `actionlint-workflow-documents`                |
+| A value that one file determines, such as the job graph                   | `model_queries` of `actionlint-workflow-documents`                             |
+| A value that takes several files, such as a call graph                    | `actionlint-project-model`                                                     |
+| A function, a context, a type or the taint of an expression               | `actionlint-github-actions-expressions`                                        |
+| The payload of an event                                                   | `github_event_payloads` of `actionlint-project-model`                          |
+| A `shell:` command: its language, interpreter and options                 | `step_shells` of `actionlint-project-model`                                    |
+| What a script reads, prints or writes                                     | `actionlint-run-script-reading`                                                |
+| A configuration key                                                       | `actionlint::configuration`                                                    |
+| A report format                                                           | `actionlint::report_rendering`                                                 |
+| A key in the JSON of a finding                                            | `actionlint_diagnostic::serialized_findings`                                   |
+| An editor feature                                                         | `editor_features` of `actionlint-language-server`                              |
+| A message or type of the Language Server Protocol                         | `protocol` of `actionlint-language-server`                                     |
+| A command, a flag or a text that names a flag                             | `actionlint-command-line`                                                      |
+| A read or write of files, Git or the network                              | a trait in the portable crate that needs it, implemented in a `native` crate   |
+| A read of the clock                                                       | a `native` crate or the browser host. A check receives its date as a value     |
+| A type or function that a plugin sees                                     | `actionlint-plugin-sdk`: `wit/plugin.wit` and the guest code                   |
+| A comparison with GitHub, the runner, YamlDotNet or the Go implementation | `actionlint-conformance-testing`                                               |
+
+A new crate needs one of these reasons:
+
+1. **Used alone:** a program outside this workspace can use it alone, or its
+   types stand in the interface of such a crate.
+2. **Target:** it has its own compile target or its own artefact, such as a
+   binary.
+3. **Licence:** its licence differs.
+4. **Dependency:** it keeps a heavy dependency away from crates that do without
+   it.
+5. **Format:** it declares a format with its own release schedule.
+6. **Development:** only tests or mise tasks use it.
+
+## Crates
+
+The workspace has 22 packages. Each declares one compile-target class under
+`[package.metadata.actionlint]`, and `scripts/check-crate-boundaries.mjs` checks
+what a class allows:
+
+- `portable`: one source for `wasm32-unknown-unknown` and for the host, without
+  access to files, processes, threads, the network, environment variables or the
+  clock. Clippy refuses each such call and type with
+  `scripts/clippy-for-portable-crates/clippy.toml`. The workspace crates it
+  depends on are portable too.
+- `native`: runs on the host.
+- `wasip2-guest`: a plugin, or a library that a plugin links.
+- `browser-artefact`: the WebAssembly library behind `pkg/`.
+- `development`: serves tests and mise tasks.
+
+A package of `crates/` lies in the directory with its name.
+
+| Crate                                                       | Class              | Holds                                                                                                    | Reason                 |
+| ----------------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `actionlint-source-text`                                    | `portable`         | source ids, spans, line index, column units                                                              | used alone             |
+| `actionlint-yaml-syntax`                                    | `portable`         | YAML as GitHub reads it: tree with spans and comments, problems with GitHub's verdict                    | used alone             |
+| `actionlint-glob-matching`                                  | `portable`         | branch, tag and path filter patterns, runner label patterns                                              | used alone             |
+| `actionlint-github-actions-expressions`                     | `portable`         | the `${{ }}` language: parser, runner value rules, types, constants, taint                               | used alone             |
+| `actionlint-diagnostic`                                     | `portable`         | findings, incompleteness notes, their JSON, fix planning, text edits, close spellings of a name          | used alone, format     |
+| `actionlint-workflow-documents`                             | `portable`         | `read_document`: one workflow or action manifest as a typed model, with queries on that model            | used alone             |
+| `actionlint-project-model`                                  | `portable`         | host traits, loading, the resolved `Project`, call graph, step shells, typed expressions, runner support | used alone             |
+| `actionlint-rule-analysis`                                  | `portable`         | `Rule`, subjects, `analyze`, external rule providers, rule enablement, suppression                       | used alone             |
+| `actionlint-run-script-reading`                             | `portable`         | variables, output and runner file writes of bash, sh, Python, JavaScript, TypeScript and Rust scripts    | dependency             |
+| `actionlint-builtin-rules`                                  | `portable`         | the rules, their Go names, workflow command lines, runner file records                                   | used alone             |
+| `actionlint`                                                | `portable`         | the check pipeline, settings, configuration file and its edits, report formats, rule listing             | used alone             |
+| `actionlint-language-server`                                | `portable`         | the session over JSON-RPC messages, the caller-driven server, editor features                            | used alone, dependency |
+| `actionlint-native-host-implementations`                    | `native`           | file system, Git, HTTPS, the clock, the remote file cache on disk                                        | target, dependency     |
+| `actionlint-plugin-host`                                    | `native`           | the wasmtime host and the versions of the plugin interface                                               | target, dependency     |
+| `actionlint-command-line`                                   | `native`           | the commands, the language server over standard streams, disk caches, the `actionlint` binary            | target, dependency     |
+| `actionlint-webassembly-bindings`                           | `browser-artefact` | the exports of `pkg/` and their TypeScript types                                                         | target                 |
+| `actionlint-plugin-sdk`                                     | `wasip2-guest`     | `wit/plugin.wit`, guest bindings, `Plugin`, `Rule`, `export_plugin!`                                     | used alone, format     |
+| `actionlint-plugin-rshellcheck`                             | `wasip2-guest`     | ShellCheck findings on run scripts, in `plugins/rshellcheck`                                             | licence, target        |
+| `actionlint-example-step-name-required-plugin`              | `wasip2-guest`     | the plugin that an author copies, in `examples/plugins/step-name-required`                               | target                 |
+| `actionlint-plugin-host-protocol-probe-test-fixture-plugin` | `wasip2-guest`     | the plugin that fails on request, in `test-fixtures/plugins/host-protocol-probe`                         | development            |
+| `actionlint-compiled-plugin-components-for-tests`           | `development`      | paths and bytes of the compiled plugins                                                                  | development            |
+| `actionlint-conformance-testing`                            | `development`      | comparisons with GitHub, YamlDotNet, the reference suites and Go, generators of recorded tables          | development            |
+
+A crate is listed below with the crates it builds on. It can also import every
+crate that those build on, and its `Cargo.toml` names each crate it imports.
+
+```text
+actionlint-source-text
+actionlint-yaml-syntax                  -> source-text
+actionlint-glob-matching                -> source-text
+actionlint-github-actions-expressions   -> source-text
+actionlint-diagnostic                   -> source-text
+actionlint-workflow-documents           -> yaml-syntax, glob-matching, github-actions-expressions
+actionlint-project-model                -> workflow-documents, diagnostic
+actionlint-rule-analysis                -> project-model
+actionlint-run-script-reading           -> project-model
+actionlint-builtin-rules                -> rule-analysis, run-script-reading
+actionlint                              -> builtin-rules
+actionlint-language-server              -> actionlint
+actionlint-native-host-implementations  -> project-model
+actionlint-plugin-host                  -> rule-analysis
+actionlint-command-line                 -> language-server, native-host-implementations, plugin-host
+actionlint-webassembly-bindings         -> language-server
+actionlint-conformance-testing          -> actionlint, plugin-host
+actionlint-plugin-sdk
+the three plugins                       -> plugin-sdk
+actionlint-compiled-plugin-components-for-tests
+```
+
+`actionlint-plugin-host` reads `wit/plugin.wit` of `actionlint-plugin-sdk` by
+path and links no guest code. No crate re-exports an item of another workspace
+crate. Tests of `actionlint`, `actionlint-language-server` and
+`plugins/rshellcheck` also link native crates.
+
+### Host traits
+
+A portable crate declares the trait for each effect that it calls.
+
+| Trait                                                                | Declared in                                         | Native implementation                    |
+| -------------------------------------------------------------------- | --------------------------------------------------- | ---------------------------------------- |
+| `FileSystem`, `GitRepository`, `HttpClient`, `RemoteRepositoryFiles` | `actionlint_project_model::host_ports`              | `actionlint-native-host-implementations` |
+| `ExternalRuleProvider`, `ExternalRuleProviderLoader`                 | `actionlint_rule_analysis::external_rule_providers` | `actionlint-plugin-host`                 |
+| `DownloadedDocumentCache`                                            | `actionlint`                                        | `actionlint-command-line`                |
+| `RemoteDocumentFiles`                                                | `actionlint-language-server`                        | `actionlint-command-line`                |
+
+The hosts without effects of the first row are in
+`actionlint_project_model::hosts_without_effects`.
+`LoaderThatReportsEachPluginAsUnavailable` and `WithoutRemoteDocumentFiles`
+stand beside their traits. `RemoteDataRetrievedByTheCaller` of
+`actionlint::in_memory_check` answers from the data that the caller retrieved.
+The date of a check is a value that the caller passes.
+
+## Pipeline
 
 ```text
 discover -> parse -> read templates -> lower -> resolve -> analyze -> apply policy -> render
  effects    pure     pure              pure     effects    pure       pure            pure
 ```
 
-All file, Git and network access happens in `discover` and `resolve`. They
-produce one immutable `Project`. Analysis reads `&Project`.
+`loading` of `actionlint-project-model` reads files, Git and the network.
+`ProjectBuilder` reads the text of each file with `read_document` and builds one
+immutable `Project`. Rules and plugins read `&Project`. `actionlint` runs the
+whole pipeline, and the command line, the language server and the browser
+package call it.
 
 ## Model
 
-A document is a file. An action is the thing a `uses:` points at.
-
-```rust
-pub enum Document {
-    WorkflowFile(Workflow),
-    ActionManifestFile(ActionManifest),
-}
-
-pub enum DocumentRole {
-    WorkflowInWorkflowsDirectory,
-    ActionManifestByFileName,
-    ActionReferencedByUses,
-    ReusableWorkflowReferencedByUses,
-    DeclaredByCaller(DocumentKind),
-}
-
-pub struct Action {
-    pub identity: ActionIdentity,
-    pub declaration: ActionDeclaration,
-    pub execution: ActionExecution,
-}
-
-pub enum ActionDeclaration {
-    ManifestFile { manifest: SourceId },
-    DockerfileWithoutManifest { dockerfile: SourceId },
-    ContainerImageInUses { image: ContainerImageReference },
-}
-
-pub enum ActionExecution {
-    Composite {
-        steps: Vec<Step>,
-    },
-    JavaScript {
-        runtime: NodeRuntime,
-        main: Scalar,
-        pre: Option<Hook>,
-        post: Option<Hook>,
-    },
-    Container {
-        image: ContainerImageSource,
-        entrypoint: Option<Scalar>,
-        arguments: Vec<Scalar>,
-    },
-}
-
-pub enum ContainerImageSource {
-    DockerfileInActionDirectory { path: PathInsideAction },
-    RegistryImage(ContainerImageReference),
-}
-
-pub enum UsesReference {
-    Repository {
-        host: ActionHost,
-        owner: Owner,
-        repository: RepositoryName,
-        subpath: Subpath,
-        git_ref: GitRef,
-    },
-    UnresolvableRepository {
-        path: String,
-        git_ref: GitRef,
-        defect: RepositoryReferenceDefect,
-    },
-    Workspace {
-        path: WorkspacePath,
-    },
-    SelfRepository {
-        path: RepositoryPath,
-    },
-    ContainerImage(ContainerImageReference),
-    Builtin(BuiltinName),
-    Unknown,
-}
-
-pub enum StepSequenceOwner<'p> {
-    Job {
-        workflow: &'p Workflow,
-        job: &'p Job,
-    },
-    CompositeAction {
-        action: &'p Action,
-    },
-}
-
-pub struct StepSequence<'p> {
-    pub owner: StepSequenceOwner<'p>,
-    pub steps: &'p [Step],
-}
-```
-
-- `actionlint-project-discovery` and `actionlint-reference-resolution` are the
-  only crates that create a `DocumentRole`.
-- A project file has the role its path gives, whether discovery or resolution
-  loads it. `ActionReferencedByUses` and `ReusableWorkflowReferencedByUses` mark
-  a remote file.
-- A local job call resolves when its path names a `.yml` or `.yaml` file
-  directly in `.github/workflows`. Any other local path stays unresolved, and
-  `reusable-workflow-path` reports the call. GitHub runs 49587866553 and
-  49590188473 rejected a workflow file with such a call.
-- The project holds each file once. A resolution is keyed by `UsesSiteId`: the
-  declaring document, the span of the `uses:` value and the invocation kind. A
-  step and a job that read one anchored `uses:` resolve separately.
-- A job call resolves to a workflow document, to `LocalWorkflowFileMissing`, or
-  to an unavailable reference.
-- Resolution resolves each remote `owner/repository@ref` to a full commit id
-  once per analysis and reads every file of that revision at that commit. The
-  cache keeps the commit of a named ref under the named-reference freshness and
-  a found file at a commit forever. Offline mode reads the recorded commit.
-- `lower_workflow` and `lower_action_manifest` are separate functions with
-  separate return types.
-- `lower_step_uses` reads `./path` as `Workspace`. `lower_job_uses` reads
-  `./path` as `SelfRepository`. `$/path` is `SelfRepository` in both.
-- `Workspace` inside an action from another repository resolves to
-  `DependsOnCallerCheckout`.
-- `UnresolvableRepository` holds a reference that GitHub loads and that names no
-  repository, such as `org with space/repo with space@v2`. GitHub run
-  48015369409 loaded that workflow and failed in "Set up job".
-- Lowering reports an unknown key under an event as ignored by GitHub, and as
-  rejected under `workflow_call`. GitHub runs 48015369372 and 48015369417 ran
-  workflows with an unknown key under `push` and under `workflow_dispatch`.
-- `cache-mode` is a key of the workflow root and of a job. GitHub runs
-  48015369457 and 48015369576 ran workflows with it.
-- Resolution builds an `Action` from `action.yml`, then `action.yaml`, then
-  `Dockerfile`.
-- A reusable workflow with a `workflow_call` trigger projects to
-  `CallableInterface { inputs, secrets, outputs }` with typed inputs for
-  call-site checks.
-
-### File dialects
-
-Syntax differences between file kinds live in one table in
-`actionlint-workflow-lowering`.
-
-```rust
-pub struct FileDialect {
-    pub anchors_and_aliases: Support,
-    pub merge_keys: Support,
-    pub key_case: KeyCaseRule,
-    pub expression_in_keys: Support,
-}
-```
-
-Each entry records the runner version it was observed on. Lowering reports a
-dialect violation as a syntax diagnostic with its own code.
-
-### Parse results
-
-```rust
-pub struct Parsed<T> {
-    pub value: Option<T>,
-    pub diagnostics: Vec<Diagnostic>,
-    pub completeness: Completeness,
-}
-```
-
-A syntax diagnostic and an incomplete analysis are separate values.
+- A `Document` is a file: a `Workflow` or an `ActionManifest`. An `Action` is
+  the thing a `uses:` points at: a manifest, a directory with a `Dockerfile` or
+  a container image.
+- `read_document` gives the model and typed problems with spans. The rule that
+  reports a problem writes its message.
+- `loading` gives each document its `DocumentRole` from its path, or from the
+  `uses:` that reaches it. `read_document` receives the `DocumentKind`, and
+  rules read the role with `ProjectDocument::role`.
+- `lower_step_uses` and `lower_job_uses` read a `uses:` into a `UsesReference`.
+  A step reads `./path` as `Workspace`, a job reads it as `SelfRepository`, and
+  both read `$/path` as `SelfRepository`.
+- The project holds each file once. `UsesSiteId` names one `uses:` value and its
+  invocation kind, and `UsesResolution` holds what that call reaches.
+- Resolution turns each remote `owner/repository@ref` into a full commit id once
+  per analysis and reads every file of that revision at that commit.
+- `ProjectCallGraph` holds the calls between the files of a project. A step
+  sequence or workflow has one invocation per distinct set of settings that its
+  callers give it.
+- `typed_expressions` types every expression with the contexts and event
+  payloads of its place.
+- `FileDialect` holds the syntax rules of each file kind. Each entry records its
+  source, which is a runner source line, runner output or a measurement on
+  GitHub, and the runner version or date.
 
 ## Diagnostics
 
-`actionlint-diagnostic` defines the one `Diagnostic` type. Its constructor
-requires a `RuleId` and a `Code`. A diagnostic has one origin location and a
-list of locations it was reported through. Suppression is evaluated at the
-origin.
+A `Diagnostic` has a `RuleId`, a `DiagnosticCode`, one origin location and the
+locations of the calls it was reported through. An incomplete analysis is a
+`Completeness`, a value of its own.
 
-A diagnostic in a remote document lists the calls in project files that reach
-the document as reported-through locations. A diagnostic of an invocation lists
-the calls of that invocation only. The policy blocks the check on a remote
-diagnostic whose code fails the run, when a call chain establishes the
-failure. A load or startup failure of a remote workflow blocks through every
-call. Any other failure blocks through a chain whose calls all run, with no
-constant false condition, runtime condition
-or `continue-on-error` on the way. A directive on a `uses:` line suppresses the
-remote diagnostic for that call. The policy reports every other remote
-diagnostic without blocking. A remote document that fails to parse makes the
-analysis incomplete at each call that names it.
+Suppression is evaluated at the origin, and then at each call the finding was
+reported through. A directive or configured ignore at a call removes that call
+from the finding, and the finding is suppressed when no call is left.
 
-A project workflow file that resolution loads for a call, and that no requested
-path names, reports the findings that the call causes, such as an operation
-that the cache mode of the caller forbids. The engine runs the rules a second
-time with each such workflow invoked as when its file is checked alone, and
-withholds the findings both runs report. The suppression policy counts a
-withheld finding as a match of its directives and configured ignores, and
-reports no directive of such a file. `workflow-call` reports at the `uses` of
-the caller a called file that GitHub fails to load. An action manifest that a
-step reaches keeps its findings.
+A finding in a remote file blocks the check when its code fails the run and the
+calls that reach it establish the failure. `actionlint-project-model` computes
+the `EvaluationPoint` of the finding and the `call_chain_outcome`, and
+`finding_completion` of `actionlint-rule-analysis` decides the blocking.
 
 ## Rules
 
 ```rust
-pub trait Subject: 'static {
-    type View<'p>;
-    type Inherited<'p>;
-    type Preceding<'p>: Copy;
-    type Callee<'p>: Copy;
-    const NAME: &'static str;
-    fn occurrences<'p>(
-        graph_and_expressions: &CallGraphAndTypedExpressions<'p>,
-    ) -> Vec<Occurrence<'p, Self>>;
-}
-
 pub trait Rule {
     type Subject: Subject;
     const METADATA: RuleMetadata;
-    fn check<'p>(
+    fn check<'project>(
         &self,
-        subject: &SubjectView<'p, Self::Subject>,
-        context: &RuleContext<'p, Self::Subject>,
+        subject: &SubjectView<'project, Self::Subject>,
+        context: &RuleContext<'project, Self::Subject>,
         report: &mut Reporter,
     );
 }
-
-impl<'p, S: Subject> RuleContext<'p, S> {
-    pub fn project(&self) -> &'p Project;
-    pub fn scope(&self) -> &Scope<'p>;
-    pub fn inherited(&self) -> &S::Inherited<'p>;
-    pub fn preceding(&self) -> S::Preceding<'p>;
-    pub fn callee(&self) -> S::Callee<'p>;
-}
 ```
 
-- A subject names the view a rule receives and the types its four context views
-  return. A subject outside a call site sets `Callee` to `NotACallSite`.
-- `RuleMetadata` lists the rule id and its codes. Each `RuleCode` carries its
-  default severity and may declare a GitHub rejection: GitHub rejects the text
-  when it loads the file, or where it evaluates the place. A code without one
-  names text that GitHub accepts. A defect has one code in every file kind and
-  place. A finding of a code that GitHub rejects in one place and ignores in
-  another carries its own reading: rejected, an error, or accepted and
-  ignored, a warning on faded text.
-- The project model computes the evaluation point of a rejected finding from
-  its file kind and span: workflow load, action load at the step that uses the
-  action, job set-up, a step `env` or `if`, or the step run. The suppression
-  policy combines the evaluation point with the call chain into the blocking
-  of the finding. A plugin finding carries no GitHub rejection.
-- A rule that wraps a tool declares a `RuleCodeFamily` next to its codes: a
-  prefix of capital letters, possibly empty. A code of
-  the family is the prefix, then capital letters, then digits, such as
-  `rshellcheck/SC2086`. Each finding of a family code carries the tool's
-  severity. Configuration, suppression and `rules list` accept and show family
-  codes like declared codes.
-- `Reporter` takes a declared `RuleCode`, or a declared `RuleCodeFamily` with
-  the code text and the severity. A report with an undeclared code becomes a
-  `RuleDefect` in the analysis report.
-- A rule that cannot analyse part of its subject reports an unevaluated place: a
-  span and the rule's explanation. The check prints each explanation once per
-  project file as an incompleteness note, and the suppression policy treats a
-  suppression of that rule in the enclosing step or job as used.
-- A rule names one subject. The engine runs the rule on every occurrence of that
-  subject in the project.
-- The model defines each subject type and the places it occurs.
-  `actionlint rules list` prints that.
-- `scope()` gives the owner, the available contexts, the typing of `inputs` and
-  the shell requirement.
-- `inherited()` gives the effective shell, environment, permissions, runner,
-  matrix and cache mode.
-- `preceding()` gives earlier steps in the sequence, or the jobs reachable
-  through `needs`.
-- `callee()` exists for call-site subjects and gives the resolved action or
-  reusable workflow.
-- A `ReusableWorkflowCall` rule whose metadata reads the load rejections that
-  other rules report runs after every other rule. It reads the first finding
-  that GitHub rejects at load in a called file through
-  `first_load_rejection_that_another_rule_reports_in()`.
-- A rule that behaves differently per owner matches on `scope().owner`.
-- Every rule owns the code that produces its diagnostics.
-
-Subjects: `DocumentFile`, `WorkflowFile`, `Trigger`, `ScheduleTrigger`,
-`TriggerFilter`, `WorkflowCallInterface`, `WorkflowDispatchInput`,
-`PermissionsBlock`, `ConcurrencyBlock`, `EnvironmentBlock`, `DefaultsBlock`,
-`Job`, `JobNeeds`, `RunsOn`, `MatrixStrategy`, `ContainerOrService`,
-`ReusableWorkflowCall`, `Step`, `RunStep`, `UsesStep`, `UsesReference`,
-`StepWith`, `ShellSelection`, `Expression`, `Condition`, `RunScript`,
-`ActionManifestFile`, `ActionInputDeclaration`, `ActionOutputDeclaration`,
-`ActionExecution`, `ActionBranding`, `CacheModeDeclaration`.
-
-What a rule reads beyond its subject lives with the data it is computed from:
-
-- `actionlint-workflow-model` computes what one workflow or job determines on
-  its own: the job graph, matrix domains, the runner of a job, constant
-  conditions and the environment a step inherits.
-- `actionlint-expression-types` types an expression, evaluates constants and
-  traces untrusted inputs.
-- `actionlint-project-model` holds `ProjectCallGraph`, the calls between the
-  files of a project, and the shell, working directory, environment and
-  checkout of each step.
-- `actionlint-typed-project-expressions` holds `TypedProjectExpressions`, every
-  expression of the project typed with the contexts and event payloads
-  available where it stands.
-
-`actionlint-rule-api` passes `CallGraphAndTypedExpressions` to
-`Subject::occurrences`.
-
-The call graph holds every edge from a calling step to an action manifest and
-from a calling job to a reusable workflow. A step sequence of a composite action
-has one invocation per distinct set of settings its callers give it: runner,
-environment and workspace. A reusable workflow has one invocation per distinct
-granted permissions, and one with undetermined permissions when an event starts
-it. A cycle adds no invocation. The engine runs a rule once per invocation of
-its subject. A diagnostic of a rule that read `inherited()` or `preceding()`
-lists the calls of its invocation as reported-through locations, and the engine
-merges equal diagnostics at one origin.
-
-`actionlint-suppression-policy` runs after analysis. It reads
-`SuppressionDirective` and `ConfiguredIgnore`, and it reports invalid, unused
-and forbidden suppressions.
+- A rule names one subject. The engine runs it once per invocation of every
+  occurrence of that subject in the project. `SUBJECTS` in
+  `subject_descriptions` lists the subjects.
+- A `Subject` names the view that a rule receives and the types that its context
+  returns. Its `occurrences` function finds the places in the project.
+- `scope()` gives the document and the owner, `inherited()` the effective
+  settings, `preceding()` the earlier steps or jobs, and `callee()` the resolved
+  action or workflow of a call site.
+- `RuleMetadata` declares every `RuleCode` with its default severity and, when
+  GitHub rejects the text, its `GithubRejection`. A defect has one code in every
+  file kind and place.
+- A `RuleCodeFamily` declares the codes of a wrapped tool by their prefix, such
+  as `rshellcheck/SC2086`.
+- A report with an undeclared code becomes a `RuleDefect`.
+- A rule reports a place it cannot evaluate with `report_unevaluated_place`.
+- Rule enablement and suppression are policy over the findings. A disabled rule
+  runs, and the policy leaves its findings out.
+- `suppression` accepts Go rule names through a `LegacyRuleNames` value.
+  `actionlint` passes `GO_RULE_NAMES` of `actionlint-builtin-rules`.
 
 ## Scripts
 
-`actionlint-shell-command-analysis` reads the `shell:` command of a step: its
-language, and for a command such as `bash -e {0}` its interpreter and options.
-It holds no shell grammar. `actionlint-run-script-template-values` lists the
-constant values of a `${{ }}` template in a script.
+`step_shells` of `actionlint-project-model` reads the `shell:` command of a step
+and holds no shell grammar. `string_alternatives` of
+`actionlint-github-actions-expressions` lists the constant values of a `${{ }}`
+in a script. `script_reader_choice` of `actionlint-run-script-reading` picks the
+reader for the shell of a step.
 
-`actionlint-run-script-reading` reads a script in each language with a reader:
-the environment variables it reads and sets, the literal text it prints, the
-literal text it writes to the files of the runner, and the reads of names it
-cannot list. It parses a bash or sh script once with the shuck crates, a Python
-script with `ruff_python_parser`, a JavaScript or TypeScript script with
-`oxc_parser`, and a Rust script with `syn`.
-`invalid-output-file`, `workflow-command-syntax` and the rename in the language
-server use that reading. A script in a language without a reader, and a Python,
-JavaScript or Rust script that fails to parse, is a place these rules leave
-unevaluated.
-
-`actionlint-workflow-command-parsing` parses the workflow command lines that the
-runner reads from the output of a step and the records of the environment files
-such as `GITHUB_OUTPUT`.
-
-A rule that parses a script, such as ShellCheck, Ruff or Shuck, is a plugin on
-the `run-script` subject. The host owns the rule, the diagnostic and the
-suppression.
+ShellCheck, Ruff, Shuck or another linter of scripts is a plugin on the
+`run-script` subject.
 
 ## Plugins
 
-Three kinds of provider sit behind the same traits:
+A plugin is a WebAssembly component. `actionlint` reads its bytes through the
+`FileSystem` of the check, `ExternalRuleProviderLoader` turns them into an
+`ExternalRuleProvider`, and `actionlint` joins its findings with those of the
+built-in rules. A check in the browser runs no plugin and uses
+`LoaderThatReportsEachPluginAsUnavailable`.
 
-1. Rust crates compiled into the binary.
-2. WebAssembly components run by wasmtime. `actionlint-plugin-interface` holds
-   one WIT package with one world and optional exports. The host compiles each
-   component from its WebAssembly bytes and sets a memory limit and a deadline
-   per call. It links a WASI context with random numbers and clocks, and
-   without files, network, environment variables and arguments. Script linters
-   live in `plugins/`: `plugins/rshellcheck` runs ShellCheck.
-3. An external command that prints SARIF.
-
-A plugin rule declares `code-families` next to its `codes`. A `report` of a
-family code carries the `severity` of the finding, and a `report` of a declared
-code carries none. The host fails the plugin call on a report that breaks this.
-
-A rule, built in or from a plugin, declares its `default-state`: enabled by
-default, or disabled until the configuration enables it. The configuration
-starts from the default states of every declared rule.
-
-The `run-script` subject is one occurrence per invocation of a `run:` step and
-language of its shell: the decoded script, the segments that map its bytes to
-the document, each `${{ }}` with its literal alternatives, the language, the
-shell command, the runner platform and the environment names. `check` receives
-the options of the plugin entry as JSON text and returns reports, skipped
-analyses and an optional failure. The host keeps the reports of a failed call.
-
-A rule on the `run-script` subject declares the script languages it reads. The
-host sends a script to every rule that reads its language. A shell name that
-the runner knows gives the language: `bash`, `sh`, `pwsh`, `powershell`,
-`python` or `cmd`. The `shells` table of the configuration gives the language of
-any other command. A shell expression gives one occurrence for each literal
-value it can take. When a loaded rule reads run scripts, the host notes each
-script that no rule reads, such as `"pwsh": not checked (no plugin)`. The
-check drops that note where an error is shown at its place. It drops a
-unevaluated-span note of a plugin rule where an error of the same plugin is
-shown inside its place.
-
-The WIT package is `actionlint:plugin@0.0.0` until the first release, and it
-changes in place. A release copies the text to
-`wit/versions/<version>/plugin.wit` and adds an entry with its SHA-256 to
-`RELEASED_PLUGIN_INTERFACES`. A test fails when a released text changes. After a
-release, a change to the interface needs a new version and a host adapter for
-each released version. The host reads the version a component exports before it
-instantiates it, and an unknown version fails to load with the versions the host
-supports.
-
-`actionlint-plugin-registry` resolves, pins, verifies and caches plugin
-artifacts. It runs for a resolved plan that contains plugins.
-
-## Command line
-
-`actionlint-command-line` declares the command tree with
-[fujo](https://github.com/kjanat/fujo), following the prototype in
-`../actionlint-cli`:
-
-`check` (default), `fix`, `config init|show|validate|migrate|schema`,
-`rules list|explain`,
-`plugin list|install|remove|update|inspect|validate|test|status`,
-`cache list|dir|warm|remove|prune|clean`, `doctor`, `lsp`, `version`,
-`completion`.
-
-Each handler calls one library function and renders its result. Report formats:
-`pretty`, `text`, `oneline`, `gcc`, `json`, `jsonl`, `sarif`, `github`.
-
-## Crates
-
-A crate depends only on crates in its own layer or a lower one. Layer 1 and
-layer 2 crates build for `wasm32-unknown-unknown`. Each crate records its layer
-in `[package.metadata.actionlint]`. `scripts/check-crate-layers.mjs` checks both
-rules in `mise run lint`, and CI runs it.
-
-| Layer | Crate                                    | Holds                                                                  |
-| ----- | ---------------------------------------- | ---------------------------------------------------------------------- |
-| 1     | `actionlint-source-text`                 | source ids, spans, line index, column conversions                      |
-| 1     | `actionlint-diagnostic`                  | `Diagnostic`, `Severity`, `RuleId`, `Fix`, `Completeness`              |
-| 1     | `actionlint-github-runner-compatibility` | .NET string comparison, number coercion, loose JSON                    |
-| 1     | `actionlint-yaml-syntax`                 | lossless YAML tree with anchors, aliases and tags                      |
-| 1     | `actionlint-expression-syntax`           | expression lexer and parser                                            |
-| 1     | `actionlint-expression-types`            | types, contexts, functions, constant evaluation, untrusted inputs      |
-| 1     | `actionlint-glob-matching`               | filter pattern syntax and matching                                     |
-| 1     | `actionlint-template-tree`               | YAML tree with expressions and `${{ insert }}` keys recognised         |
-| 1     | `actionlint-workflow-model`              | the typed model, job graph, matrix domains, runners, conditions        |
-| 1     | `actionlint-workflow-lowering`           | YAML tree to model, file dialects                                      |
-| 1     | `actionlint-analysis-cancellation`       | cooperative cancellation of a running analysis                         |
-| 1     | `actionlint-workflow-command-parsing`    | workflow command lines and environment file records                    |
-| 2     | `actionlint-project-model`               | the immutable `Project`, the call graph, the settings of each step     |
-| 2     | `actionlint-typed-project-expressions`   | every expression of the project with its type                          |
-| 2     | `actionlint-rule-api`                    | `Rule`, `Subject`, `RuleContext`, `Reporter`                           |
-| 2     | `actionlint-builtin-rules`               | the rules                                                              |
-| 2     | `actionlint-suppression-policy`          | inline directives, configured ignores, thresholds                      |
-| 2     | `actionlint-shell-command-analysis`      | the language, interpreter, arguments and options of a shell command    |
-| 2     | `actionlint-run-script-template-values`  | constant values of a template in a run script                          |
-| 2     | `actionlint-run-script-reading`          | environment variables, output lines and runner file writes of a script |
-| 2     | `actionlint-analysis-engine`             | `analyze(&Project, &Settings, &ScriptProviders) -> AnalysisReport`     |
-| 3     | `actionlint-host-interfaces`             | `FileSystem`, `GitRepository`, `HttpClient`, `ProcessRunner`, `Clock`  |
-| 3     | `actionlint-project-discovery`           | finds documents and assigns roles                                      |
-| 3     | `actionlint-reference-resolution`        | local and remote actions, reusable workflows, the metadata cache       |
-| 3     | `actionlint-configuration`               | settings types, layered loading, schema generation                     |
-| 3     | `actionlint-configuration-editing`       | lossless edits of TOML, YAML and JSONC                                 |
-| 3     | `actionlint-plugin-interface`            | the WIT package and its shared types                                   |
-| 3     | `actionlint-plugin-host`                 | wasmtime component host                                                |
-| 3     | `actionlint-plugin-registry`             | resolve, pin, verify, cache                                            |
-| 3     | `actionlint-plugin-sdk`                  | guest bindings for plugin authors                                      |
-| 3     | `actionlint-compiled-plugins-for-tests`  | finds the compiled plugins that the tests load                         |
-| 4     | `actionlint-report-rendering`            | the report formats                                                     |
-| 4     | `actionlint-fix-application`             | applies fixes, prints diffs                                            |
-| 4     | `actionlint`                             | the public library API, re-exported from the crates above              |
-| 4     | `actionlint-language-server`             | LSP                                                                    |
-| 4     | `actionlint-command-line`                | the `actionlint` binary                                                |
-| 4     | `actionlint-webassembly-bindings`        | the browser package                                                    |
-| 5     | `actionlint-conformance-testing`         | differential runs against `upstream/actionlint` and GitHub test data   |
-
-## Order of work
-
-Each step ends when its exit condition holds in CI.
-
-1. **Workspace and harness.** Create the layer 1 crates as empty members. Move
-   the harness into `actionlint-conformance-testing`. Exit: the harness runs the
-   Go binary and the Rust binary over the corpus and writes a report.
-2. **Syntax.** `actionlint-source-text`, `actionlint-yaml-syntax`,
-   `actionlint-expression-syntax`, `actionlint-github-runner-compatibility`,
-   `actionlint-glob-matching`. Exit: the ported conformance data for
-   expressions, YAML scalars and globs passes.
-3. **Model and lowering.** Both document kinds, the dialect table,
-   `UsesReference`. Exit: every workflow and action manifest in the corpus
-   lowers, and round-trips its source spans.
-4. **Engine and first rules.** `actionlint-rule-api`,
-   `actionlint-typed-project-expressions`, `actionlint-analysis-engine`, plus
-   `unpinned-reference`, `cron syntax`, `shell-name`, `unknown-input` and
-   `executable-bit`. Exit: each rule runs on job steps and composite steps from
-   one implementation.
-5. **Check command.** `actionlint-command-line` with `check` and the JSON and
-   pretty formats. Exit: `actionlint check` lints this repository.
-6. **Discovery, resolution, scripts.** Local actions, reusable workflows, remote
-   metadata with a cache, shell script analysis. Exit: call-site rules pass
-   their conformance data offline from a warm cache.
-7. **Remaining rules and policy.** Exit: every subject in the list has its
-   rules, and suppression directives work in workflows and manifests.
-8. **Plugins.** Interface, host, registry, SDK, one example plugin. Exit: the
-   example plugin reports a diagnostic through `check`.
-9. **Language server, fixes, configuration commands, browser package.** Exit:
-   the playground runs the browser package.
+- The host gives a component random numbers and clocks, and no files, network,
+  environment variables or arguments. It limits the memory and the time of each
+  call.
+- A plugin rule has the id `<plugin name>:<rule id>`, or the plugin name alone
+  when both names are equal. A plugin failure makes the analysis incomplete.
+- `actionlint:plugin@0.0.0` changes in place until its first release. A release
+  copies the text to
+  `crates/actionlint-plugin-host/released_plugin_interfaces/<version>/plugin.wit`
+  and adds its SHA-256 to `RELEASED_PLUGIN_INTERFACES` in `plugin_interface.rs`.
+  A test fails when a released text changes. A later change needs a new version
+  and a host adapter for each released one.
+- `plugins/rshellcheck` is under GPL-3.0-or-later. Nothing outside it depends on
+  `rshellcheck-core`.
 
 ## Decisions
 
-- **Plugins:** compiled-in crates, WebAssembly components and an external
-  command that prints SARIF.
-- **Rule ids:** a rule keeps the id it has in the Go implementation when it
-  performs the same check. A rule split out of a larger one gets its own id.
+- **Rule ids:** a rule keeps the id of the Go implementation when it performs
+  the same check. A rule split out of a larger one gets its own id.
 - **Messages:** written for this implementation.
-- **JSON report:** its schema derives from the `Diagnostic` type. SARIF follows
-  the standard.
-- **Plugin registry:** the protocol and the index path are designed in step 8.
-- **Ruff:** runs as a WebAssembly component or an external command.
-- **YAML:** `actionlint-yaml-syntax` contains its own scanner and parser.
-  Comments, exact spans and the file dialects depend on it.
-- **Oracles:** probes on github.com, then the `actions/runner` source, then
-  GitHub's schemas and published test data from the `upstream/` checkouts, then
-  the Go implementation. A test records each disagreement with an assessment.
-- **Probes:** a probe is one workflow file under
-  `crates/actionlint-conformance-testing/probes/github/<date>-<topic>/` that
-  varies one thing and triggers on `push` to `probe/**`. GitHub's verdict goes
-  into `tests/pipeline_against_github_probes.rs`.
-- **Browser build:** the facade and the host crates build for
-  `wasm32-unknown-unknown`. Native HTTP, Git, file system and plugin hosting are
-  native-only through `cfg(not(target_arch = "wasm32"))`.
-- **Project root:** the root of an input path is the nearest directory, the
-  input included, that holds `.git` or `.github`. The Go implementation looks
-  for `.git` alone. Every input of that root shares one project and one
-  configuration, and the path limits which documents are checked. An absolute
-  spelling, a relative spelling and a spelling through a symbolic link name one
-  root, and a document named twice is checked once.
-- **Compiled plugins:** a plugin host compiles each component once and keeps it
-  in memory under the SHA-256 of its bytes. The language server keeps one host
-  for its whole session. wasmtime's compilation cache stores compiled code in
-  `actionlint/compiled-plugin-components` under the user cache directory, and
-  only the platform chooses that directory. wasmtime runs cached code as trusted
-  native code, and a configured cache directory can sit inside the checked
-  repository. A host that cannot create the directory compiles in memory.
-- **Language server:** analysis runs on a worker over a snapshot with a
-  generation number. The server drops a result of an older generation and every
-  result after `shutdown`. A newer generation and `shutdown` cancel the running
-  analysis, and discovery, resolution and the rule engine stop before their next
-  document, `uses:` site or subject. A published finding and its fixes stay in
-  use while a recheck runs. An edit moves their ranges when the text under them
-  is unchanged. An edit withholds them until the recheck when it touches their
-  text, a file their document reaches through a call, a caller they are reported
-  through, the configuration, or another file a fix modifies.
-- **Plugin rule ids:** `<plugin name>:<rule id>`, and the plugin name alone for
-  a rule named like its plugin. A plugin failure makes the analysis incomplete
-  and exits 2.
-- **ShellCheck:** the plugin `plugins/rshellcheck`, under GPL-3.0-or-later.
-  It reports a syntax error of a script as one finding in its own words, at the
-  opening or the token that breaks the script, and no other finding of that
-  script.
-  Nothing outside `plugins/rshellcheck` depends on `rshellcheck-core`. The rules
-  that parse bash and sh scripts live in that plugin.
-- **Rule enablement:** policy over the rule set in
-  `actionlint-suppression-policy`. The rule runs, and the policy decides what
-  the report shows.
+- **JSON:** the JSON report, the notes of the language server and the browser
+  package convert from `serialized_findings`. The caller chooses the column
+  unit. SARIF follows its standard.
+- **YAML:** `actionlint-yaml-syntax` has its own scanner and parser. Comments,
+  exact spans and the file dialects depend on it.
 - **Aliases:** a finding behind a YAML alias is reported once at the anchor,
   with each alias use as a reported-through location.
-- **Language server:** re-analyzes the changed documents against the immutable
-  `Project`.
+- **Project root:** the root of an input path is the nearest directory, the
+  input included, that holds `.git` or `.github`. All inputs of a root share one
+  project and one configuration.
+- **Remote data in the browser:** Rust makes no network request there. A check
+  answers from the data that its caller retrieved and lists the requests without
+  an answer. `actionlint::in_memory_check` defines the JSON of both, for
+  `lintFiles` and for the method `actionlint/retrieveRemoteData`.
+- **Compiled plugins:** a plugin host compiles each component once.
+  `actionlint/compiled-plugin-components` under the user cache directory keeps
+  the native code. wasmtime trusts that code, and a configured directory can sit
+  inside the checked repository, so only the platform chooses the directory.
+- **Language server:** the session hands out immutable snapshots, at most four
+  at once, and drops the result of an older generation. The host runs the
+  workers and passes its path convention.
+
+## Without code
+
+- A provider of rules that runs an external command and reads its SARIF.
+- A plugin registry: its protocol and index path.
+- The commands `config migrate`, `config schema`, `plugin update`,
+  `plugin validate`, `plugin test`, `plugin status`, `cache list`, `cache dir`,
+  `cache warm`, `cache remove`, `cache prune`, `cache clean`, `doctor`,
+  `completion` and `version`.
 
 ## Unresolved questions
 
-- wasmtime doubles the release binary to 15.1 MB and CI to about 7 minutes. Keep
-  plugin hosting in the default build?
+- wasmtime enlarges the release binary and slows CI. Keep plugin hosting in the
+  default build?
 - Publish crates on crates.io under `actionlint-*`?
 - Go repo after parity: archive or keep?

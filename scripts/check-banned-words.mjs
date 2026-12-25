@@ -42,7 +42,7 @@ export const linesThatKeepAnExternalName = [
 		reason: 'the GPL is a legal text and stays word for word',
 	},
 	{
-		path: 'crates/actionlint-expression-syntax/src/parser_tests.rs',
+		path: 'crates/actionlint-github-actions-expressions/src/syntax/parser_tests.rs',
 		line:
 			`const GO_DEPTH_TESTS: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/expressions/typecheck/schema_${wordForWhatIsDeclaredOrPromised}_audit_test.go";`,
 		reason: 'the permalink names a file of the Go implementation at a pinned commit',
@@ -142,12 +142,17 @@ export const linesThatKeepAnExternalName = [
 	},
 	{
 		path: 'Cargo.toml',
-		line: `shuck-${wordForWhatSomethingMeans}                         = "0.2.13"`,
+		line: `shuck-${wordForWhatSomethingMeans}                                  = "0.2.13"`,
 		reason: 'the line names a crate of crates.io',
 	},
 	{
 		path: 'crates/actionlint-run-script-reading/Cargo.toml',
-		line: `shuck-${wordForWhatSomethingMeans}                    = { workspace = true }`,
+		line: `shuck-${wordForWhatSomethingMeans}                        = { workspace = true }`,
+		reason: 'the line names a crate of crates.io',
+	},
+	{
+		path: 'scripts/check-crate-boundaries.mjs',
+		line: `\t\t'shuck-${wordForWhatSomethingMeans}',`,
 		reason: 'the line names a crate of crates.io',
 	},
 	{

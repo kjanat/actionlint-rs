@@ -1,34 +1,38 @@
 use std::collections::BTreeMap;
 
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
-use actionlint_expression_types::{
-    ConstantValue, ExpressionAnalysis, ExpressionProblemKind, ValueType, evaluate_constant,
-    tainted_values_in_rendered_text,
+use actionlint_github_actions_expressions::constant_evaluation::{
+    ConstantValue, evaluate_constant,
 };
-use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
+use actionlint_github_actions_expressions::expression_problems::ExpressionProblemKind;
+use actionlint_github_actions_expressions::runner_values::{RunnerExpressionValue, is_truthy};
+use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, LogicalOperator};
+use actionlint_github_actions_expressions::taint::tainted_values_in_rendered_text;
+use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
+use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::StepSite;
-use actionlint_rule_api::{
-    Expression as ExpressionSubject, ExpressionSettings, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+use actionlint_project_model::step_shells::{ScriptShell, ShellDialect};
+use actionlint_project_model::typed_expressions::{
+    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
 };
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::{Expression as ExpressionSubject, ExpressionSettings};
 use actionlint_run_script_reading::{
     TemplatePlaceInShellScript, read_template_places_in_shell_script,
 };
-use actionlint_shell_command_analysis::ShellDialect;
-use actionlint_typed_project_expressions::{
-    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
+use actionlint_workflow_documents::model::{
+    EnvironmentVariables, MappingKey, RawValue, RawValueKind, ScalarValue, StepExecution,
+    StepSequenceOwner, Templated, TemplatedMappingEntry,
 };
-use actionlint_workflow_model::{
-    EnvironmentVariables, MappingKey, MatrixDomains, MatrixKeyPresence, MatrixKeyValues, RawValue,
-    RawValueKind, RunnerPlatform, ScalarValue, StepExecution, StepSequenceOwner, Templated,
-    TemplatedMappingEntry, matrix_domains_of,
+use actionlint_workflow_documents::model_queries::{
+    MatrixDomains, MatrixKeyPresence, MatrixKeyValues, RunnerPlatform, matrix_domains_of,
 };
 
 use crate::expression_rule_support::source_span;
 use crate::run_script_source_span::source_span_of_run_script_bytes;
 use crate::script_injection::{ScriptPlacement, script_placement};
-use crate::script_shell::ScriptShell;
 use crate::script_value_outcomes::{CallerSuppliedValues, every_outcome_is_written_in_the_file};
 
 pub struct ScriptInterpolation;
@@ -269,15 +273,7 @@ impl<'project> StepEnvironment<'project> {
     /// [step-env]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/workflow.go#L232
     fn of(subject: &ExpressionOccurrence<'project>, settings: &ExpressionSettings<'_>) -> Self {
         let block = match subject.owner {
-            ExpressionOwner::Step(site) => match &site.step.execution {
-                StepExecution::RunScript(run) => run.environment_variables.as_ref(),
-                StepExecution::UsesAction(uses_step) => uses_step.environment_variables.as_ref(),
-                StepExecution::WaitForBackgroundSteps(_)
-                | StepExecution::WaitForAllBackgroundSteps(_)
-                | StepExecution::CancelBackgroundStep(_)
-                | StepExecution::Ambiguous(_)
-                | StepExecution::Undetermined => None,
-            },
+            ExpressionOwner::Step(site) => site.step.environment_variables(),
             ExpressionOwner::Workflow { .. }
             | ExpressionOwner::Job { .. }
             | ExpressionOwner::ActionManifest { .. } => None,
@@ -420,19 +416,21 @@ impl KnownValue {
         }
     }
 
-    fn of_json(value: &LooseJsonValue) -> Self {
+    fn of_json(value: &RunnerExpressionValue) -> Self {
         match value {
-            LooseJsonValue::String(text) => Self::Text(text.clone()),
-            LooseJsonValue::Null | LooseJsonValue::Boolean(_) | LooseJsonValue::Number(_) => {
-                Self::Scalar
-            }
-            LooseJsonValue::Object(members) => Self::Object(
+            RunnerExpressionValue::String(text) => Self::Text(text.clone()),
+            RunnerExpressionValue::Null
+            | RunnerExpressionValue::Boolean(_)
+            | RunnerExpressionValue::Number(_) => Self::Scalar,
+            RunnerExpressionValue::Object(members) => Self::Object(
                 members
                     .iter()
                     .map(|(name, member)| (name.clone(), Self::of_json(member)))
                     .collect(),
             ),
-            LooseJsonValue::Array(items) => Self::Array(items.iter().map(Self::of_json).collect()),
+            RunnerExpressionValue::Array(items) => {
+                Self::Array(items.iter().map(Self::of_json).collect())
+            }
         }
     }
 }
@@ -511,18 +509,11 @@ fn is_script_path_name(name: &str) -> bool {
         })
 }
 
-fn ungrouped(mut expression: &Expression) -> &Expression {
-    while let ExpressionKind::Grouping { inner } = &expression.kind {
-        expression = inner;
-    }
-    expression
-}
-
 fn function_name(expression: &Expression) -> Option<(String, &[Expression])> {
     let ExpressionKind::FunctionCall {
         function,
         arguments,
-    } = &ungrouped(expression).kind
+    } = &expression.without_enclosing_parentheses().kind
     else {
         return None;
     };
@@ -530,14 +521,15 @@ fn function_name(expression: &Expression) -> Option<(String, &[Expression])> {
 }
 
 fn string_literal(expression: &Expression) -> Option<&str> {
-    let ExpressionKind::StringLiteral(text) = &ungrouped(expression).kind else {
+    let ExpressionKind::StringLiteral(text) = &expression.without_enclosing_parentheses().kind
+    else {
         return None;
     };
     Some(text)
 }
 
 pub(crate) fn reference_path(expression: &Expression) -> Option<String> {
-    match &ungrouped(expression).kind {
+    match &expression.without_enclosing_parentheses().kind {
         ExpressionKind::ContextAccess(context) => Some(context.case_insensitive_name()),
         ExpressionKind::PropertyDereference { receiver, property } => Some(format!(
             "{}.{}",
@@ -565,7 +557,7 @@ pub(crate) fn reference_path(expression: &Expression) -> Option<String> {
 }
 
 fn selected_property(expression: &Expression) -> Option<(&Expression, &str)> {
-    match &ungrouped(expression).kind {
+    match &expression.without_enclosing_parentheses().kind {
         ExpressionKind::PropertyDereference { receiver, property } => {
             Some((receiver, property.spelling.as_str()))
         }
@@ -587,7 +579,8 @@ fn selected_property(expression: &Expression) -> Option<(&Expression, &str)> {
 }
 
 fn context_name(expression: &Expression) -> Option<String> {
-    let ExpressionKind::ContextAccess(context) = &ungrouped(expression).kind else {
+    let ExpressionKind::ContextAccess(context) = &expression.without_enclosing_parentheses().kind
+    else {
         return None;
     };
     Some(context.case_insensitive_name())
@@ -599,7 +592,7 @@ fn environment_variable_name(expression: &Expression) -> Option<&str> {
 }
 
 fn matrix_reference_path(expression: &Expression) -> Option<String> {
-    match &ungrouped(expression).kind {
+    match &expression.without_enclosing_parentheses().kind {
         ExpressionKind::ContextAccess(context) => {
             (context.case_insensitive_name() == "matrix").then(|| "matrix".to_owned())
         }
@@ -615,7 +608,9 @@ fn matrix_reference_path(expression: &Expression) -> Option<String> {
         }
         ExpressionKind::IndexAccess { operand, index } => {
             let base = matrix_reference_path(operand)?;
-            if let ExpressionKind::IntegerLiteral(position) = &ungrouped(index).kind {
+            if let ExpressionKind::IntegerLiteral(position) =
+                &index.without_enclosing_parentheses().kind
+            {
                 return Some(format!("{base}[{position}]"));
             }
             let key = string_literal(index).filter(|key| is_script_path_name(key))?;
@@ -647,7 +642,7 @@ enum Operand<'expression> {
 
 impl<'expression> Operand<'expression> {
     fn of(expression: &'expression Expression) -> Self {
-        let expression = ungrouped(expression);
+        let expression = expression.without_enclosing_parentheses();
         if let ExpressionKind::LogicalChain { operator, operands } = &expression.kind
             && operands.len() > 1
         {
@@ -681,7 +676,7 @@ impl<'expression> Operand<'expression> {
     ///
     /// [and]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/And.cs#L41
     /// [or]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/Or.cs#L41
-    fn constant(self) -> Option<LooseJsonValue> {
+    fn constant(self) -> Option<RunnerExpressionValue> {
         match self {
             Self::Whole(expression) => match evaluate_constant(expression) {
                 ConstantValue::Known(value) => Some(value),
@@ -805,7 +800,7 @@ impl Judge<'_> {
         if !self.in_data_argument() {
             return false;
         }
-        let selected_from = match &ungrouped(expression).kind {
+        let selected_from = match &expression.without_enclosing_parentheses().kind {
             ExpressionKind::IndexAccess { operand, .. } => operand,
             ExpressionKind::PropertyDereference { receiver, .. } => receiver,
             ExpressionKind::NullLiteral
@@ -835,11 +830,13 @@ impl Judge<'_> {
     fn is_safe(&self, operand: Operand<'_>) -> bool {
         if let Some(value) = operand.constant() {
             return match value {
-                LooseJsonValue::String(text) => ValueProof::of_text(&text).holds_at(self.insertion),
-                LooseJsonValue::Null | LooseJsonValue::Boolean(_) | LooseJsonValue::Number(_) => {
-                    self.in_data_argument()
+                RunnerExpressionValue::String(text) => {
+                    ValueProof::of_text(&text).holds_at(self.insertion)
                 }
-                LooseJsonValue::Array(_) | LooseJsonValue::Object(_) => false,
+                RunnerExpressionValue::Null
+                | RunnerExpressionValue::Boolean(_)
+                | RunnerExpressionValue::Number(_) => self.in_data_argument(),
+                RunnerExpressionValue::Array(_) | RunnerExpressionValue::Object(_) => false,
             };
         }
         if let Some((operator, left, right)) = operand.split() {
@@ -967,7 +964,7 @@ impl Judge<'_> {
             return false;
         };
         let property = property.to_ascii_lowercase();
-        let (context, static_selector) = match &ungrouped(receiver).kind {
+        let (context, static_selector) = match &receiver.without_enclosing_parentheses().kind {
             ExpressionKind::PropertyDereference { receiver, .. } => (receiver, true),
             ExpressionKind::IndexAccess { operand, index } => {
                 (operand, string_literal(index).is_some())

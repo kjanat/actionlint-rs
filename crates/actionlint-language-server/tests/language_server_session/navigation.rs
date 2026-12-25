@@ -1,13 +1,13 @@
-use std::path::PathBuf;
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
-use actionlint::InMemoryRemoteRepositoryFiles;
-use actionlint_host_interfaces::{
+use actionlint_language_server::RemoteDocumentFiles;
+use actionlint_project_model::host_ports::{
     CommitId, CommittedFileLocation, RemoteCommit, RemoteRepository, RemoteRepositoryHost,
     RemoteRevision,
 };
-use actionlint_language_server::{
-    RemoteDocumentFilesBelowTheProjectCache, RemoteDocumentFilesInDirectory, file_uri_of_path,
-};
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 use serde_json::{Value, json};
 
 use crate::uses_rewrites::github_with_the_remote_setup_action;
@@ -446,15 +446,43 @@ fn github_with_a_remote_manifest_with_an_input() -> InMemoryRemoteRepositoryFile
         )
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RequestedFileOfARemoteDocument {
+    cache_directory: Option<PathBuf>,
+    name: String,
+    text: String,
+}
+
+/// Places every document at `manifest.yml` of the cache directory and records what the server
+/// asked for.
+#[derive(Default)]
+struct RecordedRemoteDocumentFiles {
+    requested: Rc<RefCell<Vec<RequestedFileOfARemoteDocument>>>,
+}
+
+impl RemoteDocumentFiles for RecordedRemoteDocumentFiles {
+    fn file_of(&self, cache_directory: Option<&Path>, name: &str, text: &str) -> Option<PathBuf> {
+        let request = RequestedFileOfARemoteDocument {
+            cache_directory: cache_directory.map(Path::to_path_buf),
+            name: name.to_owned(),
+            text: text.to_owned(),
+        };
+        let mut requested = self.requested.borrow_mut();
+        if !requested.contains(&request) {
+            requested.push(request);
+        }
+        Some(cache_directory?.join("manifest.yml"))
+    }
+}
+
 #[test]
-fn a_definition_request_on_a_remote_action_leads_into_the_manifest_written_below_the_cache() {
-    let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("navigation-remote-documents");
-    std::fs::remove_dir_all(&directory).ok();
-    let manifest_file = directory.join("github.com/octo/setup/v1/action.yml");
+fn a_definition_request_on_a_remote_action_leads_into_the_file_the_host_keeps_its_manifest_in() {
+    let files = RecordedRemoteDocumentFiles::default();
+    let requested = Rc::clone(&files.requested);
     let mut editor = Editor::in_workspace();
     editor.remote_files =
         Box::new(|_policy, _directory| Box::new(github_with_a_remote_manifest_with_an_input()));
-    editor.remote_document_files = Box::new(RemoteDocumentFilesInDirectory::new(directory.clone()));
+    editor.remote_document_files = Box::new(files);
     let text = WORKFLOW_CALLING_THE_REMOTE_SETUP_ACTION;
     editor.open(WORKFLOW, 1, text);
     editor.analyze();
@@ -468,10 +496,7 @@ fn a_definition_request_on_a_remote_action_leads_into_the_manifest_written_below
         )["result"]
             .clone()
     };
-    let manifest_uri = file_uri_of_path(&manifest_file)
-        .unwrap()
-        .as_str()
-        .to_owned();
+    let manifest_uri = "file:///cache/manifest.yml";
     let version_start = offset_of(REMOTE_SETUP_MANIFEST, "version");
     similar_asserts::assert_eq!(
         actual: [
@@ -492,44 +517,30 @@ fn a_definition_request_on_a_remote_action_leads_into_the_manifest_written_below
             }]),
         ]
     );
-    similar_asserts::assert_eq!(
-        actual: std::fs::read_to_string(&manifest_file).ok(),
-        expected: Some(REMOTE_SETUP_MANIFEST.to_owned())
-    );
-    let written_at = std::fs::metadata(&manifest_file)
-        .and_then(|metadata| metadata.modified())
-        .ok();
+    let manifest = RequestedFileOfARemoteDocument {
+        cache_directory: Some(PathBuf::from("/cache")),
+        name: "github.com/octo/setup/action.yml@v1".to_owned(),
+        text: REMOTE_SETUP_MANIFEST.to_owned(),
+    };
+    similar_asserts::assert_eq!(actual: requested.take(), expected: std::slice::from_ref(&manifest));
     editor.replace_text(WORKFLOW, 2, text);
     editor.analyze();
-    similar_asserts::assert_eq!(
-        actual: std::fs::metadata(&manifest_file).and_then(|metadata| metadata.modified()).ok(),
-        expected: written_at
-    );
-    std::fs::write(&manifest_file, "changed").unwrap();
-    editor.replace_text(WORKFLOW, 3, text);
-    editor.analyze();
-    similar_asserts::assert_eq!(
-        actual: std::fs::read_to_string(&manifest_file).ok(),
-        expected: Some(REMOTE_SETUP_MANIFEST.to_owned())
-    );
-    std::fs::remove_dir_all(&directory).ok();
+    similar_asserts::assert_eq!(actual: requested.take(), expected: [manifest]);
 }
 
 #[test]
 fn a_definition_request_on_a_remote_action_uses_the_configured_cache_directory() {
-    let cache = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("navigation-configured-cache");
-    std::fs::remove_dir_all(&cache).ok();
     let mut editor = Editor::in_workspace();
     editor.remote_files =
         Box::new(|_policy, _directory| Box::new(github_with_a_remote_manifest_with_an_input()));
-    editor.remote_document_files = Box::new(RemoteDocumentFilesBelowTheProjectCache);
-    let configuration = include_str!("navigation/configuration-with-a-cache-directory.yaml")
-        .replace("CACHE_DIRECTORY", &cache.display().to_string());
-    editor.disk = disk(&[(".github/actionlint.yaml", &configuration)]);
+    editor.remote_document_files = Box::new(RecordedRemoteDocumentFiles::default());
+    editor.disk = disk(&[(
+        ".github/actionlint.yaml",
+        include_str!("navigation/configuration-with-a-cache-directory.yaml"),
+    )]);
     let text = WORKFLOW_CALLING_THE_REMOTE_SETUP_ACTION;
     editor.open(WORKFLOW, 1, text);
     editor.analyze();
-    let manifest_file = cache.join("remote-documents/github.com/octo/setup/v1/action.yml");
     let definition = editor.request(
         "textDocument/definition",
         json!({
@@ -538,10 +549,9 @@ fn a_definition_request_on_a_remote_action_uses_the_configured_cache_directory()
         }),
     )["result"]
         .clone();
-    std::fs::remove_dir_all(&cache).ok();
     similar_asserts::assert_eq!(
         actual: definition[0]["uri"].as_str(),
-        expected: Some(file_uri_of_path(&manifest_file).unwrap().as_str())
+        expected: Some("file:///configured-cache/manifest.yml")
     );
 }
 

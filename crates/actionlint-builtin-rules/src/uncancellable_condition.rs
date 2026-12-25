@@ -1,11 +1,14 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
-use actionlint_expression_types::ExpressionSite;
-use actionlint_rule_api::{
-    Condition, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
+use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, LogicalOperator};
+use actionlint_project_model::typed_expressions::ConditionOccurrence;
+use actionlint_rule_analysis::rule_interface::{
+    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_typed_project_expressions::ConditionOccurrence;
-use actionlint_workflow_model::{Condition as ConditionValue, EmbeddedExpression, Templated};
+use actionlint_rule_analysis::subjects::Condition;
+use actionlint_workflow_documents::model::{
+    Condition as ConditionValue, EmbeddedExpression, Templated,
+};
 
 /// The Go implementation ships this rule disabled.
 ///

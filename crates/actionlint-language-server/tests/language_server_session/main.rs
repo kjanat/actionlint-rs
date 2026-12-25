@@ -13,16 +13,20 @@ mod uses_rewrites;
 
 use std::path::{Path, PathBuf};
 
-use actionlint::{
-    CheckEnvironment, CommandLineSettings, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
-    PluginSupport, RemoteFileCachePolicy, RemoteRepositoryFiles, RepositoryFileScope,
-};
-use actionlint_host_interfaces::{
-    FileSystem, GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
-};
+use actionlint::{CheckEnvironment, CheckSettings};
 use actionlint_language_server::{
     AnalysisNote, AnalysisSnapshot, ClientMessageOutcome, JsonRpcMessage, LanguageServerSession,
-    RemoteDocumentFiles, ServerExit, WithoutRemoteDocumentFiles, analyze_snapshot,
+    PathConvention, RemoteDocumentFiles, ServerExit, WithoutRemoteDocumentFiles, analyze_snapshot,
+};
+use actionlint_project_model::RepositoryFileScope;
+use actionlint_project_model::host_ports::{
+    FileSystem, GitRepository, RemoteFileCachePolicy, RemoteRepositoryFiles,
+};
+use actionlint_project_model::hosts_without_effects::{
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
+};
+use actionlint_rule_analysis::external_rule_providers::{
+    ExternalRuleProviderLoader, LoaderThatReportsEachPluginAsUnavailable,
 };
 use serde_json::{Value, json};
 
@@ -40,22 +44,6 @@ pub(crate) fn disk(files: &[(&str, &str)]) -> InMemoryFileSystem {
         })
 }
 
-pub(crate) struct NoGitRepository;
-
-impl GitRepository for NoGitRepository {
-    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
-        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
-    }
-
-    fn paths_matched_by_ignore_files(
-        &self,
-        _directory: &Path,
-        _paths: &[String],
-    ) -> Result<GitIgnoreFileMatches, GitError> {
-        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
-    }
-}
-
 pub(crate) fn no_remote_files(
     _policy: RemoteFileCachePolicy,
     _cache_directory: &Path,
@@ -70,8 +58,8 @@ pub(crate) struct Editor {
     pub(crate) session: LanguageServerSession,
     pub(crate) disk: InMemoryFileSystem,
     pub(crate) git: Box<dyn GitRepository>,
-    pub(crate) settings: CommandLineSettings,
-    pub(crate) plugins: PluginSupport,
+    pub(crate) settings: CheckSettings,
+    pub(crate) external_rule_provider_loader: Box<dyn ExternalRuleProviderLoader>,
     pub(crate) remote_files: RemoteFilesOfTheHost,
     pub(crate) notes_of_the_host: Vec<AnalysisNote>,
     pub(crate) remote_document_files: Box<dyn RemoteDocumentFiles>,
@@ -195,11 +183,11 @@ pub(crate) fn text_with_edits_applied(text: &str, edits: &Value) -> String {
 impl Editor {
     pub(crate) fn before_initialize() -> Self {
         Self {
-            session: LanguageServerSession::new(None),
+            session: LanguageServerSession::new(None, PathConvention::Posix),
             disk: InMemoryFileSystem::new(),
             git: Box::new(NoGitRepository),
-            settings: CommandLineSettings::default(),
-            plugins: PluginSupport::ReportConfiguredPluginsAsUnavailable,
+            settings: CheckSettings::default(),
+            external_rule_provider_loader: Box::new(LoaderThatReportsEachPluginAsUnavailable),
             remote_files: Box::new(no_remote_files),
             notes_of_the_host: Vec::new(),
             remote_document_files: Box::new(WithoutRemoteDocumentFiles),
@@ -343,7 +331,7 @@ impl Editor {
             git: &*self.git,
             platform_cache_directory: Some(PathBuf::from("/cache")),
             remote_files: &*self.remote_files,
-            plugins: self.plugins.clone(),
+            external_rule_provider_loader: &*self.external_rule_provider_loader,
             repository_file_scope: RepositoryFileScope::WholeRepository,
         };
         let completed = analyze_snapshot(

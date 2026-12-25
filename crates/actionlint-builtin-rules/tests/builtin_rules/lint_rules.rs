@@ -1,6 +1,6 @@
-use actionlint_builtin_rules::builtin_rule_enablement;
+use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_diagnostic::RuleId;
-use actionlint_suppression_policy::RuleState;
+use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
 use indoc::{formatdoc, indoc};
 
 use crate::common::{ProjectFixture, findings, texts, workflow_findings};
@@ -334,7 +334,8 @@ fn cache_call_unrestricted_reports_calls_on_low_trust_triggers() {
 
 #[test]
 fn the_default_enablement_follows_the_go_defaults() {
-    let enablement = builtin_rule_enablement().unwrap();
+    let enablement =
+        RuleEnablement::defaults_declared_by(&builtin_rule_set().unwrap().declarations());
     let state = |rule: &str| enablement.state_of(&RuleId::new(rule).unwrap());
     for rule in [
         "unpinned-reference",

@@ -2,38 +2,37 @@
 name        = "actionlint-run-script-reading"
 version     = { workspace = true }
 edition     = { workspace = true }
-description = "Reads a bash, sh, Python, JavaScript or Rust run script for its environment variables, output lines and runner file writes"
+description = "Reads a bash, sh, Python, JavaScript or Rust run script for its environment variables, output lines and runner file writes, and picks the reader from the shell of a step"
 repository  = { workspace = true }
 license     = { workspace = true }
 publish     = { workspace = true }
 
 [package.metadata.actionlint]
-layer = 2
+compile-target = "portable"
 
 [dependencies]
-actionlint-expression-syntax      = { workspace = true }
-actionlint-shell-command-analysis = { workspace = true }
-oxc_allocator                     = { workspace = true }
-oxc_ast                           = { workspace = true }
-oxc_ast_visit                     = { workspace = true }
-oxc_parser                        = { workspace = true }
-oxc_span                          = { workspace = true }
-oxc_syntax                        = { workspace = true }
-proc-macro2                       = { workspace = true }
-ruff_python_ast                   = { workspace = true }
-ruff_python_parser                = { workspace = true }
-ruff_text_size                    = { workspace = true }
-shuck-ast                         = { workspace = true }
-shuck-indexer                     = { workspace = true }
-shuck-parser                      = { workspace = true }
-shuck-semantic                    = { workspace = true }
-syn                               = { workspace = true }
+actionlint-github-actions-expressions = { workspace = true }
+actionlint-project-model              = { workspace = true }
+actionlint-workflow-documents         = { workspace = true }
+oxc_allocator                         = { workspace = true }
+oxc_ast                               = { workspace = true }
+oxc_ast_visit                         = { workspace = true }
+oxc_parser                            = { workspace = true }
+oxc_span                              = { workspace = true }
+oxc_syntax                            = { workspace = true }
+proc-macro2                           = { workspace = true }
+ruff_python_ast                       = { workspace = true }
+ruff_python_parser                    = { workspace = true }
+ruff_text_size                        = { workspace = true }
+shuck-ast                             = { workspace = true }
+shuck-indexer                         = { workspace = true }
+shuck-parser                          = { workspace = true }
+shuck-semantic                        = { workspace = true }
+syn                                   = { workspace = true }
 
 [dev-dependencies]
-actionlint-workflow-command-parsing = { workspace = true }
-indoc                               = { workspace = true }
-serde_json                          = { workspace = true }
-similar-asserts.workspace           = true
+indoc                     = { workspace = true }
+similar-asserts.workspace = true
 
 [lints]
 workspace = true

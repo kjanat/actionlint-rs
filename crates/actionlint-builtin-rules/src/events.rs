@@ -1,10 +1,12 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, Trigger};
-use actionlint_workflow_lowering::{activity_types_of, configuration_keys_of};
-use actionlint_workflow_model::{
-    TRIGGER_EVENT_NAMES, Trigger as TriggerDeclaration, TriggerConfiguration, TriggerEvent,
-    TriggerEventName, TriggerFilter, TriggerFilterKind, WebhookTriggerConfiguration,
-    WorkflowDispatchInputs,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::Trigger;
+use actionlint_workflow_documents::model::{
+    Trigger as TriggerDeclaration, TriggerConfiguration, TriggerEvent, TriggerEventName,
+    TriggerFilter, TriggerFilterKind, WebhookTriggerConfiguration, WorkflowDispatchInputs,
+    activity_types_of, configuration_keys_of,
 };
 
 use crate::glob::filter_name;
@@ -88,7 +90,7 @@ impl Rule for Events {
         let TriggerEventName::Known(event) = subject.event.value else {
             return;
         };
-        let event_name = event_name(event);
+        let event_name = event.name();
         match &subject.configuration {
             TriggerConfiguration::Webhook(webhook) => {
                 check_webhook(context, event, event_name, webhook, report);
@@ -145,13 +147,6 @@ impl Rule for Events {
             | TriggerConfiguration::RepositoryDispatch(_) => {}
         }
     }
-}
-
-fn event_name(event: TriggerEvent) -> &'static str {
-    TRIGGER_EVENT_NAMES
-        .iter()
-        .find(|(known, _)| *known == event)
-        .map_or("", |(_, name)| name)
 }
 
 fn quoted_list(items: &[&str]) -> String {

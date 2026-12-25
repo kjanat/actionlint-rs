@@ -1,14 +1,18 @@
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use actionlint::diagnostic::{Diagnostic, EvaluationPoint};
-use actionlint::rule_api::{InvalidRuleDeclaration, RuleDeclaration};
-use actionlint::source_text::{SourceId, SourceText, SourceTextTooLarge};
-use actionlint::{
-    InMemoryCheckError, InMemoryFile, InMemoryRemoteRepositoryFiles, RemoteFileCachePolicy,
-    RemoteRepositoryFiles, builtin_rule_set, check_in_memory_files, evaluation_point_of,
-};
-use actionlint_yaml_syntax::{GithubYamlVerdict, YamlSyntaxProblemKind, parse_yaml};
+use actionlint::in_memory_check::{InMemoryCheckError, InMemoryFile, check_in_memory_files};
+use actionlint_builtin_rules::builtin_rule_set;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_project_model::EvaluationPoint;
+use actionlint_project_model::host_ports::{RemoteFileCachePolicy, RemoteRepositoryFiles};
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use actionlint_rule_analysis::finding_completion::evaluation_point_of;
+use actionlint_rule_analysis::rule_declarations::{InvalidRuleDeclaration, RuleDeclaration};
+use actionlint_source_text::{SourceId, SourceText, SourceTextTooLarge};
+use actionlint_workflow_documents::file_dialects::github_rejects_the_file_for_a_yaml_syntax_problem;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_yaml_syntax::{YamlSyntaxProblemKind, parse_yaml};
 use serde::{Deserialize, Serialize};
 
 use super::reference_cases::{
@@ -227,11 +231,11 @@ fn rejecting_yaml_stream_problem(
     kind: &YamlSyntaxProblemKind,
     text: &str,
 ) -> Option<RejectingProblem> {
-    match kind.github_verdict() {
-        GithubYamlVerdict::RejectsTheFile => {}
-        GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts
-        | GithubYamlVerdict::AcceptsAgainstTheYamlSpecification
-        | GithubYamlVerdict::AcceptsLikeTheYamlSpecification => return None,
+    if !github_rejects_the_file_for_a_yaml_syntax_problem(
+        kind.github_verdict(),
+        DocumentKind::Workflow,
+    ) {
+        return None;
     }
     let rejecting = |name: &str| {
         Some(RejectingProblem::new(

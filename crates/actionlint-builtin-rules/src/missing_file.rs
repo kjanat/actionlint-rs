@@ -3,10 +3,11 @@ use actionlint_project_model::{
     RepositoryPathPresence, UnknownRepositoryPathPresence, action_execution_files,
     repository_path_in_action_directory,
 };
-use actionlint_rule_api::{
-    ActionManifestFile, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::ActionManifest;
+use actionlint_rule_analysis::subjects::ActionManifestFile;
+use actionlint_workflow_documents::model::ActionManifest;
 
 pub struct MissingFile;
 

@@ -1,5 +1,5 @@
 use actionlint_source_text::SourceId;
-use actionlint_workflow_model::RepositoryReference;
+use actionlint_workflow_documents::model::RepositoryReference;
 
 use crate::documents::DocumentId;
 
