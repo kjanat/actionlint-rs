@@ -54,36 +54,48 @@ fn a_context_equally_close_to_two_contexts_gets_no_rename() {
 
 #[test]
 fn a_name_after_needs_or_steps_that_another_job_or_step_has_gets_no_rename() {
-    let text = indoc! {r#"
-        on: push
-        jobs:
-          build_release:
-            runs-on: ubuntu-latest
-            steps:
-              - run: echo
-          build-release:
-            runs-on: ubuntu-latest
-            steps:
-              - run: echo
-          publish:
-            needs: build-release
-            runs-on: ubuntu-latest
-            steps:
-              - id: get-version
-                run: echo
-              - run: echo "${{ needs.build_release.result }}"
-              - run: echo "${{ steps.get_version.outcome }}"
-              - id: get_version
-                run: echo
-    "#};
-    similar_asserts::assert_eq!(
-        actual: texts(&workflow_findings(text, RULE)),
-        expected: [
-            ("workflow.yml", "unknown-property", "build_release"),
-            ("workflow.yml", "unknown-property", "get_version"),
-        ]
-    );
-    similar_asserts::assert_eq!(actual: applied_workflow_fixes(text, RULE), expected: []);
+    for (needs, steps) in [
+        ("needs", "steps"),
+        ("(needs)", "((steps))"),
+        ("(needs || needs)", "(steps && steps)"),
+        ("case(true, needs, needs)", "case(true, steps, steps)"),
+    ] {
+        let text = formatdoc! {r#"
+            on: push
+            jobs:
+              build_release:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+              build-release:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+              publish:
+                needs: build-release
+                runs-on: ubuntu-latest
+                steps:
+                  - id: get-version
+                    run: echo
+                  - run: echo "${{{{ {needs}.build_release.result }}}}"
+                  - run: echo "${{{{ {steps}.get_version.outcome }}}}"
+                  - id: get_version
+                    run: echo
+        "#};
+        similar_asserts::assert_eq!(
+            actual: texts(&workflow_findings(&text, RULE)),
+            expected: [
+                ("workflow.yml", "unknown-property", "build_release"),
+                ("workflow.yml", "unknown-property", "get_version"),
+            ],
+            "{needs} {steps}"
+        );
+        similar_asserts::assert_eq!(
+            actual: applied_workflow_fixes(&text, RULE),
+            expected: [],
+            "{needs} {steps}"
+        );
+    }
 }
 
 #[test]
