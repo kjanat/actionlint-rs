@@ -163,6 +163,27 @@ mod tests {
     }
 
     #[test]
+    fn the_host_accepts_and_names_every_released_plugin_interface_version_and_the_working_one() {
+        let versions: Vec<&str> = RELEASED_PLUGIN_INTERFACES
+            .iter()
+            .map(|released| released.version)
+            .chain([PLUGIN_INTERFACE_VERSION])
+            .collect();
+        let rejected: Vec<&str> = versions
+            .iter()
+            .copied()
+            .filter(|version| {
+                let export = format!("{PLUGIN_INTERFACE_PACKAGE}/{RULES_INTERFACE_NAME}@{version}");
+                plugin_interface_version_from_export_names([export.as_str()]).is_err()
+            })
+            .collect();
+        similar_asserts::assert_eq!(
+            actual: (HOST_PLUGIN_INTERFACE.supported_versions, rejected),
+            expected: (versions.as_slice(), Vec::new())
+        );
+    }
+
+    #[test]
     fn the_exported_rules_interface_decides_the_version() {
         similar_asserts::assert_eq!(
             actual: plugin_interface_version_from_export_names(["actionlint:plugin/rules@0.0.0"]),
