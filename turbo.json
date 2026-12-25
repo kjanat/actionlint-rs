@@ -268,7 +268,7 @@
 			],
 			"outputs": []
 		},
-		"//#check:layers": {
+		"//#check:crate-boundaries": {
 			"env": [
 				"RUSTFLAGS"
 			],
@@ -283,7 +283,7 @@
 				"Cargo.lock",
 				".cargo/**",
 				"clippy.toml",
-				"scripts/check-crate-layers.mjs",
+				"scripts/check-crate-boundaries.mjs",
 				"scripts/check-fields-repeated-as-empty.mjs",
 				"scripts/check-readable-string-literals.mjs"
 			],
@@ -371,7 +371,7 @@
 			],
 			"outputs": []
 		},
-		"//#test:layers": {
+		"//#test:repository-checks": {
 			"inputs": [
 				"scripts/check-*.mjs"
 			],
@@ -475,7 +475,7 @@
 				"//#test:playground",
 				"//#test:browser",
 				"//#test:harness",
-				"//#test:layers",
+				"//#test:repository-checks",
 				"//#test:renovate",
 				"actionlint-rs#test:unit"
 			]
@@ -485,7 +485,7 @@
 				"//#lint:format",
 				"//#lint:clippy",
 				"//#lint:clippy-webassembly-bindings",
-				"//#check:layers",
+				"//#check:crate-boundaries",
 				"//#check:readable-string-literals",
 				"//#check:binary-under-test-use",
 				"//#check:fields-repeated-as-empty",

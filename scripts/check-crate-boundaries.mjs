@@ -13,7 +13,7 @@ import {
 } from './check-fields-repeated-as-empty.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const thisScript = 'scripts/check-crate-layers.mjs';
+const thisScript = 'scripts/check-crate-boundaries.mjs';
 
 /**
  * A `portable` package is one source for `wasm32-unknown-unknown` and the host. A `native`
@@ -79,13 +79,6 @@ export const externalDependenciesAllowedInAPortablePackage = {
 };
 
 /**
- * The violations of the compile-target rules that the code holds today, by rule, then by package
- * or source file. An entry leaves this list when its code moves to a native package. The check
- * fails on an entry that matches no violation.
- */
-export const violationsThatExistToday = {};
-
-/**
  * The crates that no file of a directory names, tests included. The editor features of the
  * language server compute with spans and paths. Its `protocol` directory converts their results to
  * the types of the Language Server Protocol.
@@ -111,39 +104,9 @@ const pathMethodsThatReadTheFileSystem = [
 const standardLibraryUnderAnotherName = 'std under another name';
 const cfgNamesOfAPortablePackage = ['test', 'target_pointer_width'];
 
-export function layerOf(workspacePackage) {
-	const layer = workspacePackage.metadata?.actionlint?.layer;
-	return Number.isInteger(layer) && layer >= 1 ? layer : undefined;
-}
-
 export function compileTargetOf(workspacePackage) {
 	const compileTarget = workspacePackage.metadata?.actionlint?.['compile-target'];
 	return compileTargetClasses.includes(compileTarget) ? compileTarget : undefined;
-}
-
-export function findCrateLayerViolations(workspacePackages) {
-	const layerByCrateName = new Map(
-		workspacePackages.map((workspacePackage) => [workspacePackage.name, layerOf(workspacePackage)]),
-	);
-	const violations = [];
-	for (const workspacePackage of workspacePackages) {
-		const layer = layerByCrateName.get(workspacePackage.name);
-		if (layer === undefined) {
-			violations.push(`${workspacePackage.name}: [package.metadata.actionlint] layer is missing or invalid`);
-			continue;
-		}
-		for (const dependency of workspacePackage.dependencies) {
-			if (dependency.kind === 'dev') continue;
-			const dependencyLayer = layerByCrateName.get(dependency.name);
-			if (dependencyLayer === undefined) continue;
-			if (dependencyLayer > layer) {
-				violations.push(
-					`${workspacePackage.name} (layer ${layer}) depends on ${dependency.name} (layer ${dependencyLayer})`,
-				);
-			}
-		}
-	}
-	return violations;
 }
 
 export function packagesWithoutACompileTarget(workspacePackages) {
@@ -525,29 +488,6 @@ export function directoriesWithKeptOutCratesAndNoRustFile(rustFiles, keptOut = c
 		);
 }
 
-function isTolerated(tolerated, violation) {
-	return tolerated[violation.rule]?.[violation.place]?.includes(violation.subject) ?? false;
-}
-
-/** Splits the violations into the ones to report and lists the tolerated entries that match none. */
-export function applyTolerance(violations, tolerated = violationsThatExistToday) {
-	const toleratedEntriesWithoutAViolation = [];
-	for (const [rule, subjectsByPlace] of Object.entries(tolerated)) {
-		for (const [place, subjects] of Object.entries(subjectsByPlace)) {
-			for (const subject of subjects) {
-				const occurs = violations.some((violation) =>
-					violation.rule === rule && violation.place === place && violation.subject === subject
-				);
-				if (!occurs) toleratedEntriesWithoutAViolation.push({ rule, place, subject });
-			}
-		}
-	}
-	return {
-		reported: violations.filter((violation) => !isTolerated(tolerated, violation)),
-		toleratedEntriesWithoutAViolation,
-	};
-}
-
 export function describeViolation(violation) {
 	const place = violation.line === undefined ? violation.place : `${violation.place}:${violation.line}`;
 	return `${place}: ${violation.rule}: ${violation.subject}`;
@@ -578,31 +518,23 @@ export function describeEveryViolation(
 	workspacePackages,
 	rustFiles,
 	allowedExternalDependencies = externalDependenciesAllowedInAPortablePackage,
-	tolerated = violationsThatExistToday,
 	keptOut = cratesKeptOutOfADirectory,
 	packageNames = standalonePackages,
 ) {
-	const { reported, toleratedEntriesWithoutAViolation } = applyTolerance(
-		[
-			...findCompileTargetViolationsInManifests(workspacePackages, allowedExternalDependencies),
-			...findCompileTargetViolationsInSources(rustFiles),
-			...findCratesNamedInADirectoryTheyAreKeptOutOf(rustFiles, keptOut),
-			...findViolationsOfStandaloneUse(workspacePackages, packageNames),
-		],
-		tolerated,
-	);
+	const violations = [
+		...findCompileTargetViolationsInManifests(workspacePackages, allowedExternalDependencies),
+		...findCompileTargetViolationsInSources(rustFiles),
+		...findCratesNamedInADirectoryTheyAreKeptOutOf(rustFiles, keptOut),
+		...findViolationsOfStandaloneUse(workspacePackages, packageNames),
+	];
 	return [
-		...findCrateLayerViolations(workspacePackages),
 		...packagesWithoutACompileTarget(workspacePackages),
-		...reported.map(describeViolation),
+		...violations.map(describeViolation),
 		...allowListEntriesWithoutADependency(workspacePackages, allowedExternalDependencies).map((problem) =>
 			`${problem}; delete the entry in ${thisScript}`
 		),
 		...directoriesWithKeptOutCratesAndNoRustFile(rustFiles, keptOut).map((problem) =>
 			`${problem}; correct the entry in ${thisScript}`
-		),
-		...toleratedEntriesWithoutAViolation.map((entry) =>
-			`${describeViolation(entry)}: the violation is gone; delete its entry in ${thisScript}`
 		),
 	];
 }

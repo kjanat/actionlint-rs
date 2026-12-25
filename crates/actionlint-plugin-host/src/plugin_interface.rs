@@ -2,9 +2,9 @@ use actionlint_rule_analysis::external_rule_providers::HostPluginInterface;
 use wasmtime::Engine;
 use wasmtime::component::Component;
 
-pub(crate) const PLUGIN_INTERFACE_PACKAGE: &str = "actionlint:plugin";
+const PLUGIN_INTERFACE_PACKAGE: &str = "actionlint:plugin";
 
-pub(crate) const PLUGIN_INTERFACE_VERSION: &str = "0.0.0";
+const PLUGIN_INTERFACE_VERSION: &str = "0.0.0";
 
 pub(crate) const HOST_PLUGIN_INTERFACE: &HostPluginInterface = &HostPluginInterface {
     package_name: PLUGIN_INTERFACE_PACKAGE,

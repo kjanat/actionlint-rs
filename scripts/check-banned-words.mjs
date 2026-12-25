@@ -151,7 +151,7 @@ export const linesThatKeepAnExternalName = [
 		reason: 'the line names a crate of crates.io',
 	},
 	{
-		path: 'scripts/check-crate-layers.mjs',
+		path: 'scripts/check-crate-boundaries.mjs',
 		line: `\t\t'shuck-${wordForWhatSomethingMeans}',`,
 		reason: 'the line names a crate of crates.io',
 	},

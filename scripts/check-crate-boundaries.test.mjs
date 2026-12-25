@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
 	allowListEntriesWithoutADependency,
-	applyTolerance,
 	cfgPredicatesOfOneCompileTargetIn,
 	crateNamesThatBuildForWebAssembly,
 	describeEveryViolation,
@@ -13,7 +12,6 @@ import {
 	filesOfModulesDeclaredForTestsOnly,
 	findCompileTargetViolationsInManifests,
 	findCompileTargetViolationsInSources,
-	findCrateLayerViolations,
 	findCratesNamedInADirectoryTheyAreKeptOutOf,
 	findViolationsOfStandaloneUse,
 	guestPackageDependsOnPackageOfAnotherClass,
@@ -28,72 +26,28 @@ import {
 	sourceFilesNamedIn,
 	standalonePackageHasNoExample,
 	standardLibraryEffectsOutsideTestsIn,
-} from './check-crate-layers.mjs';
+} from './check-crate-boundaries.mjs';
 
-const crate = (name, layer, dependencies = []) => ({
-	name,
-	metadata: layer === undefined ? null : { actionlint: { layer } },
-	dependencies,
-});
+const packageWithoutAClass = (name) => ({ name, metadata: null, dependencies: [] });
 const packageOfClass = (name, compileTarget, dependencies = []) => ({
 	name,
 	metadata: { actionlint: { 'compile-target': compileTarget } },
-	dependencies,
-});
-const packageOfLayerAndClass = (name, layer, compileTarget, dependencies = []) => ({
-	name,
-	metadata: { actionlint: { layer, 'compile-target': compileTarget } },
 	dependencies,
 });
 const dependsOn = (name, kind = null) => ({ name, kind, target: null });
 const dependsOnForTarget = (name, target) => ({ name, kind: null, target });
 const packageWithExamples = (name, examples, dependencies = []) => ({
 	name,
-	metadata: { actionlint: { layer: 1, 'compile-target': 'portable' } },
+	metadata: { actionlint: { 'compile-target': 'portable' } },
 	targets: [{ name, kind: ['lib'], test: true }, ...examples],
 	dependencies,
 });
 const exampleThatTestsRun = (name) => ({ name, kind: ['example'], test: true });
 const rustSource = (...lines) => lines.join('\n');
 
-test('a dependency on the same layer or a lower layer is accepted', () => {
-	const workspacePackages = [
-		crate('syntax', 1),
-		crate('model', 1, [dependsOn('syntax')]),
-		crate('engine', 2, [dependsOn('model'), dependsOn('serde')]),
-	];
-	assert.deepEqual(findCrateLayerViolations(workspacePackages), []);
-});
-
-test('a dependency on a higher layer is reported with both layers', () => {
-	const workspacePackages = [crate('syntax', 1, [dependsOn('discovery')]), crate('discovery', 3)];
-	assert.deepEqual(findCrateLayerViolations(workspacePackages), [
-		'syntax (layer 1) depends on discovery (layer 3)',
-	]);
-});
-
-test('a build dependency on a higher layer is reported', () => {
-	const workspacePackages = [crate('syntax', 1, [dependsOn('discovery', 'build')]), crate('discovery', 3)];
-	assert.equal(findCrateLayerViolations(workspacePackages).length, 1);
-});
-
-test('a dev dependency on a higher layer is accepted', () => {
-	const workspacePackages = [crate('syntax', 1, [dependsOn('conformance', 'dev')]), crate('conformance', 5)];
-	assert.deepEqual(findCrateLayerViolations(workspacePackages), []);
-});
-
-test('a crate without a valid layer is reported', () => {
-	const workspacePackages = [crate('unlabelled', undefined), crate('zero', 0), crate('text', 'one')];
-	assert.deepEqual(findCrateLayerViolations(workspacePackages), [
-		'unlabelled: [package.metadata.actionlint] layer is missing or invalid',
-		'zero: [package.metadata.actionlint] layer is missing or invalid',
-		'text: [package.metadata.actionlint] layer is missing or invalid',
-	]);
-});
-
 test('a package without one of the five compile-target classes is reported', () => {
 	const workspacePackages = [
-		crate('unlabelled', 1),
+		packageWithoutAClass('unlabelled'),
 		packageOfClass('misspelled', 'wasm'),
 		packageOfClass('syntax', 'portable'),
 		packageOfClass('host', 'native'),
@@ -235,7 +189,7 @@ test('an allow-list entry is reported when its package or its dependency is gone
 
 test('an example of a standalone package imports its normal dependencies and external dev dependencies', () => {
 	const workspacePackages = [
-		crate('text', 1),
+		packageOfClass('text', 'portable'),
 		packageWithExamples(
 			'syntax',
 			[exampleThatTestsRun('edit_by_span')],
@@ -247,9 +201,9 @@ test('an example of a standalone package imports its normal dependencies and ext
 
 test('a workspace package that only the dev dependencies of a standalone package name is reported', () => {
 	const workspacePackages = [
-		crate('text', 1),
-		crate('documents', 1),
-		crate('pipeline', 4),
+		packageOfClass('text', 'portable'),
+		packageOfClass('documents', 'portable'),
+		packageOfClass('pipeline', 'portable'),
 		packageWithExamples(
 			'syntax',
 			[exampleThatTestsRun('edit_by_span')],
@@ -912,31 +866,6 @@ test('a crate that is kept out of a directory is reported in each file below it,
 	]);
 });
 
-test('a tolerated violation is left out, and a tolerated entry without a violation is listed', () => {
-	const violations = [
-		{ rule: portablePackageUsesStandardLibraryEffect, place: 'crates/cache/src/lib.rs', line: 1, subject: 'std::fs' },
-		{ rule: portablePackageUsesStandardLibraryEffect, place: 'crates/cache/src/lib.rs', line: 9, subject: 'std::fs' },
-		{ rule: portablePackageUsesStandardLibraryEffect, place: 'crates/cache/src/lib.rs', line: 4, subject: 'std::env' },
-		{ rule: portablePackageUsesStandardLibraryEffect, place: 'crates/cache/src/lock.rs', line: 2, subject: 'std::fs' },
-		{ rule: portablePackageDependsOnNativePackage, place: 'pipeline', subject: 'host' },
-	];
-	const tolerated = {
-		[portablePackageUsesStandardLibraryEffect]: {
-			'crates/cache/src/lib.rs': ['std::fs', 'std::process'],
-			'crates/cache/src/moved.rs': ['std::fs'],
-		},
-		[portablePackageHasTargetSpecificDependency]: { pipeline: ['host'] },
-	};
-	assert.deepEqual(applyTolerance(violations, tolerated), {
-		reported: [violations[2], violations[3], violations[4]],
-		toleratedEntriesWithoutAViolation: [
-			{ rule: portablePackageUsesStandardLibraryEffect, place: 'crates/cache/src/lib.rs', subject: 'std::process' },
-			{ rule: portablePackageUsesStandardLibraryEffect, place: 'crates/cache/src/moved.rs', subject: 'std::fs' },
-			{ rule: portablePackageHasTargetSpecificDependency, place: 'pipeline', subject: 'host' },
-		],
-	});
-});
-
 test('a violation reads as its place, its rule and its subject', () => {
 	assert.deepEqual(
 		[
@@ -952,37 +881,35 @@ test('a violation reads as its place, its rule and its subject', () => {
 
 test('the check prints the violations of every rule, then the entries to delete', () => {
 	const workspacePackages = [
-		packageOfLayerAndClass('host', 3, 'native'),
-		packageOfLayerAndClass('syntax', 1, 'portable', [dependsOn('host'), dependsOn('strsim')]),
-		crate('unlabelled', 1),
+		packageOfClass('host', 'native'),
+		packageOfClass('syntax', 'portable', [dependsOn('host'), dependsOn('strsim')]),
+		packageWithoutAClass('unlabelled'),
 	];
 	const rustFiles = [
 		{ path: 'crates/syntax/src/lib.rs', text: rustSource('use std::fs;', '#[cfg(unix)]', 'fn mode() {}') },
 	];
 	const allowed = { syntax: ['strsim', 'serde'] };
-	const tolerated = { [portablePackageUsesCfgPredicate]: { 'crates/syntax/src/lib.rs': ['unix', 'windows'] } };
 	const keptOut = { 'crates/syntax/src': ['mode'], 'crates/syntax/src/moved': ['mode'] };
-	assert.deepEqual(describeEveryViolation(workspacePackages, rustFiles, allowed, tolerated, keptOut, ['globs']), [
-		'syntax (layer 1) depends on host (layer 3)',
+	assert.deepEqual(describeEveryViolation(workspacePackages, rustFiles, allowed, keptOut, ['globs']), [
 		'unlabelled: [package.metadata.actionlint] compile-target is missing or is none of portable, native, wasip2-guest, browser-artefact, development',
 		'syntax: normal dependency of a portable package on a native package: host',
 		'crates/syntax/src/lib.rs:1: standard library effect of a portable package outside tests: std::fs',
+		'crates/syntax/src/lib.rs:2: cfg predicate of a portable package other than test and target_pointer_width: unix',
 		'crates/syntax/src/lib.rs:3: crate kept out of this directory: mode',
 		'globs: example of a standalone package is missing: examples/',
-		'syntax: the allow-list of external dependencies names serde, a normal dependency that the manifest lacks; delete the entry in scripts/check-crate-layers.mjs',
-		'crates/syntax/src/moved: the list of crates kept out of a directory names a directory without Rust files; correct the entry in scripts/check-crate-layers.mjs',
-		'crates/syntax/src/lib.rs: cfg predicate of a portable package other than test and target_pointer_width: windows: the violation is gone; delete its entry in scripts/check-crate-layers.mjs',
+		'syntax: the allow-list of external dependencies names serde, a normal dependency that the manifest lacks; delete the entry in scripts/check-crate-boundaries.mjs',
+		'crates/syntax/src/moved: the list of crates kept out of a directory names a directory without Rust files; correct the entry in scripts/check-crate-boundaries.mjs',
 	]);
 });
 
 test('a workspace that keeps every rule prints nothing', () => {
 	const workspacePackages = [
 		packageWithExamples('syntax', [exampleThatTestsRun('edit_by_span')], [dependsOn('strsim')]),
-		packageOfLayerAndClass('host', 3, 'native', [dependsOn('syntax'), dependsOn('ureq')]),
+		packageOfClass('host', 'native', [dependsOn('syntax'), dependsOn('ureq')]),
 	];
 	const rustFiles = [{ path: 'crates/syntax/src/lib.rs', text: 'pub fn parse() {}' }];
 	assert.deepEqual(
-		describeEveryViolation(workspacePackages, rustFiles, { syntax: ['strsim'] }, {}, {}, ['syntax']),
+		describeEveryViolation(workspacePackages, rustFiles, { syntax: ['strsim'] }, {}, ['syntax']),
 		[],
 	);
 });

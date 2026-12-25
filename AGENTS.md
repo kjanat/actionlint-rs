@@ -1,11 +1,10 @@
 # Repository instructions
 
 actionlint-rs is the Rust implementation of actionlint, a linter for GitHub
-Actions workflows and actions. [PLAN.md](PLAN.md) holds the model, the rule
-interface, the crate layers and the order of work.
-Read it before you change a crate boundary, a model type or the `Rule` trait.
+Actions workflows and actions. [PLAN.md](PLAN.md) says which crate holds what and
+where new code goes. It describes the model and the rule interface.
+Read it before you add a module or change a crate boundary, a model type or the `Rule` trait.
 
-Every crate in PLAN.md exists under `crates/<crate name>` and holds code.
 `actionlint` checks a repository as configured: the command line, the language
 server and the browser package call its `check` pipeline. It re-exports nothing
 from another crate. Import a type from the crate that declares it.
@@ -160,7 +159,7 @@ also applies the machine setup of the global mise configuration.
 | Command                          | What it does                                                                                             |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `mise run format`                | Formats the repository with kprint.                                                                      |
-| `mise run lint`                  | Checks formatting, crate layers and compile-target classes. Runs Clippy for the host and WebAssembly.    |
+| `mise run lint`                  | Checks formatting and crate boundaries. Runs Clippy for the host and WebAssembly.                        |
 | `mise run test`                  | Runs the Rust tests.                                                                                     |
 | `mise run wasm`                  | Rebuilds `pkg/` and formats it.                                                                          |
 | `mise run test:js`               | Builds the site and runs the Node.js tests.                                                              |
@@ -174,11 +173,10 @@ also applies the machine setup of the global mise configuration.
 `pkg/` is build output and stays out of Git. `mise run wasm` and `mise run test:js` build it.
 
 A crate declares each workspace crate it uses in its own `Cargo.toml`.
-Add a dependency only on a crate in the same layer or a lower one.
-A new crate sets `layer` and `compile-target` under `[package.metadata.actionlint]`.
+A new crate needs one of the reasons in PLAN.md and sets `compile-target` under `[package.metadata.actionlint]`.
 The compile-target class is `portable`, `native`, `wasip2-guest`, `browser-artefact` or `development`.
 A `portable` crate is one source for `wasm32-unknown-unknown` and for the host.
-`mise run lint` fails on an upward dependency, and on a `portable` crate with one of these:
+`mise run lint` fails on a crate without a class, and on a `portable` crate with one of these:
 
 - a Clippy warning or a build failure for WebAssembly
 - a normal dependency on a crate of another class
@@ -188,7 +186,7 @@ A `portable` crate is one source for `wasm32-unknown-unknown` and for the host.
 - a `#[path]` attribute, or an `include!` of a file other than the output of a build script
 - a `cfg` predicate with a name other than `test` and `target_pointer_width`
 - a dependency under a `[target.…]` table
-- an external dependency outside the list that `scripts/check-crate-layers.mjs` keeps for that crate
+- an external dependency outside the list that `scripts/check-crate-boundaries.mjs` keeps for that crate
 
 It fails on a `wasip2-guest` crate with a normal dependency on a crate of another class,
 and on `lsp_types` in `crates/actionlint-language-server/src/editor_features`.
