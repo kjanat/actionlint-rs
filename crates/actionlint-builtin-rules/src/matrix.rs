@@ -1,8 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_github_actions_expressions::runner_values::{
-    ComparisonOperator, ConditionComparison, LooseJsonValue, compare_condition_values,
-    equals_ordinal_ignore_case, parse_runner_number,
+    ConditionComparison, LooseJsonValue, compare_condition_values, equals_ordinal_ignore_case,
+    parse_runner_number,
 };
+use actionlint_github_actions_expressions::syntax::ComparisonOperator;
 use actionlint_rule_api::{
     MatrixStrategy, MatrixStrategyView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };

@@ -26,6 +26,4 @@ pub use string_conversion::{
     StringConversion, convert_to_function_string, convert_to_join_string,
     convert_to_predicate_string,
 };
-pub use value_comparison::{
-    ComparisonOperator, ConditionComparison, compare_condition_values, is_truthy,
-};
+pub use value_comparison::{ConditionComparison, compare_condition_values, is_truthy};

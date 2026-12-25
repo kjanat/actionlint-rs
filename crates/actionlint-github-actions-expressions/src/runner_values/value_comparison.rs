@@ -3,16 +3,7 @@ use std::cmp::Ordering;
 use crate::runner_values::loose_json_value::LooseJsonValue;
 use crate::runner_values::number_coercion::coerce_to_number;
 use crate::runner_values::ordinal_ignore_case::compare_ordinal_ignore_case;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ComparisonOperator {
-    Equal,
-    NotEqual,
-    Less,
-    LessOrEqual,
-    Greater,
-    GreaterOrEqual,
-}
+use crate::syntax::ComparisonOperator;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConditionComparison {

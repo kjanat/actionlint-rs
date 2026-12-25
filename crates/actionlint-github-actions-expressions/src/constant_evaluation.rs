@@ -1,10 +1,9 @@
 use crate::builtin_functions::BuiltinFunction;
 use crate::format_strings::render_format_string;
 use crate::runner_values::{
-    ComparisonOperator as RunnerComparisonOperator, ConditionComparison, LooseJsonValue,
-    StringConversion, coerce_to_number, compare_condition_values, convert_to_function_string,
-    convert_to_join_string, convert_to_predicate_string, is_truthy, ordinal_ignore_case_key,
-    read_loose_json,
+    ConditionComparison, LooseJsonValue, StringConversion, coerce_to_number,
+    compare_condition_values, convert_to_function_string, convert_to_join_string,
+    convert_to_predicate_string, is_truthy, ordinal_ignore_case_key, read_loose_json,
 };
 use crate::syntax::{ComparisonOperator, Expression, ExpressionKind, LogicalOperator};
 
@@ -44,7 +43,7 @@ pub fn evaluate_constant(expression: &Expression) -> ConstantValue {
             else {
                 return ConstantValue::DependsOnRuntime;
             };
-            match compare_condition_values(runner_operator(*operator), &left, &right) {
+            match compare_condition_values(*operator, &left, &right) {
                 ConditionComparison::Decided(result) => {
                     ConstantValue::Known(LooseJsonValue::Boolean(result))
                 }
@@ -211,7 +210,7 @@ fn fold_contains(values: &[LooseJsonValue]) -> Option<LooseJsonValue> {
         LooseJsonValue::Array(items) => {
             let mut found = false;
             for item in items {
-                match compare_condition_values(RunnerComparisonOperator::Equal, right, item) {
+                match compare_condition_values(ComparisonOperator::Equal, right, item) {
                     ConditionComparison::Decided(equal) => found = found || equal,
                     ConditionComparison::IdentityTrackingRequired => return None,
                 }
@@ -295,15 +294,4 @@ fn evaluate_logical_chain(operator: LogicalOperator, operands: &[Expression]) ->
         last = ConstantValue::Known(value);
     }
     last
-}
-
-fn runner_operator(operator: ComparisonOperator) -> RunnerComparisonOperator {
-    match operator {
-        ComparisonOperator::Less => RunnerComparisonOperator::Less,
-        ComparisonOperator::LessOrEqual => RunnerComparisonOperator::LessOrEqual,
-        ComparisonOperator::Greater => RunnerComparisonOperator::Greater,
-        ComparisonOperator::GreaterOrEqual => RunnerComparisonOperator::GreaterOrEqual,
-        ComparisonOperator::Equal => RunnerComparisonOperator::Equal,
-        ComparisonOperator::NotEqual => RunnerComparisonOperator::NotEqual,
-    }
 }
