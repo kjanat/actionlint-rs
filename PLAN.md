@@ -155,8 +155,9 @@ A portable crate declares the trait for each effect that it calls.
 The hosts without effects of the first row are in
 `actionlint_project_model::hosts_without_effects`.
 `LoaderThatReportsEachPluginAsUnavailable` and `WithoutRemoteDocumentFiles`
-stand beside their traits. The date of a check is a value that the caller
-passes.
+stand beside their traits. `RemoteDataRetrievedByTheCaller` of
+`actionlint::in_memory_check` answers from the data that the caller retrieved.
+The date of a check is a value that the caller passes.
 
 ## Pipeline
 

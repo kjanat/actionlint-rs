@@ -5364,7 +5364,7 @@
 				"syntax-check/unknown-key"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/unknown-key-single-expected-key.yml",
-			"note": "Rust reports the key as ignored because GitHub loads an unknown key under an event (probe-unknown-key-under-workflow-dispatch.yml, run 48015369372)"
+			"note": "Rust reports the key as ignored because GitHub loads an unknown key under an event (probe-unknown-key-under-workflow-dispatch.yml, run 48015369417)"
 		},
 		{
 			"rule": "syntax-check",

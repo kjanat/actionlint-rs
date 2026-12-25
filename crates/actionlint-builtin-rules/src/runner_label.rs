@@ -462,12 +462,12 @@ mod tests {
         let labels_with_images: BTreeSet<&str> = RUNNER_IMAGES_OF_EACH_LABEL
             .iter()
             .map(|(label, _)| *label)
-            .filter(|label| !["linux", "macos", "windows"].contains(label))
             .collect();
-        let github_hosted_labels: BTreeSet<&str> = GITHUB_HOSTED_RUNNER_LABELS
+        let expected_labels: BTreeSet<&str> = GITHUB_HOSTED_RUNNER_LABELS
             .iter()
             .map(|(label, _)| *label)
+            .chain(["linux", "macos", "windows"])
             .collect();
-        similar_asserts::assert_eq!(actual: labels_with_images, expected: github_hosted_labels);
+        similar_asserts::assert_eq!(actual: labels_with_images, expected: expected_labels);
     }
 }
