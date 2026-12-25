@@ -72,8 +72,8 @@ impl fmt::Display for ScriptLanguage {
     }
 }
 
-/// The runner knows these shell names without case, and runs every other program as a custom
-/// shell.
+/// The runner knows the arguments of these shells by their name without case, and runs every other
+/// program as a custom shell.
 ///
 /// - [`ScriptHandlerHelpers.cs`, lines 13 to 20][shell-names]
 ///
@@ -181,6 +181,14 @@ pub fn shell_language<'shells>(
         .map_or(ShellLanguage::UnknownCustomShell, |language| {
             ShellLanguage::BuiltinShell(ScriptLanguage(language.to_owned()))
         })
+}
+
+/// The program is a built-in shell name written in another case, such as `BASH` in `BASH -e {0}`.
+pub fn program_is_a_built_in_shell_name_in_another_case(command_line: &str) -> bool {
+    let program = shell_program(command_line);
+    BUILTIN_SHELL_LANGUAGES
+        .into_iter()
+        .any(|name| name.eq_ignore_ascii_case(program) && name != program)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -297,6 +305,30 @@ mod tests {
                 ("python3 {0}", ShellLanguage::UnknownCustomShell),
                 ("bash\t-e {0}", ShellLanguage::UnknownCustomShell),
             ]
+        );
+    }
+
+    #[test]
+    fn a_program_that_is_a_built_in_shell_name_in_another_case_counts_with_and_without_arguments() {
+        let in_another_case: Vec<&str> = [
+            "bash",
+            "BASH",
+            "Pwsh",
+            "bash -E {0}",
+            "BASH -e {0}",
+            "Bash --noprofile {0}",
+            "env BASH {0}",
+            "/usr/bin/BASH {0}",
+            "BASH5 {0}",
+            "DASH",
+            "",
+        ]
+        .into_iter()
+        .filter(|command_line| program_is_a_built_in_shell_name_in_another_case(command_line))
+        .collect();
+        similar_asserts::assert_eq!(
+            actual: in_another_case,
+            expected: ["BASH", "Pwsh", "BASH -e {0}", "Bash --noprofile {0}"]
         );
     }
 

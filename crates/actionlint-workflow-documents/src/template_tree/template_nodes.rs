@@ -14,6 +14,9 @@ pub struct TemplateDocument<'yaml> {
     pub yaml_document: &'yaml YamlDocument,
     pub root: TemplateNode<'yaml>,
     pub problems: Vec<TemplateProblem>,
+    /// The reader follows the aliases of such a document to count the YAML events of the runner,
+    /// and reads no scalar that it reaches through an alias.
+    pub first_alias_past_the_expansion_budget: Option<Span>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -44,6 +47,7 @@ pub enum UnavailableReason {
     UndefinedAlias,
     RecursiveAlias,
     RunnerYamlEventLimitExceeded,
+    AliasExpansionBudgetExceeded,
     ExpandedNestingDepthLimitExceeded,
 }
 

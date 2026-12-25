@@ -13,7 +13,7 @@ use actionlint_language_server::{
     analyze_snapshot,
 };
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
-use lsp_server::{Connection, Message, ProtocolError};
+use lsp_server::{Connection, Message, Notification, ProtocolError};
 
 use crate::check_error_help::check_error_help;
 use crate::remote_document_files_in_directory::RemoteDocumentFilesBelowTheProjectCache;
@@ -104,10 +104,17 @@ fn session_message_of(message: Message) -> Result<JsonRpcMessage, LanguageServer
         .map_err(LanguageServerError::MessageSerialization)
 }
 
-fn connection_message_of(message: &JsonRpcMessage) -> Result<Message, LanguageServerError> {
-    serde_json::to_value(message)
-        .and_then(serde_json::from_value)
-        .map_err(LanguageServerError::MessageSerialization)
+/// The parameters of a notification can hold every finding of a file, so they move uncopied.
+fn connection_message_of(message: JsonRpcMessage) -> Result<Message, LanguageServerError> {
+    match message {
+        JsonRpcMessage::Notification(notification) => Ok(Message::Notification(Notification {
+            method: notification.method,
+            params: notification.params,
+        })),
+        JsonRpcMessage::Request(_) | JsonRpcMessage::Response(_) => serde_json::to_value(message)
+            .and_then(serde_json::from_value)
+            .map_err(LanguageServerError::MessageSerialization),
+    }
 }
 
 fn forward_client_messages(connection: &Connection, events: Sender<ServerEvent>) {
@@ -133,7 +140,7 @@ impl LanguageServer<'_> {
         for message in self.session.take_outgoing_messages() {
             self.connection
                 .sender
-                .send(connection_message_of(&message)?)
+                .send(connection_message_of(message)?)
                 .map_err(|_| LanguageServerError::ConnectionClosedBeforeExit)?;
         }
         Ok(())

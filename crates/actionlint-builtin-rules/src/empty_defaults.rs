@@ -1,6 +1,6 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
 };
 use actionlint_rule_analysis::subjects::{BlockView, DefaultsBlock};
 use actionlint_source_text::Span;
@@ -38,13 +38,36 @@ impl Rule for EmptyDefaults {
             }
             Templated::SingleExpression(_) | Templated::Interpolated(_) => false,
         };
-        if sets_nothing {
+        if sets_nothing && !clears_run_defaults_of_the_workflow(context.scope().owner) {
             report.report(
                 &DEFAULTS_WITHOUT_SETTING,
                 subject.block.span,
                 "defaults sets neither run.shell nor run.working-directory, so it has no effect",
             );
         }
+    }
+}
+
+/// A job `defaults.run: {}` clears the run defaults of the workflow. GitHub ran a step of such a
+/// job under `bash -e {0}` in a workflow with `defaults.run.shell: sh`.
+///
+/// - [run 51735185065][empty-run]
+///
+/// [empty-run]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185065
+fn clears_run_defaults_of_the_workflow(owner: ScopeOwner<'_>) -> bool {
+    let ScopeOwner::Job { workflow, .. } = owner else {
+        return false;
+    };
+    match workflow
+        .defaults
+        .as_ref()
+        .and_then(|defaults| defaults.run.as_ref())
+    {
+        Some(Templated::Literal(run)) => {
+            run.value.shell.is_some() || run.value.working_directory.is_some()
+        }
+        Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => true,
+        None => false,
     }
 }
 

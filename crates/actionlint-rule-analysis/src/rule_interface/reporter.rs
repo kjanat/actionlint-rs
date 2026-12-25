@@ -4,7 +4,6 @@ use actionlint_diagnostic::{
 };
 use actionlint_project_model::UsesLocation;
 use actionlint_source_text::{SourceId, Span};
-use actionlint_workflow_documents::model::AliasUseSite;
 
 use crate::rule_defects::RuleDefect;
 use crate::rule_interface::rule::{GithubReading, RuleCode, RuleCodeFamily};
@@ -30,7 +29,8 @@ pub struct UnevaluatedRulePlace {
 }
 
 pub(crate) struct ReporterOutput {
-    pub(crate) diagnostics: Vec<Diagnostic>,
+    /// Each diagnostic with the places in its document that the rule named.
+    pub(crate) diagnostics: Vec<(Diagnostic, Vec<Span>)>,
     pub(crate) defects: Vec<RuleDefect>,
     pub(crate) unevaluated_places: Vec<UnevaluatedRulePlace>,
 }
@@ -40,8 +40,9 @@ pub struct Reporter {
     declared_codes: &'static [&'static RuleCode],
     declared_code_families: &'static [&'static RuleCodeFamily],
     source: SourceId,
-    alias_uses: Vec<AliasUseSite>,
     diagnostics: Vec<Diagnostic>,
+    /// The use sites of each diagnostic, in the order of the diagnostics.
+    use_sites: Vec<Vec<Span>>,
     defects: Vec<RuleDefect>,
     unevaluated_places: Vec<UnevaluatedRulePlace>,
 }
@@ -52,15 +53,14 @@ impl Reporter {
         declared_codes: &'static [&'static RuleCode],
         declared_code_families: &'static [&'static RuleCodeFamily],
         source: SourceId,
-        alias_uses: Vec<AliasUseSite>,
     ) -> Self {
         Self {
             rule,
             declared_codes,
             declared_code_families,
             source,
-            alias_uses,
             diagnostics: Vec::new(),
+            use_sites: Vec::new(),
             defects: Vec::new(),
             unevaluated_places: Vec::new(),
         }
@@ -163,14 +163,27 @@ impl Reporter {
         let reported_before = self.diagnostics.len();
         report_each_place(self);
         let finding_of_each_place = self.diagnostics.split_off(reported_before);
+        let use_sites_of_each_place = self.use_sites.split_off(reported_before);
         report_all_places(self);
         if self.diagnostics.len() > reported_before
             && let Some(diagnostic) = self.diagnostics.pop()
         {
+            let source = self.source;
+            let each_place_through_its_use_sites = finding_of_each_place
+                .into_iter()
+                .zip(use_sites_of_each_place)
+                .map(|(finding, use_sites)| {
+                    use_sites
+                        .into_iter()
+                        .map(|span| Location { source, span })
+                        .fold(finding, Diagnostic::with_reported_through)
+                })
+                .collect();
             self.diagnostics
-                .push(diagnostic.standing_for(finding_of_each_place));
+                .push(diagnostic.standing_for(each_place_through_its_use_sites));
         } else {
             self.diagnostics.extend(finding_of_each_place);
+            self.use_sites.extend(use_sites_of_each_place);
         }
     }
 
@@ -239,8 +252,9 @@ impl Reporter {
             });
             return;
         };
-        let diagnostic = self.diagnostic(diagnostic_code, severity, origin, use_sites, wording);
+        let diagnostic = self.diagnostic(diagnostic_code, severity, origin, wording);
         self.diagnostics.push(diagnostic);
+        self.use_sites.push(use_sites);
     }
 
     fn fix_in_source(&mut self, fix: ProposedFix) -> Option<Fix> {
@@ -352,16 +366,11 @@ impl Reporter {
             return;
         };
         let diagnostic = self
-            .diagnostic(
-                diagnostic_code,
-                code.default_severity,
-                origin,
-                use_sites,
-                wording,
-            )
+            .diagnostic(diagnostic_code, code.default_severity, origin, wording)
             .with_github_rejection(code.github_rejection)
             .with_reported_text(code.reported_text);
         self.diagnostics.push(diagnostic);
+        self.use_sites.push(use_sites);
     }
 
     fn diagnostic(
@@ -369,18 +378,9 @@ impl Reporter {
         code: DiagnosticCode,
         severity: Severity,
         origin: Span,
-        use_sites: Vec<Span>,
         wording: impl Into<DiagnosticWording>,
     ) -> Diagnostic {
-        let alias_sites = self
-            .alias_uses
-            .iter()
-            .filter(|site| site.anchored_node.contains_span(origin))
-            .map(|site| site.alias);
-        let mut through: Vec<Span> = use_sites.into_iter().chain(alias_sites).collect();
-        through.sort_unstable();
-        through.dedup();
-        let diagnostic = Diagnostic::new(
+        Diagnostic::new(
             self.rule.clone(),
             code,
             severity,
@@ -389,18 +389,12 @@ impl Reporter {
                 span: origin,
             },
             wording,
-        );
-        through.into_iter().fold(diagnostic, |diagnostic, span| {
-            diagnostic.with_reported_through(Location {
-                source: self.source,
-                span,
-            })
-        })
+        )
     }
 
     pub(crate) fn into_output(self) -> ReporterOutput {
         ReporterOutput {
-            diagnostics: self.diagnostics,
+            diagnostics: self.diagnostics.into_iter().zip(self.use_sites).collect(),
             defects: self.defects,
             unevaluated_places: self.unevaluated_places,
         }

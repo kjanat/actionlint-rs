@@ -104,11 +104,11 @@ const EXPECTED_OUTCOMES: [(&str, Option<CallChainOutcome>); 17] = [
     ),
     (
         "empty-string-condition",
-        Some(CallChainOutcome::CallSkippedByConstantCondition),
+        Some(CallChainOutcome::EveryCallInTheChainRuns),
     ),
     (
         "text-condition",
-        Some(CallChainOutcome::EveryCallInTheChainRuns),
+        Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime),
     ),
     (
         "tolerated-step",
@@ -132,7 +132,7 @@ const EXPECTED_OUTCOMES: [(&str, Option<CallChainOutcome>); 17] = [
     ),
     (
         "interpolated-condition",
-        Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime),
+        Some(CallChainOutcome::EveryCallInTheChainRuns),
     ),
     (
         "condition-with-syntax-error",

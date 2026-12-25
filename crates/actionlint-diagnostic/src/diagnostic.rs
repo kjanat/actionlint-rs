@@ -139,6 +139,11 @@ impl Diagnostic {
         &self.finding_of_each_place
     }
 
+    pub fn with_each_place_changed(mut self, change: impl Fn(Self) -> Self) -> Self {
+        self.finding_of_each_place = self.finding_of_each_place.into_iter().map(change).collect();
+        self
+    }
+
     pub fn with_github_rejection(mut self, github_rejection: Option<GithubRejection>) -> Self {
         self.github_rejection = github_rejection;
         self
@@ -178,11 +183,11 @@ impl Diagnostic {
 
     pub fn with_reported_through(mut self, location: Location) -> Self {
         self.reported_through.push(location);
-        self.finding_of_each_place = self
-            .finding_of_each_place
-            .into_iter()
-            .map(|finding| finding.with_reported_through(location))
-            .collect();
+        self.with_each_place_changed(|place| place.with_reported_through(location))
+    }
+
+    pub fn with_reported_through_replaced_by(mut self, locations: Vec<Location>) -> Self {
+        self.reported_through = locations;
         self
     }
 
@@ -200,6 +205,32 @@ impl Diagnostic {
     pub fn with_fix(mut self, fix: Fix) -> Self {
         self.fixes.push(fix);
         self
+    }
+
+    /// This finding with the locations and the fixes of another report of it.
+    pub fn merged_with(mut self, other: &Self) -> Self {
+        for (locations, of_the_other) in [
+            (&mut self.reported_through, &other.reported_through),
+            (&mut self.related_locations, &other.related_locations),
+        ] {
+            locations.extend(of_the_other);
+            locations.sort_unstable();
+            locations.dedup();
+        }
+        for fix in &other.fixes {
+            if !self.fixes.contains(fix) {
+                self.fixes.push(fix.clone());
+            }
+        }
+        self.with_each_place_changed(|place| {
+            let same_place = other.finding_of_each_place.iter().find(|of_the_other| {
+                of_the_other.origin == place.origin && of_the_other.wording == place.wording
+            });
+            match same_place {
+                Some(of_the_other) => place.merged_with(of_the_other),
+                None => place,
+            }
+        })
     }
 
     pub fn with_severity(mut self, severity: Severity) -> Self {
@@ -347,6 +378,43 @@ mod tests {
                 None,
                 Some(ReportedText::WithoutEffect),
             )
+        );
+    }
+
+    #[test]
+    fn a_finding_merged_with_another_report_of_it_holds_each_location_and_each_fix_once() {
+        let titled = |title: &str| {
+            Fix::new(title, FixApplicability::NeedsReview, vec![edit(1, 0, 2)]).unwrap()
+        };
+        let finding = Diagnostic::new(
+            RuleId::new("sample-rule").unwrap(),
+            DiagnosticCode::new("sample-code").unwrap(),
+            Severity::Error,
+            location(1, 0, 1),
+            "sample",
+        );
+        let first_report = finding
+            .clone()
+            .with_reported_through(location(1, 7, 8))
+            .with_related_location(location(2, 3, 5))
+            .with_fix(titled("Pin it"));
+        let second_report = finding
+            .clone()
+            .with_reported_through(location(1, 5, 6))
+            .with_reported_through(location(1, 7, 8))
+            .with_related_location(location(2, 3, 5))
+            .with_related_location(location(2, 0, 2))
+            .with_fix(titled("Remove it"))
+            .with_fix(titled("Pin it"));
+        similar_asserts::assert_eq!(
+            actual: first_report.merged_with(&second_report),
+            expected: finding
+                .with_reported_through(location(1, 5, 6))
+                .with_reported_through(location(1, 7, 8))
+                .with_related_location(location(2, 0, 2))
+                .with_related_location(location(2, 3, 5))
+                .with_fix(titled("Pin it"))
+                .with_fix(titled("Remove it"))
         );
     }
 

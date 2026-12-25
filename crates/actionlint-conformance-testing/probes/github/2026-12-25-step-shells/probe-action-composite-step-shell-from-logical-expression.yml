@@ -1,0 +1,18 @@
+name: probe action composite step shell from logical expression
+on:
+  push:
+    branches: ["probe/2026-12-25-which-shell-runs"]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - run: |
+          git init --quiet .
+          git fetch --quiet --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout --quiet FETCH_HEAD
+      - uses: ./.github/actions/probe-composite-step-shell-from-logical-expression
+        with:
+          posix: "true"
+      - uses: ./.github/actions/probe-composite-step-shell-from-logical-expression

@@ -68,14 +68,6 @@ impl Rule for InvalidOutputFile {
             return;
         };
         let settings = context.inherited();
-        let choice = script_reader_choice(
-            settings.shell,
-            settings.runner.platform,
-            &self.custom_shells,
-        );
-        if shell_command_options_stop_the_script_commands(settings) {
-            return;
-        }
         let line_ends = match settings.runner.platform {
             RunnerPlatform::MacOsOrLinux => RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner,
             RunnerPlatform::Windows => {
@@ -83,51 +75,58 @@ impl Rule for InvalidOutputFile {
             }
             RunnerPlatform::Undetermined(_) => RunnerFileLineEnds::EitherRunner,
         };
-        let Some(reading) =
-            read_run_script_or_report_the_unevaluated_place(subject, script, choice, report)
-        else {
-            return;
-        };
-        for contents in literal_runner_file_contents(&reading.runner_file_writes) {
-            if !RECORD_FILES.contains(&contents.file) {
+        for shell in &settings.possible_shells {
+            if shell_command_options_stop_the_script_commands(shell) {
                 continue;
             }
-            let Some(problem) = runner_file_record_problem(&contents.text, line_ends) else {
+            let choice = script_reader_choice(shell, &self.custom_shells);
+            let Some(reading) =
+                read_run_script_or_report_the_unevaluated_place(subject, script, choice, report)
+            else {
                 continue;
             };
-            let file = contents.file.variable_name();
-            let (code, statement) = match problem {
-                RunnerFileRecordProblem::LineIsNeitherForm { line } => (
-                    &LINE_WITHOUT_A_RECORD_FORM,
-                    format!(
-                        "{file} receives the line \"{line}\", which is neither NAME=value nor NAME<<DELIMITER"
+            for contents in literal_runner_file_contents(&reading.runner_file_writes) {
+                if !RECORD_FILES.contains(&contents.file) {
+                    continue;
+                }
+                let Some(problem) = runner_file_record_problem(&contents.text, line_ends) else {
+                    continue;
+                };
+                let file = contents.file.variable_name();
+                let (code, statement) = match problem {
+                    RunnerFileRecordProblem::LineIsNeitherForm { line } => (
+                        &LINE_WITHOUT_A_RECORD_FORM,
+                        format!(
+                            "{file} receives the line \"{line}\", which is neither NAME=value nor NAME<<DELIMITER"
+                        ),
                     ),
-                ),
-                RunnerFileRecordProblem::DelimitedRecordWithEmptyNameOrDelimiter { line } => (
-                    &DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER,
-                    format!(
-                        "{file} receives the record \"{line}\", which lacks a name or a delimiter"
+                    RunnerFileRecordProblem::DelimitedRecordWithEmptyNameOrDelimiter { line } => (
+                        &DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER,
+                        format!(
+                            "{file} receives the record \"{line}\", which lacks a name or a delimiter"
+                        ),
                     ),
-                ),
-                RunnerFileRecordProblem::DelimitedRecordWithoutItsDelimiter { name, delimiter } => {
-                    (
+                    RunnerFileRecordProblem::DelimitedRecordWithoutItsDelimiter {
+                        name,
+                        delimiter,
+                    } => (
                         &DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER,
                         format!(
                             "{file} receives the record \"{name}<<{delimiter}\" and no line \"{delimiter}\" that ends it"
                         ),
-                    )
-                }
-            };
-            report.report(
-                code,
-                source_span_of_run_script_bytes(
-                    subject.step,
-                    subject.run,
-                    script,
-                    contents.destination_byte_range,
-                ),
-                DiagnosticWording::stating(statement).with_help(HELP),
-            );
+                    ),
+                };
+                report.report(
+                    code,
+                    source_span_of_run_script_bytes(
+                        subject.step,
+                        subject.run,
+                        script,
+                        contents.destination_byte_range,
+                    ),
+                    DiagnosticWording::stating(statement).with_help(HELP),
+                );
+            }
         }
     }
 }

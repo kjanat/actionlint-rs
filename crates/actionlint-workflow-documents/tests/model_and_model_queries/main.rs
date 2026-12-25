@@ -10,12 +10,20 @@ mod text_source_maps;
 
 use actionlint_source_text::{SourceId, SourceText};
 use actionlint_workflow_documents::document_reading::read_document;
-use actionlint_workflow_documents::model::{Document, DocumentKind, Workflow};
+use actionlint_workflow_documents::model::{ActionManifest, Document, DocumentKind, Workflow};
 
 fn lowered_workflow(text: &str) -> Workflow {
     let source = SourceText::new(SourceId::new(0), "workflow.yml", text).unwrap();
     match read_document(&source, DocumentKind::Workflow).model {
         Some(Document::WorkflowFile(workflow)) => workflow,
         model @ (Some(Document::ActionManifestFile(_)) | None) => panic!("{model:?}"),
+    }
+}
+
+fn lowered_action_manifest(text: &str) -> ActionManifest {
+    let source = SourceText::new(SourceId::new(0), "action.yml", text).unwrap();
+    match read_document(&source, DocumentKind::ActionManifest).model {
+        Some(Document::ActionManifestFile(manifest)) => manifest,
+        model @ (Some(Document::WorkflowFile(_)) | None) => panic!("{model:?}"),
     }
 }

@@ -1,0 +1,7 @@
+name: probe
+description: probe
+runs:
+  using: composite
+  steps:
+    - run: echo "BASH_VERSION=[${BASH_VERSION:-}]"
+      shell: ''

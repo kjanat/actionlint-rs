@@ -365,6 +365,51 @@ fn empty_defaults_reports_a_run_mapping_without_setting_and_skips_defaults_witho
     );
 }
 
+/// GitHub run 51735185065 ran the step of a job with `defaults.run: {}` under `bash -e {0}` in a
+/// workflow with `defaults.run.shell: sh`.
+#[test]
+fn empty_defaults_skips_a_job_that_clears_the_run_defaults_of_its_workflow() {
+    let reported_in_a_job_under = |workflow_defaults: &str| {
+        let findings = workflow_findings(
+            &formatdoc! {r#"
+                on: push
+                defaults: {workflow_defaults}
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    defaults: {{run: {{   }}}}
+                    steps:
+                      - run: echo
+            "#},
+            "empty-defaults",
+        );
+        texts(&findings)
+            .iter()
+            .map(|(_, _, text)| (*text).to_owned())
+            .collect::<Vec<String>>()
+    };
+    let job_block = "{run: {   }}".to_owned();
+    similar_asserts::assert_eq!(
+        actual: [
+            "{run: {shell: sh}}",
+            "{run: {working-directory: /tmp}}",
+            "{run: '${{ fromJSON(vars.RUN_DEFAULTS) }}'}",
+            "{run: '${{ vars.RUN }}-${{ vars.DEFAULTS }}'}",
+            "{run: {}}",
+            "{}",
+        ]
+        .map(reported_in_a_job_under),
+        expected: [
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            vec!["{run: {}}".to_owned(), job_block.clone()],
+            vec![job_block],
+        ]
+    );
+}
+
 /// GitHub run 49587860052 rejected `defaults:` with a null value at the null value.
 #[test]
 fn null_defaults_get_one_finding_at_the_null_value() {
@@ -436,6 +481,12 @@ fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
                 cache-mode: write-only
                 steps:
                   - run: echo
+              with-blank-condition:
+                if: ${{ '' }}
+                runs-on: ubuntu-latest
+                cache-mode: write
+                steps:
+                  - run: echo
               guarded:
                 if: github.event_name == 'push'
                 runs-on: ubuntu-latest
@@ -454,6 +505,7 @@ fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
                 "cache-writes-on-low-trust-trigger",
                 "write-only"
             ),
+            ("workflow.yml", "cache-writes-on-low-trust-trigger", "write"),
         ]
     );
     similar_asserts::assert_eq!(
@@ -478,6 +530,27 @@ fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
             "cache-write-untrusted"
         ),
         expected: []
+    );
+}
+
+#[test]
+fn a_workflow_cache_mode_is_reported_only_when_a_job_without_a_guard_uses_it() {
+    let reported_under = |condition: &str| -> Vec<String> {
+        workflow_findings(
+            &include_str!(
+                "fixtures/workflow-cache-mode-with-one-job-under-a-condition-workflow.yml"
+            )
+            .replace("CONDITION", condition),
+            "cache-write-untrusted",
+        )
+        .into_iter()
+        .map(|finding| finding.text)
+        .collect()
+    };
+    similar_asserts::assert_eq!(actual: reported_under("always()"), expected: ["write"]);
+    similar_asserts::assert_eq!(
+        actual: reported_under("github.event_name == 'push'"),
+        expected: Vec::<String>::new()
     );
 }
 

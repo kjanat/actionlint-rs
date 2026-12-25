@@ -7,11 +7,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use actionlint_project_model::step_shells::{CustomShells, ShellDialect, UncheckedScriptShell};
 use actionlint_project_model::{
-    ActionDeclaration, Project, ProjectDocument, StepPosition, StepSite, UsesResolution,
-    UsesSiteId, steps_of_sequence_owner,
+    ActionDeclaration, Project, ProjectDocument, StepPosition, StepSequenceInvocation, StepSite,
+    UsesResolution, UsesSiteId, steps_of_sequence_owner,
 };
 use actionlint_run_script_reading::{
-    ScriptReaderChoice, ScriptReaderLanguage, read_shell_commands, script_reader_choice,
+    ScriptReaderChoice, ScriptReaderLanguage, distinct_script_reader_choices, read_shell_commands,
 };
 use actionlint_workflow_documents::model::{
     ActionExecution, ActionHost, ActionManifest, CalledWorkflowSecrets, Container,
@@ -20,9 +20,7 @@ use actionlint_workflow_documents::model::{
     StepRunningJob, StepSequenceItems, StepSequenceOwner, Templated, TemplatedMappingEntry,
     TriggerEvent, TriggerEventName, UsesActionStep, UsesReference, UsesSpecification, Workflow,
 };
-use actionlint_workflow_documents::model_queries::{
-    RunnerPlatform, StaticCondition, runner_knowledge_of_job, static_condition,
-};
+use actionlint_workflow_documents::model_queries::{StaticCondition, static_condition};
 
 use crate::permission_levels::{AccessRank, access_of, all_permission_scopes};
 use crate::token_permissions_a_job_needs::job_token_holders::JobTokenHolders;
@@ -210,7 +208,7 @@ pub(crate) fn token_permissions_a_job_needs(
     let mut reading = JobReading {
         project,
         workflow_runs_on_pull_requests: runs_on_pull_requests(workflow),
-        platform: runner_knowledge_of_job(job).platform,
+        invocation_of_the_job: StepSequenceInvocation::of_job(workflow, job),
         credentials: CredentialsOfAJob::default(),
         documents_around: Vec::new(),
         needs: TokenPermissionsAJobNeeds::default(),
@@ -242,7 +240,7 @@ fn runs_on_pull_requests(workflow: &Workflow) -> bool {
 struct JobReading<'project> {
     project: &'project Project,
     workflow_runs_on_pull_requests: bool,
-    platform: RunnerPlatform,
+    invocation_of_the_job: StepSequenceInvocation<'project>,
     credentials: CredentialsOfAJob,
     /// The called workflows and composite actions around the current step, outermost first.
     documents_around: Vec<&'project ProjectDocument>,
@@ -263,7 +261,7 @@ impl<'project> JobReading<'project> {
                     .with_environment(workflow.environment_variables.as_ref())
                     .with_environment(step_running.environment_variables.as_ref());
                 self.credentials = CredentialsOfAJob::default();
-                self.platform = runner_knowledge_of_job(job).platform;
+                self.invocation_of_the_job = StepSequenceInvocation::of_job(workflow, job);
                 self.read_container_credentials(step_running, &holders);
                 self.read_steps(document, StepSequenceOwner::Job { workflow, job }, &holders);
                 if let ContainerRegistryLogin::LoggedInWithTheJobToken { login } =
@@ -425,7 +423,7 @@ impl<'project> JobReading<'project> {
         let Some(script) = &run.script_text else {
             return;
         };
-        let shell = StepSite {
+        let shells = StepSite {
             document,
             owner,
             step,
@@ -433,60 +431,25 @@ impl<'project> JobReading<'project> {
                 earlier: StepSequenceItems::StepsOnly(&[]),
             },
         }
-        .effective_shell();
-        let commands = match script_reader_choice(shell, self.platform, &CustomShells::default()) {
-            ScriptReaderChoice::ShellStopsBeforeTheScript => return,
-            ScriptReaderChoice::ReadsTheScriptAs(ScriptReaderLanguage::PosixShell(dialect)) => {
-                shell_commands_of(&script.text, dialect)
-            }
-            ScriptReaderChoice::ReadsTheScriptAs(ScriptReaderLanguage::Python) => {
-                CommandsOfAScript::Unread {
-                    shell: "python".to_owned(),
-                }
-            }
-            ScriptReaderChoice::ReadsTheScriptAs(ScriptReaderLanguage::JavaScript) => {
-                CommandsOfAScript::Unread {
-                    shell: "node".to_owned(),
-                }
-            }
-            ScriptReaderChoice::ReadsTheScriptAs(ScriptReaderLanguage::Rust) => {
-                CommandsOfAScript::Unread {
-                    shell: "rust".to_owned(),
-                }
-            }
-            ScriptReaderChoice::LanguageWithoutReader { command, .. } => {
-                CommandsOfAScript::Unread { shell: command }
-            }
-            ScriptReaderChoice::Unread(UncheckedScriptShell::UnsupportedInvocation {
-                command,
-                ..
-            }) if !command
-                .split_whitespace()
-                .any(|word| matches!(word, "bash" | "sh")) =>
+        .possible_shells(&self.invocation_of_the_job);
+        let mut a_shell_without_a_reader_is_named = false;
+        for choice in distinct_script_reader_choices(&shells, &CustomShells::default()) {
+            let Some(commands) = commands_of_the_script(&script.text, choice) else {
+                continue;
+            };
+            if let CommandsOfAScript::Unread { .. } = commands
+                && std::mem::replace(&mut a_shell_without_a_reader_is_named, true)
             {
-                CommandsOfAScript::Unread { shell: command }
+                continue;
             }
-            ScriptReaderChoice::Unread(UncheckedScriptShell::RunnerDefaultOnWindows) => {
-                CommandsOfAScript::Unread {
-                    shell: "pwsh".to_owned(),
-                }
-            }
-            // A wrapper such as `nix develop --command bash {0}` runs bash. Without a shell the
-            // runner picks bash or pwsh, and most scripts of such a job run in both.
-            ScriptReaderChoice::Unread(
-                UncheckedScriptShell::UnsupportedInvocation { .. }
-                | UncheckedScriptShell::SelectedByExpression
-                | UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform(_)
-                | UncheckedScriptShell::Undetermined(_),
-            ) => shell_commands_of(&script.text, ShellDialect::Bash),
-        };
-        ScriptTokenUse::new(
-            &script.text,
-            holders,
-            &mut self.credentials,
-            &mut self.needs,
-        )
-        .read(commands);
+            ScriptTokenUse::new(
+                &script.text,
+                holders.clone(),
+                &mut self.credentials,
+                &mut self.needs,
+            )
+            .read(commands);
+        }
     }
 
     fn read_uses_step(
@@ -756,6 +719,44 @@ impl<'project> JobReading<'project> {
                 .note_a_possible_git_push(&mut self.needs, action);
         }
     }
+}
+
+/// The commands of the script, or `None` when the shell stops before it.
+fn commands_of_the_script(script: &str, choice: ScriptReaderChoice) -> Option<CommandsOfAScript> {
+    let without_a_reader = |shell: &str| CommandsOfAScript::Unread {
+        shell: shell.to_owned(),
+    };
+    let commands = match choice {
+        ScriptReaderChoice::ShellStopsBeforeTheScript => return None,
+        ScriptReaderChoice::ReadsTheScriptAs(ScriptReaderLanguage::PosixShell(dialect)) => {
+            shell_commands_of(script, dialect)
+        }
+        ScriptReaderChoice::ReadsTheScriptAs(ScriptReaderLanguage::Python) => {
+            without_a_reader("python")
+        }
+        ScriptReaderChoice::ReadsTheScriptAs(ScriptReaderLanguage::JavaScript) => {
+            without_a_reader("node")
+        }
+        ScriptReaderChoice::ReadsTheScriptAs(ScriptReaderLanguage::Rust) => {
+            without_a_reader("rust")
+        }
+        ScriptReaderChoice::LanguageWithoutReader { command, .. } => without_a_reader(&command),
+        ScriptReaderChoice::Unread(UncheckedScriptShell::UnsupportedInvocation {
+            command, ..
+        }) if !command
+            .split_whitespace()
+            .any(|word| matches!(word, "bash" | "sh")) =>
+        {
+            without_a_reader(&command)
+        }
+        // A wrapper such as `nix develop --command bash {0}` runs bash. Without a known runner
+        // the script runs in bash or pwsh, and most scripts of such a job run in both.
+        ScriptReaderChoice::Unread(
+            UncheckedScriptShell::UnsupportedInvocation { .. }
+            | UncheckedScriptShell::UnknownCommand(_),
+        ) => shell_commands_of(script, ShellDialect::Bash),
+    };
+    Some(commands)
 }
 
 fn shell_commands_of(script: &str, dialect: ShellDialect) -> CommandsOfAScript {

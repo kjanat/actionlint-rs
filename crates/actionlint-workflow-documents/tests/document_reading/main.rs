@@ -7,7 +7,8 @@ use actionlint_workflow_documents::file_dialects::AdditionalYamlDocuments;
 use actionlint_workflow_documents::lowering::LoweringProblemKind;
 use actionlint_workflow_documents::model::{Document, DocumentKind};
 use actionlint_yaml_syntax::{
-    OmissionReason, ParseLimits, YamlSyntaxProblemKind, parse_yaml_with_limits,
+    MAXIMUM_NODES_ADDED_BY_ALIASES, OmissionReason, ParseLimits, YamlSyntaxProblemKind,
+    parse_yaml_with_limits,
 };
 use indoc::{formatdoc, indoc};
 
@@ -150,7 +151,7 @@ fn a_workflow_with_a_recursive_alias_keeps_the_first_such_alias_and_no_model() {
 }
 
 #[test]
-fn an_action_manifest_with_recursive_aliases_keeps_every_such_alias_and_its_model() {
+fn an_action_manifest_with_recursive_aliases_keeps_every_such_alias_and_no_model() {
     let manifest = indoc! {r#"
         name: n
         description: d
@@ -172,10 +173,7 @@ fn an_action_manifest_with_recursive_aliases_keeps_every_such_alias_and_its_mode
         .collect();
     similar_asserts::assert_eq!(
         actual: (recursive_aliases, reading.model.as_ref().map(model_kind)),
-        expected: (
-            vec![("*loop", true), ("*loop", true)],
-            Some("action manifest file")
-        )
+        expected: (vec![("*loop", true), ("*loop", true)], None)
     );
 }
 
@@ -216,6 +214,44 @@ fn a_workflow_beyond_the_yaml_event_limit_of_the_runner_keeps_only_that_problem_
             vec![],
             None
         )
+    );
+}
+
+#[test]
+fn a_document_past_the_alias_expansion_budget_has_no_model_and_the_problems_of_its_written_tree() {
+    let text = formatdoc!(
+        r#"
+            name: &written value
+            uses: [{}]
+            ---
+            name: second document
+        "#,
+        vec!["*written"; MAXIMUM_NODES_ADDED_BY_ALIASES + 2].join(", ")
+    );
+    let read = |kind| {
+        let (source, reading) = source_and_reading_of(kind, &text);
+        let text_under = |span| source.slice(span).unwrap_or_default();
+        let lowering_problems = reading.lowering_problems.iter();
+        let mut lowering_problems: Vec<_> = lowering_problems
+            .map(|problem| text_under(problem.span))
+            .collect();
+        lowering_problems.dedup();
+        let first_alias_past_the_budget = reading.first_alias_past_the_expansion_budget;
+        (
+            reading.model.as_ref().map(model_kind),
+            first_alias_past_the_budget
+                .map(text_under)
+                .map(str::to_owned),
+            lowering_problems.join(" "),
+        )
+    };
+    let alias = Some("*written".to_owned());
+    similar_asserts::assert_eq!(
+        actual: [read(DocumentKind::Workflow), read(DocumentKind::ActionManifest)],
+        expected: [
+            (None, alias.clone(), "---".to_owned()),
+            (None, alias, "&written *written ---".to_owned()),
+        ]
     );
 }
 

@@ -822,3 +822,54 @@ fn an_input_whose_default_holds_a_secret_keeps_its_finding_in_the_action() {
         expected: [("action.yml", SYNTAX, "inputs.token")]
     );
 }
+
+#[test]
+fn a_data_argument_is_safe_only_when_every_value_of_the_shell_is_bash_or_sh() {
+    let reported_under = |shells: &str| {
+        codes_and_texts(&formatdoc! {r#"
+            on: push
+            jobs:
+              test:
+                strategy:
+                  matrix:
+                    shell: {shells}
+                runs-on: ubuntu-latest
+                defaults:
+                  run:
+                    shell: ${{{{ matrix.shell }}}}
+                steps:
+                  - run: echo "${{{{ github.run_id }}}}"
+        "#})
+    };
+    similar_asserts::assert_eq!(
+        actual: ["[bash, sh]", "[bash, pwsh]"].map(reported_under),
+        expected: [Vec::new(), owned(&[(SYNTAX, "github.run_id")])]
+    );
+}
+
+#[test]
+fn a_composite_output_comes_from_the_caller_when_every_shell_of_its_producer_writes_known_records()
+{
+    let manifest = indoc! {r#"
+        name: n
+        description: d
+        inputs:
+          label: {description: l}
+          posix: {description: p}
+        runs:
+          using: composite
+          steps:
+            - id: readable
+              shell: ${{ inputs.posix == 'true' && 'sh' || 'bash' }}
+              run: echo "label=${{ inputs.label }}" >> "$GITHUB_OUTPUT"
+            - id: partly-readable
+              shell: ${{ inputs.posix == 'true' && 'fish {0}' || 'bash' }}
+              run: echo "label=${{ inputs.label }}" >> "$GITHUB_OUTPUT"
+            - shell: bash
+              run: fmt ${{ steps.readable.outputs.label }} ${{ steps.partly-readable.outputs.label }}
+    "#};
+    similar_asserts::assert_eq!(
+        actual: texts(&manifest_findings(manifest, RULE)),
+        expected: [("action.yml", SYNTAX, "steps.partly-readable.outputs.label")]
+    );
+}

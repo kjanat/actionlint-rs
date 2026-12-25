@@ -1,4 +1,7 @@
 use actionlint_github_actions_expressions::builtin_functions::BuiltinFunction;
+use actionlint_github_actions_expressions::constant_condition_truth::{
+    ConditionTruth, constant_condition_truth,
+};
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
@@ -136,26 +139,6 @@ pub(crate) fn subexpressions(expression: &Expression) -> Vec<&Expression> {
     visited
 }
 
-fn literal_truthiness(expression: &Expression) -> Option<bool> {
-    match &expression.kind {
-        ExpressionKind::NullLiteral => Some(false),
-        ExpressionKind::BooleanLiteral(value) => Some(*value),
-        ExpressionKind::IntegerLiteral(value) => Some(*value != 0),
-        ExpressionKind::FloatLiteral(value) => Some(*value != 0.0 && !value.is_nan()),
-        ExpressionKind::StringLiteral(text) => Some(!text.is_empty()),
-        ExpressionKind::Grouping { inner } => literal_truthiness(inner),
-        ExpressionKind::ContextAccess(_)
-        | ExpressionKind::PropertyDereference { .. }
-        | ExpressionKind::IndexAccess { .. }
-        | ExpressionKind::ObjectFilter { .. }
-        | ExpressionKind::FunctionCall { .. }
-        | ExpressionKind::LogicalNot { .. }
-        | ExpressionKind::Comparison { .. }
-        | ExpressionKind::LogicalChain { .. }
-        | ExpressionKind::MissingAfterSyntaxError => None,
-    }
-}
-
 /// The runner skips the operands after a deciding operand.
 ///
 /// - `&&`: [`And.cs`, line 41][and]
@@ -169,10 +152,13 @@ pub(crate) fn evaluated_subexpressions(expression: &Expression) -> Vec<&Expressi
     while let Some(next) = pending.pop() {
         visited.push(next);
         let children = if let ExpressionKind::LogicalChain { operator, operands } = &next.kind {
-            let deciding = matches!(operator, LogicalOperator::Or);
+            let deciding = match operator {
+                LogicalOperator::And => ConditionTruth::AlwaysFalse,
+                LogicalOperator::Or => ConditionTruth::AlwaysTrue,
+            };
             let evaluated = operands
                 .iter()
-                .position(|operand| literal_truthiness(operand) == Some(deciding))
+                .position(|operand| constant_condition_truth(operand) == deciding)
                 .map_or(operands.len(), |index| index + 1);
             operands.iter().take(evaluated).collect()
         } else {

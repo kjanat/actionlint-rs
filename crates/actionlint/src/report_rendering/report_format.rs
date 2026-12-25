@@ -1,13 +1,14 @@
 use std::fmt;
+use std::io;
 use std::str::FromStr;
 
 use crate::report_rendering::ProjectAnalysis;
-use crate::report_rendering::github_annotations_report::render_github_annotations_report;
-use crate::report_rendering::json_lines_report::render_json_lines_report;
-use crate::report_rendering::json_report::render_json_report;
+use crate::report_rendering::github_annotations_report::write_github_annotations_report;
+use crate::report_rendering::json_lines_report::write_json_lines_report;
+use crate::report_rendering::json_report::write_json_report;
 use crate::report_rendering::line_report::{LineReportKind, render_line_report};
 use crate::report_rendering::pretty_report::{TerminalColors, render_pretty_report};
-use crate::report_rendering::sarif_report::render_sarif_report;
+use crate::report_rendering::sarif_report::write_sarif_report;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ReportFormat {
@@ -104,21 +105,37 @@ pub struct ReportOptions<'tool> {
     pub hidden_remote_findings: usize,
 }
 
+/// Writes the findings of a json, jsonl, sarif or github report while it renders them.
+///
+/// A finding under a YAML node with many aliases names each alias, so the text of a report can be
+/// thousands of times larger than the files it is about.
+pub fn write_report(
+    format: ReportFormat,
+    projects: &[ProjectAnalysis<'_>],
+    options: ReportOptions<'_>,
+    output: &mut dyn io::Write,
+) -> io::Result<()> {
+    let mut write_text = |text: String| output.write_all(text.as_bytes());
+    match format {
+        ReportFormat::Pretty => write_text(render_pretty_report(projects, options.colors)),
+        ReportFormat::Text => write_text(render_line_report(projects, LineReportKind::Text)),
+        ReportFormat::OneLine => write_text(render_line_report(projects, LineReportKind::OneLine)),
+        ReportFormat::Gcc => write_text(render_line_report(projects, LineReportKind::Gcc)),
+        ReportFormat::Json => write_json_report(projects, options.hidden_remote_findings, output),
+        ReportFormat::JsonLines => {
+            write_json_lines_report(projects, options.hidden_remote_findings, output)
+        }
+        ReportFormat::Sarif => write_sarif_report(projects, options.tool_version, output),
+        ReportFormat::GitHubAnnotations => write_github_annotations_report(projects, output),
+    }
+}
+
 pub fn render_report(
     format: ReportFormat,
     projects: &[ProjectAnalysis<'_>],
     options: ReportOptions<'_>,
-) -> Result<String, serde_json::Error> {
-    match format {
-        ReportFormat::Pretty => Ok(render_pretty_report(projects, options.colors)),
-        ReportFormat::Text => Ok(render_line_report(projects, LineReportKind::Text)),
-        ReportFormat::OneLine => Ok(render_line_report(projects, LineReportKind::OneLine)),
-        ReportFormat::Gcc => Ok(render_line_report(projects, LineReportKind::Gcc)),
-        ReportFormat::Json => render_json_report(projects, options.hidden_remote_findings),
-        ReportFormat::JsonLines => {
-            render_json_lines_report(projects, options.hidden_remote_findings)
-        }
-        ReportFormat::Sarif => render_sarif_report(projects, options.tool_version),
-        ReportFormat::GitHubAnnotations => Ok(render_github_annotations_report(projects)),
-    }
+) -> io::Result<String> {
+    let mut report = Vec::new();
+    write_report(format, projects, options, &mut report)?;
+    String::from_utf8(report).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }

@@ -179,6 +179,46 @@ fn values_reach_the_text_through_or_format_case_and_json_functions() {
     );
 }
 
+/// The runner evaluates neither an operand after the deciding one nor an unchosen `case()` value:
+/// runs 49976527338, 49976527299, 49977279261 and 49977279374.
+#[test]
+fn a_constant_comparison_or_call_decides_which_operand_reaches_the_text() {
+    for (text, expected) in [
+        ("1 == 2 && github.head_ref", vec![]),
+        ("github.head_ref && contains('a', 'b')", vec![]),
+        ("1 == 1 && github.head_ref", vec!["github.head_ref"]),
+        ("startsWith('ab', 'a') || github.head_ref", vec![]),
+        (
+            "format('{0}', '') || github.head_ref",
+            vec!["github.head_ref"],
+        ),
+        (
+            "fromJSON('false') || github.head_ref",
+            vec!["github.head_ref"],
+        ),
+        ("case(1 == 2, github.event.issue.title, '')", vec![]),
+        (
+            "case(1 == 2, github.event.issue.title, github.head_ref)",
+            vec!["github.head_ref"],
+        ),
+        (
+            "case(!false, github.event.issue.title, github.head_ref)",
+            vec!["github.event.issue.title"],
+        ),
+        (
+            "case(github.ref == 'a', github.event.issue.title, github.head_ref)",
+            vec!["github.event.issue.title", "github.head_ref"],
+        ),
+        ("success() || github.head_ref", vec!["github.head_ref"]),
+        (
+            "case(success(), 'a', github.head_ref)",
+            vec!["github.head_ref"],
+        ),
+    ] {
+        similar_asserts::assert_eq!(actual: rendered_paths(text), expected: expected, "{text}");
+    }
+}
+
 #[test]
 fn booleans_index_keys_and_string_predicates_do_not_reach_the_text() {
     for text in [

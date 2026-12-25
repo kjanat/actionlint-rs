@@ -11,6 +11,7 @@ use actionlint_project_model::{
 };
 use actionlint_workflow_documents::model::{DocumentKind, StepExecution, StepSequenceOwner};
 use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
+use indoc::indoc;
 
 fn project_of_one_document(text: &str, kind: DocumentKind) -> Project {
     let (name, role) = match kind {
@@ -46,14 +47,9 @@ fn shell_outcomes_of_project(
     custom_shells: &CustomShells,
 ) -> Vec<Vec<ShellOutcome>> {
     of_each_run_script(project, |site, invocation| {
-        let job = match site.owner {
-            StepSequenceOwner::Job { job, .. } => Some(job),
-            StepSequenceOwner::CompositeAction { .. } => None,
-        };
         shell_outcomes(
             site.effective_shell(),
-            invocation.runner.platform,
-            job,
+            &site.possible_shells(invocation),
             site.document.source(),
             custom_shells,
         )
@@ -193,6 +189,38 @@ fn the_language_and_shell_of_a_script_follow_its_command_origin_and_shell_option
     );
 }
 
+/// GitHub ran a step without a shell under pwsh on a hosted Windows image, and under Windows
+/// PowerShell after an earlier step renamed `pwsh.exe`.
+///
+/// - [run 51732678218][with-pwsh]
+/// - [run 51732678484][without-pwsh]
+///
+/// [with-pwsh]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678218
+/// [without-pwsh]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678484
+#[test]
+fn a_self_hosted_windows_runner_has_pwsh_or_windows_powershell_as_its_default_shell() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          hosted:
+            runs-on: windows-latest
+            steps:
+              - run: echo
+          self-hosted:
+            runs-on: [self-hosted, windows]
+            steps:
+              - run: echo
+    "#};
+    let default = |name: &str| command(name, name, StepShellOrigin::RunnerDefault, name, None);
+    similar_asserts::assert_eq!(
+        actual: shell_outcomes_of_workflow(workflow, &CustomShells::default()),
+        expected: [
+            vec![default("pwsh")],
+            vec![default("pwsh"), default("powershell")],
+        ]
+    );
+}
+
 #[test]
 fn the_shells_table_gives_a_custom_shell_its_language_and_shell_options() {
     let workflow = include_str!("fixtures/custom-shells-workflow.yml");
@@ -236,7 +264,7 @@ fn a_shell_expression_with_literal_outcomes_gives_one_script_per_outcome() {
         command(
             "bash",
             command_line,
-            StepShellOrigin::Selected(SettingOrigin::Step),
+            StepShellOrigin::Selected(SettingOrigin::JobDefaults),
             "bash",
             Some(sh_family(ShellDialect::Bash, &[(option, true)])),
         )
@@ -248,14 +276,14 @@ fn a_shell_expression_with_literal_outcomes_gives_one_script_per_outcome() {
                 command(
                     "bash",
                     "bash",
-                    StepShellOrigin::Selected(SettingOrigin::Step),
+                    StepShellOrigin::Selected(SettingOrigin::JobDefaults),
                     "bash",
                     Some(sh_family(ShellDialect::Bash, &[("errexit", true), ("pipefail", true)]))
                 ),
                 command(
                     "pwsh",
                     "pwsh",
-                    StepShellOrigin::Selected(SettingOrigin::Step),
+                    StepShellOrigin::Selected(SettingOrigin::JobDefaults),
                     "pwsh",
                     None
                 ),
@@ -265,7 +293,7 @@ fn a_shell_expression_with_literal_outcomes_gives_one_script_per_outcome() {
                 command(
                     "sh",
                     "sh",
-                    StepShellOrigin::Selected(SettingOrigin::Step),
+                    StepShellOrigin::Selected(SettingOrigin::JobDefaults),
                     "sh",
                     Some(sh_family(ShellDialect::Sh, &[("errexit", true)]))
                 ),
@@ -277,6 +305,42 @@ fn a_shell_expression_with_literal_outcomes_gives_one_script_per_outcome() {
             )],
             vec![ShellOutcome::ScriptLanguageUnknown(
                 UnknownScriptLanguageReason::JobContainerUnknown
+            )],
+        ]
+    );
+}
+
+/// GitHub failed a step with `shell: BASH` on ubuntu-slim with "BASH: command not found".
+///
+/// - [run 51735185031][uppercase-bash]
+///
+/// [uppercase-bash]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185031
+#[test]
+fn a_built_in_shell_name_in_another_case_is_an_unknown_shell_on_a_linux_runner() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          linux:
+            runs-on: ubuntu-slim
+            steps:
+              - run: echo
+                shell: BASH
+          windows:
+            runs-on: windows-latest
+            steps:
+              - run: echo
+                shell: BASH
+    "#};
+    similar_asserts::assert_eq!(
+        actual: shell_outcomes_of_workflow(workflow, &CustomShells::default()),
+        expected: [
+            vec![unknown_shell("BASH")],
+            vec![command(
+                "bash",
+                "BASH",
+                StepShellOrigin::Selected(SettingOrigin::Step),
+                "BASH",
+                Some(sh_family(ShellDialect::Bash, &[("errexit", true), ("pipefail", true)]))
             )],
         ]
     );

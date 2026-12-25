@@ -1,0 +1,10 @@
+name: probe-composite-step-with-space-after-a-false-expression-in-its-condition
+description: Composite step whose condition holds a space after a false expression
+runs:
+  using: composite
+  steps:
+    - if: "${{ false }} "
+      run: echo "the probed composite step ran"
+      shell: bash
+    - run: echo "the next composite step ran"
+      shell: bash

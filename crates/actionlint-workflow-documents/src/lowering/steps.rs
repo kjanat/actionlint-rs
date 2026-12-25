@@ -12,7 +12,7 @@ use crate::template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
 use crate::lowering::embedded_values::text_source_map_of_scalar;
-use crate::lowering::lowerer::{Emptiness, Expressions, Fields, Lowerer};
+use crate::lowering::lowerer::{ConditionPlace, Emptiness, Expressions, Fields, Lowerer};
 use crate::lowering::mapping_reading::ClassifiedMapping;
 use crate::lowering::problems::{ExpectedShape, LoweringProblemKind};
 use crate::lowering::uses_references::UsesOwner;
@@ -95,6 +95,18 @@ impl StepOwner {
         match self {
             Self::Job => Expressions::Forbidden,
             Self::CompositeAction => Expressions::Allowed,
+        }
+    }
+
+    /// GitHub loads an action with `shell: ''` on a run step and runs the step.
+    ///
+    /// - [run 51735184906][empty-literal]
+    ///
+    /// [empty-literal]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184906
+    fn shell_emptiness(self) -> Emptiness {
+        match self {
+            Self::Job => Emptiness::Forbidden,
+            Self::CompositeAction => Emptiness::Allowed,
         }
     }
 }
@@ -261,7 +273,7 @@ impl Lowerer {
         let condition = |lowerer: &mut Self| {
             fields
                 .value("if")
-                .and_then(|value| lowerer.condition(value, allowed))
+                .and_then(|value| lowerer.condition(value, ConditionPlace::JobOrStep))
         };
         let timeout_minutes = |lowerer: &mut Self| {
             fields
@@ -297,7 +309,7 @@ impl Lowerer {
                     .value("working-directory")
                     .and_then(|value| self.templated_text(value, allowed, Emptiness::Forbidden)),
                 shell: fields.value("shell").and_then(|value| {
-                    self.templated_text(value, owner.shell_expressions(), Emptiness::Forbidden)
+                    self.templated_text(value, owner.shell_expressions(), owner.shell_emptiness())
                 }),
                 background: background(self),
             }),

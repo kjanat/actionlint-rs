@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 
+use actionlint_source_text::Span;
 use actionlint_yaml_syntax::{
     AliasNode, AnchorDefinitionId, MappingNode, Node, NodeKind, ScalarNode, SequenceNode,
-    YamlDocument,
+    YamlDocument, measure_alias_expansion,
 };
 
 use crate::template_tree::scalar_reading::read_scalar;
@@ -55,6 +56,8 @@ pub fn read_template_tree(
         event_count: STREAM_AND_DOCUMENT_FRAMING_EVENTS,
         event_limit: LimitState::WithinLimit,
         alias_written_in_the_document: None,
+        first_alias_past_the_expansion_budget: measure_alias_expansion(document)
+            .first_alias_past_the_budget,
         depth: 0,
         nesting_depth_limit,
         depth_limit: LimitState::WithinLimit,
@@ -65,6 +68,7 @@ pub fn read_template_tree(
         yaml_document: document,
         root,
         problems: reader.problems,
+        first_alias_past_the_expansion_budget: reader.first_alias_past_the_expansion_budget,
     }
 }
 
@@ -98,6 +102,7 @@ struct TreeReader<'yaml> {
     event_count: usize,
     event_limit: LimitState,
     alias_written_in_the_document: Option<&'yaml Node>,
+    first_alias_past_the_expansion_budget: Option<Span>,
     depth: usize,
     nesting_depth_limit: usize,
     depth_limit: LimitState,
@@ -150,6 +155,9 @@ impl<'yaml> TreeReader<'yaml> {
             return unavailable(UnavailableReason::UndefinedAlias);
         };
         if self.open_anchors.contains(&definition) {
+            if let Err(reason) = self.admit_events(alias_node, None, 1) {
+                return unavailable(reason);
+            }
             self.problems.push(TemplateProblem {
                 span: alias_node.span,
                 kind: TemplateProblemKind::RecursiveAlias {
@@ -187,6 +195,9 @@ impl<'yaml> TreeReader<'yaml> {
     ) -> TemplateNodeKind<'yaml> {
         if let Err(reason) = self.admit_events(node, alias_use, 1) {
             return TemplateNodeKind::Unavailable(reason);
+        }
+        if alias_use.is_some() && self.first_alias_past_the_expansion_budget.is_some() {
+            return TemplateNodeKind::Unavailable(UnavailableReason::AliasExpansionBudgetExceeded);
         }
         let scalar = read_scalar(
             scalar,
@@ -317,6 +328,6 @@ impl<'yaml> TreeReader<'yaml> {
     }
 }
 
-fn usage_span(node: &Node, alias_use: Option<AliasUse<'_>>) -> actionlint_source_text::Span {
+fn usage_span(node: &Node, alias_use: Option<AliasUse<'_>>) -> Span {
     alias_use.map_or(node.span, |alias_use| alias_use.alias.span)
 }

@@ -1,0 +1,13 @@
+name: probe
+description: probe
+inputs:
+  posix:
+    description: probe
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - run: echo literal
+      shell: bash
+    - run: echo chosen
+      shell: ${{ inputs.posix == 'true' && 'sh' || 'bash' }}

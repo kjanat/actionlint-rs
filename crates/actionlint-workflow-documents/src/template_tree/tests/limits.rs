@@ -4,11 +4,12 @@ use crate::template_tree::{
     LiteralScalar, MappingKey, TemplateNode, TemplateNodeKind, TemplateProblemKind, TemplateScalar,
 };
 use actionlint_yaml_syntax::{
-    CoreSchemaScalarKind, OmissionReason, ParseLimits, ScalarStyle, YamlSyntaxProblemKind,
+    CoreSchemaScalarKind, MAXIMUM_NODES_ADDED_BY_ALIASES, OmissionReason, ParseLimits, ScalarStyle,
+    YamlSyntaxProblemKind,
 };
 use indoc::{formatdoc, indoc};
 
-use crate::template_tree::tests::common::{Fixture, NESTING_DEPTH_LIMIT, value};
+use crate::template_tree::tests::common::{Fixture, NESTING_DEPTH_LIMIT, span_of, value};
 
 fn flow_sequence_of(item_count: usize) -> String {
     format!("[{}]\n", vec!["x"; item_count].join(","))
@@ -106,6 +107,45 @@ fn alias_expansion_blow_up_stops_at_the_event_limit() {
         expected: MappingKey::Unavailable(&tail.key, UnavailableReason::RunnerYamlEventLimitExceeded)
     );
     similar_asserts::assert_eq!(actual: tail.key_kind().text(), expected: None);
+}
+
+#[test]
+fn a_recursive_alias_counts_as_one_event_toward_the_runner_event_limit() {
+    let distinct_problems_of = |aliases: usize| {
+        let text = format!("&own [{}]\n", vec!["*own"; aliases].join(", "));
+        let problems = Fixture::new(&text).tree().problems.into_iter();
+        let mut kinds: Vec<_> = problems.map(|problem| problem.kind).collect();
+        kinds.dedup();
+        kinds
+    };
+    let anchor_span = span_of("&own", "&own");
+    let recursive_alias = TemplateProblemKind::RecursiveAlias { anchor_span };
+    let limit = RUNNER_YAML_EVENT_LIMIT;
+    let event_limit = TemplateProblemKind::RunnerYamlEventLimitExceeded { limit };
+    let framing_and_root_sequence = 4 + 2;
+    let aliases_within_the_limit = limit - framing_and_root_sequence;
+    similar_asserts::assert_eq!(
+        actual: [aliases_within_the_limit, aliases_within_the_limit + 1].map(distinct_problems_of),
+        expected: [vec![recursive_alias.clone()], vec![recursive_alias, event_limit]]
+    );
+}
+
+#[test]
+fn past_the_alias_expansion_budget_a_scalar_reached_through_an_alias_is_unavailable() {
+    let aliases = vec!["*written"; MAXIMUM_NODES_ADDED_BY_ALIASES + 2].join(", ");
+    let fixture = Fixture::new(&format!("[&written '${{{{ a.b }}}}', {aliases}]\n"));
+    let tree = fixture.tree();
+    let items = tree.root.as_sequence().unwrap().items.iter();
+    let mut read: Vec<_> = items.map(unavailable_reason).collect();
+    read.dedup();
+    let first_alias_past_the_budget = tree.first_alias_past_the_expansion_budget;
+    similar_asserts::assert_eq!(
+        actual: (read, first_alias_past_the_budget.map(|alias| fixture.slice(alias))),
+        expected: (
+            vec![None, Some(UnavailableReason::AliasExpansionBudgetExceeded)],
+            Some("*written")
+        )
+    );
 }
 
 #[test]

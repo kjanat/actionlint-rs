@@ -179,6 +179,26 @@ fn cache_call_unrestricted_reports_calls_on_low_trust_triggers() {
         ]
     );
     let none: [&str; 0] = [];
+    let call_under = |condition: &str| -> Vec<String> {
+        workflow_findings(
+            &include_str!("fixtures/reusable-workflow-call-under-a-condition-workflow.yml")
+                .replace("CONDITION", condition),
+            "cache-call-unrestricted",
+        )
+        .into_iter()
+        .map(|finding| finding.text)
+        .collect()
+    };
+    for condition in ["''", "success()"] {
+        similar_asserts::assert_eq!(
+            actual: call_under(condition),
+            expected: ["./.github/workflows/local.yml"],
+            "{condition}"
+        );
+    }
+    for condition in ["${{ 'false' }}", "failure()"] {
+        similar_asserts::assert_eq!(actual: call_under(condition), expected: none, "{condition}");
+    }
     similar_asserts::assert_eq!(actual: call("pull_request_target", "cache-mode: none\n"), expected: none);
     similar_asserts::assert_eq!(actual: call("[push, pull_request]", ""), expected: none);
     let findings = workflow_findings(

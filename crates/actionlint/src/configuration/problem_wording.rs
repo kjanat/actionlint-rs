@@ -7,6 +7,9 @@ use actionlint_builtin_rules::{filter_pattern_problem_message, yaml_syntax_probl
 use actionlint_diagnostic::DiagnosticWording;
 use actionlint_glob_matching::RunnerLabelPatternProblem;
 use actionlint_project_model::step_shells::InvalidScriptLanguage;
+use actionlint_yaml_syntax::{
+    MAXIMUM_NODES_ADDED_BY_ALIASES, MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES,
+};
 
 fn runner_label_pattern_problem(problem: RunnerLabelPatternProblem) -> &'static str {
     match problem {
@@ -96,6 +99,9 @@ fn configuration_problem_help(kind: &ConfigurationProblemKind) -> Option<String>
         }
         ConfigurationProblemKind::MoreThanOneYamlDocument => {
             Some("keep the settings in one document".to_owned())
+        }
+        ConfigurationProblemKind::YamlAliasExpansionBudgetExceeded => {
+            Some("write the repeated values out".to_owned())
         }
         ConfigurationProblemKind::DuplicateKey { .. } => Some("keep one".to_owned()),
         ConfigurationProblemKind::UnsupportedSetting {
@@ -190,6 +196,9 @@ fn configuration_problem_statement(kind: &ConfigurationProblemKind) -> String {
             "the configuration nests deeper or holds more nodes than the YAML parser reads"
                 .to_owned()
         }
+        ConfigurationProblemKind::YamlAliasExpansionBudgetExceeded => format!(
+            "the YAML aliases add more than {MAXIMUM_NODES_ADDED_BY_ALIASES} nodes or {MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES} source bytes, and actionlint reads no setting of the file"
+        ),
         ConfigurationProblemKind::KeyIsNotText { found } => {
             format!("a configuration key must be a string, and this key is {found}")
         }

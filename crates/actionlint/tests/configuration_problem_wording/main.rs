@@ -75,6 +75,11 @@ fn every_configuration_problem_has_a_message() {
             None,
         ),
         (
+            ConfigurationProblemKind::YamlAliasExpansionBudgetExceeded,
+            "the YAML aliases add more than 10000 nodes or 300000 source bytes, and actionlint reads no setting of the file",
+            Some("write the repeated values out"),
+        ),
+        (
             ConfigurationProblemKind::KeyIsNotText { found: "a list" },
             "a configuration key must be a string, and this key is a list",
             None,

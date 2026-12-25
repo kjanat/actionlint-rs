@@ -3,7 +3,9 @@ use actionlint_yaml_syntax::{
     Node, NodeKind, YamlStream, YamlSyntaxProblem, YamlSyntaxProblemKind, parse_yaml,
 };
 
-use crate::file_dialects::{file_dialect, github_rejects_the_file_for_a_yaml_syntax_problem};
+use crate::file_dialects::{
+    check_anchors_and_aliases, file_dialect, github_rejects_the_file_for_a_yaml_syntax_problem,
+};
 use crate::lowering::{LoweringProblem, lower_action_manifest, lower_workflow};
 use crate::model::{Document, DocumentKind};
 use crate::template_tree::read_template_tree;
@@ -24,6 +26,9 @@ pub struct DocumentReading {
     pub lowering_problems: Vec<LoweringProblem>,
     /// The spans of the scalars that cover more than one line.
     pub multi_line_scalars: Vec<Span>,
+    /// A document whose aliases pass the budget of `measure_alias_expansion` has no model, and
+    /// its lowering problems are the ones that its written tree shows.
+    pub first_alias_past_the_expansion_budget: Option<Span>,
 }
 
 /// Reads the text of one workflow file or action manifest as GitHub reads a file of that kind.
@@ -37,6 +42,7 @@ pub fn read_document(source: &SourceText, kind: DocumentKind) -> DocumentReading
         template_problems: Vec::new(),
         lowering_problems: Vec::new(),
         multi_line_scalars: Vec::new(),
+        first_alias_past_the_expansion_budget: None,
     };
     if let Some(rejected) =
         first_yaml_syntax_problem_that_github_rejects(&reading.yaml_syntax_problems, kind).cloned()
@@ -66,13 +72,20 @@ pub fn read_document(source: &SourceText, kind: DocumentKind) -> DocumentReading
         reading.template_problems = vec![limit.clone()];
         return reading;
     }
-    reading.model = match kind {
-        DocumentKind::Workflow => {
+    reading.first_alias_past_the_expansion_budget = template.first_alias_past_the_expansion_budget;
+    reading.model = match (reading.first_alias_past_the_expansion_budget, kind) {
+        (Some(_), DocumentKind::Workflow | DocumentKind::ActionManifest) => {
+            let written_tree_problems = &mut reading.lowering_problems;
+            check_anchors_and_aliases(file_dialect(kind), yaml_document, written_tree_problems);
+            written_tree_problems.sort_by_key(|problem| (problem.span.start(), problem.span.end()));
+            None
+        }
+        (None, DocumentKind::Workflow) => {
             let lowered = lower_workflow(&template, &reading.yaml_stream.syntax_problems);
             reading.lowering_problems = lowered.problems;
             lowered.value.map(Document::WorkflowFile)
         }
-        DocumentKind::ActionManifest => {
+        (None, DocumentKind::ActionManifest) => {
             let lowered = lower_action_manifest(&template);
             reading.lowering_problems = lowered.problems;
             lowered.value.map(Document::ActionManifestFile)

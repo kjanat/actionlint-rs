@@ -1,0 +1,16 @@
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    if: ${{ '' }}
+    steps:
+      - run: echo
+        if: ${{ ' ' }}
+      - run: echo
+        if: ${{ '0' }}
+      - run: echo
+        if: ${{ 'true' }}
+      - run: echo
+        if: ${{ 'always()' }}
+      - run: echo
+        if: ${{ 'text' }}

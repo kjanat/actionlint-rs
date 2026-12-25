@@ -1,0 +1,24 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  needed:
+    if: ${{ false }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - run: echo "the needed job ran"
+  with-success-call:
+    needs: needed
+    if: success()
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - run: echo "the job with success() ran"
+  without-condition:
+    needs: needed
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - run: echo "the job without a condition ran"

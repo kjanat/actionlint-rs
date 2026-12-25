@@ -93,6 +93,7 @@ fn with_unusual_characters_by_code_point(text: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UncheckedScript {
     pub reason: UncheckedScriptReason,
+    /// The written shell of the script, or the step when no shell is written.
     pub location: Location,
     pub step_location: Location,
 }

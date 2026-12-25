@@ -6,7 +6,7 @@ use actionlint_rule_analysis::subjects::{ReusableWorkflowCall, ReusableWorkflowC
 use actionlint_workflow_documents::model::UsesReference;
 
 use crate::expression_rule_support::quoted_list;
-use crate::trigger_trust::low_trust_event_names;
+use crate::trigger_trust::{condition_restricts_the_job, low_trust_event_names};
 
 pub struct CacheCallUnrestricted;
 
@@ -42,7 +42,7 @@ impl Rule for CacheCallUnrestricted {
         if !names_a_workflow
             || workflow.cache_mode.is_some()
             || subject.job.cache_mode.is_some()
-            || subject.job.condition.is_some()
+            || condition_restricts_the_job(subject.job)
         {
             return;
         }
