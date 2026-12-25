@@ -22,8 +22,8 @@ use actionlint_configuration::{
 };
 use actionlint_diagnostic::{DiagnosticCode, RuleId, Severity};
 use actionlint_glob_matching::RunnerLabelPatternProblem;
+use actionlint_project_model::step_shells::{InvalidScriptLanguage, ShellOptionGroup};
 use actionlint_rule_api::{DeclaredCode, DeclaredCodeFamily, RuleCode, RuleDeclaration};
-use actionlint_shell_command_analysis::{InvalidScriptLanguage, ShellOptionGroup};
 use actionlint_source_text::{SourceId, SourceText};
 use actionlint_suppression_policy::{
     ForbiddenRules, ForbiddenSuppressionReporting, RuleCheck, RuleEnablement, RuleState,

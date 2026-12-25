@@ -12,25 +12,24 @@ layer          = 4
 compile-target = "portable"
 
 [dependencies]
-actionlint-analysis-engine        = { workspace = true }
-actionlint-builtin-rules          = { workspace = true }
-actionlint-configuration          = { workspace = true }
-actionlint-configuration-editing  = { workspace = true }
-actionlint-diagnostic             = { workspace = true }
-actionlint-glob-matching          = { workspace = true }
-actionlint-host-interfaces        = { workspace = true }
-actionlint-plugin-registry        = { workspace = true }
-actionlint-project-discovery      = { workspace = true }
-actionlint-project-model          = { workspace = true }
-actionlint-reference-resolution   = { workspace = true }
-actionlint-report-rendering       = { workspace = true }
-actionlint-rule-api               = { workspace = true }
-actionlint-shell-command-analysis = { workspace = true }
-actionlint-source-text            = { workspace = true }
-actionlint-suppression-policy     = { workspace = true }
-actionlint-workflow-documents     = { workspace = true }
-serde                             = { workspace = true }
-url                               = { workspace = true }
+actionlint-analysis-engine       = { workspace = true }
+actionlint-builtin-rules         = { workspace = true }
+actionlint-configuration         = { workspace = true }
+actionlint-configuration-editing = { workspace = true }
+actionlint-diagnostic            = { workspace = true }
+actionlint-glob-matching         = { workspace = true }
+actionlint-host-interfaces       = { workspace = true }
+actionlint-plugin-registry       = { workspace = true }
+actionlint-project-discovery     = { workspace = true }
+actionlint-project-model         = { workspace = true }
+actionlint-reference-resolution  = { workspace = true }
+actionlint-report-rendering      = { workspace = true }
+actionlint-rule-api              = { workspace = true }
+actionlint-source-text           = { workspace = true }
+actionlint-suppression-policy    = { workspace = true }
+actionlint-workflow-documents    = { workspace = true }
+serde                            = { workspace = true }
+url                              = { workspace = true }
 
 [dev-dependencies]
 actionlint-native-host-implementations = { workspace = true }

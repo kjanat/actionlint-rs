@@ -7,12 +7,12 @@ use actionlint_plugin_host::{
     CompiledComponentStorage, PluginCallFailure, PluginComponent, PluginFailureCause, PluginHost,
     PluginLimits, PluginRun, run_plugins,
 };
+use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
     ProjectBuilder, StepReference, UsesCaller, UsesResolution,
 };
 use actionlint_rule_api::RuleDefaultState;
-use actionlint_shell_command_analysis::CustomShells;
 use indoc::{formatdoc, indoc};
 
 mod errexit_status;

@@ -18,7 +18,6 @@ actionlint-glob-matching              = { workspace = true }
 actionlint-project-model              = { workspace = true }
 actionlint-rule-api                   = { workspace = true }
 actionlint-run-script-reading         = { workspace = true }
-actionlint-shell-command-analysis     = { workspace = true }
 actionlint-source-text                = { workspace = true }
 actionlint-workflow-documents         = { workspace = true }
 actionlint-yaml-syntax                = { workspace = true }

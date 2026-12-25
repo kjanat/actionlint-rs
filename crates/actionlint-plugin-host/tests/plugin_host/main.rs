@@ -11,8 +11,8 @@ use actionlint_plugin_host::{
     CompiledComponentStorage, LoadedPlugin, PluginCallFailure, PluginComponent, PluginFailureCause,
     PluginHost, PluginLimits, PluginLoadError, PluginProtocolViolation, PluginRun, run_plugins,
 };
+use actionlint_project_model::step_shells::{CustomShell, CustomShells, ScriptLanguage};
 use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
-use actionlint_shell_command_analysis::{CustomShell, CustomShells, ScriptLanguage};
 
 fn host_with(limits: PluginLimits) -> PluginHost {
     PluginHost::new(limits, CompiledComponentStorage::ProcessMemory).unwrap()

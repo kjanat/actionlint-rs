@@ -21,7 +21,6 @@ dependencies = [
  "actionlint-reference-resolution",
  "actionlint-report-rendering",
  "actionlint-rule-api",
- "actionlint-shell-command-analysis",
  "actionlint-source-text",
  "actionlint-suppression-policy",
  "actionlint-workflow-documents",
@@ -58,7 +57,6 @@ dependencies = [
  "actionlint-project-model",
  "actionlint-rule-api",
  "actionlint-run-script-reading",
- "actionlint-shell-command-analysis",
  "actionlint-source-text",
  "actionlint-suppression-policy",
  "actionlint-workflow-documents",
@@ -98,7 +96,6 @@ dependencies = [
  "actionlint-glob-matching",
  "actionlint-project-model",
  "actionlint-rule-api",
- "actionlint-shell-command-analysis",
  "actionlint-source-text",
  "actionlint-suppression-policy",
  "actionlint-yaml-syntax",
@@ -196,7 +193,6 @@ dependencies = [
  "actionlint-project-discovery",
  "actionlint-project-model",
  "actionlint-run-script-reading",
- "actionlint-shell-command-analysis",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
@@ -232,7 +228,6 @@ dependencies = [
  "actionlint-github-actions-expressions",
  "actionlint-project-model",
  "actionlint-rule-api",
- "actionlint-shell-command-analysis",
  "actionlint-source-text",
  "actionlint-workflow-documents",
  "indoc",
@@ -266,7 +261,6 @@ dependencies = [
  "actionlint-plugin-sdk",
  "actionlint-project-model",
  "actionlint-rule-api",
- "actionlint-shell-command-analysis",
  "indoc",
  "rshellcheck-core",
  "serde_json",
@@ -351,7 +345,8 @@ name = "actionlint-run-script-reading"
 version = "0.0.0"
 dependencies = [
  "actionlint-github-actions-expressions",
- "actionlint-shell-command-analysis",
+ "actionlint-project-model",
+ "actionlint-workflow-documents",
  "indoc",
  "oxc_allocator",
  "oxc_ast",
@@ -369,14 +364,6 @@ dependencies = [
  "shuck-semantic",
  "similar-asserts",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "actionlint-shell-command-analysis"
-version = "0.0.0"
-dependencies = [
- "actionlint-diagnostic",
- "similar-asserts",
 ]
 
 [[package]]

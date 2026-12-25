@@ -3,11 +3,11 @@ use actionlint::configuration::{
     LocalActionDirectoryDefect, RunnerSnapshotPart, RunnerSnapshotProblem,
     RunnerSupportPolicyDefect, SettingPath, UnsupportedSettingReason, parse_configuration_file,
 };
-use actionlint::shell_command_analysis::InvalidScriptLanguage;
 use actionlint::source_text::{SourceId, SourceText};
 use actionlint::{CheckError, configuration_problem_wording};
 use actionlint_builtin_rules::TimeoutMinutes;
 use actionlint_glob_matching::RunnerLabelPatternProblem;
+use actionlint_project_model::step_shells::InvalidScriptLanguage;
 use indoc::indoc;
 
 fn path(text: &str) -> SettingPath {

@@ -359,16 +359,17 @@ and forbidden suppressions.
 
 ## Scripts
 
-`actionlint-shell-command-analysis` reads the `shell:` command of a step: its
-language, and for a command such as `bash -e {0}` its interpreter and options.
-It holds no shell grammar. The module `string_alternatives` of
-`actionlint-github-actions-expressions` lists the constant values of a `${{ }}`
-template in a script.
+The module `step_shells` of `actionlint-project-model` reads the `shell:`
+command of a step: its language, and for a command such as `bash -e {0}` its
+interpreter and options. It holds no shell grammar. The module
+`string_alternatives` of `actionlint-github-actions-expressions` lists the
+constant values of a `${{ }}` template in a script.
 
 `actionlint-run-script-reading` reads a script in each language with a reader:
 the environment variables it reads and sets, the literal text it prints, the
 literal text it writes to the files of the runner, and the reads of names it
-cannot list. It parses a bash or sh script once with the shuck crates, a Python
+cannot list. `script_reader_choice` picks the reader from the shell of a step.
+The crate parses a bash or sh script once with the shuck crates, a Python
 script with `ruff_python_parser`, a JavaScript or TypeScript script with
 `oxc_parser`, and a Rust script with `syn`.
 `invalid-output-file`, `workflow-command-syntax` and the rename in the language
@@ -473,11 +474,10 @@ that `actionlint-webassembly-bindings` depends on.
 | 1     | `actionlint-github-actions-expressions`  | expression parser, .NET value rules, types, constants, taint tracing   |
 | 1     | `actionlint-glob-matching`               | syntax and matching of filter patterns and runner label patterns       |
 | 1     | `actionlint-workflow-documents`          | `read_document`, template tree, model and queries, lowering, dialects  |
-| 2     | `actionlint-project-model`               | `Project`, call graph, typed expressions, runner support, cancellation |
+| 2     | `actionlint-project-model`               | `Project`, call graph, step shells, typed expressions, runner support  |
 | 2     | `actionlint-rule-api`                    | `Rule`, `Subject`, `RuleContext`, `Reporter`                           |
 | 2     | `actionlint-builtin-rules`               | the rules, workflow command lines and environment file records         |
 | 2     | `actionlint-suppression-policy`          | inline directives, configured ignores, thresholds                      |
-| 2     | `actionlint-shell-command-analysis`      | the language, interpreter, arguments and options of a shell command    |
 | 2     | `actionlint-run-script-reading`          | environment variables, output lines and runner file writes of a script |
 | 2     | `actionlint-analysis-engine`             | `analyze(&Project, &Settings, &ScriptProviders) -> AnalysisReport`     |
 | 3     | `actionlint-host-interfaces`             | `FileSystem`, `GitRepository`, `HttpClient`, `ProcessRunner`           |

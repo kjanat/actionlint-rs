@@ -115,8 +115,8 @@ use actionlint_glob_matching::FilterPatternProblemKind;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     LifecyclePolicy, LifecycleRuleLevel, WorkflowService,
 };
+use actionlint_project_model::step_shells::CustomShells;
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleSet};
-use actionlint_shell_command_analysis::CustomShells;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
 pub use crate::action_branding::{
@@ -282,10 +282,6 @@ pub use crate::runtime_lifecycle::{
 pub use crate::script_injection::{SECRET_INTERPOLATION, ScriptInjection, UNTRUSTED_INTERPOLATION};
 pub use crate::script_interpolation::{
     SCALAR_PASTED_INTO_SCRIPT_TEXT, ScriptInterpolation, VALUE_MAY_CHANGE_SCRIPT_SYNTAX,
-};
-pub use crate::script_shell::{
-    ScriptReaderChoice, ScriptShell, UncheckedScriptShell, posix_shell_invocation,
-    script_reader_choice,
 };
 pub use crate::shell_name::{
     SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER, ShellName, UNKNOWN_SHELL_NAME,

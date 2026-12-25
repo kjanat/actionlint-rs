@@ -1,9 +1,12 @@
-use actionlint_builtin_rules::{ScriptReaderChoice, UncheckedScriptShell, script_reader_choice};
-use actionlint_project_model::{ProjectCallGraph, UndeterminedShell};
-use actionlint_run_script_reading::ScriptReaderLanguage;
-use actionlint_shell_command_analysis::{
+use actionlint_project_model::step_shells::{
     CustomShell, CustomShells, ScriptLanguage, ShellDialect, ShellInputOtherThanTheScriptFile,
-    UnsupportedShellInvocation,
+    UncheckedScriptShell, UnsupportedShellInvocation,
+};
+use actionlint_project_model::{
+    DocumentKind, DocumentRole, ProjectBuilder, ProjectCallGraph, UndeterminedShell,
+};
+use actionlint_run_script_reading::{
+    ScriptReaderChoice, ScriptReaderLanguage, script_reader_choice,
 };
 use actionlint_workflow_documents::model::StepSequenceOwner;
 use actionlint_workflow_documents::model_queries::{
@@ -11,10 +14,30 @@ use actionlint_workflow_documents::model_queries::{
 };
 use indoc::indoc;
 
-use crate::common::ProjectFixture;
+fn add_workflow(builder: &mut ProjectBuilder, text: &str) {
+    builder
+        .add_document(
+            "workflow.yml",
+            text,
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+}
 
-fn choices(fixture: ProjectFixture, shells: &CustomShells) -> Vec<ScriptReaderChoice> {
-    let project = fixture.build();
+fn add_action_manifest(builder: &mut ProjectBuilder, text: &str) {
+    builder
+        .add_document(
+            "action.yml",
+            text,
+            DocumentKind::ActionManifest,
+            DocumentRole::ActionManifestByFileName,
+        )
+        .unwrap();
+}
+
+fn choices(builder: ProjectBuilder, shells: &CustomShells) -> Vec<ScriptReaderChoice> {
+    let project = builder.build();
     ProjectCallGraph::new(&project)
         .step_sites()
         .into_iter()
@@ -43,9 +66,9 @@ fn without_reader(command: &str, language: &str) -> ScriptReaderChoice {
 
 #[test]
 fn the_shell_of_a_step_picks_the_reader_of_its_language() {
-    let mut fixture = ProjectFixture::new();
-    fixture.workflow(
-        "workflow.yml",
+    let mut builder = ProjectBuilder::new();
+    add_workflow(
+        &mut builder,
         indoc! {r#"
             on: push
             jobs:
@@ -86,8 +109,8 @@ fn the_shell_of_a_step_picks_the_reader_of_its_language() {
                   - run: m
         "#},
     );
-    fixture.manifest(
-        "action.yml",
+    add_action_manifest(
+        &mut builder,
         indoc! {r#"
             name: n
             description: d
@@ -109,7 +132,7 @@ fn the_shell_of_a_step_picks_the_reader_of_its_language() {
         })
     };
     similar_asserts::assert_eq!(
-        actual: choices(fixture, &shells),
+        actual: choices(builder, &shells),
         expected: [
             reads(ScriptReaderLanguage::PosixShell(ShellDialect::Bash)),
             reads(ScriptReaderLanguage::Python),
@@ -143,9 +166,9 @@ fn the_shell_of_a_step_picks_the_reader_of_its_language() {
 
 #[test]
 fn an_interpreter_that_runs_a_program_from_its_arguments_reads_no_script_file() {
-    let mut fixture = ProjectFixture::new();
-    fixture.workflow(
-        "workflow.yml",
+    let mut builder = ProjectBuilder::new();
+    add_workflow(
+        &mut builder,
         indoc! {r#"
             on: push
             jobs:
@@ -181,7 +204,7 @@ fn an_interpreter_that_runs_a_program_from_its_arguments_reads_no_script_file() 
         })
     };
     similar_asserts::assert_eq!(
-        actual: choices(fixture, &shells),
+        actual: choices(builder, &shells),
         expected: [
             not_read("python -c pass {0}"),
             not_read("python -Bc pass {0}"),

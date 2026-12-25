@@ -15,7 +15,6 @@ use actionlint::configuration::{
 };
 use actionlint::diagnostic::{IncompletenessNote, RuleId, Severity};
 use actionlint::project_model::RunnerProvider;
-use actionlint::shell_command_analysis::{CustomShell, CustomShells, ScriptLanguage};
 use actionlint::source_text::{ByteOffset, SourceId, Span};
 use actionlint::{
     AnalysisCancellationRequester, AnalysisCancelled, CONFIGURATION_VARIABLE, CheckEnvironment,
@@ -45,6 +44,7 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleRuleLevel,
     LifecycleSubject, NotificationSeverity, NotificationStart, ServerVersion, WorkflowService,
 };
+use actionlint_project_model::step_shells::{CustomShell, CustomShells, ScriptLanguage};
 use actionlint_suppression_policy::{RuleEnablement, SuppressionPermission};
 
 mod call_path_to_a_workflow_github_rejects;

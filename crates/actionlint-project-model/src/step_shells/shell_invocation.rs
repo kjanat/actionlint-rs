@@ -2,10 +2,10 @@ use std::ops::Range;
 
 use actionlint_diagnostic::{CloseSpelling, single_close_spelling};
 
-use crate::shell_command_options::{
+use crate::step_shells::shell_command_options::{
     ShellCommandOptions, ShellOptionGroup, ShellOptionSetting, ShellOptionState,
 };
-use crate::shell_dialect::ShellDialect;
+use crate::step_shells::shell_dialect::ShellDialect;
 
 const SCRIPT_PATH_PLACEHOLDER: &str = "{0}";
 const TEMPLATE_EXPRESSION_OPENER: &str = "${{";

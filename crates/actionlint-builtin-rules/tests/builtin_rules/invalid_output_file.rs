@@ -1,6 +1,6 @@
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::{BuiltinRuleInputs, builtin_rule_set_with_inputs};
-use actionlint_shell_command_analysis::{CustomShell, CustomShells, ScriptLanguage};
+use actionlint_project_model::step_shells::{CustomShell, CustomShells, ScriptLanguage};
 use indoc::indoc;
 
 use crate::common::{

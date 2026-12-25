@@ -9,10 +9,10 @@ use std::thread;
 use std::time::Duration;
 
 use actionlint_diagnostic::{DiagnosticCode, RuleId, RuleNamespace, Severity};
+use actionlint_project_model::step_shells::ScriptLanguage;
 use actionlint_rule_api::{
     DeclaredCode, DeclaredCodeFamily, InvalidRuleDeclaration, RuleDeclaration, Subject,
 };
-use actionlint_shell_command_analysis::ScriptLanguage;
 use sha2::{Digest, Sha256};
 use wasmtime::component::{Component, Linker, ResourceTable};
 use wasmtime::{Cache, CacheConfig, Config, Engine, ResourceLimiter, Store, Trap};
@@ -535,6 +535,7 @@ pub(crate) fn validated_description(
 
 #[cfg(test)]
 mod tests {
+    use actionlint_project_model::step_shells::InvalidScriptLanguage;
     use actionlint_rule_api::RuleDefaultState;
 
     use super::*;
@@ -741,9 +742,7 @@ mod tests {
                     plugin: example,
                     rule: scripts,
                     language: "Python".to_owned(),
-                    error: actionlint_shell_command_analysis::InvalidScriptLanguage::UnexpectedCharacter(
-                        'P'
-                    ),
+                    error: InvalidScriptLanguage::UnexpectedCharacter('P'),
                 },
             ]
         );

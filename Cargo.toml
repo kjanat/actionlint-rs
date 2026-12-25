@@ -32,7 +32,6 @@ actionlint-reference-resolution        = { path = "crates/actionlint-reference-r
 actionlint-report-rendering            = { path = "crates/actionlint-report-rendering" }
 actionlint-rule-api                    = { path = "crates/actionlint-rule-api" }
 actionlint-run-script-reading          = { path = "crates/actionlint-run-script-reading" }
-actionlint-shell-command-analysis      = { path = "crates/actionlint-shell-command-analysis", default-features = false }
 actionlint-source-text                 = { path = "crates/actionlint-source-text" }
 actionlint-suppression-policy          = { path = "crates/actionlint-suppression-policy" }
 actionlint-workflow-documents          = { path = "crates/actionlint-workflow-documents" }

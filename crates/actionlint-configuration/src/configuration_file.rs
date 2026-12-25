@@ -13,11 +13,11 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     LifecyclePolicy, LifecycleSubject, NOTIFICATION_SEVERITY_NAMES, NotificationSeverity,
     NotificationStart, SERVICE_KIND_NAMES, ServerVersion, ServiceKind, WorkflowService,
 };
-use actionlint_rule_api::Rule;
-use actionlint_shell_command_analysis::{
+use actionlint_project_model::step_shells::{
     CustomShell, CustomShells, ScriptLanguage, ShellCommandOptionProblem, ShellOptionSetting,
     normalized_shell_command, shell_command_option,
 };
+use actionlint_rule_api::Rule;
 use actionlint_source_text::{SourceText, Span};
 use actionlint_suppression_policy::{REMOTE_FINDING_VISIBILITY_NAMES, RemoteFindingVisibility};
 

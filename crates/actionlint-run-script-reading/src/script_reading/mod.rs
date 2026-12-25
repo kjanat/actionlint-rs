@@ -6,8 +6,7 @@ mod rust_language;
 
 use std::ops::Range;
 
-use actionlint_shell_command_analysis::ScriptLanguage;
-use actionlint_shell_command_analysis::ShellDialect;
+use actionlint_project_model::step_shells::{ScriptLanguage, ShellDialect};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ScriptReaderLanguage {

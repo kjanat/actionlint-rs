@@ -2,7 +2,7 @@
 name        = "actionlint-project-model"
 version     = { workspace = true }
 edition     = { workspace = true }
-description = "Immutable project: documents, actions and resolutions, the call graph and the outcome of call chains, typed expressions and GitHub event payloads, the runner inventory, runner support, lifecycle policies, calendar dates and the cancellation of an analysis"
+description = "Immutable project: documents, actions and resolutions, the call graph and the outcome of call chains, the shell of each step, typed expressions and GitHub event payloads, the runner inventory, runner support, lifecycle policies, calendar dates and the cancellation of an analysis"
 repository  = { workspace = true }
 license     = { workspace = true }
 publish     = { workspace = true }

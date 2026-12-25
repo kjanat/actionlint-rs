@@ -1,7 +1,7 @@
+use actionlint_project_model::step_shells::ShellDialect;
 use actionlint_run_script_reading::{
     CommandPrintingItsArguments, TemplatePlaceInShellScript, read_template_places_in_shell_script,
 };
-use actionlint_shell_command_analysis::ShellDialect;
 use indoc::indoc;
 
 const ECHO_ARGUMENT: TemplatePlaceInShellScript =

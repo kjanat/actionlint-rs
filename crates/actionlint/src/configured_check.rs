@@ -31,9 +31,9 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     CalendarDate, LifecyclePolicy, LifecycleRuleLevel, NotificationSeverity, RunnerInventory,
     WorkflowService,
 };
+use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::{Project, ProjectBuilder, RepositoryFileScope, RunnerProvider};
 use actionlint_rule_api::{Rule, RuleDeclaration};
-use actionlint_shell_command_analysis::CustomShells;
 use actionlint_source_text::{ColumnUnit, SourceId, SourceText, Span};
 use actionlint_suppression_policy::{
     RemoteFindingVisibility, RepositoryRootInSourceNames, RuleEnablement, RuleState,

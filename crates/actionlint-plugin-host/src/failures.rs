@@ -3,8 +3,8 @@ use std::fmt;
 use std::time::Duration;
 
 use actionlint_diagnostic::{InvalidFix, InvalidIdentifier, RuleId, RuleNamespace};
+use actionlint_project_model::step_shells::InvalidScriptLanguage;
 use actionlint_rule_api::InvalidRuleDeclaration;
-use actionlint_shell_command_analysis::InvalidScriptLanguage;
 
 use crate::plugin_interface::{PLUGIN_INTERFACE_PACKAGE, PLUGIN_INTERFACE_VERSION};
 

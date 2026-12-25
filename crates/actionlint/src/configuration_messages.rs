@@ -6,7 +6,7 @@ use actionlint_configuration::{
 };
 use actionlint_diagnostic::DiagnosticWording;
 use actionlint_glob_matching::RunnerLabelPatternProblem;
-use actionlint_shell_command_analysis::InvalidScriptLanguage;
+use actionlint_project_model::step_shells::InvalidScriptLanguage;
 
 fn runner_label_pattern_problem(problem: RunnerLabelPatternProblem) -> &'static str {
     match problem {

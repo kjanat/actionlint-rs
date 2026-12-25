@@ -3,18 +3,18 @@ use actionlint_github_actions_expressions::string_alternatives::template_string_
 use actionlint_github_actions_expressions::syntax::{
     Expression, ExpressionKind, scan_template_expressions,
 };
+use actionlint_project_model::step_shells::{
+    CustomShells, ScriptLanguage, ShellArgumentPlatform, ShellCommandOrigin, ShellDialect,
+    ShellInputOtherThanTheScriptFile, ShellInvocation, ShellLanguage, ShellOptionGroup,
+    ShellOptionSetting, ShellOptionState, UndeterminedShellArguments, UnsupportedShellInvocation,
+    analyze_shell_invocation, sh_family_dialect, shell_interpreter_name, shell_language,
+};
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_project_model::{
     DocumentId, DocumentKind, EffectiveShell, InheritedEnvironment, Project, ProjectDocument,
     SettingOrigin, UndeterminedShell, UsesLocation,
 };
 use actionlint_rule_api::{RunScript, ScopeOwner, StepSettings, Subject};
-use actionlint_shell_command_analysis::{
-    CustomShells, ScriptLanguage, ShellArgumentPlatform, ShellCommandOrigin, ShellDialect,
-    ShellInputOtherThanTheScriptFile, ShellInvocation, ShellLanguage, ShellOptionGroup,
-    ShellOptionSetting, ShellOptionState, UndeterminedShellArguments, UnsupportedShellInvocation,
-    analyze_shell_invocation, sh_family_dialect, shell_interpreter_name, shell_language,
-};
 use actionlint_source_text::{SourceText, Span};
 use actionlint_workflow_documents::model::{
     AliasUseSite, EmbeddedExpression, InterpolatedSegment, Job, JobKind, RawValue, RawValueKind,
@@ -928,8 +928,8 @@ fn environment_names(
 
 #[cfg(test)]
 mod tests {
+    use actionlint_project_model::step_shells::CustomShell;
     use actionlint_project_model::{DocumentRole, ProjectBuilder};
-    use actionlint_shell_command_analysis::CustomShell;
 
     use super::*;
 

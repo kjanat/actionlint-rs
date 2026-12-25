@@ -1,17 +1,16 @@
 use std::ops::Range;
 
-use crate::script_shell::shell_argument_platform;
 use crate::source_text_edits::{
     close_spelling_rename, report_with_fix_when_available, verbatim_scalar_replacement,
 };
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
+use actionlint_project_model::step_shells::{
+    InvalidShellArgument, InvalidShellArguments, ShellCommandOrigin, ShellDialect, ShellInvocation,
+    ShellOptionGroup, analyze_shell_invocation, shell_argument_platform,
+};
 use actionlint_rule_api::{
     ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ShellSelection,
     ShellSelectionView,
-};
-use actionlint_shell_command_analysis::{
-    InvalidShellArgument, InvalidShellArguments, ShellCommandOrigin, ShellDialect, ShellInvocation,
-    ShellOptionGroup, analyze_shell_invocation,
 };
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::model::{Spanned, Templated};

@@ -1,16 +1,17 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use actionlint::builtin_rules::{
-    ScriptReaderChoice, UncheckedScriptShell, invalid_environment_variable_name_wording,
-    script_reader_choice,
-};
+use actionlint::builtin_rules::invalid_environment_variable_name_wording;
 use actionlint::diagnostic::DiagnosticWording;
 use actionlint::source_text::{ByteOffset, SourceText, Span};
 use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
 use actionlint_project_discovery::classify_named_file;
+use actionlint_project_model::step_shells::{
+    CustomShells, ShellInputOtherThanTheScriptFile, UncheckedScriptShell,
+    UndeterminedShellArguments, UnsupportedShellInvocation,
+};
 use actionlint_project_model::typed_expressions::{
     CallGraphAndTypedExpressions, ExpressionOccurrence, ExpressionOwner,
 };
@@ -18,12 +19,8 @@ use actionlint_project_model::{
     Project, ProjectBuilder, ProjectDocument, StepSite, UndeterminedShell,
 };
 use actionlint_run_script_reading::{
-    EnvironmentVariableAccess, ShellVariableName, UNCLOSED_OPENING_BRACE_LIMIT,
-    UnlistedEnvironmentReadForm, read_script,
-};
-use actionlint_shell_command_analysis::{
-    CustomShells, ShellInputOtherThanTheScriptFile, UndeterminedShellArguments,
-    UnsupportedShellInvocation,
+    EnvironmentVariableAccess, ScriptReaderChoice, ShellVariableName, UNCLOSED_OPENING_BRACE_LIMIT,
+    UnlistedEnvironmentReadForm, read_script, script_reader_choice,
 };
 use actionlint_workflow_documents::model::{
     AliasUseSite, Container, EnvironmentVariables, Job, JobKind, RunScriptStep, Step,

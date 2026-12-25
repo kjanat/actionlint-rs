@@ -11,6 +11,7 @@ use actionlint_github_actions_expressions::taint::tainted_values_in_rendered_tex
 use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
 use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::StepSite;
+use actionlint_project_model::step_shells::{ScriptShell, ShellDialect};
 use actionlint_project_model::typed_expressions::{
     ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
 };
@@ -21,7 +22,6 @@ use actionlint_rule_api::{
 use actionlint_run_script_reading::{
     TemplatePlaceInShellScript, read_template_places_in_shell_script,
 };
-use actionlint_shell_command_analysis::ShellDialect;
 use actionlint_workflow_documents::model::{
     EnvironmentVariables, MappingKey, RawValue, RawValueKind, ScalarValue, StepExecution,
     StepSequenceOwner, Templated, TemplatedMappingEntry,
@@ -33,7 +33,6 @@ use actionlint_workflow_documents::model_queries::{
 use crate::expression_rule_support::source_span;
 use crate::run_script_source_span::source_span_of_run_script_bytes;
 use crate::script_injection::{ScriptPlacement, script_placement};
-use crate::script_shell::ScriptShell;
 use crate::script_value_outcomes::{CallerSuppliedValues, every_outcome_is_written_in_the_file};
 
 pub struct ScriptInterpolation;

@@ -2,9 +2,11 @@ use std::fmt;
 
 use actionlint_diagnostic::{CloseSpelling, single_close_spelling};
 
-use crate::shell_command_options::{ShellOptionGroup, ShellOptionSetting, ShellOptionState};
-use crate::shell_dialect::ShellDialect;
-use crate::shell_invocation::{
+use crate::step_shells::shell_command_options::{
+    ShellOptionGroup, ShellOptionSetting, ShellOptionState,
+};
+use crate::step_shells::shell_dialect::ShellDialect;
+use crate::step_shells::shell_invocation::{
     BASH_SET_OPTION_NAMES, BASH_SHOPT_OPTION_NAMES, POSIX_SET_OPTION_NAMES,
 };
 

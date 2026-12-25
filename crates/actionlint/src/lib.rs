@@ -33,7 +33,6 @@ pub use actionlint_project_model::runner_inventory_and_support_lifecycle::{
 };
 pub use actionlint_report_rendering as report_rendering;
 pub use actionlint_rule_api as rule_api;
-pub use actionlint_shell_command_analysis as shell_command_analysis;
 pub use actionlint_source_text as source_text;
 pub use actionlint_suppression_policy::{
     REMOTE_FINDING_VISIBILITY_NAMES, RemoteFindingVisibility, RuleEnablement, RuleState,

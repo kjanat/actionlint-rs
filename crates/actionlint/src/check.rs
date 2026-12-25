@@ -35,11 +35,11 @@ use actionlint_project_discovery::{
     DiscoveredProject, DiscoveryError, SkippedRepositoryEntry, discover_requested_paths,
     inspect_action_execution_files, location_name, read_workflow_name_inventory,
 };
+use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::{DocumentOrigin, Project, RepositoryFileScope};
 use actionlint_reference_resolution::{ResolutionError, resolve_references_in_discovered_project};
 use actionlint_report_rendering::ProjectAnalysis;
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleDeclaration, RuleSet};
-use actionlint_shell_command_analysis::CustomShells;
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_suppression_policy::RuleState;
 use actionlint_suppression_policy::{

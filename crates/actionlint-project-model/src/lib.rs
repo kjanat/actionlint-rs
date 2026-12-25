@@ -10,6 +10,7 @@ mod project;
 mod project_call_graph;
 mod repository_files;
 pub mod runner_inventory_and_support_lifecycle;
+pub mod step_shells;
 mod step_site_settings;
 mod step_sites;
 pub mod typed_expressions;
