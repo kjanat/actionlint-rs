@@ -244,6 +244,7 @@ fn a_job_with_a_part_that_can_need_more_gets_the_certain_permissions_and_no_fix(
             ("dependency-review-with-a-configuration-file", "the job needs at least permissions: {contents: read}, and \"actions/dependency-review-action\" can need more"),
             ("codeql-with-packs", "the job needs at least permissions: {actions: read, contents: read, security-events: write}, and \"github/codeql-action/init\" can need more"),
             ("codeql-build-with-the-token", "the job needs at least permissions: {actions: read, contents: read, security-events: write}, and \"github/codeql-action/autobuild\" can need more"),
+            ("codeql-analysis-that-builds-with-the-token", "the job needs at least permissions: {actions: read, contents: read, security-events: write}, and \"github/codeql-action/analyze\" can need more"),
             ("lint-of-go-with-the-token", "the job needs at least permissions: {contents: read}, and \"golangci/golangci-lint-action\" can need more"),
             ("ruby-with-an-install", "add permissions to this job or the workflow for what \"ruby/setup-ruby\" can need"),
             ("pnpm-with-an-install", "add permissions to this job or the workflow for what \"pnpm/action-setup\" can need"),

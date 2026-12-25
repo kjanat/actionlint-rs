@@ -322,17 +322,8 @@ const PUBLISHED_ACTION_PERMISSIONS: &[PublishedActionPermissions] = &[
         &[read(PullRequests).when(WorkflowRunsOnPullRequests)],
     )
     .with_token("token"),
-    of("github/codeql-action/analyze", CODE_SCANNING).with_token("token"),
-    of(
-        "github/codeql-action/autobuild",
-        &[
-            read(Actions),
-            read(Contents),
-            write(SecurityEvents),
-            read(Packages).when(BuildOfTheRepositoryReadsAVariableWithTheJobToken),
-        ],
-    )
-    .with_token("token"),
+    of("github/codeql-action/analyze", CODE_SCANNING_WITH_A_BUILD).with_token("token"),
+    of("github/codeql-action/autobuild", CODE_SCANNING_WITH_A_BUILD).with_token("token"),
     of("github/codeql-action/init", CODE_SCANNING)
         .with_token("token")
         .can_need_more_with(&["config", "config-file", "packs"]),
@@ -431,6 +422,17 @@ const ATTESTATION: &[PublishedPermission] = &[
 
 const CODE_SCANNING: &[PublishedPermission] =
     &[read(Actions), read(Contents), write(SecurityEvents)];
+
+/// `analyze` can run the build itself, for Go even without a `build-mode`:
+/// [`analyze-action.ts`, lines 175 to 213][build-of-analyze].
+///
+/// [build-of-analyze]: https://github.com/github/codeql-action/blob/43823006c2d6e078f030f23b810e689de02a1268/src/analyze-action.ts#L175-L213
+const CODE_SCANNING_WITH_A_BUILD: &[PublishedPermission] = &[
+    read(Actions),
+    read(Contents),
+    write(SecurityEvents),
+    read(Packages).when(BuildOfTheRepositoryReadsAVariableWithTheJobToken),
+];
 
 const CONTENTS_AND_PULL_REQUESTS: &[PublishedPermission] = &[write(Contents), write(PullRequests)];
 

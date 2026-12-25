@@ -147,6 +147,13 @@ jobs:
     env: { GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: github/codeql-action/autobuild@v4
+  codeql-analysis-that-builds-with-the-token:
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: github/codeql-action/init@v4
+        with: { build-mode: autobuild }
+      - uses: github/codeql-action/analyze@v4
   lint-of-go-with-the-token:
     runs-on: ubuntu-latest
     steps:
