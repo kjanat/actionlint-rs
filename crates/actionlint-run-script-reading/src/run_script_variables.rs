@@ -16,7 +16,7 @@ use shuck_semantic::{
 };
 
 use crate::shell_commands::{
-    ShellCommand, StatementConnection, connections_of_statement, shell_command_of,
+    InputOfAStatement, ShellCommand, inputs_of_a_statement, shell_command_of,
 };
 use crate::shell_variable_name::ShellVariableName;
 use crate::template_places::{DataArgumentWord, data_argument_words};
@@ -225,7 +225,7 @@ pub(crate) struct ParsedShellScript {
     pub(crate) function_names: BTreeSet<String>,
     pub(crate) data_arguments: Vec<DataArgumentWord>,
     pub(crate) commands: Vec<ShellCommand>,
-    pub(crate) statement_connections: Vec<StatementConnection>,
+    pub(crate) statement_inputs: Vec<InputOfAStatement>,
 }
 
 pub fn read_run_script_variables(
@@ -291,7 +291,7 @@ fn parse_masked_script(
         here_documents_without_their_closing_line: Vec::new(),
         data_arguments: Vec::new(),
         commands: Vec::new(),
-        statement_connections: Vec::new(),
+        statement_inputs: Vec::new(),
     };
     let model = build_with_observer_with_options(
         &parsed.file,
@@ -303,7 +303,7 @@ fn parse_masked_script(
     let unclosed = commands.here_documents_without_their_closing_line;
     let data_arguments = commands.data_arguments;
     let commands_of_the_script = commands.commands;
-    let statement_connections = commands.statement_connections;
+    let statement_inputs = commands.statement_inputs;
     if delimiter_continuations == DelimiterContinuations::JoinOnce
         && let Some(joined) = source_with_delimiter_continuations_joined(&source, &unclosed)
     {
@@ -371,7 +371,7 @@ fn parse_masked_script(
         function_names,
         data_arguments,
         commands: commands_of_the_script,
-        statement_connections,
+        statement_inputs,
     })
 }
 
@@ -682,7 +682,7 @@ struct CommandReader<'source> {
     here_documents_without_their_closing_line: Vec<HereDocumentWithoutItsClosingLine>,
     data_arguments: Vec<DataArgumentWord>,
     commands: Vec<ShellCommand>,
-    statement_connections: Vec<StatementConnection>,
+    statement_inputs: Vec<InputOfAStatement>,
 }
 
 struct HereDocumentWithoutItsClosingLine {
@@ -699,8 +699,8 @@ impl<'a> TraversalObserver<'a> for CommandReader<'_> {
         _scope: ScopeId,
         _flow: FlowContext,
     ) {
-        self.statement_connections
-            .extend(connections_of_statement(statement, self.source));
+        self.statement_inputs
+            .extend(inputs_of_a_statement(statement, self.source));
         for redirect in &statement.redirects {
             if let RedirectTarget::Heredoc(here_document) = &redirect.target
                 && !here_document_closes(self.source, here_document)

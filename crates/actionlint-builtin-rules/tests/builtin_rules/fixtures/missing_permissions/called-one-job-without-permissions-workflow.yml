@@ -1,0 +1,11 @@
+on: workflow_call
+jobs:
+  package:
+    permissions: { packages: write }
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7

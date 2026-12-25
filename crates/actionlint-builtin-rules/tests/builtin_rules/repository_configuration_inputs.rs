@@ -960,7 +960,7 @@ fn missing_permissions_names_the_location_the_configuration_requires() {
             ),
             (
                 "job \"build\" does not declare token permissions, which the configuration requires on every job",
-                Some("the job shows no use of the token, so add permissions: {} to this job"),
+                Some("add permissions to this job for what its scripts can need"),
             ),
         ]
     );

@@ -1,0 +1,158 @@
+on: [push, pull_request]
+jobs:
+  declared:
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  setup-only:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v7
+  skipped-steps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v7
+      - uses: example/unknown@v1
+        if: ${{ false }}
+      - run: echo ok
+        if: ${{ false }}
+  checkout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+  checkout-with-another-token:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { token: "${{ secrets.OTHER }}" }
+  checkout-of-the-wiki:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { repository: "${{ github.repository }}.wiki" }
+  checkout-of-the-pull-request:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+  checkout-of-another-repository-beside-the-own:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { repository: example/tools, path: tools }
+  codeql:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
+      - uses: github/codeql-action/autobuild@v4
+      - uses: github/codeql-action/analyze@v4
+  upload-sarif:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: github/codeql-action/upload-sarif@v4
+  labeler:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Actions/Labeler@v6
+  pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/configure-pages@v6
+      - uses: actions/deploy-pages@v5
+  stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@v10
+        with: { delete-branch: true }
+  paths-filter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: dorny/paths-filter@v4
+  aws-role:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v6
+        with: { role-to-assume: role }
+  aws-key:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v6
+        with: { role-to-assume: role, aws-access-key-id: key }
+  pypi-with-a-password:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with: { password: "${{ secrets.PYPI }}" }
+  dependency-review-with-a-comment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/dependency-review-action@v5
+        with: { comment-summary-in-pr: always }
+  dependency-review-without-a-comment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/dependency-review-action@v5
+        with: { comment-summary-in-pr: false }
+  artifact-of-another-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { github-token: "${{ github.token }}" }
+  release-with-another-token:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: softprops/action-gh-release@v3
+        with: { token: "${{ steps.app.outputs.token }}" }
+  release-with-the-token-of-an-env:
+    runs-on: ubuntu-latest
+    env: { TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+    steps:
+      - uses: softprops/action-gh-release@v3
+        with: { token: "${{ env.TOKEN }}" }
+  commit-with-the-credentials-of-the-checkout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: stefanzweifel/git-auto-commit-action@v7
+  commit-without-credentials:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: stefanzweifel/git-auto-commit-action@v7
+  image-from-the-git-context:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/build-push-action@v7
+        with: { context: "{{defaultContext}}:image" }
+  image-from-the-workspace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/bake-action@v7
+        with: { source: . }
+  image-on-ghcr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/login-action@v4
+        with: { registry: ghcr.io, username: x, password: "${{ secrets.GITHUB_TOKEN }}" }
+      - uses: docker/build-push-action@v7
+        with: { context: ., push: true, tags: ghcr.io/example/image }
+  image-on-another-registry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/login-action@v4
+        with: { username: x, password: "${{ secrets.OTHER }}" }
+      - uses: docker/build-push-action@v7
+        with: { context: ., push: true }
+  service-without-the-token:
+    runs-on: ubuntu-latest
+    services:
+      database:
+        image: postgres
+        env: { POSTGRES_PASSWORD: "${{ secrets.PASSWORD }}" }
+    steps:
+      - uses: actions/setup-node@v7

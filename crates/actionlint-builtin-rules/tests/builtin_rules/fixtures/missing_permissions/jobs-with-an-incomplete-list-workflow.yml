@@ -1,0 +1,103 @@
+on: [push, pull_request]
+jobs:
+  declared:
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  script:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  script-after-a-checkout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test
+  python-script:
+    runs-on: ubuntu-latest
+    steps:
+      - run: print(1)
+        shell: python
+  unknown-action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/github-script@v9
+  container-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker://alpine:3
+  five-unknown-actions-and-a-script:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: example/a@v1
+      - uses: example/b/sub@v1
+      - uses: example/c@v1
+      - uses: example/d@v1
+      - uses: example/e@v1
+      - run: echo ok
+  checkout-of-a-named-repository:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { repository: example/own }
+  checkout-with-a-token-that-can-be-missing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { token: "${{ secrets.OTHER || github.token }}" }
+  another-token-in-the-environment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: softprops/action-gh-release@v1
+        env: { GITHUB_TOKEN: "${{ secrets.OTHER }}" }
+  inputs-from-an-expression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/labeler@v6
+        with:
+          ${{ insert }}: ${{ fromJSON(vars.INPUTS) }}
+  input-that-an-expression-decides:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/configure-pages@v6
+        with: { enablement: "${{ inputs.enablement }}" }
+  push-of-an-image-that-an-expression-decides:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/login-action@v4
+        with: { registry: ghcr.io, username: x, password: "${{ github.token }}" }
+      - uses: docker/build-push-action@v7
+        with: { context: ., push: "${{ github.event_name == 'push' }}" }
+  build-with-the-token-as-a-secret:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          secrets: |
+            token=${{ github.token }}
+  registry-from-an-expression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/login-action@v4
+        with: { registry: "${{ vars.REGISTRY }}", username: x, password: "${{ github.token }}" }
+  service-with-the-token:
+    runs-on: ubuntu-latest
+    services:
+      proxy:
+        image: example/proxy
+        env: { TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v7
+  container-with-the-token:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/example/image
+      credentials: { username: x, password: "${{ secrets.GITHUB_TOKEN }}" }
+    steps:
+      - uses: actions/setup-node@v7
+  called-workflow:
+    uses: example/repository/.github/workflows/build.yml@v1

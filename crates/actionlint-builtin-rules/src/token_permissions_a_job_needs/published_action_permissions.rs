@@ -1,19 +1,30 @@
-use actionlint_workflow_documents::model::PermissionScope;
+use actionlint_workflow_documents::model::PermissionScope::{
+    self, Actions, ArtifactMetadata, Attestations, Contents, Discussions, IdToken, Issues,
+    Packages, Pages, PullRequests, SecurityEvents,
+};
 
 use crate::permission_levels::AccessRank;
+use crate::token_permissions_a_job_needs::published_action_permissions::PermissionCondition::{
+    BuildsFromTheGitContext, EveryUse, FirstInputIsGivenAndSecondIsMissing,
+    GitCredentialsHoldTheJobToken, InputHoldsNoneOf, InputIsGiven, InputIsMissing, InputIsTrue,
+    PushesToGithubPackages, WorkflowRunsOnPullRequests,
+};
 
-/// When a permission counts for one use of an action. An input written as an expression may hold
-/// any value.
+/// When a permission counts for one use of an action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PermissionCondition {
     EveryUse,
-    InputMayBeTrue(&'static str),
+    InputIsTrue(&'static str),
     InputIsGiven(&'static str),
     InputIsMissing(&'static str),
-    InputHoldsAnotherValueThan(&'static str, &'static str),
+    InputHoldsNoneOf(&'static str, &'static [&'static str]),
     FirstInputIsGivenAndSecondIsMissing(&'static str, &'static str),
     WorkflowRunsOnPullRequests,
     GitCredentialsHoldTheJobToken,
+    /// The input names the build context. Without it the build uses the Git context.
+    BuildsFromTheGitContext(&'static str),
+    /// The `push` input is `true` after a login on `ghcr.io` with the job token.
+    PushesToGithubPackages,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,23 +34,22 @@ pub(crate) struct PublishedPermission {
     pub(crate) condition: PermissionCondition,
 }
 
+const fn read(scope: PermissionScope) -> PublishedPermission {
+    PublishedPermission {
+        scope,
+        access: AccessRank::Read,
+        condition: EveryUse,
+    }
+}
+
+const fn write(scope: PermissionScope) -> PublishedPermission {
+    PublishedPermission {
+        access: AccessRank::Write,
+        ..read(scope)
+    }
+}
+
 impl PublishedPermission {
-    const fn read(scope: PermissionScope) -> Self {
-        Self {
-            scope,
-            access: AccessRank::Read,
-            condition: PermissionCondition::EveryUse,
-        }
-    }
-
-    const fn write(scope: PermissionScope) -> Self {
-        Self {
-            scope,
-            access: AccessRank::Write,
-            condition: PermissionCondition::EveryUse,
-        }
-    }
-
     const fn when(self, condition: PermissionCondition) -> Self {
         Self { condition, ..self }
     }
@@ -53,16 +63,19 @@ pub(crate) struct PublishedActionPermissions {
     pub(crate) permissions: &'static [PublishedPermission],
 }
 
-impl PublishedActionPermissions {
-    const fn of(action: &'static str, permissions: &'static [PublishedPermission]) -> Self {
-        Self {
-            action,
-            token_input: None,
-            permissions,
-        }
+const fn of(
+    action: &'static str,
+    permissions: &'static [PublishedPermission],
+) -> PublishedActionPermissions {
+    PublishedActionPermissions {
+        action,
+        token_input: None,
+        permissions,
     }
+}
 
-    const fn with_token_input(self, input: &'static str) -> Self {
+impl PublishedActionPermissions {
+    const fn with_token(self, input: &'static str) -> Self {
         Self {
             token_input: Some(input),
             ..self
@@ -129,7 +142,8 @@ const ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY: &[&str] = &[
 /// - `actions/create-github-app-token`: [`README.md`, line 46][create-github-app-token]
 /// - `actions/delete-package-versions`: [`README.md`, lines 88 to 95][delete-package-versions]
 /// - `actions/dependency-review-action`: [`README.md`, lines 65 to 66][dependency-review-action]
-///   and [line 127][dependency-review-comment]
+///   and [line 127][dependency-review-comment], with the values of `comment-summary-in-pr` in
+///   [`schemas.ts`, lines 119 to 135][dependency-review-values]
 /// - `actions/deploy-pages`: [`README.md`, lines 76 to 78][deploy-pages]
 /// - `actions/download-artifact` from another run: [`README.md`, line 296][download-artifact]
 /// - `actions/first-interaction`: [`README.md`, lines 39 to 41][first-interaction]
@@ -139,8 +153,13 @@ const ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY: &[&str] = &[
 /// - `azure/login`: [`README.md`, line 329][azure-login]
 /// - `changesets/action`: [`README.md`, lines 25 to 28][changesets]
 /// - `codecov/codecov-action`: [`README.md`, lines 123 to 127][codecov]
+/// - `docker/bake-action` since v6 lets BuildKit fetch the repository with `github-token`:
+///   [`README.md`, lines 34 to 38][docker-bake]
+/// - `docker/build-push-action` does so too: [`README.md`, lines 46 to 48][docker-build] and
+///   [line 104][docker-build-token]
 /// - `dorny/paths-filter`: [`README.md`, line 23][paths-filter]
-/// - `github/codeql-action`: [`README.md`, line 41][codeql-action]
+/// - `github/codeql-action`: [`README.md`, line 41][codeql-action], and for the analysis
+///   [`codeql.yml` of the starter workflows, lines 31 to 40][codeql-starter-workflow]
 /// - `golangci/golangci-lint-action`: [`README.md`, lines 648 to 655][golangci-lint]
 /// - `google-github-actions/auth`: [`README.md`, lines 55 to 58][google-auth]
 /// - `googleapis/release-please-action`: [`README.md`, lines 121 to 127][release-please]
@@ -163,6 +182,7 @@ const ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY: &[&str] = &[
 /// [delete-package-versions]: https://github.com/actions/delete-package-versions/blob/4dbb860504f6d0cde296a192842138c03915746a/README.md#L88-L95
 /// [dependency-review-action]: https://github.com/actions/dependency-review-action/blob/d97f3e68362906bfaac5f3aae155655d0ee17f4b/README.md#L65-L66
 /// [dependency-review-comment]: https://github.com/actions/dependency-review-action/blob/d97f3e68362906bfaac5f3aae155655d0ee17f4b/README.md#L127
+/// [dependency-review-values]: https://github.com/actions/dependency-review-action/blob/d97f3e68362906bfaac5f3aae155655d0ee17f4b/src/schemas.ts#L119-L135
 /// [deploy-pages]: https://github.com/actions/deploy-pages/blob/368f82528645a54fb793d4d04e342629a3f51346/README.md#L76-L78
 /// [download-artifact]: https://github.com/actions/download-artifact/blob/9000827ccba6bdab643e8b6fd33ac0654aef8333/README.md#L296
 /// [first-interaction]: https://github.com/actions/first-interaction/blob/a1db7729b356323c7988c20ed6f0d33fe31297be/README.md#L39-L41
@@ -172,8 +192,12 @@ const ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY: &[&str] = &[
 /// [azure-login]: https://github.com/Azure/login/blob/3c9cd905ed9691489eaacc9398f496d73ab95864/README.md#L329
 /// [changesets]: https://github.com/changesets/action/blob/d348dfa6b55e6682dbb0b6032f6eb5fda63ff73b/README.md#L25-L28
 /// [codecov]: https://github.com/codecov/codecov-action/blob/84b928902c8a96b3233d9019a0c1384c2a593d32/README.md#L123-L127
+/// [docker-bake]: https://github.com/docker/bake-action/blob/59cb1203cd42bcefd40a1b6d73b589e48c86040e/README.md#L34-L38
+/// [docker-build]: https://github.com/docker/build-push-action/blob/c3c9e263c25d99ce0380d002d59b67737d91b0dc/README.md#L46-L48
+/// [docker-build-token]: https://github.com/docker/build-push-action/blob/c3c9e263c25d99ce0380d002d59b67737d91b0dc/README.md#L104
 /// [paths-filter]: https://github.com/dorny/paths-filter/blob/f3360c560367c9daf72b88c0e6164162034c5721/README.md#L23
 /// [codeql-action]: https://github.com/github/codeql-action/blob/43823006c2d6e078f030f23b810e689de02a1268/README.md#L41
+/// [codeql-starter-workflow]: https://github.com/actions/starter-workflows/blob/e3c451d60f119b71caebf13c98ac45da6e15b4b7/code-scanning/codeql.yml#L31-L40
 /// [golangci-lint]: https://github.com/golangci/golangci-lint-action/blob/cc093231b8ee9ab1ca0dcfd8cd421bed99bc4d2d/README.md#L648-L655
 /// [google-auth]: https://github.com/google-github-actions/auth/blob/9f7340860df7cdfaba9f643d21e26ff0024a5e77/README.md#L55-L58
 /// [release-please]: https://github.com/googleapis/release-please-action/blob/27f1e904f8f8f51ba798e71484ab92895a74d0dc/README.md#L121-L127
@@ -189,225 +213,175 @@ const ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY: &[&str] = &[
 /// [gh-release]: https://github.com/softprops/action-gh-release/blob/68548d16fef1848a358cdd0ebde4a2d4e623b261/README.md#L544-L549
 /// [git-auto-commit]: https://github.com/stefanzweifel/git-auto-commit-action/blob/f62d71e9bfe19036a90be3d1bf7230c28609d267/README.md#L23
 const PUBLISHED_ACTION_PERMISSIONS: &[PublishedActionPermissions] = &[
-    PublishedActionPermissions::of("actions/attest", ATTESTATION).with_token_input("github-token"),
-    PublishedActionPermissions::of("actions/attest-build-provenance", ATTESTATION)
-        .with_token_input("github-token"),
-    PublishedActionPermissions::of("actions/attest-sbom", ATTESTATION)
-        .with_token_input("github-token"),
-    PublishedActionPermissions::of(
+    of("actions/attest", ATTESTATION).with_token("github-token"),
+    of("actions/attest-build-provenance", ATTESTATION).with_token("github-token"),
+    of("actions/attest-sbom", ATTESTATION).with_token("github-token"),
+    of(
         "actions/configure-pages",
-        &[
-            PublishedPermission::read(PermissionScope::Pages),
-            PublishedPermission::write(PermissionScope::Pages)
-                .when(PermissionCondition::InputMayBeTrue("enablement")),
-        ],
+        &[read(Pages), write(Pages).when(InputIsTrue("enablement"))],
     )
-    .with_token_input("token"),
-    PublishedActionPermissions::of(
+    .with_token("token"),
+    of(
         "actions/create-github-app-token",
-        &[PublishedPermission::write(PermissionScope::IdToken)
-            .when(PermissionCondition::InputIsMissing("private-key"))],
+        &[write(IdToken).when(InputIsMissing("private-key"))],
     ),
-    PublishedActionPermissions::of(
-        "actions/delete-package-versions",
-        &[PublishedPermission::write(PermissionScope::Packages)],
-    )
-    .with_token_input("token"),
-    PublishedActionPermissions::of(
+    of("actions/delete-package-versions", &[write(Packages)]).with_token("token"),
+    of(
         "actions/dependency-review-action",
         &[
-            PublishedPermission::read(PermissionScope::Contents),
-            PublishedPermission::write(PermissionScope::PullRequests).when(
-                PermissionCondition::InputHoldsAnotherValueThan("comment-summary-in-pr", "never"),
-            ),
+            read(Contents),
+            write(PullRequests).when(InputHoldsNoneOf(
+                "comment-summary-in-pr",
+                &["never", "false"],
+            )),
         ],
     )
-    .with_token_input("repo-token"),
-    PublishedActionPermissions::of(
-        "actions/deploy-pages",
-        &[
-            PublishedPermission::write(PermissionScope::Pages),
-            PublishedPermission::write(PermissionScope::IdToken),
-        ],
-    )
-    .with_token_input("token"),
-    PublishedActionPermissions::of(
+    .with_token("repo-token"),
+    of("actions/deploy-pages", &[write(Pages), write(IdToken)]).with_token("token"),
+    of(
         "actions/download-artifact",
-        &[PublishedPermission::read(PermissionScope::Actions)
-            .when(PermissionCondition::InputIsGiven("github-token"))],
+        &[read(Actions).when(InputIsGiven("github-token"))],
     )
-    .with_token_input("github-token"),
-    PublishedActionPermissions::of("actions/first-interaction", ISSUES_AND_PULL_REQUESTS)
-        .with_token_input("repo_token"),
-    PublishedActionPermissions::of(
-        "actions/labeler",
-        &[
-            PublishedPermission::read(PermissionScope::Contents),
-            PublishedPermission::write(PermissionScope::PullRequests),
-        ],
-    )
-    .with_token_input("repo-token"),
-    PublishedActionPermissions::of(
+    .with_token("github-token"),
+    of("actions/first-interaction", ISSUES_AND_PULL_REQUESTS).with_token("repo_token"),
+    of("actions/labeler", &[read(Contents), write(PullRequests)]).with_token("repo-token"),
+    of(
         "actions/stale",
         &[
-            PublishedPermission::write(PermissionScope::Actions),
-            PublishedPermission::write(PermissionScope::Contents)
-                .when(PermissionCondition::InputMayBeTrue("delete-branch")),
-            PublishedPermission::write(PermissionScope::Issues),
-            PublishedPermission::write(PermissionScope::PullRequests),
+            write(Actions),
+            write(Contents).when(InputIsTrue("delete-branch")),
+            write(Issues),
+            write(PullRequests),
         ],
     )
-    .with_token_input("repo-token"),
-    PublishedActionPermissions::of(
+    .with_token("repo-token"),
+    of(
         "aws-actions/configure-aws-credentials",
-        &[PublishedPermission::write(PermissionScope::IdToken).when(
-            PermissionCondition::FirstInputIsGivenAndSecondIsMissing(
-                "role-to-assume",
-                "aws-access-key-id",
-            ),
-        )],
+        &[write(IdToken).when(FirstInputIsGivenAndSecondIsMissing(
+            "role-to-assume",
+            "aws-access-key-id",
+        ))],
     ),
-    PublishedActionPermissions::of(
+    of(
         "azure/login",
-        &[PublishedPermission::write(PermissionScope::IdToken).when(
-            PermissionCondition::FirstInputIsGivenAndSecondIsMissing("client-id", "creds"),
-        )],
+        &[write(IdToken).when(FirstInputIsGivenAndSecondIsMissing("client-id", "creds"))],
     ),
-    PublishedActionPermissions::of("changesets/action", CONTENTS_AND_PULL_REQUESTS)
-        .with_token_input("github-token"),
-    PublishedActionPermissions::of(
+    of("changesets/action", CONTENTS_AND_PULL_REQUESTS).with_token("github-token"),
+    of(
         "codecov/codecov-action",
-        &[PublishedPermission::write(PermissionScope::IdToken)
-            .when(PermissionCondition::InputMayBeTrue("use_oidc"))],
+        &[write(IdToken).when(InputIsTrue("use_oidc"))],
     ),
-    PublishedActionPermissions::of(
-        "dorny/paths-filter",
-        &[PublishedPermission::read(PermissionScope::PullRequests)
-            .when(PermissionCondition::WorkflowRunsOnPullRequests)],
+    of(
+        "docker/bake-action",
+        &[
+            read(Contents).when(BuildsFromTheGitContext("source")),
+            write(Packages).when(PushesToGithubPackages),
+        ],
     )
-    .with_token_input("token"),
-    PublishedActionPermissions::of("github/codeql-action/analyze", CODE_SCANNING)
-        .with_token_input("token"),
-    PublishedActionPermissions::of("github/codeql-action/autobuild", CODE_SCANNING)
-        .with_token_input("token"),
-    PublishedActionPermissions::of("github/codeql-action/init", CODE_SCANNING)
-        .with_token_input("token"),
-    PublishedActionPermissions::of("github/codeql-action/upload-sarif", CODE_SCANNING)
-        .with_token_input("token"),
-    PublishedActionPermissions::of(
+    .with_token("github-token"),
+    of(
+        "docker/build-push-action",
+        &[
+            read(Contents).when(BuildsFromTheGitContext("context")),
+            write(Packages).when(PushesToGithubPackages),
+        ],
+    )
+    .with_token("github-token"),
+    of(
+        "dorny/paths-filter",
+        &[read(PullRequests).when(WorkflowRunsOnPullRequests)],
+    )
+    .with_token("token"),
+    of("github/codeql-action/analyze", CODEQL_ANALYSIS).with_token("token"),
+    of("github/codeql-action/autobuild", CODEQL_ANALYSIS).with_token("token"),
+    of("github/codeql-action/init", CODEQL_ANALYSIS).with_token("token"),
+    of("github/codeql-action/upload-sarif", CODE_SCANNING).with_token("token"),
+    of(
         "golangci/golangci-lint-action",
         &[
-            PublishedPermission::read(PermissionScope::Contents),
-            PublishedPermission::read(PermissionScope::PullRequests)
-                .when(PermissionCondition::InputMayBeTrue("only-new-issues")),
+            read(Contents),
+            read(PullRequests).when(InputIsTrue("only-new-issues")),
         ],
     )
-    .with_token_input("github-token"),
-    PublishedActionPermissions::of(
+    .with_token("github-token"),
+    of(
         "google-github-actions/auth",
-        &[PublishedPermission::write(PermissionScope::IdToken).when(
-            PermissionCondition::InputIsGiven("workload_identity_provider"),
-        )],
+        &[write(IdToken).when(InputIsGiven("workload_identity_provider"))],
     ),
-    PublishedActionPermissions::of(
+    of(
         "googleapis/release-please-action",
-        &[
-            PublishedPermission::write(PermissionScope::Contents),
-            PublishedPermission::write(PermissionScope::Issues),
-            PublishedPermission::write(PermissionScope::PullRequests),
-        ],
+        &[write(Contents), write(Issues), write(PullRequests)],
     )
-    .with_token_input("token"),
-    PublishedActionPermissions::of(
+    .with_token("token"),
+    of(
         "jamesives/github-pages-deploy-action",
-        &[PublishedPermission::write(PermissionScope::Contents)
-            .when(PermissionCondition::InputIsMissing("ssh-key"))],
+        &[write(Contents).when(InputIsMissing("ssh-key"))],
     )
-    .with_token_input("token"),
-    PublishedActionPermissions::of(
+    .with_token("token"),
+    of(
         "marocchino/sticky-pull-request-comment",
-        &[PublishedPermission::write(PermissionScope::PullRequests)],
+        &[write(PullRequests)],
     )
-    .with_token_input("github_token"),
-    PublishedActionPermissions::of(
+    .with_token("github_token"),
+    of(
         "ncipollo/release-action",
         &[
-            PublishedPermission::write(PermissionScope::Contents),
-            PublishedPermission::write(PermissionScope::Discussions)
-                .when(PermissionCondition::InputIsGiven("discussioncategory")),
+            write(Contents),
+            write(Discussions).when(InputIsGiven("discussioncategory")),
         ],
     )
-    .with_token_input("token"),
-    PublishedActionPermissions::of(
+    .with_token("token"),
+    of(
         "peaceiris/actions-gh-pages",
-        &[PublishedPermission::write(PermissionScope::Contents)
-            .when(PermissionCondition::InputIsGiven("github_token"))],
+        &[write(Contents).when(InputIsGiven("github_token"))],
     )
-    .with_token_input("github_token"),
-    PublishedActionPermissions::of(
+    .with_token("github_token"),
+    of(
         "peter-evans/create-or-update-comment",
         ISSUES_AND_PULL_REQUESTS,
     )
-    .with_token_input("token"),
-    PublishedActionPermissions::of(
+    .with_token("token"),
+    of(
         "peter-evans/create-pull-request",
         CONTENTS_AND_PULL_REQUESTS,
     )
-    .with_token_input("token"),
-    PublishedActionPermissions::of(
+    .with_token("token"),
+    of(
         "pypa/gh-action-pypi-publish",
-        &[PublishedPermission::write(PermissionScope::IdToken)
-            .when(PermissionCondition::InputIsMissing("password"))],
+        &[write(IdToken).when(InputIsMissing("password"))],
     ),
-    PublishedActionPermissions::of(
+    of(
         "release-drafter/release-drafter",
-        &[
-            PublishedPermission::write(PermissionScope::Contents),
-            PublishedPermission::read(PermissionScope::PullRequests),
-        ],
+        &[write(Contents), read(PullRequests)],
     )
-    .with_token_input("token"),
-    PublishedActionPermissions::of(
-        "rust-lang/crates-io-auth-action",
-        &[PublishedPermission::write(PermissionScope::IdToken)],
-    ),
-    PublishedActionPermissions::of(
+    .with_token("token"),
+    of("rust-lang/crates-io-auth-action", &[write(IdToken)]),
+    of(
         "softprops/action-gh-release",
         &[
-            PublishedPermission::write(PermissionScope::Contents),
-            PublishedPermission::write(PermissionScope::Discussions).when(
-                PermissionCondition::InputIsGiven("discussion_category_name"),
-            ),
+            write(Contents),
+            write(Discussions).when(InputIsGiven("discussion_category_name")),
         ],
     )
-    .with_token_input("token"),
-    PublishedActionPermissions::of(
+    .with_token("token"),
+    of(
         "stefanzweifel/git-auto-commit-action",
-        &[PublishedPermission::write(PermissionScope::Contents)
-            .when(PermissionCondition::GitCredentialsHoldTheJobToken)],
+        &[write(Contents).when(GitCredentialsHoldTheJobToken)],
     ),
 ];
 
 const ATTESTATION: &[PublishedPermission] = &[
-    PublishedPermission::write(PermissionScope::IdToken),
-    PublishedPermission::write(PermissionScope::Attestations),
-    PublishedPermission::write(PermissionScope::ArtifactMetadata)
-        .when(PermissionCondition::InputMayBeTrue("push-to-registry")),
-    PublishedPermission::write(PermissionScope::Packages)
-        .when(PermissionCondition::InputMayBeTrue("push-to-registry")),
+    write(IdToken),
+    write(Attestations),
+    write(ArtifactMetadata).when(InputIsTrue("push-to-registry")),
+    write(Packages).when(InputIsTrue("push-to-registry")),
 ];
 
-const CODE_SCANNING: &[PublishedPermission] = &[
-    PublishedPermission::read(PermissionScope::Contents),
-    PublishedPermission::write(PermissionScope::SecurityEvents),
-];
+const CODE_SCANNING: &[PublishedPermission] = &[read(Contents), write(SecurityEvents)];
 
-const CONTENTS_AND_PULL_REQUESTS: &[PublishedPermission] = &[
-    PublishedPermission::write(PermissionScope::Contents),
-    PublishedPermission::write(PermissionScope::PullRequests),
-];
+const CODEQL_ANALYSIS: &[PublishedPermission] =
+    &[read(Actions), read(Contents), write(SecurityEvents)];
 
-const ISSUES_AND_PULL_REQUESTS: &[PublishedPermission] = &[
-    PublishedPermission::write(PermissionScope::Issues),
-    PublishedPermission::write(PermissionScope::PullRequests),
-];
+const CONTENTS_AND_PULL_REQUESTS: &[PublishedPermission] = &[write(Contents), write(PullRequests)];
+
+const ISSUES_AND_PULL_REQUESTS: &[PublishedPermission] = &[write(Issues), write(PullRequests)];

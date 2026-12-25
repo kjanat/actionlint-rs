@@ -29,16 +29,8 @@ const READ_THE_CHECKS_OF_A_PULL_REQUEST: &[Permission] = &[
     (PermissionScope::Statuses, AccessRank::Read),
 ];
 
-/// Whether `gh pr view` and `gh pr list` ask for the checks of a pull request.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ReadingOfTheChecks {
-    ReadsTheChecks,
-    LeavesTheChecksOut,
-    DependsOnAnExpansion,
-}
-
-/// `gh pr view` prints the state of the checks, unless `--json` names other fields or `--web`
-/// opens the page.
+/// Whether the command reads the checks of a pull request. `gh pr view` prints their state, unless
+/// `--json` names other fields or `--web` opens the page.
 ///
 /// The query of that field asks for the check runs, the statuses and the workflow of each check
 /// run. With `checks: read` and `statuses: read` the command `gh pr checks` failed with "Resource
@@ -52,20 +44,16 @@ pub(crate) enum ReadingOfTheChecks {
 /// [query]: https://github.com/cli/cli/blob/0c8853fe5d5b5ec65e967daaf026b1f8ea130771/api/query_builder.go#L232-L262
 /// [failed-run]: https://github.com/camunda/pr-review-agent-sandbox/actions/runs/50063867462
 /// [report]: https://github.com/camunda/pr-review-agent/issues/65
-pub(crate) fn reading_of_the_checks(
-    group: &str,
-    command: &str,
-    options: &[Option<&str>],
-) -> ReadingOfTheChecks {
-    let shows_the_checks_by_default = match (group, command) {
+pub(crate) fn reads_the_checks(group: &str, command: &str, options: &[Option<&str>]) -> bool {
+    let prints_them_by_default = match (group, command) {
         ("pr", "view") => true,
         ("pr", "list" | "ls") => false,
-        _ => return ReadingOfTheChecks::LeavesTheChecksOut,
+        _ => return false,
     };
     let mut remaining = options.iter();
     while let Some(option) = remaining.next() {
         let fields = match option {
-            Some("--web" | "-w") => return ReadingOfTheChecks::LeavesTheChecksOut,
+            Some("--web" | "-w") => return false,
             Some("--json") => remaining.next().copied().flatten(),
             Some(option) => match option.strip_prefix("--json=") {
                 Some(fields) => Some(fields),
@@ -73,19 +61,10 @@ pub(crate) fn reading_of_the_checks(
             },
             None => continue,
         };
-        return match fields {
-            None => ReadingOfTheChecks::DependsOnAnExpansion,
-            Some(fields) if fields.split(',').any(|field| field == "statusCheckRollup") => {
-                ReadingOfTheChecks::ReadsTheChecks
-            }
-            Some(_) => ReadingOfTheChecks::LeavesTheChecksOut,
-        };
+        return fields
+            .is_some_and(|fields| fields.split(',').any(|field| field == "statusCheckRollup"));
     }
-    if shows_the_checks_by_default {
-        ReadingOfTheChecks::ReadsTheChecks
-    } else {
-        ReadingOfTheChecks::LeavesTheChecksOut
-    }
+    prints_them_by_default
 }
 
 pub(crate) fn permissions_to_read_the_checks_of_a_pull_request() -> &'static [Permission] {
@@ -120,7 +99,7 @@ pub(crate) fn permissions_of_a_github_command_option(
     }
 }
 
-/// The permissions of `gh <group> <command>`, or `None` for a command outside this table.
+/// The permissions of `gh <group> <command>`, and none for a command outside this table.
 ///
 /// Each entry follows the REST endpoint that the command stands for, such as
 /// `POST /repos/{owner}/{repo}/releases` for `gh release create`.
@@ -133,47 +112,36 @@ pub(crate) fn permissions_of_a_github_command_option(
 /// [rest-permissions]: https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps
 /// [merge]: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions#enabling-automerge-on-a-pull-request
 /// [update-branch]: https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request-branch
-pub(crate) fn permissions_of_github_command(
-    group: &str,
-    command: Option<&str>,
-) -> Option<&'static [Permission]> {
-    let command = match (group, command) {
-        (
-            "alias" | "auth" | "completion" | "config" | "extension" | "help" | "version"
-            | "--version" | "--help",
-            _,
-        ) => return Some(&[]),
-        (_, command) => command?,
-    };
+pub(crate) fn permissions_of_github_command(group: &str, command: &str) -> &'static [Permission] {
     match (group, command) {
-        ("attestation", "download" | "verify") => Some(READ_ATTESTATIONS),
-        ("cache", "list" | "ls") => Some(READ_ACTIONS),
-        ("cache", "delete") => Some(WRITE_ACTIONS),
-        ("issue", "list" | "ls" | "status" | "view") => Some(READ_ISSUES),
+        ("attestation", "download" | "verify") => READ_ATTESTATIONS,
+        ("cache", "list" | "ls") => READ_ACTIONS,
+        ("cache", "delete") => WRITE_ACTIONS,
+        ("issue", "list" | "ls" | "status" | "view") => READ_ISSUES,
         (
             "issue",
             "close" | "comment" | "create" | "new" | "edit" | "lock" | "pin" | "reopen" | "unlock"
             | "unpin",
-        ) => Some(WRITE_ISSUES),
-        ("label", "list" | "ls") => Some(READ_ISSUES),
-        ("label", "clone" | "create" | "delete" | "edit") => Some(WRITE_ISSUES),
-        ("pr", "diff" | "list" | "ls" | "view") => Some(READ_PULL_REQUESTS),
-        ("pr", "checks") => Some(READ_THE_CHECKS_OF_A_PULL_REQUEST),
-        ("pr", "checkout" | "co") => Some(CHECK_OUT_A_PULL_REQUEST),
+        ) => WRITE_ISSUES,
+        ("label", "list" | "ls") => READ_ISSUES,
+        ("label", "clone" | "create" | "delete" | "edit") => WRITE_ISSUES,
+        ("pr", "diff" | "list" | "ls" | "view") => READ_PULL_REQUESTS,
+        ("pr", "checks") => READ_THE_CHECKS_OF_A_PULL_REQUEST,
+        ("pr", "checkout" | "co") => CHECK_OUT_A_PULL_REQUEST,
         (
             "pr",
             "close" | "comment" | "create" | "new" | "edit" | "lock" | "ready" | "reopen"
             | "review" | "unlock",
-        ) => Some(WRITE_PULL_REQUESTS),
-        ("pr", "merge" | "update-branch") => Some(WRITE_CONTENTS_AND_PULL_REQUESTS),
-        ("release", "download" | "list" | "ls" | "view") => Some(READ_CONTENTS),
+        ) => WRITE_PULL_REQUESTS,
+        ("pr", "merge" | "update-branch") => WRITE_CONTENTS_AND_PULL_REQUESTS,
+        ("release", "download" | "list" | "ls" | "view") => READ_CONTENTS,
         ("release", "create" | "new" | "delete" | "delete-asset" | "edit" | "upload") => {
-            Some(WRITE_CONTENTS)
+            WRITE_CONTENTS
         }
-        ("run", "download" | "list" | "ls" | "view" | "watch") => Some(READ_ACTIONS),
-        ("run", "cancel" | "delete" | "rerun") => Some(WRITE_ACTIONS),
-        ("workflow", "list" | "ls" | "view") => Some(READ_ACTIONS),
-        ("workflow", "disable" | "enable" | "run") => Some(WRITE_ACTIONS),
-        _ => None,
+        ("run", "download" | "list" | "ls" | "view" | "watch") => READ_ACTIONS,
+        ("run", "cancel" | "delete" | "rerun") => WRITE_ACTIONS,
+        ("workflow", "list" | "ls" | "view") => READ_ACTIONS,
+        ("workflow", "disable" | "enable" | "run") => WRITE_ACTIONS,
+        _ => &[],
     }
 }

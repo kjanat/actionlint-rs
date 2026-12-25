@@ -1,5 +1,5 @@
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_rule_analysis::rule_interface::{
@@ -15,8 +15,7 @@ use actionlint_yaml_syntax::{CollectionStyle, NodePathSegment};
 use crate::permission_levels::AccessRank;
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 use crate::token_permissions_a_job_needs::{
-    PossibleContentsAccess, TokenPermissionsAJobNeeds, TokenUseWithoutAKnownNeed,
-    token_permissions_a_job_needs,
+    PartThatCanNeedMore, TokenPermissionsAJobNeeds, token_permissions_a_job_needs,
 };
 
 pub struct MissingPermissions {
@@ -169,7 +168,13 @@ fn report_jobs_with_the_repository_default(
         && jobs.len() > 1
         && let Some(jobs_key) = key_of_the_jobs_mapping(workflow, context)
     {
+        let every_list_is_complete = jobs.iter().all(|job| job.needs.are_complete());
         let proposal = PermissionProposal::for_every_job(jobs);
+        let (help, fix) = if every_list_is_complete {
+            (proposal.help(jobs), proposal.fix(context, jobs_key, jobs))
+        } else {
+            (help_for_jobs_that_can_need_more(jobs), None)
+        };
         report.report_as_one_finding(
             |report| report_each_job_with_the_repository_default(jobs, context, report),
             |report| {
@@ -180,8 +185,8 @@ fn report_jobs_with_the_repository_default(
                     DiagnosticWording::stating(
                         "no job declares token permissions, so the token of each job gets the repository default",
                     )
-                    .with_help(proposal.help(jobs)),
-                    proposal.fix(context, jobs_key, jobs),
+                    .with_help(help),
+                    fix,
                 );
             },
         );
@@ -244,17 +249,7 @@ impl<'needs> PermissionProposal<'needs> {
     /// The workflow gets the permissions that every job needs, or the most common set without write
     /// access, and the smaller set of a tie. Every job of a later change gets that default.
     fn for_every_job(jobs: &'needs [JobWithoutPermissions<'_>]) -> Self {
-        let mut jobs_per_access: Vec<(&AccessPerScope, Vec<usize>)> = Vec::new();
-        for (index, job) in jobs.iter().enumerate() {
-            let access = job.needs.access();
-            match jobs_per_access
-                .iter_mut()
-                .find(|(known, _)| *known == access)
-            {
-                Some((_, sharing)) => sharing.push(index),
-                None => jobs_per_access.push((access, vec![index])),
-            }
-        }
+        let mut jobs_per_access = jobs_per_access(jobs);
         let every_job_needs_the_same = jobs_per_access.len() == 1;
         let default_of_the_workflow = jobs_per_access
             .iter()
@@ -292,37 +287,7 @@ impl<'needs> PermissionProposal<'needs> {
                 }),
         )
         .collect();
-        let named = |jobs_per_name: BTreeMap<String, Vec<&Job>>| -> Vec<String> {
-            jobs_per_name
-                .into_iter()
-                .map(|(name, holding)| {
-                    if holding.len() == jobs.len() {
-                        name
-                    } else {
-                        format!("{name} in {}", listed_jobs(&holding))
-                    }
-                })
-                .collect()
-        };
-        let jobs_per_name = |names: fn(&TokenPermissionsAJobNeeds) -> Vec<String>| {
-            let mut found: BTreeMap<String, Vec<&Job>> = BTreeMap::new();
-            for job in jobs {
-                for name in names(&job.needs) {
-                    found.entry(name).or_default().push(job.job);
-                }
-            }
-            named(found)
-        };
-        let add = format!("add {}", listed(additions));
-        let open = open_needs(OpenNeedNames {
-            uses_without_a_known_need: jobs_per_name(names_of_uses_without_a_known_need),
-            possible_pushes: jobs_per_name(names_of_possible_pushes),
-            conditions_on_the_repository: jobs_per_name(conditions_on_the_name_of_the_repository),
-        });
-        match open {
-            Some(open) => format!("{add}, plus {open}"),
-            None => add,
-        }
+        format!("add {}", listed(additions))
     }
 
     fn fix(
@@ -331,9 +296,6 @@ impl<'needs> PermissionProposal<'needs> {
         jobs_key: Span,
         jobs: &[JobWithoutPermissions<'_>],
     ) -> Option<ProposedFix> {
-        if !jobs.iter().all(|job| job.needs.are_certain()) {
-            return None;
-        }
         let mut edits = vec![permissions_before_the_key(
             context,
             jobs_key,
@@ -357,96 +319,87 @@ impl<'needs> PermissionProposal<'needs> {
     }
 }
 
-fn help_for_one_job(needs: &TokenPermissionsAJobNeeds, place: &str) -> String {
-    let open = open_needs(OpenNeedNames {
-        uses_without_a_known_need: names_of_uses_without_a_known_need(needs),
-        possible_pushes: names_of_possible_pushes(needs),
-        conditions_on_the_repository: conditions_on_the_name_of_the_repository(needs),
-    });
-    match (needs.access().is_empty(), open) {
-        (true, None) => {
-            format!("the job shows no use of the token, so add permissions: {{}} {place}")
+/// The jobs that share one set of permissions, by their indexes.
+fn jobs_per_access<'needs>(
+    jobs: &'needs [JobWithoutPermissions<'_>],
+) -> Vec<(&'needs AccessPerScope, Vec<usize>)> {
+    let mut jobs_per_access: Vec<(&AccessPerScope, Vec<usize>)> = Vec::new();
+    for (index, job) in jobs.iter().enumerate() {
+        let access = job.needs.access();
+        match jobs_per_access
+            .iter_mut()
+            .find(|(known, _)| *known == access)
+        {
+            Some((_, sharing)) => sharing.push(index),
+            None => jobs_per_access.push((access, vec![index])),
         }
-        (true, Some(open)) => format!("add permissions {place} with {open}"),
-        (false, None) => format!("add {} {place}", written_on_one_line(needs.access())),
-        (false, Some(open)) => format!(
-            "add {} {place}, plus {open}",
-            written_on_one_line(needs.access())
-        ),
+    }
+    jobs_per_access
+}
+
+fn help_for_one_job(needs: &TokenPermissionsAJobNeeds, place: &str) -> String {
+    let access = written_on_one_line(needs.access());
+    if needs.are_complete() {
+        return format!("add {access} {place}");
+    }
+    let parts = listed_parts("its", needs.parts_that_can_need_more());
+    if needs.access().is_empty() {
+        format!("add permissions {place} for what {parts} can need")
+    } else {
+        format!("the job needs at least {access}, and {parts} can need more")
     }
 }
 
-fn names_of_uses_without_a_known_need(needs: &TokenPermissionsAJobNeeds) -> Vec<String> {
-    needs
-        .uses_without_a_known_need()
+fn help_for_jobs_that_can_need_more(jobs: &[JobWithoutPermissions<'_>]) -> String {
+    let parts: BTreeSet<PartThatCanNeedMore> = jobs
         .iter()
-        .map(name_of_token_use)
-        .collect()
-}
-
-fn names_of_possible_pushes(needs: &TokenPermissionsAJobNeeds) -> Vec<String> {
-    needs
-        .possible_contents_access()
-        .iter()
-        .filter_map(|possible| match possible {
-            PossibleContentsAccess::WriteWhenItRunsGitPush(pushing) => {
-                Some(name_of_token_use(pushing))
+        .flat_map(|job| job.needs.parts_that_can_need_more())
+        .cloned()
+        .collect();
+    let parts = listed_parts("the", &parts);
+    let known_needs: Vec<String> = jobs_per_access(jobs)
+        .into_iter()
+        .filter(|(access, _)| !access.is_empty())
+        .map(|(access, sharing)| {
+            let access = written_on_one_line(access);
+            if sharing.len() == jobs.len() {
+                return format!("each job needs at least {access}");
             }
-            PossibleContentsAccess::ReadWhenThisRepositoryIs(_)
-            | PossibleContentsAccess::WriteWhenThisRepositoryIs(_) => None,
+            let verb = if sharing.len() == 1 { "needs" } else { "need" };
+            let sharing: Vec<&Job> = sharing.iter().map(|index| jobs[*index].job).collect();
+            format!("{} {verb} at least {access}", listed_jobs(&sharing))
         })
-        .collect()
+        .collect();
+    if known_needs.is_empty() {
+        format!("add permissions to each job or the workflow for what {parts} can need")
+    } else {
+        format!("{}, and {parts} can need more", known_needs.join(", "))
+    }
 }
 
-fn conditions_on_the_name_of_the_repository(needs: &TokenPermissionsAJobNeeds) -> Vec<String> {
-    needs
-        .possible_contents_access()
-        .iter()
-        .filter_map(|possible| {
-            let (access, repository) = match possible {
-                PossibleContentsAccess::ReadWhenThisRepositoryIs(name) => (AccessRank::Read, name),
-                PossibleContentsAccess::WriteWhenThisRepositoryIs(name) => {
-                    (AccessRank::Write, name)
-                }
-                PossibleContentsAccess::WriteWhenItRunsGitPush(_) => return None,
-            };
-            Some(format!(
-                "contents: {} if this repository is \"{repository}\"",
-                access.name()
-            ))
-        })
-        .collect()
-}
+const ACTIONS_NAMED_IN_A_HELP_TEXT: usize = 3;
 
-/// What a job can need besides the permissions that the file shows.
-struct OpenNeedNames {
-    uses_without_a_known_need: Vec<String>,
-    possible_pushes: Vec<String>,
-    conditions_on_the_repository: Vec<String>,
-}
-
-fn open_needs(names: OpenNeedNames) -> Option<String> {
-    let mut needs = Vec::new();
-    if !names.uses_without_a_known_need.is_empty() {
-        needs.push(access_of_unknown_uses(names.uses_without_a_known_need));
+fn listed_parts(owner: &str, parts: &BTreeSet<PartThatCanNeedMore>) -> String {
+    let mut listed_parts = Vec::new();
+    let mut names = Vec::new();
+    for part in parts {
+        match part {
+            PartThatCanNeedMore::Scripts => listed_parts.push(format!("{owner} scripts")),
+            PartThatCanNeedMore::Containers => listed_parts.push(format!("{owner} containers")),
+            PartThatCanNeedMore::ActionOrCalledWorkflow(name) => {
+                names.push(format!("\"{name}\""));
+            }
+        }
     }
-    if !names.possible_pushes.is_empty() {
-        let one_of = if names.possible_pushes.len() == 1 {
-            ""
-        } else {
-            "one of "
-        };
-        needs.push(format!(
-            "contents: write if {one_of}{} runs git push",
-            listed_with_a_count_of_the_rest(names.possible_pushes)
-        ));
+    let unnamed = names.len().saturating_sub(ACTIONS_NAMED_IN_A_HELP_TEXT);
+    names.truncate(ACTIONS_NAMED_IN_A_HELP_TEXT);
+    listed_parts.extend(names);
+    match unnamed {
+        0 => {}
+        1 => listed_parts.push("1 other".to_owned()),
+        _ => listed_parts.push(format!("{unnamed} others")),
     }
-    if !names.conditions_on_the_repository.is_empty() {
-        needs.push(listed_with_a_count_of_the_rest(
-            names.conditions_on_the_repository,
-        ));
-    }
-    (!needs.is_empty()).then(|| listed(needs))
+    listed(listed_parts)
 }
 
 fn listed(mut items: Vec<String>) -> String {
@@ -463,35 +416,6 @@ fn listed_jobs(jobs: &[&Job]) -> String {
     format!("{noun} {}", listed(names.collect()))
 }
 
-fn name_of_token_use(token_use: &TokenUseWithoutAKnownNeed) -> String {
-    match token_use {
-        TokenUseWithoutAKnownNeed::Action(name)
-        | TokenUseWithoutAKnownNeed::CalledWorkflow(name)
-        | TokenUseWithoutAKnownNeed::Command(name) => format!("\"{name}\""),
-        TokenUseWithoutAKnownNeed::ScriptInShell(shell) => format!("a \"{shell}\" script"),
-        TokenUseWithoutAKnownNeed::ReaderOfAFile(file) => format!("the reader of \"{file}\""),
-    }
-}
-
-const USES_NAMED_IN_A_HELP_TEXT: usize = 3;
-
-fn access_of_unknown_uses(names: Vec<String>) -> String {
-    let verb = if names.len() == 1 { "needs" } else { "need" };
-    format!(
-        "the access that {} {verb}",
-        listed_with_a_count_of_the_rest(names)
-    )
-}
-
-fn listed_with_a_count_of_the_rest(mut names: Vec<String>) -> String {
-    let unnamed = names.len().saturating_sub(USES_NAMED_IN_A_HELP_TEXT);
-    names.truncate(USES_NAMED_IN_A_HELP_TEXT);
-    if unnamed > 0 {
-        names.push(format!("{unnamed} more"));
-    }
-    listed(names)
-}
-
 fn written_on_one_line(access: &AccessPerScope) -> String {
     let entries: Vec<String> = access
         .iter()
@@ -504,7 +428,7 @@ fn fix_in_the_job(
     context: &RuleContext<'_, WorkflowFile>,
     job: &JobWithoutPermissions<'_>,
 ) -> Option<ProposedFix> {
-    if !job.needs.are_certain() {
+    if !job.needs.are_complete() {
         return None;
     }
     Some(ProposedFix {

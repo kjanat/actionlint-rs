@@ -26,7 +26,7 @@ fn findings_with_suppressed_jobs(
                   first:{comment_of_the_first_job}
                     runs-on: ubuntu-latest
                     steps:
-                      - run: echo
+                      - uses: actions/setup-node@v7
                   second:{comment_of_the_second_job}
                     runs-on: ubuntu-latest
                     steps:

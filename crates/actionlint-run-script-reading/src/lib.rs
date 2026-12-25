@@ -20,8 +20,7 @@ pub use crate::script_reading::{
     literal_runner_file_contents, literal_standard_output_lines, read_script,
 };
 pub use crate::shell_commands::{
-    ShellCommand, ShellCommandAssignment, ShellCommandInput, ShellCommandWord, ShellCommands,
-    read_shell_commands,
+    ShellCommand, ShellCommandAssignment, ShellCommandInput, ShellCommandWord, read_shell_commands,
 };
 pub use crate::shell_variable_name::{InvalidShellVariableName, ShellVariableName};
 pub use crate::template_places::{
