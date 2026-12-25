@@ -148,8 +148,9 @@ pub struct StepSequence<'p> {
 }
 ```
 
-- Only the modules `document_classification` and `loading` of
-  `actionlint-project-model` create a `DocumentRole`.
+- The modules `document_classification` and `loading` of
+  `actionlint-project-model` choose the `DocumentRole` of each document in a
+  project.
 - A project file has the role its path gives, whether discovery or resolution
   loads it. `ActionReferencedByUses` and `ReusableWorkflowReferencedByUses` mark
   a remote file.

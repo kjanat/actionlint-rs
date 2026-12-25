@@ -69,7 +69,7 @@ impl DiscoveredProject {
             .map(|(path, document)| (path.as_str(), *document))
     }
 
-    pub fn builder(&self) -> &ProjectBuilder {
+    pub(crate) fn builder(&self) -> &ProjectBuilder {
         &self.builder
     }
 

@@ -457,7 +457,7 @@ impl ProjectBuilder {
             .insert(action_directory.into(), source_directory.into());
     }
 
-    pub fn local_action_source(&self, action_directory: &str) -> Option<&str> {
+    pub(crate) fn local_action_source(&self, action_directory: &str) -> Option<&str> {
         self.project.local_action_source(action_directory)
     }
 
