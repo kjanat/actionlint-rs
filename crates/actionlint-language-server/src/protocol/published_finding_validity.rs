@@ -295,6 +295,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::PathBuf;
     use std::str::FromStr;
+    use std::sync::Arc;
 
     use lsp_types::{CodeActionKind, Position, TextEdit, Uri};
 
@@ -394,7 +395,7 @@ mod tests {
                         ]),
                     ],
                     origin_text: "bad".to_owned(),
-                    syntax_context,
+                    syntax_context: Arc::new(syntax_context),
                     depends_on: depends_on
                         .iter()
                         .map(PathBuf::from)

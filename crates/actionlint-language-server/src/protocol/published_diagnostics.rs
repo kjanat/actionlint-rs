@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use actionlint::CheckedProject;
 use actionlint_diagnostic::{
@@ -88,7 +89,8 @@ pub struct PublishedDiagnostic {
     pub diagnostic: lsp_types::Diagnostic,
     pub fixes: Vec<PublishedFix>,
     pub origin_text: String,
-    pub syntax_context: FindingSyntaxContext,
+    /// Neighbouring findings in one YAML node share it. It holds the source text of a scalar.
+    pub syntax_context: Arc<FindingSyntaxContext>,
     pub depends_on: BTreeSet<PathBuf>,
     pub validity: PublishedValidity,
 }
@@ -578,7 +580,7 @@ fn published_diagnostic(
             diagnostic: lsp_diagnostic,
             fixes,
             origin_text: origin.text,
-            syntax_context: syntax_context_of(project, diagnostic.origin()),
+            syntax_context: Arc::new(syntax_context_of(project, diagnostic.origin())),
             depends_on,
             validity: PublishedValidity::MatchesTheCurrentText,
         },
@@ -686,15 +688,22 @@ pub fn published_analysis(
                 &mut related_locations_by_document,
             );
             match published {
-                Ok((path, uri, published)) => files
-                    .entry(path.clone())
-                    .or_insert_with(|| PublishedFile {
-                        path,
-                        uri,
-                        diagnostics: Vec::new(),
-                    })
-                    .diagnostics
-                    .push(published),
+                Ok((path, uri, mut published)) => {
+                    let in_this_file = &mut files
+                        .entry(path.clone())
+                        .or_insert_with(|| PublishedFile {
+                            path,
+                            uri,
+                            diagnostics: Vec::new(),
+                        })
+                        .diagnostics;
+                    if let Some(previous) = in_this_file.last()
+                        && previous.syntax_context == published.syntax_context
+                    {
+                        published.syntax_context = Arc::clone(&previous.syntax_context);
+                    }
+                    in_this_file.push(published);
+                }
                 Err(reason) => unplaced.push(UnplacedDiagnostic {
                     rule: diagnostic.rule().to_string(),
                     message: editor_message_of(diagnostic),
@@ -723,9 +732,10 @@ mod tests {
     use actionlint_diagnostic::{
         Completeness, DiagnosticCode, DiagnosticWording, RuleId, TextEdit as FixEdit,
     };
-    use actionlint_project_model::ProjectBuilder;
+    use actionlint_project_model::{DocumentRole, ProjectBuilder};
     use actionlint_rule_analysis::analysis_report::AnalysisReport;
     use actionlint_source_text::{ByteOffset, SourceId, Span};
+    use actionlint_workflow_documents::model::DocumentKind;
 
     fn location(source: SourceId, start: u32, end: u32) -> Location {
         Location {
@@ -870,7 +880,9 @@ mod tests {
                         validity: PublishedValidity::MatchesTheCurrentText,
                     }],
                     origin_text: "a".to_owned(),
-                    syntax_context: FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
+                    syntax_context: Arc::new(
+                        FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
+                    ),
                     depends_on: BTreeSet::from([PathBuf::from("/repository/b.yml")]),
                     validity: PublishedValidity::MatchesTheCurrentText,
                 }],
@@ -997,6 +1009,62 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: by_file,
             expected: [in_the_crowded_document, vec![(3, String::new())]]
+        );
+    }
+
+    #[test]
+    fn neighbouring_findings_in_one_scalar_share_its_syntax_context_and_a_finding_in_another_does_not()
+     {
+        let text = indoc! {r#"
+            on: push
+            name: first second
+        "#};
+        let mut builder = ProjectBuilder::new();
+        builder
+            .add_document(
+                "/repository/ci.yml",
+                text,
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+        let project = builder.build();
+        let source = project.documents()[0].source().id();
+        let finding_at = |found: &str| {
+            let start = text.find(found).unwrap();
+            let span = Span::new(
+                ByteOffset::from_usize(start).unwrap(),
+                ByteOffset::from_usize(start + found.len()).unwrap(),
+            );
+            diagnostic(Location {
+                source,
+                span: span.unwrap(),
+            })
+        };
+        let checked = CheckedProject {
+            project,
+            analysis: AnalysisReport::new(Completeness::complete())
+                .with_diagnostics(["push", "first", "second"].map(finding_at).to_vec()),
+            plugin_failures: Vec::new(),
+            unavailable_plugins: Vec::new(),
+            hidden_remote_findings: 0,
+            cache_directory: None,
+        };
+        let published = published_analysis(
+            &[checked],
+            &|path| Uri::from_str(&format!("file://{}", path.display())).ok(),
+            &WithoutRemoteDocumentFiles,
+            PathConvention::Posix,
+        );
+        let [on, first_in_name, second_in_name] = published.files[0].diagnostics.as_slice() else {
+            panic!("{:?}", published.files);
+        };
+        similar_asserts::assert_eq!(
+            actual: (
+                Arc::ptr_eq(&on.syntax_context, &first_in_name.syntax_context),
+                Arc::ptr_eq(&first_in_name.syntax_context, &second_in_name.syntax_context),
+            ),
+            expected: (false, true)
         );
     }
 
