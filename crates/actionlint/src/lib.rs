@@ -27,7 +27,6 @@ pub use actionlint_builtin_rules::builtin_rule_set;
 pub use actionlint_configuration as configuration;
 pub use actionlint_configuration_editing as configuration_editing;
 pub use actionlint_diagnostic as diagnostic;
-pub use actionlint_fix_application as fix_application;
 pub use actionlint_project_model as project_model;
 pub use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     CalendarDate, WorkflowService, WorkflowServiceProblem,

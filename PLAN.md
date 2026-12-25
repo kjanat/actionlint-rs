@@ -466,7 +466,7 @@ that `actionlint-webassembly-bindings` depends on.
 | Layer | Crate                                    | Holds                                                                  |
 | ----- | ---------------------------------------- | ---------------------------------------------------------------------- |
 | 1     | `actionlint-source-text`                 | source ids, spans, line index, column conversions                      |
-| 1     | `actionlint-diagnostic`                  | `Diagnostic`, `Severity`, `RuleId`, `Fix`, `Completeness`              |
+| 1     | `actionlint-diagnostic`                  | `Diagnostic`, `RuleId`, `Completeness`, `Fix`, fix plans, text edits   |
 | 1     | `actionlint-yaml-syntax`                 | lossless YAML tree with anchors, aliases and tags                      |
 | 1     | `actionlint-github-actions-expressions`  | expression parser, .NET value rules, types, constants, taint tracing   |
 | 1     | `actionlint-glob-matching`               | syntax and matching of filter patterns and runner label patterns       |
@@ -490,10 +490,9 @@ that `actionlint-webassembly-bindings` depends on.
 | 3     | `actionlint-plugin-registry`             | resolve, pin, verify, cache                                            |
 | 3     | `actionlint-plugin-sdk`                  | the WIT package, guest bindings for plugin authors                     |
 | 4     | `actionlint-report-rendering`            | the report formats                                                     |
-| 4     | `actionlint-fix-application`             | applies fixes, prints diffs                                            |
 | 4     | `actionlint`                             | the public library API, re-exported from the crates above              |
 | 4     | `actionlint-language-server`             | LSP                                                                    |
-| 4     | `actionlint-command-line`                | the command tree as a library, the `actionlint` binary that runs it    |
+| 4     | `actionlint-command-line`                | library of command tree and terminal output, the `actionlint` binary   |
 | 4     | `actionlint-webassembly-bindings`        | the browser package                                                    |
 | 5     | `actionlint-conformance-testing`         | differential runs against `upstream/actionlint` and GitHub test data   |
 

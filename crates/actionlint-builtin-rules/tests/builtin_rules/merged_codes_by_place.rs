@@ -1,6 +1,6 @@
 use crate::common::{FindingVerdict, ProjectFixture, finding_verdicts};
-use actionlint_diagnostic::{EvaluationPoint, ReportedText, Severity};
-use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder};
+use actionlint_diagnostic::{ReportedText, Severity};
+use actionlint_project_model::{DocumentKind, DocumentRole, EvaluationPoint, ProjectBuilder};
 use indoc::{formatdoc, indoc};
 
 fn verdicts(

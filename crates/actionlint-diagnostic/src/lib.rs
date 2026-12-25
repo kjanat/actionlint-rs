@@ -4,11 +4,17 @@ use std::fmt;
 use actionlint_source_text::{SourceId, Span};
 
 mod close_spelling;
+mod fix_planning;
+mod text_edit_application;
 
 pub use crate::close_spelling::{
     CloseSpelling, MOST_EDITS_TO_A_CLOSE_SPELLING, SpellingDifference, single_close_spelling,
     spelling_difference,
 };
+pub use crate::fix_planning::{
+    ChosenFix, FixPlan, FixSelection, SkippedFix, SkippedFixReason, SourceEditability, plan_fixes,
+};
+pub use crate::text_edit_application::{TextEditFailure, apply_text_edits};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Severity {
@@ -32,21 +38,6 @@ pub enum GithubRejection {
     WhenGithubLoadsTheFile,
     /// GitHub rejects the value when it evaluates the place that holds it.
     WhereGithubEvaluatesThePlace,
-}
-
-/// Where GitHub reads the place of a finding that it rejects.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum EvaluationPoint {
-    /// GitHub rejects the workflow file, or fails the run at startup before any job.
-    WorkflowLoad,
-    /// The runner loads the action manifest and fails the step that uses the action.
-    ActionLoadAtTheUsingStep,
-    /// The runner sets up the job and fails it before its first step.
-    JobSetUp,
-    /// The runner evaluates the `env` or `if` of a step and fails the step.
-    StepEnvironmentOrCondition,
-    /// The runner runs the step and fails it.
-    StepRun,
 }
 
 /// What the text under a finding is to its reader.

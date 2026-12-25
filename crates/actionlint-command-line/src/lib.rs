@@ -9,6 +9,7 @@ mod project_input_flags;
 mod report_targets;
 mod rules_command;
 mod runner_input_flags;
+pub mod terminal_output;
 
 use fujo::{Builtins, Cli};
 

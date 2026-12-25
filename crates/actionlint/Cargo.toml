@@ -18,7 +18,6 @@ actionlint-builtin-rules          = { workspace = true }
 actionlint-configuration          = { workspace = true }
 actionlint-configuration-editing  = { workspace = true }
 actionlint-diagnostic             = { workspace = true }
-actionlint-fix-application        = { workspace = true }
 actionlint-glob-matching          = { workspace = true }
 actionlint-host-interfaces        = { workspace = true }
 actionlint-plugin-registry        = { workspace = true }

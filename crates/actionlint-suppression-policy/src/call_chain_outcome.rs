@@ -1,12 +1,12 @@
 use std::collections::BTreeSet;
 
-use actionlint_diagnostic::{EvaluationPoint, Location};
+use actionlint_diagnostic::Location;
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
 use actionlint_github_actions_expressions::runner_values::{LooseJsonValue, is_truthy};
 use actionlint_project_model::{
-    ActionDeclaration, DocumentId, Project, UsesCaller, UsesResolution, UsesSite,
+    ActionDeclaration, DocumentId, EvaluationPoint, Project, UsesCaller, UsesResolution, UsesSite,
 };
 use actionlint_workflow_documents::model::{
     Condition, Document, EmbeddedExpression, Job, JobKind, Step, StepExecution, StepSequenceOwner,

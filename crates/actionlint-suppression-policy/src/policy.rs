@@ -1,14 +1,15 @@
 use std::collections::BTreeMap;
 
 use actionlint_diagnostic::{
-    Blocking, Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, EvaluationPoint, Fix,
-    FixApplicability, IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId, Severity,
-    TextEdit,
+    Blocking, Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, Fix, FixApplicability,
+    IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId, Severity, TextEdit,
 };
 use actionlint_glob_matching::{
     FilterPattern, FilterPatternKind, FilterPatternProblems, parse_filter_pattern,
 };
-use actionlint_project_model::{DocumentOrigin, Project, ProjectDocument, evaluation_point};
+use actionlint_project_model::{
+    DocumentOrigin, EvaluationPoint, Project, ProjectDocument, evaluation_point,
+};
 use actionlint_rule_api::{
     DeclaredCode, InvalidRuleDeclaration, RuleCode, RuleDeclaration, RuleDefaultState,
 };

@@ -1,12 +1,13 @@
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::builtin_rule_set;
-use actionlint_diagnostic::{EvaluationPoint, FixApplicability, ReportedText, Severity};
+use actionlint_diagnostic::{FixApplicability, ReportedText, Severity};
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
-    ProjectBuilder, ReferenceUnavailability, RepositoryFileMode, RepositoryFileModes,
-    RepositoryPathPresence, RunnerProvider, StepReference, UnavailableReference, UsesCaller,
-    UsesResolution, UsesSiteId, WorkflowNameCoverage, WorkflowNameEntry, WorkflowNameInventory,
+    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole,
+    EvaluationPoint, Project, ProjectBuilder, ReferenceUnavailability, RepositoryFileMode,
+    RepositoryFileModes, RepositoryPathPresence, RunnerProvider, StepReference,
+    UnavailableReference, UsesCaller, UsesResolution, UsesSiteId, WorkflowNameCoverage,
+    WorkflowNameEntry, WorkflowNameInventory,
 };
 use actionlint_rule_api::RuleSet;
 use actionlint_suppression_policy::evaluation_point_of;

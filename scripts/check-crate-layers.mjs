@@ -39,7 +39,6 @@ export const externalDependenciesAllowedInAPortablePackage = {
 	'actionlint-configuration': ['jsonc-parser', 'serde', 'serde_json', 'toml_edit'],
 	'actionlint-configuration-editing': ['indoc'],
 	'actionlint-diagnostic': ['strsim'],
-	'actionlint-fix-application': ['indoc'],
 	'actionlint-language-server': ['indoc', 'lsp-types', 'serde', 'serde_json'],
 	'actionlint-report-rendering': ['actions-rs', 'serde', 'serde_json', 'unicode-width'],
 	'actionlint-run-script-reading': [

@@ -24,7 +24,7 @@ pub use crate::documents::{
     DocumentId, DocumentLayout, DocumentOrigin, DocumentProblems, DocumentRole, JobReference,
     ProjectDocument, StepReference,
 };
-pub use crate::evaluation_points::evaluation_point;
+pub use crate::evaluation_points::{EvaluationPoint, evaluation_point};
 pub use crate::inherited_environment::InheritedEnvironment;
 pub use crate::project::{Project, ProjectBuilder, ProjectBuilderError, RunnerProvider};
 pub use crate::project_call_graph::{ProjectCallGraph, StepSequenceInvocation};

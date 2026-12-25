@@ -1,12 +1,8 @@
 use actionlint_diagnostic::{
-    Diagnostic, DiagnosticCode, Fix, FixApplicability, Location, RuleId, Severity, TextEdit,
-};
-use actionlint_fix_application::{
-    FixSelection, SkippedFixReason, SourceEditability, TextEditFailure, apply_text_edits,
-    plan_fixes, unified_diff,
+    Diagnostic, DiagnosticCode, Fix, FixApplicability, FixSelection, Location, RuleId, Severity,
+    SkippedFixReason, SourceEditability, TextEdit, TextEditFailure, apply_text_edits, plan_fixes,
 };
 use actionlint_source_text::{ByteOffset, SourceId, Span};
-use indoc::indoc;
 
 fn span(start: u32, end: u32) -> Span {
     Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap()
@@ -190,62 +186,5 @@ fn edits_apply_in_offset_order_and_report_broken_spans() {
         }
         .to_string(),
         expected: "edits at bytes 1..4 and 3..5 overlap"
-    );
-}
-
-#[test]
-fn unified_diffs_show_changed_lines_with_three_lines_of_context() {
-    let before: String = (1..=12).map(|line| format!("line {line}\n")).collect();
-    let after = before
-        .replace("line 2\n", "line two\n")
-        .replace("line 11\n", "")
-        .replace(
-            "line 12\n",
-            indoc! {r#"
-            line 12
-            line 13
-        "#},
-        );
-    similar_asserts::assert_eq!(
-        actual: unified_diff("ci.yml", &before, &after),
-        expected: concat!(
-            "--- a/ci.yml\n",
-            "+++ b/ci.yml\n",
-            "@@ -1,5 +1,5 @@\n",
-            " line 1\n",
-            "-line 2\n",
-            "+line two\n",
-            " line 3\n",
-            " line 4\n",
-            " line 5\n",
-            "@@ -8,5 +8,5 @@\n",
-            " line 8\n",
-            " line 9\n",
-            " line 10\n",
-            "-line 11\n",
-            " line 12\n",
-            "+line 13\n",
-        )
-    );
-    similar_asserts::assert_eq!(actual: unified_diff("ci.yml", &before, &before), expected: "");
-    similar_asserts::assert_eq!(
-        actual: unified_diff("a.yml", "old", "new\n"),
-        expected: indoc! {r#"
-            --- a/a.yml
-            +++ b/a.yml
-            @@ -1 +1 @@
-            -old
-            \ No newline at end of file
-            +new
-        "#}
-    );
-    similar_asserts::assert_eq!(
-        actual: unified_diff("a.yml", "", "new\n"),
-        expected: indoc! {r#"
-            --- a/a.yml
-            +++ b/a.yml
-            @@ -0,0 +1 @@
-            +new
-        "#}
     );
 }

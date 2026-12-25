@@ -12,7 +12,6 @@ dependencies = [
  "actionlint-configuration",
  "actionlint-configuration-editing",
  "actionlint-diagnostic",
- "actionlint-fix-application",
  "actionlint-glob-matching",
  "actionlint-host-interfaces",
  "actionlint-native-host-implementations",
@@ -87,6 +86,7 @@ name = "actionlint-command-line"
 version = "0.0.0"
 dependencies = [
  "actionlint",
+ "actionlint-diagnostic",
  "actionlint-host-interfaces",
  "actionlint-language-server",
  "actionlint-native-host-implementations",
@@ -168,16 +168,6 @@ name = "actionlint-example-step-name-required-plugin"
 version = "0.0.0"
 dependencies = [
  "actionlint-plugin-sdk",
-]
-
-[[package]]
-name = "actionlint-fix-application"
-version = "0.0.0"
-dependencies = [
- "actionlint-diagnostic",
- "actionlint-source-text",
- "indoc",
- "similar-asserts",
 ]
 
 [[package]]

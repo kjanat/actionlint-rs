@@ -2,12 +2,13 @@ use actionlint::RepositoryFileScope;
 use indoc::indoc;
 use std::path::{Path, PathBuf};
 
-use actionlint::diagnostic::FixApplicability;
-use actionlint::fix_application::{FixSelection, SourceEditability, apply_text_edits, plan_fixes};
 use actionlint::{
     CheckEnvironment, CheckedProject, CommandLineSettings, CompiledComponentStorage,
     InMemoryFileSystem, InMemoryRemoteRepositoryFiles, PluginLimits, PluginRuntime, PluginSupport,
     RemoteFileCachePolicy, RemoteRepositoryFiles, check_paths_with_configuration,
+};
+use actionlint_diagnostic::{
+    FixApplicability, FixSelection, SourceEditability, apply_text_edits, plan_fixes,
 };
 use actionlint_host_interfaces::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,

@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use actionlint::diagnostic::{EvaluationPoint, GithubRejection, Severity};
-use actionlint::project_model::{ActionDeclaration, Project, UsesResolution};
+use actionlint::diagnostic::{GithubRejection, Severity};
+use actionlint::project_model::{ActionDeclaration, EvaluationPoint, Project, UsesResolution};
 use actionlint::source_text::SourceId;
 use actionlint::{
     InMemoryFileSystem, InMemoryRemoteRepositoryFiles, check_paths, evaluation_point_of,

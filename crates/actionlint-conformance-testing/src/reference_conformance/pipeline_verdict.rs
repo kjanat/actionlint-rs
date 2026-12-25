@@ -1,7 +1,8 @@
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use actionlint::diagnostic::{Diagnostic, EvaluationPoint};
+use actionlint::diagnostic::Diagnostic;
+use actionlint::project_model::EvaluationPoint;
 use actionlint::rule_api::{InvalidRuleDeclaration, RuleDeclaration};
 use actionlint::source_text::{SourceId, SourceText, SourceTextTooLarge};
 use actionlint::{

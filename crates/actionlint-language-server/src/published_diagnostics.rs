@@ -2,10 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use actionlint::diagnostic::{
-    Blocking, Diagnostic, EvaluationPoint, Fix, FixApplicability, Location, ReportedText, Severity,
+    Blocking, Diagnostic, Fix, FixApplicability, Location, ReportedText, Severity,
 };
 use actionlint::project_model::{
-    ActionDeclaration, DocumentOrigin, Project, ProjectDocument, UsesResolution,
+    ActionDeclaration, DocumentOrigin, EvaluationPoint, Project, ProjectDocument, UsesResolution,
 };
 use actionlint::source_text::SourceId;
 use actionlint::{CheckedProject, evaluation_point_of};

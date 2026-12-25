@@ -1,5 +1,7 @@
-use actionlint_diagnostic::{EvaluationPoint, GithubRejection};
-use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder, evaluation_point};
+use actionlint_diagnostic::GithubRejection;
+use actionlint_project_model::{
+    DocumentKind, DocumentRole, EvaluationPoint, ProjectBuilder, evaluation_point,
+};
 use actionlint_source_text::{ByteOffset, Span};
 use indoc::indoc;
 

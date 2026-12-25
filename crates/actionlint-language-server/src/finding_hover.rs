@@ -1,4 +1,5 @@
-use actionlint::diagnostic::{Blocking, EvaluationPoint};
+use actionlint::diagnostic::Blocking;
+use actionlint::project_model::EvaluationPoint;
 use lsp_types::DiagnosticSeverity;
 
 use crate::hover_content::{HoverBlock, HoverInline, paragraph, text};

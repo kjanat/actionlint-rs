@@ -1,10 +1,9 @@
 use actionlint_diagnostic::{
-    Blocking, Completeness, Diagnostic, DiagnosticCode, EvaluationPoint, GithubRejection, Location,
-    RuleId, Severity,
+    Blocking, Completeness, Diagnostic, DiagnosticCode, GithubRejection, Location, RuleId, Severity,
 };
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
-    ProjectBuilder, UsesResolution,
+    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole,
+    EvaluationPoint, Project, ProjectBuilder, UsesResolution,
 };
 use actionlint_rule_api::{DeclaredCode, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, Span};

@@ -82,7 +82,8 @@ that meeting point and nothing below it. Examples:
    - `actionlint-diagnostic`: the sentence of an incompleteness note.
    - `actionlint`: the rule listing.
    - `actionlint-language-server`: the editor message and the hover Markdown.
-   - `actionlint-command-line`: its own help texts and operational messages.
+   - `actionlint-command-line`: its own help texts, operational messages and
+     unified diffs.
 
    A test above it compares typed data: rule codes, severities, counts and
    the typed parts of a note, read from the library or from `--json`.

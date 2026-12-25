@@ -18,6 +18,7 @@ path = "src/main.rs"
 
 [dependencies]
 actionlint                             = { workspace = true }
+actionlint-diagnostic                  = { workspace = true }
 actionlint-language-server             = { workspace = true }
 actionlint-native-host-implementations = { workspace = true }
 actionlint-project-discovery           = { workspace = true }

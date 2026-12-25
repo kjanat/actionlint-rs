@@ -1,13 +1,8 @@
-mod text_edit_application;
-mod unified_diff;
-
 use std::collections::BTreeMap;
 
-use actionlint_diagnostic::{Diagnostic, Fix, FixApplicability, TextEdit};
 use actionlint_source_text::SourceId;
 
-pub use crate::text_edit_application::{TextEditFailure, apply_text_edits};
-pub use crate::unified_diff::unified_diff;
+use crate::{Diagnostic, Fix, FixApplicability, TextEdit};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FixSelection {
