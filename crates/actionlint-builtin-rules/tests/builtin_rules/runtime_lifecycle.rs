@@ -247,41 +247,11 @@ fn a_finding_that_a_started_notification_decides_carries_its_lifecycle_report() 
 
 #[test]
 fn an_enforced_policy_decides_a_finding_in_an_action_that_one_job_or_two_jobs_call() {
-    let setup_action = indoc! {r#"
-        name: Setup
-        description: Set up Node.js
-        runs:
-          using: composite
-          steps:
-            - uses: actions/setup-node@v4
-              with:
-                node-version: 16
-    "#};
-    let called_from_one_job = indoc! {r#"
-        on: push
-        permissions: {}
-        jobs:
-          linux:
-            runs-on: ubuntu-latest
-            steps:
-              - uses: actions/checkout@v4
-              - uses: ./actions/setup
-    "#};
-    let called_from_two_jobs = indoc! {r#"
-        on: push
-        permissions: {}
-        jobs:
-          linux:
-            runs-on: ubuntu-latest
-            steps:
-              - uses: actions/checkout@v4
-              - uses: ./actions/setup
-          windows:
-            runs-on: windows-latest
-            steps:
-              - uses: actions/checkout@v4
-              - uses: ./actions/setup
-    "#};
+    let setup_action = include_str!("fixtures/node-version-past-its-end-action.yml");
+    let called_from_one_job =
+        include_str!("fixtures/setup-action-called-from-one-job-workflow.yml");
+    let called_from_two_jobs =
+        include_str!("fixtures/setup-action-called-from-two-jobs-workflow.yml");
     let deciding_policies = |workflow: &str| {
         let mut fixture = ProjectFixture::new();
         fixture.workflow("workflow.yml", workflow);

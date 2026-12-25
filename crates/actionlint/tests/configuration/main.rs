@@ -1992,12 +1992,8 @@ fn a_local_action_directory_needs_a_prefix_and_one_declaration() {
 
 #[test]
 fn yaml_aliases_past_the_expansion_budget_are_one_problem_and_no_setting_is_read() {
-    let inside_its_own_anchor = indoc! {r#"
-        ignores:
-          - &ignore
-            rule: job-id
-            job: *ignore
-    "#};
+    let inside_its_own_anchor =
+        include_str!("fixtures/alias-inside-its-own-anchor-configuration.yaml");
     let parsed = parse(inside_its_own_anchor, ConfigurationFormat::Yaml);
     let past_the_budget = ConfigurationProblemKind::YamlAliasExpansionBudgetExceeded;
     similar_asserts::assert_eq!(
