@@ -16,6 +16,7 @@ use crate::project_input_flags::{
     ProjectInputFlags, command_line_settings, project_input_flags,
     with_downloaded_enforced_policies,
 };
+use crate::report_detail_flags::{ReportDetailFlags, report_detail, report_detail_flags};
 use crate::report_targets::{
     ExistingReportFiles, ReportDestination, ReportTarget, ReportedAnalyses,
     ensure_report_files_may_be_written, report_targets, write_reports_and_check_summary,
@@ -56,14 +57,6 @@ pub fn projects_with_analyses<'report>(
             analysis,
         })
         .collect()
-}
-
-fn report_detail(verbose: bool, debug: bool) -> ReportDetail {
-    match (verbose, debug) {
-        (_, true) => ReportDetail::InformationAndEveryNote,
-        (true, false) => ReportDetail::InformationToo,
-        (false, false) => ReportDetail::ErrorsAndWarnings,
-    }
 }
 
 pub fn terminal_colors_for(standard_output_takes_color: bool) -> TerminalColors {
@@ -115,8 +108,7 @@ fujo::inputs! {
         paths: Arg<Vec<PathBuf>, Optional>,
         output: Flag<Vec<String>, Required>,
         force: Flag<bool, Required>,
-        verbose: Flag<bool, Required>,
-        debug: Flag<bool, Required>,
+        detail: ReportDetailFlags,
         project: ProjectInputFlags,
         runners: RunnerInputFlags,
     }
@@ -130,18 +122,13 @@ pub fn check_command() -> Command {
         .describe("Report format pretty, text, oneline, gcc, json, jsonl, sarif or github, written to standard output, or FORMAT=FILE to write a file. Repeat the flag or pass a comma list for several reports")
         .default_description("pretty");
     let force = flag::boolean("force").describe("Replace existing report files");
-    let verbose = flag::boolean("verbose").describe("Show information findings too");
-    let debug = flag::boolean("debug").describe(
-        "Show information findings, and a note for each value or script that a rule could not check",
-    );
     Command::new("check")
         .describe("Lint the workflows and action manifests of a repository")
         .inputs(CheckInputs {
             paths: paths_argument(),
             output,
             force,
-            verbose,
-            debug,
+            detail: report_detail_flags(),
             project: project_input_flags(),
             runners: runner_input_flags(),
         })
@@ -170,8 +157,7 @@ pub fn check_command() -> Command {
             let checked = run_check(values.paths, &values.project, &values.runners, context.out)?;
             let analyses: Vec<ProjectAnalysis<'_>> =
                 checked.iter().map(CheckedProject::view).collect();
-            let shown =
-                analyses_shown_to_a_person(&checked, report_detail(*values.verbose, *values.debug));
+            let shown = analyses_shown_to_a_person(&checked, report_detail(&values.detail));
             let shown_to_a_person = projects_with_analyses(&checked, &shown);
             let hidden_remote_findings = checked
                 .iter()
@@ -204,24 +190,6 @@ mod tests {
         similar_asserts::assert_eq!(actual: exit_status_of(CheckVerdict::ErrorDiagnostics), expected: 1);
         similar_asserts::assert_eq!(actual: exit_status_of(CheckVerdict::RuleDefects), expected: 2);
         similar_asserts::assert_eq!(actual: exit_status_of(CheckVerdict::PluginFailures), expected: 2);
-    }
-
-    #[test]
-    fn verbose_adds_information_and_debug_adds_every_note() {
-        similar_asserts::assert_eq!(
-            actual: [
-                report_detail(false, false),
-                report_detail(true, false),
-                report_detail(false, true),
-                report_detail(true, true),
-            ],
-            expected: [
-                ReportDetail::ErrorsAndWarnings,
-                ReportDetail::InformationToo,
-                ReportDetail::InformationAndEveryNote,
-                ReportDetail::InformationAndEveryNote,
-            ],
-        );
     }
 
     #[test]

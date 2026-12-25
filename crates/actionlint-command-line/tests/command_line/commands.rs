@@ -551,6 +551,58 @@ fn fix_exits_with_status_one_when_an_error_remains() {
 
 #[cfg(unix)]
 #[test]
+fn fix_shows_the_information_findings_and_notes_of_its_recheck_under_verbose_and_debug() {
+    let tree = ScratchTree::git_repository_in_target_directory("commands-fix-report-detail");
+    tree.write(
+        WORKFLOW,
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: windows-latest
+                steps:
+                  - uses: https://github.com/actions/checkout@v4
+                  - run: Write-Output build
+                    shell: pwsh
+        "#},
+    );
+    tree.write(
+        ".github/actions/setup/action.yml",
+        indoc! {r#"
+            name: Setup
+            description: Set up the build
+            inputs:
+              version:
+                description: Version to set up
+                choices: [one, two]
+            runs:
+              using: composite
+              steps:
+                - run: echo setup
+                  shell: bash
+        "#},
+    );
+    let information_findings_and_notes_on_the_script = |arguments: &[&str]| {
+        let output = fix(&tree, arguments);
+        let findings = text(&output.stdout)
+            .lines()
+            .filter(|line| line.ends_with("[syntax-check/extra-key]"))
+            .count();
+        let notes = text(&output.stderr)
+            .lines()
+            .filter(|line| line.starts_with("note: ") && line.contains("pwsh"))
+            .count();
+        (findings, notes)
+    };
+    similar_asserts::assert_eq!(
+        actual: [&[][..], &["--verbose"], &["--debug"]]
+            .map(information_findings_and_notes_on_the_script),
+        expected: [(0, 0), (1, 0), (1, 1)],
+    );
+}
+
+#[test]
 fn fix_writes_through_a_symbolic_link_once_and_skips_the_file_it_changed() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-fix-symbolic-link");
     let original = indoc! {r#"

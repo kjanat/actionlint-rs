@@ -21,14 +21,16 @@ use crate::check_command::{
 use crate::fixed_file_replacement::{FixedFile, commit_replacements, stage_replacements};
 use crate::operational_failure::operational_failure;
 use crate::project_input_flags::{ProjectInputFlags, project_input_flags};
+use crate::report_detail_flags::{ReportDetailFlags, report_detail, report_detail_flags};
 use crate::runner_input_flags::{RunnerInputFlags, runner_input_flags};
-use crate::terminal_output::{ReportDetail, unified_diff};
+use crate::terminal_output::unified_diff;
 
 fujo::inputs! {
     pub struct FixInputs => FixValues {
         paths: Arg<Vec<PathBuf>, Optional>,
         include_suggested: Flag<bool, Required>,
         diff: Flag<bool, Required>,
+        detail: ReportDetailFlags,
         project: ProjectInputFlags,
         runners: RunnerInputFlags,
     }
@@ -131,6 +133,7 @@ pub fn fix_command() -> Command {
             paths: paths_argument(),
             include_suggested,
             diff,
+            detail: report_detail_flags(),
             project: project_input_flags(),
             runners: runner_input_flags(),
         })
@@ -183,7 +186,7 @@ pub fn fix_command() -> Command {
                 written.push_str("No fixes written.\n");
             }
             let rechecked = run_check(values.paths, &values.project, &values.runners, context.out)?;
-            let shown = analyses_shown_to_a_person(&rechecked, ReportDetail::default());
+            let shown = analyses_shown_to_a_person(&rechecked, report_detail(&values.detail));
             let analyses = projects_with_analyses(&rechecked, &shown);
             context.out.raw_stdout(&render_pretty_report(
                 &analyses,
