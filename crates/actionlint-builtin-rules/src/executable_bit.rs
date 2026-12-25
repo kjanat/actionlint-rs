@@ -1,8 +1,7 @@
-use crate::script_shell::shell_invocation_of;
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_project_model::step_shells::{
-    ScriptShell, ShellOptionGroup, ShellOptionState, UncheckedScriptShell,
-    UnsupportedShellInvocation,
+    PossibleStepShell, ScriptShell, ShellOptionGroup, ShellOptionState, UncheckedScriptShell,
+    UnknownStepShell, UnsupportedShellInvocation, posix_shell_invocation,
 };
 use actionlint_project_model::{
     EffectiveWorkingDirectory, RepositoryFileMode, RepositoryFileModes,
@@ -55,13 +54,21 @@ impl Rule for ExecutableBit {
             }
             FirstCommand::Other => return,
         };
-        match preconditions_hold(settings, context) {
-            Ok(()) => {}
-            Err(Unevaluated::RuleDoesNotApply) => return,
-            Err(Unevaluated::WithReason(reason)) => {
-                report.report_unevaluated_place(script.span, unevaluated(invocation.word, &reason));
-                return;
+        let mut runs_the_script_as_a_program = false;
+        for shell in &settings.possible_shells {
+            match preconditions_hold(shell, settings, context) {
+                Ok(()) => runs_the_script_as_a_program = true,
+                Err(Unevaluated::RuleDoesNotApply) => {}
+                Err(Unevaluated::WithReason(reason)) => {
+                    report.report_unevaluated_place(
+                        script.span,
+                        unevaluated(invocation.word, &reason),
+                    );
+                }
             }
+        }
+        if !runs_the_script_as_a_program {
+            return;
         }
         let directory = match settings.working_directory {
             EffectiveWorkingDirectory::Workspace => Vec::new(),
@@ -179,6 +186,7 @@ enum Unevaluated {
 /// A step with `shell: bash -euo pipefail {0}` ran, and its log shows the shell line
 /// `shell: /usr/bin/bash -euo pipefail {0}`.
 fn preconditions_hold(
+    shell: &PossibleStepShell,
     settings: &StepSettings<'_>,
     context: &RuleContext<'_, RunStep>,
 ) -> Result<(), Unevaluated> {
@@ -191,7 +199,7 @@ fn preconditions_hold(
             ));
         }
     }
-    match shell_invocation_of(settings) {
+    match posix_shell_invocation(shell) {
         ScriptShell::ReadsRunBlockAsScriptFile {
             shell_command_options,
             ..
@@ -206,8 +214,9 @@ fn preconditions_hold(
         }
         ScriptShell::StopsBeforeTheScript
         | ScriptShell::Unchecked(
-            UncheckedScriptShell::RunnerDefaultOnWindows
-            | UncheckedScriptShell::Undetermined(UndeterminedShell::CompositeStepWithoutShell)
+            UncheckedScriptShell::UnknownCommand(UnknownStepShell::Undetermined(
+                UndeterminedShell::CompositeStepWithoutShell,
+            ))
             | UncheckedScriptShell::UnsupportedInvocation {
                 reason:
                     UnsupportedShellInvocation::UnrecognizedInterpreter
@@ -223,27 +232,29 @@ fn preconditions_hold(
                 "under shell \"{command}\", whose arguments are undetermined"
             )));
         }
-        ScriptShell::Unchecked(UncheckedScriptShell::SelectedByExpression) => {
+        ScriptShell::Unchecked(UncheckedScriptShell::UnknownCommand(
+            UnknownStepShell::SelectedByExpression,
+        )) => {
             return Err(Unevaluated::WithReason(
                 "whose shell holds an expression".to_owned(),
             ));
         }
-        ScriptShell::Unchecked(UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform(
-            reason,
+        ScriptShell::Unchecked(UncheckedScriptShell::UnknownCommand(
+            UnknownStepShell::RunnerDefaultOnUndeterminedPlatform(reason),
         )) => {
             return Err(Unevaluated::WithReason(
                 undetermined_platform_reason(reason).to_owned(),
             ));
         }
-        ScriptShell::Unchecked(UncheckedScriptShell::Undetermined(
-            UndeterminedShell::RunDefaultsWrittenAsExpression,
+        ScriptShell::Unchecked(UncheckedScriptShell::UnknownCommand(
+            UnknownStepShell::Undetermined(UndeterminedShell::RunDefaultsWrittenAsExpression),
         )) => {
             return Err(Unevaluated::WithReason(
                 "under run defaults written as an expression".to_owned(),
             ));
         }
-        ScriptShell::Unchecked(UncheckedScriptShell::Undetermined(
-            UndeterminedShell::JobContainerUndetermined,
+        ScriptShell::Unchecked(UncheckedScriptShell::UnknownCommand(
+            UnknownStepShell::DefaultInAnUndeterminedJobContainer,
         )) => {
             return Err(Unevaluated::WithReason(
                 "in a job whose container image is an expression or missing".to_owned(),

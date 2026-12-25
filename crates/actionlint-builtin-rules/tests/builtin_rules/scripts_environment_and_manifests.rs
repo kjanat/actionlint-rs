@@ -365,6 +365,51 @@ fn empty_defaults_reports_a_run_mapping_without_setting_and_skips_defaults_witho
     );
 }
 
+/// GitHub run 51735185065 ran the step of a job with `defaults.run: {}` under `bash -e {0}` in a
+/// workflow with `defaults.run.shell: sh`.
+#[test]
+fn empty_defaults_skips_a_job_that_clears_the_run_defaults_of_its_workflow() {
+    let reported_in_a_job_under = |workflow_defaults: &str| {
+        let findings = workflow_findings(
+            &formatdoc! {r#"
+                on: push
+                defaults: {workflow_defaults}
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    defaults: {{run: {{   }}}}
+                    steps:
+                      - run: echo
+            "#},
+            "empty-defaults",
+        );
+        texts(&findings)
+            .iter()
+            .map(|(_, _, text)| (*text).to_owned())
+            .collect::<Vec<String>>()
+    };
+    let job_block = "{run: {   }}".to_owned();
+    similar_asserts::assert_eq!(
+        actual: [
+            "{run: {shell: sh}}",
+            "{run: {working-directory: /tmp}}",
+            "{run: '${{ fromJSON(vars.RUN_DEFAULTS) }}'}",
+            "{run: '${{ vars.RUN }}-${{ vars.DEFAULTS }}'}",
+            "{run: {}}",
+            "{}",
+        ]
+        .map(reported_in_a_job_under),
+        expected: [
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            vec!["{run: {}}".to_owned(), job_block.clone()],
+            vec![job_block],
+        ]
+    );
+}
+
 /// GitHub run 49587860052 rejected `defaults:` with a null value at the null value.
 #[test]
 fn null_defaults_get_one_finding_at_the_null_value() {

@@ -1395,6 +1395,8 @@ fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_note
         expected: [
             ("misbehaving:report-shell-scripts".to_owned(), "script".to_owned()),
             ("shell-name".to_owned(), "unknown-shell-name".to_owned()),
+            ("shell-name".to_owned(), "unknown-shell-name".to_owned()),
+            ("shell-name".to_owned(), "unknown-shell-name".to_owned()),
         ]
     );
     let reasons_and_located_texts: Vec<(String, Vec<(&str, &str)>)> = checked[0]
@@ -1438,6 +1440,63 @@ fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_note
                 vec![("shell: ", "perl {0}")],
             ),
         ]
+    );
+}
+
+#[test]
+fn a_script_without_a_written_shell_stays_noted_beside_an_error_inside_its_step() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  build:
+                    runs-on: windows-latest
+                    steps:
+                      - run: Write-Output 1
+                        env: {NAME: "${{ nowhere.name }}"}
+            "#},
+        );
+    let checked = check(
+        &file_system,
+        &CheckSettings {
+            plugin_components: vec![host_protocol_probe_plugin_component().path()],
+            ..CheckSettings::default()
+        },
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: (
+            checked[0]
+                .analysis
+                .diagnostics
+                .iter()
+                .filter(|diagnostic| {
+                    diagnostic.severity() == Severity::Error
+                        && diagnostic.rule().namespace().is_none()
+                })
+                .map(|diagnostic| diagnostic.code().as_str())
+                .collect::<Vec<_>>(),
+            checked[0]
+                .analysis
+                .completeness
+                .reasons_for_incompleteness()
+                .into_iter()
+                .filter(|reason| reason.contains("not checked"))
+                .collect::<Vec<String>>(),
+        ),
+        expected: (
+            vec!["unknown-variable"],
+            vec![
+                UncheckedScriptReason::NoProviderReadsLanguage {
+                    language: ScriptLanguage::new("pwsh").unwrap(),
+                }
+                .to_string()
+            ],
+        )
     );
 }
 

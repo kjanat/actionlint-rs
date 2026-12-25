@@ -1,0 +1,11 @@
+name: probe
+description: probe
+inputs:
+  posix:
+    description: probe
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - run: echo "BASH_VERSION=[${BASH_VERSION:-}]"
+      shell: ${{ inputs.posix == 'true' && 'sh' || '' }}

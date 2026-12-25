@@ -9,7 +9,8 @@ fn literal<T>(value: &Templated<T>) -> &T {
     value.literal().unwrap()
 }
 
-/// The text of each `exclude` value that can match the first value of the only matrix key.
+/// The text of each `exclude` value that can match the first value of the only matrix key, with the
+/// result of the comparison.
 fn filters_that_can_match<'text>(
     text: &'text str,
     matrix: &Matrix,

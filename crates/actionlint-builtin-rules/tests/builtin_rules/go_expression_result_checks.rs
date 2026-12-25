@@ -1,4 +1,4 @@
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 
 use crate::common::workflow_findings;
 
@@ -344,6 +344,62 @@ fn a_defaults_run_expression_that_yields_text_is_a_result_type_error() {
             "this ${{ }} yields a value of type string for defaults.run, and the runner fails the job",
             Some("defaults.run needs an object"),
         )]
+    );
+}
+
+/// GitHub failed a job at "Set up job" with "Unexpected value ''" for an empty shell from its
+/// matrix.
+///
+/// - [run 51732678213][empty-from-matrix]
+///
+/// [empty-from-matrix]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678213
+#[test]
+fn a_default_shell_that_is_empty_in_a_matrix_combination_is_a_result_type_error() {
+    let reported_with = |matrix: &str, shell: &str| {
+        reported(
+            &formatdoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    strategy:
+                      matrix: {matrix}
+                    runs-on: ubuntu-latest
+                    defaults:
+                      run:
+                        shell: {shell}
+                        working-directory: ${{{{ matrix.shell || '.' }}}}
+                    steps:
+                      - run: echo hi
+            "#},
+            "expression-type",
+        )
+    };
+    let finding_at = |text: &str| {
+        vec![finding(
+            "result-type",
+            text,
+            "this ${{ }} yields an empty shell for a matrix combination, and the runner fails the job",
+            Some("give the shell a text in every matrix combination"),
+        )]
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            reported_with("{shell: ['']}", "${{ matrix.shell }}"),
+            reported_with("{shell: [bash, '']}", "${{ matrix.shell }}"),
+            reported_with(
+                "{shell: [''], arguments: ['']}",
+                "${{ matrix.shell }}${{ matrix.arguments }}"
+            ),
+            reported_with("{shell: ['']}", "bash ${{ matrix.shell }}{0}"),
+            reported_with("{shell: [bash]}", "${{ matrix.shell }}"),
+        ],
+        expected: [
+            finding_at("${{ matrix.shell }}"),
+            finding_at("${{ matrix.shell }}"),
+            finding_at("${{ matrix.shell }}"),
+            Vec::new(),
+            Vec::new(),
+        ]
     );
 }
 

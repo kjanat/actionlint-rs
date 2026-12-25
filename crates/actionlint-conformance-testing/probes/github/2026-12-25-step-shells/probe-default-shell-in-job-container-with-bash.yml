@@ -1,0 +1,12 @@
+name: probe default shell in job container with bash
+on:
+  push:
+    branches: ["probe/2026-12-25-which-shell-runs"]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: ubuntu:24.04
+    steps:
+      - run: test -x /usr/bin/bash && test -z "${BASH_VERSION:-}"

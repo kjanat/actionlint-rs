@@ -50,8 +50,8 @@ pub use crate::repository_files::{
     UnknownRepositoryPathPresence, action_execution_files, repository_path_in_action_directory,
 };
 pub use crate::step_site_settings::{
-    EffectiveShell, EffectiveWorkingDirectory, SettingOrigin, StepCheckout, UndeterminedShell,
-    WorkspaceCheckout, step_checkout,
+    DefaultShell, EffectiveShell, EffectiveWorkingDirectory, SettingOrigin, StepCheckout,
+    UndeterminedShell, WorkspaceCheckout, step_checkout,
 };
 pub use crate::step_sites::{StepPosition, StepSite, step_sites_of, steps_of_sequence_owner};
 pub use crate::unavailable_references::{

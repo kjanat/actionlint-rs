@@ -1,0 +1,12 @@
+name: probe default shell on windows
+on:
+  push:
+    branches: ["probe/2026-12-25-which-shell-runs"]
+permissions: {}
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          if ($PSVersionTable.PSEdition -ne 'Core') { exit 1 }

@@ -1,7 +1,13 @@
+use actionlint_project_model::step_shells::ShellProgramLookup;
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
-use actionlint_workflow_documents::model::{Defaults, JobKind, Step, StepExecution, Templated};
+use actionlint_project_model::{
+    EffectiveShell, ProjectCallGraph, SettingOrigin, StepSequenceInvocation, StepSite,
+};
+use actionlint_workflow_documents::model::{
+    Defaults, JobKind, Step, StepExecution, StepSequenceOwner, Templated,
+};
 use actionlint_workflow_documents::model_queries::{
-    RunnerKnowledge, UndeterminedRunnerPlatform, runner_knowledge_of_job,
+    RunnerKnowledge, StaticCondition, UndeterminedRunnerPlatform, static_condition,
 };
 
 use crate::rule_interface::{NotACallSite, NothingPrecedes, Occurrence, Subject};
@@ -23,9 +29,25 @@ pub struct ShellSelectionView<'project> {
     pub site: ShellSelectionSite<'project>,
 }
 
+/// The runner that finds and runs the program of a shell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShellSelectionSettings {
+    pub runner: RunnerKnowledge,
+    pub program_lookup: ShellProgramLookup,
+}
+
+impl ShellSelectionSettings {
+    fn of(invocation: &StepSequenceInvocation<'_>) -> Self {
+        Self {
+            runner: invocation.runner,
+            program_lookup: invocation.shell_program_lookup(),
+        }
+    }
+}
+
 impl Subject for ShellSelection {
     type View<'project> = ShellSelectionView<'project>;
-    type Inherited<'project> = RunnerKnowledge;
+    type Inherited<'project> = ShellSelectionSettings;
     type Preceding<'project> = NothingPrecedes;
     type Callee<'project> = NotACallSite;
 
@@ -37,6 +59,7 @@ impl Subject for ShellSelection {
         graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
     ) -> Vec<Occurrence<'project, Self>> {
         let call_graph = graph_and_expressions.call_graph();
+        let step_sites = call_graph.step_sites();
         let mut occurrences = Vec::new();
         for document in call_graph.project().documents() {
             let Some(workflow) = document.workflow() else {
@@ -53,9 +76,18 @@ impl Subject for ShellSelection {
                         owner: ScopeOwner::Workflow { workflow },
                         alias_uses: &workflow.alias_uses,
                     },
-                    RunnerKnowledge::undetermined(
-                        UndeterminedRunnerPlatform::WorkflowDefaultsForEveryJob,
-                    ),
+                    ShellSelectionSettings {
+                        runner: RunnerKnowledge::undetermined(
+                            UndeterminedRunnerPlatform::WorkflowDefaultsForEveryJob,
+                        ),
+                        program_lookup: program_lookup_of_a_default_shell(
+                            call_graph,
+                            step_sites
+                                .iter()
+                                .filter(|site| site.document.id() == document.id()),
+                            SettingOrigin::WorkflowDefaults,
+                        ),
+                    },
                     NothingPrecedes,
                     NotACallSite,
                 ));
@@ -64,7 +96,19 @@ impl Subject for ShellSelection {
                 let JobKind::StepRunning(step_running) = &job.kind else {
                     continue;
                 };
-                if let Some(selection) = default_shell(step_running.defaults.as_ref()) {
+                let Some(selection) = default_shell(step_running.defaults.as_ref()) else {
+                    continue;
+                };
+                let steps = StepSequenceOwner::Job { workflow, job };
+                let program_lookup = program_lookup_of_a_default_shell(
+                    call_graph,
+                    step_sites.iter().filter(|site| match site.owner {
+                        StepSequenceOwner::Job { job: owner, .. } => std::ptr::eq(owner, job),
+                        StepSequenceOwner::CompositeAction { .. } => false,
+                    }),
+                    SettingOrigin::JobDefaults,
+                );
+                for invocation in call_graph.step_sequence_invocations(document, steps) {
                     occurrences.push(Occurrence::new(
                         ShellSelectionView {
                             selection,
@@ -75,14 +119,17 @@ impl Subject for ShellSelection {
                             owner: ScopeOwner::Job { workflow, job },
                             alias_uses: &job.alias_uses,
                         },
-                        runner_knowledge_of_job(job),
+                        ShellSelectionSettings {
+                            runner: invocation.runner,
+                            program_lookup,
+                        },
                         NothingPrecedes,
                         NotACallSite,
                     ));
                 }
             }
         }
-        for site in call_graph.step_sites() {
+        for site in step_sites {
             let StepExecution::RunScript(run) = &site.step.execution else {
                 continue;
             };
@@ -97,7 +144,7 @@ impl Subject for ShellSelection {
                             site: ShellSelectionSite::RunStep { step: site.step },
                         },
                         step_scope(&site),
-                        invocation.runner,
+                        ShellSelectionSettings::of(&invocation),
                         NothingPrecedes,
                         NotACallSite,
                     )
@@ -113,6 +160,41 @@ impl Subject for ShellSelection {
         });
         occurrences
     }
+}
+
+/// The runner looks the program of a default shell up for each step that runs under it. One
+/// step on a runner that looks the name up as written decides for the default shell.
+fn program_lookup_of_a_default_shell<'sites, 'project: 'sites>(
+    call_graph: &ProjectCallGraph<'project>,
+    steps: impl Iterator<Item = &'sites StepSite<'project>>,
+    origin: SettingOrigin,
+) -> ShellProgramLookup {
+    let looked_up_as_written = steps
+        .filter(|site| runs_a_script_under_the_default_shell(site, origin))
+        .flat_map(|site| call_graph.step_sequence_invocations(site.document, site.owner))
+        .any(|invocation| invocation.shell_program_lookup() == ShellProgramLookup::AsWritten);
+    if looked_up_as_written {
+        ShellProgramLookup::AsWritten
+    } else {
+        ShellProgramLookup::IgnoringCaseOrUnmeasured
+    }
+}
+
+fn runs_a_script_under_the_default_shell(site: &StepSite<'_>, default: SettingOrigin) -> bool {
+    let StepSequenceOwner::Job { job, .. } = site.owner else {
+        return false;
+    };
+    let StepExecution::RunScript(run) = &site.step.execution else {
+        return false;
+    };
+    let runs_under_the_default = matches!(
+        site.effective_shell(),
+        EffectiveShell::Selected { origin, .. } if origin == default
+    );
+    runs_under_the_default
+        && [&job.condition, &run.condition]
+            .into_iter()
+            .all(|condition| static_condition(condition.as_ref()) != StaticCondition::ConstantFalse)
 }
 
 fn default_shell(defaults: Option<&Defaults>) -> Option<&Templated<String>> {

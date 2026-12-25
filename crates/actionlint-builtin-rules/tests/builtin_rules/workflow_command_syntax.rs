@@ -237,3 +237,32 @@ fn a_shell_that_reads_the_script_without_running_it_prints_no_command() {
         expected: 1
     );
 }
+
+#[test]
+fn a_composite_step_is_read_under_each_shell_that_its_expression_chooses() {
+    let mut fixture = ProjectFixture::new();
+    fixture.manifest(
+        "action.yml",
+        indoc! {r#"
+            name: n
+            description: d
+            inputs:
+              posix: {description: p}
+            runs:
+              using: composite
+              steps:
+                - run: echo "::notise::one"
+                  shell: ${{ inputs.posix == 'true' && 'sh' || 'bash' }}
+                - run: echo "::notise::two"
+                  shell: ${{ inputs.posix == 'true' && 'sh -n {0}' || 'fish {0}' }}
+        "#},
+    );
+    similar_asserts::assert_eq!(
+        actual: owned_texts(&findings(&fixture.build(), RULE)),
+        expected: [(
+            "action.yml".to_owned(),
+            "unknown-workflow-command".to_owned(),
+            "\"::notise::one\"".to_owned(),
+        )]
+    );
+}

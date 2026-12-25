@@ -1,0 +1,20 @@
+name: probe job defaults shell with matrix value between text
+on:
+  push:
+    branches: ["probe/2026-12-25-which-shell-runs"]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        flags:
+          - "-e"
+          - "-x"
+    defaults:
+      run:
+        shell: bash ${{ matrix.flags }} {0}
+    steps:
+      - run: echo probe

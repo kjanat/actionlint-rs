@@ -250,6 +250,68 @@ fn matrix_properties_merge_the_types_of_the_axis_values_and_includes() {
     );
 }
 
+/// GitHub kept the original value in run 51800636743, and gave one job only the later value of an
+/// extra key in run 51800636565.
+#[test]
+fn an_include_value_that_no_job_holds_leaves_the_type_of_its_key_alone() {
+    let (builder, workflow) = workflow_builder(indoc! {r#"
+        on: push
+        jobs:
+          extended:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                value: ['1', '2']
+                include:
+                  - value: 1
+                    extra: {name: first}
+                  - VALUE: 1
+                    EXTRA: second
+            steps:
+              - run: echo ${{ matrix.value }} ${{ matrix.extra }}
+          added:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                value: ['1', '2']
+                include:
+                  - value: 3
+            steps:
+              - run: echo ${{ matrix.value }}
+          expression-row:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                value: ['1', '${{ github.ref }}']
+                include:
+                  - value: 1
+            steps:
+              - run: echo ${{ matrix.value }}
+          expression-include:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                value: ['1', '2']
+                include:
+                  - value: ${{ github.run_attempt == '1' }}
+                    extra: ${{ github.run_attempt == '1' }}
+            steps:
+              - run: echo ${{ matrix.value }} ${{ matrix.extra }}
+    "#});
+    let project = builder.build();
+    similar_asserts::assert_eq!(
+        actual: analysed_types(&project, workflow, &["matrix"]),
+        expected: typed(vec![
+            ("matrix.value", ValueType::String, 0),
+            ("matrix.extra", ValueType::String, 0),
+            ("matrix.value", ValueType::Any, 0),
+            ("matrix.value", ValueType::Any, 0),
+            ("matrix.value", ValueType::Any, 0),
+            ("matrix.extra", ValueType::Boolean, 0),
+        ]),
+    );
+}
+
 #[test]
 fn a_matrix_without_known_keys_reads_any_property_and_no_matrix_is_an_empty_object() {
     let (builder, workflow) = workflow_builder(indoc! {r#"

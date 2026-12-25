@@ -700,6 +700,75 @@ fn an_include_that_extends_an_original_adds_no_value_to_the_matrix_key() {
     );
 }
 
+/// GitHub started one job with `extra: second` and `kept: first` in run 51800636565, and none with
+/// `extra: first`.
+#[test]
+fn an_extra_value_that_a_later_include_overwrites_in_every_combination_leaves_the_domain() {
+    similar_asserts::assert_eq!(
+        actual: domains_of(concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        value: [one, two]\n",
+            "        include:\n",
+            "          - value: one\n",
+            "            extra: first\n",
+            "            kept: first\n",
+            "          - value: one\n",
+            "            extra: second\n",
+        )),
+        expected: [
+            (
+                "extra".to_owned(),
+                texts(&["second"]),
+                MatrixKeyPresence::MayBeMissing
+            ),
+            (
+                "kept".to_owned(),
+                texts(&["first"]),
+                MatrixKeyPresence::MayBeMissing
+            ),
+            (
+                "value".to_owned(),
+                texts(&["one", "two"]),
+                MatrixKeyPresence::InEveryCombination
+            ),
+        ]
+    );
+}
+
+#[test]
+fn an_extra_value_stays_in_the_domain_while_a_combination_can_hold_it() {
+    let domain_of_extra = |strategy: &str| {
+        domains_of(strategy)
+            .into_iter()
+            .find(|(name, _, _)| name == "extra")
+            .map(|(_, values, _)| values)
+    };
+    similar_asserts::assert_eq!(
+        actual: domain_of_extra(concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        value: [one, two]\n",
+            "        include:\n",
+            "          - extra: first\n",
+            "          - value: one\n",
+            "            extra: second\n",
+        )),
+        expected: Some(texts(&["first", "second"]))
+    );
+    similar_asserts::assert_eq!(
+        actual: domain_of_extra(concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        value: [one, '${{ inputs.value }}']\n",
+            "        include:\n",
+            "          - extra: first\n",
+            "          - extra: second\n",
+        )),
+        expected: Some(texts(&["first", "second"]))
+    );
+}
+
 #[test]
 fn an_include_with_an_expression_for_a_matrix_key_stays_a_combination_of_its_own() {
     similar_asserts::assert_eq!(
