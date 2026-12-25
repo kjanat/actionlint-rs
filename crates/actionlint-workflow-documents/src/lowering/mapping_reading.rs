@@ -1,3 +1,4 @@
+use std::hash::Hash;
 use std::sync::Arc;
 
 use actionlint_source_text::{Span, ValuesByKey};
@@ -182,6 +183,20 @@ impl Lowerer {
         read_key: impl Fn(Spanned<String>) -> Spanned<String>,
     ) -> ClassifiedMapping<'tree, 'yaml> {
         let comparison = self.dialect.key_case.value.duplicate_detection;
+        self.classify_mapping_with_matching_keys(span, mapping, expressions, read_key, |key| {
+            comparison.text_shared_by_matching_keys(key)
+        })
+    }
+
+    /// Two keys match when `text_shared_by_matching_keys` gives equal texts for them.
+    fn classify_mapping_with_matching_keys<'tree, 'yaml, SharedText: Eq + Hash>(
+        &mut self,
+        span: Span,
+        mapping: &'tree TemplateMapping<'yaml>,
+        expressions: Expressions,
+        read_key: impl Fn(Spanned<String>) -> Spanned<String>,
+        text_shared_by_matching_keys: impl Fn(&str) -> SharedText,
+    ) -> ClassifiedMapping<'tree, 'yaml> {
         let mut classified = ClassifiedMapping {
             span,
             literal_entries: Vec::new(),
@@ -202,7 +217,7 @@ impl Lowerer {
                 ),
                 KeyClass::Literal(key) => {
                     let key = read_key(key);
-                    let shared_text = comparison.text_shared_by_matching_keys(&key.value);
+                    let shared_text = text_shared_by_matching_keys(&key.value);
                     match spans_of_literal_keys.first(&shared_text) {
                         Some(first_occurrence) => self.report(
                             entry.key.problem_span(),
@@ -236,7 +251,11 @@ impl Lowerer {
                 KeyClass::NotScalar => {}
             }
         }
-        self.report_inserted_keys_that_repeat_a_literal_key(&classified, &spans_of_literal_keys);
+        self.report_inserted_keys_that_repeat_a_literal_key(&classified, |key| {
+            spans_of_literal_keys
+                .first(&text_shared_by_matching_keys(key))
+                .copied()
+        });
         classified
     }
 
@@ -247,9 +266,8 @@ impl Lowerer {
     fn report_inserted_keys_that_repeat_a_literal_key(
         &mut self,
         classified: &ClassifiedMapping<'_, '_>,
-        spans_of_literal_keys: &ValuesByKey<String, Span>,
+        first_literal_key_that_matches: impl Fn(&str) -> Option<Span>,
     ) {
-        let comparison = self.dialect.key_case.value.duplicate_detection;
         for computed in &classified.computed_entries {
             let ComputedEntryKey::InsertDirective { .. } = computed.key else {
                 continue;
@@ -262,14 +280,12 @@ impl Lowerer {
                     KeyClass::Literal(key) => key,
                     KeyClass::MergeKey | KeyClass::Computed(..) | KeyClass::NotScalar => continue,
                 };
-                let first = spans_of_literal_keys
-                    .first(&comparison.text_shared_by_matching_keys(&key.value));
-                if let Some(first_occurrence) = first {
+                if let Some(first_occurrence) = first_literal_key_that_matches(&key.value) {
                     self.report(
                         entry.key.problem_span(),
                         LoweringProblemKind::InsertedKeyRepeatsAKey {
                             key: key.value,
-                            first_occurrence: *first_occurrence,
+                            first_occurrence,
                         },
                     );
                 }
@@ -675,5 +691,82 @@ fn within_one_edit(left: &str, right: &str) -> bool {
             .eq(longer[prefix..].iter().skip(1))
     } else {
         shorter[prefix..].iter().eq(longer[prefix..].iter().skip(1))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::hash::Hasher;
+
+    use actionlint_source_text::{SourceId, SourceText};
+    use actionlint_yaml_syntax::parse_yaml;
+
+    use super::*;
+    use crate::file_dialects::WORKFLOW_DIALECT;
+    use crate::template_tree::read_template_tree;
+
+    struct CountedKey<'count> {
+        text: String,
+        comparisons: &'count Cell<usize>,
+    }
+
+    impl PartialEq for CountedKey<'_> {
+        fn eq(&self, other: &Self) -> bool {
+            self.comparisons.set(self.comparisons.get() + 1);
+            self.text == other.text
+        }
+    }
+
+    impl Eq for CountedKey<'_> {}
+
+    impl Hash for CountedKey<'_> {
+        fn hash<H: Hasher>(&self, state: &mut H) {
+            self.text.hash(state);
+        }
+    }
+
+    #[test]
+    fn each_key_of_a_mapping_is_compared_with_few_of_the_other_keys() {
+        const KEY_COUNT: usize = 1000;
+        let text: String = (0..KEY_COUNT)
+            .map(|number| format!("key{number}: {number}\n"))
+            .chain(["another-key7: again\n".to_owned()])
+            .collect();
+        let source = SourceText::new(SourceId::new(0), "mapping.yml", text).unwrap();
+        let stream = parse_yaml(&source);
+        let template = read_template_tree(
+            &stream.documents[0],
+            WORKFLOW_DIALECT.template_nesting_depth_limit.value,
+        );
+        let mut lowerer = Lowerer::new(&WORKFLOW_DIALECT);
+        let [read_keys, comparisons] = [Cell::new(0), Cell::new(0)];
+        let classified = lowerer.classify_mapping_with_matching_keys(
+            template.root.span,
+            template.root.as_mapping().unwrap(),
+            Expressions::Forbidden,
+            |key| key,
+            |key| {
+                read_keys.set(read_keys.get() + 1);
+                CountedKey {
+                    text: key.trim_start_matches("another-").to_owned(),
+                    comparisons: &comparisons,
+                }
+            },
+        );
+        let repeated: Vec<&str> = lowerer
+            .problems
+            .iter()
+            .filter_map(|problem| source.slice(problem.span))
+            .collect();
+        similar_asserts::assert_eq!(
+            actual: (classified.literal_entries.len(), repeated, read_keys.get()),
+            expected: (KEY_COUNT, vec!["another-key7"], KEY_COUNT + 1)
+        );
+        assert!(
+            (1..10 * KEY_COUNT).contains(&comparisons.get()),
+            "{} comparisons",
+            comparisons.get()
+        );
     }
 }

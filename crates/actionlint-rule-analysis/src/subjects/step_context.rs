@@ -84,7 +84,7 @@ fn step_settings<'project>(
         runner: invocation.runner,
         operating_system: invocation.operating_system,
         shell: site.effective_shell(),
-        possible_shells: site.possible_shells(invocation),
+        possible_shells: call_graph.possible_shells_in_invocation(site, invocation),
         working_directory: site.effective_working_directory(),
         environment: site.inherited_environment(invocation),
         cache_mode: step_cache_mode(call_graph, site),

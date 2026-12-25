@@ -16,6 +16,7 @@ use actionlint_workflow_documents::model_queries::{
 };
 
 use crate::inherited_environment::{EnvironmentBlock, InheritedEnvironment};
+use crate::matrices_of_jobs::MatricesOfJobs;
 use crate::project_call_graph::StepSequenceInvocation;
 use crate::step_shells::{PossibleStepShell, StepShellPlace, possible_step_shells};
 use crate::step_sites::StepSite;
@@ -115,12 +116,17 @@ impl<'project> StepSite<'project> {
         }
     }
 
-    pub fn possible_shells(
+    pub(crate) fn possible_shells(
         &self,
         invocation: &StepSequenceInvocation<'project>,
+        matrices: &MatricesOfJobs<'project>,
     ) -> Vec<PossibleStepShell> {
+        let matrix;
         let place = match self.owner {
-            StepSequenceOwner::Job { job, .. } => StepShellPlace::JobStep { job },
+            StepSequenceOwner::Job { job, .. } => {
+                matrix = matrices.of_job(self.document.id(), job);
+                StepShellPlace::JobStep { matrix: &matrix }
+            }
             StepSequenceOwner::CompositeAction { .. } => StepShellPlace::CompositeActionStep {
                 default_shell: invocation.default_shell,
             },

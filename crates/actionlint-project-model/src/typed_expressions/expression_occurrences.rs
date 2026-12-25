@@ -15,6 +15,7 @@ use actionlint_workflow_documents::model::{
 };
 
 use crate::documents::{DocumentId, ProjectDocument};
+use crate::matrices_of_jobs::MatricesOfJobs;
 use crate::project::Project;
 use crate::step_sites::StepSite;
 use crate::typed_expressions::context_typing::{
@@ -171,6 +172,7 @@ const SERVICE_CONTAINER_SITES: ContainerSites = ContainerSites {
 pub(crate) fn collect_expressions<'project>(
     project: &'project Project,
     step_sites: &[StepSite<'project>],
+    matrices: &MatricesOfJobs<'project>,
 ) -> CollectedExpressions<'project> {
     let mut collected = CollectedExpressions::default();
     let outputs = TypesOfOutputs::new(project);
@@ -179,7 +181,14 @@ pub(crate) fn collect_expressions<'project>(
         match document.model() {
             Some(Document::WorkflowFile(workflow)) => {
                 let contexts = workflow_context_types(&outputs, document, workflow);
-                collect_workflow(&outputs, document, workflow, &contexts, &mut collected);
+                collect_workflow(
+                    &outputs,
+                    document,
+                    workflow,
+                    matrices,
+                    &contexts,
+                    &mut collected,
+                );
                 workflow_contexts.insert(document.id(), contexts);
             }
             Some(Document::ActionManifestFile(manifest)) => {
@@ -215,7 +224,12 @@ pub(crate) fn collect_expressions<'project>(
                                 &computed
                             }
                         };
-                        job_context_types_without_steps(&outputs, site.document, contexts, job)
+                        job_context_types_without_steps(
+                            &outputs,
+                            site.document,
+                            contexts,
+                            &matrices.of_job(site.document.id(), job),
+                        )
                     }
                     StepSequenceOwner::CompositeAction { manifest } => {
                         manifest_context_types_without_steps(manifest)
@@ -242,6 +256,7 @@ fn collect_workflow<'project>(
     outputs: &TypesOfOutputs<'_>,
     document: &'project ProjectDocument,
     workflow: &'project Workflow,
+    matrices: &MatricesOfJobs<'project>,
     workflow_contexts: &ContextTypes,
     collected: &mut CollectedExpressions<'project>,
 ) {
@@ -256,7 +271,12 @@ fn collect_workflow<'project>(
         let mut collector = Collector {
             document,
             owner: ExpressionOwner::Job { workflow, job },
-            context_types: job_context_types(outputs, document, workflow_contexts, job),
+            context_types: job_context_types(
+                outputs,
+                document,
+                workflow_contexts,
+                &matrices.of_job(document.id(), job),
+            ),
             collected,
         };
         collector.job(job);

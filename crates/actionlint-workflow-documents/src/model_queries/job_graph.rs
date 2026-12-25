@@ -276,8 +276,9 @@ mod tests {
                     format!("  job{number}: {{needs: [job{next}, job0]}}\n")
                 })
                 .collect();
-            let source =
-                SourceText::new(SourceId::new(0), "ci.yml", format!("jobs:\n{jobs}")).unwrap();
+            let text = include_str!("fixtures/jobs-with-two-needs-to-fill-workflow.yml")
+                .replace("  JOBS\n", &jobs);
+            let source = SourceText::new(SourceId::new(0), "ci.yml", text).unwrap();
             let Some(Document::WorkflowFile(workflow)) =
                 read_document(&source, DocumentKind::Workflow).model
             else {

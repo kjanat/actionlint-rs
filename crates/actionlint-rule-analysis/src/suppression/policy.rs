@@ -1082,3 +1082,47 @@ fn defect_wording(defect: &DirectiveDefect) -> DiagnosticWording {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use actionlint_project_model::{DocumentRole, ProjectBuilder};
+    use actionlint_workflow_documents::model::DocumentKind;
+
+    use super::*;
+
+    #[test]
+    fn the_directives_on_a_line_are_found_without_reading_any_of_a_thousand_directives() {
+        let mut builder = ProjectBuilder::new();
+        let workflow = builder
+            .add_document(
+                "ci.yml",
+                include_str!("fixtures/workflow-under-a-thousand-directives-workflow.yml"),
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+        let project = builder.build();
+        let mut directives = DirectiveUses::default();
+        directives.add(
+            &project.documents()[0],
+            (1..=1000)
+                .map(|line| SuppressionDirective {
+                    comment: Span::between_offsets_saturating(0, 0),
+                    placement: DirectivePlacement::SameLine,
+                    lines: LineRange {
+                        first: line,
+                        last: line + 1,
+                    },
+                    selectors: Vec::new(),
+                    reason: None,
+                })
+                .collect(),
+        );
+        directives.uses.clear();
+        let covering = |first, last| directives.covering(workflow, LineRange { first, last });
+        similar_asserts::assert_eq!(
+            actual: [covering(1, 1), covering(500, 501), covering(1001, 1001), covering(1002, 1002)],
+            expected: [vec![0], vec![498, 499, 500], vec![999], vec![]]
+        );
+    }
+}

@@ -16,6 +16,7 @@ use crate::call_graph::{
     WorkflowInvocation, effective_caller_grants, workflow_call_sites_of,
 };
 use crate::inherited_environment::{EnvironmentBlock, InheritedEnvironment};
+use crate::matrices_of_jobs::MatricesOfJobs;
 use crate::readings_by_key::ReadingsByKey;
 use crate::step_shells::{PossibleStepShell, ShellProgramLookup};
 use crate::step_site_settings::{
@@ -76,6 +77,7 @@ pub struct ProjectCallGraph<'project> {
     workflow_environments: ReadingsByKey<DocumentId, EnvironmentBlock<'project>>,
     /// The invocation of the steps of each job, by the place of its id.
     job_invocations: ReadingsByKey<(DocumentId, Span), StepSequenceInvocation<'project>>,
+    matrices_of_jobs: Rc<MatricesOfJobs<'project>>,
     composite_invocations: RefCell<BTreeMap<DocumentId, Vec<StepSequenceInvocation<'project>>>>,
     workflow_invocations: RefCell<BTreeMap<DocumentId, Vec<WorkflowInvocation<'project>>>>,
     workflows_checked_alone: BTreeSet<DocumentId>,
@@ -106,6 +108,7 @@ impl<'project> ProjectCallGraph<'project> {
                 .collect(),
             workflow_environments: ReadingsByKey::default(),
             job_invocations: ReadingsByKey::default(),
+            matrices_of_jobs: Rc::default(),
             composite_invocations: RefCell::new(BTreeMap::new()),
             workflow_invocations: RefCell::new(BTreeMap::new()),
             workflows_checked_alone,
@@ -123,6 +126,11 @@ impl<'project> ProjectCallGraph<'project> {
 
     pub fn project(&self) -> &'project Project {
         self.project
+    }
+
+    /// The matrices that everything with this call graph shares.
+    pub fn matrices_of_jobs(&self) -> &Rc<MatricesOfJobs<'project>> {
+        &self.matrices_of_jobs
     }
 
     pub fn step_site(&self, reference: StepReference) -> Option<StepSite<'project>> {
@@ -199,11 +207,20 @@ impl<'project> ProjectCallGraph<'project> {
         invocation.as_ref().clone()
     }
 
+    /// The shells under which GitHub can run the script of a step in one of its invocations.
+    pub fn possible_shells_in_invocation(
+        &self,
+        site: &StepSite<'project>,
+        invocation: &StepSequenceInvocation<'project>,
+    ) -> Vec<PossibleStepShell> {
+        site.possible_shells(invocation, &self.matrices_of_jobs)
+    }
+
     /// The shells under which GitHub can run the script of a step in any of its invocations.
     pub fn possible_shells_of_step(&self, site: &StepSite<'project>) -> Vec<PossibleStepShell> {
         let mut shells: Vec<PossibleStepShell> = Vec::new();
         for invocation in self.step_sequence_invocations(site.document, site.owner) {
-            for shell in site.possible_shells(&invocation) {
+            for shell in self.possible_shells_in_invocation(site, &invocation) {
                 if !shells.contains(&shell) {
                     shells.push(shell);
                 }

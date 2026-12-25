@@ -11,6 +11,7 @@ pub mod host_ports;
 pub mod hosts_without_effects;
 mod inherited_environment;
 pub mod loading;
+mod matrices_of_jobs;
 mod problem_lookup;
 mod project;
 mod project_call_graph;
@@ -48,6 +49,7 @@ pub use crate::documents::{
 };
 pub use crate::evaluation_points::{EvaluationPoint, evaluation_point};
 pub use crate::inherited_environment::{EnvironmentBlock, InheritedEnvironment};
+pub use crate::matrices_of_jobs::{MatricesOfJobs, MatrixOfJob};
 pub use crate::project::{Project, ProjectBuilder, ProjectBuilderError, RunnerProvider};
 pub use crate::project_call_graph::{ProjectCallGraph, StepSequenceInvocation};
 pub use crate::readings_by_key::ReadingsByKey;

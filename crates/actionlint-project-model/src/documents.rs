@@ -108,6 +108,15 @@ impl ProjectDocument {
         document
     }
 
+    /// This document with a lookup that finds nothing, for a test of what reads the lookup alone.
+    #[cfg(test)]
+    pub(crate) fn with_an_empty_step_and_job_lookup(self) -> Self {
+        Self {
+            step_and_job_lookup: StepAndJobLookup::default(),
+            ..self
+        }
+    }
+
     pub fn id(&self) -> DocumentId {
         self.id
     }

@@ -17,7 +17,7 @@ use actionlint_workflow_documents::model::{
 };
 use actionlint_workflow_documents::model_queries::{
     DistinctRawValues, RunnerHosting, RunnerOperatingSystem, ScheduledJobRunner, StaticCondition,
-    scheduled_runners_of_job, static_condition,
+    static_condition,
 };
 
 pub struct ExcessiveMacOsRunnerUsage {
@@ -80,11 +80,11 @@ impl Rule for ExcessiveMacOsRunnerUsage {
     fn check<'project>(
         &self,
         subject: &&'project Workflow,
-        _context: &RuleContext<'project, WorkflowFile>,
+        context: &RuleContext<'project, WorkflowFile>,
         report: &mut Reporter,
     ) {
         let workflow = *subject;
-        let jobs = mac_os_jobs(workflow);
+        let jobs = mac_os_jobs(workflow, context);
         for trigger in pull_request_update_triggers(workflow) {
             report_superseded_pull_request_runs(workflow, trigger, &jobs, report);
         }
@@ -100,18 +100,24 @@ struct MacOsJob<'project> {
     runners: Vec<ScheduledJobRunner<'project>>,
 }
 
-fn mac_os_jobs(workflow: &Workflow) -> Vec<MacOsJob<'_>> {
+fn mac_os_jobs<'project>(
+    workflow: &'project Workflow,
+    context: &RuleContext<'project, WorkflowFile>,
+) -> Vec<MacOsJob<'project>> {
     workflow
         .jobs
         .iter()
         .flat_map(|jobs| &jobs.jobs)
         .filter_map(|job| {
-            let runners: Vec<ScheduledJobRunner<'_>> = scheduled_runners_of_job(job)?
-                .into_iter()
+            let runners: Vec<ScheduledJobRunner<'project>> = context
+                .matrix_of_job(job)
+                .scheduled_runners()?
+                .iter()
                 .filter(|runner| {
                     runner.operating_system() == RunnerOperatingSystem::MacOs
                         && runner.hosting() == RunnerHosting::GitHubHosted
                 })
+                .cloned()
                 .collect();
             (!runners.is_empty()).then_some(MacOsJob { job, runners })
         })

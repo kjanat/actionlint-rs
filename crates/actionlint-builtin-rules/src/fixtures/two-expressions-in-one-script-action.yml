@@ -1,0 +1,10 @@
+name: tool
+description: a script with two expressions
+inputs:
+  target:
+    description: what to build
+runs:
+  using: composite
+  steps:
+    - run: echo "${{ inputs.target }}" "${{ github.sha }}"
+      shell: bash

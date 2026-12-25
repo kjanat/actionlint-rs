@@ -604,3 +604,42 @@ fn project_document_read_from(
     };
     ProjectDocument::new(source, kind, role, origin, reading.model, problems, layout)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_uses_value_is_known_from_the_lookup_of_its_document_alone() {
+        let mut builder = ProjectBuilder::new();
+        builder
+            .add_document(
+                ".github/workflows/ci.yml",
+                include_str!("fixtures/calls-of-an-action-and-a-workflow-workflow.yml"),
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+        let sites: Vec<UsesSiteId> = builder.uses_sites().iter().map(|site| site.id).collect();
+        let required = |builder: &ProjectBuilder| -> Vec<_> {
+            sites
+                .iter()
+                .map(|site| builder.require_uses_site(*site))
+                .collect()
+        };
+        similar_asserts::assert_eq!(actual: required(&builder), expected: vec![Ok(()), Ok(())]);
+        builder.project.documents = builder
+            .project
+            .documents
+            .into_iter()
+            .map(ProjectDocument::with_an_empty_step_and_job_lookup)
+            .collect();
+        similar_asserts::assert_eq!(
+            actual: required(&builder),
+            expected: sites
+                .iter()
+                .map(|site| Err(ProjectBuilderError::UnknownUsesSite(*site)))
+                .collect::<Vec<_>>()
+        );
+    }
+}

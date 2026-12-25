@@ -207,7 +207,7 @@ fn report_programs_from_the_matrix_that_the_runner_misses(
     else {
         return;
     };
-    let Some(shell) = default_shell_from_the_matrix_of_the_job(job) else {
+    let Some(shell) = default_shell_from_the_matrix_of_the_job(&context.matrix_of_job(job)) else {
         return;
     };
     let program_lookup = context.inherited().program_lookup;

@@ -260,7 +260,8 @@ mod tests {
             let workflow = builder
                 .add_document(
                     "ci.yml",
-                    format!("jobs:\n{jobs}"),
+                    include_str!("fixtures/chain-of-needs-to-fill-workflow.yml")
+                        .replace("  JOBS\n", &jobs),
                     DocumentKind::Workflow,
                     DocumentRole::WorkflowInWorkflowsDirectory,
                 )

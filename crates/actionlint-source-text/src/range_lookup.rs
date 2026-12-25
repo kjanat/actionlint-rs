@@ -77,17 +77,22 @@ impl RangeLookup {
 
     /// The numbers, in ascending order, of the spans that `span` contains.
     pub fn inside(&self, span: Span) -> Vec<usize> {
-        let first = self
-            .ranges_by_start
-            .partition_point(|range| range.start < span.start().to_u32());
-        let mut numbers: Vec<usize> = self.ranges_by_start[first..]
-            .iter()
-            .take_while(|range| range.start <= span.end().to_u32())
+        let mut numbers: Vec<usize> = self
+            .ranges_that_start_inside(span)
             .filter(|range| range.end <= span.end().to_u32())
             .map(|range| range.number)
             .collect();
         numbers.sort_unstable();
         numbers
+    }
+
+    fn ranges_that_start_inside(&self, span: Span) -> impl Iterator<Item = &NumberedRange> {
+        let first = self
+            .ranges_by_start
+            .partition_point(|range| range.start < span.start().to_u32());
+        self.ranges_by_start[first..]
+            .iter()
+            .take_while(move |range| range.start <= span.end().to_u32())
     }
 
     /// The numbers, in ascending order, of the ranges that share a number with `first..=last`.
@@ -213,11 +218,16 @@ mod tests {
             let lookup =
                 RangeLookup::of_spans((0..step_count).map(|step| span(step * 10, step * 10 + 9)));
             let last = (step_count - 1) * 10;
-            lookup.read_ranges(last + 1, last + 2).count()
+            (
+                lookup.read_ranges(last + 1, last + 2).count(),
+                lookup
+                    .ranges_that_start_inside(span(last, last + 9))
+                    .count(),
+            )
         };
         similar_asserts::assert_eq!(
             actual: [10, 10_000].map(ranges_read_at_the_last_step),
-            expected: [1, 1]
+            expected: [(1, 1), (1, 1)]
         );
     }
 }

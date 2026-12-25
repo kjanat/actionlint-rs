@@ -26,16 +26,20 @@ fn project_of_one_document(text: &str, kind: DocumentKind) -> Project {
     builder.build()
 }
 
-fn of_each_run_script<Value>(
-    project: &Project,
-    value_of: impl Fn(&StepSite<'_>, &StepSequenceInvocation<'_>) -> Value,
+fn of_each_run_script<'project, Value>(
+    project: &'project Project,
+    value_of: impl Fn(
+        &ProjectCallGraph<'project>,
+        &StepSite<'project>,
+        &StepSequenceInvocation<'project>,
+    ) -> Value,
 ) -> Vec<Value> {
     let call_graph = ProjectCallGraph::new(project);
     let mut values = Vec::new();
     for site in call_graph.step_sites() {
         if let StepExecution::RunScript(_) = site.step.execution {
             for invocation in call_graph.step_sequence_invocations(site.document, site.owner) {
-                values.push(value_of(&site, &invocation));
+                values.push(value_of(&call_graph, &site, &invocation));
             }
         }
     }
@@ -46,10 +50,10 @@ fn shell_outcomes_of_project(
     project: &Project,
     custom_shells: &CustomShells,
 ) -> Vec<Vec<ShellOutcome>> {
-    of_each_run_script(project, |site, invocation| {
+    of_each_run_script(project, |call_graph, site, invocation| {
         shell_outcomes(
             site.effective_shell(),
-            &site.possible_shells(invocation),
+            &call_graph.possible_shells_in_invocation(site, invocation),
             site.document.source(),
             custom_shells,
         )
@@ -409,7 +413,7 @@ fn a_composite_step_has_no_outcome_without_a_shell_and_no_matrix_for_its_shell_e
 #[test]
 fn the_environment_names_list_the_declared_names_then_the_runtime_names() {
     let environment_names_in = |project: &Project| -> Vec<(Vec<String>, bool)> {
-        of_each_run_script(project, |site, invocation| {
+        of_each_run_script(project, |_, site, invocation| {
             let environment = run_script_environment_names(
                 &site.inherited_environment(invocation),
                 matches!(site.owner, StepSequenceOwner::CompositeAction { .. }),

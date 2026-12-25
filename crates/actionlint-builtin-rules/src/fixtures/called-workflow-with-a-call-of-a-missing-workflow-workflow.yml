@@ -1,0 +1,8 @@
+on: workflow_call
+jobs:
+  tool:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./tool
+  missing:
+    uses: ./.github/workflows/missing.yml

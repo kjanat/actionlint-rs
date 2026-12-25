@@ -19,12 +19,11 @@ use actionlint_workflow_documents::model::{
     TriggerConfiguration, Workflow, WorkflowCallInputType, WorkflowDispatchInputDefinition,
     WorkflowDispatchInputType, WorkflowDispatchInputs, steps_in_sequence,
 };
-use actionlint_workflow_documents::model_queries::{
-    MatrixDomains, MatrixKeyValues, matrix_domains_of,
-};
+use actionlint_workflow_documents::model_queries::{MatrixDomains, MatrixKeyValues};
 
 use crate::documents::ProjectDocument;
 use crate::github_event_payloads::documented_event_payload_type;
+use crate::matrices_of_jobs::MatrixOfJob;
 use crate::step_sites::{StepPosition, StepSite};
 use crate::typed_expressions::types_of_outputs::TypesOfOutputs;
 
@@ -61,16 +60,16 @@ pub(crate) fn job_context_types(
     outputs: &TypesOfOutputs<'_>,
     document: &ProjectDocument,
     workflow_contexts: &ContextTypes,
-    job: &Job,
+    matrix: &MatrixOfJob<'_>,
 ) -> ContextTypes {
-    let all_steps = match &job.kind {
+    let all_steps = match &matrix.job().kind {
         JobKind::StepRunning(step_running) => step_running
             .steps
             .as_ref()
             .map_or(&[][..], |steps| steps.items.as_slice()),
         JobKind::ReusableWorkflowCall(_) => &[],
     };
-    job_context_types_without_steps(outputs, document, workflow_contexts, job).with_context(
+    job_context_types_without_steps(outputs, document, workflow_contexts, matrix).with_context(
         ContextName::Steps,
         steps_context_type(
             outputs,
@@ -84,17 +83,17 @@ pub(crate) fn job_context_types_without_steps(
     outputs: &TypesOfOutputs<'_>,
     document: &ProjectDocument,
     workflow_contexts: &ContextTypes,
-    job: &Job,
+    matrix: &MatrixOfJob<'_>,
 ) -> ContextTypes {
     let strategy_contexts = workflow_contexts.clone().with_context(
         ContextName::Needs,
-        needs_context_type(outputs, document, job),
+        needs_context_type(outputs, document, matrix.job()),
     );
-    let matrix = MatrixValueTyping {
+    let matrix_type = MatrixValueTyping {
         strategy_contexts: &strategy_contexts,
     }
-    .matrix_context_type(job);
-    strategy_contexts.with_context(ContextName::Matrix, matrix)
+    .matrix_context_type(matrix);
+    strategy_contexts.with_context(ContextName::Matrix, matrix_type)
 }
 
 pub(crate) fn manifest_context_types(
@@ -349,8 +348,8 @@ struct MatrixValueTyping<'contexts> {
 }
 
 impl MatrixValueTyping<'_> {
-    fn matrix_context_type(&self, job: &Job) -> ValueType {
-        let Some(strategy) = &job.strategy else {
+    fn matrix_context_type(&self, matrix: &MatrixOfJob<'_>) -> ValueType {
+        let Some(strategy) = &matrix.job().strategy else {
             return ObjectType::strict().into_value_type();
         };
         let Templated::Literal(strategy) = strategy else {
@@ -358,8 +357,8 @@ impl MatrixValueTyping<'_> {
         };
         match &strategy.value.matrix {
             None => ObjectType::strict().into_value_type(),
-            Some(Templated::Literal(matrix)) => {
-                self.literal_matrix_type(&matrix.value, &ListedMatrixValues::of(job))
+            Some(Templated::Literal(literal)) => {
+                self.literal_matrix_type(&literal.value, &ListedMatrixValues::of(&matrix.domains()))
             }
             Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
                 ObjectType::loose().into_value_type()
@@ -503,16 +502,16 @@ enum ListedMatrixValues {
 }
 
 impl ListedMatrixValues {
-    fn of(job: &Job) -> Self {
-        let MatrixDomains::Keys(keys) = matrix_domains_of(job) else {
+    fn of(domains: &MatrixDomains<'_>) -> Self {
+        let MatrixDomains::Keys(keys) = domains else {
             return Self::EveryValue;
         };
         let mut lowercase_names_of_keys_with_every_value = DistinctValues::default();
         let mut places = DistinctValues::default();
         for domain in keys {
-            match domain.values {
+            match &domain.values {
                 MatrixKeyValues::Enumerated(values) => {
-                    places.extend(values.into_iter().map(std::ptr::from_ref));
+                    places.extend(values.iter().map(|value| std::ptr::from_ref(*value)));
                 }
                 MatrixKeyValues::Undetermined => {
                     lowercase_names_of_keys_with_every_value.add(domain.name.to_ascii_lowercase());
@@ -576,6 +575,7 @@ mod tests {
         StepSequenceContextTypes, job_context_types_without_steps, workflow_context_types,
     };
     use crate::documents::DocumentRole;
+    use crate::matrices_of_jobs::MatrixOfJob;
     use crate::project::ProjectBuilder;
     use crate::step_sites::{StepPosition, step_sites_of};
     use crate::typed_expressions::types_of_outputs::TypesOfOutputs;
@@ -616,8 +616,12 @@ mod tests {
             panic!()
         };
         let workflow_contexts = workflow_context_types(&outputs, sites[0].document, workflow);
-        let owner_contexts =
-            job_context_types_without_steps(&outputs, sites[0].document, &workflow_contexts, job);
+        let owner_contexts = job_context_types_without_steps(
+            &outputs,
+            sites[0].document,
+            &workflow_contexts,
+            &MatrixOfJob::new(job),
+        );
         let mut sequence =
             StepSequenceContextTypes::new(&outputs, sites[0].document, owner_contexts);
         let mut typed_steps = 0;

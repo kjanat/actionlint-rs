@@ -531,8 +531,36 @@ impl ProjectDocument {
 
 #[cfg(test)]
 mod tests {
-    use crate::{DocumentRole, ProjectBuilder};
+    use actionlint_source_text::Span;
     use actionlint_workflow_documents::model::DocumentKind;
+
+    use crate::{DocumentRole, ProjectBuilder, ProjectDocument};
+
+    #[test]
+    fn the_step_around_a_place_is_known_from_the_lookup_alone() {
+        let mut builder = ProjectBuilder::new();
+        builder
+            .add_document(
+                "ci.yml",
+                include_str!("fixtures/two-steps-workflow.yml"),
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+        let project = builder.build();
+        let document = &project.documents()[0];
+        let start = document.source().text().find("echo second").unwrap();
+        let place = Span::between_offsets_saturating(start, start + 4);
+        let has_a_step_there =
+            |document: &ProjectDocument| document.first_step_around(place).is_some();
+        similar_asserts::assert_eq!(
+            actual: [
+                has_a_step_there(document),
+                has_a_step_there(&document.clone().with_an_empty_step_and_job_lookup()),
+            ],
+            expected: [true, false]
+        );
+    }
 
     #[test]
     fn each_job_is_reached_once_when_every_job_needs_all_the_earlier_ones() {
@@ -548,7 +576,8 @@ mod tests {
             let workflow = builder
                 .add_document(
                     "ci.yml",
-                    format!("jobs:\n{jobs}"),
+                    include_str!("fixtures/needs-of-every-earlier-job-to-fill-workflow.yml")
+                        .replace("  JOBS\n", &jobs),
                     DocumentKind::Workflow,
                     DocumentRole::WorkflowInWorkflowsDirectory,
                 )

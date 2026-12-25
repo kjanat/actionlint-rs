@@ -208,7 +208,9 @@ fn the_last_of_three_thousand_jobs_in_a_row_needs_every_other() {
             None => format!("  job{number}: {{}}\n"),
         })
         .collect();
-    let project = project_of(&format!("jobs:\n{jobs}"));
+    let project = project_of(
+        &include_str!("fixtures/row-of-needs-to-fill-workflow.yml").replace("  JOBS\n", &jobs),
+    );
     let document = &project.documents()[0];
     let jobs: &[Job] = &document.workflow().unwrap().jobs.as_ref().unwrap().jobs;
     let last = jobs.last().unwrap();

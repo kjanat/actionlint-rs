@@ -1,7 +1,8 @@
+use std::cell::OnceCell;
 use std::collections::HashMap;
 
 use actionlint_diagnostic::RuleId;
-use actionlint_project_model::{DocumentId, ProjectDocument, ReadingsByKey};
+use actionlint_project_model::ProjectDocument;
 use actionlint_source_text::{ByteOffset, ColumnUnit, LineColumn, Span};
 use actionlint_yaml_syntax::{Comment, CommentPlacement};
 
@@ -127,8 +128,27 @@ pub fn directives_of(
     rules: &[RuleDeclaration],
     legacy_rule_names: LegacyRuleNames,
 ) -> DocumentDirectives {
+    directives_with_the_lines_of_scalars(
+        document,
+        rules,
+        legacy_rule_names,
+        LastLinesOfMultiLineScalars::of,
+    )
+}
+
+fn directives_with_the_lines_of_scalars(
+    document: &ProjectDocument,
+    rules: &[RuleDeclaration],
+    legacy_rule_names: LegacyRuleNames,
+    read_lines_of_scalars: impl Fn(&ProjectDocument) -> LastLinesOfMultiLineScalars,
+) -> DocumentDirectives {
     let mut found = DocumentDirectives::default();
-    let lines_of_scalars = ReadingsByKey::default();
+    let lines_of_scalars = OnceCell::new();
+    let last_line_from = |line| {
+        lines_of_scalars
+            .get_or_init(|| read_lines_of_scalars(document))
+            .last_line_from(line)
+    };
     for comment in &document.layout().yaml_stream.comments {
         let Some(untrimmed) = document.source().slice(comment.text_span) else {
             continue;
@@ -141,7 +161,7 @@ pub fn directives_of(
         let text_start = comment.text_span.start().to_usize() + leading_whitespace;
         match parse_directive(
             document,
-            &lines_of_scalars,
+            last_line_from,
             comment,
             (text, text_start),
             rules,
@@ -222,7 +242,7 @@ fn span_of_bytes(start: usize, length: usize) -> Option<Span> {
 
 fn parse_directive(
     document: &ProjectDocument,
-    lines_of_scalars: &ReadingsByKey<DocumentId, LastLinesOfMultiLineScalars>,
+    last_line_from: impl Fn(u32) -> u32,
     comment: &Comment,
     (text, text_start): (&str, usize),
     rules: &[RuleDeclaration],
@@ -319,9 +339,7 @@ fn parse_directive(
         placement,
         lines: LineRange {
             first: target,
-            last: lines_of_scalars
-                .get_or_read(document.id(), || LastLinesOfMultiLineScalars::of(document))
-                .last_line_from(target),
+            last: last_line_from(target),
         },
         selectors: parsed,
         reason: reason.map(str::to_owned),
@@ -419,4 +437,47 @@ fn last_line_with_content(document: &ProjectDocument, scalar: Span) -> Option<u3
         document,
         ByteOffset::new(scalar.start().to_u32().checked_add(content_end)?),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use actionlint_project_model::{DocumentRole, ProjectBuilder};
+    use actionlint_workflow_documents::model::DocumentKind;
+
+    use super::*;
+    use crate::suppression::suppression_policy_rule_declarations;
+
+    #[test]
+    fn the_directives_of_a_file_share_one_reading_of_its_multi_line_scalars() {
+        let mut builder = ProjectBuilder::new();
+        builder
+            .add_document(
+                "ci.yml",
+                include_str!("fixtures/three-directives-workflow.yml"),
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+        let project = builder.build();
+        let reading_count = Cell::new(0);
+        let found = directives_with_the_lines_of_scalars(
+            &project.documents()[0],
+            &suppression_policy_rule_declarations().unwrap(),
+            LegacyRuleNames::default(),
+            |document| {
+                reading_count.set(reading_count.get() + 1);
+                LastLinesOfMultiLineScalars::of(document)
+            },
+        );
+        similar_asserts::assert_eq!(actual: found.invalid, expected: []);
+        let line_counts: Vec<u32> = found
+            .directives
+            .iter()
+            .map(|directive| directive.lines.last - directive.lines.first + 1)
+            .collect();
+        similar_asserts::assert_eq!(actual: line_counts, expected: [3, 1, 1]);
+        similar_asserts::assert_eq!(actual: reading_count.get(), expected: 1);
+    }
 }

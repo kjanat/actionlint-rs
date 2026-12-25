@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use actionlint_diagnostic::{GithubRejection, Location};
 use actionlint_project_model::{
-    CallChains, Project, ProjectDocument, UnavailableReference, UsesLocation,
+    CallChains, MatrixOfJob, Project, ProjectDocument, UnavailableReference, UsesLocation,
 };
 use actionlint_source_text::SourceId;
 use actionlint_workflow_documents::model::{
@@ -137,7 +137,13 @@ impl<'project, S: Subject> RuleContext<'project, S> {
         self.shared_readings.call_chains()
     }
 
-    /// The matrix domains of a job in the document of the scope, which every occurrence shares.
+    /// The matrix of a job in the document of the scope, which every rule shares.
+    pub fn matrix_of_job(&self, job: &'project Job) -> Rc<MatrixOfJob<'project>> {
+        self.shared_readings
+            .matrix_of_job(self.scope.document.id(), job)
+    }
+
+    /// The matrix domains of a job in the document of the scope, which every rule shares.
     pub fn matrix_domains_of(&self, job: &'project Job) -> Rc<MatrixDomains<'project>> {
         self.shared_readings
             .matrix_domains_of(self.scope.document.id(), job)

@@ -16,7 +16,7 @@ use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{RunsOn as RunsOnDeclaration, Templated};
 use actionlint_workflow_documents::model_queries::{
     RunnerHosting, RunnerLabelsOfCombination, RunnerOperatingSystem, ScheduledJobRunner,
-    github_hosted_runner_architecture, scheduled_runners_of_job,
+    github_hosted_runner_architecture,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -64,7 +64,8 @@ impl Rule for RunnerSupport {
         let Some(as_of) = project.assessment_date() else {
             return;
         };
-        let Some(runners) = scheduled_runners_of_job(subject.job) else {
+        let matrix = context.matrix_of_job(subject.job);
+        let Some(runners) = matrix.scheduled_runners() else {
             return;
         };
         let provider = project.runner_provider();
@@ -74,7 +75,7 @@ impl Rule for RunnerSupport {
         };
         let span = support_span(subject.runs_on);
         let mut reported: Vec<(&'static str, String)> = Vec::new();
-        for runner in &runners {
+        for runner in runners {
             let candidates = candidates_of(runner, provider);
             for problem in
                 runner_support_problems(&catalog, &candidates, &self.repository_service, as_of)

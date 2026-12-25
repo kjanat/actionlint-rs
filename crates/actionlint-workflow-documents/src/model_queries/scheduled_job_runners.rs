@@ -67,22 +67,32 @@ impl ScheduledJobRunner<'_> {
 ///
 /// [scheduled-job-runners]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/runners/scheduled_job_runners.go#L15-L54
 pub fn scheduled_runners_of_job(job: &Job) -> Option<Vec<ScheduledJobRunner<'_>>> {
+    scheduled_runners_of_combinations(job, matrix_combinations_of(job).as_deref())
+}
+
+/// [`scheduled_runners_of_job`] for a caller that has the combinations of the matrix of the job, as
+/// [`matrix_combinations_of`] gives them.
+pub fn scheduled_runners_of_combinations<'job>(
+    job: &'job Job,
+    combinations_of_the_matrix: Option<&[MatrixCombinationValues<'job>]>,
+) -> Option<Vec<ScheduledJobRunner<'job>>> {
     let JobKind::StepRunning(step_running) = &job.kind else {
         return None;
     };
     let runs_on = step_running.runs_on.as_ref()?;
+    let without_a_matrix = [Vec::new()];
     let combinations = match &job.strategy {
-        None => vec![Vec::new()],
-        Some(Templated::Literal(strategy)) if strategy.value.matrix.is_none() => vec![Vec::new()],
-        Some(_) => matrix_combinations_of(job)?,
+        None => &without_a_matrix,
+        Some(Templated::Literal(strategy)) if strategy.value.matrix.is_none() => &without_a_matrix,
+        Some(_) => combinations_of_the_matrix?,
     };
     Some(
         combinations
-            .into_iter()
+            .iter()
             .map(|combination| ScheduledJobRunner {
-                labels: runs_on_labels(runs_on, &combination)
+                labels: runs_on_labels(runs_on, combination)
                     .unwrap_or(RunnerLabelsOfCombination::Undetermined),
-                matrix_combination: combination,
+                matrix_combination: combination.clone(),
             })
             .collect(),
     )

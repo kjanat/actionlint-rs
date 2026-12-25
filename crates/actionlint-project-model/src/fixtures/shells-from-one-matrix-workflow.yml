@@ -1,0 +1,14 @@
+on: push
+jobs:
+  test:
+    strategy:
+      matrix:
+        shell: [bash, sh]
+        system: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.system }}
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - run: echo first
+      - run: echo second

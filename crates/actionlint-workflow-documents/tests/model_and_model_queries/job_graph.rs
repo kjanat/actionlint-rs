@@ -49,7 +49,9 @@ fn a_cycle_through_five_thousand_jobs_rejects_the_need_of_each_job() {
             format!("  job{number}: {{needs: job{next}}}\n")
         })
         .collect();
-    let workflow = lowered_workflow(&format!("jobs:\n{jobs}"));
+    let workflow = lowered_workflow(
+        &include_str!("fixtures/cycle-of-needs-to-fill-workflow.yml").replace("  JOBS\n", &jobs),
+    );
     let graph = job_graph_of(&workflow);
     similar_asserts::assert_eq!(actual: graph.entry, expected: JobGraphEntry::NoJobWithoutNeeds);
     let mut needs_without_a_cycle = graph.rejected_needs.clone();

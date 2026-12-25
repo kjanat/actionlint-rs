@@ -89,6 +89,18 @@ mod tests {
     }
 
     #[test]
+    fn a_question_about_one_place_reads_none_of_a_thousand_errors() {
+        let mut errors =
+            PlacesOfErrors::new((0..1000).map(|number| place(0, 10 * number, 10 * number + 5)));
+        errors.locations.clear();
+        similar_asserts::assert_eq!(
+            actual: [place(0, 0, 9), place(0, 9990, 9999), place(0, 9991, 9999)]
+                .map(|location| errors.has_one_within(location)),
+            expected: [true, true, false]
+        );
+    }
+
+    #[test]
     fn an_error_inside_a_step_without_a_written_shell_stands_beside_its_shell() {
         let errors = PlacesOfErrors::new([place(0, 10, 12), place(0, 50, 60)]);
         let step = place(0, 0, 30);

@@ -12,12 +12,10 @@ use actionlint_rule_analysis::rule_interface::{
 use actionlint_rule_analysis::subjects::{RunsOn, RunsOnView};
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
-    EmbeddedExpression, Job, RawValueKind, RunsOn as RunsOnDeclaration, ScalarValue, Spanned,
-    Templated,
+    EmbeddedExpression, RawValueKind, RunsOn as RunsOnDeclaration, ScalarValue, Spanned, Templated,
 };
 use actionlint_workflow_documents::model_queries::{
-    MatrixDomains, MatrixKeyDomain, MatrixKeyValues, RunnerLabelsOfCombination, matrix_domains_of,
-    matrix_key_name, scheduled_runners_of_job,
+    MatrixDomains, MatrixKeyDomain, MatrixKeyValues, RunnerLabelsOfCombination, matrix_key_name,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -189,7 +187,7 @@ impl Rule for RunnerLabel {
         report: &mut Reporter,
     ) {
         if let RunnerProvider::RunnerInventory(inventory) = context.project().runner_provider() {
-            check_runner_inventory(subject, inventory, report);
+            check_runner_inventory(subject, context, inventory, report);
         }
         let runs_on = match subject.runs_on {
             Templated::Literal(runs_on) => runs_on,
@@ -226,7 +224,7 @@ impl Rule for RunnerLabel {
             }
         };
         check_label_conflicts(labels, report);
-        check_matrix_label_conflicts(subject.job, labels, report);
+        check_matrix_label_conflicts(&context.matrix_domains_of(subject.job), labels, report);
         if let RepositoryRunnerLabels::Declared(patterns) = &self.repository_runner_labels {
             check_unknown_labels(labels, patterns, report);
         }
@@ -239,19 +237,21 @@ impl Rule for RunnerLabel {
 /// - [`snapshot.go`, lines 145 to 165][resolve]
 ///
 /// [resolve]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/runners/snapshot.go#L145-L165
-fn check_runner_inventory(
-    subject: &RunsOnView<'_>,
+fn check_runner_inventory<'project>(
+    subject: &RunsOnView<'project>,
+    context: &RuleContext<'project, RunsOn>,
     inventory: &RunnerInventory,
     report: &mut Reporter,
 ) {
     if !inventory.answers_runner_selections() {
         return;
     }
-    let Some(runners) = scheduled_runners_of_job(subject.job) else {
+    let matrix = context.matrix_of_job(subject.job);
+    let Some(runners) = matrix.scheduled_runners() else {
         return;
     };
     let mut unmatched: Vec<(&[String], Option<&str>)> = Vec::new();
-    for runner in &runners {
+    for runner in runners {
         let RunnerLabelsOfCombination::Known {
             labels,
             runner_group,
@@ -370,7 +370,11 @@ fn check_label_conflicts(labels: &[Templated<String>], report: &mut Reporter) {
     }
 }
 
-fn check_matrix_label_conflicts(job: &Job, labels: &[Templated<String>], report: &mut Reporter) {
+fn check_matrix_label_conflicts(
+    domains: &MatrixDomains<'_>,
+    labels: &[Templated<String>],
+    report: &mut Reporter,
+) {
     let fixed: Vec<(&Spanned<String>, &'static [RunnerImage])> = labels
         .iter()
         .filter_map(|label| match label {
@@ -380,7 +384,7 @@ fn check_matrix_label_conflicts(job: &Job, labels: &[Templated<String>], report:
             Templated::SingleExpression(_) | Templated::Interpolated(_) => None,
         })
         .collect();
-    let MatrixDomains::Keys(keys) = matrix_domains_of(job) else {
+    let MatrixDomains::Keys(keys) = domains else {
         return;
     };
     for label in labels {
