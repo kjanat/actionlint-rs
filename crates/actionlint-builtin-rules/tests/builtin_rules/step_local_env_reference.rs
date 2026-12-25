@@ -66,6 +66,37 @@ fn an_env_name_that_only_an_earlier_step_declares_is_empty_in_a_later_step() {
 }
 
 #[test]
+fn each_reference_of_one_expression_is_compared_with_the_names_around_the_step() {
+    similar_asserts::assert_eq!(
+        actual: reported(indoc! {r#"
+            on: push
+            env:
+              OF_THE_WORKFLOW: a
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                env:
+                  OF_THE_JOB: b
+                steps:
+                  - run: echo hi
+                    env:
+                      FIRST: c
+                      OF_THE_WORKFLOW: c
+                      OF_THE_JOB: c
+                      OF_THE_STEP: c
+                      LAST: c
+                  - run: echo ${{ env.FIRST || env.OF_THE_WORKFLOW || env.OF_THE_JOB || env.OF_THE_STEP || env.LAST }}
+                    env:
+                      OF_THE_STEP: d
+        "#})
+        .into_iter()
+        .map(|(_, text, _, _)| text)
+        .collect::<Vec<_>>(),
+        expected: ["env.FIRST", "env.LAST"]
+    );
+}
+
+#[test]
 fn a_name_the_job_declares_or_an_earlier_step_may_export_is_not_reported() {
     for workflow in [
         indoc! {r#"

@@ -1,3 +1,5 @@
+use std::cell::LazyCell;
+
 use actionlint_diagnostic::{DiagnosticWording, Location, Severity};
 use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
 use actionlint_github_actions_expressions::syntax::{Expression as ExpressionNode, ExpressionKind};
@@ -53,6 +55,7 @@ impl Rule for StepLocalEnvReference {
             return;
         };
         let platform = settings.runner.platform;
+        let around_the_step = LazyCell::new(|| VariablesAroundAStep::of(&site));
         for node in evaluated_subexpressions(&subject.expression.expression) {
             let Some(name) = environment_reference(node) else {
                 continue;
@@ -60,7 +63,7 @@ impl Rule for StepLocalEnvReference {
             let Some(declaration) = variable_of_an_earlier_step(&earlier, name, platform) else {
                 continue;
             };
-            if job_or_step_may_declare(&site, name, platform) {
+            if around_the_step.may_declare(name, platform) {
                 continue;
             }
             let span = source_span(subject.expression, node.span);
@@ -161,36 +164,53 @@ fn variable_of_an_earlier_step<'project>(
     (!set_for_later_steps).then_some(variable)
 }
 
-/// Whether the `env` of the workflow, the job or the step itself declares the name, or the check
-/// cannot list what they and the `defaults` declare.
-fn job_or_step_may_declare(site: &StepSite<'_>, reference: &str, platform: RunnerPlatform) -> bool {
-    let StepSequenceOwner::Job { workflow, job } = site.owner else {
-        return true;
-    };
-    let JobKind::StepRunning(step_running) = &job.kind else {
-        return true;
-    };
-    let may_export = |span| text_may_export_variables(site.document, span);
-    let declares = |name: &str| {
-        name == reference
-            || (platform == RunnerPlatform::Windows && equals_ordinal_ignore_case(name, reference))
-    };
-    let in_an_environment = [
-        workflow.environment_variables.as_ref(),
-        step_running.environment_variables.as_ref(),
-        site.step.environment_variables(),
-    ]
-    .into_iter()
-    .flatten()
-    .any(|environment| {
-        may_export(environment.span())
-            || listed_names(environment).is_none_or(|names| names.into_iter().any(declares))
-    });
-    let in_the_defaults = [workflow.defaults.as_ref(), step_running.defaults.as_ref()]
-        .into_iter()
-        .flatten()
-        .any(|defaults| may_export(defaults.span));
-    in_an_environment || in_the_defaults
+/// The variables that the `env` of the workflow, the job and the step itself declare.
+enum VariablesAroundAStep<'project> {
+    Listed(Vec<&'project str>),
+    /// The file leaves some of the names open, or the `env` or `defaults` may export more.
+    NotAllListed,
+}
+
+impl<'project> VariablesAroundAStep<'project> {
+    fn of(site: &StepSite<'project>) -> Self {
+        let StepSequenceOwner::Job { workflow, job } = site.owner else {
+            return Self::NotAllListed;
+        };
+        let JobKind::StepRunning(step_running) = &job.kind else {
+            return Self::NotAllListed;
+        };
+        let environments = [
+            workflow.environment_variables.as_ref(),
+            step_running.environment_variables.as_ref(),
+            site.step.environment_variables(),
+        ];
+        let defaults = [workflow.defaults.as_ref(), step_running.defaults.as_ref()];
+        let mut spans = environments
+            .into_iter()
+            .flatten()
+            .map(Templated::span)
+            .chain(defaults.into_iter().flatten().map(|defaults| defaults.span));
+        if spans.any(|span| text_may_export_variables(site.document, span)) {
+            return Self::NotAllListed;
+        }
+        environments
+            .into_iter()
+            .flatten()
+            .map(listed_names)
+            .collect::<Option<Vec<_>>>()
+            .map_or(Self::NotAllListed, |names| Self::Listed(names.concat()))
+    }
+
+    fn may_declare(&self, reference: &str, platform: RunnerPlatform) -> bool {
+        match self {
+            Self::Listed(names) => names.iter().any(|name| {
+                *name == reference
+                    || (platform == RunnerPlatform::Windows
+                        && equals_ordinal_ignore_case(name, reference))
+            }),
+            Self::NotAllListed => true,
+        }
+    }
 }
 
 fn listed_names(environment: &Templated<EnvironmentVariables>) -> Option<Vec<&str>> {
