@@ -1,5 +1,3 @@
-use indoc::{formatdoc, indoc};
-
 use crate::common::{ProjectFixture, findings};
 
 const RULE: &str = "action-replaceable-by-runner-tool";
@@ -7,49 +5,14 @@ const RULE: &str = "action-replaceable-by-runner-tool";
 /// The inputs follow the [`action.yml`][action] of the `stable` branch.
 ///
 /// [action]: https://github.com/dtolnay/rust-toolchain/blob/e3de266d830a87de7ef0d2a8fd0427848d6e58f1/action.yml
-const DTOLNAY_RUST_TOOLCHAIN_AT_STABLE: &str = indoc! {r#"
-    name: rustup toolchain install
-    description: Install the Rust toolchain
-    inputs:
-      toolchain:
-        required: false
-        default: stable
-      targets:
-        required: false
-      target:
-        required: false
-      components:
-        required: false
-    runs:
-      using: composite
-      steps:
-        - run: rustup toolchain install
-          shell: bash
-"#};
+const DTOLNAY_RUST_TOOLCHAIN_AT_STABLE: &str =
+    include_str!("testdata/action_replaceable_by_runner_tool/dtolnay-rust-toolchain-action.yml");
 
 /// The inputs follow the [`action.yml`][action] of `v1`.
 ///
 /// [action]: https://github.com/actions-rs/toolchain/blob/16499b5e05bf2e26879000db0c1d13f7e13fa3af/action.yml
-const ACTIONS_RS_TOOLCHAIN: &str = indoc! {r#"
-    name: rust-toolchain
-    description: Install the Rust toolchain
-    inputs:
-      toolchain:
-        required: false
-      target:
-        required: false
-      default:
-        default: false
-      override:
-        default: false
-      profile:
-        required: false
-      components:
-        required: false
-    runs:
-      using: node12
-      main: dist/index.js
-"#};
+const ACTIONS_RS_TOOLCHAIN: &str =
+    include_str!("testdata/action_replaceable_by_runner_tool/actions-rs-toolchain-action.yml");
 
 fn help_texts(workflow: &str) -> Vec<String> {
     let mut fixture = ProjectFixture::new();
@@ -75,15 +38,11 @@ fn help_texts(workflow: &str) -> Vec<String> {
 }
 
 fn command_for(uses: &str, inputs: &str) -> Option<String> {
-    help_texts(&formatdoc! {r#"
-        on: push
-        jobs:
-          build:
-            runs-on: ubuntu-latest
-            steps:
-              - uses: {uses}
-                with: {inputs}
-    "#})
+    let workflow =
+        include_str!("testdata/action_replaceable_by_runner_tool/call-with-inputs-workflow.yml")
+            .replace("CALLED_ACTION", uses)
+            .replace("INPUTS", inputs);
+    help_texts(&workflow)
     .pop()
     .map(|help| {
         help.trim_start_matches("run: ")
@@ -212,14 +171,7 @@ fn the_finding_names_the_tool_and_the_action_at_the_uses_line() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        indoc! {r#"
-            on: push
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - uses: dtolnay/rust-toolchain@stable
-        "#},
+        include_str!("testdata/action_replaceable_by_runner_tool/call-without-inputs-workflow.yml"),
     );
     fixture.remote_manifest(
         "dtolnay",
@@ -244,16 +196,14 @@ fn the_finding_names_the_tool_and_the_action_at_the_uses_line() {
 fn a_step_that_the_command_cannot_replace_gives_no_finding() {
     let number_of_findings = |workflow_keys: &str, job_keys: &[&str], step_keys: &str| {
         let job_keys = job_keys.join("\n    ");
-        help_texts(&formatdoc! {r#"
-            on: push
-            {workflow_keys}
-            jobs:
-              build:
-                {job_keys}
-                steps:
-                  - uses: dtolnay/rust-toolchain@stable
-                    {step_keys}
-        "#})
+        help_texts(
+            &include_str!(
+                "testdata/action_replaceable_by_runner_tool/call-with-other-keys-workflow.yml"
+            )
+            .replace("WORKFLOW_KEYS:", workflow_keys)
+            .replace("JOB_KEYS:", &job_keys)
+            .replace("STEP_KEYS:", step_keys),
+        )
         .len()
     };
     let env = "env: {}";

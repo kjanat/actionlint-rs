@@ -12,8 +12,9 @@ use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_rule_analysis::rule_runner::RuleSet;
-use actionlint_rule_analysis::subjects::DocumentFile;
+use actionlint_rule_analysis::subjects::{DocumentFile, RunScript, RunScriptView};
 use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model_queries::RunnerPlatform;
 use indoc::{formatdoc, indoc};
 
 fn file_on_github(repository: &str, path: &str, git_ref: &str) -> RemoteFileLocation {
@@ -54,6 +55,28 @@ impl Rule for ReportsEachDocumentWithoutReadingItsCallers {
             subject.source().full_span(),
             "document seen",
         );
+    }
+}
+
+const SCRIPT_ON_LINUX: RuleCode = RuleCode::new("script-on-linux", Severity::Error);
+
+struct ReportsEachScriptThatACallerRunsOnLinux;
+
+impl Rule for ReportsEachScriptThatACallerRunsOnLinux {
+    type Subject = RunScript;
+
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("reports-scripts-on-linux", "test rule", &[&SCRIPT_ON_LINUX]);
+
+    fn check<'project>(
+        &self,
+        subject: &RunScriptView<'project>,
+        context: &RuleContext<'project, RunScript>,
+        report: &mut Reporter,
+    ) {
+        if context.inherited().runner.platform == RunnerPlatform::MacOsOrLinux {
+            report.report(&SCRIPT_ON_LINUX, subject.step.span, "script on Linux");
+        }
     }
 }
 
@@ -320,4 +343,66 @@ fn a_finding_in_a_remote_action_from_a_rule_that_reads_no_caller_names_every_cal
             ),
         ]
     );
+}
+
+/// The rule names the calls from the job that runs the script on, and that job can be in the remote
+/// workflow.
+#[test]
+fn a_finding_that_one_job_of_a_remote_workflow_causes_names_the_calls_of_that_workflow_as_well() {
+    let mut builder = ProjectBuilder::new();
+    add_calling_workflow(
+        &mut builder,
+        include_str!("fixtures/direct-calls-and-a-call-of-a-remote-workflow-workflow.yml"),
+    );
+    let flows = builder
+        .add_remote_document(
+            &file_on_github("octo-org/flows", ".github/workflows/build.yml", "v1"),
+            include_str!("fixtures/remote-workflow-that-calls-an-action-on-linux-workflow.yml"),
+            DocumentKind::Workflow,
+            DocumentRole::ReusableWorkflowReferencedByUses,
+        )
+        .unwrap();
+    let shared_action = add_remote_action(
+        &mut builder,
+        "shared",
+        include_str!("fixtures/one-script-action.yml"),
+    );
+    let call_of_the_workflow = "octo-org/flows/.github/workflows/build.yml@v1";
+    let calls_with_direct_linux = [
+        "octo-org/shared@on-linux",
+        call_of_the_workflow,
+        "octo-org/shared@on-linux-in-the-remote-workflow",
+    ];
+    let every_call_of_the_action = [
+        "octo-org/shared@on-windows",
+        "octo-org/shared@on-linux",
+        "octo-org/shared@on-windows-in-the-remote-workflow",
+        "octo-org/shared@on-linux-in-the-remote-workflow",
+    ];
+    for uses in every_call_of_the_action {
+        resolve_each_uses_that_names(&mut builder, uses, shared_action);
+    }
+    let site = builder
+        .uses_sites()
+        .iter()
+        .find(|site| site.specification.text.value == call_of_the_workflow)
+        .map(|site| site.id)
+        .unwrap();
+    builder
+        .resolve_uses(site, UsesResolution::ReusableWorkflow(flows))
+        .unwrap();
+    let project = builder.build();
+    let rules = RuleSet::new()
+        .with_rule(ReportsEachScriptThatACallerRunsOnLinux)
+        .unwrap();
+    let mut findings = findings_with_their_calls(&project, &analyze(&project, &rules));
+    for finding in &mut findings {
+        finding.reported_through.sort_unstable();
+    }
+    let mut expected = finding(
+        &format!("github.com/octo-org/shared/action.yml@{REMOTE_COMMIT}"),
+        &calls_with_direct_linux,
+    );
+    expected.reported_through.sort_unstable();
+    similar_asserts::assert_eq!(actual: findings, expected: [expected]);
 }

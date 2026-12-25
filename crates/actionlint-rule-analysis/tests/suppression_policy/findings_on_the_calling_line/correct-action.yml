@@ -1,0 +1,7 @@
+name: Correct
+description: Do something
+runs:
+  using: composite
+  steps:
+    - run: echo
+      shell: bash

@@ -302,8 +302,8 @@ built-in rules. A check in the browser runs no plugin and uses
   exact spans and the file dialects depend on it.
 - **Aliases:** a finding behind a YAML alias is reported once at the anchor,
   with each alias use as a reported-through location. A finding about one call,
-  such as a missing input, stands at the `uses:` value of that call, also when
-  that value is an alias.
+  such as a missing input, stands at the `uses:` value of that call, or at the
+  alias that repeats that value, its step, its list of steps or its job.
 - **Alias budget:** a reader that replaces aliases by their anchored nodes
   stops when they add more nodes or source bytes than the maximums of
   `measure_alias_expansion`. A workflow or an action manifest past them has no

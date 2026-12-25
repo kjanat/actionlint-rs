@@ -1,0 +1,9 @@
+name: Misspells a key
+description: d
+inputs:
+  mode:
+    description: d
+    requred: true
+runs:
+  using: node24
+  main: index.js

@@ -1,0 +1,14 @@
+name: Setup
+description: d
+inputs:
+  mode:
+    default: quick
+runs:
+  using: composite
+  steps:
+    - if: inputs.mode == 'full'
+      run: script-of-the-full-mode
+      shell: bash
+    - if: github.ref_type && runner.os == 'Windows'
+      run: script-for-windows
+      shell: bash

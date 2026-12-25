@@ -1,0 +1,19 @@
+name: Setup
+description: d
+inputs:
+  cache:
+    default: true
+  token:
+    default: ${{ github.token }}
+  path:
+    description: no default
+  version:
+    default: 1.20
+  delay:
+    default: 0.00001
+runs:
+  using: composite
+  steps:
+    - if: CONDITION
+      run: echo
+      shell: bash

@@ -2,7 +2,7 @@ use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_diagnostic::Severity;
 use actionlint_project_model::Project;
 use actionlint_rule_analysis::project_analysis::analyze;
-use indoc::{formatdoc, indoc};
+use indoc::indoc;
 
 use crate::common::ProjectFixture;
 
@@ -54,25 +54,14 @@ fn findings_on_calling_lines(project: &Project) -> Vec<FindingOnACallingLine> {
 }
 
 fn workflow_with_one_step(uses: &str) -> String {
-    formatdoc! {r#"
-        on: push
-        jobs:
-          build:
-            runs-on: ubuntu-latest
-            steps:
-              - uses: {uses}
-    "#}
+    include_str!("testdata/unpinned_reference_inside_called_file/one-step-workflow.yml")
+        .replace("CALLED_ACTION", uses)
 }
 
 fn composite_action(steps: &str) -> String {
     let steps: String = steps.lines().map(|line| format!("    {line}\n")).collect();
-    formatdoc! {r#"
-        name: n
-        description: d
-        runs:
-          using: composite
-          steps:
-        {steps}"#}
+    include_str!("testdata/unpinned_reference_inside_called_file/composite-action.yml")
+        .replace("    - STEPS\n", &steps)
 }
 
 #[test]
@@ -147,14 +136,8 @@ fn a_container_image_without_a_digest_is_an_unpinned_place_in_a_step_and_as_the_
             .collect::<Vec<_>>()
     };
     let docker_action = |image: &str| {
-        formatdoc! {r#"
-            name: n
-            description: d
-            runs:
-              using: docker
-              image: {image}
-              pre-entrypoint: before.sh
-        "#}
+        include_str!("testdata/unpinned_reference_inside_called_file/docker-action.yml")
+            .replace("IMAGE", image)
     };
     let unpinned = |image: &str| {
         vec![(
@@ -311,26 +294,15 @@ fn a_pinned_reusable_workflow_that_calls_an_action_by_tag_is_a_warning() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        &formatdoc! {r#"
-            on: push
-            jobs:
-              call:
-                uses: {uses}
-        "#},
+        &include_str!("testdata/unpinned_reference_inside_called_file/workflow-call-workflow.yml")
+            .replace("CALLED_WORKFLOW", &uses),
     );
     fixture.remote_workflow(
         "octo",
         "flows",
         COMMIT,
         &uses,
-        indoc! {r#"
-            on: workflow_call
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - uses: actions/checkout@v4
-        "#},
+        include_str!("testdata/unpinned_reference_inside_called_file/called-workflow.yml"),
     );
     similar_asserts::assert_eq!(
         actual: findings_on_calling_lines(&fixture.build())

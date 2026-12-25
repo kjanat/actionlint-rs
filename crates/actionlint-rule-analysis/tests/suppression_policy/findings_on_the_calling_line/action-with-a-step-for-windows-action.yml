@@ -1,0 +1,11 @@
+name: Setup
+description: Set something up
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Windows'
+      run: script-for-windows
+      shell: cmd
+    - if: runner.os != 'Windows'
+      run: script-for-other-systems
+      shell: bash

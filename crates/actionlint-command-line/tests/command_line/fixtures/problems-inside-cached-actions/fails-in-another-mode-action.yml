@@ -1,0 +1,12 @@
+name: Fails in another mode
+description: d
+inputs:
+  mode:
+    description: d
+    default: quick
+runs:
+  using: composite
+  steps:
+    - if: inputs.mode == 'full'
+      run: echo
+      shell: cmd

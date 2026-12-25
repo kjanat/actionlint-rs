@@ -746,15 +746,8 @@ fn a_composite_shell_that_picks_a_windows_name_at_run_time_is_unreported_on_linu
 fn sh_is_a_built_in_shell_on_windows() {
     let reported = |shell: &str| {
         workflow_findings(
-            &formatdoc! {r#"
-                on: push
-                jobs:
-                  test:
-                    runs-on: windows-latest
-                    steps:
-                      - run: echo
-                        shell: {shell}
-            "#},
+            &include_str!("testdata/shell_name/step-with-a-shell-on-windows-workflow.yml")
+                .replace("SHELL", shell),
             RULE,
         )
         .into_iter()

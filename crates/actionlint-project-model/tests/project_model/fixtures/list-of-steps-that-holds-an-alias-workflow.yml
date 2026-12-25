@@ -1,0 +1,18 @@
+on: push
+permissions: {}
+jobs:
+  other:
+    runs-on: ubuntu-latest
+    steps:
+      - &Step
+        uses: octo/setup@v1
+  every-run:
+    runs-on: ubuntu-latest
+    steps: &Steps
+      - *Step
+      - if: github.ref_type == 'tag'
+        uses: octo/setup@v1
+  under-a-condition:
+    if: CONDITION
+    runs-on: ubuntu-latest
+    steps: *Steps

@@ -1,12 +1,11 @@
 use actionlint_diagnostic::Location;
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, CallChainOutcome, DocumentId, DocumentRole,
-    EvaluationPoint, Project, ProjectBuilder, UsesResolution, UsesSiteId,
-    ValuesThatDecideConditions, files_behind_call, outcome_of_a_finding_behind_a_call,
+    EvaluationPoint, FindingBehindCalls, Project, ProjectBuilder, UsesResolution, UsesSiteId,
+    ValuesThatDecideConditions, call_that_reaches_a_finding, calls_at, files_behind_call,
 };
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::model::{DocumentKind, UsesReference};
-use indoc::{formatdoc, indoc};
 
 use crate::file_on_github;
 
@@ -90,11 +89,34 @@ impl CallingProject {
     }
 
     fn outcome_at(&self, text: &str, deciding: ValuesThatDecideConditions) -> CallChainOutcome {
-        let site = self.project.uses_site(self.call).unwrap();
-        let call = Location {
-            source: site.location.document.source(),
-            span: site.specification.occurrence_span(),
+        let call = self.project.uses_site(self.call).unwrap();
+        let place = Location {
+            source: call.location.document.source(),
+            span: call.specification.occurrence_span(),
         };
+        self.outcome_behind_the_calls_at(place, text, &[], deciding)
+    }
+
+    /// The places where the files write each call of the action, in the order of the files.
+    fn places_that_call(&self, uses: &str) -> Vec<Location> {
+        self.project
+            .uses_sites()
+            .iter()
+            .filter(|site| site.specification.text.value == uses)
+            .map(|site| Location {
+                source: site.location.document.source(),
+                span: site.specification.occurrence_span(),
+            })
+            .collect()
+    }
+
+    fn outcome_behind_the_calls_at(
+        &self,
+        place: Location,
+        text: &str,
+        reported_through: &[Location],
+        deciding: ValuesThatDecideConditions,
+    ) -> CallChainOutcome {
         let (origin, start) = self
             .called
             .iter()
@@ -111,15 +133,16 @@ impl CallingProject {
             )
             .unwrap(),
         };
-        outcome_of_a_finding_behind_a_call(
-            &self.project,
-            call,
-            origin,
-            finding,
-            EvaluationPoint::StepRun,
-            deciding,
-        )
-        .unwrap()
+        let finding = FindingBehindCalls {
+            document: origin,
+            place: finding,
+            point: EvaluationPoint::StepRun,
+            reported_through,
+        };
+        let calls = calls_at(&self.project, place);
+        call_that_reaches_a_finding(&self.project, &calls, finding, deciding)
+            .unwrap()
+            .outcome
     }
 }
 
@@ -133,39 +156,13 @@ const UNKNOWN: CallChainOutcome = CallChainOutcome::CallDependsOnConditionDecide
 fn the_inputs_of_a_step_decide_the_conditions_of_the_composite_action_it_calls() {
     let outcome = |with: &str, condition: &str| {
         CallingProject::new(
-            &formatdoc! {r#"
-                on: push
-                jobs:
-                  build:
-                    runs-on: macos-latest
-                    steps:
-                      - uses: octo/setup@v1
-                        with: {with}
-            "#},
+            &include_str!("fixtures/caller-with-inputs-on-macos-workflow.yml")
+                .replace("INPUTS", with),
             &[CalledFile {
                 uses: "octo/setup@v1",
                 kind: DocumentKind::ActionManifest,
-                text: &formatdoc! {r#"
-                    name: Setup
-                    description: d
-                    inputs:
-                      cache:
-                        default: true
-                      token:
-                        default: ${{{{ github.token }}}}
-                      path:
-                        description: no default
-                      version:
-                        default: 1.20
-                      delay:
-                        default: 0.00001
-                    runs:
-                      using: composite
-                      steps:
-                        - if: {condition}
-                          run: echo
-                          shell: bash
-                "#},
+                text: &include_str!("fixtures/action-with-inputs-of-each-kind-action.yml")
+                    .replace("CONDITION", condition),
             }],
         )
         .outcome_at("echo", ValuesThatDecideConditions::RunnerAndInputsOfTheCall)
@@ -225,35 +222,15 @@ fn the_inputs_of_a_step_decide_the_conditions_of_the_composite_action_it_calls()
 fn the_inputs_of_a_job_decide_the_conditions_of_the_workflow_it_calls_by_their_types() {
     let outcome = |with: &str, condition: &str| {
         CallingProject::new(
-            &formatdoc! {r#"
-                on: push
-                jobs:
-                  call:
-                    uses: octo/flows/.github/workflows/build.yml@v1
-                    with: {with}
-            "#},
+            &include_str!("fixtures/caller-of-a-called-workflow-with-inputs-workflow.yml")
+                .replace("INPUTS", with),
             &[CalledFile {
                 uses: "octo/flows/.github/workflows/build.yml@v1",
                 kind: DocumentKind::Workflow,
-                text: &formatdoc! {r#"
-                    on:
-                      workflow_call:
-                        inputs:
-                          publish:
-                            type: boolean
-                          retries:
-                            type: number
-                            default: 3
-                          channel:
-                            type: string
-                    jobs:
-                      build:
-                        if: {condition}
-                        runs-on: windows-latest
-                        steps:
-                          - if: runner.os == 'Windows'
-                            run: echo
-                "#},
+                text: &include_str!(
+                    "fixtures/called-workflow-with-an-input-of-each-type-workflow.yml"
+                )
+                .replace("CONDITION", condition),
             }],
         )
         .outcome_at("echo", ValuesThatDecideConditions::RunnerAndInputsOfTheCall)
@@ -298,13 +275,8 @@ fn the_inputs_of_a_job_decide_the_conditions_of_the_workflow_it_calls_by_their_t
 fn a_job_of_the_called_workflow_that_needs_a_job_is_skipped_with_it_for_the_inputs_of_the_call() {
     let outcome = |publish: &str| {
         CallingProject::new(
-            &formatdoc! {r#"
-                on: push
-                jobs:
-                  call:
-                    uses: octo/flows/.github/workflows/build.yml@v1
-                    with: {{ publish: {publish} }}
-            "#},
+            &include_str!("fixtures/caller-of-a-called-workflow-with-one-input-workflow.yml")
+                .replace("PUBLISH", publish),
             &[CalledFile {
                 uses: "octo/flows/.github/workflows/build.yml@v1",
                 kind: DocumentKind::Workflow,
@@ -325,51 +297,118 @@ fn a_job_of_the_called_workflow_that_needs_a_job_is_skipped_with_it_for_the_inpu
     );
 }
 
-const OUTER_ACTION: &str = indoc! {r#"
-    name: Outer
-    description: d
-    inputs:
-      mode:
-        default: quick
-    runs:
-      using: composite
-      steps:
-        - uses: octo/inner@v1
-          with:
-            level: ${{ inputs.mode }}
-"#};
+#[test]
+fn a_place_that_an_alias_repeats_has_an_outcome_only_when_each_step_and_job_that_holds_it_agrees() {
+    let calling = CallingProject::new(
+        include_str!("fixtures/caller-of-one-called-workflow-workflow.yml"),
+        &[CalledFile {
+            uses: "octo/flows/.github/workflows/build.yml@v1",
+            kind: DocumentKind::Workflow,
+            text: include_str!(
+                "fixtures/called-workflow-that-repeats-places-through-aliases-workflow.yml"
+            ),
+        }],
+    );
+    let expected = [
+        ("script-of-windows-steps", UNKNOWN),
+        ("script-of-two-running-jobs", RUNS),
+        ("script-of-two-skipped-jobs", SKIPPED),
+        ("script-value-of-a-running-and-a-skipped-step", UNKNOWN),
+        ("environment-of-a-running-and-a-skipped-job", UNKNOWN),
+        ("environment-of-two-running-jobs", RUNS),
+    ];
+    similar_asserts::assert_eq!(
+        actual: expected.map(|(text, _)| (
+            text,
+            calling.outcome_at(text, ValuesThatDecideConditions::RunnerAndInputsOfTheCall),
+        )),
+        expected: expected
+    );
+}
 
-const INNER_ACTION: &str = indoc! {r#"
-    name: Inner
-    description: d
-    inputs:
-      level:
-        required: true
-    runs:
-      using: composite
-      steps:
-        - if: inputs.level == 'full'
-          run: echo
-          shell: bash
-        - if: inputs.level == 'quick'
-          uses: octo/quick@v1
-        - if: inputs.level == 'full'
-          uses: octo/full@v1
-        - if: github.ref
-          uses: octo/sometimes@v1
-"#};
+/// The job for Windows runs always, and the one for Linux on a tag.
+#[test]
+fn only_the_calls_that_a_finding_names_lead_to_it_through_a_called_workflow() {
+    let calling = CallingProject::new(
+        include_str!("fixtures/caller-of-one-called-workflow-workflow.yml"),
+        &[
+            CalledFile {
+                uses: "octo/flows/.github/workflows/build.yml@v1",
+                kind: DocumentKind::Workflow,
+                text: include_str!(
+                    "fixtures/called-workflow-with-two-calls-of-one-action-workflow.yml"
+                ),
+            },
+            CalledFile {
+                uses: "octo/setup@v1",
+                kind: DocumentKind::ActionManifest,
+                text: include_str!("fixtures/composite-action-with-one-script-action.yml"),
+            },
+        ],
+    );
+    let call = calling.places_that_call("octo/flows/.github/workflows/build.yml@v1")[0];
+    let named = calling.places_that_call("octo/setup@v1");
+    let outcome = |reported_through: &[Location]| {
+        calling.outcome_behind_the_calls_at(
+            call,
+            "run: echo",
+            reported_through,
+            ValuesThatDecideConditions::RunnerAndInputsOfTheCall,
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: [outcome(&[]), outcome(&named[..1]), outcome(&named[1..]), outcome(&named)],
+        expected: [RUNS, RUNS, UNKNOWN, RUNS]
+    );
+}
+
+/// The alias of the step stands in the list, so the calls of both jobs that repeat the list stand
+/// there. The list also calls the action on a tag.
+#[test]
+fn a_call_that_two_jobs_repeat_at_one_alias_has_an_outcome_only_when_the_jobs_agree() {
+    let outcomes = |condition: &str| {
+        let calling = CallingProject::new(
+            &include_str!("fixtures/list-of-steps-that-holds-an-alias-workflow.yml")
+                .replace("CONDITION", condition),
+            &[CalledFile {
+                uses: "octo/setup@v1",
+                kind: DocumentKind::ActionManifest,
+                text: include_str!("fixtures/composite-action-with-one-script-action.yml"),
+            }],
+        );
+        let places = calling.places_that_call("octo/setup@v1");
+        let place_named = |text: &str| {
+            *places
+                .iter()
+                .find(|place| {
+                    let source = calling.project.source(place.source).unwrap();
+                    source.slice(place.span) == Some(text)
+                })
+                .unwrap()
+        };
+        ["*Step", "*Steps"].map(|text| {
+            calling.outcome_behind_the_calls_at(
+                place_named(text),
+                "run: echo",
+                &[],
+                ValuesThatDecideConditions::RunnerAndInputsOfTheCall,
+            )
+        })
+    };
+    similar_asserts::assert_eq!(
+        actual: [outcomes("true"), outcomes("false"), outcomes("github.ref_type == 'tag'")],
+        expected: [[RUNS, UNKNOWN], [UNKNOWN, SKIPPED], [UNKNOWN, UNKNOWN]]
+    );
+}
+
+const OUTER_ACTION: &str = include_str!("fixtures/action-that-passes-its-input-on-action.yml");
+
+const INNER_ACTION: &str = include_str!("fixtures/action-with-a-call-for-each-level-action.yml");
 
 fn project_calling_an_action_that_passes_its_input_on(with: &str) -> CallingProject {
     CallingProject::new(
-        &formatdoc! {r#"
-            on: push
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - uses: octo/outer@v1
-                    with: {with}
-        "#},
+        &include_str!("fixtures/caller-of-an-action-that-passes-its-input-on-workflow.yml")
+            .replace("INPUTS", with),
         &[
             CalledFile {
                 uses: "octo/outer@v1",
@@ -404,27 +443,11 @@ fn an_input_reaches_the_condition_of_an_action_inside_the_action() {
 fn a_runner_decides_a_condition_unless_constants_decide_alone() {
     let outcome = |deciding| {
         CallingProject::new(
-            indoc! {r#"
-                on: push
-                jobs:
-                  build:
-                    runs-on: ubuntu-latest
-                    steps:
-                      - uses: octo/setup@v1
-            "#},
+            include_str!("fixtures/caller-on-ubuntu-workflow.yml"),
             &[CalledFile {
                 uses: "octo/setup@v1",
                 kind: DocumentKind::ActionManifest,
-                text: indoc! {r#"
-                    name: Setup
-                    description: d
-                    runs:
-                      using: composite
-                      steps:
-                        - if: runner.os == 'Windows'
-                          run: echo
-                          shell: bash
-                "#},
+                text: include_str!("fixtures/action-with-a-step-for-windows-action.yml"),
             }],
         )
         .outcome_at("echo", deciding)
@@ -471,33 +494,11 @@ fn the_calls_inside_called_files_carry_the_outcome_of_their_own_chain() {
 #[test]
 fn an_action_that_calls_itself_with_a_longer_input_each_time_is_read_once() {
     let calling = CallingProject::new(
-        indoc! {r#"
-            on: push
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - uses: octo/loop@v1
-                    with: { text: x }
-        "#},
+        include_str!("fixtures/caller-of-an-action-that-calls-itself-workflow.yml"),
         &[CalledFile {
             uses: "octo/loop@v1",
             kind: DocumentKind::ActionManifest,
-            text: indoc! {r#"
-                name: Loop
-                description: d
-                inputs:
-                  text:
-                    description: d
-                runs:
-                  using: composite
-                  steps:
-                    - uses: octo/loop@v1
-                      with:
-                        text: ${{ format('{0}x', inputs.text) }}
-                    - run: echo
-                      shell: bash
-            "#},
+            text: include_str!("fixtures/action-that-calls-itself-action.yml"),
         }],
     );
     similar_asserts::assert_eq!(
@@ -527,16 +528,7 @@ fn a_file_that_many_chains_of_calls_reach_is_read_a_limited_number_of_times() {
                     None => format!("    - {{ run: echo {suffix}, shell: bash }}\n"),
                 })
                 .collect();
-            formatdoc! {r#"
-                name: Many calls
-                description: d
-                inputs:
-                  text:
-                    description: d
-                runs:
-                  using: composite
-                  steps:
-                {calls}"#}
+            include_str!("fixtures/action-with-many-calls-action.yml").replace("    - CALLS\n", &calls)
         })
         .collect();
     let files: Vec<CalledFile<'_>> = uses
@@ -549,15 +541,7 @@ fn a_file_that_many_chains_of_calls_reach_is_read_a_limited_number_of_times() {
         })
         .collect();
     let calling = CallingProject::new(
-        indoc! {r#"
-            on: push
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - uses: octo/number-0@v1
-                    with: { text: x }
-        "#},
+        include_str!("fixtures/caller-of-an-action-with-many-calls-workflow.yml"),
         &files,
     );
     let readings = files_behind_call(&calling.project, calling.call, &|_| true);
@@ -576,32 +560,12 @@ fn an_input_that_grows_past_the_longest_computed_text_is_unknown() {
     let outcome = |repetitions: usize| {
         let format = "{0}".repeat(repetitions);
         CallingProject::new(
-            &formatdoc! {r#"
-                on: push
-                jobs:
-                  build:
-                    runs-on: ubuntu-latest
-                    steps:
-                      - uses: octo/setup@v1
-                        with:
-                          text: ${{{{ format('{format}', '0123456789') }}}}
-            "#},
+            &include_str!("fixtures/caller-with-a-long-input-workflow.yml")
+                .replace("FORMAT", &format),
             &[CalledFile {
                 uses: "octo/setup@v1",
                 kind: DocumentKind::ActionManifest,
-                text: indoc! {r#"
-                    name: Setup
-                    description: d
-                    inputs:
-                      text:
-                        description: d
-                    runs:
-                      using: composite
-                      steps:
-                        - if: inputs.text
-                          run: echo
-                          shell: bash
-                "#},
+                text: include_str!("fixtures/action-with-a-step-for-any-text-action.yml"),
             }],
         )
         .outcome_at("echo", ValuesThatDecideConditions::RunnerAndInputsOfTheCall)

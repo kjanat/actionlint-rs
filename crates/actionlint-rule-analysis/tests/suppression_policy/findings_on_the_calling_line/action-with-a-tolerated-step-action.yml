@@ -1,0 +1,11 @@
+name: Setup
+description: d
+runs:
+  using: composite
+  steps:
+    - continue-on-error: true
+      run: tolerated-script
+      shell: bash
+    - if: github.ref_type
+      run: script-of-some-runs
+      shell: bash

@@ -1,0 +1,27 @@
+on: [push, pull_request]
+permissions: {}
+jobs:
+  every-run:
+    runs-on: ubuntu-latest
+    steps:
+      - &StepOfEveryRun
+        uses: octo/setup@v1 # every run
+  one-event:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - *StepOfEveryRun # alias on one event
+      - &StepOfOneEvent
+        uses: octo/setup@v1 # one event
+  disabled:
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - *StepOfEveryRun # alias in a disabled job
+      - &StepOfADisabledJob
+        uses: octo/setup@v1 # disabled job
+  every-run-through-aliases:
+    runs-on: ubuntu-latest
+    steps:
+      - *StepOfOneEvent # alias in every run of a step for one event
+      - *StepOfADisabledJob # alias in every run of a step in a disabled job

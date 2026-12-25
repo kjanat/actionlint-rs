@@ -3,10 +3,9 @@ use actionlint_diagnostic::{
 };
 use actionlint_project_model::host_ports::RemoteRepository;
 use actionlint_project_model::{
-    CallChainOutcome, DocumentId, DocumentOrigin, EvaluationPoint, InvocationKind, Project,
-    UsesSite, ValuesThatDecideConditions, call_chain_outcome, called_document,
-    caller_establishes_the_failure, outcome_of_a_finding_behind_a_call,
-    outcome_of_reaching_the_file_of_a_call,
+    CallChainOutcome, DocumentOrigin, EvaluationPoint, FindingBehindCalls, InvocationKind, Project,
+    UsesSite, ValuesThatDecideConditions, call_chain_outcome, call_that_reaches_a_finding,
+    called_document, caller_establishes_the_failure, calls_at, outcome_of_reaching_a_project_file,
 };
 use actionlint_workflow_documents::model::UsesReference;
 
@@ -31,16 +30,16 @@ pub(crate) fn finding_on_each_calling_line(
     let origin = document_of(project, diagnostic.origin())?.id();
     let repository = &project.remote_document_revision(origin)?.repository;
     let problem = ProblemInTheCalledFile::of(project, rules, diagnostic)?;
-    let sites = project.uses_sites();
     let findings: Vec<FindingOnACallingLine> = diagnostic
         .reported_through()
         .iter()
-        .filter_map(|call| {
-            let site = sites
-                .iter()
-                .find(|site| calls_another_repository_at(project, site, *call))?;
-            let effect = problem.effect_through(project, *call, origin, diagnostic.origin())?;
-            let finding = finding_on_the_line_of(site, repository, diagnostic, effect);
+        .filter_map(|line| {
+            let calls: Vec<UsesSite<'_>> = calls_at(project, *line)
+                .into_iter()
+                .filter(|site| calls_another_repository_from_the_project(project, site))
+                .collect();
+            let (site, effect) = problem.effect_through(project, &calls, diagnostic)?;
+            let finding = finding_on_the_line_of(&site, repository, diagnostic, effect);
             Some(FindingOnACallingLine { finding, effect })
         })
         .collect();
@@ -205,55 +204,66 @@ impl ProblemInTheCalledFile {
             .map(|severity| Self::RunsWithTheProblem { severity })
     }
 
-    fn effect_through(
+    /// The one of these calls that the finding is about, and what the problem does to it. The calls
+    /// stand at one place of a project file.
+    fn effect_through<'project>(
         self,
-        project: &Project,
-        call: Location,
-        origin: DocumentId,
-        place: Location,
-    ) -> Option<EffectOnTheCall> {
+        project: &'project Project,
+        calls: &[UsesSite<'project>],
+        diagnostic: &Diagnostic,
+    ) -> Option<(UsesSite<'project>, EffectOnTheCall)> {
+        let document = document_of(project, diagnostic.origin())?.id();
         match self {
             Self::FailsTheRun { point } => {
-                let outcome = |deciding| {
-                    outcome_of_a_finding_behind_a_call(
-                        project, call, origin, place, point, deciding,
-                    )
+                let finding = FindingBehindCalls {
+                    document,
+                    place: diagnostic.origin(),
+                    point,
+                    reported_through: diagnostic.reported_through(),
                 };
-                let outcome_before_the_call =
-                    outcome_of_reaching_the_file_of_a_call(project, call, point);
-                let establishes = |outcome: &CallChainOutcome| {
-                    [outcome_before_the_call, *outcome]
+                let reaching =
+                    |deciding| call_that_reaches_a_finding(project, calls, finding, deciding);
+                let known = reaching(ValuesThatDecideConditions::RunnerAndInputsOfTheCall)?;
+                let outcome_before_the_call = outcome_of_reaching_a_project_file(
+                    project,
+                    known.site.id.document,
+                    diagnostic.reported_through(),
+                    point,
+                );
+                let establishes = |outcome: CallChainOutcome| {
+                    [outcome_before_the_call, outcome]
                         .into_iter()
                         .all(|outcome| caller_establishes_the_failure(point, outcome))
                 };
-                Some(
-                    match outcome(ValuesThatDecideConditions::RunnerAndInputsOfTheCall) {
-                        Some(known) if establishes(&known) => EffectOnTheCall::Fails {
-                            inputs: if outcome(ValuesThatDecideConditions::RunnerOfTheCall)
-                                .as_ref()
-                                .is_some_and(establishes)
-                            {
-                                DecisionByInputs::ItHappensWithEveryInput
-                            } else {
-                                DecisionByInputs::TheInputsOfTheCallTurnItOn
-                            },
-                        },
-                        Some(known)
-                            if [outcome_before_the_call, known]
-                                .iter()
-                                .any(is_tolerated_by_continue_on_error) =>
+                let effect = if establishes(known.outcome) {
+                    EffectOnTheCall::Fails {
+                        inputs: if reaching(ValuesThatDecideConditions::RunnerOfTheCall)
+                            .is_some_and(|reaching| establishes(reaching.outcome))
                         {
-                            EffectOnTheCall::FailsWithoutFailingTheRun
-                        }
-                        Some(_) | None => EffectOnTheCall::CanFail,
-                    },
-                )
+                            DecisionByInputs::ItHappensWithEveryInput
+                        } else {
+                            DecisionByInputs::TheInputsOfTheCallTurnItOn
+                        },
+                    }
+                } else if [outcome_before_the_call, known.outcome]
+                    .iter()
+                    .any(is_tolerated_by_continue_on_error)
+                {
+                    EffectOnTheCall::FailsWithoutFailingTheRun
+                } else {
+                    EffectOnTheCall::CanFail
+                };
+                Some((known.site, effect))
             }
-            Self::RunsWithTheProblem { severity } => {
-                let outcome = call_chain_outcome(project, call, origin, EvaluationPoint::StepRun)?;
-                (outcome != CallChainOutcome::CallSkippedByConstantCondition)
-                    .then_some(EffectOnTheCall::RunsWithTheProblem { severity })
-            }
+            Self::RunsWithTheProblem { severity } => calls
+                .iter()
+                .find(|call| {
+                    call_chain_outcome(project, call, document, EvaluationPoint::StepRun)
+                        .is_some_and(|outcome| {
+                            outcome != CallChainOutcome::CallSkippedByConstantCondition
+                        })
+                })
+                .map(|call| (*call, EffectOnTheCall::RunsWithTheProblem { severity })),
         }
     }
 }
@@ -268,11 +278,9 @@ fn is_tolerated_by_continue_on_error(outcome: &CallChainOutcome) -> bool {
     }
 }
 
-fn calls_another_repository_at(project: &Project, site: &UsesSite<'_>, call: Location) -> bool {
+fn calls_another_repository_from_the_project(project: &Project, site: &UsesSite<'_>) -> bool {
     let origin_of = |document| project.document(document).map(|document| document.origin());
-    site.location.document.source() == call.source
-        && site.specification.occurrence_span() == call.span
-        && origin_of(site.id.document) == Some(DocumentOrigin::ProjectFile)
+    origin_of(site.id.document) == Some(DocumentOrigin::ProjectFile)
         && called_document(project, site).and_then(origin_of)
             == Some(DocumentOrigin::RemoteRepositoryFile)
 }

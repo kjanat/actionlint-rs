@@ -1,0 +1,19 @@
+on: [push, pull_request]
+permissions: {}
+jobs:
+  one-event:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps: &Steps
+      - uses: octo/correct@v1 # correct action
+      - uses: octo/setup@v1 # one event
+  every-run:
+    runs-on: ubuntu-latest
+    steps: *Steps # list in every run
+  pull-request: &Job
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/correct@v1 # correct action in the job
+      - uses: octo/setup@v1 # job on one event
+  pull-request-again: *Job # alias of the job

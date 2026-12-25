@@ -188,75 +188,25 @@ fn a_problem_inside_a_cached_action_stands_offline_on_the_line_that_calls_it() {
     let tree = ScratchTree::git_repository_in_target_directory("remote-findings-calling-line");
     tree.write(
         ".github/workflows/ci.yml",
-        &formatdoc! {r#"
-            on: push
-            permissions: {{}}
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                timeout-minutes: 5
-                steps:
-                  - uses: octo-org/fails@{REMOTE_COMMIT}
-                  - uses: octo-org/fails-in-another-mode@{REMOTE_COMMIT}
-                  - uses: octo-org/calls-a-tag@{REMOTE_COMMIT}
-                  - uses: octo-org/calls-a-tag@v1
-                  - uses: octo-org/misspells-a-key@{REMOTE_COMMIT}
-                  - uses: dtolnay/rust-toolchain@stable
-                  - uses: octo-org/not-in-the-cache@{REMOTE_COMMIT}
-        "#},
+        include_str!("fixtures/problems-inside-cached-actions/calling-workflow.yml"),
     );
-    let calls_a_tag = indoc! {r#"
-        name: Calls a tag
-        description: d
-        runs:
-          using: composite
-          steps:
-            - uses: docker://alpine:3
-            - uses: octo-org/not-in-the-cache@v2
-    "#};
+    let calls_a_tag =
+        include_str!("fixtures/problems-inside-cached-actions/calls-a-tag-action.yml");
     for (repository, text) in [
         (
             "fails",
-            indoc! {r#"
-                name: Fails
-                description: d
-                runs:
-                  using: composite
-                  steps:
-                    - run: echo
-            "#},
+            include_str!("fixtures/problems-inside-cached-actions/fails-action.yml"),
         ),
         (
             "fails-in-another-mode",
-            indoc! {r#"
-                name: Fails in another mode
-                description: d
-                inputs:
-                  mode:
-                    description: d
-                    default: quick
-                runs:
-                  using: composite
-                  steps:
-                    - if: inputs.mode == 'full'
-                      run: echo
-                      shell: cmd
-            "#},
+            include_str!(
+                "fixtures/problems-inside-cached-actions/fails-in-another-mode-action.yml"
+            ),
         ),
         ("calls-a-tag", calls_a_tag),
         (
             "misspells-a-key",
-            indoc! {r#"
-                name: Misspells a key
-                description: d
-                inputs:
-                  mode:
-                    description: d
-                    requred: true
-                runs:
-                  using: node24
-                  main: index.js
-            "#},
+            include_str!("fixtures/problems-inside-cached-actions/misspells-a-key-action.yml"),
         ),
     ] {
         tree.warm_cache_with_file_at_commit(
@@ -274,19 +224,7 @@ fn a_problem_inside_a_cached_action_stands_offline_on_the_line_that_calls_it() {
             "dtolnay",
             "rust-toolchain",
             "stable",
-            indoc! {r#"
-                name: rustup toolchain install
-                description: d
-                inputs:
-                  toolchain:
-                    description: d
-                    default: stable
-                runs:
-                  using: composite
-                  steps:
-                    - run: rustup toolchain install
-                      shell: bash
-            "#},
+            include_str!("fixtures/problems-inside-cached-actions/rust-toolchain-action.yml"),
         ),
     ] {
         tree.warm_cache_with_file_at_named_reference(

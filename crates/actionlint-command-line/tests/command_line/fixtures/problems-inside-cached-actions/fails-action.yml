@@ -1,0 +1,6 @@
+name: Fails
+description: d
+runs:
+  using: composite
+  steps:
+    - run: echo

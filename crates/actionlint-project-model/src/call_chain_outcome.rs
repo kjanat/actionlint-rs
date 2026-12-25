@@ -8,9 +8,10 @@ use actionlint_github_actions_expressions::constant_evaluation::{
 use actionlint_github_actions_expressions::runner_values::{
     RunnerExpressionValue, equals_ordinal_ignore_case,
 };
+use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
-    Condition, Document, Job, JobKind, Step, StepExecution, StepSequenceOwner, Templated,
-    UsesReference, Workflow, step_sequences_of, steps_in_sequence,
+    AliasUseSite, Condition, Document, Job, JobKind, Step, StepExecution, StepSequenceOwner,
+    Templated, UsesReference, UsesSpecification, Workflow, step_sequences_of, steps_in_sequence,
 };
 use actionlint_workflow_documents::model_queries::{
     StaticCondition, calls_a_status_function_that_can_be_true_after_a_skipped_need,
@@ -21,7 +22,7 @@ use crate::actions::ActionDeclaration;
 use crate::documents::{DocumentId, DocumentOrigin};
 use crate::evaluation_points::EvaluationPoint;
 use crate::project::Project;
-use crate::uses_sites::{UsesCaller, UsesResolution, UsesSite, UsesSiteId};
+use crate::uses_sites::{InvocationKind, UsesResolution, UsesSite, UsesSiteId};
 use crate::values_given_by_caller::ValuesGivenByCaller;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -44,14 +45,12 @@ impl CallChainOutcome {
         }
     }
 
+    fn is_worse_than(self, other: Self) -> bool {
+        self.certainty_that_the_call_fails_the_run() > other.certainty_that_the_call_fails_the_run()
+    }
+
     fn followed_by(self, next: Self) -> Self {
-        if next.certainty_that_the_call_fails_the_run()
-            < self.certainty_that_the_call_fails_the_run()
-        {
-            next
-        } else {
-            self
-        }
+        if self.is_worse_than(next) { next } else { self }
     }
 }
 
@@ -84,7 +83,7 @@ pub fn caller_establishes_the_failure(point: EvaluationPoint, outcome: CallChain
 /// [load-manifest]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/ActionManifestManager.cs#L504-L507
 pub fn call_chain_outcome(
     project: &Project,
-    call: Location,
+    call: &UsesSite<'_>,
     origin: DocumentId,
     point: EvaluationPoint,
 ) -> Option<CallChainOutcome> {
@@ -92,10 +91,11 @@ pub fn call_chain_outcome(
     CallWalk {
         project,
         sites: &sites,
+        calls_that_a_finding_names: &[],
         point,
         deciding: ValuesThatDecideConditions::RunnerAndInputsOfTheCall,
     }
-    .readings_behind(uses_site_of_call(&sites, call)?, &|_| true)
+    .readings_behind(call, &|_| true)
     .into_iter()
     .filter(|reading| reading.document == origin)
     .map(|reading| reading.outcome)
@@ -120,33 +120,110 @@ impl ValuesThatDecideConditions {
     }
 }
 
-/// The outcome of the call chain from `call` to the document of `finding`, and through the
-/// conditions there that guard the finding.
-pub fn outcome_of_a_finding_behind_a_call(
+/// A finding in a file that calls reach. It names the calls that lead to it when the caller decides
+/// whether the problem exists, such as a shell that one operating system lacks.
+#[derive(Debug, Clone, Copy)]
+pub struct FindingBehindCalls<'finding> {
+    pub document: DocumentId,
+    pub place: Location,
+    pub point: EvaluationPoint,
+    pub reported_through: &'finding [Location],
+}
+
+/// A call from which a chain of calls reaches a finding, with the outcome of that chain.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CallThatReachesAFinding<'project> {
+    pub site: UsesSite<'project>,
+    pub outcome: CallChainOutcome,
+}
+
+/// The calls that stand at one place. Behind a YAML alias of a step, a list of steps or a job, each
+/// call of the anchored value stands at the alias, and an alias inside an anchored value holds the
+/// calls of every job that repeats that value.
+pub fn calls_at(project: &Project, place: Location) -> Vec<UsesSite<'_>> {
+    project
+        .uses_sites()
+        .into_iter()
+        .filter(|site| {
+            site.location.document.source() == place.source
+                && site.specification.occurrence_span() == place.span
+        })
+        .collect()
+}
+
+/// The first of the calls at one place that reaches the finding with the worst effect on the run.
+/// Its outcome goes through the conditions that guard the finding. The finding can be about one of
+/// several jobs that hold the place, so the outcome is known only when those jobs agree.
+pub fn call_that_reaches_a_finding<'project>(
+    project: &'project Project,
+    calls: &[UsesSite<'project>],
+    finding: FindingBehindCalls<'_>,
+    deciding: ValuesThatDecideConditions,
+) -> Option<CallThatReachesAFinding<'project>> {
+    let mut worst_of_each_job: Vec<(Option<Span>, CallThatReachesAFinding<'project>)> = Vec::new();
+    for site in calls {
+        let Some(outcome) = outcome_of_a_finding_behind_a_call(project, site, finding, deciding)
+        else {
+            continue;
+        };
+        let reaching = CallThatReachesAFinding {
+            site: *site,
+            outcome,
+        };
+        let job = calling_step_or_job(project, site)
+            .and_then(CallingStepOrJob::job)
+            .map(|job| job.job.id.span);
+        match worst_of_each_job
+            .iter_mut()
+            .find(|(known, _)| *known == job)
+        {
+            Some((_, worst)) if outcome.is_worse_than(worst.outcome) => *worst = reaching,
+            Some(_) => {}
+            None => worst_of_each_job.push((job, reaching)),
+        }
+    }
+    let outcome = outcome_that_every_holder_shares(
+        worst_of_each_job
+            .iter()
+            .map(|(_, reaching)| reaching.outcome),
+    )?;
+    let worst = worst_of_each_job
+        .into_iter()
+        .map(|(_, reaching)| reaching)
+        .reduce(|worst, next| {
+            if next.outcome.is_worse_than(worst.outcome) {
+                next
+            } else {
+                worst
+            }
+        })?;
+    Some(CallThatReachesAFinding { outcome, ..worst })
+}
+
+fn outcome_of_a_finding_behind_a_call(
     project: &Project,
-    call: Location,
-    origin: DocumentId,
-    finding: Location,
-    point: EvaluationPoint,
+    call: &UsesSite<'_>,
+    finding: FindingBehindCalls<'_>,
     deciding: ValuesThatDecideConditions,
 ) -> Option<CallChainOutcome> {
     let sites = project.uses_sites();
-    let guards = OriginGuards::of_a_finding_at(point);
+    let guards = OriginGuards::of_a_finding_at(finding.point);
     CallWalk {
         project,
         sites: &sites,
-        point,
+        calls_that_a_finding_names: finding.reported_through,
+        point: finding.point,
         deciding,
     }
-    .readings_behind(uses_site_of_call(&sites, call)?, &|_| true)
+    .readings_behind(call, &|_| true)
     .into_iter()
-    .filter(|reading| reading.document == origin)
+    .filter(|reading| reading.document == finding.document)
     .map(|reading| match guards {
         Some(guards) => outcome_through_the_guards_of_a_finding(
             project,
             reading.outcome,
-            origin,
-            finding,
+            finding.document,
+            finding.place,
             guards,
             &reading.given,
             deciding,
@@ -156,21 +233,53 @@ pub fn outcome_of_a_finding_behind_a_call(
     .max_by_key(|outcome| outcome.certainty_that_the_call_fails_the_run())
 }
 
-/// The outcome of the calls in the project that lead to the file of `call`, the best one of
-/// several. An event starts a workflow with another trigger than `workflow_call`, and nothing is
-/// known about the callers of a file that no call in the project reaches, so both count as running.
-pub fn outcome_of_reaching_the_file_of_a_call(
+/// `None` without a holder.
+fn outcome_that_every_holder_shares(
+    outcomes: impl IntoIterator<Item = CallChainOutcome>,
+) -> Option<CallChainOutcome> {
+    outcomes.into_iter().reduce(|shared, next| {
+        if shared == next {
+            shared
+        } else {
+            CallChainOutcome::CallDependsOnConditionDecidedAtRuntime
+        }
+    })
+}
+
+/// The calls among `calls_in_a_file` that lead to a finding: the ones that it names, and every one
+/// when it names none of them.
+fn calls_that_lead_to_a_finding<'sites, 'project>(
+    calls_in_a_file: Vec<&'sites UsesSite<'project>>,
+    named: &[Location],
+) -> Vec<&'sites UsesSite<'project>> {
+    let is_named = |site: &UsesSite<'_>| {
+        named.contains(&Location {
+            source: site.location.document.source(),
+            span: site.specification.occurrence_span(),
+        })
+    };
+    if !calls_in_a_file.iter().any(|site| is_named(site)) {
+        return calls_in_a_file;
+    }
+    calls_in_a_file
+        .into_iter()
+        .filter(|site| is_named(site))
+        .collect()
+}
+
+/// The outcome of the calls in the project that lead to `file`, the best one of several. An event
+/// starts a workflow with another trigger than `workflow_call`, and nothing is known about the
+/// callers of a file that no call in the project reaches, so both count as running.
+pub fn outcome_of_reaching_a_project_file(
     project: &Project,
-    call: Location,
+    file: DocumentId,
+    reported_through: &[Location],
     point: EvaluationPoint,
 ) -> CallChainOutcome {
     let sites = project.uses_sites();
-    let Some(entry) = uses_site_of_call(&sites, call) else {
-        return CallChainOutcome::EveryCallInTheChainRuns;
-    };
     let mut outcomes = Vec::new();
     let mut visited = BTreeSet::new();
-    let mut pending = vec![(entry.id.document, CallChainOutcome::EveryCallInTheChainRuns)];
+    let mut pending = vec![(file, CallChainOutcome::EveryCallInTheChainRuns)];
     while let Some((file, outcome)) = pending.pop() {
         if !visited.insert((file, outcome)) {
             continue;
@@ -192,6 +301,7 @@ pub fn outcome_of_reaching_the_file_of_a_call(
             outcomes.push(outcome);
             continue;
         }
+        let callers = calls_that_lead_to_a_finding(callers, reported_through);
         pending.extend(callers.into_iter().map(|site| {
             let outcome_of_the_caller = outcome_of_call(
                 project,
@@ -209,20 +319,6 @@ pub fn outcome_of_reaching_the_file_of_a_call(
         .unwrap_or(CallChainOutcome::EveryCallInTheChainRuns)
 }
 
-fn uses_site_of_call<'sites, 'project>(
-    sites: &'sites [UsesSite<'project>],
-    call: Location,
-) -> Option<&'sites UsesSite<'project>> {
-    let of_this_document = || {
-        sites
-            .iter()
-            .filter(|site| site.location.document.source() == call.source)
-    };
-    of_this_document()
-        .find(|site| site.specification.occurrence_span() == call.span)
-        .or_else(|| of_this_document().find(|site| site.location.span == call.span))
-}
-
 /// A chain of calls that comes back to a file of its own fails the run. The runner loads the files
 /// of the chain before a step runs and stops past nine nested composite actions, and GitHub rejects
 /// a loop of workflow calls.
@@ -233,6 +329,7 @@ fn uses_site_of_call<'sites, 'project>(
 struct CallWalk<'walk, 'project> {
     project: &'project Project,
     sites: &'walk [UsesSite<'project>],
+    calls_that_a_finding_names: &'walk [Location],
     point: EvaluationPoint,
     deciding: ValuesThatDecideConditions,
 }
@@ -302,14 +399,18 @@ impl<'project> CallWalk<'_, 'project> {
             let mut files_on_the_chain = call.files_on_the_chain;
             files_on_the_chain.push(document);
             pending.extend(
-                self.calls_in(document)
-                    .filter(|site| continues_into(site))
-                    .map(|site| PendingCall {
-                        site: *site,
-                        values_of_the_caller: reading.given.clone(),
-                        outcome_of_the_calls_before: reading.outcome,
-                        files_on_the_chain: files_on_the_chain.clone(),
-                    }),
+                calls_that_lead_to_a_finding(
+                    self.calls_in(document).collect(),
+                    self.calls_that_a_finding_names,
+                )
+                .into_iter()
+                .filter(|site| continues_into(site))
+                .map(|site| PendingCall {
+                    site: *site,
+                    values_of_the_caller: reading.given.clone(),
+                    outcome_of_the_calls_before: reading.outcome,
+                    files_on_the_chain: files_on_the_chain.clone(),
+                }),
             );
             readings.push(reading);
         }
@@ -367,6 +468,7 @@ pub fn files_behind_call<'project>(
     let walk = CallWalk {
         project,
         sites: &sites,
+        calls_that_a_finding_names: &[],
         point: EvaluationPoint::StepRun,
         deciding: ValuesThatDecideConditions::RunnerAndInputsOfTheCall,
     };
@@ -618,6 +720,13 @@ impl<'project> CallingStepOrJob<'project> {
         }
     }
 
+    fn job(self) -> Option<JobInItsWorkflow<'project>> {
+        match self {
+            Self::Step { job, .. } => job,
+            Self::Job(job) => Some(job),
+        }
+    }
+
     fn values_known_there(self, given_to_the_file: &ValuesGivenByCaller) -> ValuesGivenByCaller {
         let values = given_to_the_file.clone();
         match self {
@@ -627,36 +736,53 @@ impl<'project> CallingStepOrJob<'project> {
     }
 }
 
+/// A step behind a YAML alias has the span of its anchor, so only the index of its `uses` tells the
+/// jobs apart that repeat it.
 fn calling_step_or_job<'project>(
     project: &'project Project,
     site: &UsesSite<'_>,
 ) -> Option<CallingStepOrJob<'project>> {
     let document = site.id.document;
-    let model = project.document(document)?.model()?;
-    match site.caller {
-        UsesCaller::Step(step) => step_sequences_of(model).into_iter().find_map(|sequence| {
-            let found = steps_in_sequence(sequence.items)
-                .into_iter()
-                .find(|candidate| candidate.span == step.step_span)?;
-            Some(CallingStepOrJob::Step {
-                step: found,
-                job: job_of_a_step_sequence(document, sequence.owner),
+    let is_the_call = |uses: Option<&UsesSpecification>| {
+        uses.is_some_and(|uses| uses.occurrence == site.id.occurrence)
+    };
+    match site.id.invocation {
+        InvocationKind::StepCallsAction => {
+            let model = project.document(document)?.model()?;
+            step_sequences_of(model).into_iter().find_map(|sequence| {
+                let step =
+                    steps_in_sequence(sequence.items).into_iter().find(|step| {
+                        match &step.execution {
+                            StepExecution::UsesAction(uses) => is_the_call(uses.uses.as_ref()),
+                            StepExecution::RunScript(_)
+                            | StepExecution::WaitForBackgroundSteps(_)
+                            | StepExecution::WaitForAllBackgroundSteps(_)
+                            | StepExecution::CancelBackgroundStep(_)
+                            | StepExecution::Ambiguous(_)
+                            | StepExecution::Undetermined => false,
+                        }
+                    })?;
+                Some(CallingStepOrJob::Step {
+                    step,
+                    job: job_of_a_step_sequence(document, sequence.owner),
+                })
             })
-        }),
-        UsesCaller::Job(calling) => {
+        }
+        InvocationKind::JobCallsReusableWorkflow => {
             let workflow = project.document(document)?.workflow()?;
-            workflow
+            let job = workflow
                 .jobs
                 .iter()
                 .flat_map(|jobs| &jobs.jobs)
-                .find(|candidate| candidate.span == calling.job_span)
-                .map(|job| {
-                    CallingStepOrJob::Job(JobInItsWorkflow {
-                        document,
-                        workflow,
-                        job,
-                    })
-                })
+                .find(|job| match &job.kind {
+                    JobKind::ReusableWorkflowCall(call) => is_the_call(call.uses.as_ref()),
+                    JobKind::StepRunning(_) => false,
+                })?;
+            Some(CallingStepOrJob::Job(JobInItsWorkflow {
+                document,
+                workflow,
+                job,
+            }))
         }
     }
 }
@@ -733,7 +859,30 @@ impl OriginGuards {
     }
 }
 
-/// The outcome of a call chain through the step or job that holds the finding.
+fn aliases_that_repeat(
+    place: Span,
+    alias_uses: &[AliasUseSite],
+) -> impl Iterator<Item = &AliasUseSite> {
+    alias_uses
+        .iter()
+        .filter(move |alias_use| alias_use.anchored_node.contains_span(place))
+}
+
+fn holds_outside_its_steps(job: &Job, workflow: &Workflow, place: Span) -> bool {
+    let steps = StepSequenceOwner::Job { workflow, job }
+        .step_sequence()
+        .map(|sequence| steps_in_sequence(sequence.items))
+        .unwrap_or_default();
+    let is_in_a_step = |span| steps.iter().any(|step| step.span.contains_span(span));
+    !is_in_a_step(place)
+        && (job.span.contains_span(place)
+            || aliases_that_repeat(place, &job.alias_uses)
+                .any(|alias_use| !is_in_a_step(alias_use.alias)))
+}
+
+/// The outcome of a call chain through the step or job that holds the finding. Several steps or
+/// jobs hold a place that a YAML alias repeats, and the finding can be about one of them, so the
+/// outcome is known only when they agree.
 ///
 /// The runner evaluates the `env` of a step before its `if` and fails the step on an error
 /// there without applying its `continue-on-error`. An error while it evaluates the `if` fails the
@@ -790,34 +939,37 @@ fn outcome_through_the_guards_of_a_finding(
     else {
         return chain;
     };
-    let holding_step = step_sequences_of(model).into_iter().find_map(|sequence| {
-        let step = steps_in_sequence(sequence.items)
-            .into_iter()
-            .find(|step| step.span.contains_span(origin.span))?;
+    let holding_steps = step_sequences_of(model).into_iter().flat_map(|sequence| {
         let job = job_of_a_step_sequence(origin_document, sequence.owner);
-        Some(match guards {
-            OriginGuards::StepAndJob => CallConditions {
-                step_condition: step_condition(step),
-                step_continue_on_error: step.continue_on_error.as_ref(),
-                job,
-            },
-            OriginGuards::JobOnly => CallConditions {
-                step_condition: None,
-                step_continue_on_error: None,
-                job,
-            },
-        })
+        steps_in_sequence(sequence.items)
+            .into_iter()
+            .filter(|step| {
+                step.span.contains_span(origin.span)
+                    || aliases_that_repeat(origin.span, &step.alias_uses)
+                        .next()
+                        .is_some()
+            })
+            .map(move |step| match guards {
+                OriginGuards::StepAndJob => CallConditions {
+                    step_condition: step_condition(step),
+                    step_continue_on_error: step.continue_on_error.as_ref(),
+                    job,
+                },
+                OriginGuards::JobOnly => CallConditions {
+                    step_condition: None,
+                    step_continue_on_error: None,
+                    job,
+                },
+            })
     });
-    let holding_job = || {
-        let Document::WorkflowFile(workflow) = model else {
-            return None;
-        };
-        workflow
-            .jobs
-            .iter()
-            .flat_map(|jobs| &jobs.jobs)
-            .find(|job| job.span.contains_span(origin.span))
-            .map(|job| CallConditions {
+    let workflow = match model {
+        Document::WorkflowFile(workflow) => Some(workflow),
+        Document::ActionManifestFile(_) => None,
+    };
+    let holding_jobs = workflow.into_iter().flat_map(|workflow| {
+        let jobs = workflow.jobs.iter().flat_map(|jobs| &jobs.jobs);
+        jobs.filter(|job| holds_outside_its_steps(job, workflow, origin.span))
+            .map(move |job| CallConditions {
                 step_condition: None,
                 step_continue_on_error: None,
                 job: (!job
@@ -830,15 +982,15 @@ fn outcome_through_the_guards_of_a_finding(
                     job,
                 }),
             })
-    };
-    if let Some(conditions) = holding_step.or_else(holding_job) {
-        return chain.followed_by(outcome_of_conditions(
-            project,
-            &conditions,
-            &on_the_runner_of(conditions.job),
-        ));
+    });
+    let shared_by_steps_and_jobs =
+        outcome_that_every_holder_shares(holding_steps.chain(holding_jobs).map(|conditions| {
+            outcome_of_conditions(project, &conditions, &on_the_runner_of(conditions.job))
+        }));
+    if let Some(outcome) = shared_by_steps_and_jobs {
+        return chain.followed_by(outcome);
     }
-    let Document::WorkflowFile(workflow) = model else {
+    let Some(workflow) = workflow else {
         return chain;
     };
     let read_by_the_jobs_that_run_steps = [

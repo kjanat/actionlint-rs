@@ -950,15 +950,11 @@ fn resolution_of_src_local_in(workflow: &str) -> Vec<(String, Resolved)> {
 #[test]
 fn a_checkout_path_that_is_a_number_is_the_directory_that_the_action_receives() {
     let resolution_after = |path: &str, uses: &str| {
-        resolution_of_src_local_in(&formatdoc! {r#"
-            on: push
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - {{uses: actions/checkout@v6, with: {{path: {path}}}}}
-                  - uses: {uses}
-        "#})
+        resolution_of_src_local_in(
+            &include_str!("fixtures/checkout-into-a-path-workflow.yml")
+                .replace("DIRECTORY", path)
+                .replace("LOCAL_ACTION", uses),
+        )
     };
     let local_action = || manifest("local", "repo/local/action.yml");
     similar_asserts::assert_eq!(

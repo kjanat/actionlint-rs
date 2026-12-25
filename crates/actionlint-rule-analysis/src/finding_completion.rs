@@ -1,8 +1,8 @@
 use actionlint_diagnostic::{Blocking, Diagnostic, Location};
 use actionlint_project_model::{
-    CallChainOutcome, DocumentOrigin, EvaluationPoint, OriginGuards, Project, ProjectDocument,
-    ValuesThatDecideConditions, caller_establishes_the_failure, evaluation_point,
-    outcome_of_a_finding_behind_a_call, outcome_through_the_origin_step,
+    CallChainOutcome, DocumentOrigin, EvaluationPoint, FindingBehindCalls, OriginGuards, Project,
+    ProjectDocument, ValuesThatDecideConditions, call_that_reaches_a_finding,
+    caller_establishes_the_failure, calls_at, evaluation_point, outcome_through_the_origin_step,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -129,20 +129,19 @@ pub(crate) fn without_what_a_constant_false_condition_skips(
     if skipped_where_it_stands {
         return None;
     }
+    let finding = FindingBehindCalls {
+        document: document.id(),
+        place: diagnostic.origin(),
+        point,
+        reported_through: diagnostic.reported_through(),
+    };
     let skipped_calls: Vec<Location> = diagnostic
         .reported_through()
         .iter()
         .copied()
         .filter(|call| {
-            outcome_of_a_finding_behind_a_call(
-                project,
-                *call,
-                document.id(),
-                diagnostic.origin(),
-                point,
-                deciding,
-            )
-            .is_some_and(skipped)
+            call_that_reaches_a_finding(project, &calls_at(project, *call), finding, deciding)
+                .is_some_and(|reaching| skipped(reaching.outcome))
         })
         .collect();
     if every_call_that_starts_a_chain_is_among(project, &diagnostic, &skipped_calls) {
@@ -158,16 +157,20 @@ pub(crate) fn with_dependency_blocking(project: &Project, diagnostic: Diagnostic
     let Some(point) = evaluation_point_of(project, &diagnostic) else {
         return diagnostic.with_blocking(Blocking::ReportedWithoutBlocking);
     };
+    let finding = FindingBehindCalls {
+        document: origin.id(),
+        place: diagnostic.origin(),
+        point,
+        reported_through: diagnostic.reported_through(),
+    };
     let established = diagnostic.reported_through().iter().any(|call| {
-        outcome_of_a_finding_behind_a_call(
+        call_that_reaches_a_finding(
             project,
-            *call,
-            origin.id(),
-            diagnostic.origin(),
-            point,
+            &calls_at(project, *call),
+            finding,
             ValuesThatDecideConditions::RunnerAndInputsOfTheCall,
         )
-        .is_some_and(|outcome| caller_establishes_the_failure(point, outcome))
+        .is_some_and(|reaching| caller_establishes_the_failure(point, reaching.outcome))
     });
     if established {
         diagnostic

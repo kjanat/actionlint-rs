@@ -11,7 +11,6 @@ use actionlint_rule_analysis::rule_interface::RuleCode;
 use actionlint_rule_analysis::suppression::{SuppressionPolicy, apply_policy};
 use actionlint_source_text::{ByteOffset, SourceId, Span};
 use actionlint_workflow_documents::model::{ActionHost, DocumentKind, RepositoryReference};
-use indoc::{formatdoc, indoc};
 
 use crate::file_on_github;
 
@@ -235,35 +234,14 @@ fn texts(project: &Project, locations: &[Location]) -> Vec<String> {
         .collect()
 }
 
-const ACTION_WITH_TWO_WRONG_SCRIPTS: &str = indoc! {r#"
-    name: Setup
-    description: d
-    runs:
-      using: composite
-      steps:
-        - run: first-script
-          shell: bash
-        - run: second-script
-          shell: bash
-"#};
+const ACTION_WITH_TWO_WRONG_SCRIPTS: &str =
+    include_str!("findings_on_the_calling_line/action-with-two-wrong-scripts-action.yml");
 
 #[test]
 fn several_failures_of_one_code_in_an_action_are_one_finding_on_each_line_that_calls_it() {
     const CALL_BY_COMMIT: &str = "octo/pinned@0123456789abcdef0123456789abcdef01234567";
     let project = project_calling(
-        &formatdoc! {r#"
-            on: push
-            permissions: {{}}
-            jobs:
-              linux:
-                runs-on: ubuntu-latest
-                steps:
-                  - uses: octo/setup@v1
-              windows:
-                runs-on: windows-latest
-                steps:
-                  - uses: {CALL_BY_COMMIT}
-        "#},
+        include_str!("findings_on_the_calling_line/calls-by-tag-and-by-commit-workflow.yml"),
         &[
             action("octo/setup@v1", "setup", ACTION_WITH_TWO_WRONG_SCRIPTS),
             action(CALL_BY_COMMIT, "pinned", ACTION_WITH_TWO_WRONG_SCRIPTS),
@@ -316,22 +294,9 @@ fn several_failures_of_one_code_in_an_action_are_one_finding_on_each_line_that_c
     );
 }
 
-const ACTION_WITH_STEPS_FOR_ONE_INPUT_AND_FOR_ONE_SYSTEM: &str = indoc! {r#"
-    name: Setup
-    description: d
-    inputs:
-      mode:
-        default: quick
-    runs:
-      using: composite
-      steps:
-        - if: inputs.mode == 'full'
-          run: script-of-the-full-mode
-          shell: bash
-        - if: github.ref_type && runner.os == 'Windows'
-          run: script-for-windows
-          shell: bash
-"#};
+const ACTION_WITH_STEPS_FOR_ONE_INPUT_AND_FOR_ONE_SYSTEM: &str = include_str!(
+    "findings_on_the_calling_line/action-with-steps-for-one-input-and-for-one-system-action.yml"
+);
 
 /// Each entry is what a finding in the step for one input, and one in the step for one runner,
 /// becomes: the consequence it states, its severity, whether it blocks, and whether other inputs
@@ -340,16 +305,9 @@ const ACTION_WITH_STEPS_FOR_ONE_INPUT_AND_FOR_ONE_SYSTEM: &str = indoc! {r#"
 fn a_failure_behind_a_condition_exists_only_for_the_calls_that_can_reach_it() {
     let outcomes_of = |runner: &str, inputs: &str| {
         let project = project_calling(
-            &formatdoc! {r#"
-                on: push
-                permissions: {{}}
-                jobs:
-                  build:
-                    runs-on: {runner}
-                    steps:
-                      - uses: octo/setup@v1
-                        with: {inputs}
-            "#},
+            &include_str!("findings_on_the_calling_line/call-with-inputs-on-a-runner-workflow.yml")
+                .replace("RUNNER", runner)
+                .replace("INPUTS", inputs),
             &[action(
                 "octo/setup@v1",
                 "setup",
@@ -415,31 +373,13 @@ fn a_failure_with_every_input_comes_before_one_that_the_inputs_of_the_call_turn_
     const STEP_WITHOUT_A_CONDITION: &str = "{ run: with-every-input }";
     let described = |first_step: &str, second_step: &str| {
         let project = project_calling(
-            indoc! {r#"
-                on: push
-                permissions: {}
-                jobs:
-                  build:
-                    runs-on: ubuntu-latest
-                    steps:
-                      - uses: octo/setup@v1
-                        with: { mode: full }
-            "#},
+            include_str!("findings_on_the_calling_line/call-in-the-full-mode-workflow.yml"),
             &[action(
                 "octo/setup@v1",
                 "setup",
-                &formatdoc! {r#"
-                    name: Setup
-                    description: d
-                    inputs:
-                      mode:
-                        default: quick
-                    runs:
-                      using: composite
-                      steps:
-                        - {first_step}
-                        - {second_step}
-                "#},
+                &include_str!("findings_on_the_calling_line/action-with-two-steps-action.yml")
+                    .replace("FIRST_STEP", first_step)
+                    .replace("SECOND_STEP", second_step),
             )],
         );
         let mut origins = ["for-one-input", "with-every-input"]
@@ -473,19 +413,8 @@ fn a_failure_with_every_input_comes_before_one_that_the_inputs_of_the_call_turn_
     );
 }
 
-const ACTION_WITH_A_TOLERATED_STEP: &str = indoc! {r#"
-    name: Setup
-    description: d
-    runs:
-      using: composite
-      steps:
-        - continue-on-error: true
-          run: tolerated-script
-          shell: bash
-        - if: github.ref_type
-          run: script-of-some-runs
-          shell: bash
-"#};
+const ACTION_WITH_A_TOLERATED_STEP: &str =
+    include_str!("findings_on_the_calling_line/action-with-a-tolerated-step-action.yml");
 
 /// The third call reaches a tolerated failure and one that depends on the run, and the finding is
 /// about the second.
@@ -493,16 +422,10 @@ const ACTION_WITH_A_TOLERATED_STEP: &str = indoc! {r#"
 fn a_failure_that_continue_on_error_tolerates_never_says_that_the_run_can_fail() {
     let statement = |step_keys: &str, texts_of_the_findings: &[&str]| {
         let project = project_calling(
-            &formatdoc! {r#"
-                on: push
-                permissions: {{}}
-                jobs:
-                  build:
-                    runs-on: ubuntu-latest
-                    steps:
-                      - uses: octo/setup@v1
-                        {step_keys}
-            "#},
+            &include_str!(
+                "findings_on_the_calling_line/call-in-a-step-with-other-keys-workflow.yml"
+            )
+            .replace("STEP_KEYS:", step_keys),
             &[action(
                 "octo/setup@v1",
                 "setup",
@@ -555,19 +478,7 @@ fn an_own_step_behind_an_input_or_a_runner_that_the_calls_never_give_keeps_its_f
     let workflow = builder
         .add_document(
             ".github/workflows/ci.yml",
-            indoc! {r#"
-                on: push
-                permissions: {}
-                jobs:
-                  build:
-                    runs-on: ubuntu-latest
-                    steps:
-                      - uses: ./tools/setup
-                      - if: runner.os == 'Windows'
-                        run: script-of-the-workflow
-                      - if: false
-                        run: script-that-never-runs
-            "#},
+            include_str!("findings_on_the_calling_line/own-steps-behind-conditions-workflow.yml"),
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
@@ -629,20 +540,9 @@ fn an_own_step_behind_an_input_or_a_runner_that_the_calls_never_give_keeps_its_f
 #[test]
 fn a_mistake_that_github_accepts_is_an_error_on_the_calling_line_when_the_step_can_run() {
     let project = project_calling(
-        indoc! {r#"
-            on: push
-            permissions: {}
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - uses: octo/setup@v1
-                  - if: false
-                    uses: octo/setup@v1
-                  - if: github.ref_type
-                    continue-on-error: true
-                    uses: octo/setup@v1
-        "#},
+        include_str!(
+            "findings_on_the_calling_line/calls-in-a-skipped-and-in-a-tolerant-step-workflow.yml"
+        ),
         &[action(
             "octo/setup@v1",
             "setup",
@@ -674,27 +574,14 @@ fn a_mistake_that_github_accepts_is_an_error_on_the_calling_line_when_the_step_c
 #[test]
 fn a_failure_of_an_action_inside_an_action_names_both_repositories() {
     let project = project_calling(
-        indoc! {r#"
-            on: push
-            permissions: {}
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - uses: octo/outer@v1
-        "#},
+        include_str!(
+            "findings_on_the_calling_line/call-of-an-action-that-calls-another-workflow.yml"
+        ),
         &[
             action(
                 "octo/outer@v1",
                 "outer",
-                indoc! {r#"
-                    name: Outer
-                    description: d
-                    runs:
-                      using: composite
-                      steps:
-                        - uses: octo/setup@v1
-                "#},
+                include_str!("findings_on_the_calling_line/action-that-calls-another-action.yml"),
             ),
             action("octo/setup@v1", "setup", ACTION_WITH_TWO_WRONG_SCRIPTS),
         ],
@@ -734,52 +621,22 @@ fn a_failure_is_an_error_only_on_a_call_that_every_run_reaches() {
             ACTION_WITH_TWO_WRONG_SCRIPTS,
         )],
     );
-    let found = kept(
-        &project,
-        vec![finding(&project, &FAILURE, "setup", "first-script")],
-    );
-    let described: Vec<_> = found
-        .iter()
-        .map(|finding| {
-            (
-                comment_after(&project, finding.origin()),
-                finding.message(),
-                finding.severity(),
-                finding.blocking(),
-            )
-        })
-        .collect();
-    let fails = |call| {
-        (
-            call,
-            "action \"octo/setup@v1\" fails the run",
-            Severity::Error,
-            Blocking::BlocksTheCheck,
-        )
-    };
-    let can_fail = |call| {
-        (
-            call,
-            "action \"octo/setup@v1\" can fail the run",
-            Severity::Information,
-            Blocking::ReportedWithoutBlocking,
-        )
-    };
     similar_asserts::assert_eq!(
-        actual: described,
+        actual: effect_at_each_call(&project, &FAILURE, "first-script"),
         expected: [
-            fails("every run"),
-            can_fail("one event"),
-            can_fail("status of the run"),
+            fails_the_run("every run"),
+            can_fail_the_run("one event"),
+            can_fail_the_run("status of the run"),
             (
                 "tolerated",
-                "action \"octo/setup@v1\" has a mistake, and continue-on-error keeps the run going",
+                "action \"octo/setup@v1\" has a mistake, and continue-on-error keeps the run going"
+                    .to_owned(),
                 Severity::Information,
                 Blocking::ReportedWithoutBlocking,
             ),
-            can_fail("tolerated in one combination"),
-            can_fail("one combination"),
-            can_fail("needed job on a condition"),
+            can_fail_the_run("tolerated in one combination"),
+            can_fail_the_run("one combination"),
+            can_fail_the_run("needed job on a condition"),
         ]
     );
 }
@@ -888,6 +745,190 @@ fn a_call_through_an_alias_has_its_own_finding_at_the_alias() {
     );
 }
 
+fn effect_at_each_call<'project>(
+    project: &'project Project,
+    code: &RuleCode,
+    text: &str,
+) -> Vec<(&'project str, String, Severity, Blocking)> {
+    kept(project, vec![finding(project, code, "setup", text)])
+        .iter()
+        .map(|finding| {
+            (
+                comment_after(project, finding.origin()),
+                finding.message().to_owned(),
+                finding.severity(),
+                finding.blocking(),
+            )
+        })
+        .collect()
+}
+
+fn fails_the_run(call: &str) -> (&str, String, Severity, Blocking) {
+    (
+        call,
+        "action \"octo/setup@v1\" fails the run".to_owned(),
+        Severity::Error,
+        Blocking::BlocksTheCheck,
+    )
+}
+
+fn can_fail_the_run(call: &str) -> (&str, String, Severity, Blocking) {
+    (
+        call,
+        "action \"octo/setup@v1\" can fail the run".to_owned(),
+        Severity::Information,
+        Blocking::ReportedWithoutBlocking,
+    )
+}
+
+#[test]
+fn a_step_behind_an_alias_fails_the_run_as_the_job_of_the_alias_runs() {
+    let project = project_calling(
+        include_str!(
+            "findings_on_the_calling_line/steps-behind-aliases-in-jobs-that-the-run-can-skip-workflow.yml"
+        ),
+        &[action(
+            "octo/setup@v1",
+            "setup",
+            ACTION_WITH_TWO_WRONG_SCRIPTS,
+        )],
+    );
+    similar_asserts::assert_eq!(
+        actual: effect_at_each_call(&project, &FAILURE, "first-script"),
+        expected: [
+            fails_the_run("every run"),
+            can_fail_the_run("alias on one event"),
+            can_fail_the_run("one event"),
+            fails_the_run("alias in every run of a step for one event"),
+            fails_the_run("alias in every run of a step in a disabled job"),
+        ]
+    );
+}
+
+#[test]
+fn a_finding_at_an_alias_of_several_steps_names_the_action_that_has_the_problem() {
+    let project = project_calling(
+        include_str!("findings_on_the_calling_line/list-of-steps-behind-aliases-workflow.yml"),
+        &[
+            action(
+                "octo/correct@v1",
+                "correct",
+                include_str!("findings_on_the_calling_line/correct-action.yml"),
+            ),
+            action("octo/setup@v1", "setup", ACTION_WITH_TWO_WRONG_SCRIPTS),
+        ],
+    );
+    let has_a_mistake = |call| {
+        (
+            call,
+            "action \"octo/setup@v1\" has a mistake".to_owned(),
+            Severity::Error,
+            Blocking::BlocksTheCheck,
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            effect_at_each_call(&project, &FAILURE, "first-script"),
+            effect_at_each_call(&project, &MISTAKE, "description"),
+        ],
+        expected: [
+            [
+                can_fail_the_run("one event"),
+                fails_the_run("list in every run"),
+                can_fail_the_run("job on one event"),
+                can_fail_the_run("alias of the job"),
+            ],
+            [
+                has_a_mistake("one event"),
+                has_a_mistake("list in every run"),
+                has_a_mistake("job on one event"),
+                has_a_mistake("alias of the job"),
+            ],
+        ]
+    );
+}
+
+#[test]
+fn a_step_behind_an_alias_reaches_a_failure_only_on_the_system_of_its_own_job() {
+    let project = project_calling(
+        include_str!(
+            "findings_on_the_calling_line/step-for-windows-behind-aliases-on-linux-workflow.yml"
+        ),
+        &[action(
+            "octo/setup@v1",
+            "setup",
+            include_str!("findings_on_the_calling_line/action-with-a-step-for-windows-action.yml"),
+        )],
+    );
+    similar_asserts::assert_eq!(
+        actual: [
+            effect_at_each_call(&project, &FAILURE, "script-for-windows"),
+            effect_at_each_call(&project, &FAILURE, "script-for-other-systems"),
+        ],
+        expected: [
+            vec![fails_the_run("Windows")],
+            vec![fails_the_run("Linux"), fails_the_run("list on Linux")],
+        ]
+    );
+}
+
+/// The job for Windows runs always, and the one for Linux on a tag.
+#[test]
+fn a_failure_that_one_job_of_a_called_workflow_causes_is_as_certain_as_that_job() {
+    const CALLED: &str = "octo/flows/.github/workflows/build.yml@v1";
+    let project = project_calling(
+        include_str!("findings_on_the_calling_line/workflow-call-workflow.yml"),
+        &[
+            RemoteFile {
+                uses: CALLED,
+                repository: "flows",
+                path: ".github/workflows/build.yml",
+                text: include_str!(
+                    "findings_on_the_calling_line/called-workflow-with-a-call-for-each-system-workflow.yml"
+                ),
+            },
+            action("octo/setup@v1", "setup", ACTION_WITH_TWO_WRONG_SCRIPTS),
+        ],
+    );
+    let named_calls: Vec<Location> = project
+        .uses_sites()
+        .iter()
+        .filter(|site| site.specification.text.value == "octo/setup@v1")
+        .map(|site| Location {
+            source: site.location.document.source(),
+            span: site.location.span,
+        })
+        .collect();
+    let severity_and_blocking = |call: Location| {
+        let finding =
+            finding(&project, &FAILURE, "setup", "first-script").with_reported_through(call);
+        kept(&project, vec![finding])
+            .iter()
+            .map(|finding| {
+                (
+                    texts(&project, &[finding.origin()]),
+                    finding.severity(),
+                    finding.blocking(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let at_the_call = |severity, blocking| [(vec![CALLED.to_owned()], severity, blocking)];
+    similar_asserts::assert_eq!(
+        actual: named_calls
+            .iter()
+            .map(|call| (comment_after(&project, *call), severity_and_blocking(*call)))
+            .collect::<Vec<_>>(),
+        expected: [
+            ("Windows", at_the_call(Severity::Error, Blocking::BlocksTheCheck).to_vec()),
+            (
+                "Linux",
+                at_the_call(Severity::Information, Blocking::ReportedWithoutBlocking).to_vec()
+            ),
+        ]
+    );
+}
+
 #[test]
 fn a_directive_beside_an_alias_removes_the_finding_of_that_call() {
     let project = project_calling(
@@ -917,26 +958,12 @@ fn a_directive_beside_an_alias_removes_the_finding_of_that_call() {
 fn the_cause_of_a_load_failure_takes_the_place_of_the_finding_that_only_names_the_failure() {
     const CALLED: &str = "octo/flows/.github/workflows/build.yml@v1";
     let project = project_calling(
-        &formatdoc! {r#"
-            on: push
-            permissions: {{}}
-            jobs:
-              build:
-                uses: {CALLED}
-        "#},
+        include_str!("findings_on_the_calling_line/workflow-call-workflow.yml"),
         &[RemoteFile {
             uses: CALLED,
             repository: "flows",
             path: ".github/workflows/build.yml",
-            text: indoc! {r#"
-                on: workflow_call
-                permissions: {}
-                jobs:
-                  build:
-                    runs-on: ubuntu-latest
-                    steps:
-                      - run: echo
-            "#},
+            text: include_str!("findings_on_the_calling_line/called-workflow.yml"),
         }],
     );
     let cause = finding(&project, &LOAD_FAILURE, "flows", "runs-on");

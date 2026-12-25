@@ -1,0 +1,15 @@
+on: push
+permissions: {}
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps: &Steps
+      - &Setup
+        uses: octo/setup@v1 # Windows
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - *Setup # Linux
+  linux-with-the-list:
+    runs-on: ubuntu-latest
+    steps: *Steps # list on Linux

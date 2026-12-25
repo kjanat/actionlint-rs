@@ -1,10 +1,12 @@
 use actionlint_diagnostic::Location;
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, CallChainOutcome, DocumentId, DocumentRole,
-    EvaluationPoint, Project, ProjectBuilder, UsesCaller, UsesResolution, call_chain_outcome,
-    outcome_of_reaching_the_file_of_a_call,
+    EvaluationPoint, Project, ProjectBuilder, UsesResolution, UsesSite, call_chain_outcome,
+    outcome_of_reaching_a_project_file,
 };
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::{
+    DocumentKind, StepExecution, StepSequenceOwner, step_sequences_of, steps_in_sequence,
+};
 
 use crate::file_on_github;
 
@@ -12,6 +14,8 @@ const RUNS: CallChainOutcome = CallChainOutcome::EveryCallInTheChainRuns;
 const SKIPPED: CallChainOutcome = CallChainOutcome::CallSkippedByConstantCondition;
 const UNKNOWN: CallChainOutcome = CallChainOutcome::CallDependsOnConditionDecidedAtRuntime;
 const TOLERATED: CallChainOutcome = CallChainOutcome::FailureToleratedByContinueOnErrorOfStep;
+const TOLERATED_BY_THE_JOB: CallChainOutcome =
+    CallChainOutcome::FailureToleratedByContinueOnErrorOfJob;
 
 const ACTION_OF_ANOTHER_REPOSITORY: &str = "octo/setup@v1";
 
@@ -106,40 +110,42 @@ impl ProjectWithAnActionOfAnotherRepository {
     /// Each call of the action of another repository, with the name of its job or of its file.
     fn calls_named(
         &self,
-        name: fn(&Project, DocumentId, UsesCaller) -> String,
-    ) -> Vec<(String, Location)> {
+        name: fn(&Project, &UsesSite<'_>) -> String,
+    ) -> Vec<(String, UsesSite<'_>)> {
         self.project
             .uses_sites()
-            .iter()
+            .into_iter()
             .filter(|site| site.specification.text.value == ACTION_OF_ANOTHER_REPOSITORY)
-            .map(|site| {
-                (
-                    name(&self.project, site.id.document, site.caller),
-                    Location {
-                        source: site.location.document.source(),
-                        span: site.location.span,
-                    },
-                )
-            })
+            .map(|site| (name(&self.project, &site), site))
             .collect()
     }
 }
 
-fn name_of_the_calling_job(project: &Project, document: DocumentId, caller: UsesCaller) -> String {
-    let UsesCaller::Step(step) = caller else {
-        return String::new();
-    };
-    let jobs = &project.document(document).unwrap().workflow().unwrap().jobs;
-    jobs.iter()
-        .flat_map(|jobs| &jobs.jobs)
-        .find(|job| job.span.contains_span(step.step_span))
-        .map(|job| job.id.value.clone())
+fn name_of_the_calling_job(project: &Project, call: &UsesSite<'_>) -> String {
+    let document = project.document(call.id.document).unwrap();
+    step_sequences_of(document.model().unwrap())
+        .into_iter()
+        .find_map(|sequence| {
+            let StepSequenceOwner::Job { job, .. } = sequence.owner else {
+                return None;
+            };
+            steps_in_sequence(sequence.items)
+                .into_iter()
+                .any(|step| {
+                    matches!(
+                        &step.execution,
+                        StepExecution::UsesAction(uses)
+                            if uses.uses.as_ref().is_some_and(|uses| std::ptr::eq(uses, call.specification))
+                    )
+                })
+                .then(|| job.id.value.clone())
+        })
         .unwrap()
 }
 
-fn name_of_the_calling_file(project: &Project, document: DocumentId, _: UsesCaller) -> String {
+fn name_of_the_calling_file(project: &Project, call: &UsesSite<'_>) -> String {
     project
-        .document(document)
+        .document(call.id.document)
         .unwrap()
         .source()
         .name()
@@ -173,7 +179,7 @@ fn a_job_runs_as_its_needs_allow_unless_its_if_asks_for_the_state_of_the_run() {
         .map(|(job, call)| {
             let outcome = call_chain_outcome(
                 &files.project,
-                call,
+                &call,
                 files.action_of_another_repository,
                 EvaluationPoint::StepRun,
             );
@@ -199,6 +205,74 @@ fn a_job_runs_as_its_needs_allow_unless_its_if_asks_for_the_state_of_the_run() {
     ]
     .map(|(job, outcome)| (job.to_owned(), outcome));
     similar_asserts::assert_eq!(actual: outcomes, expected: expected);
+}
+
+#[test]
+fn the_job_that_repeats_a_step_through_an_alias_decides_whether_that_call_runs() {
+    let files = ProjectWithAnActionOfAnotherRepository::new(&[(
+        ".github/workflows/ci.yml",
+        include_str!("fixtures/steps-and-lists-of-steps-behind-aliases-workflow.yml"),
+    )]);
+    let outcomes: Vec<(String, CallChainOutcome)> = files
+        .calls_named(name_of_the_calling_job)
+        .into_iter()
+        .map(|(job, call)| {
+            let outcome = call_chain_outcome(
+                &files.project,
+                &call,
+                files.action_of_another_repository,
+                EvaluationPoint::StepRun,
+            );
+            (job, outcome.unwrap())
+        })
+        .collect();
+    let expected = [
+        ("skipped", SKIPPED),
+        ("runs-the-step-of-the-skipped-job", RUNS),
+        ("runs-the-step-on-a-tag", UNKNOWN),
+        ("tolerates-its-steps", TOLERATED_BY_THE_JOB),
+        ("runs-the-steps-of-the-tolerant-job", RUNS),
+        ("skips-the-steps-of-the-tolerant-job", SKIPPED),
+    ]
+    .map(|(job, outcome)| (job.to_owned(), outcome));
+    similar_asserts::assert_eq!(actual: outcomes, expected: expected);
+}
+
+/// The workflow calls the own action once in every run and once on a tag.
+#[test]
+fn only_the_calls_that_a_finding_names_decide_how_a_run_reaches_the_file_of_a_call() {
+    let files = ProjectWithAnActionOfAnotherRepository::new(&[
+        (
+            ".github/workflows/ci.yml",
+            include_str!("fixtures/callers-of-own-files-workflow.yml"),
+        ),
+        (
+            "tools/always-called/action.yml",
+            include_str!("fixtures/own-composite-action-that-calls-another-action.yml"),
+        ),
+    ]);
+    let sites = files.project.uses_sites();
+    let callers: Vec<Location> = sites
+        .iter()
+        .filter(|site| site.specification.text.value == "./tools/always-called")
+        .map(|site| Location {
+            source: site.location.document.source(),
+            span: site.location.span,
+        })
+        .collect();
+    let own_action = files.calls_named(name_of_the_calling_file)[0].1.id.document;
+    let outcome = |named: &[Location]| {
+        outcome_of_reaching_a_project_file(
+            &files.project,
+            own_action,
+            named,
+            EvaluationPoint::StepRun,
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: [outcome(&[]), outcome(&callers[..1]), outcome(&callers[1..]), outcome(&callers)],
+        expected: [RUNS, RUNS, UNKNOWN, RUNS]
+    );
 }
 
 #[test]
@@ -230,9 +304,10 @@ fn the_best_call_in_the_project_decides_how_a_run_reaches_a_file_without_an_even
         .calls_named(name_of_the_calling_file)
         .into_iter()
         .map(|(file, call)| {
-            let outcome = outcome_of_reaching_the_file_of_a_call(
+            let outcome = outcome_of_reaching_a_project_file(
                 &files.project,
-                call,
+                call.id.document,
+                &[],
                 EvaluationPoint::StepRun,
             );
             (file, outcome)

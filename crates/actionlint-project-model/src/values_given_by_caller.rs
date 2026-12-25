@@ -169,6 +169,14 @@ impl ValuesGivenByCaller {
     /// A `string` input takes a string, a number, a boolean or `null`, which reads as empty text.
     /// Each other type takes its own values. `probe-null-literal-for-string-input.yml` of the
     /// probes `2026-12-08-reusable-workflow-calls` ran.
+    ///
+    /// - A value for a `string` input is read as a string:
+    ///   [`WorkflowTemplateConverter.cs`, lines 2023 to 2073][typed-inputs]
+    /// - The text of a number, a boolean or `null`:
+    ///   [`TemplateEvaluator.cs`, lines 346 to 357][text-of-a-literal]
+    ///
+    /// [typed-inputs]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L2023-L2073
+    /// [text-of-a-literal]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L346-L357
     fn typed_value_of(
         &self,
         value: &Templated<ScalarValue>,

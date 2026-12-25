@@ -1,9 +1,8 @@
 use crate::file_on_github;
-use actionlint_diagnostic::Location;
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, CallChainOutcome, DocumentId, DocumentRole,
-    EvaluationPoint, Project, ProjectBuilder, UsesResolution, call_chain_outcome,
-    caller_establishes_the_failure,
+    EvaluationPoint, Project, ProjectBuilder, UsesResolution, UsesSite, UsesSiteId,
+    call_chain_outcome, caller_establishes_the_failure,
 };
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
@@ -210,7 +209,7 @@ struct CallingProject {
     project: Project,
     inner: DocumentId,
     called_workflow: DocumentId,
-    calls: Vec<(String, Location)>,
+    calls: Vec<(String, UsesSiteId)>,
 }
 
 impl CallingProject {
@@ -223,8 +222,8 @@ impl CallingProject {
     }
 }
 
-fn job_of(call: Location) -> String {
-    CALLING_WORKFLOW[..call.span.start().to_usize()]
+fn job_of(call: &UsesSite<'_>) -> String {
+    CALLING_WORKFLOW[..call.location.span.start().to_usize()]
         .lines()
         .rev()
         .find(|line| line.starts_with("  ") && !line.starts_with("   "))
@@ -296,19 +295,10 @@ fn calling_project() -> CallingProject {
         builder.resolve_uses(site, resolution).unwrap();
     }
     let project = builder.build();
-    let mut calls: Vec<(String, Location)> = project
-        .uses_sites()
-        .iter()
-        .filter(|site| site.id.document == workflow)
-        .map(|site| {
-            let call = Location {
-                source: site.location.document.source(),
-                span: site.location.span,
-            };
-            (job_of(call), call)
-        })
-        .collect();
-    calls.sort_by_key(|(_, call)| call.span.start());
+    let mut sites = project.uses_sites();
+    sites.retain(|site| site.id.document == workflow);
+    sites.sort_by_key(|site| site.location.span.start());
+    let calls = sites.iter().map(|site| (job_of(site), site.id)).collect();
     CallingProject {
         project,
         inner,
@@ -328,7 +318,7 @@ fn each_call_chain_has_the_outcome_its_conditions_give() {
                 job.as_str(),
                 call_chain_outcome(
                     &calling.project,
-                    *call,
+                    &calling.project.uses_site(*call).unwrap(),
                     calling.origin_of(job),
                     EvaluationPoint::StepRun,
                 ),
