@@ -634,6 +634,39 @@ fn a_composite_step_and_a_snapshot_keep_whitespace_at_the_ends_of_their_conditio
 }
 
 #[test]
+fn pre_if_and_post_if_keep_whitespace_at_the_ends_of_their_condition() {
+    let fixture = Fixture::new(indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: node24
+              main: main.js
+              pre: pre.js
+              pre-if: "${{ false }} "
+              post: post.js
+              post-if: " ${{ false }}"
+        "#});
+    let manifest = fixture.manifest().value.unwrap();
+    let ActionExecution::JavaScript(javascript) = &manifest.runs.as_ref().unwrap().execution else {
+        panic!("{:?}", manifest.runs)
+    };
+    similar_asserts::assert_eq!(
+        actual: [&javascript.pre_condition, &javascript.post_condition]
+            .map(|condition| lowered_condition(&fixture, condition.as_ref().unwrap())),
+        expected: [
+            LoweredCondition::Interpolated {
+                source: r#""${{ false }} ""#,
+                segments: 2
+            },
+            LoweredCondition::Interpolated {
+                source: r#"" ${{ false }}""#,
+                segments: 2
+            },
+        ]
+    );
+}
+
+#[test]
 fn scalar_shapes_are_checked_for_typed_fields() {
     let fixture = Fixture::new(indoc! {r#"
             on: push
