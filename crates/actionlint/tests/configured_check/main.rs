@@ -11,7 +11,7 @@ use actionlint::configuration::{
 };
 use actionlint::{
     CachedDocument, CheckEnvironment, CheckError, CheckSettings, CheckedProject,
-    ConfigurationChoice, ConfigurationLoadError, DownloadedDocumentCache,
+    ConfigurationChoice, ConfigurationLoadError, ConfiguredPlugin, DownloadedDocumentCache,
     DownloadedDocumentCacheFailure, EnforcedLifecyclePolicyProblem, PolicyNetworkAccess,
     RunnerHostInputs, RunnerProviderChoice, RunnerTarget, SettingOrigin, SettingValue,
     acquire_enforced_lifecycle_policies, builtin_rule_enablement, check_configuration_file,
@@ -47,7 +47,7 @@ use actionlint_project_model::step_shells::{
     CustomShell, CustomShells, ScriptLanguage, UnknownScriptLanguageReason,
 };
 use actionlint_rule_analysis::external_rule_providers::{
-    ConfiguredPlugin, LoaderThatReportsEachPluginAsUnavailable, UncheckedScriptReason,
+    LoaderThatReportsEachPluginAsUnavailable, UncheckedScriptReason,
 };
 use actionlint_rule_analysis::finding_completion::RemoteFindingVisibility;
 use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};

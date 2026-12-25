@@ -4,13 +4,9 @@ use actionlint_project_model::step_shells::CustomShells;
 
 use crate::rule_declarations::RuleDeclaration;
 
-mod plugin_components;
 mod plugin_failures;
 mod unchecked_scripts;
 
-pub use plugin_components::{
-    ConfiguredPlugin, PluginReference, PluginResolutionError, ResolvedPlugin, resolve_plugin,
-};
 pub use plugin_failures::{
     HostPluginInterface, PluginCallFailure, PluginFailure, PluginFailureCause, PluginLoadError,
     PluginProtocolViolation,

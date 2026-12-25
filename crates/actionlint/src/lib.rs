@@ -4,6 +4,7 @@ pub mod configuration;
 mod configured_check;
 mod enforced_lifecycle_policies;
 pub mod in_memory_check;
+mod plugin_components;
 pub mod report_rendering;
 mod rule_listing;
 #[cfg(test)]
@@ -28,6 +29,7 @@ pub use crate::enforced_lifecycle_policies::{
     DownloadedDocumentCacheFailure, DownloadedPolicyDocuments, EnforcedLifecyclePolicyError,
     EnforcedLifecyclePolicyProblem, PolicyNetworkAccess, acquire_enforced_lifecycle_policies,
 };
+pub use crate::plugin_components::{ConfiguredPlugin, PluginReference, PluginResolutionError};
 pub use crate::rule_listing::{
     RuleCodeDetail, RuleCodeFamilyListing, RuleCodeListing, RuleListing, RuleListingError,
     RulesListing, builtin_rule_listings, render_rule_listing, render_rules_listing,

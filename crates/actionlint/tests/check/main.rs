@@ -3,8 +3,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use actionlint::{
-    CheckError, CheckVerdict, CheckedProject, check_paths, check_paths_with_plugins, check_verdict,
-    load_plugins,
+    CheckError, CheckVerdict, CheckedProject, ConfiguredPlugin, check_paths,
+    check_paths_with_plugins, check_verdict, load_plugins,
 };
 use actionlint_compiled_plugin_components_for_tests::host_protocol_probe_plugin_component;
 use actionlint_diagnostic::{Blocking, RuleId, RuleNamespace};
@@ -23,7 +23,7 @@ use actionlint_project_model::hosts_without_effects::{
 };
 use actionlint_project_model::loading::{DiscoveryError, ResolutionError};
 use actionlint_rule_analysis::external_rule_providers::{
-    ConfiguredPlugin, PluginCallFailure, PluginFailure, PluginFailureCause,
+    PluginCallFailure, PluginFailure, PluginFailureCause,
 };
 use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
 use std::collections::BTreeSet;

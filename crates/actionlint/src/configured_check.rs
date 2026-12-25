@@ -11,9 +11,7 @@ use actionlint_project_model::loading::{
 };
 use actionlint_project_model::{Project, ProjectBuilder, RepositoryFileScope};
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
-use actionlint_rule_analysis::external_rule_providers::{
-    ConfiguredPlugin, ExternalRuleProviderLoader,
-};
+use actionlint_rule_analysis::external_rule_providers::ExternalRuleProviderLoader;
 use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
 use actionlint_rule_analysis::suppression::{RepositoryRootInSourceNames, SuppressionPolicy};
 use actionlint_source_text::SourceId;
@@ -29,6 +27,7 @@ use crate::check_settings::{
 use crate::configuration::{
     ConfigurationProblem, ConfigurationProblemSeverity, configuration_problem_wording,
 };
+use crate::plugin_components::ConfiguredPlugin;
 
 pub struct CheckEnvironment<'host> {
     pub file_system: &'host dyn FileSystem,

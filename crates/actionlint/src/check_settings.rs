@@ -18,7 +18,6 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::{
 };
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::{ProjectBuilder, RunnerProvider};
-use actionlint_rule_analysis::external_rule_providers::ConfiguredPlugin;
 use actionlint_rule_analysis::finding_completion::RemoteFindingVisibility;
 use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
 use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
@@ -35,6 +34,7 @@ use crate::configuration::{
 use crate::enforced_lifecycle_policies::{
     DownloadedPolicyDocuments, EnforcedLifecyclePolicyError, read_enforced_lifecycle_policies,
 };
+use crate::plugin_components::ConfiguredPlugin;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConfigurationChoice {

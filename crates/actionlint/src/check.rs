@@ -6,6 +6,9 @@ use actionlint_project_model::cancellation::{AnalysisCancellation, AnalysisCance
 
 use crate::check_settings::ConfigurationLoadError;
 use crate::configuration::{RunnerSnapshotProblem, runner_snapshot_problem_statement};
+use crate::plugin_components::{
+    ConfiguredPlugin, PluginReference, PluginResolutionError, resolve_plugin,
+};
 use crate::report_rendering::ProjectAnalysis;
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
@@ -25,9 +28,8 @@ use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::{DocumentOrigin, Project, RepositoryFileScope};
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_rule_analysis::external_rule_providers::{
-    ConfiguredPlugin, ConfiguredPluginComponent, ExternalRuleProvider, ExternalRuleProviderLoader,
-    PluginFailure, PluginLoadError, PluginReference, PluginResolutionError, PluginSupport,
-    UncheckedScript, resolve_plugin, run_external_rule_providers,
+    ConfiguredPluginComponent, ExternalRuleProvider, ExternalRuleProviderLoader, PluginFailure,
+    PluginLoadError, PluginSupport, UncheckedScript, run_external_rule_providers,
 };
 use actionlint_rule_analysis::finding_completion::RemoteFindingVisibility;
 use actionlint_rule_analysis::project_analysis::{analyze_until_cancelled, sort_diagnostics};

@@ -33,7 +33,7 @@ impl ConfiguredPlugin {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ResolvedPlugin {
+pub(crate) struct ResolvedPlugin {
     pub reference: PluginReference,
     pub component_bytes: Vec<u8>,
 }
@@ -57,7 +57,7 @@ impl fmt::Display for PluginResolutionError {
 
 impl Error for PluginResolutionError {}
 
-pub fn resolve_plugin(
+pub(crate) fn resolve_plugin(
     file_system: &dyn FileSystem,
     reference: &PluginReference,
 ) -> Result<ResolvedPlugin, PluginResolutionError> {
