@@ -7,6 +7,7 @@ name = "actionlint"
 version = "0.0.0"
 dependencies = [
  "actionlint-builtin-rules",
+ "actionlint-compiled-plugin-components-for-tests",
  "actionlint-diagnostic",
  "actionlint-glob-matching",
  "actionlint-native-host-implementations",
@@ -52,6 +53,7 @@ name = "actionlint-command-line"
 version = "0.0.0"
 dependencies = [
  "actionlint",
+ "actionlint-compiled-plugin-components-for-tests",
  "actionlint-diagnostic",
  "actionlint-language-server",
  "actionlint-native-host-implementations",
@@ -69,11 +71,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "actionlint-compiled-plugin-components-for-tests"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "actionlint-conformance-testing"
 version = "0.0.0"
 dependencies = [
  "actionlint",
  "actionlint-builtin-rules",
+ "actionlint-compiled-plugin-components-for-tests",
  "actionlint-diagnostic",
  "actionlint-github-actions-expressions",
  "actionlint-plugin-host",
@@ -134,6 +144,7 @@ name = "actionlint-language-server"
 version = "0.0.0"
 dependencies = [
  "actionlint",
+ "actionlint-compiled-plugin-components-for-tests",
  "actionlint-github-actions-expressions",
  "actionlint-native-host-implementations",
  "actionlint-plugin-host",
@@ -167,14 +178,13 @@ dependencies = [
 name = "actionlint-plugin-host"
 version = "0.0.0"
 dependencies = [
+ "actionlint-compiled-plugin-components-for-tests",
  "actionlint-diagnostic",
  "actionlint-github-actions-expressions",
  "actionlint-project-model",
  "actionlint-rule-analysis",
  "actionlint-source-text",
  "actionlint-workflow-documents",
- "indoc",
- "serde_json",
  "sha2 0.11.3",
  "similar-asserts",
  "wasmtime",
@@ -192,6 +202,7 @@ dependencies = [
 name = "actionlint-plugin-rshellcheck"
 version = "0.0.0"
 dependencies = [
+ "actionlint-compiled-plugin-components-for-tests",
  "actionlint-diagnostic",
  "actionlint-plugin-host",
  "actionlint-plugin-sdk",

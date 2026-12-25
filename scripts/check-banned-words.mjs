@@ -142,7 +142,7 @@ export const linesThatKeepAnExternalName = [
 	},
 	{
 		path: 'Cargo.toml',
-		line: `shuck-${wordForWhatSomethingMeans}                         = "0.2.13"`,
+		line: `shuck-${wordForWhatSomethingMeans}                                  = "0.2.13"`,
 		reason: 'the line names a crate of crates.io',
 	},
 	{

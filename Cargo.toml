@@ -12,92 +12,93 @@ license    = "MIT"
 publish    = false
 
 [workspace.dependencies]  # tombi: format.rules.table-keys-order = "ascending"
-actionlint                             = { path = "crates/actionlint", default-features = false }
-actionlint-builtin-rules               = { path = "crates/actionlint-builtin-rules", default-features = false }
-actionlint-diagnostic                  = { path = "crates/actionlint-diagnostic" }
-actionlint-github-actions-expressions  = { path = "crates/actionlint-github-actions-expressions" }
-actionlint-glob-matching               = { path = "crates/actionlint-glob-matching" }
-actionlint-language-server             = { path = "crates/actionlint-language-server" }
-actionlint-native-host-implementations = { path = "crates/actionlint-native-host-implementations" }
-actionlint-plugin-host                 = { path = "crates/actionlint-plugin-host" }
-actionlint-plugin-sdk                  = { path = "crates/actionlint-plugin-sdk" }
-actionlint-project-model               = { path = "crates/actionlint-project-model" }
-actionlint-rule-analysis               = { path = "crates/actionlint-rule-analysis" }
-actionlint-run-script-reading          = { path = "crates/actionlint-run-script-reading" }
-actionlint-source-text                 = { path = "crates/actionlint-source-text" }
-actionlint-workflow-documents          = { path = "crates/actionlint-workflow-documents" }
-actionlint-yaml-syntax                 = { path = "crates/actionlint-yaml-syntax" }
-actions-rs                             = "0.1.2"
-dirs                                   = "7.0.0"
-fujo                                   = {
+actionlint                                      = { path = "crates/actionlint", default-features = false }
+actionlint-builtin-rules                        = { path = "crates/actionlint-builtin-rules", default-features = false }
+actionlint-compiled-plugin-components-for-tests = { path = "crates/actionlint-compiled-plugin-components-for-tests" }
+actionlint-diagnostic                           = { path = "crates/actionlint-diagnostic" }
+actionlint-github-actions-expressions           = { path = "crates/actionlint-github-actions-expressions" }
+actionlint-glob-matching                        = { path = "crates/actionlint-glob-matching" }
+actionlint-language-server                      = { path = "crates/actionlint-language-server" }
+actionlint-native-host-implementations          = { path = "crates/actionlint-native-host-implementations" }
+actionlint-plugin-host                          = { path = "crates/actionlint-plugin-host" }
+actionlint-plugin-sdk                           = { path = "crates/actionlint-plugin-sdk" }
+actionlint-project-model                        = { path = "crates/actionlint-project-model" }
+actionlint-rule-analysis                        = { path = "crates/actionlint-rule-analysis" }
+actionlint-run-script-reading                   = { path = "crates/actionlint-run-script-reading" }
+actionlint-source-text                          = { path = "crates/actionlint-source-text" }
+actionlint-workflow-documents                   = { path = "crates/actionlint-workflow-documents" }
+actionlint-yaml-syntax                          = { path = "crates/actionlint-yaml-syntax" }
+actions-rs                                      = "0.1.2"
+dirs                                            = "7.0.0"
+fujo                                            = {
   version          = "0.5.0",
   default-features = false,
 }
-indoc                                  = "2.0.8"
-jiff-tzdb                              = "1.0.0"
-js-sys                                 = "0.3.107"
-jsonc-parser                           = "0.34.2"
-libtest-mimic                          = "0.8.2"
-lsp-server                             = "0.10.0"
-lsp-types                              = "0.97.0"
-oxc_allocator                          = "0.164.0"
-oxc_ast                                = "0.164.0"
-oxc_ast_visit                          = "0.164.0"
-oxc_parser                             = { version = "0.164.0", default-features = false }
-oxc_span                               = "0.164.0"
-oxc_syntax                             = "0.164.0"
-proc-macro2                            = { version = "1.0.107", default-features = false, features = ["span-locations"] }
-rshellcheck-core                       = "2.1.0"
-ruff_python_ast                        = "0.0.25"
-ruff_python_parser                     = "0.0.25"
-ruff_text_size                         = "0.0.25"
-serde                                  = {
+indoc                                           = "2.0.8"
+jiff-tzdb                                       = "1.0.0"
+js-sys                                          = "0.3.107"
+jsonc-parser                                    = "0.34.2"
+libtest-mimic                                   = "0.8.2"
+lsp-server                                      = "0.10.0"
+lsp-types                                       = "0.97.0"
+oxc_allocator                                   = "0.164.0"
+oxc_ast                                         = "0.164.0"
+oxc_ast_visit                                   = "0.164.0"
+oxc_parser                                      = { version = "0.164.0", default-features = false }
+oxc_span                                        = "0.164.0"
+oxc_syntax                                      = "0.164.0"
+proc-macro2                                     = { version = "1.0.107", default-features = false, features = ["span-locations"] }
+rshellcheck-core                                = "2.1.0"
+ruff_python_ast                                 = "0.0.25"
+ruff_python_parser                              = "0.0.25"
+ruff_text_size                                  = "0.0.25"
+serde                                           = {
   version  = "1",
   features = ["derive"],
 }
-serde_json                             = "1"
-sha2                                   = "0.11.3"
-shuck-ast                              = "0.2.13"
-shuck-indexer                          = "0.2.13"
-shuck-parser                           = "0.2.13"
-shuck-semantic                         = "0.2.13"
-similar-asserts                        = "2.0.0"
-strsim                                 = "0.11.1"
-syn                                    = {
+serde_json                                      = "1"
+sha2                                            = "0.11.3"
+shuck-ast                                       = "0.2.13"
+shuck-indexer                                   = "0.2.13"
+shuck-parser                                    = "0.2.13"
+shuck-semantic                                  = "0.2.13"
+similar-asserts                                 = "2.0.0"
+strsim                                          = "0.11.1"
+syn                                             = {
   version          = "3.0.10",
   default-features = false,
   features         = ["full", "parsing", "printing", "visit"]
 }
-toml_edit                              = "0.25.21"
-tsify                                  = {
+toml_edit                                       = "0.25.21"
+tsify                                           = {
   version          = "0.5.8",
   default-features = false,
   features         = ["js"],
 }
-unicode-width                          = "0.2"
-ureq                                   = {
+unicode-width                                   = "0.2"
+ureq                                            = {
   version          = "3.6.0",
   default-features = false,
   features         = ["rustls"],
 }
-url                                    = "2.5.9"
-wasm-bindgen                           = "=0.2.130"
-wasmtime                               = {
+url                                             = "2.5.9"
+wasm-bindgen                                    = "=0.2.130"
+wasmtime                                        = {
   version          = "52.0.0",
   default-features = false,
   features         = ["component-model", "cranelift", "runtime", "std"],
 }
-wasmtime-wasi                          = {
+wasmtime-wasi                                   = {
   version          = "52.0.0",
   default-features = false,
   features         = ["p2"],
 }
-wit-bindgen                            = {
+wit-bindgen                                     = {
   version          = "0.64.0",
   default-features = false,
   features         = ["macros", "realloc", "std"],
 }
-yaml-rust2                             = {
+yaml-rust2                                      = {
   version          = "=0.13.2",
   default-features = false,
 }

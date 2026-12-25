@@ -632,3 +632,20 @@ fn a_replacement_maps_only_inside_one_segment_that_the_document_holds_verbatim()
         ]
     );
 }
+
+#[test]
+fn an_end_before_its_start_has_no_exact_document_span() {
+    let script = types::RunScript {
+        text: "echo\tx $a".to_owned(),
+        segments: vec![
+            segment((0, 4), (10, 14), types::SourceSegmentKind::Copied),
+            segment((4, 5), (14, 16), types::SourceSegmentKind::EscapeSequence),
+            segment((5, 10), (16, 21), types::SourceSegmentKind::Copied),
+        ],
+        ..run_script()
+    };
+    similar_asserts::assert_eq!(
+        actual: [script.exact_document_span(6, 1), script.exact_document_span(3, 1)],
+        expected: [None, None]
+    );
+}

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use actionlint_plugin_host::compiled_plugins_for_tests::rshellcheck_plugin_component;
+use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
 
 use crate::command_line_test_support::{ScratchTree, actionlint_in, text};
 

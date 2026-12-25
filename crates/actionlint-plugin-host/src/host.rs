@@ -33,7 +33,7 @@ const TABLE_ELEMENT_LIMIT: usize = 1 << 16;
 
 const STANDARD_ERROR_CAPACITY: usize = 64 * 1024;
 
-pub const NO_PLUGIN_OPTIONS: &str = "{}";
+const NO_PLUGIN_OPTIONS: &str = "{}";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PluginLimits {
@@ -208,10 +208,6 @@ impl PluginHost {
             compilation_cache_in_directory,
             load_from_cache_directory_count: AtomicUsize::new(0),
         })
-    }
-
-    pub fn limits(&self) -> PluginLimits {
-        self.limits
     }
 
     pub fn compilation_count(&self) -> usize {

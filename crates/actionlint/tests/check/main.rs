@@ -8,9 +8,9 @@ use actionlint::{
     InMemoryRemoteRepositoryFiles, PluginCallFailure, PluginFailure, PluginFailureCause,
     check_paths, check_paths_with_plugins, check_verdict, load_plugins,
 };
+use actionlint_compiled_plugin_components_for_tests::host_protocol_probe_plugin_component;
 use actionlint_native_host_implementations::clock::SystemClock;
 use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
-use actionlint_plugin_host::compiled_plugins_for_tests::host_protocol_probe_plugin_component;
 use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
 use actionlint_project_model::host_ports::{
     CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS, DirectoryEntry,

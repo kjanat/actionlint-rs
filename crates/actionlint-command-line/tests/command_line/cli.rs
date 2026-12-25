@@ -3,7 +3,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Output, Stdio};
 
-use actionlint_plugin_host::compiled_plugins_for_tests::{
+use actionlint_compiled_plugin_components_for_tests::{
     CompiledPluginComponent, host_protocol_probe_plugin_component, rshellcheck_plugin_component,
     step_name_required_plugin_component,
 };

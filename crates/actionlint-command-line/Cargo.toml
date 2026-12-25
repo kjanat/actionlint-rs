@@ -32,8 +32,9 @@ serde_json                             = { workspace = true }
 sha2                                   = { workspace = true }
 
 [dev-dependencies]
-actionlint-source-text    = { workspace = true }
-similar-asserts.workspace = true
+actionlint-compiled-plugin-components-for-tests = { workspace = true }
+actionlint-source-text                          = { workspace = true }
+similar-asserts.workspace                       = true
 
 [lints]
 workspace = true

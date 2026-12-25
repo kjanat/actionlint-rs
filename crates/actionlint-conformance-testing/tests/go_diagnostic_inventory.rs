@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::LazyLock;
 
+use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
 use actionlint_conformance_testing::go_comparison::{
     ComparisonInputIdentifier, ComparisonPlugins, PluginComponentFile, RECORDED_GO_FINDINGS_FILE,
     RecordedGoFinding, RecordedGoFindings, conformance_crate_directory,
@@ -14,7 +15,6 @@ use actionlint_conformance_testing::go_diagnostic_inventory::{
     message_matches_go_format, read_recorded_go_diagnostic_inventory, scan_go_source_diagnostics,
 };
 use actionlint_conformance_testing::upstream_checkouts;
-use actionlint_plugin_host::compiled_plugins_for_tests::rshellcheck_plugin_component;
 
 const FIXTURE_DIRECTORY: &str = "tests/fixtures/";
 const GO_CODE_FIXTURE_DIRECTORY: &str = "tests/fixtures/go-codes";

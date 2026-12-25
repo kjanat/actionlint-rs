@@ -11,7 +11,7 @@ use actionlint::{
     check_configuration_file, effective_settings, render_rules_listing, rule_explanation,
 };
 use actionlint_command_line::terminal_output::unified_diff;
-use actionlint_plugin_host::compiled_plugins_for_tests::{
+use actionlint_compiled_plugin_components_for_tests::{
     host_protocol_probe_plugin_component, step_name_required_plugin_component,
 };
 use serde_json::{Value, json};

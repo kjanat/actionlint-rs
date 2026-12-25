@@ -49,6 +49,9 @@ impl types::RunScript {
     /// The document span of `start..end` of the script text, when both ends lie in one segment that
     /// the document holds verbatim.
     pub fn exact_document_span(&self, start: u32, end: u32) -> Option<types::Span> {
+        if start > end {
+            return None;
+        }
         let segment = self.segments.iter().find(|segment| {
             segment.kind == types::SourceSegmentKind::Copied
                 && segment.text.start <= start

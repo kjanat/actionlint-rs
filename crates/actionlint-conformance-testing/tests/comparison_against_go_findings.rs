@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
+use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
 use actionlint_conformance_testing::go_comparison::{
     ComparisonInputIdentifier, ComparisonPlugins, FindingPosition, GoComparisonError,
     ObservedInput, PluginComponentFile, RECORDED_GO_FINDINGS_FILE, RecordedGoFindings,
@@ -8,7 +9,6 @@ use actionlint_conformance_testing::go_comparison::{
     observe_go_comparison_input, read_recorded_go_findings, repository_root,
 };
 use actionlint_conformance_testing::upstream_checkouts::PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION;
-use actionlint_plugin_host::compiled_plugins_for_tests::rshellcheck_plugin_component;
 use indoc::formatdoc;
 use libtest_mimic::{Arguments, Failed, Trial};
 

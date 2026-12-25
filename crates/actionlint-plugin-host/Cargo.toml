@@ -18,14 +18,13 @@ actionlint-project-model              = { workspace = true }
 actionlint-rule-analysis              = { workspace = true }
 actionlint-source-text                = { workspace = true }
 actionlint-workflow-documents         = { workspace = true }
-serde_json                            = { workspace = true }
 sha2                                  = { workspace = true }
 wasmtime                              = { workspace = true, features = ["cache"] }
 wasmtime-wasi                         = { workspace = true }
 
 [dev-dependencies]
-indoc                     = { workspace = true }
-similar-asserts.workspace = true
+actionlint-compiled-plugin-components-for-tests = { workspace = true }
+similar-asserts.workspace                       = true
 
 [lints]
 workspace = true

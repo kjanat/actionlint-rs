@@ -69,7 +69,7 @@ pub(crate) fn unevaluated_places_from(
         .collect()
 }
 
-pub fn diagnostics_from_reports(
+pub(crate) fn diagnostics_from_reports(
     rule: &RuleDeclaration,
     source: &SourceText,
     alias_uses: &[AliasUseSite],

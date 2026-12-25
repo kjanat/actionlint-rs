@@ -25,10 +25,11 @@ serde                                 = { workspace = true }
 serde_json                            = { workspace = true }
 
 [dev-dependencies]
-actionlint-native-host-implementations = { workspace = true }
-actionlint-plugin-host                 = { workspace = true }
-serde_json                             = { workspace = true }
-similar-asserts.workspace              = true
+actionlint-compiled-plugin-components-for-tests = { workspace = true }
+actionlint-native-host-implementations          = { workspace = true }
+actionlint-plugin-host                          = { workspace = true }
+serde_json                                      = { workspace = true }
+similar-asserts.workspace                       = true
 
 [lints]
 workspace = true

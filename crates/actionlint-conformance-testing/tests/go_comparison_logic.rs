@@ -6,6 +6,7 @@ use actionlint::{
     CalendarDate, RunnerHostInputs, RunnerProviderChoice, RunnerTarget, WorkflowService,
     WorkflowServiceProblem,
 };
+use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
 use actionlint_conformance_testing::go_comparison::{
     BOUNDED_FIXTURE_MANIFEST, CodedFindingPosition, ComparisonInputIdentifier, ComparisonPlugins,
     EnforcedPolicyFixture, FindingDifferences, FindingPosition, FixtureGoArgumentError,
@@ -22,7 +23,6 @@ use actionlint_diagnostic::serialized_findings::{
     SerializedBlocking, SerializedByteSpan, SerializedColumnUnit, SerializedDiagnostic,
     SerializedLocation, SerializedPosition, SerializedSeverity,
 };
-use actionlint_plugin_host::compiled_plugins_for_tests::rshellcheck_plugin_component;
 
 fn position(line: u32, rule: &str) -> FindingPosition {
     FindingPosition {

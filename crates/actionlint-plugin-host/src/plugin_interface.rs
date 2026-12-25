@@ -2,21 +2,9 @@ use actionlint_rule_analysis::external_rule_providers::HostPluginInterface;
 use wasmtime::Engine;
 use wasmtime::component::Component;
 
-pub const PLUGIN_INTERFACE_PACKAGE: &str = "actionlint:plugin";
+pub(crate) const PLUGIN_INTERFACE_PACKAGE: &str = "actionlint:plugin";
 
-pub const PLUGIN_INTERFACE_VERSION: &str = "0.0.0";
-
-pub const PLUGIN_WORLD: &str = "plugin";
-
-pub const PLUGIN_INTERFACE_WIT: &str = include_str!("../../actionlint-plugin-sdk/wit/plugin.wit");
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ReleasedPluginInterface {
-    pub version: &'static str,
-    pub wit_sha256: &'static str,
-}
-
-pub const RELEASED_PLUGIN_INTERFACES: &[ReleasedPluginInterface] = &[];
+pub(crate) const PLUGIN_INTERFACE_VERSION: &str = "0.0.0";
 
 pub(crate) const HOST_PLUGIN_INTERFACE: &HostPluginInterface = &HostPluginInterface {
     package_name: PLUGIN_INTERFACE_PACKAGE,
@@ -63,6 +51,18 @@ mod tests {
     use sha2::{Digest, Sha256};
 
     use super::*;
+
+    const PLUGIN_WORLD: &str = "plugin";
+
+    const PLUGIN_INTERFACE_WIT: &str = include_str!("../../actionlint-plugin-sdk/wit/plugin.wit");
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    struct ReleasedPluginInterface {
+        version: &'static str,
+        wit_sha256: &'static str,
+    }
+
+    const RELEASED_PLUGIN_INTERFACES: &[ReleasedPluginInterface] = &[];
 
     fn sha256_in_hexadecimal(text: &str) -> String {
         Sha256::digest(text.as_bytes())

@@ -475,26 +475,27 @@ that `actionlint-webassembly-bindings` depends on.
 `scripts/check-crate-layers.mjs` checks the layers and the classes in
 `mise run lint`, and CI runs it.
 
-| Layer | Crate                                    | Holds                                                                  |
-| ----- | ---------------------------------------- | ---------------------------------------------------------------------- |
-| 1     | `actionlint-source-text`                 | source ids, spans, line index, column conversions                      |
-| 1     | `actionlint-diagnostic`                  | `Diagnostic`, `Completeness`, their JSON form, fix plans, text edits   |
-| 1     | `actionlint-yaml-syntax`                 | lossless YAML tree with anchors, aliases and tags                      |
-| 1     | `actionlint-github-actions-expressions`  | expression parser, .NET value rules, types, constants, taint tracing   |
-| 1     | `actionlint-glob-matching`               | syntax and matching of filter patterns and runner label patterns       |
-| 1     | `actionlint-workflow-documents`          | `read_document`, template tree, model and queries, lowering, dialects  |
-| 2     | `actionlint-project-model`               | host traits, loading, `Project`, call graph, shells, typed expressions |
-| 2     | `actionlint-rule-analysis`               | `Rule`, `analyze`, external rule providers, enablement, suppression    |
-| 2     | `actionlint-builtin-rules`               | the rules, their Go names, workflow command lines, runner file records |
-| 2     | `actionlint-run-script-reading`          | environment variables, output lines and runner file writes of a script |
-| 3     | `actionlint-native-host-implementations` | native file system, Git, HTTPS, the remote file cache on disk          |
-| 3     | `actionlint-plugin-host`                 | wasmtime host, plugin interface versions, compiled plugins for tests   |
-| 3     | `actionlint-plugin-sdk`                  | the WIT package, guest bindings for plugin authors                     |
-| 4     | `actionlint`                             | check pipeline, settings, configuration file and edits, report formats |
-| 4     | `actionlint-language-server`             | session over JSON-RPC messages, caller-driven server, editor features  |
-| 4     | `actionlint-command-line`                | commands, stdio language server, disk adapters, `actionlint` binary    |
-| 4     | `actionlint-webassembly-bindings`        | the browser package                                                    |
-| 5     | `actionlint-conformance-testing`         | differential runs against `upstream/actionlint` and GitHub test data   |
+| Layer | Crate                                             | Holds                                                                  |
+| ----- | ------------------------------------------------- | ---------------------------------------------------------------------- |
+| 1     | `actionlint-source-text`                          | source ids, spans, line index, column conversions                      |
+| 1     | `actionlint-diagnostic`                           | `Diagnostic`, `Completeness`, their JSON form, fix plans, text edits   |
+| 1     | `actionlint-yaml-syntax`                          | lossless YAML tree with anchors, aliases and tags                      |
+| 1     | `actionlint-github-actions-expressions`           | expression parser, .NET value rules, types, constants, taint tracing   |
+| 1     | `actionlint-glob-matching`                        | syntax and matching of filter patterns and runner label patterns       |
+| 1     | `actionlint-workflow-documents`                   | `read_document`, template tree, model and queries, lowering, dialects  |
+| 2     | `actionlint-project-model`                        | host traits, loading, `Project`, call graph, shells, typed expressions |
+| 2     | `actionlint-rule-analysis`                        | `Rule`, `analyze`, external rule providers, enablement, suppression    |
+| 2     | `actionlint-builtin-rules`                        | the rules, their Go names, workflow command lines, runner file records |
+| 2     | `actionlint-run-script-reading`                   | environment variables, output lines and runner file writes of a script |
+| 3     | `actionlint-native-host-implementations`          | native file system, Git, HTTPS, the remote file cache on disk          |
+| 3     | `actionlint-plugin-host`                          | wasmtime host, the versions of the plugin interface                    |
+| 3     | `actionlint-compiled-plugin-components-for-tests` | paths and bytes of the compiled plugins that tests load                |
+| 3     | `actionlint-plugin-sdk`                           | the WIT package, guest bindings for plugin authors                     |
+| 4     | `actionlint`                                      | check pipeline, settings, configuration file and edits, report formats |
+| 4     | `actionlint-language-server`                      | session over JSON-RPC messages, caller-driven server, editor features  |
+| 4     | `actionlint-command-line`                         | commands, stdio language server, disk adapters, `actionlint` binary    |
+| 4     | `actionlint-webassembly-bindings`                 | the browser package                                                    |
+| 5     | `actionlint-conformance-testing`                  | differential runs against `upstream/actionlint` and GitHub test data   |
 
 ## Order of work
 

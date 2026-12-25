@@ -31,11 +31,11 @@ use actionlint::{
     CachedDocument, DownloadedDocumentCache, DownloadedDocumentCacheFailure, PolicyNetworkAccess,
     acquire_enforced_lifecycle_policies,
 };
-use actionlint_glob_matching::parse_runner_label_pattern;
-use actionlint_plugin_host::compiled_plugins_for_tests::{
+use actionlint_compiled_plugin_components_for_tests::{
     host_protocol_probe_plugin_component, rshellcheck_plugin_component,
     step_name_required_plugin_component,
 };
+use actionlint_glob_matching::parse_runner_label_pattern;
 use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
 use actionlint_project_model::host_ports::{
     HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody, RemoteFileLocation,

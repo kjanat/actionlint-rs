@@ -2,11 +2,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use actionlint_diagnostic::{FixApplicability, Severity};
-use actionlint_plugin_host::compiled_plugins_for_tests::{
+use actionlint_compiled_plugin_components_for_tests::{
     CompiledPluginComponent, host_protocol_probe_plugin_component,
     step_name_required_plugin_component,
 };
+use actionlint_diagnostic::{FixApplicability, Severity};
 use actionlint_plugin_host::{
     CompiledComponentStorage, LoadedPlugin, PluginComponent, PluginHost, PluginLimits, run_plugin,
 };

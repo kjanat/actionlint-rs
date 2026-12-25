@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 
+use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
 use actionlint_conformance_testing::go_comparison::{
     ComparisonPlugins, FindingPosition, PluginComponentFile, RECORDED_GO_FINDINGS_FILE,
     conformance_crate_directory, observe_go_comparison, repository_root,
 };
-use actionlint_plugin_host::compiled_plugins_for_tests::rshellcheck_plugin_component;
 use serde_json::{Value, json};
 
 fn described(position: &FindingPosition, code: Option<&str>, message: Option<&str>) -> Value {
