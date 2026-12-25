@@ -4,7 +4,7 @@ use actionlint_github_actions_expressions::builtin_functions::{
     ArgumentCountRange, BuiltinFunction, ParameterType,
 };
 use actionlint_github_actions_expressions::constant_condition_truth::{
-    ConditionTruth, constant_condition_truth, constant_condition_truth_with_success_as_true,
+    ConditionTruth, constant_condition_truth, constant_truth_of_a_whole_condition,
 };
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
@@ -957,8 +957,8 @@ fn an_index_folds_with_the_runner_index_conversion() {
 }
 
 #[test]
-fn a_constant_condition_has_the_truth_of_its_value_and_success_is_true_on_request() {
-    for (text, truth, truth_with_success_as_true) in [
+fn a_status_call_has_a_constant_truth_as_the_whole_condition_and_a_constant_has_one_everywhere() {
+    for (text, truth, truth_of_the_whole_condition) in [
         (
             "true",
             ConditionTruth::AlwaysTrue,
@@ -1017,6 +1017,26 @@ fn a_constant_condition_has_the_truth_of_its_value_and_success_is_true_on_reques
         (
             "always()",
             ConditionTruth::DecidedAtRuntime,
+            ConditionTruth::AlwaysTrue,
+        ),
+        (
+            "(Always())",
+            ConditionTruth::DecidedAtRuntime,
+            ConditionTruth::AlwaysTrue,
+        ),
+        (
+            "always() && github.ref",
+            ConditionTruth::DecidedAtRuntime,
+            ConditionTruth::DecidedAtRuntime,
+        ),
+        (
+            "failure()",
+            ConditionTruth::DecidedAtRuntime,
+            ConditionTruth::DecidedAtRuntime,
+        ),
+        (
+            "cancelled()",
+            ConditionTruth::DecidedAtRuntime,
             ConditionTruth::DecidedAtRuntime,
         ),
         (
@@ -1029,9 +1049,9 @@ fn a_constant_condition_has_the_truth_of_its_value_and_success_is_true_on_reques
         similar_asserts::assert_eq!(
             actual: (
                 constant_condition_truth(&expression),
-                constant_condition_truth_with_success_as_true(&expression),
+                constant_truth_of_a_whole_condition(&expression),
             ),
-            expected: (truth, truth_with_success_as_true),
+            expected: (truth, truth_of_the_whole_condition),
             "{text}"
         );
     }

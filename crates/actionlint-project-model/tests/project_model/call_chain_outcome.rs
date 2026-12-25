@@ -35,6 +35,21 @@ const CALLING_WORKFLOW: &str = indoc! {r#"
         steps:
           - if: ${{ 'always' }}
             uses: octo/inner@v1
+      false-in-a-string-literal-condition:
+        runs-on: windows-latest
+        steps:
+          - if: ${{ 'false' }}
+            uses: octo/inner@v1
+      success-call-condition:
+        runs-on: windows-latest
+        steps:
+          - if: success()
+            uses: octo/inner@v1
+      always-call-condition:
+        if: always()
+        runs-on: windows-latest
+        steps:
+          - uses: octo/inner@v1
       tolerated-step:
         runs-on: windows-latest
         steps:
@@ -92,7 +107,7 @@ const CALLING_WORKFLOW: &str = indoc! {r#"
         uses: octo/flows/.github/workflows/called.yml@v1
 "#};
 
-const EXPECTED_OUTCOMES: [(&str, Option<CallChainOutcome>); 17] = [
+const EXPECTED_OUTCOMES: [(&str, Option<CallChainOutcome>); 20] = [
     ("ordinary", Some(CallChainOutcome::EveryCallInTheChainRuns)),
     (
         "skipped-job",
@@ -104,10 +119,22 @@ const EXPECTED_OUTCOMES: [(&str, Option<CallChainOutcome>); 17] = [
     ),
     (
         "empty-string-condition",
-        Some(CallChainOutcome::CallSkippedByConstantCondition),
+        Some(CallChainOutcome::EveryCallInTheChainRuns),
     ),
     (
         "text-condition",
+        Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime),
+    ),
+    (
+        "false-in-a-string-literal-condition",
+        Some(CallChainOutcome::CallSkippedByConstantCondition),
+    ),
+    (
+        "success-call-condition",
+        Some(CallChainOutcome::EveryCallInTheChainRuns),
+    ),
+    (
+        "always-call-condition",
         Some(CallChainOutcome::EveryCallInTheChainRuns),
     ),
     (
@@ -132,7 +159,7 @@ const EXPECTED_OUTCOMES: [(&str, Option<CallChainOutcome>); 17] = [
     ),
     (
         "interpolated-condition",
-        Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime),
+        Some(CallChainOutcome::EveryCallInTheChainRuns),
     ),
     (
         "condition-with-syntax-error",

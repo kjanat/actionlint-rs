@@ -12,7 +12,7 @@ use crate::template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
 use crate::lowering::embedded_values::text_source_map_of_scalar;
-use crate::lowering::lowerer::{Emptiness, Expressions, Fields, Lowerer};
+use crate::lowering::lowerer::{ConditionPlace, Emptiness, Expressions, Fields, Lowerer};
 use crate::lowering::mapping_reading::ClassifiedMapping;
 use crate::lowering::problems::{ExpectedShape, LoweringProblemKind};
 use crate::lowering::uses_references::UsesOwner;
@@ -258,10 +258,14 @@ impl Lowerer {
         owner: StepOwner,
     ) -> StepExecutionCandidate {
         let allowed = Expressions::Allowed;
+        let condition_place = match owner {
+            StepOwner::Job => ConditionPlace::WorkflowStep,
+            StepOwner::CompositeAction => ConditionPlace::CompositeActionStep,
+        };
         let condition = |lowerer: &mut Self| {
             fields
                 .value("if")
-                .and_then(|value| lowerer.condition(value, allowed))
+                .and_then(|value| lowerer.condition(value, condition_place))
         };
         let timeout_minutes = |lowerer: &mut Self| {
             fields

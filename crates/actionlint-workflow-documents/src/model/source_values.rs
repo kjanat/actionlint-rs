@@ -37,6 +37,9 @@ impl<T> Templated<T> {
 pub enum ExpressionDelimiters {
     DollarDoubleBraces,
     Implicit,
+    /// The text of a string literal is the expression, as in `if: ${{ 'success()' }}`. A quote in
+    /// it is written twice.
+    StringLiteralInDollarDoubleBraces,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -166,18 +169,25 @@ pub struct DeclarationSection<T> {
     pub declarations: Vec<T>,
 }
 
+/// The value of an `if`.
+///
+/// GitHub reads `${{ 'text' }}` as `text`, so a condition in one string literal is `Implicit` or
+/// `Empty` like the same text without the literal.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Condition {
     Implicit(Box<EmbeddedExpression>),
-    Templated(Templated<String>),
+    SingleExpression(Box<EmbeddedExpression>),
+    Interpolated(InterpolatedText),
     Empty { span: Span },
 }
 
 impl Condition {
     pub fn span(&self) -> Span {
         match self {
-            Self::Implicit(expression) => expression.delimited_span,
-            Self::Templated(templated) => templated.span(),
+            Self::Implicit(expression) | Self::SingleExpression(expression) => {
+                expression.delimited_span
+            }
+            Self::Interpolated(text) => text.span,
             Self::Empty { span } => *span,
         }
     }

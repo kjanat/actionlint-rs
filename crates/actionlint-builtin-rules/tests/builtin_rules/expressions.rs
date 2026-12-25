@@ -508,9 +508,6 @@ fn if_cond_reports_on_job_steps_and_composite_steps() {
                 - run: echo
                   shell: bash
                   if: true && 1
-                - run: echo
-                  shell: bash
-                  if: ${{ 'text' }}
         "#},
     );
     let found = findings(&fixture.build(), "if-cond");
@@ -524,7 +521,6 @@ fn if_cond_reports_on_job_steps_and_composite_steps() {
             ),
             ("workflow.yml", "constant-false-condition", "${{ false }}"),
             ("action.yml", "constant-true-condition", "true && 1"),
-            ("action.yml", "constant-true-condition", "${{ 'text' }}"),
         ]
     );
     similar_asserts::assert_eq!(actual: found[2].message, expected: "the condition is always true");
@@ -532,6 +528,129 @@ fn if_cond_reports_on_job_steps_and_composite_steps() {
     similar_asserts::assert_eq!(
         actual: found[1].message,
         expected: "the condition is always false, so what it guards never runs"
+    );
+}
+
+/// GitHub ran a job under `${{ '' }}` in run 51732406270 and a step under `${{ ' ' }}` in run
+/// 51735184886. It skipped a step under `${{ '0' }}` in run 51732406119.
+#[test]
+fn if_cond_reads_a_condition_in_a_string_literal_as_its_text() {
+    let found = workflow_findings(
+        indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                if: ${{ '' }}
+                steps:
+                  - run: echo
+                    if: ${{ ' ' }}
+                  - run: echo
+                    if: ${{ '0' }}
+                  - run: echo
+                    if: ${{ 'true' }}
+                  - run: echo
+                    if: ${{ 'always()' }}
+                  - run: echo
+                    if: ${{ 'text' }}
+        "#},
+        "if-cond",
+    );
+    similar_asserts::assert_eq!(
+        actual: texts(&found),
+        expected: [
+            ("workflow.yml", "constant-false-condition", "${{ '0' }}"),
+            ("workflow.yml", "constant-true-condition", "${{ 'true' }}"),
+        ]
+    );
+}
+
+/// GitHub stopped at the unknown name in runs 51732396033 and 51735183167, and the step that uses
+/// the composite action failed on it in run 51732406305.
+#[test]
+fn expression_rules_check_the_text_of_a_condition_in_a_string_literal() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                if: ${{ 'job_text' }}
+                steps:
+                  - run: echo
+                    if: ${{ 'github.ref == ''x'' && step_text' }}
+        "#},
+    );
+    fixture.manifest(
+        "action.yml",
+        indoc! {r#"
+            name: composite
+            description: test
+            runs:
+              using: composite
+              steps:
+                - run: echo
+                  shell: bash
+                  if: ${{ 'composite_text' }}
+        "#},
+    );
+    let found = findings(&fixture.build(), "expression-reference");
+    similar_asserts::assert_eq!(
+        actual: texts(&found),
+        expected: [
+            ("workflow.yml", "unknown-variable", "job_text"),
+            ("workflow.yml", "unknown-variable", "step_text"),
+            ("action.yml", "unknown-variable", "composite_text"),
+        ]
+    );
+}
+
+/// GitHub skipped a workflow step under `"${{ false }} "` in run 51732406199 and ran a composite
+/// step under it in run 51735185167.
+#[test]
+fn if_cond_reports_whitespace_at_the_ends_of_a_condition_as_text_only_in_a_composite_step() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+                    if: "${{ false }} "
+                  - run: echo
+                    if: |
+                      ${{ github.ref == 'x' }}
+        "#},
+    );
+    fixture.manifest(
+        "action.yml",
+        indoc! {r#"
+            name: composite
+            description: test
+            runs:
+              using: composite
+              steps:
+                - run: echo
+                  shell: bash
+                  if: "${{ false }} "
+        "#},
+    );
+    let found = findings(&fixture.build(), "if-cond");
+    similar_asserts::assert_eq!(
+        actual: texts(&found),
+        expected: [
+            ("workflow.yml", "constant-false-condition", "${{ false }}"),
+            (
+                "action.yml",
+                "text-around-expression",
+                r#""${{ false }} ""#
+            ),
+        ]
     );
 }
 

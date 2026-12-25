@@ -1,10 +1,12 @@
+use std::borrow::Cow;
+
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
 use crate::file_dialects::FileDialect;
 use crate::lowering::embedded_values::{
-    delimited_expression, implicit_expression, interpolated_text, literal_scalar_value,
-    literal_text, number_of,
+    delimited_expression, expression_in_a_string_literal, implicit_expression, interpolated_text,
+    literal_scalar_value, literal_text, number_of,
 };
 use crate::lowering::problems::{
     ExpectedShape, ExpressionUsage, FoundShape, LoweringProblem, LoweringProblemKind,
@@ -12,12 +14,53 @@ use crate::lowering::problems::{
 use crate::model::{
     Condition, RawValue, RawValueKind, Spanned, Templated, UnrecognizedContent, UsesOccurrenceIndex,
 };
-use crate::template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
+use crate::template_tree::{
+    TemplateNode, TemplateNodeKind, TemplateScalar, without_whitespace_at_the_ends,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Expressions {
     Allowed,
     Forbidden,
+}
+
+/// The key that holds a condition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConditionPlace {
+    WorkflowJob,
+    WorkflowStep,
+    CompositeActionStep,
+    JobSnapshot,
+    ActionPreOrPostStage,
+}
+
+impl ConditionPlace {
+    fn expressions(self) -> Expressions {
+        match self {
+            Self::WorkflowJob
+            | Self::WorkflowStep
+            | Self::CompositeActionStep
+            | Self::JobSnapshot => Expressions::Allowed,
+            Self::ActionPreOrPostStage => Expressions::Forbidden,
+        }
+    }
+
+    /// ```yaml
+    /// if: "${{ false }} "  # runs 51732406199 and 51735184960 skipped the step and the job
+    /// if: " ${{ false }}"  # run 51735185057 skipped the step
+    /// if: |                # run 51735185138 skipped the step
+    ///   ${{ false }}
+    /// if: "${{ true }} "   # run 51735185473 ran the step
+    /// if: "${{ false }} "  # run 51735185167 ran the step of a composite action
+    /// ```
+    ///
+    /// No run measured the `if` of a snapshot, `pre-if` or `post-if`.
+    fn github_ignores_whitespace_at_the_ends(self) -> bool {
+        match self {
+            Self::WorkflowJob | Self::WorkflowStep => true,
+            Self::CompositeActionStep | Self::JobSnapshot | Self::ActionPreOrPostStage => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -312,13 +355,34 @@ impl Lowerer {
         self.templated(node, expressions, Self::number)
     }
 
+    /// GitHub parses the text of a condition in one string literal as an expression, and a blank
+    /// text is an absent condition.
+    ///
+    /// ```yaml
+    /// if: ${{ 'false' }}  # run 51732406224 skipped the job, run 51732406146 the composite step
+    /// if: ${{ 'text' }}   # run 51732396033: "Unrecognized named-value: 'text'" at load
+    /// if: ${{ '' }}       # run 51732406270 ran the job, run 51732406325 the composite step
+    /// if: ${{ ' ' }}      # run 51735184886 ran the step
+    /// ```
     pub(crate) fn condition(
         &mut self,
         node: &TemplateNode<'_>,
-        expressions: Expressions,
+        place: ConditionPlace,
     ) -> Option<Condition> {
-        match &node.kind {
-            TemplateNodeKind::Scalar(TemplateScalar::Literal(literal)) => {
+        let scalar = match node.as_scalar() {
+            Some(TemplateScalar::Interpolated(interpolated))
+                if place.github_ignores_whitespace_at_the_ends() =>
+            {
+                Cow::Owned(without_whitespace_at_the_ends(interpolated))
+            }
+            Some(scalar) => Cow::Borrowed(scalar),
+            None => {
+                self.wrong_shape(node, &[ExpectedShape::String]);
+                return None;
+            }
+        };
+        match scalar.as_ref() {
+            TemplateScalar::Literal(literal) => {
                 let text = literal_text(literal);
                 Some(if text.trim().is_empty() {
                     Condition::Empty { span: node.span }
@@ -326,17 +390,37 @@ impl Lowerer {
                     Condition::Implicit(Box::new(implicit_expression(node, text)))
                 })
             }
-            TemplateNodeKind::Scalar(
-                TemplateScalar::SingleExpression(_)
-                | TemplateScalar::Interpolated(_)
-                | TemplateScalar::ExpressionStringLiteral(_),
-            ) => self
-                .templated_text(node, expressions, Emptiness::Allowed)
-                .map(Condition::Templated),
-            TemplateNodeKind::Scalar(_)
-            | TemplateNodeKind::Sequence(_)
-            | TemplateNodeKind::Mapping(_)
-            | TemplateNodeKind::Unavailable(_) => {
+            TemplateScalar::ExpressionStringLiteral(literal) => {
+                Some(if literal.value.trim().is_empty() {
+                    Condition::Empty {
+                        span: literal.expression.delimited_span,
+                    }
+                } else {
+                    Condition::Implicit(Box::new(expression_in_a_string_literal(literal)))
+                })
+            }
+            TemplateScalar::SingleExpression(expression) => {
+                self.check_expression(
+                    node.problem_span(),
+                    place.expressions(),
+                    ExpressionUsage::Value,
+                );
+                Some(Condition::SingleExpression(Box::new(delimited_expression(
+                    expression,
+                ))))
+            }
+            TemplateScalar::Interpolated(interpolated) => {
+                self.check_expression(
+                    node.problem_span(),
+                    place.expressions(),
+                    ExpressionUsage::Value,
+                );
+                Some(Condition::Interpolated(interpolated_text(
+                    node,
+                    interpolated,
+                )))
+            }
+            TemplateScalar::InsertDirective(_) => {
                 self.wrong_shape(node, &[ExpectedShape::String]);
                 None
             }

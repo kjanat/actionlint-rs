@@ -522,7 +522,12 @@ impl<'project> Collector<'project, '_> {
             Condition::Implicit(expression) => {
                 self.embedded(site, ExpressionPlacement::ImplicitCondition, expression);
             }
-            Condition::Templated(templated) => self.templated(site, templated),
+            Condition::SingleExpression(expression) => {
+                self.embedded(site, ExpressionPlacement::WholeValue, expression);
+            }
+            Condition::Interpolated(text) => {
+                self.interpolated(site, ExpressionPlacement::PartOfInterpolatedText, text);
+            }
             Condition::Empty { .. } => {}
         }
     }

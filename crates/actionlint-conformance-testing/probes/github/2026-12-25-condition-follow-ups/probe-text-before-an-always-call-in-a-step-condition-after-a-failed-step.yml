@@ -1,0 +1,12 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: ./missing-action
+      - if: x ${{ always() }}
+        run: echo "the probed step ran"

@@ -1,141 +1,229 @@
-use actionlint_workflow_documents::model::{JobKind, StepExecution, StepSequenceItem};
+use actionlint_workflow_documents::model::{
+    ActionExecution, JobKind, Step, StepExecution, StepSequenceItem,
+};
 use actionlint_workflow_documents::model_queries::{StaticCondition, static_condition};
-use indoc::indoc;
+use indoc::formatdoc;
 
-use crate::lowered_workflow;
+use crate::{lowered_action_manifest, lowered_workflow};
 
-#[test]
-fn static_conditions_recognise_constants_by_their_truth_and_success_as_an_absent_condition() {
-    let workflow = lowered_workflow(indoc! {r#"
-            on: push
-            jobs:
-              test:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: a
-                  - run: b
-                    if: true
-                  - run: c
-                    if: ${{ (false) }}
-                  - run: d
-                    if: github.ref
-                  - run: e
-                    if: ${{ github.ref }} and more
-                  - run: f
-                    if: ''
-                  - run: g
-                    if: success()
-                  - run: h
-                    if: ${{ (SUCCESS()) }}
-                  - run: i
-                    if: ${{ 1 }}
-                  - run: j
-                    if: format('{0}', 'yes')
-                  - run: k
-                    if: ${{ 0 }}
-                  - run: l
-                    if: ${{ null }}
-                  - run: m
-                    if: always()
-                  - run: n
-                    if: success() && github.ref
-                  - run: o
-                    if: ${{ '' }}
-                  - run: p
-                    if: ${{ 'false' }}
-                  - run: q
-                    if: ${{ 'success()' }}
-                  - run: r
-                    if: ${{ 'always()' }}
-        "#});
-    let JobKind::StepRunning(job) = &workflow.jobs.as_ref().unwrap().jobs[0].kind else {
-        panic!("{:?}", workflow.jobs)
-    };
-    let conditions: Vec<StaticCondition> = job
-        .steps
-        .as_ref()
-        .unwrap()
-        .items
-        .iter()
-        .map(|item| {
-            let StepSequenceItem::Step(step) = item else {
-                panic!("{item:?}")
-            };
-            match &step.execution {
-                StepExecution::RunScript(run) => static_condition(run.condition.as_ref()),
-                StepExecution::UsesAction(_)
-                | StepExecution::WaitForBackgroundSteps(_)
-                | StepExecution::WaitForAllBackgroundSteps(_)
-                | StepExecution::CancelBackgroundStep(_)
-                | StepExecution::Ambiguous(_)
-                | StepExecution::Undetermined => panic!("{:?}", step.execution),
-            }
-        })
-        .collect();
-    similar_asserts::assert_eq!(
-        actual: conditions,
-        expected: [
-            StaticCondition::Absent,
-            StaticCondition::ConstantTrue,
-            StaticCondition::ConstantFalse,
-            StaticCondition::DependsOnRuntime,
-            StaticCondition::DependsOnRuntime,
-            StaticCondition::Absent,
-            StaticCondition::ConstantTrue,
-            StaticCondition::ConstantTrue,
-            StaticCondition::ConstantTrue,
-            StaticCondition::ConstantTrue,
-            StaticCondition::ConstantFalse,
-            StaticCondition::ConstantFalse,
-            StaticCondition::DependsOnRuntime,
-            StaticCondition::DependsOnRuntime,
-            StaticCondition::Absent,
-            StaticCondition::ConstantFalse,
-            StaticCondition::ConstantTrue,
-            StaticCondition::DependsOnRuntime,
-        ]
-    );
+fn static_condition_of_step(step: &Step) -> StaticCondition {
+    match &step.execution {
+        StepExecution::RunScript(run) => static_condition(run.condition.as_ref()),
+        StepExecution::UsesAction(_)
+        | StepExecution::WaitForBackgroundSteps(_)
+        | StepExecution::WaitForAllBackgroundSteps(_)
+        | StepExecution::CancelBackgroundStep(_)
+        | StepExecution::Ambiguous(_)
+        | StepExecution::Undetermined => panic!("{:?}", step.execution),
+    }
 }
 
-#[test]
-fn a_condition_that_indexes_a_constant_array_is_a_constant() {
-    let workflow = lowered_workflow(indoc! {r#"
-            on: push
-            jobs:
-              test:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: a
-                    if: ${{ fromJSON('[false]')[0] }}
-                  - run: b
-                    if: ${{ fromJSON('[false]')['0'] }}
-                  - run: c
-                    if: ${{ fromJSON('[false]')[0.5] }}
-        "#});
+fn static_condition_of_a_workflow_step(condition: &str) -> StaticCondition {
+    let workflow = lowered_workflow(&formatdoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: a
+                if: {condition}
+    "#});
     let JobKind::StepRunning(job) = &workflow.jobs.as_ref().unwrap().jobs[0].kind else {
         panic!("{:?}", workflow.jobs)
     };
-    let conditions: Vec<StaticCondition> = job
-        .steps
-        .as_ref()
-        .unwrap()
-        .items
-        .iter()
-        .map(|item| match item {
-            StepSequenceItem::Step(step) => match &step.execution {
-                StepExecution::RunScript(run) => static_condition(run.condition.as_ref()),
-                StepExecution::UsesAction(_)
-                | StepExecution::WaitForBackgroundSteps(_)
-                | StepExecution::WaitForAllBackgroundSteps(_)
-                | StepExecution::CancelBackgroundStep(_)
-                | StepExecution::Ambiguous(_)
-                | StepExecution::Undetermined => panic!("{:?}", step.execution),
-            },
-            StepSequenceItem::Parallel(_) => panic!("{item:?}"),
-        })
-        .collect();
-    similar_asserts::assert_eq!(
-        actual: conditions,
-        expected: [StaticCondition::ConstantFalse; 3]
-    );
+    let StepSequenceItem::Step(step) = &job.steps.as_ref().unwrap().items[0] else {
+        panic!("{:?}", job.steps)
+    };
+    static_condition_of_step(step)
+}
+
+fn static_condition_of_a_composite_step(condition: &str) -> StaticCondition {
+    let manifest = lowered_action_manifest(&formatdoc! {r#"
+        name: n
+        description: d
+        runs:
+          using: composite
+          steps:
+            - run: a
+              shell: bash
+              if: {condition}
+    "#});
+    let ActionExecution::Composite(composite) = &manifest.runs.as_ref().unwrap().execution else {
+        panic!("{:?}", manifest.runs)
+    };
+    static_condition_of_step(&composite.steps.as_ref().unwrap().value[0])
+}
+
+fn static_condition_of_a_job(condition: &str) -> StaticCondition {
+    let workflow = lowered_workflow(&formatdoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            if: {condition}
+            steps:
+              - run: a
+    "#});
+    static_condition(workflow.jobs.as_ref().unwrap().jobs[0].condition.as_ref())
+}
+
+/// `success()` and an absent condition gave the same conclusion in ten settings, among them a
+/// workflow step after a failed step in run 51732406228, a job after a failed need in run
+/// 51732406065 and a composite step after a failed one in run 51735184820. `always()` ran after a
+/// failure on a step in run 51732406406, on a composite step in run 51735184820 and on a job in
+/// run 51735185269.
+#[test]
+fn a_constant_an_absent_condition_and_a_status_call_that_equals_it_are_known_before_a_run() {
+    for (condition, expected) in [
+        ("''", StaticCondition::Absent),
+        ("true", StaticCondition::ConstantTrue),
+        ("${{ (false) }}", StaticCondition::ConstantFalse),
+        ("0", StaticCondition::ConstantFalse),
+        ("${{ 0 }}", StaticCondition::ConstantFalse),
+        ("${{ 1 }}", StaticCondition::ConstantTrue),
+        ("${{ null }}", StaticCondition::ConstantFalse),
+        ("format('{0}', 'yes')", StaticCondition::ConstantTrue),
+        ("github.ref", StaticCondition::DependsOnRuntime),
+        ("success()", StaticCondition::ConstantTrue),
+        ("${{ (SUCCESS()) }}", StaticCondition::ConstantTrue),
+        ("always()", StaticCondition::ConstantTrue),
+        ("${{ (Always()) }}", StaticCondition::ConstantTrue),
+        ("failure()", StaticCondition::DependsOnRuntime),
+        ("cancelled()", StaticCondition::DependsOnRuntime),
+        ("success() && github.ref", StaticCondition::DependsOnRuntime),
+        (
+            "${{ fromJSON('[false]')[0] }}",
+            StaticCondition::ConstantFalse,
+        ),
+        (
+            "${{ fromJSON('[false]')['0'] }}",
+            StaticCondition::ConstantFalse,
+        ),
+        (
+            "${{ fromJSON('[false]')[0.5] }}",
+            StaticCondition::ConstantFalse,
+        ),
+        ("true || (", StaticCondition::DependsOnRuntime),
+        ("${{ false && ( }}", StaticCondition::DependsOnRuntime),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: [
+                static_condition_of_a_workflow_step(condition),
+                static_condition_of_a_job(condition),
+                static_condition_of_a_composite_step(condition),
+            ],
+            expected: [expected; 3],
+            "{condition}"
+        );
+    }
+}
+
+/// - `''`: runs 51732406270, 51732406325 and the 2026-12-16 probe ran the job and the steps.
+/// - `' '`: run 51735184886 ran the step.
+/// - `'false'`: runs 51732406224 and 51732406146 skipped the job and the composite step.
+/// - `'0'` and `'null'`: runs 51732406119 and 51735184994 skipped the step.
+/// - `'text'`: runs 51732396033 and 51735183167 stopped at load.
+/// - `'success()'` and `'always()'`: the 2026-12-16 probes ran the steps.
+#[test]
+fn a_condition_in_one_string_literal_has_the_truth_of_its_text() {
+    for (condition, expected) in [
+        ("${{ '' }}", StaticCondition::Absent),
+        ("${{ ' ' }}", StaticCondition::Absent),
+        ("${{ 'false' }}", StaticCondition::ConstantFalse),
+        ("${{ '0' }}", StaticCondition::ConstantFalse),
+        ("${{ 'null' }}", StaticCondition::ConstantFalse),
+        ("${{ 'true' }}", StaticCondition::ConstantTrue),
+        ("${{ 'success()' }}", StaticCondition::ConstantTrue),
+        ("${{ 'always()' }}", StaticCondition::ConstantTrue),
+        ("${{ 'text' }}", StaticCondition::DependsOnRuntime),
+        ("${{ 'github.ref' }}", StaticCondition::DependsOnRuntime),
+        ("${{ 'a b' }}", StaticCondition::DependsOnRuntime),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: [
+                static_condition_of_a_workflow_step(condition),
+                static_condition_of_a_job(condition),
+                static_condition_of_a_composite_step(condition),
+            ],
+            expected: [expected; 3],
+            "{condition}"
+        );
+    }
+}
+
+/// - `x ${{ false }}`: runs 51732406286, 51732406278 and 51732406232 ran the step, the job and the
+///   composite step.
+/// - `x ${{ always() }}`: run 51735184941 ran the step after a failed step.
+/// - `"${{ false }} ${{ false }}"`: run 51735185095 ran the step.
+#[test]
+fn text_around_an_expression_makes_the_condition_true_unless_a_status_call_can_change_it() {
+    for (condition, expected) in [
+        ("x ${{ false }}", StaticCondition::ConstantTrue),
+        ("${{ github.ref }} and more", StaticCondition::ConstantTrue),
+        ("x ${{ always() }}", StaticCondition::ConstantTrue),
+        (
+            r#""${{ false }} ${{ false }}""#,
+            StaticCondition::ConstantTrue,
+        ),
+        ("x ${{ success() }}", StaticCondition::DependsOnRuntime),
+        ("x ${{ !failure() }}", StaticCondition::DependsOnRuntime),
+        (
+            "x ${{ always() && cancelled() }}",
+            StaticCondition::DependsOnRuntime,
+        ),
+        ("x ${{ ( }}", StaticCondition::DependsOnRuntime),
+        (
+            "${{ false }}${{ false }}",
+            StaticCondition::DependsOnRuntime,
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: [
+                static_condition_of_a_workflow_step(condition),
+                static_condition_of_a_job(condition),
+                static_condition_of_a_composite_step(condition),
+            ],
+            expected: [expected; 3],
+            "{condition}"
+        );
+    }
+}
+
+/// Runs 51732406199, 51735185057 and 51735184960 skipped the workflow step and the job. Run
+/// 51735185473 ran the step under `"${{ true }} "`, and run 51735185167 ran the composite step
+/// under `"${{ false }} "`.
+#[test]
+fn whitespace_at_the_ends_of_a_condition_counts_as_text_only_in_a_composite_step() {
+    for (condition, in_a_workflow, in_a_composite_step) in [
+        (
+            r#""${{ false }} ""#,
+            StaticCondition::ConstantFalse,
+            StaticCondition::ConstantTrue,
+        ),
+        (
+            r#"" ${{ false }}""#,
+            StaticCondition::ConstantFalse,
+            StaticCondition::ConstantTrue,
+        ),
+        (
+            r#""${{ true }} ""#,
+            StaticCondition::ConstantTrue,
+            StaticCondition::ConstantTrue,
+        ),
+        (
+            r#""${{ github.ref }} ""#,
+            StaticCondition::DependsOnRuntime,
+            StaticCondition::ConstantTrue,
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: [
+                static_condition_of_a_workflow_step(condition),
+                static_condition_of_a_job(condition),
+                static_condition_of_a_composite_step(condition),
+            ],
+            expected: [in_a_workflow, in_a_workflow, in_a_composite_step],
+            "{condition}"
+        );
+    }
 }

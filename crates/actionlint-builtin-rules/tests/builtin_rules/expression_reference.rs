@@ -96,3 +96,37 @@ fn a_property_close_to_a_name_that_starts_with_a_digit_gets_no_rename_where_yaml
         );
     }
 }
+
+#[test]
+fn a_property_in_a_condition_from_a_string_literal_is_renamed_only_without_new_quotes() {
+    let workflow = |condition: &str| {
+        formatdoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                strategy:
+                  matrix:
+                    1a: [x]
+                    system: [y]
+                steps:
+                  - run: echo
+                    if: ${{{{ '{condition}' }}}}
+        "#}
+    };
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(&workflow("matrix.sytem == ''y''"), RULE),
+        expected: [applied_fix(
+            r#"Rename "sytem" to "system""#,
+            FixApplicability::NeedsReview,
+            &workflow("matrix.system == ''y''"),
+            &[]
+        )]
+    );
+    let bracket_access = workflow("matrix.a1a");
+    similar_asserts::assert_eq!(
+        actual: texts(&workflow_findings(&bracket_access, RULE)),
+        expected: [("workflow.yml", "unknown-property", "a1a")]
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(&bracket_access, RULE), expected: []);
+}

@@ -197,15 +197,41 @@ fn read_string_template<'yaml>(
     if text_start < value.len() {
         segments.push(text_segment(scalar, text_start..value.len()));
     }
+    Ok(Some(template_of_segments(segments)))
+}
+
+fn template_of_segments(segments: Vec<InterpolationSegment<'_>>) -> TemplateScalar<'_> {
     let mut remaining = segments.into_iter();
-    Ok(Some(match (remaining.next(), remaining.next()) {
+    match (remaining.next(), remaining.next()) {
         (Some(InterpolationSegment::Expression(expression)), None) => {
             whole_value_expression(expression)
         }
         (first, second) => TemplateScalar::Interpolated(InterpolatedString {
             segments: first.into_iter().chain(second).chain(remaining).collect(),
         }),
-    }))
+    }
+}
+
+/// The value without the text at its start and at its end that holds only whitespace.
+pub(crate) fn without_whitespace_at_the_ends<'yaml>(
+    interpolated: &InterpolatedString<'yaml>,
+) -> TemplateScalar<'yaml> {
+    let is_whitespace = |segment: &InterpolationSegment<'yaml>| match segment {
+        InterpolationSegment::Text(text) => text.text.trim().is_empty(),
+        InterpolationSegment::Expression(_) => false,
+    };
+    let mut segments = interpolated.segments.as_slice();
+    if let [first, rest @ ..] = segments
+        && is_whitespace(first)
+    {
+        segments = rest;
+    }
+    if let [rest @ .., last] = segments
+        && is_whitespace(last)
+    {
+        segments = rest;
+    }
+    template_of_segments(segments.to_vec())
 }
 
 /// The runner reads a whole value that is one string literal expression, such as
