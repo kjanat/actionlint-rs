@@ -1,9 +1,14 @@
+mod run_script_environment_names;
 mod script_languages;
 mod script_shell;
 mod shell_command_options;
 mod shell_dialect;
 mod shell_invocation;
+mod shell_outcomes;
 
+pub use crate::step_shells::run_script_environment_names::{
+    RUNTIME_ENVIRONMENT_NAMES, RunScriptEnvironmentNames, run_script_environment_names,
+};
 pub use crate::step_shells::script_languages::{
     BUILTIN_SHELL_LANGUAGES, CustomShell, CustomShells, InvalidScriptLanguage,
     LANGUAGES_WITH_SHELL_COMMAND_OPTIONS, ScriptLanguage, ShellCommandOptionProblem, ShellLanguage,
@@ -22,5 +27,8 @@ pub use crate::step_shells::shell_invocation::{
     InvalidShellArgument, InvalidShellArguments, ShellArgumentPlatform, ShellCommandOrigin,
     ShellInputOtherThanTheScriptFile, ShellInvocation, UndeterminedShellArguments,
     UnsupportedShellInvocation, analyze_shell_invocation, interpreter_reads_the_script_file,
-    sh_family_dialect, shell_interpreter_name,
+};
+pub use crate::step_shells::shell_outcomes::{
+    ShFamilyShell, ShFamilyShellInput, ShellOutcome, StepShellCommand, StepShellOrigin,
+    UnknownScriptLanguageReason, shell_outcomes,
 };

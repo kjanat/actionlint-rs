@@ -367,7 +367,7 @@ const DEFINITIONS: [InterpreterDefinition; 2] = [
     },
 ];
 
-pub fn shell_interpreter_name(command: &str) -> &str {
+pub(crate) fn shell_interpreter_name(command: &str) -> &str {
     executable_name(
         command
             .split_once(' ')
@@ -384,7 +384,7 @@ fn interpreter_definition(interpreter: &str) -> Option<&'static InterpreterDefin
     })
 }
 
-pub fn sh_family_dialect(interpreter: &str) -> Option<ShellDialect> {
+pub(crate) fn sh_family_dialect(interpreter: &str) -> Option<ShellDialect> {
     interpreter_definition(interpreter).map(|definition| definition.dialect)
 }
 

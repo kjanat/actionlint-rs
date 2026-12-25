@@ -361,7 +361,9 @@ and forbidden suppressions.
 
 The module `step_shells` of `actionlint-project-model` reads the `shell:`
 command of a step: its language, and for a command such as `bash -e {0}` its
-interpreter and options. It holds no shell grammar. The module
+interpreter and options. Its function `shell_outcomes` lists the commands that
+the shell of a step can be, or says why the language of the script is unknown.
+It holds no shell grammar. The module
 `string_alternatives` of `actionlint-github-actions-expressions` lists the
 constant values of a `${{ }}` template in a script.
 

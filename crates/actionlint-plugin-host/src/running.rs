@@ -63,7 +63,9 @@ pub fn run_plugins(
                                 language: language.clone(),
                             }
                         }
-                        ScriptShellOutcome::Unchecked(reason) => reason.clone(),
+                        ScriptShellOutcome::ScriptLanguageUnknown(reason) => {
+                            UncheckedScriptReason::ScriptLanguageUnknown(reason.clone())
+                        }
                     };
                     let unchecked = UncheckedScript {
                         reason,

@@ -44,7 +44,9 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleRuleLevel,
     LifecycleSubject, NotificationSeverity, NotificationStart, ServerVersion, WorkflowService,
 };
-use actionlint_project_model::step_shells::{CustomShell, CustomShells, ScriptLanguage};
+use actionlint_project_model::step_shells::{
+    CustomShell, CustomShells, ScriptLanguage, UnknownScriptLanguageReason,
+};
 use actionlint_suppression_policy::{RuleEnablement, SuppressionPermission};
 
 mod call_path_to_a_workflow_github_rejects;
@@ -1286,9 +1288,11 @@ fn without_known_combinations_a_shell_takes_matrix_values_only_when_one_key_vari
     similar_asserts::assert_eq!(
         actual: unchecked_scripts,
         expected: [(
-            UncheckedScriptReason::ShellSetAtRunTime {
-                shell: two_keys.to_owned(),
-            }
+            UncheckedScriptReason::ScriptLanguageUnknown(
+                UnknownScriptLanguageReason::ShellSetAtRunTime {
+                    shell: two_keys.to_owned(),
+                }
+            )
             .to_string(),
             vec![("shell: ", two_keys)],
         )],
@@ -1464,9 +1468,11 @@ fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_note
                 vec![("shell: ", "pwsh")],
             ),
             (
-                UncheckedScriptReason::UnknownShell {
-                    command: "perl {0}".to_owned(),
-                }
+                UncheckedScriptReason::ScriptLanguageUnknown(
+                    UnknownScriptLanguageReason::UnknownShell {
+                        command: "perl {0}".to_owned(),
+                    }
+                )
                 .to_string(),
                 vec![("shell: ", "perl {0}")],
             ),
@@ -1699,9 +1705,11 @@ fn an_ignored_shell_name_error_leaves_the_unchecked_script_note_on_the_shell() {
     .unwrap();
     similar_asserts::assert_eq!(
         actual: checked[0].analysis.completeness.reasons_for_incompleteness(),
-        expected: [UncheckedScriptReason::UnknownShell {
-            command: "bsh".to_owned(),
-        }
+        expected: [UncheckedScriptReason::ScriptLanguageUnknown(
+            UnknownScriptLanguageReason::UnknownShell {
+                command: "bsh".to_owned(),
+            }
+        )
         .to_string()],
     );
 }

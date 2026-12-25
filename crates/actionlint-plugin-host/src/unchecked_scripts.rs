@@ -1,28 +1,20 @@
 use std::fmt;
 
 use actionlint_diagnostic::Location;
-use actionlint_project_model::step_shells::ScriptLanguage;
+use actionlint_project_model::step_shells::{ScriptLanguage, UnknownScriptLanguageReason};
 use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UncheckedScriptReason {
     NoPluginReadsLanguage { language: ScriptLanguage },
-    UnknownShell { command: String },
-    ShellSetAtRunTime { shell: String },
-    RunnerPlatformUnknown { reason: UndeterminedRunnerPlatform },
-    RunDefaultsSetAtRunTime,
-    JobContainerUnknown,
+    ScriptLanguageUnknown(UnknownScriptLanguageReason),
 }
 
 impl UncheckedScriptReason {
     pub fn leaves_the_script_language_unknown(&self) -> bool {
         match self {
             Self::NoPluginReadsLanguage { .. } => false,
-            Self::UnknownShell { .. }
-            | Self::ShellSetAtRunTime { .. }
-            | Self::RunnerPlatformUnknown { .. }
-            | Self::RunDefaultsSetAtRunTime
-            | Self::JobContainerUnknown => true,
+            Self::ScriptLanguageUnknown(_) => true,
         }
     }
 }
@@ -33,44 +25,55 @@ impl fmt::Display for UncheckedScriptReason {
             Self::NoPluginReadsLanguage { language } => {
                 write!(formatter, "\"{language}\": not checked (no plugin)")
             }
-            Self::UnknownShell { command } => {
-                let command = with_unusual_characters_by_code_point(command);
-                write!(formatter, "\"{command}\": not checked (unknown shell)")
+            Self::ScriptLanguageUnknown(reason) => {
+                write_unknown_script_language_reason(reason, formatter)
             }
-            Self::ShellSetAtRunTime { shell } => {
-                let shell = with_unusual_characters_by_code_point(shell);
-                write!(
-                    formatter,
-                    "\"{shell}\": not checked (shell set at run time)"
-                )
-            }
-            Self::RunnerPlatformUnknown { reason } => write!(
+        }
+    }
+}
+
+fn write_unknown_script_language_reason(
+    reason: &UnknownScriptLanguageReason,
+    formatter: &mut fmt::Formatter<'_>,
+) -> fmt::Result {
+    match reason {
+        UnknownScriptLanguageReason::UnknownShell { command } => {
+            let command = with_unusual_characters_by_code_point(command);
+            write!(formatter, "\"{command}\": not checked (unknown shell)")
+        }
+        UnknownScriptLanguageReason::ShellSetAtRunTime { shell } => {
+            let shell = with_unusual_characters_by_code_point(shell);
+            write!(
                 formatter,
-                "\"run\": not checked ({})",
-                match reason {
-                    UndeterminedRunnerPlatform::JobCallsAReusableWorkflow => "job calls a workflow",
-                    UndeterminedRunnerPlatform::JobWithoutRunsOn => "job without runs-on",
-                    UndeterminedRunnerPlatform::RunsOnFromAnExpression => "runs-on set at run time",
-                    UndeterminedRunnerPlatform::RunsOnLabelsWithoutAKnownPlatform => {
-                        "runs-on names no platform"
-                    }
-                    UndeterminedRunnerPlatform::RunsOnLabelsOfDifferentPlatforms => {
-                        "runs-on names two platforms"
-                    }
-                    UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller => {
-                        "caller unknown"
-                    }
-                    UndeterminedRunnerPlatform::WorkflowDefaultsForEveryJob => {
-                        "workflow defaults"
-                    }
+                "\"{shell}\": not checked (shell set at run time)"
+            )
+        }
+        UnknownScriptLanguageReason::RunnerPlatformUnknown { reason } => write!(
+            formatter,
+            "\"run\": not checked ({})",
+            match reason {
+                UndeterminedRunnerPlatform::JobCallsAReusableWorkflow => "job calls a workflow",
+                UndeterminedRunnerPlatform::JobWithoutRunsOn => "job without runs-on",
+                UndeterminedRunnerPlatform::RunsOnFromAnExpression => "runs-on set at run time",
+                UndeterminedRunnerPlatform::RunsOnLabelsWithoutAKnownPlatform => {
+                    "runs-on names no platform"
                 }
-            ),
-            Self::RunDefaultsSetAtRunTime => {
-                formatter.write_str("\"defaults.run\": not checked (set at run time)")
+                UndeterminedRunnerPlatform::RunsOnLabelsOfDifferentPlatforms => {
+                    "runs-on names two platforms"
+                }
+                UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller => {
+                    "caller unknown"
+                }
+                UndeterminedRunnerPlatform::WorkflowDefaultsForEveryJob => {
+                    "workflow defaults"
+                }
             }
-            Self::JobContainerUnknown => {
-                formatter.write_str("\"run\": not checked (job container unknown)")
-            }
+        ),
+        UnknownScriptLanguageReason::RunDefaultsSetAtRunTime => {
+            formatter.write_str("\"defaults.run\": not checked (set at run time)")
+        }
+        UnknownScriptLanguageReason::JobContainerUnknown => {
+            formatter.write_str("\"run\": not checked (job container unknown)")
         }
     }
 }
@@ -100,42 +103,46 @@ mod tests {
 
     #[test]
     fn each_reason_reads_as_a_subject_with_its_verdict() {
+        let no_plugin = UncheckedScriptReason::NoPluginReadsLanguage {
+            language: ScriptLanguage::new("pwsh").unwrap(),
+        };
+        let script_language_unknown = [
+            UnknownScriptLanguageReason::UnknownShell {
+                command: "nix develop -c bash {0}".to_owned(),
+            },
+            UnknownScriptLanguageReason::ShellSetAtRunTime {
+                shell: "${{ inputs.shell }}".to_owned(),
+            },
+            UnknownScriptLanguageReason::RunnerPlatformUnknown {
+                reason: UndeterminedRunnerPlatform::JobCallsAReusableWorkflow,
+            },
+            UnknownScriptLanguageReason::RunnerPlatformUnknown {
+                reason: UndeterminedRunnerPlatform::JobWithoutRunsOn,
+            },
+            UnknownScriptLanguageReason::RunnerPlatformUnknown {
+                reason: UndeterminedRunnerPlatform::RunsOnFromAnExpression,
+            },
+            UnknownScriptLanguageReason::RunnerPlatformUnknown {
+                reason: UndeterminedRunnerPlatform::RunsOnLabelsWithoutAKnownPlatform,
+            },
+            UnknownScriptLanguageReason::RunnerPlatformUnknown {
+                reason: UndeterminedRunnerPlatform::RunsOnLabelsOfDifferentPlatforms,
+            },
+            UnknownScriptLanguageReason::RunnerPlatformUnknown {
+                reason: UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
+            },
+            UnknownScriptLanguageReason::RunnerPlatformUnknown {
+                reason: UndeterminedRunnerPlatform::WorkflowDefaultsForEveryJob,
+            },
+            UnknownScriptLanguageReason::RunDefaultsSetAtRunTime,
+            UnknownScriptLanguageReason::JobContainerUnknown,
+        ]
+        .map(UncheckedScriptReason::ScriptLanguageUnknown);
         similar_asserts::assert_eq!(
-            actual: [
-                UncheckedScriptReason::NoPluginReadsLanguage {
-                    language: ScriptLanguage::new("pwsh").unwrap(),
-                },
-                UncheckedScriptReason::UnknownShell {
-                    command: "nix develop -c bash {0}".to_owned(),
-                },
-                UncheckedScriptReason::ShellSetAtRunTime {
-                    shell: "${{ inputs.shell }}".to_owned(),
-                },
-                UncheckedScriptReason::RunnerPlatformUnknown {
-                    reason: UndeterminedRunnerPlatform::JobCallsAReusableWorkflow,
-                },
-                UncheckedScriptReason::RunnerPlatformUnknown {
-                    reason: UndeterminedRunnerPlatform::JobWithoutRunsOn,
-                },
-                UncheckedScriptReason::RunnerPlatformUnknown {
-                    reason: UndeterminedRunnerPlatform::RunsOnFromAnExpression,
-                },
-                UncheckedScriptReason::RunnerPlatformUnknown {
-                    reason: UndeterminedRunnerPlatform::RunsOnLabelsWithoutAKnownPlatform,
-                },
-                UncheckedScriptReason::RunnerPlatformUnknown {
-                    reason: UndeterminedRunnerPlatform::RunsOnLabelsOfDifferentPlatforms,
-                },
-                UncheckedScriptReason::RunnerPlatformUnknown {
-                    reason: UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
-                },
-                UncheckedScriptReason::RunnerPlatformUnknown {
-                    reason: UndeterminedRunnerPlatform::WorkflowDefaultsForEveryJob,
-                },
-                UncheckedScriptReason::RunDefaultsSetAtRunTime,
-                UncheckedScriptReason::JobContainerUnknown,
-            ]
-            .map(|reason| reason.to_string()),
+            actual: std::iter::once(no_plugin)
+                .chain(script_language_unknown)
+                .map(|reason| reason.to_string())
+                .collect::<Vec<_>>(),
             expected: [
                 r#""pwsh": not checked (no plugin)"#,
                 r#""nix develop -c bash {0}": not checked (unknown shell)"#,
@@ -157,14 +164,14 @@ mod tests {
     fn a_shell_with_an_invisible_character_names_it_by_code_point() {
         similar_asserts::assert_eq!(
             actual: [
-                UncheckedScriptReason::UnknownShell {
+                UnknownScriptLanguageReason::UnknownShell {
                     command: "ba\u{200B}sh".to_owned(),
                 },
-                UncheckedScriptReason::ShellSetAtRunTime {
+                UnknownScriptLanguageReason::ShellSetAtRunTime {
                     shell: "${{ inputs.shell }}\t".to_owned(),
                 },
             ]
-            .map(|reason| reason.to_string()),
+            .map(|reason| UncheckedScriptReason::ScriptLanguageUnknown(reason).to_string()),
             expected: [
                 r#""baU+200Bsh": not checked (unknown shell)"#,
                 r#""${{ inputs.shell }}U+0009": not checked (shell set at run time)"#,
