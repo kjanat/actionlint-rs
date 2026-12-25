@@ -52,14 +52,11 @@ fn empty_cache_directory(name: &str) -> PathBuf {
 }
 
 /// A download is kept under `configs` of the cache directory, named by the SHA-256 digest of its
-/// address, and an offline check reads it from there. Without a cached copy, the offline check
-/// fails with the message of the Go implementation.
+/// address, and an offline check reads it from there.
 ///
 /// - [`disk_cache.go`, lines 16 to 70][go-cache]
-/// - [`session.go`, lines 75 to 81][go-missing]
 ///
 /// [go-cache]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/disk_cache.go#L16-L70
-/// [go-missing]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/integrations/network/session.go#L75-L81
 #[test]
 fn an_offline_check_reads_a_downloaded_policy_from_the_cache_and_fails_without_it() {
     let cache_directory = empty_cache_directory("enforced-policy-cache");
@@ -84,7 +81,7 @@ fn an_offline_check_reads_a_downloaded_policy_from_the_cache_and_fails_without_i
         &["https://example.org/missing.yml?ref=main"],
     )
     .map(|acquired| acquired.documents)
-    .map_err(|error| error.to_string());
+    .map_err(|error| error.problem);
     similar_asserts::assert_eq!(
         actual: (
             online.cache_warnings.clone(),
@@ -101,10 +98,9 @@ fn an_offline_check_reads_a_downloaded_policy_from_the_cache_and_fails_without_i
             vec![cached_name.to_owned()],
             true,
             1,
-            Err(
-                "https://example.org/missing.yml is not cached: network access is disabled by --offline"
-                    .to_owned()
-            ),
+            Err(EnforcedLifecyclePolicyProblem::NotCachedWhileOffline(
+                "https://example.org/missing.yml".to_owned()
+            )),
         ),
     );
 }

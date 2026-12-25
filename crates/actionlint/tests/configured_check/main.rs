@@ -2947,6 +2947,40 @@ fn an_offline_check_reads_a_cached_policy_and_each_other_answer_of_the_cache_sto
     );
 }
 
+/// Without a cached copy, an offline check fails with the message of the Go implementation. The
+/// message names the address without its query.
+///
+/// - [`session.go`, lines 75 to 81][go-missing]
+///
+/// [go-missing]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/integrations/network/session.go#L75-L81
+#[test]
+fn an_offline_check_without_a_cached_policy_or_without_a_cache_names_the_address_that_is_missing() {
+    let empty_cache = RecordedDocumentCache::default();
+    let error = |cache: Option<&dyn DownloadedDocumentCache>, address: &str| {
+        acquire_enforced_lifecycle_policies(
+            &InMemoryFileSystem::new(),
+            PolicyNetworkAccess::Offline,
+            cache,
+            &[PathBuf::from(address)],
+        )
+        .unwrap_err()
+    };
+    similar_asserts::assert_eq!(
+        actual: error(
+            Some(&empty_cache),
+            "https://example.org/missing.yml?ref=main",
+        )
+        .to_string(),
+        expected: "https://example.org/missing.yml is not cached: network access is disabled by --offline",
+    );
+    similar_asserts::assert_eq!(
+        actual: error(None, "https://example.com/policy.yml").problem,
+        expected: EnforcedLifecyclePolicyProblem::NotCachedWhileOffline(
+            "https://example.com/policy.yml".to_owned()
+        ),
+    );
+}
+
 #[test]
 fn a_download_goes_into_the_cache_under_its_address_and_a_failed_write_is_a_warning() {
     let address = "https://example.com/policy.yml?ref=main";
