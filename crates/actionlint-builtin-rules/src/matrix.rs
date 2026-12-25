@@ -8,7 +8,9 @@ use actionlint_workflow_documents::model::{
     Matrix as MatrixDeclaration, MatrixCombination, RawValue, RawValueKind, ScalarValue, Spanned,
     Templated, TemplatedMappingEntry,
 };
-use actionlint_workflow_documents::model_queries::matrix_value_matches_exclude_filter;
+use actionlint_workflow_documents::model_queries::{
+    MatrixFilterResult, compare_matrix_value_with_filter,
+};
 
 pub struct Matrix;
 
@@ -205,10 +207,9 @@ fn check_exclude_entry(
         if values.is_empty() {
             continue;
         }
-        if !values
-            .iter()
-            .any(|candidate| matrix_value_matches_exclude_filter(candidate, value))
-        {
+        if values.iter().all(|candidate| {
+            compare_matrix_value_with_filter(candidate, value) == MatrixFilterResult::Differs
+        }) {
             report.report(
                 &EXCLUDE_MATCHES_NO_COMBINATION,
                 value.span,
