@@ -1,4 +1,5 @@
 use indoc::indoc;
+mod atomic_file_write;
 mod remote_file_disk_cache;
 
 use std::io;
