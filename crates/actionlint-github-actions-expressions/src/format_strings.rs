@@ -74,8 +74,15 @@ pub fn scan_format_string(format: &str, supplied_argument_count: usize) -> Forma
     }
 }
 
+/// The memory that the runner gives an expression.
+///
+/// - [`EvaluationContext.cs`, lines 27 to 31][expression-memory]
+///
+/// [expression-memory]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Sdk/DTExpressions2/Expressions2/Sdk/EvaluationContext.cs#L27-L31
+const LARGEST_RENDERED_TEXT_IN_BYTES: usize = 1_048_576;
+
 /// The rendering follows `Format.EvaluateCore` in the runner, for placeholders without a format
-/// specifier.
+/// specifier. A larger text than the runner has memory for gives `None`.
 ///
 /// - [`DTExpressions2` `Format.cs`, line 12][format-evaluation]
 ///
@@ -95,7 +102,11 @@ pub(crate) fn render_format_string(format: &str, arguments: &[String]) -> Option
                 if !placeholder.specifier.is_empty() {
                     return None;
                 }
-                rendered.push_str(arguments.get(placeholder.argument_index)?);
+                let argument = arguments.get(placeholder.argument_index)?;
+                if rendered.len() + argument.len() > LARGEST_RENDERED_TEXT_IN_BYTES {
+                    return None;
+                }
+                rendered.push_str(argument);
                 index = placeholder.closing_brace + 1;
             }
             ('}', _) => return None,

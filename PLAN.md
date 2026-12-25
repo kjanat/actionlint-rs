@@ -219,8 +219,8 @@ suppression. Other findings in a remote file stay there and never block.
 A failure blocks the check when the calls that reach it establish it.
 `actionlint-project-model` computes the `EvaluationPoint` of the finding and the
 outcome of its call chain. The inputs of a call and the operating system of its
-runner decide the conditions in the called files, as far as they are known
-before a run.
+runner decide the conditions in the files of other repositories, as far as they
+are known before a run. For a finding in a project file, constants alone decide.
 
 ## Rules
 

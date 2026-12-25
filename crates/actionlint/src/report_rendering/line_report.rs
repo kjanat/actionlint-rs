@@ -4,7 +4,7 @@ use actionlint_project_model::Project;
 use crate::report_rendering::ProjectAnalysis;
 use crate::report_rendering::findings_grouped_by_wording::findings_grouped_by_wording;
 use crate::report_rendering::located_text::{
-    label_of_the_place_found_inside, locate, location_label,
+    locate, location_label, on_one_line, place_found_inside_with_its_cause,
 };
 use crate::severity_name::severity_name;
 
@@ -60,10 +60,6 @@ fn rule_label(diagnostic: &Diagnostic, names: LineReportKind) -> String {
     }
 }
 
-fn on_one_line(text: &str) -> String {
-    text.lines().collect::<Vec<_>>().join(" ")
-}
-
 fn diagnostic_line(
     project: &Project,
     diagnostic: &Diagnostic,
@@ -85,7 +81,7 @@ fn diagnostic_line(
         LineReportKind::Text => diagnostic.message().to_owned(),
         LineReportKind::OneLine | LineReportKind::Gcc => on_one_line(diagnostic.message()),
     };
-    let found_at = label_of_the_place_found_inside(project, diagnostic);
+    let found_at = place_found_inside_with_its_cause(project, diagnostic);
     let (place_on_the_finding_line, place_line) =
         match (names, found_at, diagnostic.found_inside().first()) {
             (LineReportKind::OneLine, Some(place), _) => {
@@ -98,8 +94,11 @@ fn diagnostic_line(
             (LineReportKind::Gcc, _, Some(place)) => (
                 String::new(),
                 format!(
-                    "{}: note: the problem stands here\n",
-                    location_label(project, *place)
+                    "{}: note: {}\n",
+                    location_label(project, *place),
+                    diagnostic
+                        .cause()
+                        .map_or_else(|| "the problem stands here".to_owned(), on_one_line)
                 ),
             ),
             (_, None, _) | (LineReportKind::Gcc, _, None) => (String::new(), String::new()),

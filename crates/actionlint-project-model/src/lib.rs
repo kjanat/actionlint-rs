@@ -28,9 +28,10 @@ mod workspaces_before_steps;
 
 pub use crate::actions::{Action, ActionDeclaration, ActionId, ActionIdentity};
 pub use crate::call_chain_outcome::{
-    CallChainOutcome, CallInsideACalledFile, InputsOfTheCall, OriginGuards, call_chain_outcome,
-    called_document, caller_establishes_the_failure, calls_inside_called_files,
-    outcome_of_a_finding_behind_a_call, outcome_through_the_origin_step,
+    CallChainOutcome, CallInsideACalledFile, FileBehindACall, OriginGuards,
+    ValuesThatDecideConditions, call_chain_outcome, called_document,
+    caller_establishes_the_failure, files_behind_call, outcome_of_a_finding_behind_a_call,
+    outcome_through_the_origin_step,
 };
 pub use crate::call_graph::{
     CacheModeGrant, CallableInput, CallableInterface, CallableSecret, CallerGrants,

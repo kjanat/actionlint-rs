@@ -344,15 +344,22 @@ fn lsp_severity(severity: Severity) -> DiagnosticSeverity {
     }
 }
 
+fn statement_with_its_cause(diagnostic: &Diagnostic) -> String {
+    match diagnostic.cause() {
+        Some(cause) => format!("{}: {cause}", diagnostic.message()),
+        None => diagnostic.message().to_owned(),
+    }
+}
+
 fn editor_message_of(diagnostic: &Diagnostic) -> String {
+    let statement = statement_with_its_cause(diagnostic);
     match diagnostic.help() {
         Some(help) => formatdoc! {r#"
             {statement}
 
-            help: {help}"#,
-            statement = diagnostic.message(),
+            help: {help}"#
         },
-        None => diagnostic.message().to_owned(),
+        None => statement,
     }
 }
 
@@ -608,7 +615,7 @@ fn published_diagnostic(
         PublishedDiagnostic {
             rule,
             code,
-            statement: diagnostic.message().to_owned(),
+            statement: statement_with_its_cause(diagnostic),
             help: diagnostic.help().map(str::to_owned),
             reported_text: diagnostic.reported_text(),
             github_verdict: FindingGithubVerdict {
@@ -1170,7 +1177,7 @@ mod tests {
     }
 
     #[test]
-    fn the_editor_message_of_a_finding_with_help_holds_the_statement_a_blank_line_and_the_help() {
+    fn the_editor_message_holds_the_statement_with_its_cause_a_blank_line_and_the_help() {
         let mut builder = ProjectBuilder::new();
         let first = builder.add_source("/repository/a.yml", "aé\n").unwrap();
         let project = builder.build();
@@ -1181,11 +1188,12 @@ mod tests {
                 Severity::Information,
                 origin,
                 DiagnosticWording::stating("job id is invalid")
+                    .with_cause("it starts with a digit")
                     .with_help(r#"an id starts with an ASCII letter or "_""#),
             )
         };
         let editor_message = indoc! {r#"
-            job id is invalid
+            job id is invalid: it starts with a digit
 
             help: an id starts with an ASCII letter or "_""#};
         let checked = CheckedProject {

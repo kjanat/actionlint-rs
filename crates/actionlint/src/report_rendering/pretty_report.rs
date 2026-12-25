@@ -11,7 +11,7 @@ use crate::report_rendering::findings_grouped_by_wording::{
     FindingsWithTheSameWording, findings_grouped_by_wording,
 };
 use crate::report_rendering::line_report::NON_BLOCKING_MARK;
-use crate::report_rendering::located_text::{label_of_the_place_found_inside, location_label};
+use crate::report_rendering::located_text::{location_label, place_found_inside_with_its_cause};
 use crate::severity_name::severity_name;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -139,7 +139,7 @@ fn diagnostic_lines(
         ));
     }
     lines.extend(
-        label_of_the_place_found_inside(project, diagnostic)
+        place_found_inside_with_its_cause(project, diagnostic)
             .map(|place| format!("{} = found at {place}", " ".repeat(gutter_width))),
     );
     lines.extend(diagnostic.reported_through().iter().map(|location| {

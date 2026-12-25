@@ -50,6 +50,12 @@ const CALLING_WORKFLOW: &str = indoc! {r#"
         steps:
           - continue-on-error: false
             uses: octo/inner@v1
+      tolerated-step-with-a-runtime-condition:
+        runs-on: windows-latest
+        steps:
+          - if: github.event_name == 'push'
+            continue-on-error: true
+            uses: octo/inner@v1
       tolerated-job:
         runs-on: windows-latest
         continue-on-error: true
@@ -92,7 +98,7 @@ const CALLING_WORKFLOW: &str = indoc! {r#"
         uses: octo/flows/.github/workflows/called.yml@v1
 "#};
 
-const EXPECTED_OUTCOMES: [(&str, Option<CallChainOutcome>); 17] = [
+const EXPECTED_OUTCOMES: [(&str, Option<CallChainOutcome>); 18] = [
     ("ordinary", Some(CallChainOutcome::EveryCallInTheChainRuns)),
     (
         "skipped-job",
@@ -121,6 +127,10 @@ const EXPECTED_OUTCOMES: [(&str, Option<CallChainOutcome>); 17] = [
     (
         "untolerated-step",
         Some(CallChainOutcome::EveryCallInTheChainRuns),
+    ),
+    (
+        "tolerated-step-with-a-runtime-condition",
+        Some(CallChainOutcome::FailureToleratedByContinueOnErrorOfStep),
     ),
     (
         "tolerated-job",

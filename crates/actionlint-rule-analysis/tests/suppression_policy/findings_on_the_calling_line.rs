@@ -12,7 +12,7 @@ use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
 use actionlint_rule_analysis::rule_declarations::{DeclaredCode, RuleDeclaration};
 use actionlint_rule_analysis::rule_interface::RuleCode;
 use actionlint_rule_analysis::suppression::{SuppressionPolicy, apply_policy};
-use actionlint_source_text::{ByteOffset, Span};
+use actionlint_source_text::{ByteOffset, SourceId, Span};
 use actionlint_workflow_documents::model::{ActionHost, DocumentKind, RepositoryReference};
 use indoc::{formatdoc, indoc};
 
@@ -124,6 +124,18 @@ fn project_calling(workflow: &str, files: &[RemoteFile]) -> Project {
     builder.build()
 }
 
+fn place_in(project: &Project, source: SourceId, text: &str) -> Location {
+    let start = project.source(source).unwrap().text().find(text).unwrap();
+    Location {
+        source,
+        span: Span::new(
+            ByteOffset::from_usize(start).unwrap(),
+            ByteOffset::from_usize(start + text.len()).unwrap(),
+        )
+        .unwrap(),
+    }
+}
+
 fn place(project: &Project, repository: &str, text: &str) -> Location {
     let document = project
         .documents()
@@ -135,19 +147,14 @@ fn place(project: &Project, repository: &str, text: &str) -> Location {
                 .starts_with(&format!("github.com/octo/{repository}/"))
         })
         .unwrap();
-    let start = document.source().text().find(text).unwrap();
-    Location {
-        source: document.source().id(),
-        span: Span::new(
-            ByteOffset::from_usize(start).unwrap(),
-            ByteOffset::from_usize(start + text.len()).unwrap(),
-        )
-        .unwrap(),
-    }
+    place_in(project, document.source().id(), text)
 }
 
 fn finding(project: &Project, code: &RuleCode, repository: &str, text: &str) -> Diagnostic {
-    let origin = place(project, repository, text);
+    finding_at(project, code, place(project, repository, text), text)
+}
+
+fn finding_at(project: &Project, code: &RuleCode, origin: Location, text: &str) -> Diagnostic {
     let document = project
         .documents()
         .iter()
@@ -260,6 +267,7 @@ fn several_failures_of_one_code_in_an_action_are_one_finding_on_each_line_that_c
             (
                 texts(&project, &[finding.origin()]),
                 finding.message(),
+                finding.cause().unwrap(),
                 finding.help().unwrap(),
                 texts(&project, finding.found_inside()),
                 finding.fails_the_check(),
@@ -272,14 +280,16 @@ fn several_failures_of_one_code_in_an_action_are_one_finding_on_each_line_that_c
         expected: [
             (
                 vec!["octo/setup@v1".to_owned()],
-                "action \"octo/setup@v1\" fails the run: first-script is wrong",
+                "action \"octo/setup@v1\" fails the run",
+                "first-script is wrong",
                 "use another version, or report it at https://github.com/octo/setup/issues",
                 places(),
                 true,
             ),
             (
                 vec![CALL_BY_COMMIT.to_owned()],
-                "action \"octo/pinned\" fails the run: first-script is wrong",
+                "action \"octo/pinned\" fails the run",
+                "first-script is wrong",
                 "use another version, or report it at https://github.com/octo/pinned/issues",
                 places(),
                 true,
@@ -334,7 +344,6 @@ fn a_failure_behind_a_condition_exists_only_for_the_calls_that_can_reach_it() {
                     let consequence = finding
                         .message()
                         .trim_start_matches("action \"octo/setup@v1\" ")
-                        .trim_end_matches(&format!(": {text} is wrong"))
                         .to_owned();
                     (
                         consequence,
@@ -370,6 +379,157 @@ fn a_failure_behind_a_condition_exists_only_for_the_calls_that_can_reach_it() {
             [can_fail(), can_fail()],
             [None, can_fail()],
         ]
+    );
+}
+
+const ACTION_WITH_A_TOLERATED_STEP: &str = indoc! {r#"
+    name: Setup
+    description: d
+    runs:
+      using: composite
+      steps:
+        - continue-on-error: true
+          run: tolerated-script
+          shell: bash
+        - if: github.ref_type
+          run: script-of-some-runs
+          shell: bash
+"#};
+
+/// The third call reaches a tolerated failure and one that depends on the run, and the finding is
+/// about the second.
+#[test]
+fn a_failure_that_continue_on_error_tolerates_never_says_that_the_run_can_fail() {
+    let statement = |step_keys: &str, texts_of_the_findings: &[&str]| {
+        let project = project_calling(
+            &formatdoc! {r#"
+                on: push
+                permissions: {{}}
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: octo/setup@v1
+                        {step_keys}
+            "#},
+            &[action(
+                "octo/setup@v1",
+                "setup",
+                ACTION_WITH_A_TOLERATED_STEP,
+            )],
+        );
+        let findings = texts_of_the_findings
+            .iter()
+            .map(|text| finding(&project, &FAILURE, "setup", text))
+            .collect();
+        kept(&project, findings)
+            .iter()
+            .map(|finding| {
+                (
+                    finding.message().to_owned(),
+                    finding.cause().unwrap().to_owned(),
+                    finding.blocking(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let expected = |consequence: &str, cause: &str| {
+        vec![(
+            format!("action \"octo/setup@v1\" {consequence}"),
+            cause.to_owned(),
+            Blocking::ReportedWithoutBlocking,
+        )]
+    };
+    const TOLERATED: &str = "has a mistake, and continue-on-error keeps the run going";
+    similar_asserts::assert_eq!(
+        actual: [
+            statement("continue-on-error: true", &["script-of-some-runs"]),
+            statement("env: {}", &["tolerated-script"]),
+            statement("env: {}", &["tolerated-script", "script-of-some-runs"]),
+        ],
+        expected: [
+            expected(TOLERATED, "script-of-some-runs is wrong"),
+            expected(TOLERATED, "tolerated-script is wrong"),
+            expected("can fail the run", "script-of-some-runs is wrong"),
+        ]
+    );
+}
+
+/// The project can call its own action with other inputs, and run its own job elsewhere.
+#[test]
+fn an_own_step_behind_an_input_or_a_runner_that_the_calls_never_give_keeps_its_failure() {
+    let mut builder = ProjectBuilder::new();
+    let workflow = builder
+        .add_document(
+            ".github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: ./tools/setup
+                      - if: runner.os == 'Windows'
+                        run: script-of-the-workflow
+                      - if: false
+                        run: script-that-never-runs
+            "#},
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let manifest = builder
+        .add_document(
+            "tools/setup/action.yml",
+            ACTION_WITH_STEPS_FOR_ONE_INPUT_AND_FOR_ONE_SYSTEM,
+            DocumentKind::ActionManifest,
+            DocumentRole::ActionReferencedByUses,
+        )
+        .unwrap();
+    let own_action = builder
+        .add_action(Action {
+            identity: ActionIdentity::DirectoryInProject {
+                path: "tools/setup".to_owned(),
+            },
+            declaration: ActionDeclaration::ManifestFile { manifest },
+        })
+        .unwrap();
+    let call = builder.uses_sites()[0].id;
+    builder
+        .resolve_uses(call, UsesResolution::Action(own_action))
+        .unwrap();
+    let project = builder.build();
+    let findings = [
+        (workflow, "script-of-the-workflow"),
+        (workflow, "script-that-never-runs"),
+        (manifest, "script-of-the-full-mode"),
+        (manifest, "script-for-windows"),
+    ]
+    .into_iter()
+    .map(|(document, text)| {
+        finding_at(
+            &project,
+            &FAILURE,
+            place_in(&project, document.source(), text),
+            text,
+        )
+    })
+    .collect();
+    similar_asserts::assert_eq!(
+        actual: kept(&project, findings)
+            .iter()
+            .map(|finding| (
+                texts(&project, &[finding.origin()]),
+                finding.fails_the_check()
+            ))
+            .collect::<Vec<_>>(),
+        expected: [
+            "script-of-the-workflow",
+            "script-of-the-full-mode",
+            "script-for-windows",
+        ]
+        .map(|text| (vec![text.to_owned()], true))
     );
 }
 
@@ -411,7 +571,7 @@ fn a_mistake_that_github_accepts_is_an_error_on_the_calling_line_when_the_step_c
         })
         .collect();
     let mistake = (
-        "action \"octo/setup@v1\" has a mistake: description is wrong",
+        "action \"octo/setup@v1\" has a mistake",
         Severity::Error,
         true,
     );
@@ -456,7 +616,7 @@ fn a_failure_of_an_action_inside_an_action_names_both_repositories() {
             .map(|finding| (finding.message(), finding.help().unwrap()))
             .collect::<Vec<_>>(),
         expected: [(
-            "action \"octo/outer@v1\" fails the run: first-script is wrong",
+            "action \"octo/outer@v1\" fails the run",
             "use another version, or report it at https://github.com/octo/setup/issues",
         )]
     );
@@ -539,10 +699,15 @@ fn the_cause_of_a_load_failure_takes_the_place_of_the_finding_that_only_names_th
     )
     .with_github_rejection(FAILURE_OF_THE_CALLED_FILE.github_rejection)
     .with_related_location(cause.origin());
-    let messages = |findings: Vec<Diagnostic>| -> Vec<String> {
+    let messages = |findings: Vec<Diagnostic>| -> Vec<(String, Option<String>)> {
         kept(&project, findings)
             .iter()
-            .map(|finding| finding.message().to_owned())
+            .map(|finding| {
+                (
+                    finding.message().to_owned(),
+                    finding.cause().map(str::to_owned),
+                )
+            })
             .collect()
     };
     similar_asserts::assert_eq!(
@@ -551,10 +716,11 @@ fn the_cause_of_a_load_failure_takes_the_place_of_the_finding_that_only_names_th
             messages(vec![failure]),
         ],
         expected: [
-            [format!(
-                "reusable workflow \"{CALLED}\" fails the run: runs-on is wrong"
+            [(
+                format!("reusable workflow \"{CALLED}\" fails the run"),
+                Some("runs-on is wrong".to_owned()),
             )],
-            ["the called workflow fails to load".to_owned()],
+            [("the called workflow fails to load".to_owned(), None)],
         ]
     );
 }

@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{Blocking, Diagnostic, Location};
 use actionlint_project_model::{
-    CallChainOutcome, DocumentOrigin, EvaluationPoint, InputsOfTheCall, OriginGuards, Project,
-    ProjectDocument, caller_establishes_the_failure, evaluation_point,
+    CallChainOutcome, DocumentOrigin, EvaluationPoint, OriginGuards, Project, ProjectDocument,
+    ValuesThatDecideConditions, caller_establishes_the_failure, evaluation_point,
     outcome_of_a_finding_behind_a_call, outcome_through_the_origin_step,
 };
 
@@ -92,6 +92,9 @@ fn every_call_that_starts_a_chain_is_among(
 /// GitHub skips a step or job whose `if` is constant false, and the run succeeds. A finding that
 /// fails such a step or job when it runs never happens, also one that every call reaches only
 /// through such a step or job. A finding at workflow load still does.
+///
+/// The project can change the runner and the inputs of its own calls, so they skip only what stands
+/// in a file of another repository.
 pub(crate) fn without_what_a_constant_false_condition_skips(
     project: &Project,
     diagnostic: Diagnostic,
@@ -105,6 +108,12 @@ pub(crate) fn without_what_a_constant_false_condition_skips(
     let Some(document) = document_of(project, diagnostic.origin()) else {
         return Some(diagnostic);
     };
+    let deciding = match document.origin() {
+        DocumentOrigin::ProjectFile => ValuesThatDecideConditions::ConstantsAlone,
+        DocumentOrigin::RemoteRepositoryFile => {
+            ValuesThatDecideConditions::RunnerAndInputsOfTheCall
+        }
+    };
     let skipped = |outcome| outcome == CallChainOutcome::CallSkippedByConstantCondition;
     let skipped_where_it_stands = OriginGuards::of_a_finding_at(point).is_some_and(|guards| {
         skipped(outcome_through_the_origin_step(
@@ -113,6 +122,7 @@ pub(crate) fn without_what_a_constant_false_condition_skips(
             document.id(),
             diagnostic.origin(),
             guards,
+            deciding,
         ))
     });
     if skipped_where_it_stands {
@@ -129,7 +139,7 @@ pub(crate) fn without_what_a_constant_false_condition_skips(
                 document.id(),
                 diagnostic.origin(),
                 point,
-                InputsOfTheCall::DecideConditions,
+                deciding,
             )
             .is_some_and(skipped)
         })
@@ -154,7 +164,7 @@ pub(crate) fn with_dependency_blocking(project: &Project, diagnostic: Diagnostic
             origin.id(),
             diagnostic.origin(),
             point,
-            InputsOfTheCall::DecideConditions,
+            ValuesThatDecideConditions::RunnerAndInputsOfTheCall,
         )
         .is_some_and(|outcome| caller_establishes_the_failure(point, outcome))
     });

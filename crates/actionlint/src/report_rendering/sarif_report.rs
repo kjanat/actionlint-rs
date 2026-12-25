@@ -9,7 +9,7 @@ use serde::{Serialize, Serializer};
 use serde_json::{Value, json};
 
 use crate::report_rendering::ProjectAnalysis;
-use crate::report_rendering::located_text::{label_of_the_place_found_inside, locate};
+use crate::report_rendering::located_text::{locate, place_found_inside_with_its_cause};
 
 const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 const SARIF_VERSION: &str = "2.1.0";
@@ -121,7 +121,7 @@ fn properties(diagnostic: &Diagnostic) -> Value {
 fn message_text(project: &Project, diagnostic: &Diagnostic) -> String {
     let mut lines = vec![diagnostic.message().to_owned()];
     lines.extend(
-        label_of_the_place_found_inside(project, diagnostic)
+        place_found_inside_with_its_cause(project, diagnostic)
             .map(|place| format!("found at {place}")),
     );
     if let Some(help) = diagnostic.help() {

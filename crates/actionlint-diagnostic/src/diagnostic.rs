@@ -44,10 +44,14 @@ pub struct Location {
 /// The words of a finding: a statement of what is wrong, and an optional help text that says
 /// what to do about it or what is valid instead.
 ///
-/// A report shows the two parts apart, so a rule writes each part as its own text.
+/// The statement of a finding on a `uses:` line can say what the called file does to the run. The
+/// cause then says what is wrong at the first place in that file.
+///
+/// A report shows the parts apart, so a rule writes each part as its own text.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DiagnosticWording {
     statement: String,
+    cause: Option<String>,
     help: Option<String>,
 }
 
@@ -55,8 +59,15 @@ impl DiagnosticWording {
     pub fn stating(statement: impl Into<String>) -> Self {
         Self {
             statement: statement.into(),
+            cause: None,
             help: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_cause(mut self, cause: impl Into<String>) -> Self {
+        self.cause = Some(cause.into());
+        self
     }
 
     #[must_use]
@@ -67,6 +78,10 @@ impl DiagnosticWording {
 
     pub fn statement(&self) -> &str {
         &self.statement
+    }
+
+    pub fn cause(&self) -> Option<&str> {
+        self.cause.as_deref()
     }
 
     pub fn help(&self) -> Option<&str> {
@@ -262,6 +277,11 @@ impl Diagnostic {
 
     pub fn message(&self) -> &str {
         self.wording.statement()
+    }
+
+    /// What is wrong at the first place of `found_inside`.
+    pub fn cause(&self) -> Option<&str> {
+        self.wording.cause()
     }
 
     pub fn help(&self) -> Option<&str> {

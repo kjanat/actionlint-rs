@@ -93,6 +93,7 @@ pub struct LintDiagnostic {
     pub code: String,
     pub severity: DiagnosticSeverity,
     pub message: String,
+    pub cause: Option<String>,
     pub help: Option<String>,
     pub location: SourceLocation,
     pub found_inside: Vec<SourceLocation>,
@@ -287,6 +288,7 @@ impl From<SerializedDiagnostic> for LintDiagnostic {
             code: diagnostic.code,
             severity: diagnostic.severity.into(),
             message: diagnostic.message,
+            cause: diagnostic.cause,
             help: diagnostic.help,
             location: diagnostic.location.into(),
             found_inside: diagnostic
@@ -612,7 +614,9 @@ mod tests {
         let with_everything = sample_diagnostic(
             Severity::Warning,
             located(source, 8, 9),
-            DiagnosticWording::stating("statement").with_help("help text"),
+            DiagnosticWording::stating("statement")
+                .with_cause("cause")
+                .with_help("help text"),
         )
         .with_place_found_inside(located(source, 8, 9))
         .with_reported_through(located(source, 22, 23))
@@ -624,6 +628,7 @@ mod tests {
                 code: "sample-code".to_owned(),
                 severity: DiagnosticSeverity::Warning,
                 message: "statement".to_owned(),
+                cause: Some("cause".to_owned()),
                 help: Some("help text".to_owned()),
                 location: place_in_ci_yml(8, 9, (1, 7), (1, 8)),
                 found_inside: vec![place_in_ci_yml(8, 9, (1, 7), (1, 8))],
@@ -654,12 +659,13 @@ mod tests {
                     );
                     similar_asserts::assert_eq!(
                         actual: (
+                            converted.cause,
                             converted.help,
                             converted.found_inside,
                             converted.reported_through,
                             converted.fixes
                         ),
-                        expected: (None, vec![], vec![], vec![])
+                        expected: (None, None, vec![], vec![], vec![])
                     );
                     converted.severity
                 })
@@ -919,8 +925,7 @@ mod tests {
     }
 
     #[test]
-    fn the_mirror_of_a_diagnostic_always_has_a_help_and_a_found_inside_and_leaves_out_blocking_and_lifecycle()
-     {
+    fn the_mirror_of_a_diagnostic_holds_each_empty_part_and_leaves_out_blocking_and_lifecycle() {
         let (project, source) = project_with_one_source();
         let serialized = |diagnostic: Diagnostic| {
             SerializedDiagnostic::new(&diagnostic, LINT_RESULT_COLUMN_UNIT, |source| {
@@ -936,6 +941,8 @@ mod tests {
             json_of_the_mirror_and_of_its_model::<_, LintDiagnostic>(without_optional_parts);
         similar_asserts::assert_eq!(actual: model.get("help"), expected: None);
         model["help"] = Value::Null;
+        similar_asserts::assert_eq!(actual: model.get("cause"), expected: None);
+        model["cause"] = Value::Null;
         similar_asserts::assert_eq!(actual: model.get("foundInside"), expected: None);
         model["foundInside"] = json!([]);
         similar_asserts::assert_eq!(actual: mirror, expected: model);
@@ -944,7 +951,9 @@ mod tests {
             sample_diagnostic(
                 Severity::Warning,
                 located(source, 8, 9),
-                DiagnosticWording::stating("statement").with_help("help text"),
+                DiagnosticWording::stating("statement")
+                    .with_cause("cause")
+                    .with_help("help text"),
             )
             .with_place_found_inside(located(source, 8, 9))
             .with_reported_through(located(source, 22, 23))

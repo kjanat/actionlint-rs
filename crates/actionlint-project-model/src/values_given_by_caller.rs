@@ -17,6 +17,10 @@ use actionlint_workflow_documents::model_queries::{
 
 use crate::call_graph::workflow_call_configuration;
 
+/// An action that computes the input of the next one from its own can double the text with each
+/// call.
+const LONGEST_COMPUTED_INPUT_IN_BYTES: usize = 21_000;
+
 /// The values that a call gives to the conditions of the called file, as far as they are known
 /// before a run: its inputs, and the operating system of its runner.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -141,6 +145,11 @@ impl ValuesGivenByCaller {
         match evaluate_constant(&substituted(&expression.expression, &|path| {
             self.known_value(path)
         })) {
+            ConstantValue::Known(RunnerExpressionValue::String(text))
+                if text.len() > LONGEST_COMPUTED_INPUT_IN_BYTES =>
+            {
+                None
+            }
             ConstantValue::Known(value) => Some(value),
             ConstantValue::DependsOnRuntime => None,
         }

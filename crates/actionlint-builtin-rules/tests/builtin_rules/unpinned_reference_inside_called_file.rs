@@ -15,6 +15,7 @@ struct FindingOnACallingLine {
     text: String,
     severity: Severity,
     statement: String,
+    cause: String,
     help: String,
     found_inside: Vec<(String, String)>,
 }
@@ -35,6 +36,7 @@ fn findings_on_calling_lines(project: &Project) -> Vec<FindingOnACallingLine> {
                 .to_owned(),
             severity: diagnostic.severity(),
             statement: diagnostic.message().to_owned(),
+            cause: diagnostic.cause().unwrap().to_owned(),
             help: diagnostic.help().unwrap().to_owned(),
             found_inside: diagnostic
                 .found_inside()
@@ -93,8 +95,9 @@ fn an_action_that_calls_others_by_tag_is_a_warning_under_a_commit_and_informatio
         text: format!("octo/shared@{git_ref}"),
         severity,
         statement: statement.to_owned(),
+        cause: "\"actions/cache@v4\" names a tag or a branch".to_owned(),
         help: "use a version that pins \"actions/cache\" to a commit, or ask for one at https://github.com/octo/shared/issues".to_owned(),
-        found_inside: ["actions/cache@v4", "actions/checkout@v4"]
+        found_inside: ["actions/cache@v4", "actions/checkout@v4", "docker://alpine:3"]
             .map(|uses| {
                 (
                     format!("github.com/octo/shared/action.yml@{git_ref}"),
@@ -110,12 +113,126 @@ fn an_action_that_calls_others_by_tag_is_a_warning_under_a_commit_and_informatio
             [finding(
                 COMMIT,
                 Severity::Warning,
-                "action \"octo/shared\" is pinned to a commit and runs \"actions/cache@v4\", which can still change"
+                "action \"octo/shared\" is pinned to a commit and runs code that can still change"
             )],
             [finding(
                 "v1",
                 Severity::Information,
-                "action \"octo/shared@v1\" runs \"actions/cache@v4\", which can change without a new version of \"octo/shared\""
+                "action \"octo/shared@v1\" runs code that can change without a new version of \"octo/shared\""
+            )],
+        ]
+    );
+}
+
+const DIGEST: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+#[test]
+fn a_container_image_without_a_digest_is_an_unpinned_place_in_a_step_and_as_the_image_of_an_action()
+{
+    let uses = format!("octo/shared@{COMMIT}");
+    let wordings = |manifest: &str| {
+        let mut fixture = ProjectFixture::new();
+        fixture.workflow("workflow.yml", &workflow_with_one_step(&uses));
+        fixture.remote_manifest("octo", "shared", COMMIT, &uses, manifest);
+        findings_on_calling_lines(&fixture.build())
+            .into_iter()
+            .map(|finding| {
+                (
+                    finding.severity,
+                    finding.cause,
+                    finding.help,
+                    finding.found_inside,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let docker_action = |image: &str| {
+        formatdoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: docker
+              image: {image}
+              pre-entrypoint: before.sh
+        "#}
+    };
+    let unpinned = |image: &str| {
+        vec![(
+            Severity::Warning,
+            format!("container image \"{image}\" has no digest"),
+            format!(
+                "use a version that pins \"{image}\" to a digest, or ask for one at https://github.com/octo/shared/issues"
+            ),
+            vec![(
+                format!("github.com/octo/shared/action.yml@{COMMIT}"),
+                image.to_owned(),
+            )],
+        )]
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            wordings(&composite_action("- uses: docker://alpine:3")),
+            wordings(&docker_action("docker://alpine:latest")),
+            wordings(&composite_action(&format!("- uses: docker://alpine@{DIGEST}"))),
+            wordings(&docker_action(&format!("docker://alpine@{DIGEST}"))),
+            wordings(&docker_action("Dockerfile")),
+        ],
+        expected: [
+            unpinned("docker://alpine:3"),
+            unpinned("docker://alpine:latest"),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        ]
+    );
+}
+
+#[test]
+fn a_sibling_at_the_version_of_an_unpinned_call_is_part_of_it_and_its_own_calls_are_read() {
+    let places = |git_ref: &str| {
+        let outer = format!("octo/tools/outer@{git_ref}");
+        let mut fixture = ProjectFixture::new();
+        fixture.workflow("workflow.yml", &workflow_with_one_step(&outer));
+        fixture.remote_manifest(
+            "octo",
+            "tools",
+            git_ref,
+            &outer,
+            &composite_action(indoc! {r#"
+                - uses: Octo/tools/inner@v1
+                - uses: octo/tools/inner@v2
+            "#}),
+        );
+        fixture.remote_manifest(
+            "octo",
+            "tools",
+            "v1",
+            "Octo/tools/inner@v1",
+            &composite_action("- uses: actions/cache@v4"),
+        );
+        findings_on_calling_lines(&fixture.build())
+            .into_iter()
+            .map(|finding| {
+                let texts: Vec<String> = finding
+                    .found_inside
+                    .into_iter()
+                    .map(|(_, text)| text)
+                    .collect();
+                (finding.severity, texts)
+            })
+            .collect::<Vec<_>>()
+    };
+    let texts = |texts: [&str; 2]| texts.map(str::to_owned).to_vec();
+    similar_asserts::assert_eq!(
+        actual: [places("v1"), places(COMMIT)],
+        expected: [
+            vec![(
+                Severity::Information,
+                texts(["octo/tools/inner@v2", "actions/cache@v4"])
+            )],
+            vec![(
+                Severity::Warning,
+                texts(["Octo/tools/inner@v1", "octo/tools/inner@v2"])
             )],
         ]
     );
@@ -222,7 +339,7 @@ fn a_pinned_reusable_workflow_that_calls_an_action_by_tag_is_a_warning() {
             .collect::<Vec<_>>(),
         expected: [(
             Severity::Warning,
-            "reusable workflow \"octo/flows/.github/workflows/build.yml\" is pinned to a commit and runs \"actions/checkout@v4\", which can still change".to_owned(),
+            "reusable workflow \"octo/flows/.github/workflows/build.yml\" is pinned to a commit and runs code that can still change".to_owned(),
         )]
     );
 }

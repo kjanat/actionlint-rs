@@ -2,14 +2,19 @@ use actionlint_diagnostic::{
     Blocking, Diagnostic, DiagnosticWording, GithubRejection, Location, Severity,
 };
 use actionlint_project_model::{
-    CallChainOutcome, DocumentId, DocumentOrigin, EvaluationPoint, InputsOfTheCall, InvocationKind,
-    Project, UsesSite, call_chain_outcome, called_document, caller_establishes_the_failure,
-    outcome_of_a_finding_behind_a_call,
+    CallChainOutcome, DocumentId, DocumentOrigin, EvaluationPoint, InvocationKind, Project,
+    UsesSite, ValuesThatDecideConditions, call_chain_outcome, called_document,
+    caller_establishes_the_failure, outcome_of_a_finding_behind_a_call,
 };
 use actionlint_workflow_documents::model::UsesReference;
 
 use crate::finding_completion::{document_of, evaluation_point_of, remote_origin};
 use crate::rule_declarations::RuleDeclaration;
+
+pub(crate) struct FindingOnACallingLine {
+    finding: Diagnostic,
+    effect: EffectOnTheCall,
+}
 
 /// A finding in an action or a reusable workflow of another repository, once for each `uses:` line
 /// of the project that reaches it.
@@ -20,11 +25,11 @@ pub(crate) fn finding_on_each_calling_line(
     project: &Project,
     rules: &[RuleDeclaration],
     diagnostic: &Diagnostic,
-) -> Option<Vec<Diagnostic>> {
+) -> Option<Vec<FindingOnACallingLine>> {
     let origin = remote_origin(project, diagnostic)?.id();
     let problem = ProblemInTheCalledFile::of(project, rules, diagnostic)?;
     let sites = project.uses_sites();
-    let findings: Vec<Diagnostic> = diagnostic
+    let findings: Vec<FindingOnACallingLine> = diagnostic
         .reported_through()
         .iter()
         .filter_map(|call| {
@@ -32,9 +37,8 @@ pub(crate) fn finding_on_each_calling_line(
                 .iter()
                 .find(|site| calls_another_repository_at(project, site, *call))?;
             let effect = problem.effect_through(project, *call, origin, diagnostic.origin())?;
-            Some(finding_on_the_line_of(
-                project, site, *call, origin, diagnostic, effect,
-            ))
+            let finding = finding_on_the_line_of(project, site, *call, origin, diagnostic, effect);
+            Some(FindingOnACallingLine { finding, effect })
         })
         .collect();
     (!findings.is_empty()).then_some(findings)
@@ -48,11 +52,11 @@ pub(crate) fn finding_on_each_calling_line(
 pub(crate) fn joined_with_findings_on_calling_lines(
     project: &Project,
     findings: Vec<Diagnostic>,
-    on_calling_lines: Vec<Diagnostic>,
+    on_calling_lines: Vec<FindingOnACallingLine>,
 ) -> Vec<Diagnostic> {
-    let (repeating, naming_the_cause): (Vec<Diagnostic>, Vec<Diagnostic>) = on_calling_lines
+    let (repeating, naming_the_cause): (Vec<_>, Vec<_>) = on_calling_lines
         .into_iter()
-        .partition(|finding| says_only_that_a_called_file_fails(project, finding));
+        .partition(|on_a_line| says_only_that_a_called_file_fails(project, &on_a_line.finding));
     let naming_the_cause = one_finding_for_each_line_and_code(naming_the_cause);
     let lines_with_the_cause: Vec<Location> = naming_the_cause
         .iter()
@@ -72,7 +76,7 @@ pub(crate) fn joined_with_findings_on_calling_lines(
         .chain(one_finding_for_each_line_and_code(
             repeating
                 .into_iter()
-                .filter(has_no_cause_on_its_line)
+                .filter(|on_a_line| has_no_cause_on_its_line(&on_a_line.finding))
                 .collect(),
         ))
         .chain(naming_the_cause)
@@ -92,24 +96,32 @@ fn says_only_that_a_called_file_fails(project: &Project, finding: &Diagnostic) -
             .all(is_in_another_repository)
 }
 
-/// The first place of a finding is the one that its wording is about.
-fn one_finding_for_each_line_and_code(findings: Vec<Diagnostic>) -> Vec<Diagnostic> {
-    let mut kept: Vec<Diagnostic> = Vec::new();
-    for finding in findings {
+/// The first place of a finding is the one that its wording is about, so the place with the worst
+/// effect on the run comes first.
+fn one_finding_for_each_line_and_code(findings: Vec<FindingOnACallingLine>) -> Vec<Diagnostic> {
+    let mut kept: Vec<FindingOnACallingLine> = Vec::new();
+    for later in findings {
         let same_problem = kept.iter_mut().find(|earlier| {
-            earlier.origin() == finding.origin()
-                && earlier.rule() == finding.rule()
-                && earlier.code() == finding.code()
+            earlier.finding.origin() == later.finding.origin()
+                && earlier.finding.rule() == later.finding.rule()
+                && earlier.finding.code() == later.finding.code()
         });
         match same_problem {
-            Some(earlier) if finding.fails_the_check() && !earlier.fails_the_check() => {
-                *earlier = finding.merged_with(earlier);
+            Some(earlier) if later.effect.is_worse_than(earlier.effect) => {
+                *earlier = FindingOnACallingLine {
+                    finding: later.finding.merged_with(&earlier.finding),
+                    effect: later.effect,
+                };
             }
-            Some(earlier) => *earlier = earlier.clone().merged_with(&finding),
-            None => kept.push(finding),
+            Some(earlier) => {
+                earlier.finding = earlier.finding.clone().merged_with(&later.finding);
+            }
+            None => kept.push(later),
         }
     }
-    kept
+    kept.into_iter()
+        .map(|on_a_line| on_a_line.finding)
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -122,7 +134,20 @@ enum ProblemInTheCalledFile {
 enum EffectOnTheCall {
     Fails { inputs: DecisionByInputs },
     CanFail,
+    FailsWithoutFailingTheRun,
     RunsWithTheProblem { severity: Severity },
+}
+
+impl EffectOnTheCall {
+    fn is_worse_than(self, other: Self) -> bool {
+        let rank = |effect| match effect {
+            Self::Fails { .. } => 3,
+            Self::CanFail => 2,
+            Self::FailsWithoutFailingTheRun => 1,
+            Self::RunsWithTheProblem { .. } => 0,
+        };
+        rank(self) > rank(other)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,21 +180,37 @@ impl ProblemInTheCalledFile {
     ) -> Option<EffectOnTheCall> {
         match self {
             Self::FailsTheRun { point } => {
-                let establishes = |inputs| {
-                    outcome_of_a_finding_behind_a_call(project, call, origin, place, point, inputs)
-                        .is_some_and(|outcome| caller_establishes_the_failure(point, outcome))
+                let outcome = |deciding| {
+                    outcome_of_a_finding_behind_a_call(
+                        project, call, origin, place, point, deciding,
+                    )
                 };
-                Some(if !establishes(InputsOfTheCall::DecideConditions) {
-                    EffectOnTheCall::CanFail
-                } else if establishes(InputsOfTheCall::AreLeftUnknown) {
-                    EffectOnTheCall::Fails {
-                        inputs: DecisionByInputs::ItHappensWithEveryInput,
-                    }
-                } else {
-                    EffectOnTheCall::Fails {
-                        inputs: DecisionByInputs::TheInputsOfTheCallTurnItOn,
-                    }
-                })
+                let establishes =
+                    |outcome: &CallChainOutcome| caller_establishes_the_failure(point, *outcome);
+                Some(
+                    match outcome(ValuesThatDecideConditions::RunnerAndInputsOfTheCall) {
+                        Some(known) if establishes(&known) => EffectOnTheCall::Fails {
+                            inputs: if outcome(ValuesThatDecideConditions::RunnerOfTheCall)
+                                .as_ref()
+                                .is_some_and(establishes)
+                            {
+                                DecisionByInputs::ItHappensWithEveryInput
+                            } else {
+                                DecisionByInputs::TheInputsOfTheCallTurnItOn
+                            },
+                        },
+                        Some(
+                            CallChainOutcome::FailureToleratedByContinueOnErrorOfStep
+                            | CallChainOutcome::FailureToleratedByContinueOnErrorOfJob,
+                        ) => EffectOnTheCall::FailsWithoutFailingTheRun,
+                        Some(
+                            CallChainOutcome::EveryCallInTheChainRuns
+                            | CallChainOutcome::CallDependsOnConditionDecidedAtRuntime
+                            | CallChainOutcome::CallSkippedByConstantCondition,
+                        )
+                        | None => EffectOnTheCall::CanFail,
+                    },
+                )
             }
             Self::RunsWithTheProblem { severity } => {
                 let outcome = call_chain_outcome(project, call, origin, EvaluationPoint::StepRun)?;
@@ -212,6 +253,11 @@ fn finding_on_the_line_of(
             diagnostic.severity(),
             Blocking::ReportedWithoutBlocking,
         ),
+        EffectOnTheCall::FailsWithoutFailingTheRun => (
+            "has a mistake, and continue-on-error keeps the run going",
+            diagnostic.severity(),
+            Blocking::ReportedWithoutBlocking,
+        ),
         EffectOnTheCall::RunsWithTheProblem { severity } => {
             ("has a mistake", severity, Blocking::BlocksTheCheck)
         }
@@ -220,17 +266,15 @@ fn finding_on_the_line_of(
         InvocationKind::StepCallsAction => "action",
         InvocationKind::JobCallsReusableWorkflow => "reusable workflow",
     };
-    let statement = format!(
-        "{kind} \"{}\" {consequence}: {}",
-        called_name(site),
-        diagnostic.message()
-    );
+    let statement = format!("{kind} \"{}\" {consequence}", called_name(site));
     let finding = Diagnostic::new(
         diagnostic.rule().clone(),
         diagnostic.code().clone(),
         severity,
         line,
-        DiagnosticWording::stating(statement).with_help(help(project, site, origin, effect)),
+        DiagnosticWording::stating(statement)
+            .with_cause(diagnostic.message())
+            .with_help(help(project, site, origin, effect)),
     )
     .with_github_rejection(diagnostic.github_rejection())
     .with_blocking(blocking)
@@ -272,6 +316,7 @@ fn help(
             inputs: DecisionByInputs::ItHappensWithEveryInput,
         }
         | EffectOnTheCall::CanFail
+        | EffectOnTheCall::FailsWithoutFailingTheRun
         | EffectOnTheCall::RunsWithTheProblem { .. } => "",
     };
     format!(

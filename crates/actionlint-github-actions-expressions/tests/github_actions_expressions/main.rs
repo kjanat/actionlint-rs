@@ -728,6 +728,22 @@ fn types_merge_display_and_derive_from_json() {
     );
 }
 
+/// An expression has 1 MiB of memory on the runner.
+#[test]
+fn a_format_result_that_the_runner_has_no_memory_for_stays_unknown() {
+    let argument = "x".repeat(1024);
+    let result = |repetitions: usize| {
+        let text = format!("format('{}', '{argument}')", "{0}".repeat(repetitions));
+        evaluate_constant(&parse_expression(&text).expression)
+    };
+    let known = |length| ConstantValue::Known(RunnerExpressionValue::String("x".repeat(length)));
+    assert!(result(1024) == known(1024 * 1024), "1 MiB");
+    assert!(
+        result(1025) == ConstantValue::DependsOnRuntime,
+        "1 MiB and 1 KiB"
+    );
+}
+
 #[test]
 fn constants_fold_with_runner_coercions() {
     for (text, expected) in [

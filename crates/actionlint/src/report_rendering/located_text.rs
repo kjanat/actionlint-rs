@@ -21,6 +21,10 @@ pub(crate) fn locate(project: &Project, location: Location) -> LocatedText<'_> {
     }
 }
 
+pub(crate) fn on_one_line(text: &str) -> String {
+    text.lines().collect::<Vec<_>>().join(" ")
+}
+
 pub(crate) fn location_label(project: &Project, location: Location) -> String {
     let located = locate(project, location);
     let file = located.source.map_or_else(
@@ -33,16 +37,21 @@ pub(crate) fn location_label(project: &Project, location: Location) -> String {
     }
 }
 
-/// Names the first place of the problem in the called file, and counts the others.
-pub(crate) fn label_of_the_place_found_inside(
+/// Names the first place of the problem in the called file, counts the others, and says what is
+/// wrong at the first.
+pub(crate) fn place_found_inside_with_its_cause(
     project: &Project,
     diagnostic: &Diagnostic,
 ) -> Option<String> {
     let (first, others) = diagnostic.found_inside().split_first()?;
     let first = location_label(project, *first);
-    Some(match others.len() {
+    let places = match others.len() {
         0 => first,
         1 => format!("{first} (and 1 more place)"),
         count => format!("{first} (and {count} more places)"),
+    };
+    Some(match diagnostic.cause() {
+        Some(cause) => format!("{places}: {}", on_one_line(cause)),
+        None => places,
     })
 }
