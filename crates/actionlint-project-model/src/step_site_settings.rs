@@ -7,7 +7,7 @@ use actionlint_github_actions_expressions::runner_values::{
 use actionlint_workflow_documents::model::{
     ActionHost, Container, Defaults, Job, JobKind, RunDefaults, Step, StepExecution,
     StepRunningJob, StepSequenceItem, StepSequenceItems, StepSequenceOwner, Templated,
-    TemplatedMappingEntry, UsesActionStep, UsesReference,
+    TemplatedMappingEntry, UsesActionStep, UsesReference, Workflow,
 };
 use actionlint_workflow_documents::model_queries::{
     RunnerHosting, RunnerPlatform, StaticCondition, runner_knowledge_of_job, static_condition,
@@ -69,9 +69,12 @@ pub enum WorkspaceCheckout {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum DefaultValue<'project> {
+enum RunDefault<'project> {
     Absent,
-    Selected(&'project Templated<String>),
+    Selected {
+        value: &'project Templated<String>,
+        origin: SettingOrigin,
+    },
     Undetermined,
 }
 
@@ -94,25 +97,18 @@ impl<'project> StepSite<'project> {
             return EffectiveShell::Undetermined(UndeterminedShell::CompositeStepWithoutShell);
         };
         let platform = runner_knowledge_of_job(job).platform;
-        let job_defaults = match &job.kind {
-            JobKind::StepRunning(step_running) => step_running.defaults.as_ref(),
-            JobKind::ReusableWorkflowCall(_) => None,
-        };
-        let candidates = [
-            (job_defaults, SettingOrigin::JobDefaults),
-            (workflow.defaults.as_ref(), SettingOrigin::WorkflowDefaults),
-        ];
-        for (defaults, origin) in candidates {
-            match run_default(defaults, |run| run.shell.as_ref()) {
-                DefaultValue::Absent => {}
-                DefaultValue::Selected(selection) => {
-                    return EffectiveShell::Selected { selection, origin };
-                }
-                DefaultValue::Undetermined => {
-                    return EffectiveShell::Undetermined(
-                        UndeterminedShell::RunDefaultsWrittenAsExpression,
-                    );
-                }
+        match run_default_of_job(workflow, job, |run| run.shell.as_ref()) {
+            RunDefault::Absent => {}
+            RunDefault::Selected { value, origin } => {
+                return EffectiveShell::Selected {
+                    selection: value,
+                    origin,
+                };
+            }
+            RunDefault::Undetermined => {
+                return EffectiveShell::Undetermined(
+                    UndeterminedShell::RunDefaultsWrittenAsExpression,
+                );
             }
         }
         // A job container runs a script without a shell through `sh`.
@@ -148,24 +144,14 @@ impl<'project> StepSite<'project> {
         let StepSequenceOwner::Job { workflow, job } = self.owner else {
             return EffectiveWorkingDirectory::Workspace;
         };
-        let job_defaults = match &job.kind {
-            JobKind::StepRunning(step_running) => step_running.defaults.as_ref(),
-            JobKind::ReusableWorkflowCall(_) => None,
-        };
-        let candidates = [
-            (job_defaults, SettingOrigin::JobDefaults),
-            (workflow.defaults.as_ref(), SettingOrigin::WorkflowDefaults),
-        ];
-        for (defaults, origin) in candidates {
-            match run_default(defaults, |run| run.working_directory.as_ref()) {
-                DefaultValue::Absent => {}
-                DefaultValue::Selected(directory) => {
-                    return EffectiveWorkingDirectory::Selected { directory, origin };
-                }
-                DefaultValue::Undetermined => return EffectiveWorkingDirectory::Undetermined,
-            }
+        match run_default_of_job(workflow, job, |run| run.working_directory.as_ref()) {
+            RunDefault::Absent => EffectiveWorkingDirectory::Workspace,
+            RunDefault::Selected { value, origin } => EffectiveWorkingDirectory::Selected {
+                directory: value,
+                origin,
+            },
+            RunDefault::Undetermined => EffectiveWorkingDirectory::Undetermined,
         }
-        EffectiveWorkingDirectory::Workspace
     }
 
     pub fn inherited_environment(
@@ -299,18 +285,51 @@ pub(crate) fn initial_workspace_of_job(job: &Job) -> WorkspaceCheckout {
     }
 }
 
-fn run_default<'project>(
-    defaults: Option<&'project Defaults>,
+/// A `run` mapping in the `defaults` of a job replaces the one of the workflow as a whole, also
+/// when it is empty.
+///
+/// ```yaml
+/// defaults:
+///   run:
+///     shell: sh
+/// jobs:
+///   probe:
+///     defaults:
+///       run:
+///         working-directory: .  # the steps ran under `bash -e {0}`
+/// ```
+///
+/// - a job `defaults.run` without `shell`: [run 51732678262][without-shell]
+/// - a job `defaults.run` without `working-directory`: [run 51735184956][without-directory]
+/// - a job `defaults.run: {}`: [run 51735185065][empty-run]
+/// - a job `defaults: {}`, which keeps the workflow defaults: [run 51735184849][empty-defaults]
+/// - the runner clears its run defaults for each `run` mapping: [`JobExtension.cs`, line 284][clear]
+///
+/// [without-shell]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678262
+/// [without-directory]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184956
+/// [empty-run]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185065
+/// [empty-defaults]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184849
+/// [clear]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/JobExtension.cs#L284
+fn run_default_of_job<'project>(
+    workflow: &'project Workflow,
+    job: &'project Job,
     pick: impl Fn(&'project RunDefaults) -> Option<&'project Templated<String>>,
-) -> DefaultValue<'project> {
-    let Some(run) = defaults.and_then(|defaults| defaults.run.as_ref()) else {
-        return DefaultValue::Absent;
+) -> RunDefault<'project> {
+    let job_defaults = match &job.kind {
+        JobKind::StepRunning(step_running) => step_running.defaults.as_ref(),
+        JobKind::ReusableWorkflowCall(_) => None,
+    };
+    let run_of = |defaults: Option<&'project Defaults>| defaults?.run.as_ref();
+    let (run, origin) = match (run_of(job_defaults), run_of(workflow.defaults.as_ref())) {
+        (Some(run), _) => (run, SettingOrigin::JobDefaults),
+        (None, Some(run)) => (run, SettingOrigin::WorkflowDefaults),
+        (None, None) => return RunDefault::Absent,
     };
     match run {
-        Templated::Literal(run) => {
-            pick(&run.value).map_or(DefaultValue::Absent, DefaultValue::Selected)
-        }
-        Templated::SingleExpression(_) | Templated::Interpolated(_) => DefaultValue::Undetermined,
+        Templated::Literal(run) => pick(&run.value).map_or(RunDefault::Absent, |value| {
+            RunDefault::Selected { value, origin }
+        }),
+        Templated::SingleExpression(_) | Templated::Interpolated(_) => RunDefault::Undetermined,
     }
 }
 

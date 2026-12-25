@@ -256,7 +256,7 @@ fn workflow_case_from_the_go_implementation() {
 }
 
 #[test]
-fn job_defaults_select_shell_and_working_directory() {
+fn run_defaults_select_shell_and_working_directory() {
     let mut fixture = ProjectFixture::new();
     add_executable_fixture_files(&mut fixture);
     fixture.workflow(
@@ -280,22 +280,39 @@ fn job_defaults_select_shell_and_working_directory() {
                 defaults:
                   run:
                     shell: bash
+                    working-directory: scripts
+                steps:
+                  - uses: actions/checkout@v6
+                  - run: ./bad.sh
+              workflow-defaults:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v6
+                  - run: ./bad.sh
+              bash-in-the-workspace:
+                runs-on: ubuntu-latest
+                defaults:
+                  run:
+                    shell: bash
                 steps:
                   - uses: actions/checkout@v6
                   - run: ./bad.sh
         "#},
     );
     let findings = findings(&fixture.build(), RULE);
+    let in_scripts = "script \"scripts/bad.sh\" runs as a program, and Git records it without the executable bit";
+    let in_the_workspace =
+        "script \"bad.sh\" runs as a program, and Git records it without the executable bit";
     similar_asserts::assert_eq!(
         actual: findings
             .iter()
-            .map(|finding| (finding.code.as_str(), finding.text.as_str(), finding.message.as_str()))
+            .map(|finding| (finding.text.as_str(), finding.message.as_str()))
             .collect::<Vec<_>>(),
-        expected: vec![(
-            "script-without-executable-bit",
-            "./bad.sh",
-            "script \"scripts/bad.sh\" runs as a program, and Git records it without the executable bit",
-        )]
+        expected: [
+            ("./bad.sh", in_scripts),
+            ("./bad.sh", in_scripts),
+            ("./bad.sh", in_the_workspace),
+        ]
     );
 }
 

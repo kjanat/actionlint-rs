@@ -109,6 +109,85 @@ fn shells_and_directories_follow_step_job_workflow_and_runner_precedence() {
     );
 }
 
+/// GitHub ran each of these jobs.
+///
+/// - a job `defaults.run` without `shell` gave `bash -e {0}`: [run 51732678262][without-shell]
+/// - a job `defaults.run` without `working-directory` gave the workspace, and `pwd` printed `/tmp`
+///   in the job without `defaults`: [run 51735184956][without-directory]
+/// - a job `defaults.run: {}` gave `bash -e {0}`: [run 51735185065][empty-run]
+/// - a job `defaults: {}` gave `sh -e {0}`: [run 51735184849][empty-defaults]
+///
+/// [without-shell]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678262
+/// [without-directory]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184956
+/// [empty-run]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185065
+/// [empty-defaults]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184849
+#[test]
+fn run_defaults_of_a_job_replace_those_of_the_workflow_as_a_whole() {
+    let project = workflow_project(indoc! {r#"
+            on: push
+            defaults:
+              run:
+                shell: sh
+                working-directory: /tmp
+            jobs:
+              only-a-directory:
+                runs-on: ubuntu-slim
+                defaults:
+                  run:
+                    working-directory: .
+                steps:
+                  - run: a
+              only-a-shell:
+                runs-on: ubuntu-slim
+                defaults:
+                  run:
+                    shell: bash
+                steps:
+                  - run: b
+              empty-run:
+                runs-on: ubuntu-slim
+                defaults:
+                  run: {}
+                steps:
+                  - run: c
+              empty-defaults:
+                runs-on: ubuntu-slim
+                defaults: {}
+                steps:
+                  - run: d
+        "#});
+    let call_graph = ProjectCallGraph::new(&project);
+    let shells_and_directories: Vec<(Option<&str>, Option<&str>)> = sites(&call_graph)
+        .iter()
+        .map(|site| {
+            let shell = match site.effective_shell() {
+                EffectiveShell::Selected { selection, .. } => Some(literal_text(selection)),
+                EffectiveShell::RunnerDefault { .. } => None,
+                other @ (EffectiveShell::JobContainerDefault | EffectiveShell::Undetermined(_)) => {
+                    panic!("{other:?}")
+                }
+            };
+            let directory = match site.effective_working_directory() {
+                EffectiveWorkingDirectory::Selected { directory, .. } => {
+                    Some(literal_text(directory))
+                }
+                EffectiveWorkingDirectory::Workspace => None,
+                EffectiveWorkingDirectory::Undetermined => panic!("{site:?}"),
+            };
+            (shell, directory)
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: shells_and_directories,
+        expected: [
+            (None, Some(".")),
+            (Some("bash"), None),
+            (None, None),
+            (Some("sh"), Some("/tmp")),
+        ]
+    );
+}
+
 #[test]
 fn job_containers_run_scripts_without_a_shell_through_sh_and_composite_steps_need_one() {
     let project = workflow_project(indoc! {r#"

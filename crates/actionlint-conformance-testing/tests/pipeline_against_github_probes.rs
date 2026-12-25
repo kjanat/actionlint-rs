@@ -41,6 +41,8 @@ enum GithubVerdict {
     RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
     /// GitHub loaded the file, and its job still waits in the queue for a runner.
     RunQueuedWhileItsJobWaitsForARunner,
+    /// GitHub ran the script, and the script failed on its own check of the shell that ran it.
+    ScriptFailedItsOwnCheckOfItsShell,
 }
 
 /// A probe file and what GitHub did with it.
@@ -425,7 +427,8 @@ fn run_verdict_of_github(verdict: GithubVerdict) -> RunVerdict {
         | GithubVerdict::JobFailedOnARunnerGroupTheProbeRepositoryLacks
         | GithubVerdict::LoadedWithoutARun
         | GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake
-        | GithubVerdict::RunQueuedWhileItsJobWaitsForARunner => RunVerdict::Runs,
+        | GithubVerdict::RunQueuedWhileItsJobWaitsForARunner
+        | GithubVerdict::ScriptFailedItsOwnCheckOfItsShell => RunVerdict::Runs,
     }
 }
 
@@ -4166,7 +4169,50 @@ const NUMBER_INPUT_OVERFLOW: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 95] = [
+/// GitHub printed the command of each shell in the `shell:` line of its log. Every file names its
+/// branch in the `push` trigger, as GitHub ran it.
+///
+/// - [`probe/2026-12-25-which-shell-runs`][first-branch]
+/// - [`probe/2026-12-25-conditions-and-shells-follow-up`][second-branch]
+///
+/// [first-branch]: https://github.com/kjanat/action-ref-lab/tree/508bf061a5e7c6f290e91f1688f114be0155944f
+/// [second-branch]: https://github.com/kjanat/action-ref-lab/tree/0ba2b4e915cdb0b7ec8a16a3cec8937baa54f68b
+const STEP_SHELLS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-25-step-shells",
+    &[
+        ProbeFile::new(
+            "probe-control-default-shell-on-linux.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new("probe-shell-bash-on-linux.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-control-job-defaults-shell-over-workflow-defaults-shell.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-job-defaults-run-without-shell-under-workflow-defaults-shell.yml",
+            GithubVerdict::ScriptFailedItsOwnCheckOfItsShell,
+        ),
+        ProbeFile::new(
+            "probe-job-defaults-shell-under-workflow-defaults-working-directory.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-job-defaults-run-empty-mapping-under-workflow-defaults-shell.yml",
+            GithubVerdict::Ran,
+        )
+        .with_findings_github_contradicts(&[(
+            Severity::Warning,
+            "empty-defaults/defaults-without-setting",
+        )]),
+        ProbeFile::new(
+            "probe-job-defaults-empty-mapping-under-workflow-defaults-shell.yml",
+            GithubVerdict::Ran,
+        ),
+    ],
+);
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 96] = [
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -4262,6 +4308,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 95] = [
     &NAN_LITERAL,
     &TIMEOUT_OVERFLOW,
     &NUMBER_INPUT_OVERFLOW,
+    &STEP_SHELLS,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4274,7 +4321,8 @@ fn probe_workflows_that_github_ran() -> BTreeSet<String> {
                     directory
                         .repository_path(file)
                         .starts_with(".github/workflows/")
-                        && text.contains("branches: ['probe/**']")
+                        && (text.contains("branches: ['probe/")
+                            || text.contains("branches: [\"probe/"))
                 })
                 .map(|(file, _)| format!("{}/{file}", directory.name))
         })
@@ -4786,4 +4834,9 @@ fn the_pipeline_agrees_with_github_where_go_and_rust_report_a_finding_at_another
 #[test]
 fn the_pipeline_agrees_with_github_on_event_keys() {
     assert_the_pipeline_agrees_with_github(&EVENT_KEY_MEASUREMENTS);
+}
+
+#[test]
+fn the_pipeline_agrees_with_github_on_the_shells_of_steps() {
+    assert_the_pipeline_agrees_with_github(&STEP_SHELLS);
 }
