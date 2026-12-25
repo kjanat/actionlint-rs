@@ -185,6 +185,8 @@ pub fn fix_command() -> Command {
             if replacements.written.is_empty() {
                 written.push_str("No fixes written.\n");
             }
+            context.out.raw_stderr(&written);
+            context.out.raw_stderr(&status);
             let rechecked = run_check(values.paths, &values.project, &values.runners, context.out)?;
             let detail = report_detail(&values.detail);
             let shown = analyses_shown_to_a_person(&rechecked, detail);
@@ -193,8 +195,6 @@ pub fn fix_command() -> Command {
                 &analyses,
                 terminal_colors_for(context.out.options().color),
             ));
-            context.out.raw_stderr(&written);
-            context.out.raw_stderr(&status);
             context.out.raw_stderr(&render_rule_defect_lines(
                 &analyses,
                 TerminalColors::Disabled,

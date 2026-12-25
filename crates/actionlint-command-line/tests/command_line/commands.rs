@@ -1,8 +1,8 @@
 use indoc::indoc;
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 use actionlint::configuration::editing::starter_configuration;
 use actionlint::configuration::{ConfigurationFormat, default_configuration_file_path};
@@ -549,7 +549,6 @@ fn fix_exits_with_status_one_when_an_error_remains() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn fix_shows_the_information_findings_and_notes_of_its_recheck_under_verbose_and_debug() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-fix-report-detail");
@@ -602,6 +601,52 @@ fn fix_shows_the_information_findings_and_notes_of_its_recheck_under_verbose_and
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn fix_names_the_file_it_wrote_when_the_check_after_it_fails() {
+    let tree = fixable_repository("commands-fix-recheck-fails");
+    let mut started = actionlint_in(tree.root())
+        .args(["fix", "--offline", "--cache-directory"])
+        .arg(tree.cache_directory())
+        .args(["--runner-provider", "snapshot"])
+        .args(["--runner-scope", "octo-org/example"])
+        .args(["--runner-snapshot", "/dev/stdin"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    started
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(
+            indoc! {br#"
+                {
+                  "content": { "runners": [] },
+                  "scope": "octo-org/example",
+                  "freshness": "fresh",
+                  "complete": true
+                }
+            "#},
+        )
+        .unwrap();
+    let output = started.wait_with_output().unwrap();
+    similar_asserts::assert_eq!(
+        actual: (
+            tree.read(WORKFLOW).as_str(),
+            text(&output.stderr).lines().next(),
+            output.status.code(),
+        ),
+        expected: (
+            WORKFLOW_AFTER_THE_SAFE_FIX,
+            Some("Fixed .github/workflows/ci.yml"),
+            Some(2),
+        ),
+    );
+}
+
+#[cfg(unix)]
 #[test]
 fn fix_writes_through_a_symbolic_link_once_and_skips_the_file_it_changed() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-fix-symbolic-link");
