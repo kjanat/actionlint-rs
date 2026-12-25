@@ -4,10 +4,7 @@ use actionlint_run_script_reading::{ShellCommand, ShellCommandInput, ShellComman
 use actionlint_workflow_documents::model::PermissionScope;
 
 use crate::permission_levels::AccessRank;
-use crate::token_permissions_a_job_needs::github_command_line_permissions::{
-    permissions_of_a_github_command_option, permissions_of_github_command,
-    permissions_to_read_the_checks_of_a_pull_request, reads_the_checks,
-};
+use crate::token_permissions_a_job_needs::github_command_line_permissions::permissions_of_github_command;
 use crate::token_permissions_a_job_needs::job_token_holders::{
     HeldValue, JobTokenHolders, REPOSITORY_VARIABLE_OF_THE_GITHUB_COMMAND_LINE,
     TOKEN_VARIABLES_OF_THE_GITHUB_COMMAND_LINE, expressions_in,
@@ -27,6 +24,7 @@ const PREFIX_OF_THE_OPEN_ID_CONNECT_REQUEST_VARIABLES: &str = "ACTIONS_ID_TOKEN_
 pub(crate) fn add_permissions_of_a_script(
     script: &str,
     commands: &[ShellCommand],
+    starts_in_the_workspace: bool,
     mut holders: JobTokenHolders,
     credentials: &mut CredentialsOfAJob,
     needs: &mut TokenPermissionsAJobNeeds,
@@ -43,6 +41,7 @@ pub(crate) fn add_permissions_of_a_script(
         script,
         holders,
         templates_with_the_job_token,
+        is_in_the_workspace: starts_in_the_workspace,
         credentials,
         needs,
     };
@@ -69,6 +68,8 @@ struct ScriptReading<'step> {
     script: &'step str,
     holders: JobTokenHolders,
     templates_with_the_job_token: Vec<Range<usize>>,
+    /// Another directory can hold another repository.
+    is_in_the_workspace: bool,
     credentials: &'step mut CredentialsOfAJob,
     needs: &'step mut TokenPermissionsAJobNeeds,
 }
@@ -80,28 +81,27 @@ impl<'step> ScriptReading<'step> {
 
     fn holds_the_job_token(&self, range: &Range<usize>) -> bool {
         let text = self.text(range);
-        let is_no_default_of_another_variable = |before: &str| {
-            let before = before.trim_end_matches('"');
-            !["-", "=", "+"]
-                .iter()
-                .any(|operator| before.ends_with(&format!(":{operator}")))
-        };
-        self.templates_with_the_job_token.iter().any(|template| {
-            range.start <= template.start
-                && template.end <= range.end
-                && is_no_default_of_another_variable(self.text(&(range.start..template.start)))
-        }) || self.holders.variables_with_the_job_token().any(|name| {
-            [format!("${name}"), format!("${{{name}}}")]
-                .iter()
-                .flat_map(|expansion| text.match_indices(expansion.as_str()))
-                .any(|(start, expansion)| {
-                    let after = &text[start + expansion.len()..];
-                    let ends_the_name = expansion.ends_with('}')
-                        || !after
-                            .starts_with(|next: char| next == '_' || next.is_ascii_alphanumeric());
-                    ends_the_name && is_no_default_of_another_variable(&text[..start])
-                })
-        })
+        let has_a_default_of_a_variable = [":-", ":=", ":+"]
+            .iter()
+            .any(|operator| text.contains(operator));
+        if has_a_default_of_a_variable {
+            return false;
+        }
+        self.templates_with_the_job_token
+            .iter()
+            .any(|template| range.start <= template.start && template.end <= range.end)
+            || self.holders.variables_with_the_job_token().any(|name| {
+                [format!("${name}"), format!("${{{name}}}")]
+                    .iter()
+                    .flat_map(|expansion| text.match_indices(expansion.as_str()))
+                    .any(|(start, expansion)| {
+                        let after = &text[start + expansion.len()..];
+                        expansion.ends_with('}')
+                            || !after.starts_with(|next: char| {
+                                next == '_' || next.is_ascii_alphanumeric()
+                            })
+                    })
+            })
     }
 
     fn read_command(&mut self, command: &ShellCommand) {
@@ -110,7 +110,8 @@ impl<'step> ScriptReading<'step> {
         };
         match first_word.static_text.as_deref() {
             Some("gh") => self.read_github_command(command, arguments),
-            Some("git") => self.read_git_command(arguments),
+            Some("git") => self.read_git_command(command, arguments),
+            Some("cd" | "popd" | "pushd") => self.is_in_the_workspace = false,
             Some("buildah" | "docker" | "helm" | "nerdctl" | "oras" | "podman") => {
                 self.read_registry_command(command, arguments);
             }
@@ -143,40 +144,28 @@ impl<'step> ScriptReading<'step> {
     }
 
     fn read_github_command(&mut self, command: &ShellCommand, arguments: &[ShellCommandWord]) {
-        let words: Vec<Option<&str>> = arguments
-            .iter()
-            .map(|word| word.static_text.as_deref())
-            .collect();
-        let [Some(group), Some(subcommand), options @ ..] = words.as_slice() else {
+        let [group, subcommand, options @ ..] = arguments else {
             return;
         };
-        if matches!(
-            (*group, *subcommand),
-            ("auth", "setup-git") | ("repo", "clone")
-        ) {
-            self.credentials.doubt_the_remote_repository();
-        }
-        if options.contains(&Some("--help"))
-            || !self.github_command_line_uses_the_job_token(command)
-            || !self.github_command_works_on_the_own_repository(command, arguments)
-        {
+        let (Some(group), Some(subcommand)) = (&group.static_text, &subcommand.static_text) else {
             return;
-        }
-        let of_the_checks = if reads_the_checks(group, subcommand, options) {
-            permissions_to_read_the_checks_of_a_pull_request()
-        } else {
-            &[]
         };
-        let of_the_options = options
-            .iter()
-            .flatten()
-            .flat_map(|option| permissions_of_a_github_command_option(group, subcommand, option));
-        for (scope, access) in permissions_of_github_command(group, subcommand)
-            .iter()
-            .chain(of_the_checks)
-            .chain(of_the_options)
+        let makes_another_request = options.iter().any(|option| {
+            let option = self.text(&option.byte_range);
+            matches!(option, "--dry-run" | "--help" | "--web")
+                || group == "attestation"
+                    && ["--bundle", "--owner", "-b", "-o"]
+                        .iter()
+                        .any(|other_source| option.starts_with(other_source))
+        });
+        if !makes_another_request
+            && !command.a_wrapper_can_change_the_environment
+            && self.github_command_line_uses_the_job_token(command)
+            && self.github_command_works_on_the_own_repository(command, options)
         {
-            self.needs.add(*scope, *access);
+            for (scope, access) in permissions_of_github_command(group, subcommand) {
+                self.needs.add(*scope, *access);
+            }
         }
     }
 
@@ -184,104 +173,137 @@ impl<'step> ScriptReading<'step> {
     fn github_command_works_on_the_own_repository(
         &self,
         command: &ShellCommand,
-        arguments: &[ShellCommandWord],
+        options: &[ShellCommandWord],
     ) -> bool {
-        let texts: Vec<&str> = arguments
+        let texts: Vec<&str> = options
             .iter()
             .map(|word| self.text(&word.byte_range))
             .collect();
-        let named_repository = texts
+        let mut named_repositories: Vec<&str> = texts
             .iter()
             .enumerate()
-            .find_map(|(index, text)| match *text {
+            .filter_map(|(index, text)| match *text {
                 "-R" | "--repo" => Some(texts.get(index + 1).copied().unwrap_or_default()),
                 _ => text
                     .strip_prefix("--repo=")
                     .or_else(|| text.strip_prefix("-R"))
-                    .or_else(|| text.contains("://").then_some(*text)),
+                    .or_else(|| {
+                        let is_an_address = text.trim_matches(['"', '\'']).starts_with("https://");
+                        is_an_address.then_some(*text)
+                    }),
             })
-            .or_else(|| {
-                command
-                    .assignments
-                    .iter()
-                    .find(|assignment| {
-                        assignment.name == REPOSITORY_VARIABLE_OF_THE_GITHUB_COMMAND_LINE
-                    })
-                    .map(|assignment| self.text(&assignment.byte_range))
+            .collect();
+        if named_repositories.is_empty() {
+            named_repositories.extend(command.assignments.iter().find_map(|assignment| {
+                self.text(&assignment.byte_range)
+                    .strip_prefix(REPOSITORY_VARIABLE_OF_THE_GITHUB_COMMAND_LINE)?
+                    .strip_prefix('=')
+            }));
+        }
+        if !named_repositories.is_empty() {
+            return named_repositories.iter().all(|repository| {
+                text_before_the_own_repository(repository)
+                    .is_some_and(|before| before.is_empty() || is_the_address_of_github(&before))
             });
-        match named_repository {
-            Some(repository) => names_the_own_repository(repository),
-            None => self
-                .holders
-                .variable(REPOSITORY_VARIABLE_OF_THE_GITHUB_COMMAND_LINE)
-                .map_or(
-                    !self.credentials.another_repository_can_be_in_the_workspace,
-                    |held| held == HeldValue::OwnRepository,
-                ),
+        }
+        match self
+            .holders
+            .variable(REPOSITORY_VARIABLE_OF_THE_GITHUB_COMMAND_LINE)
+        {
+            Some(held) => held == HeldValue::OwnRepository,
+            None => {
+                self.is_in_the_workspace
+                    && !self.credentials.another_repository_can_be_in_the_workspace
+            }
         }
     }
 
-    fn read_git_command(&mut self, arguments: &[ShellCommandWord]) {
-        let Some((subcommand, operands)) = subcommand_of_git(arguments) else {
+    fn read_git_command(&mut self, command: &ShellCommand, arguments: &[ShellCommandWord]) {
+        let Some((global_options, subcommand, options_and_operands)) = subcommand_of_git(arguments)
+        else {
             return;
         };
-        let has_the_operand = |searched: &str| {
-            operands
-                .iter()
-                .any(|word| word.static_text.as_deref() == Some(searched))
-        };
+        let operands: Vec<&ShellCommandWord> = options_and_operands
+            .iter()
+            .filter(|word| !self.text(&word.byte_range).starts_with('-'))
+            .collect();
         let configures_a_connection = arguments.iter().any(|word| {
             let text = self.text(&word.byte_range).trim_start_matches(['"', '\'']);
-            ["credential", "http.", "remote.", "url."]
+            ["branch.", "credential", "http.", "remote.", "url."]
                 .iter()
                 .any(|section| text.starts_with(section))
         });
-        let has_an_address_with_the_job_token = operands.iter().any(|word| {
-            names_the_own_repository(self.text(&word.byte_range))
-                && self.holds_the_job_token(&word.byte_range)
-        });
+        let is_in_the_checkout = self.is_in_the_workspace
+            && !command.a_wrapper_can_change_the_environment
+            && !global_options.iter().any(|word| {
+                let option = self.text(&word.byte_range);
+                ["-C", "--git-dir", "--work-tree"]
+                    .iter()
+                    .any(|names_a_directory| option.starts_with(names_a_directory))
+            });
         match subcommand {
-            "push" if !configures_a_connection => self.read_git_push(operands),
-            "clone" | "remote" if has_an_address_with_the_job_token => {
-                if subcommand == "clone" {
-                    self.needs.add(PermissionScope::Contents, AccessRank::Read);
-                }
-                self.credentials.use_the_job_token_for_git();
+            "push"
+                if !configures_a_connection
+                    && self.pushes_with_the_job_token(
+                        options_and_operands,
+                        &operands,
+                        is_in_the_checkout,
+                    ) =>
+            {
+                self.needs.add(PermissionScope::Contents, AccessRank::Write);
             }
-            "remote" if !has_the_operand("add") && !has_the_operand("set-url") => {}
-            "config" if !configures_a_connection => {}
-            "clone" | "config" | "credential" | "init" | "remote" => {
-                self.credentials.doubt_the_remote_repository();
+            "remote" if !operands.is_empty() => {
+                let origin_gets_the_job_token = is_in_the_checkout
+                    && matches!(
+                        operands.as_slice(),
+                        [action, remote, address]
+                            if matches!(action.static_text.as_deref(), Some("add" | "set-url"))
+                                && remote.static_text.as_deref() == Some("origin")
+                                && self.is_the_own_repository_with_the_job_token(address)
+                    );
+                self.credentials.git = Some(if origin_gets_the_job_token {
+                    GitCredentials::JobTokenForTheOwnRepository
+                } else {
+                    GitCredentials::NotShownByTheFile
+                });
+            }
+            "config" | "credential" if configures_a_connection => {
+                self.credentials.git = Some(GitCredentials::NotShownByTheFile);
             }
             _ => {}
         }
     }
 
-    fn read_git_push(&mut self, operands: &[ShellCommandWord]) {
-        let remote = operands
+    fn is_the_own_repository_with_the_job_token(&self, address: &ShellCommandWord) -> bool {
+        text_before_the_own_repository(self.text(&address.byte_range))
+            .is_some_and(|before| is_the_address_of_github(&before))
+            && self.holds_the_job_token(&address.byte_range)
+    }
+
+    /// Without an address only `origin` counts, the remote that `actions/checkout` makes.
+    fn pushes_with_the_job_token(
+        &self,
+        options_and_operands: &[ShellCommandWord],
+        operands: &[&ShellCommandWord],
+        is_in_the_checkout: bool,
+    ) -> bool {
+        let an_option_names_the_repository = options_and_operands
             .iter()
-            .find(|word| !self.text(&word.byte_range).starts_with('-'));
-        let address = remote
-            .map(|remote| self.text(&remote.byte_range))
-            .filter(|text| text.contains("://"));
-        let has_the_job_token_in_the_address =
-            remote.is_some_and(|remote| self.holds_the_job_token(&remote.byte_range));
-        let goes_to_the_own_repository = match address {
-            Some(address) => names_the_own_repository(address),
-            None => remote.is_none_or(|remote| {
-                remote
-                    .static_text
-                    .as_deref()
-                    .is_some_and(|name| !name.contains('@'))
-            }),
+            .any(|word| self.text(&word.byte_range).starts_with("--repo"));
+        let has_the_kept_credentials = is_in_the_checkout
+            && !an_option_names_the_repository
+            && self.credentials.git == Some(GitCredentials::JobTokenForTheOwnRepository);
+        let Some(remote) = operands.first() else {
+            return has_the_kept_credentials;
         };
-        let has_the_kept_credentials =
-            self.credentials.git == Some(GitCredentials::JobTokenForTheOwnRepository);
-        if goes_to_the_own_repository
-            && (has_the_kept_credentials || has_the_job_token_in_the_address)
-        {
-            self.needs.add(PermissionScope::Contents, AccessRank::Write);
+        if remote.static_text.as_deref() == Some("origin") {
+            return has_the_kept_credentials;
         }
+        self.is_the_own_repository_with_the_job_token(remote)
+            || has_the_kept_credentials
+                && text_before_the_own_repository(self.text(&remote.byte_range)).is_some_and(
+                    |before| !before.contains('@') && is_the_address_of_github(&before),
+                )
     }
 
     /// The job token opens the container registry of GitHub, `ghcr.io`.
@@ -296,44 +318,42 @@ impl<'step> ScriptReading<'step> {
             .take_while(|word| !word.starts_with('-'))
             .take(2)
             .collect();
-        let has_an_option = |searched: &str| {
-            arguments
-                .iter()
-                .any(|word| self.text(&word.byte_range) == searched)
-        };
-        let names_the_github_registry = arguments
+        let texts: Vec<&str> = arguments
             .iter()
-            .any(|word| self.text(&word.byte_range).contains("ghcr.io"));
+            .map(|word| self.text(&word.byte_range))
+            .collect();
         if subcommands.contains(&"login") {
+            let names_the_github_registry = texts.iter().any(|text| text.contains("ghcr.io"));
             let password_is_the_job_token = self.input_is_the_job_token(command)
                 || arguments
                     .iter()
                     .any(|word| self.holds_the_job_token(&word.byte_range));
-            if names_the_github_registry && password_is_the_job_token {
+            if names_the_github_registry || arguments.iter().any(|word| word.static_text.is_none())
+            {
                 self.credentials
-                    .container_registries
-                    .opened_by_the_job_token = true;
-            } else {
-                self.credentials.container_registries.others_are_open = true;
+                    .job_token_opens_the_github_container_registry =
+                    names_the_github_registry && password_is_the_job_token;
             }
             return;
         }
-        let access = if subcommands.contains(&"push")
-            || subcommands.contains(&"build") && has_an_option("--push")
-        {
-            AccessRank::Write
+        let (access, images) = if subcommands.contains(&"push") {
+            (AccessRank::Write, texts)
         } else if subcommands.contains(&"pull") {
-            AccessRank::Read
+            (AccessRank::Read, texts)
+        } else if subcommands.contains(&"build") && texts.contains(&"--push") {
+            let tags = texts.iter().enumerate().filter_map(|(index, text)| {
+                let follows_the_option = index > 0 && matches!(texts[index - 1], "-t" | "--tag");
+                text.strip_prefix("--tag=")
+                    .or_else(|| follows_the_option.then_some(*text))
+            });
+            (AccessRank::Write, tags.collect())
         } else {
             return;
         };
-        let has_an_image_from_an_expansion = arguments.iter().any(|word| {
-            word.static_text.is_none() && !self.text(&word.byte_range).starts_with('-')
-        });
         if self
             .credentials
-            .container_registries
-            .job_token_opens_the_image(names_the_github_registry, has_an_image_from_an_expansion)
+            .job_token_opens_the_github_container_registry
+            && images.into_iter().any(is_on_the_github_container_registry)
         {
             self.needs.add(PermissionScope::Packages, access);
         }
@@ -356,31 +376,49 @@ impl<'step> ScriptReading<'step> {
     }
 }
 
-/// Whether the text names the repository of the workflow or its wiki, with `$GITHUB_REPOSITORY` or
-/// with `github.repository`.
-fn names_the_own_repository(text: &str) -> bool {
+fn is_on_the_github_container_registry(image: &str) -> bool {
+    let name = image.trim_matches(['"', '\'']);
+    let name = name
+        .split_once("://")
+        .map_or(name, |(_transport, name)| name);
+    name.starts_with("ghcr.io/")
+}
+
+/// What stands before `$GITHUB_REPOSITORY` or `github.repository`, such as `https://github.com/`,
+/// in a text that names the repository of the workflow or its wiki.
+fn text_before_the_own_repository(text: &str) -> Option<String> {
+    let written = text.replace([' ', '"', '\'', '$', '{', '}'], "");
     ["GITHUB_REPOSITORY", "github.repository"]
         .iter()
-        .flat_map(|name| text.split(name).skip(1))
-        .any(|after_the_name| {
-            let mut rest = after_the_name.trim_start_matches([' ', '}']);
-            for suffix in [".wiki", ".git"] {
-                rest = rest.strip_prefix(suffix).unwrap_or(rest);
-            }
-            rest.is_empty() || rest.starts_with(['"', '\'', '/'])
+        .find_map(|name| {
+            let (before, after) = written.split_once(name)?;
+            let after = after.strip_prefix(".wiki").unwrap_or(after);
+            let after = after.strip_prefix(".git").unwrap_or(after);
+            (after.is_empty() || after.starts_with('/')).then(|| before.to_owned())
         })
 }
 
-/// `git` takes `-c <name>=<value>` and `-C <directory>` before its subcommand.
-fn subcommand_of_git(arguments: &[ShellCommandWord]) -> Option<(&str, &[ShellCommandWord])> {
-    let mut remaining = arguments;
-    while let Some((word, after_the_word)) = remaining.split_first() {
-        remaining = after_the_word;
-        match word.static_text.as_deref()? {
-            "-c" | "-C" => remaining = remaining.split_first()?.1,
-            option if option.starts_with('-') => {}
-            subcommand => return Some((subcommand, remaining)),
+fn is_the_address_of_github(before_the_repository: &str) -> bool {
+    let address = before_the_repository
+        .split_once("://")
+        .map_or(before_the_repository, |(_scheme, address)| address);
+    let host = address
+        .rsplit_once('@')
+        .map_or(address, |(_credentials, host)| host);
+    ["github.com/", "GITHUB_SERVER_URL/", "github.server_url/"].contains(&host)
+}
+
+/// The options before the subcommand of `git`, the subcommand and the words after it.
+/// `-c <name>=<value>` and `-C <directory>` take a value there.
+fn subcommand_of_git(
+    arguments: &[ShellCommandWord],
+) -> Option<(&[ShellCommandWord], &str, &[ShellCommandWord])> {
+    let mut index = 0;
+    loop {
+        match arguments.get(index)?.static_text.as_deref()? {
+            "-c" | "-C" => index += 2,
+            option if option.starts_with('-') => index += 1,
+            subcommand => return Some((&arguments[..index], subcommand, &arguments[index + 1..])),
         }
     }
-    None
 }

@@ -119,6 +119,25 @@ fn a_command_reads_the_pipe_or_the_here_string_that_reaches_it() {
 }
 
 #[test]
+fn sudo_or_an_option_of_a_wrapper_can_change_the_environment_of_the_program() {
+    for (script, expected) in [
+        ("gh issue create --web", false),
+        ("GH_TOKEN=x timeout 60 gh issue create", false),
+        ("env GH_TOKEN=x gh issue create", false),
+        ("env -u GH_TOKEN gh issue create", true),
+        ("timeout 60 env --chdir=other gh issue create", true),
+        ("sudo gh issue create", true),
+    ] {
+        let changes: Vec<bool> = read_shell_commands(script, ShellDialect::Bash)
+            .unwrap()
+            .iter()
+            .map(|command| command.a_wrapper_can_change_the_environment)
+            .collect();
+        similar_asserts::assert_eq!(actual: changes, expected: [expected], "{script}");
+    }
+}
+
+#[test]
 fn a_script_that_fails_to_parse_has_no_commands() {
     let script = "if true; then\n";
     similar_asserts::assert_eq!(

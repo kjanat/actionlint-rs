@@ -10,23 +10,27 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - run: gh release create v1 --repo $GITHUB_REPOSITORY --discussion-category=General
+      - run: gh release create v1 --repo $GITHUB_REPOSITORY
   pull-request:
     runs-on: ubuntu-latest
     steps:
-      - run: gh pr close "$NUMBER" --delete-branch
-  checks-by-default:
+      - run: gh pr close "$NUMBER"
+  checks-of-a-pull-request:
     runs-on: ubuntu-latest
     steps:
-      - run: gh pr view 1
-  other-fields:
+      - run: gh pr checks 1
+  attestation:
     runs-on: ubuntu-latest
     steps:
-      - run: gh pr view 1 --json title
-  fields-with-the-checks:
+      - run: gh attestation verify ./binary --repo "$GITHUB_REPOSITORY"
+  address-of-the-own-repository:
     runs-on: ubuntu-latest
     steps:
-      - run: gh pr list --json=title,statusCheckRollup
+      - run: gh issue view "${{ github.server_url }}/${{ github.repository }}/issues/1"
+  address-in-another-option:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh issue create --body "see https://example.com"
   in-a-function-and-a-substitution:
     runs-on: ubuntu-latest
     steps:
@@ -55,7 +59,15 @@ jobs:
   outside-the-table:
     runs-on: ubuntu-latest
     steps:
-      - run: gh api user && gh secret set NAME && gh auth status && gh issue create --help
+      - run: gh api user && gh secret set NAME && gh auth status
+  without-the-usual-request:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          gh issue create --help
+          gh pr create --dry-run
+          gh issue create --web
+          gh attestation verify ./binary --bundle bundle.json --repo $GITHUB_REPOSITORY
   another-repository:
     runs-on: ubuntu-latest
     steps:
@@ -63,7 +75,10 @@ jobs:
           gh issue create --repo cli/cli
           gh issue create -R $GITHUB_REPOSITORY_OWNER/other
           gh issue create --repo=${{ github.repository }}-docs
+          gh issue create --repo example.com/$GITHUB_REPOSITORY
+          gh issue create --body https://github.com/$GITHUB_REPOSITORY --repo cli/cli
           gh issue view https://github.com/cli/cli/issues/1
+          gh attestation verify ./binary --owner sigstore
           GH_REPO=cli/cli gh issue create
   another-repository-in-a-variable:
     runs-on: ubuntu-latest
@@ -76,6 +91,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { repository: example/tools, token: "${{ secrets.OTHER }}" }
       - run: gh issue create
+      - run: GH_REPO="$GITHUB_REPOSITORY" gh run list
   another-token-in-an-env:
     runs-on: ubuntu-latest
     env: { GH_TOKEN: "${{ secrets.OTHER }}", GITHUB_TOKEN: "${{ github.token }}" }
@@ -88,6 +104,23 @@ jobs:
           export GH_TOKEN=${{ secrets.OTHER }}
           gh issue create
       - run: GH_TOKEN=${OTHER:-$GH_TOKEN} gh issue create
+      - run: |
+          read -r GH_TOKEN < token
+          gh issue create
+      - run: |
+          unset GH_TOKEN
+          gh issue create
+  a-wrapper-without-the-variables:
+    runs-on: ubuntu-latest
+    steps:
+      - run: env -u GH_TOKEN gh issue create
+      - run: sudo gh issue create
+  another-directory:
+    runs-on: ubuntu-latest
+    steps:
+      - run: cd ../other && gh issue create
+      - run: gh issue create
+        working-directory: ../other
   another-token-from-an-earlier-step:
     runs-on: ubuntu-latest
     steps:

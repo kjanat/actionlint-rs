@@ -175,10 +175,8 @@ fn a_job_of_known_actions_gets_the_complete_list_of_its_permissions() {
             "contents: write",
         ),
         ("commit-without-credentials", "contents: read"),
-        ("image-from-the-git-context", "contents: read"),
-        ("image-from-the-workspace", ""),
-        ("image-on-ghcr", "packages: write"),
-        ("image-on-another-registry", ""),
+        ("login-on-ghcr", "packages: read"),
+        ("login-on-another-registry", ""),
         ("service-without-the-token", ""),
     ]
     .map(|(job, permissions)| {
@@ -213,15 +211,31 @@ fn a_job_with_a_part_that_can_need_more_gets_the_certain_permissions_and_no_fix(
             ("another-token-in-the-environment", "add permissions to this job or the workflow for what \"softprops/action-gh-release\" can need"),
             ("inputs-from-an-expression", "add permissions to this job or the workflow for what \"actions/labeler\" can need"),
             ("input-that-an-expression-decides", "the job needs at least permissions: {pages: read}, and \"actions/configure-pages\" can need more"),
-            ("push-of-an-image-that-an-expression-decides", "the job needs at least permissions: {packages: read}, and \"docker/build-push-action\" can need more"),
-            ("build-with-the-token-as-a-secret", "add permissions to this job or the workflow for what \"docker/build-push-action\" can need"),
+            ("four-unknown-actions", "add permissions to this job or the workflow for what \"example/a\", \"example/b\", \"example/c\" and 1 other can need"),
+            ("image-build-after-a-login-on-two-registries", "the job needs at least permissions: {packages: read}, and \"aws-actions/amazon-ecr-login\" and \"docker/build-push-action\" can need more"),
+            ("login-with-a-list-of-registries", "add permissions to this job or the workflow for what \"docker/login-action\" can need"),
+            ("commit-after-checkouts-with-two-tokens", "the job needs at least permissions: {contents: read}, and \"stefanzweifel/git-auto-commit-action\" can need more"),
             ("registry-from-an-expression", "add permissions to this job or the workflow for what \"docker/login-action\" can need"),
             ("service-with-the-token", "the job needs at least permissions: {contents: read}, and its containers can need more"),
+            ("service-behind-an-alias", "add permissions to this job or the workflow for what its containers can need"),
+            ("container-behind-an-alias", "add permissions to this job or the workflow for what its containers can need"),
             ("container-with-the-token", "add permissions to this job or the workflow for what its containers can need"),
             ("called-workflow", "add permissions to this job or the workflow for what \"example/repository/.github/workflows/build.yml\" can need"),
         ])
     );
     similar_asserts::assert_eq!(actual: applied_workflow_fixes(workflow, RULE), expected: []);
+}
+
+#[test]
+fn a_secret_that_a_caller_passes_can_be_its_job_token() {
+    let workflow = include_str!("fixtures/missing_permissions/secrets-from-a-caller-workflow.yml");
+    similar_asserts::assert_eq!(
+        actual: help_texts(&project_with(workflow)),
+        expected: pairs(&[
+            ("secret-from-a-caller", "add permissions to this job or the workflow for what \"softprops/action-gh-release\" can need"),
+            ("own-job-token", "add permissions: {contents: write} to this job or the workflow"),
+        ])
+    );
 }
 
 #[test]
@@ -231,28 +245,29 @@ fn a_github_command_adds_the_permission_of_its_endpoint_in_the_own_repository() 
             "fixtures/missing_permissions/scripts-with-gh-workflow.yml"
         ))),
         expected: pairs(&[
-            ("release", "contents: write, discussions: write"),
-            ("pull-request", "contents: write, pull-requests: write"),
+            ("release", "contents: write"),
+            ("pull-request", "pull-requests: write"),
             (
-                "checks-by-default",
+                "checks-of-a-pull-request",
                 "actions: read, checks: read, pull-requests: read, statuses: read",
             ),
-            ("other-fields", "pull-requests: read"),
-            (
-                "fields-with-the-checks",
-                "actions: read, checks: read, pull-requests: read, statuses: read",
-            ),
+            ("attestation", "attestations: read"),
+            ("address-of-the-own-repository", "issues: read"),
+            ("address-in-another-option", "issues: write"),
             ("in-a-function-and-a-substitution", "actions: read, issues: write"),
             ("matrix-of-shells", "issues: write"),
             ("token-before-the-command", "issues: write"),
             ("own-repository-in-a-variable", "issues: write"),
             ("token-for-open-id-connect", "id-token: write"),
             ("outside-the-table", ""),
+            ("without-the-usual-request", ""),
             ("another-repository", ""),
             ("another-repository-in-a-variable", ""),
-            ("another-repository-in-the-workspace", ""),
+            ("another-repository-in-the-workspace", "actions: read"),
             ("another-token-in-an-env", ""),
             ("another-token-in-the-script", ""),
+            ("a-wrapper-without-the-variables", ""),
+            ("another-directory", ""),
             ("another-token-from-an-earlier-step", ""),
             ("variables-from-an-expression", ""),
             ("a-shell-without-a-reader", ""),
@@ -272,13 +287,17 @@ fn a_git_push_with_the_job_token_adds_write_access_to_contents() {
             ("push-to-the-wiki", "contents: write"),
             ("push-with-the-token-in-the-address", "contents: write"),
             ("push-with-the-token-in-the-remote", "contents: write"),
-            ("clone-with-the-token-in-the-address", "contents: read"),
             ("fetch", "contents: read"),
             ("push-without-credentials", "contents: read"),
             ("push-with-a-key", "contents: read"),
             ("push-with-another-token", "contents: read"),
             ("push-of-another-clone", "contents: read"),
+            ("push-to-the-own-address", "contents: write"),
             ("push-to-another-address", "contents: read"),
+            ("push-to-another-remote", "contents: read"),
+            ("push-in-another-directory", "contents: read"),
+            ("push-after-a-change-of-the-remote", "contents: read"),
+            ("push-after-a-change-of-the-configuration", "contents: read"),
         ])
     );
 }
@@ -292,12 +311,15 @@ fn a_push_or_pull_after_a_login_on_ghcr_with_the_job_token_adds_packages() {
         expected: pairs(&[
             ("push", "packages: write"),
             ("build-with-a-push", "packages: write"),
+            ("build-with-a-push-and-a-joined-option", "packages: write"),
             ("chart", "packages: write"),
             ("pull", "packages: read"),
             ("push-after-the-login-of-an-action", "packages: write"),
             ("login-only", ""),
             ("push-to-another-registry", ""),
-            ("push-with-two-logins", ""),
+            ("image-from-a-variable", "id-token: write, packages: read"),
+            ("push-after-a-login-with-another-token", ""),
+            ("push-after-a-login-on-a-registry-from-a-variable", ""),
             ("login-with-another-token", ""),
         ])
     );

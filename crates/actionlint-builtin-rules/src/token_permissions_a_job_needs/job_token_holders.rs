@@ -49,19 +49,28 @@ impl HeldValue {
 /// `secrets.GITHUB_TOKEN`.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct JobTokenHolders {
+    /// The caller of a reusable workflow can pass its job token in any secret.
+    a_caller_can_pass_the_secrets: bool,
     environment_variables: BTreeMap<String, HeldValue>,
     /// The inputs of the composite action around the step, in lower case.
     action_inputs: BTreeMap<String, HeldValue>,
 }
 
 impl JobTokenHolders {
+    pub(crate) fn of_workflow(another_workflow_can_call_it: bool) -> Self {
+        Self {
+            a_caller_can_pass_the_secrets: another_workflow_can_call_it,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn inside_composite_action(
         &self,
         action_inputs: BTreeMap<String, HeldValue>,
     ) -> Self {
         Self {
             action_inputs,
-            environment_variables: self.environment_variables.clone(),
+            ..self.clone()
         }
     }
 
@@ -192,6 +201,9 @@ impl JobTokenHolders {
             | "github.event.pull_request.base.repo.full_name"
             | "github.event.pull_request.head.repo.full_name"
             | "github.event.workflow_run.head_repository.full_name" => HeldValue::OwnRepository,
+            _ if self.a_caller_can_pass_the_secrets && path.starts_with("secrets.") => {
+                HeldValue::NotShownByTheFile
+            }
             _ if [
                 "github.", "job.", "matrix.", "needs.", "runner.", "secrets.", "steps.", "vars.",
             ]

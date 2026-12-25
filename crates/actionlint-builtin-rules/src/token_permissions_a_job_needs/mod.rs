@@ -7,18 +7,17 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use actionlint_project_model::step_shells::{CustomShells, ShellDialect, UncheckedScriptShell};
 use actionlint_project_model::{
-    ActionDeclaration, Project, ProjectDocument, StepPosition, StepSequenceInvocation, StepSite,
-    UsesResolution, UsesSiteId, steps_of_sequence_owner,
+    ActionDeclaration, EffectiveWorkingDirectory, Project, ProjectDocument, StepPosition,
+    StepSequenceInvocation, StepSite, UsesResolution, UsesSiteId, steps_of_sequence_owner,
 };
 use actionlint_run_script_reading::{
     ScriptReaderChoice, ScriptReaderLanguage, distinct_script_reader_choices, read_shell_commands,
 };
 use actionlint_workflow_documents::model::{
-    ActionExecution, ActionHost, ActionManifest, InterpolatedSegment, Job, JobKind,
-    PermissionGrant, PermissionScope, ReusableWorkflowCallJob, RunScriptStep, Step, StepExecution,
-    StepInputs, StepRunningJob, StepSequenceItems, StepSequenceOwner, Templated,
-    TemplatedMappingEntry, TriggerEvent, TriggerEventName, UsesActionStep, UsesReference,
-    UsesSpecification, Workflow,
+    ActionExecution, ActionHost, ActionManifest, Job, JobKind, PermissionGrant, PermissionScope,
+    ReusableWorkflowCallJob, RunScriptStep, Step, StepExecution, StepInputs, StepRunningJob,
+    StepSequenceItems, StepSequenceOwner, Templated, TemplatedMappingEntry, TriggerEvent,
+    TriggerEventName, UsesActionStep, UsesReference, UsesSpecification, Workflow,
 };
 use actionlint_workflow_documents::model_queries::{StaticCondition, static_condition};
 
@@ -108,40 +107,13 @@ enum GitCredentials {
     NotShownByTheFile,
 }
 
-#[derive(Debug, Clone, Default)]
-struct ContainerRegistryLogins {
-    opened_by_the_job_token: bool,
-    others_are_open: bool,
-}
-
-impl ContainerRegistryLogins {
-    fn job_token_opens_the_image(&self, names_ghcr: bool, comes_from_an_expansion: bool) -> bool {
-        self.opened_by_the_job_token
-            && (names_ghcr || comes_from_an_expansion && !self.others_are_open)
-    }
-}
-
 /// The credentials that a step leaves for the steps after it.
 #[derive(Debug, Clone, Default)]
 struct CredentialsOfAJob {
     /// `None` before the first checkout.
     git: Option<GitCredentials>,
     another_repository_can_be_in_the_workspace: bool,
-    container_registries: ContainerRegistryLogins,
-}
-
-impl CredentialsOfAJob {
-    /// A script puts the job token in the address of the own repository.
-    fn use_the_job_token_for_git(&mut self) {
-        if self.git != Some(GitCredentials::NotShownByTheFile) {
-            self.git = Some(GitCredentials::JobTokenForTheOwnRepository);
-        }
-    }
-
-    fn doubt_the_remote_repository(&mut self) {
-        self.git = Some(GitCredentials::NotShownByTheFile);
-        self.another_repository_can_be_in_the_workspace = true;
-    }
+    job_token_opens_the_github_container_registry: bool,
 }
 
 pub(crate) fn token_permissions_a_job_needs(
@@ -152,7 +124,15 @@ pub(crate) fn token_permissions_a_job_needs(
 ) -> TokenPermissionsAJobNeeds {
     let mut reading = JobReading {
         project,
-        workflow_runs_on_pull_requests: runs_on_pull_requests(workflow),
+        workflow_runs_on_pull_requests: starts_from(
+            workflow,
+            &[
+                TriggerEvent::PullRequest,
+                TriggerEvent::PullRequestReview,
+                TriggerEvent::PullRequestReviewComment,
+                TriggerEvent::PullRequestTarget,
+            ],
+        ),
         invocation_of_the_job: StepSequenceInvocation::of_job(workflow, job),
         credentials: CredentialsOfAJob::default(),
         words_of_scripts_that_set_variables: BTreeSet::new(),
@@ -161,9 +141,10 @@ pub(crate) fn token_permissions_a_job_needs(
     };
     match &job.kind {
         JobKind::StepRunning(step_running) => {
-            let holders = JobTokenHolders::default()
-                .with_environment(workflow.environment_variables.as_ref())
-                .with_environment(step_running.environment_variables.as_ref());
+            let holders =
+                JobTokenHolders::of_workflow(starts_from(workflow, &[TriggerEvent::WorkflowCall]))
+                    .with_environment(workflow.environment_variables.as_ref())
+                    .with_environment(step_running.environment_variables.as_ref());
             reading.read_containers(document, step_running, &holders);
             reading.read_steps(document, StepSequenceOwner::Job { workflow, job }, &holders);
         }
@@ -172,21 +153,13 @@ pub(crate) fn token_permissions_a_job_needs(
     reading.needs
 }
 
-fn runs_on_pull_requests(workflow: &Workflow) -> bool {
+fn starts_from(workflow: &Workflow, events: &[TriggerEvent]) -> bool {
     workflow
         .triggers
         .iter()
         .flat_map(|triggers| &triggers.triggers)
         .any(|trigger| {
-            matches!(
-                trigger.event.value,
-                TriggerEventName::Known(
-                    TriggerEvent::PullRequest
-                        | TriggerEvent::PullRequestReview
-                        | TriggerEvent::PullRequestReviewComment
-                        | TriggerEvent::PullRequestTarget
-                )
-            )
+            matches!(trigger.event.value, TriggerEventName::Known(event) if events.contains(&event))
         })
 }
 
@@ -323,15 +296,15 @@ impl<'project> JobReading<'project> {
         let Some(script) = &run.script_text else {
             return;
         };
-        let shells = StepSite {
+        let site = StepSite {
             document,
             owner,
             step,
             position: StepPosition::Sequential {
                 earlier: StepSequenceItems::StepsOnly(&[]),
             },
-        }
-        .possible_shells(&self.invocation_of_the_job);
+        };
+        let shells = site.possible_shells(&self.invocation_of_the_job);
         let commands = distinct_script_reader_choices(&shells, &CustomShells::default())
             .iter()
             .find_map(dialect_of_a_posix_shell)
@@ -340,6 +313,7 @@ impl<'project> JobReading<'project> {
             add_permissions_of_a_script(
                 &script.text,
                 &commands,
+                site.effective_working_directory() == EffectiveWorkingDirectory::Workspace,
                 holders,
                 &mut self.credentials,
                 &mut self.needs,
@@ -449,11 +423,10 @@ impl<'project> JobReading<'project> {
         if inputs.is_given("registry-auth") {
             self.needs.add_unknown_needs_of(uses);
         }
-        let logins = &mut self.credentials.container_registries;
-        if (password, is_the_github_registry) == (HeldValue::JobToken, Some(true)) {
-            logins.opened_by_the_job_token = true;
-        } else {
-            logins.others_are_open = true;
+        if is_the_github_registry != Some(false) {
+            self.credentials
+                .job_token_opens_the_github_container_registry =
+                (password, is_the_github_registry) == (HeldValue::JobToken, Some(true));
         }
     }
 
@@ -477,27 +450,16 @@ impl<'project> JobReading<'project> {
             None => HeldValue::JobToken,
         };
         for permission in published.permissions {
-            let has_a_credential_of_its_own = permission.scope == PermissionScope::IdToken
-                || permission.condition == PermissionCondition::PushesToGithubPackages;
             self.needs.add_need_of_an_action(
                 uses,
                 (permission.scope, permission.access),
-                if has_a_credential_of_its_own {
+                if permission.scope == PermissionScope::IdToken {
                     HeldValue::JobToken
                 } else {
                     token
                 },
                 self.condition_holds(permission.condition, inputs),
             );
-        }
-        let an_image_build_can_get_the_job_token = published.action.starts_with("docker/")
-            && (inputs.is_given("secret-envs")
-                || ["build-args", "secrets", "set"]
-                    .into_iter()
-                    .filter_map(|input| inputs.value_of(input))
-                    .any(|value| inputs.holders.value_of(value).can_be_the_job_token()));
-        if an_image_build_can_get_the_job_token {
-            self.needs.add_unknown_needs_of(uses);
         }
     }
 
@@ -521,24 +483,6 @@ impl<'project> JobReading<'project> {
             }
             PermissionCondition::FirstInputIsGivenAndSecondIsMissing(first, second) => {
                 Some(inputs.is_given(first) && !inputs.is_given(second))
-            }
-            PermissionCondition::BuildsFromTheGitContext(input) => {
-                let context = inputs.value_of(input).filter(|_| inputs.is_given(input));
-                match context {
-                    None => Some(true),
-                    Some(Templated::SingleExpression(_)) => None,
-                    Some(context) => Some(text_contains(context, "defaultContext")),
-                }
-            }
-            PermissionCondition::PushesToGithubPackages => {
-                let logins = &self.credentials.container_registries;
-                let tags = inputs.value_of("tags");
-                let pushes_there = inputs.is_true("push", false) == Some(true)
-                    && logins.job_token_opens_the_image(
-                        tags.is_some_and(|tags| text_contains(tags, "ghcr.io")),
-                        tags.is_none_or(|tags| tags.literal().is_none()),
-                    );
-                (pushes_there || !logins.opened_by_the_job_token).then_some(pushes_there)
             }
             PermissionCondition::WorkflowRunsOnPullRequests => {
                 Some(self.workflow_runs_on_pull_requests)
@@ -656,20 +600,6 @@ fn name_of_repository_action(uses: &UsesSpecification) -> Option<String> {
         .map(|path| format!("/{}", path.trim_matches('/')))
         .unwrap_or_default();
     Some(format!("{}/{}{subpath}", reference.owner, reference.repository).to_ascii_lowercase())
-}
-
-/// Whether the text around the expressions of a value contains the searched text.
-fn text_contains(value: &Templated<String>, searched: &str) -> bool {
-    match value {
-        Templated::Literal(text) => text.value.contains(searched),
-        Templated::SingleExpression(_) => false,
-        Templated::Interpolated(interpolated) => {
-            interpolated.segments.iter().any(|segment| match segment {
-                InterpolatedSegment::Text(text) => text.value.contains(searched),
-                InterpolatedSegment::Expression(_) => false,
-            })
-        }
-    }
 }
 
 /// Whether the file shows the name of every entry of an `env` or a `with`.

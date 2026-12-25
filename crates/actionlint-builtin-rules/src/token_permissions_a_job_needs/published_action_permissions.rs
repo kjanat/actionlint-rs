@@ -5,9 +5,8 @@ use actionlint_workflow_documents::model::PermissionScope::{
 
 use crate::permission_levels::AccessRank;
 use crate::token_permissions_a_job_needs::published_action_permissions::PermissionCondition::{
-    BuildsFromTheGitContext, EveryUse, FirstInputIsGivenAndSecondIsMissing,
-    GitCredentialsHoldTheJobToken, InputHoldsNoneOf, InputIsGiven, InputIsMissing, InputIsTrue,
-    PushesToGithubPackages, WorkflowRunsOnPullRequests,
+    EveryUse, FirstInputIsGivenAndSecondIsMissing, GitCredentialsHoldTheJobToken, InputHoldsNoneOf,
+    InputIsGiven, InputIsMissing, InputIsTrue, WorkflowRunsOnPullRequests,
 };
 
 /// When a permission counts for one use of an action.
@@ -21,10 +20,6 @@ pub(crate) enum PermissionCondition {
     FirstInputIsGivenAndSecondIsMissing(&'static str, &'static str),
     WorkflowRunsOnPullRequests,
     GitCredentialsHoldTheJobToken,
-    /// The input names the build context. Without it the build uses the Git context.
-    BuildsFromTheGitContext(&'static str),
-    /// The `push` input is `true` after a login on `ghcr.io` with the job token.
-    PushesToGithubPackages,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,10 +148,6 @@ const ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY: &[&str] = &[
 /// - `azure/login`: [`README.md`, line 329][azure-login]
 /// - `changesets/action`: [`README.md`, lines 25 to 28][changesets]
 /// - `codecov/codecov-action`: [`README.md`, lines 123 to 127][codecov]
-/// - `docker/bake-action` since v6 lets BuildKit fetch the repository with `github-token`:
-///   [`README.md`, lines 34 to 38][docker-bake]
-/// - `docker/build-push-action` does so too: [`README.md`, lines 46 to 48][docker-build] and
-///   [line 104][docker-build-token]
 /// - `dorny/paths-filter`: [`README.md`, line 23][paths-filter]
 /// - `github/codeql-action`: [`README.md`, line 41][codeql-action], and for the analysis
 ///   [`codeql.yml` of the starter workflows, lines 31 to 40][codeql-starter-workflow]
@@ -192,9 +183,6 @@ const ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY: &[&str] = &[
 /// [azure-login]: https://github.com/Azure/login/blob/3c9cd905ed9691489eaacc9398f496d73ab95864/README.md#L329
 /// [changesets]: https://github.com/changesets/action/blob/d348dfa6b55e6682dbb0b6032f6eb5fda63ff73b/README.md#L25-L28
 /// [codecov]: https://github.com/codecov/codecov-action/blob/84b928902c8a96b3233d9019a0c1384c2a593d32/README.md#L123-L127
-/// [docker-bake]: https://github.com/docker/bake-action/blob/59cb1203cd42bcefd40a1b6d73b589e48c86040e/README.md#L34-L38
-/// [docker-build]: https://github.com/docker/build-push-action/blob/c3c9e263c25d99ce0380d002d59b67737d91b0dc/README.md#L46-L48
-/// [docker-build-token]: https://github.com/docker/build-push-action/blob/c3c9e263c25d99ce0380d002d59b67737d91b0dc/README.md#L104
 /// [paths-filter]: https://github.com/dorny/paths-filter/blob/f3360c560367c9daf72b88c0e6164162034c5721/README.md#L23
 /// [codeql-action]: https://github.com/github/codeql-action/blob/43823006c2d6e078f030f23b810e689de02a1268/README.md#L41
 /// [codeql-starter-workflow]: https://github.com/actions/starter-workflows/blob/e3c451d60f119b71caebf13c98ac45da6e15b4b7/code-scanning/codeql.yml#L31-L40
@@ -271,22 +259,6 @@ const PUBLISHED_ACTION_PERMISSIONS: &[PublishedActionPermissions] = &[
         "codecov/codecov-action",
         &[write(IdToken).when(InputIsTrue("use_oidc"))],
     ),
-    of(
-        "docker/bake-action",
-        &[
-            read(Contents).when(BuildsFromTheGitContext("source")),
-            write(Packages).when(PushesToGithubPackages),
-        ],
-    )
-    .with_token("github-token"),
-    of(
-        "docker/build-push-action",
-        &[
-            read(Contents).when(BuildsFromTheGitContext("context")),
-            write(Packages).when(PushesToGithubPackages),
-        ],
-    )
-    .with_token("github-token"),
     of(
         "dorny/paths-filter",
         &[read(PullRequests).when(WorkflowRunsOnPullRequests)],

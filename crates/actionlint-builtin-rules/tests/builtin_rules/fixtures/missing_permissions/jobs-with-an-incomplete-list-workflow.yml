@@ -64,21 +64,38 @@ jobs:
     steps:
       - uses: actions/configure-pages@v6
         with: { enablement: "${{ inputs.enablement }}" }
-  push-of-an-image-that-an-expression-decides:
+  four-unknown-actions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: example/a@v1
+      - uses: example/b@v1
+      - uses: example/c@v1
+      - uses: example/d@v1
+  image-build-after-a-login-on-two-registries:
     runs-on: ubuntu-latest
     steps:
       - uses: docker/login-action@v4
         with: { registry: ghcr.io, username: x, password: "${{ github.token }}" }
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
       - uses: docker/build-push-action@v7
-        with: { context: ., push: "${{ github.event_name == 'push' }}" }
-  build-with-the-token-as-a-secret:
+        with: { context: ., push: true, tags: "${{ steps.ecr.outputs.registry }}/app" }
+  login-with-a-list-of-registries:
     runs-on: ubuntu-latest
     steps:
-      - uses: docker/build-push-action@v7
+      - uses: docker/login-action@v4
         with:
-          context: .
-          secrets: |
-            token=${{ github.token }}
+          registry-auth: |
+            - registry: ghcr.io
+              username: x
+              password: ${{ github.token }}
+  commit-after-checkouts-with-two-tokens:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { token: "${{ secrets.OTHER }}", path: other }
+      - uses: stefanzweifel/git-auto-commit-action@v7
   registry-from-an-expression:
     runs-on: ubuntu-latest
     steps:
@@ -87,11 +104,22 @@ jobs:
   service-with-the-token:
     runs-on: ubuntu-latest
     services:
-      proxy:
+      proxy: &proxy-with-the-token
         image: example/proxy
         env: { TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v7
+  service-behind-an-alias:
+    runs-on: ubuntu-latest
+    services:
+      proxy: *proxy-with-the-token
+    steps:
+      - uses: actions/setup-node@v7
+  container-behind-an-alias:
+    runs-on: ubuntu-latest
+    container: *proxy-with-the-token
+    steps:
+      - uses: actions/setup-node@v7
   container-with-the-token:
     runs-on: ubuntu-latest
     container:

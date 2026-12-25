@@ -43,6 +43,9 @@ pub struct ShellCommand {
     pub byte_range: Range<usize>,
     pub words: Vec<ShellCommandWord>,
     pub assignments: Vec<ShellCommandAssignment>,
+    /// `sudo` or an option of a wrapper, such as `env -u NAME` or `env -C directory`, can take
+    /// variables away from the program or change its directory.
+    pub a_wrapper_can_change_the_environment: bool,
     pub standard_input: Option<ShellCommandInput>,
 }
 
@@ -158,6 +161,15 @@ pub(crate) fn shell_command_of(command: &Command, source: &str) -> Option<ShellC
     if words.is_empty() && assignments.is_empty() {
         return None;
     }
+    let a_wrapper_can_change_the_environment = matches!(command, Command::Simple(simple)
+        if std::iter::once(&simple.name)
+            .chain(&simple.args)
+            .take_while(|word| {
+                let program = words.first().map(|program| program.byte_range.start);
+                Some(byte_range(word.span).start) != program
+            })
+            .filter_map(|word| static_word_text(word, source))
+            .any(|word| matches!(word.as_ref(), "doas" | "sudo") || word.starts_with('-')));
     let written: Vec<Range<usize>> = std::iter::once(name)
         .chain(words.iter().map(|word| word.byte_range.clone()))
         .chain(
@@ -172,6 +184,7 @@ pub(crate) fn shell_command_of(command: &Command, source: &str) -> Option<ShellC
             ..written.iter().map(|part| part.end).max()?,
         words,
         assignments,
+        a_wrapper_can_change_the_environment,
         standard_input: None,
     })
 }
