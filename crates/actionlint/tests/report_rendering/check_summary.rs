@@ -1,4 +1,4 @@
-use actionlint::report_rendering::{ProjectAnalysis, render_check_summary};
+use actionlint::report_rendering::{ProjectAnalysis, ReportFormat, render_check_summary};
 use actionlint_diagnostic::{Blocking, Diagnostic, Severity};
 use actionlint_project_model::{DocumentRole, Project, ProjectBuilder};
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
@@ -51,6 +51,7 @@ fn the_check_summary_names_one_file_one_error_and_one_warning_in_the_singular() 
                 project: &project,
                 analysis: &analysis,
             }],
+            ReportFormat::Pretty,
         ),
         expected: "Checked 1 file: 1 error, 1 warning\n",
     );
@@ -76,6 +77,7 @@ fn the_check_summary_adds_up_the_files_and_findings_of_every_project() {
                     analysis: &second_analysis,
                 },
             ],
+            ReportFormat::Pretty,
         ),
         expected: "Checked 3 files: 2 errors, 2 warnings, 2 information\n",
     );
@@ -84,7 +86,7 @@ fn the_check_summary_adds_up_the_files_and_findings_of_every_project() {
 #[test]
 fn the_check_summary_of_nothing_counts_zero_files_and_zero_findings() {
     similar_asserts::assert_eq!(
-        actual: render_check_summary(&[]),
+        actual: render_check_summary(&[], ReportFormat::Pretty),
         expected: "Checked 0 files: 0 errors, 0 warnings\n",
     );
 }
@@ -105,6 +107,7 @@ fn the_check_summary_counts_findings_reported_without_blocking_on_their_own_line
                 project: &project,
                 analysis: &analysis,
             }],
+            ReportFormat::Pretty,
         ),
         expected: indoc! {r#"
             Checked 1 file: 1 error, 0 warnings

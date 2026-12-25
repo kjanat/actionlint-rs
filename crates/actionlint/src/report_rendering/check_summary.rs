@@ -1,9 +1,10 @@
-use actionlint_diagnostic::{Blocking, Severity};
+use actionlint_diagnostic::{Blocking, Diagnostic, Severity};
 
 use crate::report_rendering::ProjectAnalysis;
 use crate::report_rendering::findings_grouped_by_wording::findings_grouped_by_wording;
 use crate::report_rendering::json_report::checked_file_count;
 use crate::report_rendering::line_report::NON_BLOCKING_MARK;
+use crate::report_rendering::report_format::ReportFormat;
 
 fn counted(count: usize, singular: &str, plural: &str) -> String {
     if count == 1 {
@@ -46,16 +47,34 @@ impl SeverityCounts {
     }
 }
 
-pub fn render_check_summary(projects: &[ProjectAnalysis<'_>]) -> String {
+fn findings_a_report_prints<'report>(
+    checked: &ProjectAnalysis<'report>,
+    format: ReportFormat,
+) -> Vec<&'report Diagnostic> {
+    if format.prints_findings_with_the_same_wording_once() {
+        findings_grouped_by_wording(checked)
+            .iter()
+            .map(|group| group.first)
+            .collect()
+    } else {
+        checked.analysis.diagnostics.iter().collect()
+    }
+}
+
+/// Counts the findings as a report in `format` on the same analyses prints them.
+pub fn render_check_summary(projects: &[ProjectAnalysis<'_>], format: ReportFormat) -> String {
     let files = checked_file_count(projects);
     let mut blocking = SeverityCounts::default();
     let mut non_blocking = SeverityCounts::default();
-    for group in projects.iter().flat_map(findings_grouped_by_wording) {
-        let counts = match group.first.blocking() {
+    for finding in projects
+        .iter()
+        .flat_map(|checked| findings_a_report_prints(checked, format))
+    {
+        let counts = match finding.blocking() {
             Blocking::BlocksTheCheck => &mut blocking,
             Blocking::ReportedWithoutBlocking => &mut non_blocking,
         };
-        counts.add(group.first.severity());
+        counts.add(finding.severity());
     }
     let mut lines = vec![format!(
         "Checked {}: {}",

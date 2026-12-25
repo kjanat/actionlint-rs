@@ -192,6 +192,26 @@ pub struct ReportedAnalyses<'report> {
     pub shown_to_a_person: &'report [ProjectAnalysis<'report>],
 }
 
+impl<'report> ReportedAnalyses<'report> {
+    pub fn in_format(self, format: ReportFormat) -> &'report [ProjectAnalysis<'report>] {
+        if format.is_structured() {
+            self.everything
+        } else {
+            self.shown_to_a_person
+        }
+    }
+}
+
+/// The summary counts the findings of the first report on standard output, or of the first
+/// report file when standard output gets none.
+pub fn format_the_summary_counts(targets: &[ReportTarget]) -> ReportFormat {
+    targets
+        .iter()
+        .find(|target| target.destination == ReportDestination::StandardOutput)
+        .or(targets.first())
+        .map_or(ReportFormat::Pretty, |target| target.format)
+}
+
 fn write_report_of_target(
     target: &ReportTarget,
     analyses: ReportedAnalyses<'_>,
@@ -206,11 +226,7 @@ fn write_report_of_target(
     let mut destination = BufWriter::new(destination);
     write_report(
         target.format,
-        if target.format.is_structured() {
-            analyses.everything
-        } else {
-            analyses.shown_to_a_person
-        },
+        analyses.in_format(target.format),
         ReportOptions {
             colors,
             tool_version: env!("CARGO_PKG_VERSION"),
@@ -292,7 +308,11 @@ pub fn write_reports_and_check_summary(
         targets,
         analyses.shown_to_a_person,
     ));
-    output.raw_stderr(&render_check_summary(analyses.shown_to_a_person));
+    let counted_format = format_the_summary_counts(targets);
+    output.raw_stderr(&render_check_summary(
+        analyses.in_format(counted_format),
+        counted_format,
+    ));
     Ok(written_to_standard_output?)
 }
 
@@ -532,6 +552,35 @@ mod tests {
                 ),
                 expected: expected,
                 "{format}",
+            );
+        }
+    }
+
+    #[test]
+    fn the_summary_counts_the_first_report_on_standard_output_or_else_the_first_file() {
+        for (targets, expected) in [
+            (vec![stdout(ReportFormat::Gcc)], ReportFormat::Gcc),
+            (
+                vec![
+                    file(ReportFormat::Sarif, "report.sarif"),
+                    stdout(ReportFormat::Text),
+                    stdout(ReportFormat::GitHubAnnotations),
+                ],
+                ReportFormat::Text,
+            ),
+            (
+                vec![
+                    file(ReportFormat::Json, "report.json"),
+                    file(ReportFormat::Pretty, "report.txt"),
+                ],
+                ReportFormat::Json,
+            ),
+            (Vec::new(), ReportFormat::Pretty),
+        ] {
+            similar_asserts::assert_eq!(
+                actual: format_the_summary_counts(&targets),
+                expected: expected,
+                "{targets:?}"
             );
         }
     }

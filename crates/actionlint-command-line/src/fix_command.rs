@@ -3,8 +3,8 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use actionlint::report_rendering::{
-    TerminalColors, render_check_summary, render_incompleteness_note_lines, render_pretty_report,
-    render_rule_defect_lines,
+    ReportFormat, TerminalColors, render_check_summary, render_incompleteness_note_lines,
+    render_pretty_report, render_rule_defect_lines,
 };
 use actionlint::{CheckedProject, check_verdict};
 use actionlint_diagnostic::{
@@ -199,7 +199,9 @@ pub fn fix_command() -> Command {
                 &analyses,
                 TerminalColors::Disabled,
             ));
-            context.out.raw_stderr(&render_check_summary(&analyses));
+            context
+                .out
+                .raw_stderr(&render_check_summary(&analyses, ReportFormat::Pretty));
             context
                 .out
                 .set_exit_code(exit_status_of(check_verdict(&rechecked)));

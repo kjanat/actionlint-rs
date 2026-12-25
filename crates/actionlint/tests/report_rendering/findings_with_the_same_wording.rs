@@ -1,4 +1,6 @@
-use actionlint::report_rendering::{ProjectAnalysis, ReportFormat, render_check_summary};
+use actionlint::report_rendering::{
+    ProjectAnalysis, REPORT_FORMATS, ReportFormat, render_check_summary,
+};
 use actionlint_diagnostic::{Diagnostic, DiagnosticWording, Severity};
 use indoc::indoc;
 
@@ -76,13 +78,33 @@ fn findings_with_the_same_wording_are_one_finding_that_names_the_other_lines() {
 
         "#},
     );
-    let analysis = complete_report_of(findings.clone());
+}
+
+#[test]
+fn the_check_summary_counts_findings_with_the_same_wording_as_the_report_prints_them() {
+    let workflow = workflow();
+    let analysis = complete_report_of(bad_values(&workflow, &["a: ", "a: bad ", "b: "]));
+    let printed_once = "Checked 0 files: 1 error, 0 warnings\n";
+    let printed_at_each_place = "Checked 0 files: 3 errors, 0 warnings\n";
     similar_asserts::assert_eq!(
-        actual: render_check_summary(&[ProjectAnalysis {
-            project: &workflow.project,
-            analysis: &analysis,
-        }]),
-        expected: "Checked 0 files: 2 errors, 0 warnings\n",
+        actual: REPORT_FORMATS.map(|format| {
+            let checked = ProjectAnalysis {
+                project: &workflow.project,
+                analysis: &analysis,
+            };
+            (format, render_check_summary(&[checked], format))
+        }),
+        expected: [
+            (ReportFormat::Pretty, printed_once),
+            (ReportFormat::Text, printed_once),
+            (ReportFormat::OneLine, printed_once),
+            (ReportFormat::Gcc, printed_at_each_place),
+            (ReportFormat::Json, printed_at_each_place),
+            (ReportFormat::JsonLines, printed_at_each_place),
+            (ReportFormat::Sarif, printed_at_each_place),
+            (ReportFormat::GitHubAnnotations, printed_at_each_place),
+        ]
+        .map(|(format, summary)| (format, summary.to_owned())),
     );
 }
 
