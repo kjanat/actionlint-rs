@@ -32,6 +32,7 @@ pub const RELATED_LOCATION_MESSAGE: &str = "the finding refers to this location"
 /// A finding behind many aliases is reported through each of them, and an editor keeps every
 /// related location of every diagnostic.
 const MOST_RELATED_LOCATIONS_OF_ONE_DIAGNOSTIC: usize = 100;
+const MOST_RELATED_LOCATIONS_OF_ONE_DOCUMENT: usize = 2000;
 pub const NEEDS_REVIEW_FIX_KIND: &str = "quickfix.needs-review";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -495,8 +496,16 @@ fn published_diagnostic(
     project: &Project,
     diagnostic: &Diagnostic,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
+    related_locations_by_document: &mut BTreeMap<PathBuf, usize>,
 ) -> Result<(PathBuf, Uri, PublishedDiagnostic), UnplacedLocationReason> {
     let origin = place(project, diagnostic.origin(), uri_of)?;
+    let already_in_the_document = related_locations_by_document
+        .get(&origin.path)
+        .copied()
+        .unwrap_or_default();
+    let most_related_locations = MOST_RELATED_LOCATIONS_OF_ONE_DOCUMENT
+        .saturating_sub(already_in_the_document)
+        .min(MOST_RELATED_LOCATIONS_OF_ONE_DIAGNOSTIC);
     let mut related_information = diagnostic
         .reported_through()
         .iter()
@@ -507,7 +516,7 @@ fn published_diagnostic(
                 .iter()
                 .map(|location| (location, RELATED_LOCATION_MESSAGE)),
         )
-        .take(MOST_RELATED_LOCATIONS_OF_ONE_DIAGNOSTIC)
+        .take(most_related_locations)
         .map(|(location, message)| {
             place(project, *location, uri_of).map(|placed| DiagnosticRelatedInformation {
                 location: lsp_types::Location {
@@ -518,10 +527,10 @@ fn published_diagnostic(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let related_locations =
-        diagnostic.reported_through().len() + diagnostic.related_locations().len();
-    if related_locations > MOST_RELATED_LOCATIONS_OF_ONE_DIAGNOSTIC {
-        let left_out = related_locations - MOST_RELATED_LOCATIONS_OF_ONE_DIAGNOSTIC;
+    let published_related_locations = related_information.len();
+    let left_out = diagnostic.reported_through().len() + diagnostic.related_locations().len()
+        - published_related_locations;
+    if left_out > 0 {
         related_information.push(DiagnosticRelatedInformation {
             location: lsp_types::Location {
                 uri: origin.uri.clone(),
@@ -535,6 +544,10 @@ fn published_diagnostic(
         .iter()
         .map(|fix| published_fix(project, fix, uri_of))
         .collect::<Result<Vec<_>, _>>()?;
+    related_locations_by_document.insert(
+        origin.path.clone(),
+        already_in_the_document + published_related_locations,
+    );
     let rule = diagnostic.rule().to_string();
     let code = diagnostic.code().to_string();
     let depends_on = files_the_finding_depends_on(project, diagnostic, &origin.path);
@@ -592,6 +605,7 @@ pub fn published_analysis(
     let mut rewrites: Vec<PublishedRewrite> = Vec::new();
     let mut links: Vec<PublishedNavigationLink> = Vec::new();
     let mut unplaced = Vec::new();
+    let mut related_locations_by_document = BTreeMap::new();
     for checked in projects {
         for described in described_uses_locations(&checked.project) {
             let Ok(placed) = place(&checked.project, described.location, uri_of) else {
@@ -665,7 +679,13 @@ pub fn published_analysis(
             }
         }
         for diagnostic in &checked.analysis.diagnostics {
-            match published_diagnostic(&checked.project, diagnostic, uri_of) {
+            let published = published_diagnostic(
+                &checked.project,
+                diagnostic,
+                uri_of,
+                &mut related_locations_by_document,
+            );
+            match published {
                 Ok((path, uri, published)) => files
                     .entry(path.clone())
                     .or_insert_with(|| PublishedFile {
@@ -896,7 +916,8 @@ mod tests {
         });
         let uri_of = |path: &Path| Uri::from_str(&format!("file://{}", path.display())).ok();
         let (_, _, published) =
-            published_diagnostic(&project, &behind_150_aliases, &uri_of).unwrap();
+            published_diagnostic(&project, &behind_150_aliases, &uri_of, &mut BTreeMap::new())
+                .unwrap();
         let related = published.diagnostic.related_information.unwrap();
         let messages = related.iter().map(|related| related.message.as_str());
         let mut messages: Vec<&str> = messages.collect();
@@ -912,6 +933,70 @@ mod tests {
                 Some("more related locations of this finding: 50"),
                 Some(published.diagnostic.range)
             )
+        );
+    }
+
+    #[test]
+    fn a_document_publishes_two_thousand_related_locations_and_then_the_number_of_each_finding() {
+        let mut builder = ProjectBuilder::new();
+        let crowded = builder.add_source("/repository/a.yml", "aé\n").unwrap();
+        let other = builder.add_source("/repository/b.yml", "bb\n").unwrap();
+        let project = builder.build();
+        let behind = |aliases: usize, source: SourceId| {
+            let origin = location(source, 0, 1);
+            (0..aliases).fold(diagnostic(origin), |diagnostic, _| {
+                diagnostic.with_reported_through(origin)
+            })
+        };
+        let mut diagnostics = vec![behind(100, crowded); 19];
+        diagnostics.extend([
+            behind(60, crowded),
+            behind(50, crowded),
+            behind(3, crowded),
+            behind(0, crowded),
+            behind(3, other),
+        ]);
+        let checked = CheckedProject {
+            project,
+            analysis: AnalysisReport::new(Completeness::complete()).with_diagnostics(diagnostics),
+            plugin_failures: Vec::new(),
+            unavailable_plugins: Vec::new(),
+            hidden_remote_findings: 0,
+            cache_directory: None,
+        };
+        let published = published_analysis(
+            &[checked],
+            &|path| Uri::from_str(&format!("file://{}", path.display())).ok(),
+            &WithoutRemoteDocumentFiles,
+            PathConvention::Posix,
+        );
+        let places_and_number_of_the_others = |published: &PublishedDiagnostic| {
+            let related = published.diagnostic.related_information.iter().flatten();
+            let (places, others): (Vec<&str>, Vec<&str>) = related
+                .map(|related| related.message.as_str())
+                .partition(|message| *message == REPORTED_THROUGH_MESSAGE);
+            (places.len(), others.join(", "))
+        };
+        let by_file: Vec<Vec<(usize, String)>> = published
+            .files
+            .iter()
+            .map(|file| {
+                file.diagnostics
+                    .iter()
+                    .map(places_and_number_of_the_others)
+                    .collect()
+            })
+            .collect();
+        let mut in_the_crowded_document = vec![(100, String::new()); 19];
+        in_the_crowded_document.extend([
+            (60, String::new()),
+            (40, "more related locations of this finding: 10".to_owned()),
+            (0, "more related locations of this finding: 3".to_owned()),
+            (0, String::new()),
+        ]);
+        similar_asserts::assert_eq!(
+            actual: by_file,
+            expected: [in_the_crowded_document, vec![(3, String::new())]]
         );
     }
 

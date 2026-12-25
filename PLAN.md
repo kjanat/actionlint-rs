@@ -311,7 +311,8 @@ built-in rules. A check in the browser runs no plugin and uses
 - **Language server:** the session hands out immutable snapshots, at most four
   at once, and drops the result of an older generation. The host runs the
   workers and passes its path convention. A diagnostic carries at most 100
-  related locations and the number of the others.
+  related locations, the diagnostics of one document carry at most 2000, and a
+  diagnostic names the number of the locations it leaves out.
 
 ## Without code
 
