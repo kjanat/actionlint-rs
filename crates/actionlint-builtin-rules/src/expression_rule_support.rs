@@ -4,7 +4,7 @@ use actionlint_github_actions_expressions::constant_evaluation::{
 };
 use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_problems::ExpressionProblem;
-use actionlint_github_actions_expressions::runner_values::{LooseJsonValue, is_truthy};
+use actionlint_github_actions_expressions::runner_values::{RunnerExpressionValue, is_truthy};
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
 use actionlint_github_actions_expressions::value_types::ValueType;
@@ -237,7 +237,7 @@ pub(crate) fn event_names_a_run_of_the_workflow_can_have(
 fn value_in_every_run(
     expression: &Expression,
     known: EventNamesAndSubexpressionTypes<'_>,
-) -> Option<LooseJsonValue> {
+) -> Option<RunnerExpressionValue> {
     if let ConstantValue::Known(value) = evaluate_constant(expression) {
         return Some(value);
     }
@@ -340,7 +340,7 @@ fn collect_case_branches_the_runner_never_evaluates(
     for [predicate, value] in pairs {
         collect_operands_the_runner_never_evaluates(predicate, known, never_evaluated);
         match value_in_every_run(predicate, known) {
-            Some(LooseJsonValue::Boolean(true)) => {
+            Some(RunnerExpressionValue::Boolean(true)) => {
                 collect_operands_the_runner_never_evaluates(value, known, never_evaluated);
                 let chosen_end = value.span.end();
                 never_evaluated.extend(
@@ -351,7 +351,7 @@ fn collect_case_branches_the_runner_never_evaluates(
                 );
                 return;
             }
-            Some(LooseJsonValue::Boolean(false)) => never_evaluated.push(value.span),
+            Some(RunnerExpressionValue::Boolean(false)) => never_evaluated.push(value.span),
             Some(_) | None => {
                 collect_operands_the_runner_never_evaluates(value, known, never_evaluated);
             }

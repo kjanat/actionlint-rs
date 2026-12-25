@@ -2,7 +2,7 @@ use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
-use actionlint_github_actions_expressions::runner_values::LooseJsonValue;
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_glob_matching::RunnerLabelPattern;
 use actionlint_project_model::RunnerProvider;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerInventory;
@@ -274,13 +274,13 @@ fn report_empty_label_list(span: Span, report: &mut Reporter) {
 
 fn yields_an_empty_array(expression: &EmbeddedExpression) -> bool {
     match evaluate_constant(&expression.expression) {
-        ConstantValue::Known(LooseJsonValue::Array(items)) => items.is_empty(),
+        ConstantValue::Known(RunnerExpressionValue::Array(items)) => items.is_empty(),
         ConstantValue::Known(
-            LooseJsonValue::Null
-            | LooseJsonValue::Boolean(_)
-            | LooseJsonValue::Number(_)
-            | LooseJsonValue::String(_)
-            | LooseJsonValue::Object(_),
+            RunnerExpressionValue::Null
+            | RunnerExpressionValue::Boolean(_)
+            | RunnerExpressionValue::Number(_)
+            | RunnerExpressionValue::String(_)
+            | RunnerExpressionValue::Object(_),
         )
         | ConstantValue::DependsOnRuntime => false,
     }

@@ -5,7 +5,7 @@ use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
 use actionlint_github_actions_expressions::expression_problems::ExpressionProblemKind;
-use actionlint_github_actions_expressions::runner_values::{LooseJsonValue, is_truthy};
+use actionlint_github_actions_expressions::runner_values::{RunnerExpressionValue, is_truthy};
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_github_actions_expressions::taint::tainted_values_in_rendered_text;
 use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
@@ -416,19 +416,21 @@ impl KnownValue {
         }
     }
 
-    fn of_json(value: &LooseJsonValue) -> Self {
+    fn of_json(value: &RunnerExpressionValue) -> Self {
         match value {
-            LooseJsonValue::String(text) => Self::Text(text.clone()),
-            LooseJsonValue::Null | LooseJsonValue::Boolean(_) | LooseJsonValue::Number(_) => {
-                Self::Scalar
-            }
-            LooseJsonValue::Object(members) => Self::Object(
+            RunnerExpressionValue::String(text) => Self::Text(text.clone()),
+            RunnerExpressionValue::Null
+            | RunnerExpressionValue::Boolean(_)
+            | RunnerExpressionValue::Number(_) => Self::Scalar,
+            RunnerExpressionValue::Object(members) => Self::Object(
                 members
                     .iter()
                     .map(|(name, member)| (name.clone(), Self::of_json(member)))
                     .collect(),
             ),
-            LooseJsonValue::Array(items) => Self::Array(items.iter().map(Self::of_json).collect()),
+            RunnerExpressionValue::Array(items) => {
+                Self::Array(items.iter().map(Self::of_json).collect())
+            }
         }
     }
 }
@@ -674,7 +676,7 @@ impl<'expression> Operand<'expression> {
     ///
     /// [and]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/And.cs#L41
     /// [or]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/Or.cs#L41
-    fn constant(self) -> Option<LooseJsonValue> {
+    fn constant(self) -> Option<RunnerExpressionValue> {
         match self {
             Self::Whole(expression) => match evaluate_constant(expression) {
                 ConstantValue::Known(value) => Some(value),
@@ -828,11 +830,13 @@ impl Judge<'_> {
     fn is_safe(&self, operand: Operand<'_>) -> bool {
         if let Some(value) = operand.constant() {
             return match value {
-                LooseJsonValue::String(text) => ValueProof::of_text(&text).holds_at(self.insertion),
-                LooseJsonValue::Null | LooseJsonValue::Boolean(_) | LooseJsonValue::Number(_) => {
-                    self.in_data_argument()
+                RunnerExpressionValue::String(text) => {
+                    ValueProof::of_text(&text).holds_at(self.insertion)
                 }
-                LooseJsonValue::Array(_) | LooseJsonValue::Object(_) => false,
+                RunnerExpressionValue::Null
+                | RunnerExpressionValue::Boolean(_)
+                | RunnerExpressionValue::Number(_) => self.in_data_argument(),
+                RunnerExpressionValue::Array(_) | RunnerExpressionValue::Object(_) => false,
             };
         }
         if let Some((operator, left, right)) = operand.split() {

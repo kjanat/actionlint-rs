@@ -1,4 +1,4 @@
-use crate::runner_values::loose_json_value::LooseJsonValue;
+use crate::runner_values::runner_expression_value::RunnerExpressionValue;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemberCollision {
@@ -9,7 +9,7 @@ pub struct MemberCollision {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LooseJsonReading {
-    pub value: LooseJsonValue,
+    pub value: RunnerExpressionValue,
     pub member_collisions: Vec<MemberCollision>,
     pub integer_negative_zero_seen: bool,
 }

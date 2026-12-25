@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_github_actions_expressions::runner_values::{
-    ConditionComparison, LooseJsonValue, compare_condition_values, equals_ordinal_ignore_case,
-    parse_runner_number,
+    ConditionComparison, RunnerExpressionValue, compare_condition_values,
+    equals_ordinal_ignore_case, parse_runner_number,
 };
 use actionlint_github_actions_expressions::syntax::ComparisonOperator;
 use actionlint_rule_analysis::rule_interface::{
@@ -378,7 +378,7 @@ fn member_by_position(target: FilterTarget<'_>, position: usize) -> FilterTarget
 
 fn leaf_equals(target: FilterTarget<'_>, literal: &ScalarValue) -> bool {
     let candidate = match target {
-        FilterTarget::Missing => LooseJsonValue::Null,
+        FilterTarget::Missing => RunnerExpressionValue::Null,
         FilterTarget::Value(RawValue {
             kind: RawValueKind::Scalar(scalar),
             ..
@@ -406,12 +406,12 @@ fn leaf_equals(target: FilterTarget<'_>, literal: &ScalarValue) -> bool {
     )
 }
 
-fn loose_json_scalar(scalar: &ScalarValue) -> LooseJsonValue {
+fn loose_json_scalar(scalar: &ScalarValue) -> RunnerExpressionValue {
     match scalar {
-        ScalarValue::Null => LooseJsonValue::Null,
-        ScalarValue::Boolean(boolean) => LooseJsonValue::Boolean(*boolean),
-        ScalarValue::Number(number) => LooseJsonValue::Number(*number),
-        ScalarValue::String(text) => LooseJsonValue::String(text.clone()),
+        ScalarValue::Null => RunnerExpressionValue::Null,
+        ScalarValue::Boolean(boolean) => RunnerExpressionValue::Boolean(*boolean),
+        ScalarValue::Number(number) => RunnerExpressionValue::Number(*number),
+        ScalarValue::String(text) => RunnerExpressionValue::String(text.clone()),
     }
 }
 

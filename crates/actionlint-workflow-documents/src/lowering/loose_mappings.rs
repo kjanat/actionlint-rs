@@ -2,15 +2,15 @@ use crate::lowering::loose_mapping_definitions::{LOOSE_MAPPING_VALUES, LooseMapp
 use crate::model::DocumentKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum Acceptance {
+pub(crate) enum InsertedCollectionAcceptance {
     Accepted,
     NotExpected,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct LooseMappingValue {
-    pub mapping: Acceptance,
-    pub sequence: Acceptance,
+    pub mapping: InsertedCollectionAcceptance,
+    pub sequence: InsertedCollectionAcceptance,
 }
 
 /// The runner reads the value of an expression key, `${{ insert }}` included, in a mapping

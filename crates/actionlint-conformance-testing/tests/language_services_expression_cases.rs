@@ -9,7 +9,7 @@ use actionlint_github_actions_expressions::constant_evaluation::{
 use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_problems::ExpressionProblemKind;
 use actionlint_github_actions_expressions::expression_sites::SiteAvailability;
-use actionlint_github_actions_expressions::runner_values::LooseJsonValue;
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, parse_expression};
 use actionlint_github_actions_expressions::type_inference::{
     ContextTypes, ExpressionEnvironment, analyze_expression,
@@ -132,25 +132,25 @@ fn expression_cases() -> Vec<ExpressionCase> {
     cases
 }
 
-fn reference_value(result: &Value) -> Option<LooseJsonValue> {
+fn reference_value(result: &Value) -> Option<RunnerExpressionValue> {
     match (result["kind"].as_str()?, &result["value"]) {
-        ("Null", _) => Some(LooseJsonValue::Null),
-        ("Boolean", Value::Bool(value)) => Some(LooseJsonValue::Boolean(*value)),
-        ("String", Value::String(value)) => Some(LooseJsonValue::String(value.clone())),
-        ("Number", Value::Number(value)) => value.as_f64().map(LooseJsonValue::Number),
+        ("Null", _) => Some(RunnerExpressionValue::Null),
+        ("Boolean", Value::Bool(value)) => Some(RunnerExpressionValue::Boolean(*value)),
+        ("String", Value::String(value)) => Some(RunnerExpressionValue::String(value.clone())),
+        ("Number", Value::Number(value)) => value.as_f64().map(RunnerExpressionValue::Number),
         ("Number", Value::String(text)) => match text.as_str() {
-            "NaN" => Some(LooseJsonValue::Number(f64::NAN)),
-            "Infinity" => Some(LooseJsonValue::Number(f64::INFINITY)),
-            "-Infinity" => Some(LooseJsonValue::Number(f64::NEG_INFINITY)),
+            "NaN" => Some(RunnerExpressionValue::Number(f64::NAN)),
+            "Infinity" => Some(RunnerExpressionValue::Number(f64::INFINITY)),
+            "-Infinity" => Some(RunnerExpressionValue::Number(f64::NEG_INFINITY)),
             _ => None,
         },
         _ => None,
     }
 }
 
-fn same_value(left: &LooseJsonValue, right: &LooseJsonValue) -> bool {
+fn same_value(left: &RunnerExpressionValue, right: &RunnerExpressionValue) -> bool {
     match (left, right) {
-        (LooseJsonValue::Number(left), LooseJsonValue::Number(right)) => {
+        (RunnerExpressionValue::Number(left), RunnerExpressionValue::Number(right)) => {
             left == right || (left.is_nan() && right.is_nan())
         }
         _ => left == right,
@@ -161,7 +161,7 @@ struct ReferenceComparison {
     case_count: usize,
     folded_count: usize,
     parse_disagreements: BTreeSet<(String, String, &'static str)>,
-    value_disagreements: Vec<(String, String, LooseJsonValue, LooseJsonValue)>,
+    value_disagreements: Vec<(String, String, RunnerExpressionValue, RunnerExpressionValue)>,
 }
 
 fn comparison_with_the_reference() -> ReferenceComparison {

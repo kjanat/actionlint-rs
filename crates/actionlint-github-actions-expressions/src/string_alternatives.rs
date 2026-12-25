@@ -1,5 +1,5 @@
 use crate::constant_evaluation::{ConstantValue, evaluate_constant};
-use crate::runner_values::LooseJsonValue;
+use crate::runner_values::RunnerExpressionValue;
 use crate::syntax::{Expression, ExpressionKind, LogicalOperator, parse_expression};
 
 const MAXIMUM_ALTERNATIVES: usize = 32;
@@ -56,14 +56,14 @@ fn value_alternatives(expression: &Expression, depth: usize) -> Option<Vec<Alter
     }
     if let ConstantValue::Known(value) = evaluate_constant(expression) {
         return Some(vec![match value {
-            LooseJsonValue::Null => Alternative::Null,
-            LooseJsonValue::Boolean(value) => Alternative::Boolean(value),
-            LooseJsonValue::Number(value) => Alternative::Number(value),
-            LooseJsonValue::String(value) if value.len() > MAXIMUM_ALTERNATIVE_BYTES => {
+            RunnerExpressionValue::Null => Alternative::Null,
+            RunnerExpressionValue::Boolean(value) => Alternative::Boolean(value),
+            RunnerExpressionValue::Number(value) => Alternative::Number(value),
+            RunnerExpressionValue::String(value) if value.len() > MAXIMUM_ALTERNATIVE_BYTES => {
                 return None;
             }
-            LooseJsonValue::String(value) => Alternative::Text(value),
-            LooseJsonValue::Array(_) | LooseJsonValue::Object(_) => {
+            RunnerExpressionValue::String(value) => Alternative::Text(value),
+            RunnerExpressionValue::Array(_) | RunnerExpressionValue::Object(_) => {
                 Alternative::Opaque { truthy: true }
             }
         }]);
@@ -157,7 +157,7 @@ fn case_alternatives(arguments: &[Expression], depth: usize) -> Option<Vec<Alter
             return None;
         };
         let known_predicate = match evaluate_constant(predicate) {
-            ConstantValue::Known(LooseJsonValue::Boolean(condition)) => Some(condition),
+            ConstantValue::Known(RunnerExpressionValue::Boolean(condition)) => Some(condition),
             ConstantValue::Known(_) => return None,
             ConstantValue::DependsOnRuntime => None,
         };

@@ -3,7 +3,7 @@ use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
-use actionlint_github_actions_expressions::runner_values::LooseJsonValue;
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_project_model::typed_expressions::{ExpressionOccurrence, ExpressionPlacement};
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -59,7 +59,7 @@ impl Rule for InsertedMapping {
         if !subject.expression.syntax_errors.is_empty() {
             return;
         }
-        let ConstantValue::Known(LooseJsonValue::Object(entries)) =
+        let ConstantValue::Known(RunnerExpressionValue::Object(entries)) =
             evaluate_constant(&subject.expression.expression)
         else {
             return;

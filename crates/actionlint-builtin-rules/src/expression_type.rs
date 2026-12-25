@@ -5,7 +5,7 @@ use actionlint_github_actions_expressions::constant_evaluation::{
 };
 use actionlint_github_actions_expressions::expression_problems::ExpressionProblemKind;
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
-use actionlint_github_actions_expressions::runner_values::LooseJsonValue;
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::typed_expressions::{
     ExpressionMeaning, ExpressionOccurrence, FilledValueDefinition,
@@ -493,10 +493,10 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
 /// [mapping]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L139
 fn wrong_constant_value(
     fills: FilledValueDefinition,
-    value: &LooseJsonValue,
+    value: &RunnerExpressionValue,
 ) -> Option<WrongResult> {
     match (fills, value) {
-        (FilledValueDefinition::MappingOfStrings, LooseJsonValue::Object(properties)) => {
+        (FilledValueDefinition::MappingOfStrings, RunnerExpressionValue::Object(properties)) => {
             properties.contains_key("").then(|| WrongResult {
                 problem: "yields an object with an empty property name for env".to_owned(),
                 help: "give every variable a name".to_owned(),
@@ -507,7 +507,7 @@ fn wrong_constant_value(
                 field,
                 required_property,
             },
-            LooseJsonValue::Object(properties),
+            RunnerExpressionValue::Object(properties),
         ) => (!properties
             .keys()
             .any(|key| key.eq_ignore_ascii_case(required_property)))
@@ -519,7 +519,7 @@ fn wrong_constant_value(
         }),
         (
             FilledValueDefinition::ObjectWithProperties { field, properties },
-            LooseJsonValue::Object(given),
+            RunnerExpressionValue::Object(given),
         ) => {
             let unknown = given.keys().find(|key| {
                 !properties
@@ -535,11 +535,11 @@ fn wrong_constant_value(
                 help: format!("give {field} only the properties {}", listed.join(" and ")),
             })
         }
-        (FilledValueDefinition::MatrixCombinations, LooseJsonValue::Array(items)) => {
+        (FilledValueDefinition::MatrixCombinations, RunnerExpressionValue::Array(items)) => {
             let (index, item) = items
                 .iter()
                 .enumerate()
-                .find(|(_, item)| !matches!(item, LooseJsonValue::Object(_)))?;
+                .find(|(_, item)| !matches!(item, RunnerExpressionValue::Object(_)))?;
             Some(WrongResult {
                 problem: format!(
                     "yields an array whose item {index} is a {} for matrix include or exclude",

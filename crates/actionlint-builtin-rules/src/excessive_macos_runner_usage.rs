@@ -2,7 +2,7 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
-use actionlint_github_actions_expressions::runner_values::{LooseJsonValue, is_truthy};
+use actionlint_github_actions_expressions::runner_values::{RunnerExpressionValue, is_truthy};
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -359,8 +359,8 @@ fn may_cancel_in_progress(concurrency: Option<&Concurrency>, event: &str) -> boo
         }
         Some(Concurrency::Group(Templated::SingleExpression(expression))) => {
             match evaluate_for_run(&expression.expression, event, None) {
-                ConstantValue::Known(LooseJsonValue::Object(mapping)) => {
-                    mapping.get("cancel-in-progress") == Some(&LooseJsonValue::Boolean(true))
+                ConstantValue::Known(RunnerExpressionValue::Object(mapping)) => {
+                    mapping.get("cancel-in-progress") == Some(&RunnerExpressionValue::Boolean(true))
                 }
                 ConstantValue::Known(_) => false,
                 ConstantValue::DependsOnRuntime => {
@@ -381,7 +381,7 @@ fn may_cancel_in_progress(concurrency: Option<&Concurrency>, event: &str) -> boo
                 Some(Templated::SingleExpression(expression)) => {
                     match evaluate_for_run(&expression.expression, event, None) {
                         ConstantValue::Known(value) => {
-                            value == LooseJsonValue::Boolean(true) && !per_run()
+                            value == RunnerExpressionValue::Boolean(true) && !per_run()
                         }
                         ConstantValue::DependsOnRuntime => true,
                     }
@@ -471,10 +471,12 @@ fn mapping_has_per_run_group(expression: &Expression, event: &str) -> bool {
     }
     let group_of =
         |run_identifier: &str| match evaluate_for_run(expression, event, Some(run_identifier)) {
-            ConstantValue::Known(LooseJsonValue::Object(mapping)) => match mapping.get("group") {
-                Some(LooseJsonValue::String(group)) => Some(group.clone()),
-                Some(_) | None => None,
-            },
+            ConstantValue::Known(RunnerExpressionValue::Object(mapping)) => {
+                match mapping.get("group") {
+                    Some(RunnerExpressionValue::String(group)) => Some(group.clone()),
+                    Some(_) | None => None,
+                }
+            }
             ConstantValue::Known(_) | ConstantValue::DependsOnRuntime => None,
         };
     let Some(group) = group_of(RUN_IDENTIFIER_MARKER) else {

@@ -1,7 +1,7 @@
 use crate::builtin_functions::BuiltinFunction;
 use crate::format_strings::render_format_string;
 use crate::runner_values::{
-    ConditionComparison, LooseJsonValue, StringConversion, coerce_to_number,
+    ConditionComparison, RunnerExpressionValue, StringConversion, coerce_to_number,
     compare_condition_values, convert_to_function_string, convert_to_join_string,
     convert_to_predicate_string, is_truthy, ordinal_ignore_case_key, read_loose_json,
 };
@@ -9,27 +9,29 @@ use crate::syntax::{ComparisonOperator, Expression, ExpressionKind, LogicalOpera
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ConstantValue {
-    Known(LooseJsonValue),
+    Known(RunnerExpressionValue),
     DependsOnRuntime,
 }
 
 pub fn evaluate_constant(expression: &Expression) -> ConstantValue {
     match &expression.kind {
-        ExpressionKind::NullLiteral => ConstantValue::Known(LooseJsonValue::Null),
+        ExpressionKind::NullLiteral => ConstantValue::Known(RunnerExpressionValue::Null),
         ExpressionKind::BooleanLiteral(value) => {
-            ConstantValue::Known(LooseJsonValue::Boolean(*value))
+            ConstantValue::Known(RunnerExpressionValue::Boolean(*value))
         }
         ExpressionKind::IntegerLiteral(value) => {
-            ConstantValue::Known(LooseJsonValue::Number(f64::from(*value)))
+            ConstantValue::Known(RunnerExpressionValue::Number(f64::from(*value)))
         }
-        ExpressionKind::FloatLiteral(value) => ConstantValue::Known(LooseJsonValue::Number(*value)),
+        ExpressionKind::FloatLiteral(value) => {
+            ConstantValue::Known(RunnerExpressionValue::Number(*value))
+        }
         ExpressionKind::StringLiteral(value) => {
-            ConstantValue::Known(LooseJsonValue::String(value.clone()))
+            ConstantValue::Known(RunnerExpressionValue::String(value.clone()))
         }
         ExpressionKind::Grouping { inner } => evaluate_constant(inner),
         ExpressionKind::LogicalNot { operand } => match evaluate_constant(operand) {
             ConstantValue::Known(value) => {
-                ConstantValue::Known(LooseJsonValue::Boolean(!is_truthy(&value)))
+                ConstantValue::Known(RunnerExpressionValue::Boolean(!is_truthy(&value)))
             }
             ConstantValue::DependsOnRuntime => ConstantValue::DependsOnRuntime,
         },
@@ -45,7 +47,7 @@ pub fn evaluate_constant(expression: &Expression) -> ConstantValue {
             };
             match compare_condition_values(*operator, &left, &right) {
                 ConditionComparison::Decided(result) => {
-                    ConstantValue::Known(LooseJsonValue::Boolean(result))
+                    ConstantValue::Known(RunnerExpressionValue::Boolean(result))
                 }
                 ConditionComparison::IdentityTrackingRequired => ConstantValue::DependsOnRuntime,
             }
@@ -82,9 +84,12 @@ pub fn evaluate_constant(expression: &Expression) -> ConstantValue {
 /// - [`Index.cs`, lines 148 to 285][runner-index]
 ///
 /// [runner-index]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs#L148-L285
-fn select_element(collection: &LooseJsonValue, index: &LooseJsonValue) -> Option<LooseJsonValue> {
+fn select_element(
+    collection: &RunnerExpressionValue,
+    index: &RunnerExpressionValue,
+) -> Option<RunnerExpressionValue> {
     let selected = match collection {
-        LooseJsonValue::Array(items) => {
+        RunnerExpressionValue::Array(items) => {
             let position = coerce_to_number(index).floor();
             if position.is_nan() || position < 0.0 || position > f64::from(i32::MAX) {
                 None
@@ -92,7 +97,7 @@ fn select_element(collection: &LooseJsonValue, index: &LooseJsonValue) -> Option
                 items.get(position as usize)
             }
         }
-        LooseJsonValue::Object(members) if !index.is_composite() => {
+        RunnerExpressionValue::Object(members) if !index.is_composite() => {
             let key = ordinal_ignore_case_key(&determined(convert_to_predicate_string(index))?);
             let mut matching = members
                 .iter()
@@ -104,16 +109,16 @@ fn select_element(collection: &LooseJsonValue, index: &LooseJsonValue) -> Option
             }
             first
         }
-        LooseJsonValue::Object(_)
-        | LooseJsonValue::Null
-        | LooseJsonValue::Boolean(_)
-        | LooseJsonValue::Number(_)
-        | LooseJsonValue::String(_) => None,
+        RunnerExpressionValue::Object(_)
+        | RunnerExpressionValue::Null
+        | RunnerExpressionValue::Boolean(_)
+        | RunnerExpressionValue::Number(_)
+        | RunnerExpressionValue::String(_) => None,
     };
-    Some(selected.cloned().unwrap_or(LooseJsonValue::Null))
+    Some(selected.cloned().unwrap_or(RunnerExpressionValue::Null))
 }
 
-fn known_arguments(arguments: &[Expression]) -> Option<Vec<LooseJsonValue>> {
+fn known_arguments(arguments: &[Expression]) -> Option<Vec<RunnerExpressionValue>> {
     arguments
         .iter()
         .map(|argument| match evaluate_constant(argument) {
@@ -162,7 +167,7 @@ fn evaluate_function(builtin: BuiltinFunction, arguments: &[Expression]) -> Cons
     folded.map_or(ConstantValue::DependsOnRuntime, ConstantValue::Known)
 }
 
-fn fold_join(arguments: &[Expression]) -> Option<LooseJsonValue> {
+fn fold_join(arguments: &[Expression]) -> Option<RunnerExpressionValue> {
     let (items, separator) = match arguments {
         [items] => (items, None),
         [items, separator] => (items, Some(separator)),
@@ -172,7 +177,7 @@ fn fold_join(arguments: &[Expression]) -> Option<LooseJsonValue> {
         return None;
     };
     let text = match items {
-        LooseJsonValue::Array(elements) if elements.len() > 1 => {
+        RunnerExpressionValue::Array(elements) if elements.len() > 1 => {
             let separator = match separator.map(evaluate_constant) {
                 None => ",".to_owned(),
                 Some(ConstantValue::Known(value)) if value.is_composite() => ",".to_owned(),
@@ -187,27 +192,27 @@ fn fold_join(arguments: &[Expression]) -> Option<LooseJsonValue> {
                 .collect::<Option<Vec<_>>>()?
                 .join(&separator)
         }
-        LooseJsonValue::Array(elements) => match elements.first() {
+        RunnerExpressionValue::Array(elements) => match elements.first() {
             Some(element) => determined(convert_to_join_string(element))?,
             None => String::new(),
         },
-        LooseJsonValue::Object(_) => String::new(),
-        primitive @ LooseJsonValue::Null
-        | primitive @ LooseJsonValue::Boolean(_)
-        | primitive @ LooseJsonValue::Number(_)
-        | primitive @ LooseJsonValue::String(_) => {
+        RunnerExpressionValue::Object(_) => String::new(),
+        primitive @ RunnerExpressionValue::Null
+        | primitive @ RunnerExpressionValue::Boolean(_)
+        | primitive @ RunnerExpressionValue::Number(_)
+        | primitive @ RunnerExpressionValue::String(_) => {
             determined(convert_to_predicate_string(&primitive))?
         }
     };
-    Some(LooseJsonValue::String(text))
+    Some(RunnerExpressionValue::String(text))
 }
 
-fn fold_contains(values: &[LooseJsonValue]) -> Option<LooseJsonValue> {
+fn fold_contains(values: &[RunnerExpressionValue]) -> Option<RunnerExpressionValue> {
     let [left, right] = values else {
         return None;
     };
     let found = match left {
-        LooseJsonValue::Array(items) => {
+        RunnerExpressionValue::Array(items) => {
             let mut found = false;
             for item in items {
                 match compare_condition_values(ComparisonOperator::Equal, right, item) {
@@ -217,27 +222,30 @@ fn fold_contains(values: &[LooseJsonValue]) -> Option<LooseJsonValue> {
             }
             found
         }
-        LooseJsonValue::Object(_) => false,
+        RunnerExpressionValue::Object(_) => false,
         _ if right.is_composite() => false,
-        primitive @ LooseJsonValue::Null
-        | primitive @ LooseJsonValue::Boolean(_)
-        | primitive @ LooseJsonValue::Number(_)
-        | primitive @ LooseJsonValue::String(_) => {
+        primitive @ RunnerExpressionValue::Null
+        | primitive @ RunnerExpressionValue::Boolean(_)
+        | primitive @ RunnerExpressionValue::Number(_)
+        | primitive @ RunnerExpressionValue::String(_) => {
             let haystack =
                 ordinal_ignore_case_key(&determined(convert_to_predicate_string(primitive))?);
             let needle = ordinal_ignore_case_key(&determined(convert_to_predicate_string(right))?);
             haystack.contains(&needle)
         }
     };
-    Some(LooseJsonValue::Boolean(found))
+    Some(RunnerExpressionValue::Boolean(found))
 }
 
-fn fold_affix_test(builtin: BuiltinFunction, values: &[LooseJsonValue]) -> Option<LooseJsonValue> {
+fn fold_affix_test(
+    builtin: BuiltinFunction,
+    values: &[RunnerExpressionValue],
+) -> Option<RunnerExpressionValue> {
     let [left, right] = values else {
         return None;
     };
     if left.is_composite() || right.is_composite() {
-        return Some(LooseJsonValue::Boolean(false));
+        return Some(RunnerExpressionValue::Boolean(false));
     }
     let text = ordinal_ignore_case_key(&determined(convert_to_predicate_string(left))?);
     let affix = ordinal_ignore_case_key(&determined(convert_to_predicate_string(right))?);
@@ -246,22 +254,22 @@ fn fold_affix_test(builtin: BuiltinFunction, values: &[LooseJsonValue]) -> Optio
     } else {
         text.ends_with(&affix)
     };
-    Some(LooseJsonValue::Boolean(matched))
+    Some(RunnerExpressionValue::Boolean(matched))
 }
 
-fn fold_format(values: &[LooseJsonValue]) -> Option<LooseJsonValue> {
+fn fold_format(values: &[RunnerExpressionValue]) -> Option<RunnerExpressionValue> {
     let (format, arguments) = values.split_first()?;
     let format = determined(convert_to_function_string(format))?;
     let arguments = arguments
         .iter()
         .map(|argument| determined(convert_to_function_string(argument)))
         .collect::<Option<Vec<_>>>()?;
-    render_format_string(&format, &arguments).map(LooseJsonValue::String)
+    render_format_string(&format, &arguments).map(RunnerExpressionValue::String)
 }
 
 fn evaluate_json_reading(argument: &Expression) -> ConstantValue {
     match evaluate_constant(argument) {
-        ConstantValue::Known(LooseJsonValue::String(text)) => match read_loose_json(&text) {
+        ConstantValue::Known(RunnerExpressionValue::String(text)) => match read_loose_json(&text) {
             Ok(reading) => ConstantValue::Known(reading.value),
             Err(_) => ConstantValue::DependsOnRuntime,
         },

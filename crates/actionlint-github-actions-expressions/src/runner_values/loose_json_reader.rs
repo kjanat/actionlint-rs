@@ -6,8 +6,8 @@ use crate::runner_values::loose_json_failure::{
     LooseJsonReadFailure, LooseJsonReading, LooseJsonSyntaxError, LooseJsonSyntaxErrorReason,
     MemberCollision,
 };
-use crate::runner_values::loose_json_value::LooseJsonValue;
 use crate::runner_values::ordinal_ignore_case::ordinal_ignore_case_key;
+use crate::runner_values::runner_expression_value::RunnerExpressionValue;
 
 const MAXIMUM_NESTING_DEPTH: usize = 64;
 const MAXIMUM_INTEGER_TEXT_LENGTH: usize = 380;
@@ -117,11 +117,11 @@ impl Reader<'_> {
         }
     }
 
-    fn read_value(&mut self, depth: usize, root: bool) -> ReadResult<LooseJsonValue> {
+    fn read_value(&mut self, depth: usize, root: bool) -> ReadResult<RunnerExpressionValue> {
         if root {
             self.skip_whitespace();
             if self.current_byte() == b'/' {
-                return self.read_comment().map(LooseJsonValue::String);
+                return self.read_comment().map(RunnerExpressionValue::String);
             }
         } else {
             self.skip_whitespace_and_comments()?;
@@ -137,24 +137,29 @@ impl Reader<'_> {
                     self.read_array(depth + 1, b']')
                 }
             }
-            b'\'' | b'"' => self.read_quoted().map(LooseJsonValue::String),
-            b',' => Ok(LooseJsonValue::String(String::new())),
-            b't' => self.read_literal("true", LooseJsonValue::Boolean(true)),
-            b'f' => self.read_literal("false", LooseJsonValue::Boolean(false)),
+            b'\'' | b'"' => self.read_quoted().map(RunnerExpressionValue::String),
+            b',' => Ok(RunnerExpressionValue::String(String::new())),
+            b't' => self.read_literal("true", RunnerExpressionValue::Boolean(true)),
+            b'f' => self.read_literal("false", RunnerExpressionValue::Boolean(false)),
             b'n' if self.remaining().starts_with("new") => self.read_constructor(depth),
-            b'n' => self.read_literal("null", LooseJsonValue::Null),
-            b'u' => self.read_literal("undefined", LooseJsonValue::String(String::new())),
-            b'N' => self.read_literal("NaN", LooseJsonValue::Number(f64::NAN)),
-            b'I' => self.read_literal("Infinity", LooseJsonValue::Number(f64::INFINITY)),
-            b'-' if self.remaining().starts_with("-Infinity") => {
-                self.read_literal("-Infinity", LooseJsonValue::Number(f64::NEG_INFINITY))
-            }
+            b'n' => self.read_literal("null", RunnerExpressionValue::Null),
+            b'u' => self.read_literal("undefined", RunnerExpressionValue::String(String::new())),
+            b'N' => self.read_literal("NaN", RunnerExpressionValue::Number(f64::NAN)),
+            b'I' => self.read_literal("Infinity", RunnerExpressionValue::Number(f64::INFINITY)),
+            b'-' if self.remaining().starts_with("-Infinity") => self.read_literal(
+                "-Infinity",
+                RunnerExpressionValue::Number(f64::NEG_INFINITY),
+            ),
             b'-' | b'.' | b'0'..=b'9' => self.read_number(),
             _ => self.fail(LooseJsonSyntaxErrorReason::ExpectedValue),
         }
     }
 
-    fn read_literal(&mut self, word: &str, value: LooseJsonValue) -> ReadResult<LooseJsonValue> {
+    fn read_literal(
+        &mut self,
+        word: &str,
+        value: RunnerExpressionValue,
+    ) -> ReadResult<RunnerExpressionValue> {
         if !self.remaining().starts_with(word) {
             return self.fail(LooseJsonSyntaxErrorReason::InvalidLiteral);
         }
@@ -177,7 +182,7 @@ impl Reader<'_> {
         Ok(value)
     }
 
-    fn read_number(&mut self) -> ReadResult<LooseJsonValue> {
+    fn read_number(&mut self) -> ReadResult<RunnerExpressionValue> {
         let source = self.source;
         let start = self.position;
         while let Some(scalar) = self.current_scalar() {
@@ -204,28 +209,28 @@ impl Reader<'_> {
             return self.fail(LooseJsonSyntaxErrorReason::InvalidNumber);
         };
         if text.contains(['.', 'e', 'E']) {
-            return Ok(LooseJsonValue::Number(number));
+            return Ok(RunnerExpressionValue::Number(number));
         }
         if text.len() > MAXIMUM_INTEGER_TEXT_LENGTH {
             return self.fail(LooseJsonSyntaxErrorReason::IntegerTooLong);
         }
         if number == 0.0 {
             self.integer_negative_zero_seen |= number.is_sign_negative();
-            return Ok(LooseJsonValue::Number(0.0));
+            return Ok(RunnerExpressionValue::Number(0.0));
         }
         if text.parse::<i64>().is_ok() {
-            return Ok(LooseJsonValue::Number(number));
+            return Ok(RunnerExpressionValue::Number(number));
         }
         let (negative, digits) = match text.strip_prefix('-') {
             Some(digits) => (true, digits),
             None => (false, text),
         };
-        Ok(LooseJsonValue::Number(
+        Ok(RunnerExpressionValue::Number(
             truncate_integer_beyond_signed_64_bit_range(negative, digits),
         ))
     }
 
-    fn read_non_decimal_integer(&self, text: &str) -> ReadResult<LooseJsonValue> {
+    fn read_non_decimal_integer(&self, text: &str) -> ReadResult<RunnerExpressionValue> {
         let (radix, digits) = match text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
             Some(digits) => (16, digits),
             None => (8, text),
@@ -238,9 +243,9 @@ impl Reader<'_> {
         let Some(magnitude) = magnitude else {
             return self.fail(LooseJsonSyntaxErrorReason::InvalidNonDecimalInteger);
         };
-        Ok(LooseJsonValue::Number(signed_64_bit_reinterpretation(
-            magnitude,
-        )))
+        Ok(RunnerExpressionValue::Number(
+            signed_64_bit_reinterpretation(magnitude),
+        ))
     }
 
     fn read_quoted(&mut self) -> ReadResult<String> {
@@ -323,7 +328,7 @@ impl Reader<'_> {
         Ok(self.source[start..self.position].to_owned())
     }
 
-    fn read_object(&mut self, depth: usize) -> ReadResult<LooseJsonValue> {
+    fn read_object(&mut self, depth: usize) -> ReadResult<RunnerExpressionValue> {
         self.position += 1;
         let mut members = BTreeMap::new();
         let mut first_spelling_by_key: HashMap<String, String> = HashMap::new();
@@ -331,7 +336,7 @@ impl Reader<'_> {
             self.skip_whitespace_and_comments()?;
             if self.current_byte() == b'}' {
                 self.position += 1;
-                return Ok(LooseJsonValue::Object(members));
+                return Ok(RunnerExpressionValue::Object(members));
             }
             let name = self.read_member_name()?;
             let folded = ordinal_ignore_case_key(&name);
@@ -355,7 +360,7 @@ impl Reader<'_> {
             self.skip_whitespace_and_comments()?;
             if self.current_byte() == b'}' {
                 self.position += 1;
-                return Ok(LooseJsonValue::Object(members));
+                return Ok(RunnerExpressionValue::Object(members));
             }
             if self.current_byte() != b',' {
                 return self.fail(LooseJsonSyntaxErrorReason::ExpectedCommaOrObjectEnd);
@@ -364,20 +369,20 @@ impl Reader<'_> {
         }
     }
 
-    fn read_array(&mut self, depth: usize, closing: u8) -> ReadResult<LooseJsonValue> {
+    fn read_array(&mut self, depth: usize, closing: u8) -> ReadResult<RunnerExpressionValue> {
         self.position += 1;
         let mut items = Vec::new();
         loop {
             self.skip_whitespace_and_comments()?;
             if self.current_byte() == closing {
                 self.position += 1;
-                return Ok(LooseJsonValue::Array(items));
+                return Ok(RunnerExpressionValue::Array(items));
             }
             items.push(self.read_value(depth, false)?);
             self.skip_whitespace_and_comments()?;
             if self.current_byte() == closing {
                 self.position += 1;
-                return Ok(LooseJsonValue::Array(items));
+                return Ok(RunnerExpressionValue::Array(items));
             }
             if self.current_byte() != b',' {
                 return self.fail(LooseJsonSyntaxErrorReason::ExpectedCommaOrArrayEnd);
@@ -386,11 +391,11 @@ impl Reader<'_> {
         }
     }
 
-    fn read_constructor(&mut self, depth: usize) -> ReadResult<LooseJsonValue> {
+    fn read_constructor(&mut self, depth: usize) -> ReadResult<RunnerExpressionValue> {
         if depth >= MAXIMUM_NESTING_DEPTH {
             return self.fail(LooseJsonSyntaxErrorReason::NestingTooDeep);
         }
-        self.read_literal("new", LooseJsonValue::Null)?;
+        self.read_literal("new", RunnerExpressionValue::Null)?;
         self.skip_whitespace();
         while let Some(scalar) = self.current_scalar() {
             if !is_dotnet_letter_or_digit(scalar) {
@@ -406,7 +411,7 @@ impl Reader<'_> {
         let arguments = self.read_array(depth + 1, b')');
         self.open_constructor_count -= 1;
         self.constructor_seen = true;
-        arguments.map(|_| LooseJsonValue::Null)
+        arguments.map(|_| RunnerExpressionValue::Null)
     }
 }
 
@@ -449,20 +454,20 @@ mod tests {
         }
     }
 
-    fn text(value: &str) -> LooseJsonValue {
-        LooseJsonValue::String(value.to_owned())
+    fn text(value: &str) -> RunnerExpressionValue {
+        RunnerExpressionValue::String(value.to_owned())
     }
 
-    fn number(value: f64) -> LooseJsonValue {
-        LooseJsonValue::Number(value)
+    fn number(value: f64) -> RunnerExpressionValue {
+        RunnerExpressionValue::Number(value)
     }
 
-    fn array(items: Vec<LooseJsonValue>) -> LooseJsonValue {
-        LooseJsonValue::Array(items)
+    fn array(items: Vec<RunnerExpressionValue>) -> RunnerExpressionValue {
+        RunnerExpressionValue::Array(items)
     }
 
-    fn object(members: Vec<(&str, LooseJsonValue)>) -> LooseJsonValue {
-        LooseJsonValue::Object(
+    fn object(members: Vec<(&str, RunnerExpressionValue)>) -> RunnerExpressionValue {
+        RunnerExpressionValue::Object(
             members
                 .into_iter()
                 .map(|(name, value)| (name.to_owned(), value))
@@ -474,7 +479,7 @@ mod tests {
         2.0_f64.powi(exponent)
     }
 
-    fn read_value_only(source: &str) -> LooseJsonValue {
+    fn read_value_only(source: &str) -> RunnerExpressionValue {
         match read_loose_json(source) {
             Ok(reading) => reading.value,
             Err(failure) => panic!("{source:?}: {failure:?}"),
@@ -521,7 +526,7 @@ mod tests {
             (
                 r#"{"approved":/*x*/true/*y*/,"n":1}"#,
                 object(vec![
-                    ("approved", LooseJsonValue::Boolean(true)),
+                    ("approved", RunnerExpressionValue::Boolean(true)),
                     ("n", number(1.0)),
                 ]),
             ),
@@ -546,7 +551,7 @@ mod tests {
             ("01000000000000000000000", number(-power_of_two(63))),
             (
                 "[undefined,,null]",
-                array(vec![text(""), text(""), LooseJsonValue::Null]),
+                array(vec![text(""), text(""), RunnerExpressionValue::Null]),
             ),
             (r"'😀'", text("\u{1F600}")),
             (r"'\uD800𐀀'", text("\u{FFFD}\u{10000}")),
@@ -580,12 +585,14 @@ mod tests {
             );
         }
         match read_value_only("NaN") {
-            LooseJsonValue::Number(value) => assert!(value.is_nan(), "{FROM_JSON_VALUE_TABLE}"),
-            other @ (LooseJsonValue::Null
-            | LooseJsonValue::Boolean(_)
-            | LooseJsonValue::String(_)
-            | LooseJsonValue::Array(_)
-            | LooseJsonValue::Object(_)) => panic!("{other:?}"),
+            RunnerExpressionValue::Number(value) => {
+                assert!(value.is_nan(), "{FROM_JSON_VALUE_TABLE}")
+            }
+            other @ (RunnerExpressionValue::Null
+            | RunnerExpressionValue::Boolean(_)
+            | RunnerExpressionValue::String(_)
+            | RunnerExpressionValue::Array(_)
+            | RunnerExpressionValue::Object(_)) => panic!("{other:?}"),
         }
     }
 
@@ -598,24 +605,24 @@ mod tests {
         }
         similar_asserts::assert_eq!(actual: read_value_only("-0"), expected: number(0.0));
         match read_value_only("-0") {
-            LooseJsonValue::Number(value) => assert!(value.is_sign_positive()),
-            other @ (LooseJsonValue::Null
-            | LooseJsonValue::Boolean(_)
-            | LooseJsonValue::String(_)
-            | LooseJsonValue::Array(_)
-            | LooseJsonValue::Object(_)) => panic!("{other:?}"),
+            RunnerExpressionValue::Number(value) => assert!(value.is_sign_positive()),
+            other @ (RunnerExpressionValue::Null
+            | RunnerExpressionValue::Boolean(_)
+            | RunnerExpressionValue::String(_)
+            | RunnerExpressionValue::Array(_)
+            | RunnerExpressionValue::Object(_)) => panic!("{other:?}"),
         }
         for source in ["0", "[0]", "-0.0", "-0e0", "[1,-2]"] {
             let reading = read_loose_json(source).unwrap_or_else(|failure| panic!("{failure:?}"));
             assert!(!reading.integer_negative_zero_seen, "{source}");
         }
         match read_value_only("-0.0") {
-            LooseJsonValue::Number(value) => assert!(value.is_sign_negative()),
-            other @ (LooseJsonValue::Null
-            | LooseJsonValue::Boolean(_)
-            | LooseJsonValue::String(_)
-            | LooseJsonValue::Array(_)
-            | LooseJsonValue::Object(_)) => panic!("{other:?}"),
+            RunnerExpressionValue::Number(value) => assert!(value.is_sign_negative()),
+            other @ (RunnerExpressionValue::Null
+            | RunnerExpressionValue::Boolean(_)
+            | RunnerExpressionValue::String(_)
+            | RunnerExpressionValue::Array(_)
+            | RunnerExpressionValue::Object(_)) => panic!("{other:?}"),
         }
     }
 
@@ -995,7 +1002,7 @@ mod tests {
         );
         similar_asserts::assert_eq!(
             actual: read_value_only("true\u{0}"),
-            expected: LooseJsonValue::Boolean(true),
+            expected: RunnerExpressionValue::Boolean(true),
         );
     }
 

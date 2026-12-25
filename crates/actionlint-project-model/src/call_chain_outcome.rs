@@ -7,7 +7,7 @@ use actionlint_github_actions_expressions::constant_condition_truth::{
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
-use actionlint_github_actions_expressions::runner_values::LooseJsonValue;
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_workflow_documents::model::{
     Condition, Document, EmbeddedExpression, Job, JobKind, Step, StepExecution, StepSequenceOwner,
     Templated, UsesReference, step_sequences_of, steps_in_sequence,
@@ -160,7 +160,9 @@ fn continue_on_error_truth(continue_on_error: Option<&Templated<bool>>) -> Condi
         }
         Some(Templated::SingleExpression(expression)) => {
             match evaluate_constant(&expression.expression) {
-                ConstantValue::Known(LooseJsonValue::Boolean(true)) => ConditionTruth::AlwaysTrue,
+                ConstantValue::Known(RunnerExpressionValue::Boolean(true)) => {
+                    ConditionTruth::AlwaysTrue
+                }
                 ConstantValue::Known(_) => ConditionTruth::AlwaysFalse,
                 ConstantValue::DependsOnRuntime => ConditionTruth::DecidedAtRuntime,
             }

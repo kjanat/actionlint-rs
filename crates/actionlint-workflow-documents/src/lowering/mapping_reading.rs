@@ -4,7 +4,7 @@ use actionlint_yaml_syntax::{MappingKeyOrigin, ScalarStyle};
 use crate::file_dialects::DialectViolation;
 use crate::lowering::embedded_values::{delimited_expression, interpolated_text, literal_text};
 use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
-use crate::lowering::loose_mappings::{Acceptance, loose_mapping_value};
+use crate::lowering::loose_mappings::{InsertedCollectionAcceptance, loose_mapping_value};
 use crate::lowering::lowerer::{Emptiness, Expressions, Fields, Lowerer};
 use crate::lowering::problems::{
     ExpectedShape, ExpressionUsage, GithubAcceptance, InsertedCollection, LoweringProblemKind,
@@ -539,7 +539,7 @@ impl Lowerer {
         } else {
             return;
         };
-        if acceptance == Acceptance::NotExpected {
+        if acceptance == InsertedCollectionAcceptance::NotExpected {
             self.report(
                 node.problem_span(),
                 LoweringProblemKind::InsertedCollectionNotExpected {

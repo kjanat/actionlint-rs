@@ -1,7 +1,7 @@
 use actionlint_diagnostic::DiagnosticWording;
 use actionlint_rule_analysis::rule_interface::RuleCode;
 use actionlint_workflow_documents::file_dialects::{
-    Support, file_dialect, github_rejects_the_file_for_a_yaml_syntax_problem,
+    YamlFeatureSupport, file_dialect, github_rejects_the_file_for_a_yaml_syntax_problem,
 };
 use actionlint_workflow_documents::model::DocumentKind;
 use actionlint_yaml_syntax::{
@@ -29,7 +29,7 @@ pub(crate) fn names_an_anchor_in_a_dialect_that_rejects_every_anchor(
     kind: &YamlSyntaxProblemKind,
     document: DocumentKind,
 ) -> bool {
-    file_dialect(document).anchors_and_aliases.value != Support::Supported
+    file_dialect(document).anchors_and_aliases.value != YamlFeatureSupport::Supported
         && matches!(
             kind,
             YamlSyntaxProblemKind::UnusedAnchor { .. }

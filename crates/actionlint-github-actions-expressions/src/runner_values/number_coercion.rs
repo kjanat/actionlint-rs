@@ -1,4 +1,4 @@
-use crate::runner_values::loose_json_value::LooseJsonValue;
+use crate::runner_values::runner_expression_value::RunnerExpressionValue;
 
 fn consists_of_decimal_digits(text: &str) -> bool {
     text.bytes().all(|byte| byte.is_ascii_digit())
@@ -55,14 +55,14 @@ pub fn parse_runner_number(text: &str) -> f64 {
     parse_prefixed_radix_integer(trimmed).unwrap_or(f64::NAN)
 }
 
-pub fn coerce_to_number(value: &LooseJsonValue) -> f64 {
+pub fn coerce_to_number(value: &RunnerExpressionValue) -> f64 {
     match value {
-        LooseJsonValue::Null => 0.0,
-        LooseJsonValue::Boolean(true) => 1.0,
-        LooseJsonValue::Boolean(false) => 0.0,
-        LooseJsonValue::Number(number) => *number,
-        LooseJsonValue::String(text) => parse_runner_number(text),
-        LooseJsonValue::Array(_) | LooseJsonValue::Object(_) => f64::NAN,
+        RunnerExpressionValue::Null => 0.0,
+        RunnerExpressionValue::Boolean(true) => 1.0,
+        RunnerExpressionValue::Boolean(false) => 0.0,
+        RunnerExpressionValue::Number(number) => *number,
+        RunnerExpressionValue::String(text) => parse_runner_number(text),
+        RunnerExpressionValue::Array(_) | RunnerExpressionValue::Object(_) => f64::NAN,
     }
 }
 
@@ -159,15 +159,15 @@ mod tests {
     #[test]
     fn coerce_to_number_table() {
         for (value, expected) in [
-            (LooseJsonValue::Null, 0.0),
-            (LooseJsonValue::Boolean(true), 1.0),
-            (LooseJsonValue::Boolean(false), 0.0),
-            (LooseJsonValue::Number(2.5), 2.5),
-            (LooseJsonValue::Number(f64::NAN), f64::NAN),
-            (LooseJsonValue::String("0x1F".to_owned()), 31.0),
-            (LooseJsonValue::String("text".to_owned()), f64::NAN),
-            (LooseJsonValue::Array(Vec::new()), f64::NAN),
-            (LooseJsonValue::Object(Default::default()), f64::NAN),
+            (RunnerExpressionValue::Null, 0.0),
+            (RunnerExpressionValue::Boolean(true), 1.0),
+            (RunnerExpressionValue::Boolean(false), 0.0),
+            (RunnerExpressionValue::Number(2.5), 2.5),
+            (RunnerExpressionValue::Number(f64::NAN), f64::NAN),
+            (RunnerExpressionValue::String("0x1F".to_owned()), 31.0),
+            (RunnerExpressionValue::String("text".to_owned()), f64::NAN),
+            (RunnerExpressionValue::Array(Vec::new()), f64::NAN),
+            (RunnerExpressionValue::Object(Default::default()), f64::NAN),
         ] {
             assert!(
                 same_number(coerce_to_number(&value), expected),

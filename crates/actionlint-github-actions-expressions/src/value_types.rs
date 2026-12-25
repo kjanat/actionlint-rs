@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
-use crate::runner_values::{LooseJsonValue, ordinal_ignore_case_key};
+use crate::runner_values::{RunnerExpressionValue, ordinal_ignore_case_key};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ValueType {
@@ -193,13 +193,13 @@ impl ValueType {
         }
     }
 
-    pub fn of_json_value(value: &LooseJsonValue) -> Self {
+    pub fn of_json_value(value: &RunnerExpressionValue) -> Self {
         match value {
-            LooseJsonValue::Null => Self::Null,
-            LooseJsonValue::Boolean(_) => Self::Boolean,
-            LooseJsonValue::Number(_) => Self::Number,
-            LooseJsonValue::String(_) => Self::String,
-            LooseJsonValue::Array(items) => {
+            RunnerExpressionValue::Null => Self::Null,
+            RunnerExpressionValue::Boolean(_) => Self::Boolean,
+            RunnerExpressionValue::Number(_) => Self::Number,
+            RunnerExpressionValue::String(_) => Self::String,
+            RunnerExpressionValue::Array(items) => {
                 let element = items
                     .iter()
                     .map(Self::of_json_value)
@@ -207,7 +207,7 @@ impl ValueType {
                     .unwrap_or(Self::Any);
                 Self::array_of(element)
             }
-            LooseJsonValue::Object(members) => Self::Object(
+            RunnerExpressionValue::Object(members) => Self::Object(
                 members
                     .iter()
                     .fold(ObjectType::strict(), |object, (name, member)| {

@@ -5,7 +5,7 @@ use crate::model::DocumentKind;
 use crate::template_tree::KeyComparison;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Support {
+pub enum YamlFeatureSupport {
     Supported,
     Unsupported,
 }
@@ -24,26 +24,26 @@ pub enum AdditionalYamlDocuments {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ObservationSource {
+pub enum SourceOfDialectFact {
     MeasuredOnGithub,
     RunnerOutput,
     RunnerSource { file: &'static str, line: u32 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Observed<T> {
+pub struct DialectFactWithItsSource<T> {
     pub value: T,
     pub runner_version: &'static str,
-    pub source: ObservationSource,
+    pub source: SourceOfDialectFact,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileDialect {
     pub document: DocumentKind,
-    pub anchors_and_aliases: Observed<Support>,
-    pub(crate) key_case: Observed<KeyCaseRule>,
-    pub additional_yaml_documents: Observed<AdditionalYamlDocuments>,
-    pub template_nesting_depth_limit: Observed<usize>,
+    pub anchors_and_aliases: DialectFactWithItsSource<YamlFeatureSupport>,
+    pub(crate) key_case: DialectFactWithItsSource<KeyCaseRule>,
+    pub additional_yaml_documents: DialectFactWithItsSource<AdditionalYamlDocuments>,
+    pub template_nesting_depth_limit: DialectFactWithItsSource<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -73,7 +73,7 @@ const KEY_CASE_RULE: KeyCaseRule = KeyCaseRule {
 /// [property-lookup]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/Schema/MappingDefinition.cs#L72
 /// [duplicate-detection]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L182
 /// [input-metadata]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManifestManager.cs#L535
-const KEY_CASE_SOURCE: ObservationSource = ObservationSource::RunnerSource {
+const KEY_CASE_SOURCE: SourceOfDialectFact = SourceOfDialectFact::RunnerSource {
     file: "src/Sdk/WorkflowParser/ObjectTemplating/Schema/MappingDefinition.cs",
     line: 72,
 };
@@ -83,68 +83,70 @@ const KEY_CASE_SOURCE: ObservationSource = ObservationSource::RunnerSource {
 /// - [`ParseOptions.cs`, line 29][maximum-depth]
 ///
 /// [maximum-depth]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ParseOptions.cs#L29
-const WORKFLOW_TEMPLATE_NESTING_DEPTH_LIMIT: Observed<usize> = Observed {
-    value: 50,
-    runner_version: RUNNER_SOURCE_VERSION,
-    source: ObservationSource::RunnerSource {
-        file: "src/Sdk/WorkflowParser/ParseOptions.cs",
-        line: 29,
-    },
-};
+const WORKFLOW_TEMPLATE_NESTING_DEPTH_LIMIT: DialectFactWithItsSource<usize> =
+    DialectFactWithItsSource {
+        value: 50,
+        runner_version: RUNNER_SOURCE_VERSION,
+        source: SourceOfDialectFact::RunnerSource {
+            file: "src/Sdk/WorkflowParser/ParseOptions.cs",
+            line: 29,
+        },
+    };
 
 /// The runner reads an action manifest with a `maxDepth` of 100.
 ///
 /// - [`ActionManifestManager.cs`, line 313][maximum-depth]
 ///
 /// [maximum-depth]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManifestManager.cs#L313
-const ACTION_MANIFEST_TEMPLATE_NESTING_DEPTH_LIMIT: Observed<usize> = Observed {
-    value: 100,
-    runner_version: RUNNER_SOURCE_VERSION,
-    source: ObservationSource::RunnerSource {
-        file: "src/Runner.Worker/ActionManifestManager.cs",
-        line: 313,
-    },
-};
+const ACTION_MANIFEST_TEMPLATE_NESTING_DEPTH_LIMIT: DialectFactWithItsSource<usize> =
+    DialectFactWithItsSource {
+        value: 100,
+        runner_version: RUNNER_SOURCE_VERSION,
+        source: SourceOfDialectFact::RunnerSource {
+            file: "src/Runner.Worker/ActionManifestManager.cs",
+            line: 313,
+        },
+    };
 
 pub const WORKFLOW_DIALECT: FileDialect = FileDialect {
     document: DocumentKind::Workflow,
-    anchors_and_aliases: Observed {
-        value: Support::Supported,
+    anchors_and_aliases: DialectFactWithItsSource {
+        value: YamlFeatureSupport::Supported,
         runner_version: RUNNER_SOURCE_VERSION,
-        source: ObservationSource::RunnerSource {
+        source: SourceOfDialectFact::RunnerSource {
             file: "src/Sdk/WorkflowParser/Conversion/YamlTemplateLoader.cs",
             line: 94,
         },
     },
-    key_case: Observed {
+    key_case: DialectFactWithItsSource {
         value: KEY_CASE_RULE,
         runner_version: RUNNER_SOURCE_VERSION,
         source: KEY_CASE_SOURCE,
     },
-    additional_yaml_documents: Observed {
+    additional_yaml_documents: DialectFactWithItsSource {
         value: AdditionalYamlDocuments::IgnoredAfterTheFirst,
         runner_version: GITHUB_PROBE_DATE,
-        source: ObservationSource::MeasuredOnGithub,
+        source: SourceOfDialectFact::MeasuredOnGithub,
     },
     template_nesting_depth_limit: WORKFLOW_TEMPLATE_NESTING_DEPTH_LIMIT,
 };
 
 pub const ACTION_MANIFEST_DIALECT: FileDialect = FileDialect {
     document: DocumentKind::ActionManifest,
-    anchors_and_aliases: Observed {
-        value: Support::Unsupported,
+    anchors_and_aliases: DialectFactWithItsSource {
+        value: YamlFeatureSupport::Unsupported,
         runner_version: "2.338.0",
-        source: ObservationSource::RunnerOutput,
+        source: SourceOfDialectFact::RunnerOutput,
     },
-    key_case: Observed {
+    key_case: DialectFactWithItsSource {
         value: KEY_CASE_RULE,
         runner_version: RUNNER_SOURCE_VERSION,
         source: KEY_CASE_SOURCE,
     },
-    additional_yaml_documents: Observed {
+    additional_yaml_documents: DialectFactWithItsSource {
         value: AdditionalYamlDocuments::RejectTheFile,
         runner_version: RUNNER_SOURCE_VERSION,
-        source: ObservationSource::RunnerSource {
+        source: SourceOfDialectFact::RunnerSource {
             file: "src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs",
             line: 176,
         },
@@ -190,7 +192,7 @@ pub(crate) fn check_anchors_and_aliases(
     document: &YamlDocument,
     problems: &mut Vec<LoweringProblem>,
 ) {
-    if dialect.anchors_and_aliases.value == Support::Supported {
+    if dialect.anchors_and_aliases.value == YamlFeatureSupport::Supported {
         return;
     }
     let violation = |span, violation| LoweringProblem {

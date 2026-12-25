@@ -194,7 +194,7 @@ Syntax differences between file kinds live in one table in the module
 
 ```rust
 pub struct FileDialect {
-    pub anchors_and_aliases: Support,
+    pub anchors_and_aliases: YamlFeatureSupport,
     pub(crate) key_case: KeyCaseRule,
 }
 ```

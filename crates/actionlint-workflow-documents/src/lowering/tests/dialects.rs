@@ -1,6 +1,7 @@
 use crate::file_dialects::{
-    ACTION_MANIFEST_DIALECT, AdditionalYamlDocuments, DialectViolation, ObservationSource, Support,
-    WORKFLOW_DIALECT, file_dialect, github_rejects_the_file_for_a_yaml_syntax_problem,
+    ACTION_MANIFEST_DIALECT, AdditionalYamlDocuments, DialectViolation, SourceOfDialectFact,
+    WORKFLOW_DIALECT, YamlFeatureSupport, file_dialect,
+    github_rejects_the_file_for_a_yaml_syntax_problem,
 };
 use crate::lowering::{
     ExpectedShape, FoundShape, GithubAcceptance, InsertedCollection, LooseMappingDefinition,
@@ -22,11 +23,11 @@ fn the_dialect_table_records_what_each_document_kind_accepts() {
     );
     similar_asserts::assert_eq!(
         actual: WORKFLOW_DIALECT.anchors_and_aliases.value,
-        expected: Support::Supported
+        expected: YamlFeatureSupport::Supported
     );
     similar_asserts::assert_eq!(
         actual: ACTION_MANIFEST_DIALECT.anchors_and_aliases.value,
-        expected: Support::Unsupported
+        expected: YamlFeatureSupport::Unsupported
     );
     similar_asserts::assert_eq!(
         actual: ACTION_MANIFEST_DIALECT.anchors_and_aliases.runner_version,
@@ -34,7 +35,7 @@ fn the_dialect_table_records_what_each_document_kind_accepts() {
     );
     similar_asserts::assert_eq!(
         actual: ACTION_MANIFEST_DIALECT.anchors_and_aliases.source,
-        expected: ObservationSource::RunnerOutput
+        expected: SourceOfDialectFact::RunnerOutput
     );
     similar_asserts::assert_eq!(
         actual: WORKFLOW_DIALECT.additional_yaml_documents.value,
@@ -42,7 +43,7 @@ fn the_dialect_table_records_what_each_document_kind_accepts() {
     );
     similar_asserts::assert_eq!(
         actual: WORKFLOW_DIALECT.additional_yaml_documents.source,
-        expected: ObservationSource::MeasuredOnGithub
+        expected: SourceOfDialectFact::MeasuredOnGithub
     );
     similar_asserts::assert_eq!(
         actual: ACTION_MANIFEST_DIALECT.additional_yaml_documents.value,
@@ -50,7 +51,7 @@ fn the_dialect_table_records_what_each_document_kind_accepts() {
     );
     assert!(matches!(
         ACTION_MANIFEST_DIALECT.additional_yaml_documents.source,
-        ObservationSource::RunnerSource {
+        SourceOfDialectFact::RunnerSource {
             file: "src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs",
             line: 176
         }
@@ -67,7 +68,7 @@ fn the_dialect_table_records_what_each_document_kind_accepts() {
         );
         assert!(matches!(
             dialect.key_case.source,
-            ObservationSource::RunnerSource { line: 72, .. }
+            SourceOfDialectFact::RunnerSource { line: 72, .. }
         ));
     }
 }

@@ -16,7 +16,7 @@ use actionlint_github_actions_expressions::expression_problems::{
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_github_actions_expressions::format_strings::{FormatStringScan, scan_format_string};
 use actionlint_github_actions_expressions::runner_values::{
-    LooseJsonReadFailure, LooseJsonValue, read_loose_json,
+    LooseJsonReadFailure, RunnerExpressionValue, read_loose_json,
 };
 use actionlint_github_actions_expressions::syntax::parse_expression;
 use actionlint_github_actions_expressions::type_inference::{
@@ -719,9 +719,9 @@ fn types_merge_display_and_derive_from_json() {
         expected: ValueType::Any
     );
     similar_asserts::assert_eq!(
-        actual: ValueType::of_json_value(&LooseJsonValue::Array(vec![
-            LooseJsonValue::Boolean(true),
-            LooseJsonValue::Boolean(false)
+        actual: ValueType::of_json_value(&RunnerExpressionValue::Array(vec![
+            RunnerExpressionValue::Boolean(true),
+            RunnerExpressionValue::Boolean(false)
         ]))
         .to_string(),
         expected: "array<bool>"
@@ -731,77 +731,95 @@ fn types_merge_display_and_derive_from_json() {
 #[test]
 fn constants_fold_with_runner_coercions() {
     for (text, expected) in [
-        ("true", LooseJsonValue::Boolean(true)),
-        ("!null", LooseJsonValue::Boolean(true)),
-        ("'0x10' == 16", LooseJsonValue::Boolean(true)),
-        ("'abc' == 'ABC'", LooseJsonValue::Boolean(true)),
-        ("1 < 2 && 'last'", LooseJsonValue::String("last".to_owned())),
-        ("0 && 'never'", LooseJsonValue::Number(0.0)),
-        ("'' || null", LooseJsonValue::Null),
+        ("true", RunnerExpressionValue::Boolean(true)),
+        ("!null", RunnerExpressionValue::Boolean(true)),
+        ("'0x10' == 16", RunnerExpressionValue::Boolean(true)),
+        ("'abc' == 'ABC'", RunnerExpressionValue::Boolean(true)),
+        (
+            "1 < 2 && 'last'",
+            RunnerExpressionValue::String("last".to_owned()),
+        ),
+        ("0 && 'never'", RunnerExpressionValue::Number(0.0)),
+        ("'' || null", RunnerExpressionValue::Null),
         (
             "'' || 'first' || 'second'",
-            LooseJsonValue::String("first".to_owned()),
+            RunnerExpressionValue::String("first".to_owned()),
         ),
-        ("(1.5)", LooseJsonValue::Number(1.5)),
-        ("Infinity > 1", LooseJsonValue::Boolean(true)),
-        ("fromJSON('null')", LooseJsonValue::Null),
+        ("(1.5)", RunnerExpressionValue::Number(1.5)),
+        ("Infinity > 1", RunnerExpressionValue::Boolean(true)),
+        ("fromJSON('null')", RunnerExpressionValue::Null),
         (
             "FROMjson(('[1]'))",
-            LooseJsonValue::Array(vec![LooseJsonValue::Number(1.0)]),
+            RunnerExpressionValue::Array(vec![RunnerExpressionValue::Number(1.0)]),
         ),
-        ("fromJSON('\"a\"') == 'A'", LooseJsonValue::Boolean(true)),
-        ("join('x', ',')", LooseJsonValue::String("x".to_owned())),
+        (
+            "fromJSON('\"a\"') == 'A'",
+            RunnerExpressionValue::Boolean(true),
+        ),
+        (
+            "join('x', ',')",
+            RunnerExpressionValue::String("x".to_owned()),
+        ),
         (
             "join(fromJSON('[\"a\", true, null]'), '-')",
-            LooseJsonValue::String("a-true-".to_owned()),
+            RunnerExpressionValue::String("a-true-".to_owned()),
         ),
         (
             "join(fromJSON('[\"a\", \"b\"]'))",
-            LooseJsonValue::String("a,b".to_owned()),
+            RunnerExpressionValue::String("a,b".to_owned()),
         ),
         (
             "join(fromJSON('[\"a\", \"b\"]'), fromJSON('[1]'))",
-            LooseJsonValue::String("a,b".to_owned()),
+            RunnerExpressionValue::String("a,b".to_owned()),
         ),
         (
             "join(fromJSON('[{}]'), github.ref)",
-            LooseJsonValue::String("Object".to_owned()),
+            RunnerExpressionValue::String("Object".to_owned()),
         ),
         (
             "join(fromJSON('[]'))",
-            LooseJsonValue::String(String::new()),
+            RunnerExpressionValue::String(String::new()),
         ),
         (
             "join(fromJSON('{}'))",
-            LooseJsonValue::String(String::new()),
+            RunnerExpressionValue::String(String::new()),
         ),
-        ("join(1)", LooseJsonValue::String("1".to_owned())),
-        ("contains('Hello', 'ELL')", LooseJsonValue::Boolean(true)),
+        ("join(1)", RunnerExpressionValue::String("1".to_owned())),
+        (
+            "contains('Hello', 'ELL')",
+            RunnerExpressionValue::Boolean(true),
+        ),
         (
             "contains(fromJSON('[\"a\", 2]'), 2)",
-            LooseJsonValue::Boolean(true),
+            RunnerExpressionValue::Boolean(true),
         ),
         (
             "contains(fromJSON('[\"a\"]'), 'b')",
-            LooseJsonValue::Boolean(false),
+            RunnerExpressionValue::Boolean(false),
         ),
         (
             "contains(fromJSON('{}'), 'b')",
-            LooseJsonValue::Boolean(false),
+            RunnerExpressionValue::Boolean(false),
         ),
         (
             "contains('a', fromJSON('[]'))",
-            LooseJsonValue::Boolean(false),
+            RunnerExpressionValue::Boolean(false),
         ),
-        ("startsWith('Hello', 'he')", LooseJsonValue::Boolean(true)),
-        ("endsWith('Hello', 'LO')", LooseJsonValue::Boolean(true)),
+        (
+            "startsWith('Hello', 'he')",
+            RunnerExpressionValue::Boolean(true),
+        ),
+        (
+            "endsWith('Hello', 'LO')",
+            RunnerExpressionValue::Boolean(true),
+        ),
         (
             "endsWith('Hello', fromJSON('[]'))",
-            LooseJsonValue::Boolean(false),
+            RunnerExpressionValue::Boolean(false),
         ),
         (
             "format('{0}-{{x}}-{1}', 'a', true)",
-            LooseJsonValue::String("a-{x}-true".to_owned()),
+            RunnerExpressionValue::String("a-{x}-true".to_owned()),
         ),
     ] {
         similar_asserts::assert_eq!(
@@ -861,48 +879,63 @@ fn constants_fold_with_runner_coercions() {
 #[test]
 fn an_index_folds_with_the_runner_index_conversion() {
     for (text, expected) in [
-        ("fromJSON('[false]')[0]", LooseJsonValue::Boolean(false)),
-        ("fromJSON('[false]')['0']", LooseJsonValue::Boolean(false)),
-        ("fromJSON('[false]')[0.5]", LooseJsonValue::Boolean(false)),
+        (
+            "fromJSON('[false]')[0]",
+            RunnerExpressionValue::Boolean(false),
+        ),
+        (
+            "fromJSON('[false]')['0']",
+            RunnerExpressionValue::Boolean(false),
+        ),
+        (
+            "fromJSON('[false]')[0.5]",
+            RunnerExpressionValue::Boolean(false),
+        ),
         (
             "fromJSON('[false, true]')['0x1']",
-            LooseJsonValue::Boolean(true),
+            RunnerExpressionValue::Boolean(true),
         ),
         (
             "fromJSON('[false, true]')['1']",
-            LooseJsonValue::Boolean(true),
+            RunnerExpressionValue::Boolean(true),
         ),
         (
             "fromJSON('[false, true]')[1.5]",
-            LooseJsonValue::Boolean(true),
+            RunnerExpressionValue::Boolean(true),
         ),
         (
             "fromJSON('[false, true]')[' 1 ']",
-            LooseJsonValue::Boolean(true),
+            RunnerExpressionValue::Boolean(true),
         ),
         (
             "fromJSON('[false, true]')[true]",
-            LooseJsonValue::Boolean(true),
+            RunnerExpressionValue::Boolean(true),
         ),
         (
             "fromJSON('[false, true]')[null]",
-            LooseJsonValue::Boolean(false),
+            RunnerExpressionValue::Boolean(false),
         ),
-        ("fromJSON('[false]')[1]", LooseJsonValue::Null),
-        ("fromJSON('[false]')[-1]", LooseJsonValue::Null),
-        ("fromJSON('[false]')['x']", LooseJsonValue::Null),
-        ("fromJSON('[false]')[fromJSON('{}')]", LooseJsonValue::Null),
+        ("fromJSON('[false]')[1]", RunnerExpressionValue::Null),
+        ("fromJSON('[false]')[-1]", RunnerExpressionValue::Null),
+        ("fromJSON('[false]')['x']", RunnerExpressionValue::Null),
+        (
+            "fromJSON('[false]')[fromJSON('{}')]",
+            RunnerExpressionValue::Null,
+        ),
         (
             "fromJSON('{\"Key\": 1}')['KEY']",
-            LooseJsonValue::Number(1.0),
+            RunnerExpressionValue::Number(1.0),
         ),
-        ("fromJSON('{\"1\": 2}')[1]", LooseJsonValue::Number(2.0)),
-        ("fromJSON('{\"a\": 1}')['b']", LooseJsonValue::Null),
+        (
+            "fromJSON('{\"1\": 2}')[1]",
+            RunnerExpressionValue::Number(2.0),
+        ),
+        ("fromJSON('{\"a\": 1}')['b']", RunnerExpressionValue::Null),
         (
             "fromJSON('{\"a\": 1}')[fromJSON('[]')]",
-            LooseJsonValue::Null,
+            RunnerExpressionValue::Null,
         ),
-        ("'text'[0]", LooseJsonValue::Null),
+        ("'text'[0]", RunnerExpressionValue::Null),
     ] {
         similar_asserts::assert_eq!(
             actual: evaluate_constant(&parse_expression(text).expression),

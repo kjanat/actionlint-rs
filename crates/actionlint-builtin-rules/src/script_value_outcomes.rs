@@ -6,7 +6,7 @@ use actionlint_github_actions_expressions::constant_condition_truth::{
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
-use actionlint_github_actions_expressions::runner_values::LooseJsonValue;
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
 use actionlint_project_model::step_shells::CustomShells;
@@ -116,7 +116,7 @@ fn outcomes_with(expression: &Expression, and_operands: AndOperands) -> Vec<Outc
                     matches!(
                         evaluate_constant(items),
                         ConstantValue::Known(items)
-                            if !matches!(&items, LooseJsonValue::Array(elements) if elements.len() > 1)
+                            if !matches!(&items, RunnerExpressionValue::Array(elements) if elements.len() > 1)
                     )
                 }) =>
             {

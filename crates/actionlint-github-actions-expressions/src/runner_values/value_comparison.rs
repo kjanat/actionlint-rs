@@ -1,8 +1,8 @@
 use std::cmp::Ordering;
 
-use crate::runner_values::loose_json_value::LooseJsonValue;
 use crate::runner_values::number_coercion::coerce_to_number;
 use crate::runner_values::ordinal_ignore_case::compare_ordinal_ignore_case;
+use crate::runner_values::runner_expression_value::RunnerExpressionValue;
 use crate::syntax::ComparisonOperator;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -11,13 +11,13 @@ pub enum ConditionComparison {
     IdentityTrackingRequired,
 }
 
-pub fn is_truthy(value: &LooseJsonValue) -> bool {
+pub fn is_truthy(value: &RunnerExpressionValue) -> bool {
     match value {
-        LooseJsonValue::Null => false,
-        LooseJsonValue::Boolean(boolean) => *boolean,
-        LooseJsonValue::Number(number) => *number != 0.0 && !number.is_nan(),
-        LooseJsonValue::String(text) => !text.is_empty(),
-        LooseJsonValue::Array(_) | LooseJsonValue::Object(_) => true,
+        RunnerExpressionValue::Null => false,
+        RunnerExpressionValue::Boolean(boolean) => *boolean,
+        RunnerExpressionValue::Number(number) => *number != 0.0 && !number.is_nan(),
+        RunnerExpressionValue::String(text) => !text.is_empty(),
+        RunnerExpressionValue::Array(_) | RunnerExpressionValue::Object(_) => true,
     }
 }
 
@@ -42,10 +42,12 @@ fn ordering_as_number(ordering: Ordering) -> f64 {
 
 pub fn compare_condition_values(
     operator: ComparisonOperator,
-    left: &LooseJsonValue,
-    right: &LooseJsonValue,
+    left: &RunnerExpressionValue,
+    right: &RunnerExpressionValue,
 ) -> ConditionComparison {
-    if let (LooseJsonValue::String(left_text), LooseJsonValue::String(right_text)) = (left, right) {
+    if let (RunnerExpressionValue::String(left_text), RunnerExpressionValue::String(right_text)) =
+        (left, right)
+    {
         let order = ordering_as_number(compare_ordinal_ignore_case(left_text, right_text));
         return ConditionComparison::Decided(compare_numbers(operator, order, 0.0));
     }
@@ -225,14 +227,14 @@ mod tests {
         ("1e309", ComparisonOperator::NotEqual, f64::NAN, true),
     ];
 
-    fn string(text: &str) -> LooseJsonValue {
-        LooseJsonValue::String(text.to_owned())
+    fn string(text: &str) -> RunnerExpressionValue {
+        RunnerExpressionValue::String(text.to_owned())
     }
 
     fn decided(
         operator: ComparisonOperator,
-        left: &LooseJsonValue,
-        right: &LooseJsonValue,
+        left: &RunnerExpressionValue,
+        right: &RunnerExpressionValue,
     ) -> Option<bool> {
         match compare_condition_values(operator, left, right) {
             ConditionComparison::Decided(outcome) => Some(outcome),
@@ -240,7 +242,7 @@ mod tests {
         }
     }
 
-    fn read_value(source: &str) -> LooseJsonValue {
+    fn read_value(source: &str) -> RunnerExpressionValue {
         match read_loose_json(source) {
             Ok(reading) => reading.value,
             Err(failure) => panic!("{source:?}: {failure:?}"),
@@ -251,7 +253,7 @@ mod tests {
     fn runner_string_to_number_comparison_receipts() {
         for (raw, operator, number, expected) in RUNNER_COERCION_RECEIPTS {
             similar_asserts::assert_eq!(
-                actual: decided(operator, &string(raw), &LooseJsonValue::Number(number)),
+                actual: decided(operator, &string(raw), &RunnerExpressionValue::Number(number)),
                 expected: Some(expected),
                 "{RUNNER_COERCION_TABLE} {raw:?} {operator:?} {number}"
             );
@@ -266,14 +268,14 @@ mod tests {
             expected: Some(true),
             "{RUNNER_DECISION_TABLE}"
         );
-        let missing = LooseJsonValue::Null;
+        let missing = RunnerExpressionValue::Null;
         for (right, expected) in [
-            (LooseJsonValue::Boolean(false), true),
-            (LooseJsonValue::Number(0.0), true),
+            (RunnerExpressionValue::Boolean(false), true),
+            (RunnerExpressionValue::Number(0.0), true),
             (string(""), true),
             (string("0"), true),
-            (LooseJsonValue::Boolean(true), false),
-            (LooseJsonValue::Number(1.0), false),
+            (RunnerExpressionValue::Boolean(true), false),
+            (RunnerExpressionValue::Number(1.0), false),
         ] {
             similar_asserts::assert_eq!(
                 actual: decided(ComparisonOperator::Equal, &missing, &right),
@@ -281,8 +283,8 @@ mod tests {
                 "{RUNNER_DECISION_TABLE} {right:?}"
             );
         }
-        let not_a_number = LooseJsonValue::Number(f64::NAN);
-        let limit = LooseJsonValue::Number(100.0);
+        let not_a_number = RunnerExpressionValue::Number(f64::NAN);
+        let limit = RunnerExpressionValue::Number(100.0);
         similar_asserts::assert_eq!(
             actual: decided(ComparisonOperator::Greater, &not_a_number, &limit),
             expected: Some(false),
@@ -340,8 +342,8 @@ mod tests {
 
     #[test]
     fn two_composites_need_identity_tracking_and_one_composite_coerces_to_not_a_number() {
-        let array = LooseJsonValue::Array(Vec::new());
-        let object = LooseJsonValue::Object(Default::default());
+        let array = RunnerExpressionValue::Array(Vec::new());
+        let object = RunnerExpressionValue::Object(Default::default());
         for operator in [
             ComparisonOperator::Equal,
             ComparisonOperator::NotEqual,
@@ -352,9 +354,9 @@ mod tests {
         }
         for composite in [&array, &object] {
             for primitive in [
-                LooseJsonValue::Null,
-                LooseJsonValue::Boolean(false),
-                LooseJsonValue::Number(0.0),
+                RunnerExpressionValue::Null,
+                RunnerExpressionValue::Boolean(false),
+                RunnerExpressionValue::Number(0.0),
                 string(""),
             ] {
                 similar_asserts::assert_eq!(
@@ -378,38 +380,38 @@ mod tests {
         for (operator, left, right, expected) in [
             (
                 ComparisonOperator::Equal,
-                LooseJsonValue::Boolean(true),
-                LooseJsonValue::Number(1.0),
+                RunnerExpressionValue::Boolean(true),
+                RunnerExpressionValue::Number(1.0),
                 true,
             ),
             (
                 ComparisonOperator::Equal,
-                LooseJsonValue::Boolean(true),
+                RunnerExpressionValue::Boolean(true),
                 string("1"),
                 true,
             ),
             (
                 ComparisonOperator::Equal,
-                LooseJsonValue::Null,
-                LooseJsonValue::Null,
+                RunnerExpressionValue::Null,
+                RunnerExpressionValue::Null,
                 true,
             ),
             (
                 ComparisonOperator::Less,
-                LooseJsonValue::Boolean(false),
-                LooseJsonValue::Boolean(true),
+                RunnerExpressionValue::Boolean(false),
+                RunnerExpressionValue::Boolean(true),
                 true,
             ),
             (
                 ComparisonOperator::Equal,
                 string("0"),
-                LooseJsonValue::Boolean(false),
+                RunnerExpressionValue::Boolean(false),
                 true,
             ),
             (ComparisonOperator::Equal, string(""), string("0"), false),
             (
                 ComparisonOperator::Equal,
-                LooseJsonValue::Number(0.0),
+                RunnerExpressionValue::Number(0.0),
                 string("0"),
                 true,
             ),
@@ -425,19 +427,19 @@ mod tests {
     #[test]
     fn truthiness_table() {
         for (value, expected) in [
-            (LooseJsonValue::Null, false),
-            (LooseJsonValue::Boolean(false), false),
-            (LooseJsonValue::Boolean(true), true),
-            (LooseJsonValue::Number(0.0), false),
-            (LooseJsonValue::Number(-0.0), false),
-            (LooseJsonValue::Number(f64::NAN), false),
-            (LooseJsonValue::Number(1.0), true),
-            (LooseJsonValue::Number(f64::NEG_INFINITY), true),
+            (RunnerExpressionValue::Null, false),
+            (RunnerExpressionValue::Boolean(false), false),
+            (RunnerExpressionValue::Boolean(true), true),
+            (RunnerExpressionValue::Number(0.0), false),
+            (RunnerExpressionValue::Number(-0.0), false),
+            (RunnerExpressionValue::Number(f64::NAN), false),
+            (RunnerExpressionValue::Number(1.0), true),
+            (RunnerExpressionValue::Number(f64::NEG_INFINITY), true),
             (string(""), false),
             (string("0"), true),
             (string("false"), true),
-            (LooseJsonValue::Array(Vec::new()), true),
-            (LooseJsonValue::Object(Default::default()), true),
+            (RunnerExpressionValue::Array(Vec::new()), true),
+            (RunnerExpressionValue::Object(Default::default()), true),
         ] {
             similar_asserts::assert_eq!(
                 actual: is_truthy(&value),

@@ -11,7 +11,7 @@ use crate::expression_problems::{
 use crate::expression_sites::SiteAvailability;
 use crate::format_strings::{FormatStringScan, scan_format_string};
 use crate::runner_values::strict_json::is_strict_json;
-use crate::runner_values::{LooseJsonReadFailure, LooseJsonValue, read_loose_json};
+use crate::runner_values::{LooseJsonReadFailure, RunnerExpressionValue, read_loose_json};
 use crate::syntax::{Expression, ExpressionKind, Identifier};
 use crate::value_types::{ArrayOrigin, ObjectType, OtherProperties, ValueType};
 
@@ -533,7 +533,8 @@ impl Inference<'_, '_> {
     }
 
     fn check_json_argument(&mut self, argument: &Expression) {
-        let ConstantValue::Known(LooseJsonValue::String(text)) = evaluate_constant(argument) else {
+        let ConstantValue::Known(RunnerExpressionValue::String(text)) = evaluate_constant(argument)
+        else {
             return;
         };
         match read_loose_json(&text) {
