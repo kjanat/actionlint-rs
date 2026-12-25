@@ -1,5 +1,4 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_glob_matching::FilterPatternProblemKind;
 use actionlint_rule_api::{Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_workflow_documents::model::{Job as JobDeclaration, JobKind, Snapshot};
 
@@ -41,7 +40,7 @@ impl Rule for SnapshotVersionPattern {
         };
         for problem in problems
             .iter()
-            .filter(|problem| is_pattern_syntax_defect(problem.value))
+            .filter(|problem| problem.value.breaks_the_filter_pattern_syntax())
         {
             report.report(
                 &INVALID_SNAPSHOT_VERSION_PATTERN,
@@ -55,29 +54,5 @@ impl Rule for SnapshotVersionPattern {
                 ),
             );
         }
-    }
-}
-
-fn is_pattern_syntax_defect(problem: FilterPatternProblemKind) -> bool {
-    match problem {
-        FilterPatternProblemKind::ZeroOrOnceWithoutPrecedingCharacter
-        | FilterPatternProblemKind::OneOrMoreWithoutPrecedingCharacter
-        | FilterPatternProblemKind::EmptyCharacterClass
-        | FilterPatternProblemKind::UnterminatedCharacterClass
-        | FilterPatternProblemKind::InvalidCharacterClassMember { .. }
-        | FilterPatternProblemKind::MissingRangeEnd
-        | FilterPatternProblemKind::RangeEndsOfDifferentKinds { .. }
-        | FilterPatternProblemKind::ReversedRange { .. } => true,
-        FilterPatternProblemKind::EmptyPattern
-        | FilterPatternProblemKind::NothingAfterNegation
-        | FilterPatternProblemKind::PatternOfOnlyPlusMatchesNothing
-        | FilterPatternProblemKind::LineBreakInPattern { .. }
-        | FilterPatternProblemKind::SingleCharacterClass
-        | FilterPatternProblemKind::InvalidGitReferenceNameCharacter { .. }
-        | FilterPatternProblemKind::LeadingOrTrailingSpace
-        | FilterPatternProblemKind::DotSegment
-        | FilterPatternProblemKind::LeadingSlash
-        | FilterPatternProblemKind::ConsecutiveSlashes
-        | FilterPatternProblemKind::TrailingSlash => false,
     }
 }

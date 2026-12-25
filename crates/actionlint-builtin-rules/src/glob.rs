@@ -134,36 +134,25 @@ fn github_handling(
     problem: FilterPatternProblemKind,
     filter: TriggerFilterKind,
 ) -> GithubPatternHandling {
-    match problem {
-        FilterPatternProblemKind::ZeroOrOnceWithoutPrecedingCharacter
-        | FilterPatternProblemKind::OneOrMoreWithoutPrecedingCharacter
-        | FilterPatternProblemKind::EmptyCharacterClass
-        | FilterPatternProblemKind::UnterminatedCharacterClass
-        | FilterPatternProblemKind::InvalidCharacterClassMember { .. }
-        | FilterPatternProblemKind::MissingRangeEnd
-        | FilterPatternProblemKind::RangeEndsOfDifferentKinds { .. }
-        | FilterPatternProblemKind::ReversedRange { .. } => {
-            GithubPatternHandling::RejectsTheWorkflow
-        }
-        FilterPatternProblemKind::EmptyPattern => {
-            GithubPatternHandling::RejectedAsAnEmptyStringBySyntaxCheck
-        }
-        FilterPatternProblemKind::NothingAfterNegation
-        | FilterPatternProblemKind::PatternOfOnlyPlusMatchesNothing
-        | FilterPatternProblemKind::InvalidGitReferenceNameCharacter { .. }
-        | FilterPatternProblemKind::DotSegment
-        | FilterPatternProblemKind::LeadingSlash
-        | FilterPatternProblemKind::ConsecutiveSlashes
-        | FilterPatternProblemKind::TrailingSlash => GithubPatternHandling::MatchesNothing,
-        FilterPatternProblemKind::LineBreakInPattern { .. } if filters_git_references(filter) => {
-            GithubPatternHandling::MatchesNothing
-        }
-        FilterPatternProblemKind::LineBreakInPattern { .. }
-        | FilterPatternProblemKind::SingleCharacterClass
-        | FilterPatternProblemKind::LeadingOrTrailingSpace => {
-            GithubPatternHandling::MatchesAsWritten
-        }
+    if problem.breaks_the_filter_pattern_syntax() {
+        return GithubPatternHandling::RejectsTheWorkflow;
     }
+    if problem == FilterPatternProblemKind::EmptyPattern {
+        return GithubPatternHandling::RejectedAsAnEmptyStringBySyntaxCheck;
+    }
+    if matches!(
+        problem,
+        FilterPatternProblemKind::SingleCharacterClass
+            | FilterPatternProblemKind::LeadingOrTrailingSpace
+    ) {
+        return GithubPatternHandling::MatchesAsWritten;
+    }
+    if matches!(problem, FilterPatternProblemKind::LineBreakInPattern { .. })
+        && !filters_git_references(filter)
+    {
+        return GithubPatternHandling::MatchesAsWritten;
+    }
+    GithubPatternHandling::MatchesNothing
 }
 
 fn description_of_a_pattern_that_matches_nothing(problem: FilterPatternProblemKind) -> String {

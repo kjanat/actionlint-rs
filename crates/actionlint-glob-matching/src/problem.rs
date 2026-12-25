@@ -51,6 +51,37 @@ pub enum FilterPatternProblemKind {
     TrailingSlash,
 }
 
+impl FilterPatternProblemKind {
+    /// Whether the pattern has a syntax defect, such as `[]`, `[1-]` or `*+`.
+    ///
+    /// GitHub rejects a workflow file with such a pattern. It also rejects an
+    /// [empty pattern](Self::EmptyPattern), as an empty string, and this method returns `false`
+    /// for that kind.
+    pub fn breaks_the_filter_pattern_syntax(self) -> bool {
+        match self {
+            Self::ZeroOrOnceWithoutPrecedingCharacter
+            | Self::OneOrMoreWithoutPrecedingCharacter
+            | Self::EmptyCharacterClass
+            | Self::UnterminatedCharacterClass
+            | Self::InvalidCharacterClassMember { .. }
+            | Self::MissingRangeEnd
+            | Self::RangeEndsOfDifferentKinds { .. }
+            | Self::ReversedRange { .. } => true,
+            Self::EmptyPattern
+            | Self::NothingAfterNegation
+            | Self::PatternOfOnlyPlusMatchesNothing
+            | Self::LineBreakInPattern { .. }
+            | Self::SingleCharacterClass
+            | Self::InvalidGitReferenceNameCharacter { .. }
+            | Self::LeadingOrTrailingSpace
+            | Self::DotSegment
+            | Self::LeadingSlash
+            | Self::ConsecutiveSlashes
+            | Self::TrailingSlash => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FilterPatternProblem {
     pub span: Span,
