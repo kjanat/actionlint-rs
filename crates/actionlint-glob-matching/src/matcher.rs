@@ -60,14 +60,20 @@ impl PatternElement {
     }
 }
 
+/// Whether the elements together match the whole text. The work grows with the number of elements
+/// times the length of the text.
+pub(crate) fn elements_match_text(elements: &[PatternElement], text: &str) -> bool {
+    let characters: Vec<char> = text.chars().collect();
+    let mut reachable = vec![false; characters.len() + 1];
+    reachable[0] = true;
+    for element in elements {
+        reachable = element.advance(&reachable, &characters);
+    }
+    reachable[characters.len()]
+}
+
 impl FilterPattern {
     pub fn matches(&self, text: &str) -> bool {
-        let characters: Vec<char> = text.chars().collect();
-        let mut reachable = vec![false; characters.len() + 1];
-        reachable[0] = true;
-        for element in self.elements() {
-            reachable = element.advance(&reachable, &characters);
-        }
-        reachable[characters.len()]
+        elements_match_text(self.elements(), text)
     }
 }
