@@ -1,8 +1,8 @@
-use actionlint_workflow_documents::model::{RawValueKind, ScalarValue};
+use actionlint_workflow_documents::model::{RawValue, RawValueKind, ScalarValue};
 use actionlint_workflow_documents::model_queries::{
     MatrixDomains, MatrixKeyPresence, MatrixKeyValues, matrix_combinations_of, matrix_domains_of,
 };
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
 
 use crate::lowered_workflow;
 
@@ -358,42 +358,127 @@ fn an_include_joins_the_originals_it_keeps_and_stands_alone_when_it_joins_none()
     );
 }
 
+macro_rules! matrix_exclude_probe {
+    ($file:literal) => {
+        (
+            $file,
+            include_str!(concat!(
+                "../../../actionlint-conformance-testing/probes/github/",
+                "2026-12-25-matrix-exclude-matching/",
+                $file
+            )),
+        )
+    };
+}
+
+/// The scalars of a value in order, as GitHub puts them in the name of a matrix job.
+fn scalars_in_a_job_name(value: &RawValue) -> Vec<String> {
+    match &value.kind {
+        RawValueKind::Scalar(ScalarValue::String(text)) => vec![text.clone()],
+        RawValueKind::Scalar(ScalarValue::Number(number)) => vec![number.to_string()],
+        RawValueKind::Scalar(ScalarValue::Boolean(boolean)) => vec![boolean.to_string()],
+        RawValueKind::Sequence(items) => items.iter().flat_map(scalars_in_a_job_name).collect(),
+        RawValueKind::Mapping(entries) => entries
+            .iter()
+            .flat_map(|entry| scalars_in_a_job_name(&entry.value))
+            .collect(),
+        RawValueKind::Scalar(ScalarValue::Null)
+        | RawValueKind::SingleExpression(_)
+        | RawValueKind::Interpolated(_)
+        | RawValueKind::Unavailable => Vec::new(),
+    }
+}
+
+/// Each row holds the jobs that GitHub started for a probe. `MATRIX_EXCLUDE_MATCHING` in
+/// `pipeline_against_github_probes.rs` names the runs.
 #[test]
-fn an_exclude_entry_takes_out_a_value_that_differs_in_the_case_of_a_text_or_a_key() {
-    similar_asserts::assert_eq!(
-        actual: combinations_of(indoc! {r#"
-            on: push
-            jobs:
-              test:
-                runs-on: ${{ matrix.os }}
-                strategy:
-                  matrix:
-                    os: [Ubuntu-Latest, macos-latest]
-                    exclude:
-                      - os: ubuntu-latest
-                steps:
-                  - run: a
-        "#}),
-        expected: Some(vec![combination(&[("os", "macos-latest")])]),
-    );
-    similar_asserts::assert_eq!(
-        actual: combinations_of(indoc! {r#"
-            on: push
-            jobs:
-              test:
-                runs-on: ubuntu-latest
-                strategy:
-                  matrix:
-                    target:
-                      - { Name: linux, bits: 64 }
-                      - plain
-                    exclude:
-                      - target: { name: linux }
-                steps:
-                  - run: a
-        "#}),
-        expected: Some(vec![combination(&[("target", "plain")])]),
-    );
+fn an_exclude_entry_takes_out_the_jobs_github_took_out() {
+    let started_by_github: [((&str, &str), &[&str]); 15] = [
+        (
+            matrix_exclude_probe!("probe-control-exclude-text-with-the-same-spelling.yml"),
+            &["two"],
+        ),
+        (
+            matrix_exclude_probe!("probe-control-exclude-text-the-vector-lacks.yml"),
+            &["one", "two"],
+        ),
+        (
+            matrix_exclude_probe!("probe-exclude-text-in-other-case.yml"),
+            &["two"],
+        ),
+        (
+            matrix_exclude_probe!("probe-exclude-vector-name-in-other-case.yml"),
+            &["two"],
+        ),
+        (
+            matrix_exclude_probe!("probe-exclude-string-for-a-number.yml"),
+            &["2"],
+        ),
+        (
+            matrix_exclude_probe!("probe-exclude-empty-string-for-zero.yml"),
+            &["1"],
+        ),
+        (
+            matrix_exclude_probe!("probe-exclude-number-for-a-boolean.yml"),
+            &["false"],
+        ),
+        (
+            matrix_exclude_probe!("probe-exclude-mapping-key-in-other-case.yml"),
+            &["two"],
+        ),
+        (
+            matrix_exclude_probe!("probe-exclude-null-for-an-absent-mapping-key.yml"),
+            &["two, 3"],
+        ),
+        (
+            matrix_exclude_probe!("probe-exclude-start-of-a-sequence.yml"),
+            &["three, four"],
+        ),
+        (
+            matrix_exclude_probe!("probe-exclude-sequence-item-by-its-index-as-a-key.yml"),
+            &["three, four"],
+        ),
+        (
+            matrix_exclude_probe!("probe-exclude-mapping-with-index-keys-by-a-sequence.yml"),
+            &["two"],
+        ),
+        (
+            matrix_exclude_probe!("probe-exclude-text-for-a-mapping.yml"),
+            &["one", "two"],
+        ),
+        (
+            matrix_exclude_probe!("probe-exclude-empty-mapping.yml"),
+            &["one, right", "two, right", "three, right"],
+        ),
+        (
+            matrix_exclude_probe!("probe-exclude-empty-sequence.yml"),
+            &["one, right", "two, right", "three, right"],
+        ),
+    ];
+    let actual: Vec<(&str, Vec<String>)> = started_by_github
+        .iter()
+        .map(|((file, text), _)| {
+            let workflow = lowered_workflow(text);
+            let job = &workflow.jobs.as_ref().unwrap().jobs[0];
+            let names = matrix_combinations_of(job)
+                .unwrap()
+                .iter()
+                .map(|combination| {
+                    combination
+                        .iter()
+                        .flat_map(|(_, value)| scalars_in_a_job_name(value))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                })
+                .collect();
+            (*file, names)
+        })
+        .collect();
+    let expected: Vec<(&str, Vec<String>)> = started_by_github
+        .iter()
+        .map(|((file, _), jobs)| (*file, jobs.iter().map(|job| (*job).to_owned()).collect()))
+        .collect();
+    similar_asserts::assert_eq!(actual: actual, expected: expected);
 }
 
 #[test]

@@ -16,7 +16,22 @@ enum FilterTarget<'value> {
 /// Whether an `exclude` entry that gives `filter` for a matrix key takes `value` of that key out.
 /// A part of the value or of the filter that holds an expression counts as a match.
 ///
-/// `MatrixFilter` in the runner compares each leaf of the filter with `matrix[path] == literal`.
+/// `MatrixFilter` in the runner compares each leaf of the filter with `matrix[path] == literal`,
+/// and GitHub started the jobs that this comparison keeps.
+///
+/// ```yaml
+/// value: [One, two]                       # run 51783770274 started only "two"
+/// exclude: [{ value: one }]
+///
+/// value: [1, 2]                           # run 51783770379 started only 2
+/// exclude: [{ value: '1' }]
+///
+/// value: [{ Name: one }, two]             # run 51783770237 started only "two"
+/// exclude: [{ value: { name: one } }]
+///
+/// value: [[one, two], [three, four]]      # run 51783770300 started only [three, four]
+/// exclude: [{ value: [one] }]
+/// ```
 ///
 /// - `MatrixFilter`: [`MatrixBuilder.cs`, line 513][matrix-filter]
 /// - the comparison: [`MatrixBuilder.cs`, line 609][matrix-filter-comparison]
