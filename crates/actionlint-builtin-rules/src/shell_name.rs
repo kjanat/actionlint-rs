@@ -50,15 +50,19 @@ pub const LONG_SHELL_OPTION_AFTER_SHORT_OPTION: RuleCode =
 const SCRIPT_PATH_PLACEHOLDER: &str = "{0}";
 
 /// The built-in names follow `_defaultArguments` in the runner, and the platform split follows
-/// `getAvailableShellNames` in actionlint.
+/// `getAvailableShellNames` in actionlint. That list leaves `sh` out on Windows, where a step of an
+/// action with `shell: sh` ran `C:\Program Files\Git\bin\sh.EXE` and succeeded.
 ///
 /// - `_defaultArguments`: [`ScriptHandlerHelpers.cs`, line 13][default-arguments]
 /// - `getAvailableShellNames`: [`shell_validation.go`, line 75][available-shell-names]
+/// - `sh` on the image `windows-2025-vs2026`: [run 51182310311][sh-on-windows], step "Check system
+///   dependencies" of the [action][action-with-sh]
 ///
+/// [sh-on-windows]: https://github.com/codecov/codecov-action/actions/runs/51182310311/job/158079684208
+/// [action-with-sh]: https://github.com/codecov/codecov-action/blob/84b928902c8a96b3233d9019a0c1384c2a593d32/action.yml#L182-L183
 /// [default-arguments]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandlerHelpers.cs#L13
 /// [available-shell-names]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/shell_validation.go#L75
-const SHELLS_ON_ANY_PLATFORM: &[&str] = &["bash", "cmd", "powershell", "pwsh", "python", "sh"];
-const SHELLS_ON_WINDOWS: &[&str] = &["bash", "cmd", "powershell", "pwsh", "python"];
+const EVERY_BUILT_IN_SHELL: &[&str] = &["bash", "cmd", "powershell", "pwsh", "python", "sh"];
 const SHELLS_ON_MAC_OS_OR_LINUX: &[&str] = &["bash", "pwsh", "python", "sh"];
 
 impl Rule for ShellName {
@@ -271,8 +275,7 @@ fn invalid_arguments_fix(
 fn shells_on(platform: RunnerPlatform) -> &'static [&'static str] {
     match platform {
         RunnerPlatform::MacOsOrLinux => SHELLS_ON_MAC_OS_OR_LINUX,
-        RunnerPlatform::Windows => SHELLS_ON_WINDOWS,
-        RunnerPlatform::Undetermined(_) => SHELLS_ON_ANY_PLATFORM,
+        RunnerPlatform::Windows | RunnerPlatform::Undetermined(_) => EVERY_BUILT_IN_SHELL,
     }
 }
 
