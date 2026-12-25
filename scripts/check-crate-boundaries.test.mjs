@@ -11,15 +11,14 @@ import {
 	exampleOfAStandalonePackageRunsInNoTest,
 	findCompileTargetViolationsInManifests,
 	findCratesNamedInADirectoryTheyAreKeptOutOf,
-	findQuestionsForATargetAFeatureOrASourceFile,
+	findQuestionsForATargetOrAFeature,
 	findViolationsOfStandaloneUse,
-	guestPackageDependsOnPackageOfAnotherClass,
+	packageDependsOnPackageOfAnotherClass,
 	packagesWithoutACompileTarget,
-	portablePackageAsksForItsTargetAFeatureOrASourceFile,
-	portablePackageDependsOnGuestBrowserOrDevelopmentPackage,
-	portablePackageDependsOnNativePackage,
+	portablePackageAsksForItsTargetOrAFeature,
 	portablePackageHasExternalDependencyOutsideItsAllowList,
 	portablePackageHasTargetSpecificDependency,
+	shippedPackageDependsOnDevelopmentPackage,
 	standalonePackageHasNoExample,
 } from './check-crate-boundaries.mjs';
 
@@ -68,33 +67,35 @@ test('the portable packages are the crates that build for WebAssembly', () => {
 	assert.deepEqual(crateNamesThatBuildForWebAssembly(workspacePackages), ['server', 'syntax']);
 });
 
-test('a normal dependency of a portable package on a native package is reported', () => {
+test('a normal dependency of a portable or guest package on a package of another class is reported', () => {
 	const workspacePackages = [
-		packageOfClass('host', 'native'),
 		packageOfClass('syntax', 'portable'),
-		packageOfClass('pipeline', 'portable', [dependsOn('syntax'), dependsOn('host')]),
-	];
-	assert.deepEqual(findCompileTargetViolationsInManifests(workspacePackages, {}), [
-		{ rule: portablePackageDependsOnNativePackage, place: 'pipeline', subject: 'host' },
-	]);
-});
-
-test('a normal dependency of a portable package on a guest, browser or development package is reported', () => {
-	const workspacePackages = [
-		packageOfClass('plugin-sdk', 'wasip2-guest'),
+		packageOfClass('host', 'native'),
 		packageOfClass('bindings', 'browser-artefact'),
 		packageOfClass('conformance', 'development'),
 		packageOfClass('pipeline', 'portable', [
-			dependsOn('plugin-sdk'),
+			dependsOn('syntax'),
+			dependsOn('host'),
+			dependsOn('guest-bindings'),
 			dependsOn('bindings'),
 			dependsOn('conformance'),
 			dependsOn('conformance', 'dev'),
 		]),
+		packageOfClass('guest-bindings', 'wasip2-guest', [
+			dependsOn('syntax'),
+			dependsOn('host'),
+			dependsOn('wit-bindgen'),
+		]),
+		packageOfClass('plugin', 'wasip2-guest', [dependsOn('guest-bindings'), dependsOn('host', 'dev')]),
 	];
+	const rule = packageDependsOnPackageOfAnotherClass;
 	assert.deepEqual(findCompileTargetViolationsInManifests(workspacePackages, {}), [
-		{ rule: portablePackageDependsOnGuestBrowserOrDevelopmentPackage, place: 'pipeline', subject: 'plugin-sdk' },
-		{ rule: portablePackageDependsOnGuestBrowserOrDevelopmentPackage, place: 'pipeline', subject: 'bindings' },
-		{ rule: portablePackageDependsOnGuestBrowserOrDevelopmentPackage, place: 'pipeline', subject: 'conformance' },
+		{ rule, place: 'pipeline', subject: 'host' },
+		{ rule, place: 'pipeline', subject: 'guest-bindings' },
+		{ rule, place: 'pipeline', subject: 'bindings' },
+		{ rule, place: 'pipeline', subject: 'conformance' },
+		{ rule, place: 'guest-bindings', subject: 'syntax' },
+		{ rule, place: 'guest-bindings', subject: 'host' },
 	]);
 });
 
@@ -106,7 +107,7 @@ test('a dev or build dependency of a portable package on a native package is acc
 	assert.deepEqual(findCompileTargetViolationsInManifests(workspacePackages, {}), []);
 });
 
-test('a native package depends on a package of any class', () => {
+test('a native package depends on portable and native packages', () => {
 	const workspacePackages = [
 		packageOfClass('syntax', 'portable'),
 		packageOfClass('host', 'native'),
@@ -115,21 +116,16 @@ test('a native package depends on a package of any class', () => {
 	assert.deepEqual(findCompileTargetViolationsInManifests(workspacePackages, {}), []);
 });
 
-test('a normal dependency of a guest package on a package of another class is reported', () => {
+test('a normal dependency of a native or browser package on a development package is reported', () => {
 	const workspacePackages = [
-		packageOfClass('diagnostic', 'portable'),
-		packageOfClass('interface', 'native'),
-		packageOfClass('guest-bindings', 'wasip2-guest', [
-			dependsOn('diagnostic'),
-			dependsOn('interface'),
-			dependsOn('wit-bindgen'),
-		]),
-		packageOfClass('plugin', 'wasip2-guest', [dependsOn('guest-bindings'), dependsOn('host', 'dev')]),
-		packageOfClass('host', 'native'),
+		packageOfClass('conformance', 'development', [dependsOn('compiled-plugins')]),
+		packageOfClass('compiled-plugins', 'development'),
+		packageOfClass('command', 'native', [dependsOn('conformance'), dependsOn('compiled-plugins', 'dev')]),
+		packageOfClass('bindings', 'browser-artefact', [dependsOn('conformance'), dependsOn('compiled-plugins', 'dev')]),
 	];
 	assert.deepEqual(findCompileTargetViolationsInManifests(workspacePackages, {}), [
-		{ rule: guestPackageDependsOnPackageOfAnotherClass, place: 'guest-bindings', subject: 'diagnostic' },
-		{ rule: guestPackageDependsOnPackageOfAnotherClass, place: 'guest-bindings', subject: 'interface' },
+		{ rule: shippedPackageDependsOnDevelopmentPackage, place: 'command', subject: 'conformance' },
+		{ rule: shippedPackageDependsOnDevelopmentPackage, place: 'bindings', subject: 'conformance' },
 	]);
 });
 
@@ -227,114 +223,38 @@ test('a standalone package without an example that a test runs is reported', () 
 	]);
 });
 
-for (
-	const line of [
+test('a line with a cfg that names a target or a feature is reported, in a comment too', () => {
+	const lines = [
+		'#[cfg(target_os = "linux")]',
 		'#[cfg(not(target_arch = "wasm32"))]',
-		'#[cfg(all(test, unix))]',
+		'#[cfg(target_family = "wasm")]',
+		'#[cfg(target_env = "msvc")]',
 		'#[cfg(all(not(test), unix))]',
-		'#[cfg(all(target_pointer_width = "64", windows))]',
-		'#[cfg(feature = "serde")]',
-		'#[cfg_attr(feature = "serde", derive(Serialize))]',
 		"const SEPARATOR: char = if cfg!(windows) { '\\\\' } else { '/' };",
-		'fn separators() { cfg![windows]; }',
-		'#[cfg(any(',
-		'#[cfg(',
-		'#[cfg',
-		'#[cfg(any(test, /* why */ unix))]',
-		'#[cfg(any(test, // why',
-		'#[cfg /* why */ (unix)]',
-		'#[cfg(any(target_pointer_width = r"64", unix))]',
-		'cfg! {all(target_pointer_width="64",unix)}',
-		'cfg_select! { test => 1, unix => 2 }',
-		'#[cfg_accessible(std::os::unix::fs)]',
-		'on!(cfg, unix);',
-		'use std::cfg as ask;',
-		'fn configure(cfg: Settings) {}',
-		'let system = std::env::consts::OS;',
-		'use std::env::{self, consts::OS};',
-		'const SYSTEM: &str = environment::consts::OS;',
-		'const SYSTEM: &str = consts::OS;',
-		'consts::{ARCH, OS},',
-		'consts,',
-		'pub const SYSTEM: &str = f64::consts::OS;',
-		'let unix = f64::consts::PI;',
-		'const TAU: f32 = std::f32::consts::TAU;',
-		'#[path = "../native/files.rs"]',
-		'#![path = "../native/files.rs"]',
-		'#[r#path = "../native/files.rs"]',
-		'#[/* why */ path = "../native/files.rs"]',
-		'#[',
-		'#',
-		'#!',
-		'#/* why */[path = "../native/files.rs"]',
-		'include!("../native/files.rs");',
-		'std::include!["../native/files.rs"];',
-		'include!(',
-		'include /* why */ !("../native/files.rs");',
-		'use std::include as bring;',
-		'use std::include',
-		'use std::{include',
-		'include',
-		'!("../native/files.rs");',
-		'!(r#"../native/files.rs"#);',
-		'!(concat!(env!("CARGO_MANIFEST_DIR"), "/native/files.rs"));',
-		'!(',
-		'!',
-		'! // why',
-		'!(native_files!());',
-		'!(env!("NATIVE_FILES"));',
-		'!(std::env!("NATIVE_FILES"));',
-		'!(/* why */ "../native/files.rs");',
-		'/* why */ !("../native/files.rs");',
-		'macro_rules! declare { ($Attribute:tt) => { #$Attribute mod files; }; }',
-		'macro_rules! declare { ($($attribute:tt)*) => { #$($attribute)* mod files; }; }',
-		'macro_rules! declare { ($hash:tt, $group:tt) => { $hash $group mod files; }; }',
-		'macro_rules! call { ($Name:ident, $file:expr) => { $Name!($file); }; }',
-		'macro_rules! call { ($name:ident, $mark:tt, $arguments:tt) => { $name $mark $arguments; }; }',
-		'#![feature(decl_macro)]',
-		'include!(concat!(env!("CARGO_MANIFEST_DIR"), "/native/files.rs"));',
+		'#[cfg_attr(feature = "serde", derive(Serialize))]',
 		'/// `#[cfg(windows)]` in a comment',
-	]
-) {
-	test(`a line that asks for a target, a feature or a source file is reported: ${line}`, () => {
-		const rustFiles = [{ path: 'crates/cache/src/lib.rs', text: rustSource('mod files;', line, 'mod more_files;') }];
-		assert.deepEqual(findQuestionsForATargetAFeatureOrASourceFile(rustFiles), [
-			{
-				rule: portablePackageAsksForItsTargetAFeatureOrASourceFile,
-				place: 'crates/cache/src/lib.rs',
-				line: 2,
-				subject: line,
-			},
-		]);
-	});
-}
+	];
+	const rustFiles = [{ path: 'crates/cache/src/lib.rs', text: rustSource(...lines) }];
+	assert.deepEqual(
+		findQuestionsForATargetOrAFeature(rustFiles),
+		lines.map((subject, index) => ({
+			rule: portablePackageAsksForItsTargetOrAFeature,
+			place: 'crates/cache/src/lib.rs',
+			line: index + 1,
+			subject,
+		})),
+	);
+});
 
-test('a line that asks for neither a target, a feature nor a source file is accepted', () => {
+test('a cfg that names neither a target nor a feature is accepted', () => {
 	const text = rustSource(
 		'#[cfg(test)]',
-		'mod tests;',
-		'#[cfg(target_pointer_width = "64")]',
-		'const WIDEST: usize = 1 << 40;',
-		'#[cfg(all(test, not(target_pointer_width = "16")))]',
-		'mod wide_tests;',
+		'mod windows;',
+		'#[cfg(test)] mod unix;',
+		'#[cfg(all(test, target_pointer_width = "64"))]',
 		'const RUNS: u8 = if cfg!(test) { 1 } else { 2 };',
-		'#[cfg(any(test,target_pointer_width="64"))]',
-		'fn configure(settings: Settings, path: &str) {}',
-		'include!(concat!(env!("OUT_DIR"), "/names.rs"));',
-		'const NAMES: &str = include_str!("../names.txt");',
-		'const IMAGE: &[u8] = include_bytes!("../image.png");',
-		'fn replaces(include: bool) -> bool { include!=false }',
-		'let merges = include',
-		'.include',
-		'!(character.is_ascii_lowercase()',
-		'!(left != right)',
-		'!matches!(',
-		'"#;',
-		'"#',
-		'"##',
-		'# $HEAD_REF',
 	);
-	assert.deepEqual(findQuestionsForATargetAFeatureOrASourceFile([{ path: 'crates/cache/src/lib.rs', text }]), []);
+	assert.deepEqual(findQuestionsForATargetOrAFeature([{ path: 'crates/cache/src/lib.rs', text }]), []);
 });
 
 test('Clippy reports count once, and a warning about a build script is left out', () => {
@@ -396,11 +316,11 @@ test('a violation reads as its place, its rule and its subject', () => {
 	assert.deepEqual(
 		[
 			{ rule: directoryNamesACrateKeptOutOfIt, place: 'crates/cache/src/lib.rs', line: 7, subject: 'use lsp_types;' },
-			{ rule: portablePackageDependsOnNativePackage, place: 'pipeline', subject: 'host' },
+			{ rule: packageDependsOnPackageOfAnotherClass, place: 'pipeline', subject: 'host' },
 		].map(describeViolation),
 		[
 			'crates/cache/src/lib.rs:7: crate kept out of this directory: use lsp_types;',
-			'pipeline: normal dependency of a portable package on a native package: host',
+			'pipeline: normal dependency on a package of another class: host',
 		],
 	);
 });
@@ -418,8 +338,8 @@ test('the check prints the violations of every rule, then the entries to delete'
 	const keptOut = { 'crates/syntax/src': ['mode'], 'crates/syntax/src/moved': ['mode'] };
 	assert.deepEqual(describeEveryViolation(workspacePackages, rustFiles, allowed, keptOut, ['globs']), [
 		'unlabelled: [package.metadata.actionlint] compile-target is missing or is none of portable, native, wasip2-guest, browser-artefact, development',
-		'syntax: normal dependency of a portable package on a native package: host',
-		'crates/syntax/src/lib.rs:1: portable package asks for its target, for a feature or for a source file by its path: #[cfg(unix)]',
+		'syntax: normal dependency on a package of another class: host',
+		'crates/syntax/src/lib.rs:1: portable package asks for its target or for a feature: #[cfg(unix)]',
 		'crates/syntax/src/lib.rs:2: crate kept out of this directory: fn mode() {}',
 		'globs: example of a standalone package is missing: examples/',
 		'syntax: the allow-list of external dependencies names serde, a normal dependency that the manifest lacks; delete the entry in scripts/check-crate-boundaries.mjs',

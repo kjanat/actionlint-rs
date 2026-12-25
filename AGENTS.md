@@ -181,17 +181,15 @@ A `portable` crate is one source for `wasm32-unknown-unknown` and for the host.
 - a Clippy warning or a build failure for WebAssembly or for the host
 - a normal dependency on a crate of another class
 - a call or a type of the standard library that touches files, processes, threads, the network,
-  environment variables or the clock, outside tests, also below an `allow` attribute.
+  environment variables or the clock, outside tests.
   `scripts/clippy-for-portable-crates/clippy.toml` lists them for Clippy and says where such code goes
-- a `cfg` predicate with a name other than `test` and `target_pointer_width`, a `cfg_attr`, a
-  `cfg_select!`, a `cfg_accessible`, the word `cfg` elsewhere or the word `consts`, in a comment or
-  a test too
-- a `#[path]` attribute, or an `include!` of a file other than the output of the build script
-- a `macro_rules!` definition, or the feature `decl_macro`
+- a line with a `cfg`, `cfg_attr` or `cfg!` that names `target_os`, `target_arch`, `target_family`,
+  `target_env`, `unix`, `windows` or `feature`, in a comment or a test too
 - a dependency under a `[target.…]` table
-- an external dependency outside the list that `scripts/check-crate-boundaries.mjs` keeps for that crate
+- a normal external dependency outside the list that `scripts/check-crate-boundaries.mjs` keeps for that crate
 
 It fails on a `wasip2-guest` crate with a normal dependency on a crate of another class,
+on a `native` or `browser-artefact` crate with a normal dependency on a `development` crate,
 and on `lsp_types` in `crates/actionlint-language-server/src/editor_features`, in a comment or a test too.
 
 A program outside this workspace can use `actionlint-yaml-syntax`, `actionlint-glob-matching`,

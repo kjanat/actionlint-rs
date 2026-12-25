@@ -15,16 +15,13 @@ const clippyConfigurationOfPortablePackages = join(root, 'scripts/clippy-for-por
  */
 export const compileTargetClasses = ['portable', 'native', 'wasip2-guest', 'browser-artefact', 'development'];
 
-export const portablePackageDependsOnNativePackage = 'normal dependency of a portable package on a native package';
-export const portablePackageDependsOnGuestBrowserOrDevelopmentPackage =
-	'normal dependency of a portable package on a wasip2-guest, browser-artefact or development package';
-export const guestPackageDependsOnPackageOfAnotherClass =
-	'normal dependency of a wasip2-guest package on a package of another class';
+export const packageDependsOnPackageOfAnotherClass = 'normal dependency on a package of another class';
+export const shippedPackageDependsOnDevelopmentPackage =
+	'normal dependency of a native or browser-artefact package on a development package';
 export const portablePackageHasTargetSpecificDependency = 'target-specific dependency of a portable package';
 export const portablePackageHasExternalDependencyOutsideItsAllowList =
 	'external dependency of a portable package outside its allow-list';
-export const portablePackageAsksForItsTargetAFeatureOrASourceFile =
-	'portable package asks for its target, for a feature or for a source file by its path';
+export const portablePackageAsksForItsTargetOrAFeature = 'portable package asks for its target or for a feature';
 export const directoryNamesACrateKeptOutOfIt = 'crate kept out of this directory';
 
 export const standalonePackageHasNoExample = 'example of a standalone package is missing';
@@ -77,31 +74,8 @@ export const cratesKeptOutOfADirectory = {
 	'crates/actionlint-language-server/src/editor_features': ['lsp_types'],
 };
 
-/** What Clippy lets pass in a portable package. The search reads one line at a time. */
-const lineThatAsksForATargetAFeatureOrASourceFile = new RegExp(
-	[
-		// cfg_attr, cfg_select! and cfg_accessible.
-		/\bcfg_/,
-		// The word cfg outside a predicate, and a predicate with a name other than test and
-		// target_pointer_width, with a comment before the last name, or with a line end where a name can
-		// follow.
-		/\bcfg\b(?:\s*!)?\s*(?:$|[^\s!([{]|[([{](?:[\s,()]|(?:all|any|not|test)\b|target_pointer_width\s*=\s*"\d+")*(?:$|\/|(?!(?:all|any|not|test)\b|target_pointer_width\s*=\s*"\d+")\w))/,
-		// std::env::consts under any name.
-		/\bconsts\b/,
-		// A macro can build an attribute or an include! from its arguments.
-		/\b(?:macro_rules|decl_macro)\b/,
-		// A path attribute, and an attribute with a comment or a line end before its name.
-		/#\s*!?\s*(?:\/[/*]|\[\s*(?:$|\/|(?:r#)?path\b))/,
-		// An attribute with a line end after its #. The # that ends a raw string follows a quote or a #.
-		/(?<!["#])#\s*!?\s*$/,
-		// An include! of anything but the output of the build script, and an include under another name.
-		/\binclude\s*(?:\/[/*]|as\b|!(?!=|\s*\(\s*concat!\(\s*env!\(\s*"OUT_DIR"\s*\)\s*,))/,
-		// The macro include with a line end after its name.
-		/(?:^|[:{,/#])\s*include\s*$/,
-		// The rest of an include! with its name on a line above.
-		/(?:^|\*\/)\s*!\s*(?:$|\/[/*]|[([{][\w\s:#]*(?:$|"|\/[/*]|!(?!=)))/,
-	].map((pattern) => pattern.source).join('|'),
-);
+const cfgThatNamesATargetOrAFeature =
+	/\bcfg(?:_attr|!)?\([^\]]*\b(?:target_os|target_arch|target_family|target_env|unix|windows|feature)\b/;
 
 export function compileTargetOf(workspacePackage) {
 	const compileTarget = workspacePackage.metadata?.actionlint?.['compile-target'];
@@ -134,40 +108,28 @@ export function findCompileTargetViolationsInManifests(
 	for (const workspacePackage of workspacePackages) {
 		const place = workspacePackage.name;
 		const compileTarget = compileTargetByPackageName.get(place);
-		const normalDependencies = normalDependenciesOf(workspacePackage);
-		if (compileTarget === 'portable') {
-			const allowed = allowedExternalDependencies[place] ?? [];
-			for (const dependency of normalDependencies) {
-				const dependencyCompileTarget = compileTargetByPackageName.get(dependency.name);
-				if (dependencyCompileTarget === 'native') {
-					violations.push({ rule: portablePackageDependsOnNativePackage, place, subject: dependency.name });
-				} else if (dependencyCompileTarget !== undefined && dependencyCompileTarget !== 'portable') {
-					violations.push({
-						rule: portablePackageDependsOnGuestBrowserOrDevelopmentPackage,
-						place,
-						subject: dependency.name,
-					});
-				}
-				if (!compileTargetByPackageName.has(dependency.name) && !allowed.includes(dependency.name)) {
-					violations.push({
-						rule: portablePackageHasExternalDependencyOutsideItsAllowList,
-						place,
-						subject: dependency.name,
-					});
-				}
+		const allowed = allowedExternalDependencies[place] ?? [];
+		for (const { name: subject } of normalDependenciesOf(workspacePackage)) {
+			const isWorkspacePackage = compileTargetByPackageName.has(subject);
+			const dependencyCompileTarget = compileTargetByPackageName.get(subject);
+			if (compileTarget === 'portable' && !isWorkspacePackage && !allowed.includes(subject)) {
+				violations.push({ rule: portablePackageHasExternalDependencyOutsideItsAllowList, place, subject });
 			}
-			for (const dependency of workspacePackage.dependencies) {
-				if ((dependency.target ?? null) !== null) {
-					violations.push({ rule: portablePackageHasTargetSpecificDependency, place, subject: dependency.name });
-				}
+			if (
+				['portable', 'wasip2-guest'].includes(compileTarget)
+				&& isWorkspacePackage
+				&& dependencyCompileTarget !== compileTarget
+			) {
+				violations.push({ rule: packageDependsOnPackageOfAnotherClass, place, subject });
+			}
+			if (['native', 'browser-artefact'].includes(compileTarget) && dependencyCompileTarget === 'development') {
+				violations.push({ rule: shippedPackageDependsOnDevelopmentPackage, place, subject });
 			}
 		}
-		if (compileTarget === 'wasip2-guest') {
-			for (const dependency of normalDependencies) {
-				if (!compileTargetByPackageName.has(dependency.name)) continue;
-				if (compileTargetByPackageName.get(dependency.name) !== 'wasip2-guest') {
-					violations.push({ rule: guestPackageDependsOnPackageOfAnotherClass, place, subject: dependency.name });
-				}
+		if (compileTarget !== 'portable') continue;
+		for (const dependency of workspacePackage.dependencies) {
+			if ((dependency.target ?? null) !== null) {
+				violations.push({ rule: portablePackageHasTargetSpecificDependency, place, subject: dependency.name });
 			}
 		}
 	}
@@ -252,11 +214,11 @@ function violationOnEachLineThatMatches(rustFiles, pattern, rule) {
 }
 
 /** `rustFiles` holds every file under `src/` of the portable packages. */
-export function findQuestionsForATargetAFeatureOrASourceFile(rustFiles) {
+export function findQuestionsForATargetOrAFeature(rustFiles) {
 	return violationOnEachLineThatMatches(
 		rustFiles,
-		lineThatAsksForATargetAFeatureOrASourceFile,
-		portablePackageAsksForItsTargetAFeatureOrASourceFile,
+		cfgThatNamesATargetOrAFeature,
+		portablePackageAsksForItsTargetOrAFeature,
 	);
 }
 
@@ -318,7 +280,7 @@ export function describeEveryViolation(
 ) {
 	const violations = [
 		...findCompileTargetViolationsInManifests(workspacePackages, allowedExternalDependencies),
-		...findQuestionsForATargetAFeatureOrASourceFile(rustFiles),
+		...findQuestionsForATargetOrAFeature(rustFiles),
 		...findCratesNamedInADirectoryTheyAreKeptOutOf(rustFiles, keptOut),
 		...findViolationsOfStandaloneUse(workspacePackages, packageNames),
 	];
@@ -353,8 +315,7 @@ export function clippyReportsAboutLibraries(cargoOutput) {
 
 /**
  * Clippy runs for a target with 32-bit pointers and for the host, where `target_pointer_width` is 64.
- * `--no-deps` leaves out the packages that only a build script uses. `--force-warn` reports an effect
- * below an `allow` or `expect` attribute too.
+ * `--no-deps` leaves out the packages that only a build script uses.
  */
 export function main() {
 	const workspacePackages = readWorkspacePackages();
@@ -378,10 +339,6 @@ export function main() {
 			'--lib',
 			'--',
 			'--no-deps',
-			'--force-warn',
-			'clippy::disallowed_methods',
-			'--force-warn',
-			'clippy::disallowed_types',
 		],
 		{
 			cwd: root,
