@@ -282,10 +282,8 @@
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
-				"clippy.toml",
 				"scripts/check-crate-boundaries.mjs",
-				"scripts/check-fields-repeated-as-empty.mjs",
-				"scripts/check-readable-string-literals.mjs"
+				"scripts/clippy-for-portable-crates/**"
 			],
 			"outputs": []
 		},

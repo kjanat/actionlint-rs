@@ -2,30 +2,25 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
 	allowListEntriesWithoutADependency,
-	cfgPredicatesOfOneCompileTargetIn,
+	clippyReportsAboutLibraries,
 	crateNamesThatBuildForWebAssembly,
 	describeEveryViolation,
 	describeViolation,
 	directoryNamesACrateKeptOutOfIt,
 	exampleOfAStandalonePackageCanImportAnotherWorkspacePackage,
 	exampleOfAStandalonePackageRunsInNoTest,
-	filesOfModulesDeclaredForTestsOnly,
 	findCompileTargetViolationsInManifests,
-	findCompileTargetViolationsInSources,
 	findCratesNamedInADirectoryTheyAreKeptOutOf,
+	findQuestionsForTheTargetInSources,
 	findViolationsOfStandaloneUse,
 	guestPackageDependsOnPackageOfAnotherClass,
 	packagesWithoutACompileTarget,
+	portablePackageAsksForItsTargetOrAFeature,
 	portablePackageDependsOnGuestBrowserOrDevelopmentPackage,
 	portablePackageDependsOnNativePackage,
 	portablePackageHasExternalDependencyOutsideItsAllowList,
 	portablePackageHasTargetSpecificDependency,
-	portablePackageTakesSourceFromANamedFile,
-	portablePackageUsesCfgPredicate,
-	portablePackageUsesStandardLibraryEffect,
-	sourceFilesNamedIn,
 	standalonePackageHasNoExample,
-	standardLibraryEffectsOutsideTestsIn,
 } from './check-crate-boundaries.mjs';
 
 const packageWithoutAClass = (name) => ({ name, metadata: null, dependencies: [] });
@@ -232,606 +227,66 @@ test('a standalone package without an example that a test runs is reported', () 
 	]);
 });
 
-test('a path into a standard library module with effects is reported with its line', () => {
-	const source = rustSource(
-		'use std::fs;',
-		'use std::path::Path;',
-		'use std::process::{Command, Stdio};',
-		'',
-		'fn read(path: &Path) -> Vec<u8> {',
-		'    let _ = std::env::current_dir();',
-		'    std::thread::sleep(PAUSE);',
-		'    let _ = std::net::TcpStream::connect(ADDRESS);',
-		'    fs::read(path).unwrap()',
-		'}',
-	);
-	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [
-		{ line: 1, effect: 'std::fs' },
-		{ line: 3, effect: 'std::process' },
-		{ line: 6, effect: 'std::env' },
-		{ line: 7, effect: 'std::thread' },
-		{ line: 8, effect: 'std::net' },
-	]);
-});
-
-test('a module with effects inside a use group of std is reported', () => {
-	const source = rustSource(
-		'use std::{',
-		'    collections::BTreeMap,',
-		'    fs::{self, File},',
-		'    io,',
-		'    thread,',
-		'};',
-	);
-	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [
-		{ line: 3, effect: 'std::fs' },
-		{ line: 5, effect: 'std::thread' },
-	]);
-});
-
-test('a read of the system clock is reported, and a clock type alone is accepted', () => {
-	const source = rustSource(
-		'use std::time::{Duration, Instant, SystemTime};',
-		'',
-		'fn age(written: SystemTime, started: Instant) -> Duration {',
-		'    let _ = Instant::now() - started;',
-		'    std::time::SystemTime::now().duration_since(written).unwrap()',
-		'}',
-	);
-	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [
-		{ line: 4, effect: 'Instant::now' },
-		{ line: 5, effect: 'SystemTime::now' },
-	]);
-});
-
-test('an effect in a test item, a comment or a string is accepted', () => {
-	const source = rustSource(
-		'/// Reads no file: `std::fs::read` stays in the host.',
-		'const HELP: &str = "std::env::var names the variable";',
-		'',
-		'#[cfg(test)]',
-		'use std::fs;',
-		'',
-		'#[test]',
-		'fn reads_the_fixture() {',
-		'    std::fs::read("fixture").unwrap();',
-		'}',
-		'',
-		'#[cfg(test)]',
-		'mod tests {',
-		'    #[test]',
-		'    fn waits() {',
-		'        std::thread::sleep(PAUSE);',
-		'    }',
-		'}',
-	);
-	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), []);
-});
-
-const productFunctionThatReadsAFile = 'fn product() { std::fs::read("x"); }';
-const testItemsBeforeAProductFunction = {
-	'the last field of a struct': ['struct Probe {', '    #[cfg(test)]', '    runs: u8,', '}'],
-	'the last field of a struct without a comma': ['struct Probe {', '    #[cfg(test)]', '    runs: u8', '}'],
-	'a unit variant of an enum': ['enum Probe {', '    #[cfg(test)]', '    Fixture,', '}'],
-	'a function with an associated type in a parameter': [
-		'#[cfg(test)]',
-		'fn count(bytes: impl Iterator<Item = u8>) { std::fs::read("fixture"); }',
-	],
-	'a function with an associated type in its return type': [
-		'#[cfg(test)]',
-		'fn bytes() -> impl Iterator<Item = u8> { std::fs::read("fixture") }',
-	],
-	'a function with an associated type in a where clause': [
-		'#[cfg(test)]',
-		'fn count<Bytes>(bytes: Bytes) where Bytes: Iterator<Item = Vec<u8>> { std::fs::read("fixture"); }',
-	],
-	'a struct with a default for a constant parameter': [
-		'#[cfg(test)]',
-		'struct Probe<const RUNS: usize = 3> { file: std::fs::File }',
-	],
-	'a constant whose type holds a comma': ['#[cfg(test)]', 'const FILES: Option<(u8, std::fs::File)> = None;'],
-	'a macro call with a comma': ['#[cfg(test)]', 'declare_probe!(first, std::fs::File);'],
-};
-for (const [item, lines] of Object.entries(testItemsBeforeAProductFunction)) {
-	test(`an effect in product code is reported after ${item} for tests only`, () => {
-		assert.deepEqual(standardLibraryEffectsOutsideTestsIn(rustSource(...lines, productFunctionThatReadsAFile)), [
-			{ line: lines.length + 1, effect: 'std::fs' },
-		]);
-	});
-}
-
-test('an effect in the product field after a field for tests only is reported', () => {
-	const source = rustSource(
-		'struct Probe {',
-		'    #[cfg(test)]',
-		'    pub(crate) runs: u8,',
-		'    file: std::fs::File,',
-		'}',
-		productFunctionThatReadsAFile,
-	);
-	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [
-		{ line: 4, effect: 'std::fs' },
-		{ line: 6, effect: 'std::fs' },
-	]);
-});
-
-test('a field for tests only ends after the comma inside its generic arguments', () => {
-	const source = rustSource(
-		'struct Probe {',
-		'    #[cfg(test)]',
-		'    files: BTreeMap<String, std::fs::File>,',
-		'    process: std::process::Child,',
-		'}',
-		productFunctionThatReadsAFile,
-	);
-	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [
-		{ line: 4, effect: 'std::process' },
-		{ line: 6, effect: 'std::fs' },
-	]);
-});
-
-test('an argument and a match arm for tests only end before the product code beside them', () => {
-	const source = rustSource(
-		'fn first(#[cfg(test)] runs: u8) { std::fs::read("x"); }',
-		'fn second(runs: u8) {',
-		'    match runs {',
-		'        #[cfg(test)]',
-		'        count if count < 3 => std::env::vars(),',
-		'        _ => std::thread::yield_now(),',
-		'    }',
-		'}',
-	);
-	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [
-		{ line: 1, effect: 'std::fs' },
-		{ line: 6, effect: 'std::thread' },
-	]);
-});
-
-const armsAndFieldsWithAShiftForTestsOnly = {
-	'a match arm that shifts': [
-		'match runs {',
-		'    #[cfg(test)]',
-		'    4 => 1 << 4,',
-		'    _ => std::env::vars(),',
-		'}',
-	],
-	'a match arm that shifts and assigns': [
-		'match runs {',
-		'    #[cfg(test)]',
-		'    4 => mask <<= 4,',
-		'    _ => std::env::vars(),',
-		'}',
-	],
-	'a match arm with a shift in its guard': [
-		'match runs {',
-		'    #[cfg(test)]',
-		'    count if count << 1 == 4 => 2,',
-		'    _ => std::env::vars(),',
-		'}',
-	],
-	'a field of a struct literal that shifts': [
-		'Probe {',
-		'    #[cfg(test)]',
-		'    mask: 1 << 4,',
-		'    variables: std::env::vars(),',
-		'}',
-	],
-};
-for (const [item, lines] of Object.entries(armsAndFieldsWithAShiftForTestsOnly)) {
-	test(`an effect in product code is reported after ${item} for tests only`, () => {
-		assert.deepEqual(standardLibraryEffectsOutsideTestsIn(rustSource('fn product() {', ...lines, '}')), [
-			{ line: 5, effect: 'std::env' },
-		]);
-	});
-}
-
-const statementsAndArmsWithABodyForTestsOnly = {
-	'a match arm with a range pattern': ['match runs {', '#[cfg(test)]', '1..=3 => {', 'std::fs::read("x");', '}'],
-	'a match arm with an if let guard': [
-		'match runs {',
-		'#[cfg(test)]',
-		'count if let Some(probe) = probe(count) => {',
-		'std::fs::read("x");',
-		'}',
-	],
-	'a match arm with an if let guard and a labelled block': [
-		'match runs {',
-		'#[cfg(test)]',
-		"count if let Some(probe) = probe(count) => 'probe: {",
-		'std::fs::read("x");',
-		'}',
-	],
-	'a match arm with a struct pattern': [
-		'match runs {',
-		'#[cfg(test)]',
-		'Probe { runs } | Fixture { runs } if runs > 3 => {',
-		'std::fs::read("x");',
-		'}',
-	],
-	'an if let statement': ['{', '#[cfg(test)]', 'if let Some(probe) = probe() {', 'std::fs::read("x");', '}'],
-	'an if let statement with a struct pattern': [
-		'{',
-		'#[cfg(test)]',
-		'if let Probe { runs } = probe() {',
-		'std::fs::read("x");',
-		'}',
-	],
-	'an if let statement with an else block': [
-		'{',
-		'#[cfg(test)]',
-		'if let Some(probe) = unsafe { probe() } {',
-		'} else { std::fs::read("x");',
-		'}',
-	],
-	'a while let statement with a label': [
-		'{',
-		'#[cfg(test)]',
-		"'probe: while let Some(probe) = probe() {",
-		'std::fs::read("x");',
-		'}',
-	],
-	'a for statement with a struct pattern': [
-		'{',
-		'#[cfg(test)]',
-		'for Probe { runs } in probes {',
-		'std::fs::read("x");',
-		'}',
-	],
-	'a for statement over a range': ['{', '#[cfg(test)]', 'for run in 0..=3 {', 'std::fs::read("x");', '}'],
-	'an if statement with a closure that assigns': [
-		'{',
-		'#[cfg(test)]',
-		'if runs.any(|run| { seen = run; true }) {',
-		'std::fs::read("x");',
-		'}',
-	],
-};
-for (const [item, lines] of Object.entries(statementsAndArmsWithABodyForTestsOnly)) {
-	test(`an effect in product code is reported after the body of ${item} for tests only`, () => {
-		const productCode = lines[0] === '{' ? 'std::env::vars();' : '_ => std::env::vars(),';
-		assert.deepEqual(
-			standardLibraryEffectsOutsideTestsIn(rustSource('fn product() {', ...lines, productCode, '}', '}')),
-			[{ line: 7, effect: 'std::env' }],
-		);
-	});
-}
-
-const otherItemsForTestsOnly = {
-	'a function below an attribute with nested brackets': [
-		'#[cfg(test)]',
-		'#[probe(runs = [[1], [2]], count = 3)]',
-		'fn probe() {}',
-		'fn product() { std::env::vars(); }',
-	],
-	'a field with the name union': ['struct Probe {', '#[cfg(test)]', 'union: u8,', 'variables: std::env::Vars,', '}'],
-	'a tuple field with a function pointer': [
-		'struct Probe(',
-		'#[cfg(test)]',
-		'pub unsafe extern "C" fn(u8, u8) -> u8,',
-		'std::env::Vars,',
-		');',
-	],
-	'a macro call in an array': ['const PROBES: [Probe; 2] = [', '#[cfg(test)]', 'probe![1],', 'std::env::vars(),', '];'],
-	'a match arm with a macro call as its pattern': [
-		'fn product() { match runs {',
-		'#[cfg(test)]',
-		'probe!() => 1 >> 4,',
-		'_ => std::env::vars(),',
-		'} }',
-	],
-	'a generic parameter': ['', '', 'fn product<#[cfg(test)] Probe>() {', 'std::env::vars();', '}'],
-	'a generic parameter with a default': [
-		'',
-		'',
-		'struct Probe<#[cfg(test)] Runs = Vec<Vec<u8>>>(',
-		'std::env::Vars,',
-		');',
-	],
-};
-for (const [item, lines] of Object.entries(otherItemsForTestsOnly)) {
-	test(`an effect in product code is reported after ${item} for tests only`, () => {
-		assert.deepEqual(standardLibraryEffectsOutsideTestsIn(rustSource(...lines)), [{ line: 4, effect: 'std::env' }]);
-	});
-}
-
-const productCodeAfterAParameterForTestsOnly = {
-	'the only constant parameter of a function': 'fn product<#[cfg(test)] const RUNS: usize>() { std::fs::read("x"); }',
-	'a constant parameter before another parameter':
-		'fn product<#[cfg(test)] const RUNS: usize, Bytes>() { std::fs::read("x"); }',
-	'a constant parameter after another parameter':
-		'fn product<Bytes, #[cfg(test)] const RUNS: usize>() { std::fs::read("x"); }',
-	'a constant parameter of an impl block':
-		'impl<#[cfg(test)] const RUNS: usize> Probe<RUNS> { fn product() { std::fs::read("x"); } }',
-	'a constant parameter with a default': 'struct Probe<#[cfg(test)] const RUNS: usize = 3> { file: std::fs::File }',
-	'the parameter of a closure': 'fn product() { let read = |#[cfg(test)] runs: u8| std::fs::read("x"); }',
-	'the parameter of a closure with a block':
-		'fn product() { let read = |#[cfg(test)] runs: u8| { std::fs::read("x") }; }',
-	'the last parameter of a closure': 'fn product() { let read = |path, #[cfg(test)] runs| std::fs::read(path); }',
-};
-for (const [parameter, source] of Object.entries(productCodeAfterAParameterForTestsOnly)) {
-	test(`an effect in product code is reported after ${parameter} for tests only`, () => {
-		assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [{ line: 1, effect: 'std::fs' }]);
-	});
-}
-
-test('a match arm for tests only with an or-pattern or a closure ends before the product arm after it', () => {
-	const source = rustSource(
-		'fn product() {',
-		'    match runs {',
-		'        #[cfg(test)]',
-		'        A | B => std::fs::read("x"),',
-		'        #[cfg(test)]',
-		'        4 => |x| std::fs::read("x"),',
-		'        _ => std::env::vars(),',
-		'    }',
-		'}',
-	);
-	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [{ line: 7, effect: 'std::env' }]);
-});
-
-test('a borrowed closure for tests only as an argument ends after its body', () => {
-	const source = rustSource(
-		'fn product() {',
-		'    probe(',
-		'        #[cfg(test)]',
-		'        &|path| std::fs::read(path),',
-		'        std::env::vars(),',
-		'    );',
-		'}',
-	);
-	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [{ line: 5, effect: 'std::env' }]);
-});
-
-test('std under another name is reported', () => {
-	const source = rustSource(
-		'use std as standard;',
-		'use ::std as absolute;',
-		'use std::{self as grouped, collections::BTreeMap};',
-		'#[cfg(test)]',
-		'use std as standard_of_tests;',
-	);
-	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [
-		{ line: 1, effect: 'std under another name' },
-		{ line: 2, effect: 'std under another name' },
-		{ line: 3, effect: 'std under another name' },
-	]);
-});
-
-test('a glob import of std is reported, and a glob import of one of its modules is accepted', () => {
-	const source = rustSource('use std::*;', 'use std::{*};', 'use std::collections::*;');
-	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [
-		{ line: 1, effect: 'std under another name' },
-		{ line: 2, effect: 'std under another name' },
-	]);
-});
-
-test('a clock type under another name is reported', () => {
-	const source = rustSource('use std::time::Instant as Clock;', 'use std::time::{Duration, SystemTime as Now};');
-	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [
-		{ line: 1, effect: 'clock read through Instant under another name' },
-		{ line: 2, effect: 'clock read through SystemTime under another name' },
-	]);
-});
-
-test('a call of elapsed is reported, and a field with that name is accepted', () => {
-	const source = rustSource(
-		'fn age(report: &Report) -> Duration {',
-		'    let _ = report.elapsed;',
-		'    SystemTime::UNIX_EPOCH.elapsed().unwrap()',
-		'}',
-	);
-	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [
-		{ line: 3, effect: 'clock read through elapsed()' },
-	]);
-});
-
 for (
-	const method of [
-		'exists',
-		'try_exists',
-		'is_file',
-		'is_dir',
-		'is_symlink',
-		'canonicalize',
-		'read_dir',
-		'metadata',
-		'symlink_metadata',
-		'read_link',
+	const line of [
+		'#[cfg(not(target_arch = "wasm32"))]',
+		'#[cfg(all(test, unix))]',
+		'#[cfg(all(not(test), unix))]',
+		'#[cfg(all(target_pointer_width = "64", windows))]',
+		'#[cfg(feature = "serde")]',
+		'#[cfg_attr(feature = "serde", derive(Serialize))]',
+		"const SEPARATOR: char = if cfg!(windows) { '\\\\' } else { '/' };",
+		'fn separators() { cfg![windows]; }',
+		'#[cfg(any(',
+		'#[cfg(',
+		'cfg_select! { test => 1, unix => 2 }',
+		'let system = std::env::consts::OS;',
+		'use std::env::{self, consts::OS};',
+		'/// `#[cfg(windows)]` in a comment',
 	]
 ) {
-	test(`a call of the Path method ${method} is reported`, () => {
-		const source = rustSource('fn probe(path: &Path) {', `    path.${method}();`, `    path.${method}(CONTEXT);`, '}');
-		assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [{ line: 2, effect: 'std::fs through Path' }]);
+	test(`a line that asks for a target or a feature is reported: ${line}`, () => {
+		const rustFiles = [{ path: 'crates/cache/src/lib.rs', text: rustSource('mod files;', line, 'mod more_files;') }];
+		assert.deepEqual(findQuestionsForTheTargetInSources(rustFiles), [
+			{
+				rule: portablePackageAsksForItsTargetOrAFeature,
+				place: 'crates/cache/src/lib.rs',
+				line: 2,
+				subject: line,
+			},
+		]);
 	});
 }
 
-test('every path attribute is reported, one for tests only included', () => {
-	const source = rustSource(
-		'#[path = "../native/files.rs"]',
-		'mod files;',
-		'#[cfg(test)]',
-		'#[path = "../tests/files.rs"]',
-		'mod files_of_tests;',
-	);
-	assert.deepEqual(sourceFilesNamedIn(source), [
-		{ line: 1, source: '#[path = "../native/files.rs"]' },
-		{ line: 4, source: '#[path = "../tests/files.rs"]' },
-	]);
-});
-
-test('every include! is reported, and include_str! and include_bytes! are accepted', () => {
-	const source = rustSource(
-		'include!("../native/more.rs");',
-		'std::include!["../native/most.rs"];',
-		'include!(concat!(env!("CARGO_MANIFEST_DIR"), "/native/rest.rs"));',
-		'const TEXT: &str = include_str!("text.txt");',
-		'const BYTES: &[u8] = include_bytes!("bytes.bin");',
-	);
-	assert.deepEqual(sourceFilesNamedIn(source), [
-		{ line: 1, source: 'include!("../native/more.rs")' },
-		{ line: 2, source: 'include!("../native/most.rs")' },
-		{ line: 3, source: 'include!(concat!(env!("CARGO_MANIFEST_DIR"), "/native/rest.rs"))' },
-	]);
-});
-
-test('an include! of the output of a build script is accepted', () => {
-	const source = rustSource(
-		'include!(concat!(env!("OUT_DIR"), "/table.rs"));',
-		'include!(concat!(',
-		'    env!("OUT_DIR"),',
-		'    "/other_table.rs",',
-		'));',
-	);
-	assert.deepEqual(sourceFilesNamedIn(source), []);
-});
-
-test('a path attribute and an include! of a portable package are violations', () => {
-	const path = 'crates/cache/src/lib.rs';
-	const text = rustSource('#[path = "../native/files.rs"]', 'mod files;', 'include!("../native/more.rs");');
-	assert.deepEqual(findCompileTargetViolationsInSources([{ path, text }]), [
-		{
-			rule: portablePackageTakesSourceFromANamedFile,
-			place: path,
-			line: 1,
-			subject: '#[path = "../native/files.rs"]',
-		},
-		{
-			rule: portablePackageTakesSourceFromANamedFile,
-			place: path,
-			line: 3,
-			subject: 'include!("../native/more.rs")',
-		},
-	]);
-});
-
-test('a cfg predicate that names a target or a feature is reported with its line', () => {
-	const source = rustSource(
-		'#[cfg(not(target_arch = "wasm32"))]',
-		'mod native_file_system;',
-		'#[cfg(all(test, unix))]',
-		'mod permissions;',
-		'#[cfg_attr(feature = "serde", derive(Serialize))]',
-		'struct Finding;',
-		"const SEPARATOR: char = if cfg!(windows) { '\\\\' } else { '/' };",
-		'#[cfg(any(',
-		'    target_os = "linux",',
-		'    target_os = "macos",',
-		'))]',
-		'fn cache_directory() {}',
-		'cfg_select! {',
-		'    // The host names its root.',
-		'    unix => { fn root() {} }',
-		'    all(windows, target_os = "windows") => drive(first, second),',
-		'    _ => {}',
-		'}',
-		'fn separators() { cfg![windows]; cfg!{unix}; }',
-	);
-	assert.deepEqual(cfgPredicatesOfOneCompileTargetIn(source), [
-		{ line: 1, predicate: 'not(target_arch = "wasm32")' },
-		{ line: 3, predicate: 'all(test, unix)' },
-		{ line: 5, predicate: 'feature = "serde"' },
-		{ line: 7, predicate: 'windows' },
-		{ line: 8, predicate: 'any( target_os = "linux", target_os = "macos", )' },
-		{ line: 15, predicate: 'unix' },
-		{ line: 16, predicate: 'all(windows, target_os = "windows")' },
-		{ line: 19, predicate: 'windows' },
-		{ line: 19, predicate: 'unix' },
-	]);
-});
-
-test('a cfg_select! arm is reported with its line after an arm whose expression holds a comma or a <', () => {
-	for (
-		const expression of [
-			'HashMap::<u8, u8>::new()',
-			'BTreeMap::<u8, Vec<(u8, u8)>>::from([(1, second)])',
-			'<Probe as Into<Pair<u8, u8>>>::into(first)',
-			'1 << 2',
-			'1<<2',
-			'first<second',
-		]
-	) {
-		const source = rustSource(
-			'const RUNS: Runs = cfg_select! {',
-			`    test => ${expression},`,
-			'    windows => 1 << 2,',
-			'    unix => HashMap::<u8, u8>::new(),',
-			'    _ => HashMap::new(),',
-			'};',
-		);
-		assert.deepEqual(
-			cfgPredicatesOfOneCompileTargetIn(source),
-			[{ line: 3, predicate: 'windows' }, { line: 4, predicate: 'unix' }],
-			expression,
-		);
-	}
-});
-
 test('a cfg predicate of test and target_pointer_width is accepted', () => {
-	const source = rustSource(
+	const text = rustSource(
 		'#[cfg(test)]',
 		'mod tests;',
 		'#[cfg(target_pointer_width = "64")]',
 		'const WIDEST: usize = 1 << 40;',
 		'#[cfg(all(test, not(target_pointer_width = "16")))]',
 		'mod wide_tests;',
-		'#[cfg_attr(test, derive(PartialEq))]',
-		'struct Finding;',
-		'const IN_A_TEST: bool = cfg!(test);',
-		'cfg_select! {',
-		'    // A test counts its calls.',
-		'    test => { const CALLS: u8 = 1; }',
-		'    target_pointer_width = "64" => first(second, third),',
-		'    not(test) => HashMap::<u8, u8>::new(),',
-		'    _ => {}',
-		'}',
-		'/// `#[cfg(windows)]` stays out of this crate.',
-		'fn configure(cfg: Settings) {}',
+		'const RUNS: u8 = if cfg!(test) { 1 } else { 2 };',
+		'fn configure(cfg: Settings) { let unix = f64::consts::PI; }',
 	);
-	assert.deepEqual(cfgPredicatesOfOneCompileTargetIn(source), []);
+	assert.deepEqual(findQuestionsForTheTargetInSources([{ path: 'crates/cache/src/lib.rs', text }]), []);
 });
 
-test('a module declared for tests only is a test file, with its submodules', () => {
-	const rustFiles = [
-		{ path: 'crates/model/src/lib.rs', text: rustSource('mod graph;', '#[cfg(test)]', 'mod tests;') },
-		{ path: 'crates/model/src/tests.rs', text: 'mod fixtures;' },
-		{ path: 'crates/model/src/tests/fixtures.rs', text: '' },
-		{ path: 'crates/model/src/graph.rs', text: rustSource('mod walk;', '#[cfg(test)]', 'mod walk_tests;') },
-		{ path: 'crates/model/src/graph/walk.rs', text: '' },
-		{ path: 'crates/model/src/graph/walk_tests.rs', text: '' },
-		{ path: 'crates/model/src/walk_tests.rs', text: '' },
-		{ path: 'crates/model/src/syntax/mod.rs', text: rustSource('#[cfg(test)]', 'mod parser_tests;') },
-		{ path: 'crates/model/src/syntax/parser_tests.rs', text: '' },
-		{ path: 'crates/tool/src/main.rs', text: rustSource('#[cfg(test)]', 'mod flag_tests;') },
-		{ path: 'crates/tool/src/flag_tests.rs', text: '' },
-	];
-	assert.deepEqual([...filesOfModulesDeclaredForTestsOnly(rustFiles)].sort(), [
-		'crates/model/src/graph/walk_tests.rs',
-		'crates/model/src/syntax/parser_tests.rs',
-		'crates/model/src/tests.rs',
-		'crates/model/src/tests/fixtures.rs',
-		'crates/tool/src/flag_tests.rs',
-	]);
-});
-
-test('an effect in a test file is accepted, and a cfg predicate there is reported', () => {
-	const rustFiles = [
-		{
-			path: 'crates/cache/src/lib.rs',
-			text: rustSource('use std::time::SystemTime;', '#[cfg(test)]', 'mod tests;', 'fn now() { SystemTime::now(); }'),
-		},
-		{
-			path: 'crates/cache/src/tests.rs',
-			text: rustSource('use std::fs;', '#[cfg(unix)]', 'fn mode() {}'),
-		},
-	];
-	assert.deepEqual(findCompileTargetViolationsInSources(rustFiles), [
-		{
-			rule: portablePackageUsesStandardLibraryEffect,
-			place: 'crates/cache/src/lib.rs',
-			line: 4,
-			subject: 'SystemTime::now',
-		},
-		{ rule: portablePackageUsesCfgPredicate, place: 'crates/cache/src/tests.rs', line: 2, subject: 'unix' },
+test('Clippy reports count once, and a warning about a build script is left out', () => {
+	const report = (kind, level, rendered) =>
+		JSON.stringify({ reason: 'compiler-message', target: { kind: [kind] }, message: { level, rendered } });
+	const cargoOutput = rustSource(
+		report('custom-build', 'warning', 'warning: the build script reads a file'),
+		report('custom-build', 'error', 'error: the build script fails to compile'),
+		JSON.stringify({ reason: 'compiler-artifact', target: { kind: ['lib'] } }),
+		report('lib', 'warning', 'warning: the library reads a file'),
+		report('lib', 'warning', 'warning: the library reads a file'),
+		JSON.stringify({ reason: 'build-finished', success: false }),
+		'',
+	);
+	assert.deepEqual(clippyReportsAboutLibraries(cargoOutput), [
+		'error: the build script fails to compile',
+		'warning: the library reads a file',
 	]);
 });
 
@@ -841,7 +296,6 @@ test('a crate that is kept out of a directory is reported in each file below it,
 		{
 			path: 'crates/server/src/editor_features/hover.rs',
 			text: rustSource(
-				'/// `lsp_types::Hover` stays in the protocol modules.',
 				'use crate::protocol::lsp_types_of_a_hover;',
 				'#[cfg(test)]',
 				'mod tests { use lsp_types::Hover; }',
@@ -854,14 +308,14 @@ test('a crate that is kept out of a directory is reported in each file below it,
 		{
 			rule: directoryNamesACrateKeptOutOfIt,
 			place: 'crates/server/src/editor_features/hover.rs',
-			line: 4,
-			subject: 'lsp_types',
+			line: 3,
+			subject: 'mod tests { use lsp_types::Hover; }',
 		},
 		{
 			rule: directoryNamesACrateKeptOutOfIt,
 			place: 'crates/server/src/editor_features/rename/edits.rs',
 			line: 1,
-			subject: 'lsp_types',
+			subject: 'fn edit() -> ::lsp_types::TextEdit {}',
 		},
 	]);
 });
@@ -869,11 +323,11 @@ test('a crate that is kept out of a directory is reported in each file below it,
 test('a violation reads as its place, its rule and its subject', () => {
 	assert.deepEqual(
 		[
-			{ rule: portablePackageUsesCfgPredicate, place: 'crates/cache/src/lib.rs', line: 7, subject: 'unix' },
+			{ rule: directoryNamesACrateKeptOutOfIt, place: 'crates/cache/src/lib.rs', line: 7, subject: 'use lsp_types;' },
 			{ rule: portablePackageDependsOnNativePackage, place: 'pipeline', subject: 'host' },
 		].map(describeViolation),
 		[
-			'crates/cache/src/lib.rs:7: cfg predicate of a portable package other than test and target_pointer_width: unix',
+			'crates/cache/src/lib.rs:7: crate kept out of this directory: use lsp_types;',
 			'pipeline: normal dependency of a portable package on a native package: host',
 		],
 	);
@@ -886,16 +340,15 @@ test('the check prints the violations of every rule, then the entries to delete'
 		packageWithoutAClass('unlabelled'),
 	];
 	const rustFiles = [
-		{ path: 'crates/syntax/src/lib.rs', text: rustSource('use std::fs;', '#[cfg(unix)]', 'fn mode() {}') },
+		{ path: 'crates/syntax/src/lib.rs', text: rustSource('#[cfg(unix)]', 'fn mode() {}') },
 	];
 	const allowed = { syntax: ['strsim', 'serde'] };
 	const keptOut = { 'crates/syntax/src': ['mode'], 'crates/syntax/src/moved': ['mode'] };
 	assert.deepEqual(describeEveryViolation(workspacePackages, rustFiles, allowed, keptOut, ['globs']), [
 		'unlabelled: [package.metadata.actionlint] compile-target is missing or is none of portable, native, wasip2-guest, browser-artefact, development',
 		'syntax: normal dependency of a portable package on a native package: host',
-		'crates/syntax/src/lib.rs:1: standard library effect of a portable package outside tests: std::fs',
-		'crates/syntax/src/lib.rs:2: cfg predicate of a portable package other than test and target_pointer_width: unix',
-		'crates/syntax/src/lib.rs:3: crate kept out of this directory: mode',
+		'crates/syntax/src/lib.rs:1: portable package asks for its target or a feature: #[cfg(unix)]',
+		'crates/syntax/src/lib.rs:2: crate kept out of this directory: fn mode() {}',
 		'globs: example of a standalone package is missing: examples/',
 		'syntax: the allow-list of external dependencies names serde, a normal dependency that the manifest lacks; delete the entry in scripts/check-crate-boundaries.mjs',
 		'crates/syntax/src/moved: the list of crates kept out of a directory names a directory without Rust files; correct the entry in scripts/check-crate-boundaries.mjs',

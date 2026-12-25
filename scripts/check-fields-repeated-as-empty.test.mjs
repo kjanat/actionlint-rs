@@ -1,14 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, relative, sep } from 'node:path';
 import { test } from 'node:test';
 
-import {
-	fieldsRepeatedAsEmpty,
-	mostLiteralsThatGiveOneFieldAnEmptyValue,
-	rustSourceFilesBelow,
-} from './check-fields-repeated-as-empty.mjs';
+import { fieldsRepeatedAsEmpty, mostLiteralsThatGiveOneFieldAnEmptyValue } from './check-fields-repeated-as-empty.mjs';
 
 const measurementsWithoutAMessage = (count, firstRun = 1) =>
 	Array.from({ length: count }, (_, index) => `    Measurement { run: ${firstRun + index}, message: None },`);
@@ -232,37 +225,6 @@ test('a test function with more attributes ends at its own closing brace', () =>
 		'const PRODUCT: Measurement = Measurement { run: 9, message: None };',
 	].join('\n');
 	assert.deepStrictEqual(fieldsRepeatedAsEmpty([{ path: 'crates/probe/src/table.rs', text }]), []);
-});
-
-test('a directory named target or upstream is read inside src and skipped elsewhere', () => {
-	const directory = mkdtempSync(join(tmpdir(), 'rust-source-files-'));
-	try {
-		for (
-			const path of [
-				'probe/src/lib.rs',
-				'probe/src/target/architecture.rs',
-				'probe/src/model/upstream/commit.rs',
-				'probe/target/generated.rs',
-				'probe/upstream/src/checkout.rs',
-			]
-		) {
-			mkdirSync(dirname(join(directory, path)), { recursive: true });
-			writeFileSync(join(directory, path), '');
-		}
-		const filesBelow = (start) =>
-			rustSourceFilesBelow(join(directory, start))
-				.map((file) => relative(directory, file).split(sep).join('/'))
-				.sort();
-		const filesInsideSrc = [
-			'probe/src/lib.rs',
-			'probe/src/model/upstream/commit.rs',
-			'probe/src/target/architecture.rs',
-		];
-		assert.deepStrictEqual(filesBelow('.'), filesInsideSrc);
-		assert.deepStrictEqual(filesBelow('probe/src'), filesInsideSrc);
-	} finally {
-		rmSync(directory, { recursive: true });
-	}
 });
 
 test('a long table of literals is checked in time proportional to its length', () => {

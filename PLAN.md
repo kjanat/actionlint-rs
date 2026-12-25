@@ -72,7 +72,9 @@ The workspace has 22 packages. Each declares one compile-target class under
 what a class allows:
 
 - `portable`: one source for `wasm32-unknown-unknown` and for the host, without
-  file, process, thread, network or clock access. The workspace crates it
+  access to files, processes, threads, the network, environment variables or the
+  clock. Clippy refuses each such call and type with
+  `scripts/clippy-for-portable-crates/clippy.toml`. The workspace crates it
   depends on are portable too.
 - `native`: runs on the host.
 - `wasip2-guest`: a plugin, or a library that a plugin links.

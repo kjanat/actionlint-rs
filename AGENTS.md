@@ -178,13 +178,13 @@ The compile-target class is `portable`, `native`, `wasip2-guest`, `browser-artef
 A `portable` crate is one source for `wasm32-unknown-unknown` and for the host.
 `mise run lint` fails on a crate without a class, and on a `portable` crate with one of these:
 
-- a Clippy warning or a build failure for WebAssembly
+- a Clippy warning or a build failure for WebAssembly or for the host
 - a normal dependency on a crate of another class
-- `std::fs`, `std::process`, `std::thread`, `std::env`, `std::net`, `SystemTime::now` or `Instant::now` outside tests
-- a `Path` method that reads the file system, such as `exists()`, or `elapsed()` outside tests
-- `std` or a clock type under another name outside tests
-- a `#[path]` attribute, or an `include!` of a file other than the output of a build script
-- a `cfg` predicate with a name other than `test` and `target_pointer_width`
+- a call or a type of the standard library that touches files, processes, threads, the network,
+  environment variables or the clock, outside tests.
+  `scripts/clippy-for-portable-crates/clippy.toml` lists them for Clippy and says where such code goes
+- a `cfg` predicate with a name other than `test` and `target_pointer_width`, a `cfg_attr`, a
+  `cfg_select!` or `std::env::consts`, in a comment or a test too
 - a dependency under a `[target.…]` table
 - an external dependency outside the list that `scripts/check-crate-boundaries.mjs` keeps for that crate
 
