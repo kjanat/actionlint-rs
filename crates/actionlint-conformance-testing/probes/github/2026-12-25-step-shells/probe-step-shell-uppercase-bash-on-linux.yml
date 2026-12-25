@@ -1,0 +1,12 @@
+name: probe step shell uppercase bash on linux
+on:
+  push:
+    branches: ["probe/2026-12-25-conditions-and-shells-follow-up"]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - run: echo probe
+        shell: BASH

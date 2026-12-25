@@ -11,6 +11,7 @@ use actionlint_project_model::{
 };
 use actionlint_workflow_documents::model::{DocumentKind, StepExecution, StepSequenceOwner};
 use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
+use indoc::indoc;
 
 fn project_of_one_document(text: &str, kind: DocumentKind) -> Project {
     let (name, role) = match kind {
@@ -272,6 +273,42 @@ fn a_shell_expression_with_literal_outcomes_gives_one_script_per_outcome() {
             )],
             vec![ShellOutcome::ScriptLanguageUnknown(
                 UnknownScriptLanguageReason::JobContainerUnknown
+            )],
+        ]
+    );
+}
+
+/// GitHub failed a step with `shell: BASH` on ubuntu-slim with "BASH: command not found".
+///
+/// - [run 51735185031][uppercase-bash]
+///
+/// [uppercase-bash]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185031
+#[test]
+fn a_built_in_shell_name_in_another_case_is_an_unknown_shell_on_a_linux_runner() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          linux:
+            runs-on: ubuntu-slim
+            steps:
+              - run: echo
+                shell: BASH
+          windows:
+            runs-on: windows-latest
+            steps:
+              - run: echo
+                shell: BASH
+    "#};
+    similar_asserts::assert_eq!(
+        actual: shell_outcomes_of_workflow(workflow, &CustomShells::default()),
+        expected: [
+            vec![unknown_shell("BASH")],
+            vec![command(
+                "bash",
+                "BASH",
+                StepShellOrigin::Selected(SettingOrigin::Step),
+                "BASH",
+                Some(sh_family(ShellDialect::Bash, &[("errexit", true), ("pipefail", true)]))
             )],
         ]
     );

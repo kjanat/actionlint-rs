@@ -1,9 +1,6 @@
 use indoc::{formatdoc, indoc};
 
-use actionlint_project_model::step_shells::{
-    PossibleStepShell, ShellArgumentPlatform, StepShellCommandLine, StepShellOrigin,
-    UnknownStepShell,
-};
+use actionlint_project_model::step_shells::{PossibleStepShell, StepShellOrigin, UnknownStepShell};
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DefaultShell, DocumentId, DocumentRole,
     EffectiveShell, EffectiveWorkingDirectory, InheritedEnvironment, Project, ProjectBuilder,
@@ -694,6 +691,8 @@ fn callers_with_different_runners_give_one_invocation_each_and_equal_callers_mer
     );
 }
 
+type CommandWithOrigin = Result<(String, StepShellOrigin), UnknownStepShell>;
+
 /// GitHub ran a composite step with an empty shell under `bash -e {0}` on Linux, pwsh on Windows
 /// and `sh -e {0}` in a job container. The run defaults of each calling job named another shell.
 ///
@@ -732,7 +731,7 @@ fn an_empty_shell_of_a_composite_step_is_the_default_shell_where_the_calling_job
             steps:
               - uses: ./local
     "#};
-    let shells_under = |shell: &str, workflow: Option<&str>| -> Vec<Vec<PossibleStepShell>> {
+    let shells_under = |shell: &str, workflow: Option<&str>| -> Vec<Vec<CommandWithOrigin>> {
         let manifest = formatdoc! {r#"
             name: n
             description: d
@@ -748,65 +747,40 @@ fn an_empty_shell_of_a_composite_step_is_the_default_shell_where_the_calling_job
         call_graph
             .step_sequence_invocations(step.document, step.owner)
             .iter()
-            .map(|invocation| step.possible_shells(invocation))
+            .map(|invocation| {
+                step.possible_shells(invocation)
+                    .into_iter()
+                    .map(|shell| match shell {
+                        PossibleStepShell::Command(command) => Ok((command.text, command.origin)),
+                        PossibleStepShell::Unknown(unknown) => Err(unknown),
+                    })
+                    .collect()
+            })
             .collect()
     };
-    let command = |text: &str, origin, argument_platform| {
-        PossibleStepShell::Command(StepShellCommandLine {
-            text: text.to_owned(),
-            origin,
-            argument_platform,
-        })
-    };
-    let defaults = [
-        command(
-            "bash",
-            StepShellOrigin::RunnerDefault,
-            ShellArgumentPlatform::Unix,
-        ),
-        command(
-            "pwsh",
-            StepShellOrigin::RunnerDefault,
-            ShellArgumentPlatform::WindowsOrUndetermined,
-        ),
-        command(
-            "sh",
-            StepShellOrigin::JobContainerDefault,
-            ShellArgumentPlatform::Unix,
-        ),
-        PossibleStepShell::Unknown(UnknownStepShell::DefaultInAnUndeterminedJobContainer),
+    let defaults: [CommandWithOrigin; 4] = [
+        Ok(("bash".to_owned(), StepShellOrigin::RunnerDefault)),
+        Ok(("pwsh".to_owned(), StepShellOrigin::RunnerDefault)),
+        Ok(("sh".to_owned(), StepShellOrigin::JobContainerDefault)),
+        Err(UnknownStepShell::DefaultInAnUndeterminedJobContainer),
     ];
     similar_asserts::assert_eq!(
         actual: shells_under("''", Some(workflow)),
-        expected: defaults.clone().map(|default| vec![default]).to_vec()
+        expected: defaults.clone().map(|default| vec![default])
     );
-    let sh_on = |argument_platform| {
-        command(
-            "sh",
-            StepShellOrigin::Selected(SettingOrigin::Step),
-            argument_platform,
-        )
-    };
-    let [on_linux, on_windows, in_a_container, undetermined] = defaults;
+    let written_sh = Ok((
+        "sh".to_owned(),
+        StepShellOrigin::Selected(SettingOrigin::Step),
+    ));
     similar_asserts::assert_eq!(
-        actual: shells_under(
-            "${{ inputs.posix == 'true' && 'sh' || '' }}",
-            Some(workflow)
-        ),
-        expected: [
-            vec![sh_on(ShellArgumentPlatform::Unix), on_linux],
-            vec![sh_on(ShellArgumentPlatform::WindowsOrUndetermined), on_windows],
-            vec![sh_on(ShellArgumentPlatform::Unix), in_a_container],
-            vec![sh_on(ShellArgumentPlatform::Unix), undetermined],
-        ]
+        actual: shells_under("${{ inputs.posix == 'true' && 'sh' || '' }}", Some(workflow)),
+        expected: defaults.map(|default| vec![written_sh.clone(), default])
     );
     similar_asserts::assert_eq!(
         actual: shells_under("''", None),
-        expected: [vec![PossibleStepShell::Unknown(
-            UnknownStepShell::RunnerDefaultOnUndeterminedPlatform(
-                UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller
-            )
-        )]]
+        expected: [vec![Err(UnknownStepShell::RunnerDefaultOnUndeterminedPlatform(
+            UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller
+        ))]]
     );
 }
 

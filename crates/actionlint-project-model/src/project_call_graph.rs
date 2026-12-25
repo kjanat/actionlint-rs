@@ -14,7 +14,7 @@ use crate::call_graph::{
     effective_caller_grants, merge_invocation, workflow_call_sites_of,
 };
 use crate::inherited_environment::InheritedEnvironment;
-use crate::step_shells::PossibleStepShell;
+use crate::step_shells::{PossibleStepShell, ShellProgramLookup};
 use crate::step_site_settings::{
     DefaultShell, WorkspaceCheckout, default_shell_of_job, initial_workspace_of_job,
 };
@@ -34,6 +34,12 @@ pub struct StepSequenceInvocation<'project> {
     pub environment: InheritedEnvironment<'project>,
     pub workspace_at_start: WorkspaceCheckout,
     pub called_through: Vec<UsesLocation>,
+}
+
+impl StepSequenceInvocation<'_> {
+    pub fn shell_program_lookup(&self) -> ShellProgramLookup {
+        ShellProgramLookup::of(self.operating_system, self.default_shell)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

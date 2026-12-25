@@ -123,7 +123,12 @@ impl<'project> StepSite<'project> {
                 default_shell: invocation.default_shell,
             },
         };
-        possible_step_shells(self.effective_shell(), invocation.runner.platform, place)
+        possible_step_shells(
+            self.effective_shell(),
+            invocation.runner.platform,
+            invocation.shell_program_lookup(),
+            place,
+        )
     }
 
     pub fn effective_working_directory(&self) -> EffectiveWorkingDirectory<'project> {

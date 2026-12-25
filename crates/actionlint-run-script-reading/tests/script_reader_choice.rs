@@ -164,6 +164,58 @@ fn the_shell_of_a_step_picks_the_reader_of_its_language() {
     );
 }
 
+/// GitHub failed a step with `shell: BASH` on ubuntu-slim with "BASH: command not found".
+///
+/// - [run 51735185031][uppercase-bash]
+///
+/// [uppercase-bash]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185031
+#[test]
+fn a_built_in_shell_name_in_another_case_has_no_reader_on_a_linux_runner() {
+    let mut builder = ProjectBuilder::new();
+    add_workflow(
+        &mut builder,
+        indoc! {r#"
+            on: push
+            jobs:
+              linux:
+                runs-on: ubuntu-slim
+                steps:
+                  - run: a
+                    shell: BASH
+                  - run: b
+                    shell: PYTHON
+              macos:
+                runs-on: macos-latest
+                steps:
+                  - run: c
+                    shell: BASH
+              container:
+                runs-on: ubuntu-latest
+                container: node:22
+                steps:
+                  - run: d
+                    shell: BASH
+        "#},
+    );
+    let shells = CustomShells::new(vec![CustomShell::new(
+        "PYTHON",
+        ScriptLanguage::new("python").unwrap(),
+    )]);
+    let bash = reads(ScriptReaderLanguage::PosixShell(ShellDialect::Bash));
+    similar_asserts::assert_eq!(
+        actual: choices(builder, &shells),
+        expected: [
+            ScriptReaderChoice::Unread(UncheckedScriptShell::UnsupportedInvocation {
+                command: "BASH".to_owned(),
+                reason: UnsupportedShellInvocation::UnrecognizedInterpreter,
+            }),
+            reads(ScriptReaderLanguage::Python),
+            bash.clone(),
+            bash,
+        ]
+    );
+}
+
 #[test]
 fn a_shell_expression_picks_one_reader_for_each_language_among_its_values() {
     let mut builder = ProjectBuilder::new();

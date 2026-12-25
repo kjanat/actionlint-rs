@@ -336,7 +336,7 @@ fn a_bare_placeholder_is_not_a_shell() {
 }
 
 #[test]
-fn names_compare_without_ascii_case_and_expressions_are_skipped() {
+fn names_compare_without_ascii_case_without_a_known_caller_and_expressions_are_skipped() {
     let findings = manifest_findings(
         indoc! {r#"
             name: n
@@ -352,6 +352,80 @@ fn names_compare_without_ascii_case_and_expressions_are_skipped() {
         RULE,
     );
     similar_asserts::assert_eq!(actual: findings, expected: []);
+}
+
+/// GitHub failed a step with `shell: BASH` on ubuntu-slim with "BASH: command not found".
+///
+/// - [run 51735185031][uppercase-bash]
+///
+/// [uppercase-bash]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185031
+#[test]
+fn a_built_in_shell_name_in_another_case_is_unknown_on_a_linux_runner() {
+    let workflow_on = |job: &str, shell: &str| {
+        formatdoc! {r#"
+            on: push
+            jobs:
+              test:
+                {job}
+                steps:
+                  - run: echo
+                    shell: {shell}
+        "#}
+    };
+    let on_ubuntu_slim = workflow_on("runs-on: ubuntu-slim", "BASH");
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(&on_ubuntu_slim, RULE),
+        expected: [applied_fix(
+            "Rename \"BASH\" to \"bash\"",
+            FixApplicability::Safe,
+            &workflow_on("runs-on: ubuntu-slim", "bash"),
+            &[],
+        )]
+    );
+    let reported_on = |job: &str| -> Vec<(String, Option<String>)> {
+        workflow_findings(&workflow_on(job, "BASH"), RULE)
+            .into_iter()
+            .map(|finding| (finding.message, finding.help))
+            .collect()
+    };
+    let unknown = vec![(
+        "a Linux runner finds no program \"BASH\" and fails the step".to_owned(),
+        Some("write bash".to_owned()),
+    )];
+    similar_asserts::assert_eq!(
+        actual: [
+            "runs-on: ubuntu-latest",
+            "runs-on: [self-hosted, linux]",
+            "runs-on: macos-latest",
+            "runs-on: windows-latest",
+            "runs-on: my-runner",
+        ]
+        .map(reported_on),
+        expected: [unknown.clone(), unknown, Vec::new(), Vec::new(), Vec::new()]
+    );
+}
+
+#[test]
+fn a_default_shell_in_another_case_is_unknown_on_the_linux_runner_of_its_job() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          on-the-runner:
+            runs-on: ubuntu-latest
+            defaults: {run: {shell: BASH}}
+            steps:
+              - run: echo
+          in-a-container:
+            runs-on: ubuntu-latest
+            container: node:22
+            defaults: {run: {shell: Bash}}
+            steps:
+              - run: echo
+    "#};
+    similar_asserts::assert_eq!(
+        actual: texts(&workflow_findings(workflow, RULE)),
+        expected: [("workflow.yml", "unknown-shell-name", "BASH")]
+    );
 }
 
 #[test]

@@ -72,8 +72,8 @@ impl fmt::Display for ScriptLanguage {
     }
 }
 
-/// The runner knows these shell names without case, and runs every other program as a custom
-/// shell.
+/// The runner knows the arguments of these shells by their name without case, and runs every other
+/// program as a custom shell.
 ///
 /// - [`ScriptHandlerHelpers.cs`, lines 13 to 20][shell-names]
 ///
@@ -181,6 +181,13 @@ pub fn shell_language<'shells>(
         .map_or(ShellLanguage::UnknownCustomShell, |language| {
             ShellLanguage::BuiltinShell(ScriptLanguage(language.to_owned()))
         })
+}
+
+/// A built-in shell name written in another case, such as `BASH`.
+pub fn is_a_built_in_shell_name_in_another_case(command_line: &str) -> bool {
+    BUILTIN_SHELL_LANGUAGES
+        .into_iter()
+        .any(|name| name.eq_ignore_ascii_case(command_line) && name != command_line)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -298,6 +305,15 @@ mod tests {
                 ("bash\t-e {0}", ShellLanguage::UnknownCustomShell),
             ]
         );
+    }
+
+    #[test]
+    fn only_a_whole_built_in_shell_name_in_another_case_counts_as_one() {
+        let in_another_case: Vec<&str> = ["bash", "BASH", "Pwsh", "BASH -e {0}", "DASH", ""]
+            .into_iter()
+            .filter(|command_line| is_a_built_in_shell_name_in_another_case(command_line))
+            .collect();
+        similar_asserts::assert_eq!(actual: in_another_case, expected: ["BASH", "Pwsh"]);
     }
 
     #[test]

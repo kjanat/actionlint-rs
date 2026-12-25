@@ -4266,6 +4266,11 @@ const STEP_SHELLS: ProbeDirectory = ProbeDirectory::new(
             "probe-default-shell-in-job-container-with-bash.yml",
             GithubVerdict::Ran,
         ),
+        ProbeFile::new(
+            "probe-step-shell-uppercase-bash-on-linux.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[(Severity::Error, "shell-name/unknown-shell-name")]),
     ],
 )
 .with_files_outside_the_workflows_directory(&[

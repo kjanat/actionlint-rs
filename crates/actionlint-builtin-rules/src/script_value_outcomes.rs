@@ -9,7 +9,9 @@ use actionlint_github_actions_expressions::constant_evaluation::{
 use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
-use actionlint_project_model::step_shells::{CustomShells, StepShellPlace, possible_step_shells};
+use actionlint_project_model::step_shells::{
+    CustomShells, ShellProgramLookup, StepShellPlace, possible_step_shells,
+};
 use actionlint_project_model::{DefaultShell, EffectiveShell, SettingOrigin};
 use actionlint_run_script_reading::{
     RunnerFile, ScriptReaderChoice, distinct_script_reader_choices, literal_runner_file_contents,
@@ -433,6 +435,7 @@ pub(crate) fn values_of_written_output<'step>(
             origin: SettingOrigin::Step,
         },
         platform,
+        ShellProgramLookup::IgnoringCaseOrUnmeasured,
         StepShellPlace::CompositeActionStep {
             default_shell: DefaultShell::OfTheRunner { platform },
         },

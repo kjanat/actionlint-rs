@@ -1,8 +1,10 @@
+use actionlint_project_model::StepSequenceInvocation;
+use actionlint_project_model::step_shells::ShellProgramLookup;
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
-use actionlint_workflow_documents::model::{Defaults, JobKind, Step, StepExecution, Templated};
-use actionlint_workflow_documents::model_queries::{
-    RunnerKnowledge, UndeterminedRunnerPlatform, runner_knowledge_of_job,
+use actionlint_workflow_documents::model::{
+    Defaults, JobKind, Step, StepExecution, StepSequenceOwner, Templated,
 };
+use actionlint_workflow_documents::model_queries::{RunnerKnowledge, UndeterminedRunnerPlatform};
 
 use crate::rule_interface::{NotACallSite, NothingPrecedes, Occurrence, Subject};
 use crate::rule_interface::{Scope, ScopeOwner};
@@ -23,9 +25,25 @@ pub struct ShellSelectionView<'project> {
     pub site: ShellSelectionSite<'project>,
 }
 
+/// The runner that finds and runs the program of a shell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShellSelectionSettings {
+    pub runner: RunnerKnowledge,
+    pub program_lookup: ShellProgramLookup,
+}
+
+impl ShellSelectionSettings {
+    fn of(invocation: &StepSequenceInvocation<'_>) -> Self {
+        Self {
+            runner: invocation.runner,
+            program_lookup: invocation.shell_program_lookup(),
+        }
+    }
+}
+
 impl Subject for ShellSelection {
     type View<'project> = ShellSelectionView<'project>;
-    type Inherited<'project> = RunnerKnowledge;
+    type Inherited<'project> = ShellSelectionSettings;
     type Preceding<'project> = NothingPrecedes;
     type Callee<'project> = NotACallSite;
 
@@ -53,9 +71,12 @@ impl Subject for ShellSelection {
                         owner: ScopeOwner::Workflow { workflow },
                         alias_uses: &workflow.alias_uses,
                     },
-                    RunnerKnowledge::undetermined(
-                        UndeterminedRunnerPlatform::WorkflowDefaultsForEveryJob,
-                    ),
+                    ShellSelectionSettings {
+                        runner: RunnerKnowledge::undetermined(
+                            UndeterminedRunnerPlatform::WorkflowDefaultsForEveryJob,
+                        ),
+                        program_lookup: ShellProgramLookup::IgnoringCaseOrUnmeasured,
+                    },
                     NothingPrecedes,
                     NotACallSite,
                 ));
@@ -64,7 +85,11 @@ impl Subject for ShellSelection {
                 let JobKind::StepRunning(step_running) = &job.kind else {
                     continue;
                 };
-                if let Some(selection) = default_shell(step_running.defaults.as_ref()) {
+                let Some(selection) = default_shell(step_running.defaults.as_ref()) else {
+                    continue;
+                };
+                let steps = StepSequenceOwner::Job { workflow, job };
+                for invocation in call_graph.step_sequence_invocations(document, steps) {
                     occurrences.push(Occurrence::new(
                         ShellSelectionView {
                             selection,
@@ -75,7 +100,7 @@ impl Subject for ShellSelection {
                             owner: ScopeOwner::Job { workflow, job },
                             alias_uses: &job.alias_uses,
                         },
-                        runner_knowledge_of_job(job),
+                        ShellSelectionSettings::of(&invocation),
                         NothingPrecedes,
                         NotACallSite,
                     ));
@@ -97,7 +122,7 @@ impl Subject for ShellSelection {
                             site: ShellSelectionSite::RunStep { step: site.step },
                         },
                         step_scope(&site),
-                        invocation.runner,
+                        ShellSelectionSettings::of(&invocation),
                         NothingPrecedes,
                         NotACallSite,
                     )

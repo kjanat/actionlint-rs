@@ -110,7 +110,7 @@ impl Rule for ShellName {
                 );
                 return;
             }
-            let platform = shell_argument_platform(context.inherited().platform);
+            let platform = shell_argument_platform(context.inherited().runner.platform);
             match analyze_shell_invocation(text, ShellCommandOrigin::Selected, platform) {
                 ShellInvocation::StopsBeforeTheScript(invalid) => {
                     let span = source_span_of_command_bytes(
@@ -127,10 +127,26 @@ impl Rule for ShellName {
             }
             return;
         }
-        let platform = context.inherited().platform;
+        let platform = context.inherited().runner.platform;
         let available = shells_on(platform);
         let name = command.to_ascii_lowercase();
         if available.contains(&name.as_str()) {
+            if context
+                .inherited()
+                .program_lookup
+                .misses_the_program_of(command)
+            {
+                report_with_fix_when_available(
+                    report,
+                    &UNKNOWN_SHELL_NAME,
+                    selection.span,
+                    DiagnosticWording::stating(format!(
+                        "a Linux runner finds no program \"{command}\" and fails the step"
+                    ))
+                    .with_help(format!("write {name}")),
+                    close_spelling_rename(context, selection.span, text, available.iter().copied()),
+                );
+            }
             return;
         }
         let platform_clause = match platform {

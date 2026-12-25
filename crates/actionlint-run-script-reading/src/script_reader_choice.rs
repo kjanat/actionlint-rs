@@ -1,7 +1,7 @@
 use actionlint_project_model::step_shells::{
     CustomShells, PossibleStepShell, ScriptLanguage, ShellInputOtherThanTheScriptFile,
     ShellInvocation, ShellLanguage, UncheckedScriptShell, UnsupportedShellInvocation,
-    interpreter_reads_the_script_file, shell_language,
+    interpreter_reads_the_script_file,
 };
 
 use crate::script_reading::ScriptReaderLanguage;
@@ -34,7 +34,7 @@ pub fn script_reader_choice(
             reason: UnsupportedShellInvocation::UnrecognizedInterpreter,
         })
     };
-    let language = match shell_language(command, custom_shells) {
+    let language = match command_line.language(custom_shells) {
         ShellLanguage::BuiltinShell(language) if language.sh_family_dialect().is_some() => {
             return match command_line.invocation() {
                 ShellInvocation::ReadsRunBlockAsScriptFile { dialect, .. } => {

@@ -4,12 +4,17 @@ use actionlint_workflow_documents::model::{
     Templated,
 };
 use actionlint_workflow_documents::model_queries::{
-    MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, RunnerPlatform,
-    UndeterminedRunnerPlatform, matrix_combinations_of, matrix_domains_of, matrix_key_name,
+    MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, RunnerOperatingSystem,
+    RunnerPlatform, UndeterminedRunnerPlatform, matrix_combinations_of, matrix_domains_of,
+    matrix_key_name,
 };
 
+use crate::step_shells::script_languages::{
+    CustomShells, ShellLanguage, is_a_built_in_shell_name_in_another_case, shell_language,
+};
 use crate::step_shells::shell_invocation::{
-    ShellArgumentPlatform, ShellCommandOrigin, ShellInvocation, analyze_shell_invocation,
+    ShellArgumentPlatform, ShellCommandOrigin, ShellInvocation, UnsupportedShellInvocation,
+    analyze_shell_invocation,
 };
 use crate::step_site_settings::{DefaultShell, EffectiveShell, SettingOrigin, UndeterminedShell};
 
@@ -31,6 +36,47 @@ pub struct StepShellCommandLine {
     pub text: String,
     pub origin: StepShellOrigin,
     pub argument_platform: ShellArgumentPlatform,
+    pub program_lookup: ShellProgramLookup,
+}
+
+/// How the runner finds the program of a shell on its `PATH`.
+///
+/// A Linux runner failed a step with `shell: BASH` with "BASH: command not found".
+///
+/// - [run 51735185031][uppercase-bash]
+/// - the lookup of the name as written: [`WhichUtil.cs`, line 98][lookup]
+///
+/// [uppercase-bash]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185031
+/// [lookup]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Sdk/Util/WhichUtil.cs#L98
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ShellProgramLookup {
+    AsWritten,
+    IgnoringCaseOrUnmeasured,
+}
+
+impl ShellProgramLookup {
+    pub(crate) fn of(operating_system: RunnerOperatingSystem, default_shell: DefaultShell) -> Self {
+        match (operating_system, default_shell) {
+            (
+                RunnerOperatingSystem::Linux | RunnerOperatingSystem::LinuxWithoutDockerDaemon,
+                DefaultShell::OfTheRunner { .. },
+            ) => Self::AsWritten,
+            (
+                RunnerOperatingSystem::Linux | RunnerOperatingSystem::LinuxWithoutDockerDaemon,
+                DefaultShell::OfTheJobContainer | DefaultShell::OfTheRunnerOrTheJobContainer,
+            )
+            | (
+                RunnerOperatingSystem::MacOs
+                | RunnerOperatingSystem::Windows
+                | RunnerOperatingSystem::Undetermined,
+                _,
+            ) => Self::IgnoringCaseOrUnmeasured,
+        }
+    }
+
+    pub fn misses_the_program_of(self, command_line: &str) -> bool {
+        self == Self::AsWritten && is_a_built_in_shell_name_in_another_case(command_line)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -56,7 +102,26 @@ pub enum StepShellPlace<'project> {
 }
 
 impl StepShellCommandLine {
+    pub fn language<'shells>(
+        &self,
+        custom_shells: &'shells CustomShells,
+    ) -> ShellLanguage<'shells> {
+        let language = shell_language(&self.text, custom_shells);
+        if matches!(language, ShellLanguage::BuiltinShell(_))
+            && self.program_lookup.misses_the_program_of(&self.text)
+        {
+            ShellLanguage::UnknownCustomShell
+        } else {
+            language
+        }
+    }
+
     pub fn invocation(&self) -> ShellInvocation {
+        if self.program_lookup.misses_the_program_of(&self.text) {
+            return ShellInvocation::Unsupported(
+                UnsupportedShellInvocation::UnrecognizedInterpreter,
+            );
+        }
         let origin = match self.origin {
             StepShellOrigin::Selected(_) => ShellCommandOrigin::Selected,
             StepShellOrigin::RunnerDefault | StepShellOrigin::JobContainerDefault => {
@@ -104,12 +169,13 @@ impl StepShellCommandLine {
 pub fn possible_step_shells(
     shell: EffectiveShell<'_>,
     runner_platform: RunnerPlatform,
+    program_lookup: ShellProgramLookup,
     place: StepShellPlace<'_>,
 ) -> Vec<PossibleStepShell> {
     let (selection, origin) = match shell {
         EffectiveShell::Selected { selection, origin } => (selection, origin),
         EffectiveShell::Default(default_shell) => {
-            return vec![possible_default_shell(default_shell)];
+            return vec![possible_default_shell(default_shell, program_lookup)];
         }
         EffectiveShell::Undetermined(reason) => {
             return vec![PossibleStepShell::Unknown(UnknownStepShell::Undetermined(
@@ -130,7 +196,7 @@ pub fn possible_step_shells(
         .into_iter()
         .filter_map(|text| match (text.is_empty(), place, origin) {
             (true, StepShellPlace::CompositeActionStep { default_shell }, _) => {
-                Some(possible_default_shell(default_shell))
+                Some(possible_default_shell(default_shell, program_lookup))
             }
             (true, StepShellPlace::JobStep { .. }, SettingOrigin::JobDefaults) => None,
             (true, StepShellPlace::JobStep { .. }, _) | (false, _, _) => {
@@ -138,13 +204,17 @@ pub fn possible_step_shells(
                     text,
                     origin: StepShellOrigin::Selected(origin),
                     argument_platform: shell_argument_platform(runner_platform),
+                    program_lookup,
                 }))
             }
         })
         .collect()
 }
 
-fn possible_default_shell(default_shell: DefaultShell) -> PossibleStepShell {
+fn possible_default_shell(
+    default_shell: DefaultShell,
+    program_lookup: ShellProgramLookup,
+) -> PossibleStepShell {
     let (text, origin, argument_platform) = match default_shell {
         // The runner runs a script without a shell through bash on Linux and macOS.
         //
@@ -194,6 +264,7 @@ fn possible_default_shell(default_shell: DefaultShell) -> PossibleStepShell {
         text: text.to_owned(),
         origin,
         argument_platform,
+        program_lookup,
     })
 }
 

@@ -4,9 +4,7 @@ use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
 use crate::step_shells::possible_step_shells::{
     PossibleStepShell, StepShellCommandLine, StepShellOrigin, UnknownStepShell,
 };
-use crate::step_shells::script_languages::{
-    CustomShells, ScriptLanguage, ShellLanguage, shell_language,
-};
+use crate::step_shells::script_languages::{CustomShells, ScriptLanguage, ShellLanguage};
 use crate::step_shells::shell_command_options::ShellOptionSetting;
 use crate::step_shells::shell_dialect::ShellDialect;
 use crate::step_shells::shell_invocation::{
@@ -104,7 +102,7 @@ fn written_shell<'source>(
 fn command_outcome(command: &StepShellCommandLine, custom_shells: &CustomShells) -> ShellOutcome {
     let command_line = command.text.as_str();
     let interpreter = shell_interpreter_name(command_line);
-    let (language, sh_family) = match shell_language(command_line, custom_shells) {
+    let (language, sh_family) = match command.language(custom_shells) {
         ShellLanguage::BuiltinShell(language) => (
             language,
             sh_family_dialect(interpreter).map(|dialect| ShFamilyShell {
