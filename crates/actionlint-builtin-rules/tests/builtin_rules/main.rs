@@ -1,5 +1,6 @@
 mod action_inputs;
 mod action_lifecycle_condition;
+mod action_replaceable_by_runner_tool;
 mod action_runtime;
 mod cache_operation;
 mod common;
