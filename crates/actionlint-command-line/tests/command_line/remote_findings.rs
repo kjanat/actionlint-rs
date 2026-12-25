@@ -38,8 +38,9 @@ fn warm_cache_with_shared_file(tree: &ScratchTree, path: &str, text: &str) {
     );
 }
 
-fn repository_with_a_hidden_remote_finding(name: &str) -> ScratchTree {
-    let tree = ScratchTree::git_repository_in_target_directory(name);
+#[test]
+fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_remote_findings_is_all() {
+    let tree = ScratchTree::git_repository_in_target_directory("remote-findings-hidden");
     tree.write(
         ".github/workflows/ci.yml",
         &formatdoc! {r#"
@@ -53,12 +54,6 @@ fn repository_with_a_hidden_remote_finding(name: &str) -> ScratchTree {
         "#},
     );
     warm_cache_with_shared_file(&tree, "action.yml", DEPRECATED_COMMAND_ACTION);
-    tree
-}
-
-#[test]
-fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_remote_findings_is_all() {
-    let tree = repository_with_a_hidden_remote_finding("remote-findings-hidden");
     let check = |arguments: &[&str]| {
         json_check_report_of(&offline_json_check(
             tree.root(),
@@ -94,7 +89,17 @@ fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_remote_findi
 
 #[test]
 fn check_and_fix_name_the_flag_that_shows_a_hidden_remote_finding_under_verbose() {
-    let tree = repository_with_a_hidden_remote_finding("remote-findings-verbose");
+    let tree = ScratchTree::git_repository_in_target_directory("remote-findings-verbose");
+    tree.write(
+        ".github/workflows/ci.yml",
+        &include_str!("fixtures/caller-of-a-remote-action-with-a-hidden-finding-workflow.yml")
+            .replace("FULL_COMMIT", REMOTE_COMMIT),
+    );
+    warm_cache_with_shared_file(
+        &tree,
+        "action.yml",
+        include_str!("fixtures/remote-action-with-a-hidden-finding-action.yml"),
+    );
     let names_the_flag = |command: &str, arguments: &[&str]| {
         let output = actionlint_in(tree.root())
             .args([command, "--no-config", "--offline", "--cache-directory"])

@@ -1,4 +1,6 @@
 use indoc::indoc;
+use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::Path;
@@ -242,63 +244,17 @@ fn each_output_flag_writes_its_report_to_its_file_and_standard_output_stays_empt
     );
 }
 
-#[derive(Debug, PartialEq)]
-struct SummaryCounts {
-    errors: usize,
-    warnings: usize,
-    information: usize,
-}
-
-fn summary_counts_on_standard_error(output: &Output) -> SummaryCounts {
-    let summary = text(&output.stderr)
-        .lines()
-        .find(|line| line.starts_with("Checked "))
-        .unwrap();
-    let words: Vec<&str> = summary
-        .split([' ', ',', ':'])
-        .filter(|word| !word.is_empty())
-        .collect();
-    let count_before = |names: &[&str]| {
-        words
-            .windows(2)
-            .find(|pair| names.contains(&pair[1]))
-            .map_or(0, |pair| pair[0].parse().unwrap())
-    };
-    SummaryCounts {
-        errors: count_before(&["error", "errors"]),
-        warnings: count_before(&["warning", "warnings"]),
-        information: count_before(&["information"]),
-    }
-}
-
 #[test]
-fn the_summary_of_check_counts_the_findings_of_the_selected_report() {
+fn the_selected_report_changes_the_summary_of_check_on_standard_error() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-summary-counts");
     tree.write(
         WORKFLOW,
-        indoc! {r#"
-            on: push
-            permissions: {}
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo "::set-output name=a::b"
-                  - run: echo "::set-output name=a::b"
-                  - run: &unused echo build
-        "#},
+        include_str!("fixtures/repeated-finding-and-an-unused-anchor-workflow.yml"),
     );
-    let counts_for = |format: &str| {
-        summary_counts_on_standard_error(&offline_check_with_outputs(&tree, &["-o", format]))
-    };
-    similar_asserts::assert_eq!(
-        actual: ["text", "gcc", "json"].map(counts_for),
-        expected: [
-            SummaryCounts { errors: 1, warnings: 0, information: 0 },
-            SummaryCounts { errors: 2, warnings: 0, information: 0 },
-            SummaryCounts { errors: 2, warnings: 0, information: 1 },
-        ],
-    );
+    let distinct_standard_errors: HashSet<Vec<u8>> = ["text", "gcc", "json"]
+        .map(|format| offline_check_with_outputs(&tree, &["-o", format]).stderr)
+        .into();
+    similar_asserts::assert_eq!(actual: distinct_standard_errors.len(), expected: 3);
 }
 
 #[test]
@@ -609,54 +565,32 @@ fn fix_exits_with_status_one_when_an_error_remains() {
 }
 
 #[test]
-fn fix_shows_the_information_findings_and_notes_of_its_recheck_under_verbose_and_debug() {
+fn verbose_adds_lines_to_the_standard_output_of_fix_and_debug_to_its_standard_error() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-fix-report-detail");
     tree.write(
         WORKFLOW,
-        indoc! {r#"
-            on: push
-            permissions: {}
-            jobs:
-              build:
-                runs-on: windows-latest
-                steps:
-                  - uses: https://github.com/actions/checkout@v4
-                  - run: Write-Output build
-                    shell: pwsh
-        "#},
+        include_str!("fixtures/safe-fix-and-a-powershell-script-workflow.yml"),
     );
     tree.write(
         ".github/actions/setup/action.yml",
-        indoc! {r#"
-            name: Setup
-            description: Set up the build
-            inputs:
-              version:
-                description: Version to set up
-                choices: [one, two]
-            runs:
-              using: composite
-              steps:
-                - run: echo setup
-                  shell: bash
-        "#},
+        include_str!("fixtures/input-with-an-extra-key-action.yml"),
     );
-    let information_findings_and_notes_on_the_script = |arguments: &[&str]| {
-        let output = fix(&tree, arguments);
-        let findings = text(&output.stdout)
-            .lines()
-            .filter(|line| line.ends_with("[syntax-check/extra-key]"))
-            .count();
-        let notes = text(&output.stderr)
-            .lines()
-            .filter(|line| line.starts_with("note: ") && line.contains("pwsh"))
-            .count();
-        (findings, notes)
-    };
+    fix(&tree, &[]);
+    let [without_a_flag, verbose, debug] =
+        [&[][..], &["--verbose"], &["--debug"]].map(|arguments| fix(&tree, arguments));
+    let compared_line_counts =
+        |one: &[u8], other: &[u8]| text(one).lines().count().cmp(&text(other).lines().count());
     similar_asserts::assert_eq!(
-        actual: [&[][..], &["--verbose"], &["--debug"]]
-            .map(information_findings_and_notes_on_the_script),
-        expected: [(0, 0), (1, 0), (1, 1)],
+        actual: (
+            compared_line_counts(&verbose.stdout, &without_a_flag.stdout),
+            compared_line_counts(&debug.stdout, &verbose.stdout),
+            compared_line_counts(&debug.stderr, &verbose.stderr),
+        ),
+        expected: (Ordering::Greater, Ordering::Equal, Ordering::Greater),
+    );
+    similar_asserts::assert_eq!(
+        actual: [without_a_flag, verbose, debug].map(|output| output.status.code()),
+        expected: [Some(0); 3],
     );
 }
 

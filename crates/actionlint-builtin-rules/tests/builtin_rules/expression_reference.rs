@@ -3,7 +3,7 @@ use crate::common::{
     workflow_findings,
 };
 use actionlint_diagnostic::FixApplicability;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
 
 const RULE: &str = "expression-reference";
 
@@ -60,28 +60,9 @@ fn a_name_after_needs_or_steps_that_another_job_or_step_has_gets_no_rename() {
         ("(needs || needs)", "(steps && steps)"),
         ("case(true, needs, needs)", "case(true, steps, steps)"),
     ] {
-        let text = formatdoc! {r#"
-            on: push
-            jobs:
-              build_release:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo
-              build-release:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo
-              publish:
-                needs: build-release
-                runs-on: ubuntu-latest
-                steps:
-                  - id: get-version
-                    run: echo
-                  - run: echo "${{{{ {needs}.build_release.result }}}}"
-                  - run: echo "${{{{ {steps}.get_version.outcome }}}}"
-                  - id: get_version
-                    run: echo
-        "#};
+        let text = include_str!("fixtures/names-of-another-job-and-a-later-step-workflow.yml")
+            .replace("NEEDS", needs)
+            .replace("STEPS", steps);
         similar_asserts::assert_eq!(
             actual: texts(&workflow_findings(&text, RULE)),
             expected: [
@@ -100,21 +81,7 @@ fn a_name_after_needs_or_steps_that_another_job_or_step_has_gets_no_rename() {
 
 #[test]
 fn a_name_after_steps_that_a_later_step_of_a_composite_action_has_gets_no_rename() {
-    let text = indoc! {r#"
-        name: composite
-        description: test
-        runs:
-          using: composite
-          steps:
-            - id: get-version
-              run: echo
-              shell: bash
-            - run: echo "${{ steps.get_version.outcome }}"
-              shell: bash
-            - id: get_version
-              run: echo
-              shell: bash
-    "#};
+    let text = include_str!("fixtures/name-of-a-later-step-action.yml");
     similar_asserts::assert_eq!(
         actual: texts(&manifest_findings(text, RULE)),
         expected: [("action.yml", "unknown-property", "get_version")]
@@ -125,19 +92,7 @@ fn a_name_after_steps_that_a_later_step_of_a_composite_action_has_gets_no_rename
 #[test]
 fn a_name_after_needs_that_no_job_has_is_renamed_to_the_needed_job() {
     let workflow = |name: &str| {
-        formatdoc! {r#"
-            on: push
-            jobs:
-              build-release:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo
-              publish:
-                needs: build-release
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo "${{{{ needs.{name}.result }}}}"
-        "#}
+        include_str!("fixtures/result-of-a-needed-job-workflow.yml").replace("JOB_NAME", name)
     };
     similar_asserts::assert_eq!(
         actual: applied_workflow_fixes(&workflow("build_release"), RULE),

@@ -213,6 +213,14 @@ fn report_format_whose_findings_the_summary_counts(targets: &[ReportTarget]) -> 
         .map_or(ReportFormat::Pretty, |target| target.format)
 }
 
+fn check_summary_of_the_counted_report(
+    targets: &[ReportTarget],
+    analyses: ReportedAnalyses<'_>,
+) -> String {
+    let format = report_format_whose_findings_the_summary_counts(targets);
+    render_check_summary(analyses.in_format(format), format)
+}
+
 fn write_report_of_target(
     target: &ReportTarget,
     analyses: ReportedAnalyses<'_>,
@@ -310,11 +318,7 @@ pub fn write_reports_and_check_summary(
         targets,
         analyses.shown_to_a_person,
     ));
-    let counted_format = report_format_whose_findings_the_summary_counts(targets);
-    output.raw_stderr(&render_check_summary(
-        analyses.in_format(counted_format),
-        counted_format,
-    ));
+    output.raw_stderr(&check_summary_of_the_counted_report(targets, analyses));
     output.raw_stderr(&hidden_remote_findings_lines(
         hidden_remote_findings,
         detail,
@@ -589,6 +593,50 @@ mod tests {
                 "{targets:?}"
             );
         }
+    }
+
+    #[test]
+    fn the_summary_counts_the_analyses_that_the_counted_report_holds() {
+        let project = project_with_one_workflow();
+        let finding = |severity| {
+            Diagnostic::new(
+                RuleId::new("sample-rule").unwrap(),
+                DiagnosticCode::new("sample-code").unwrap(),
+                severity,
+                Location {
+                    source: project.documents()[0].source().id(),
+                    span: Span::new(ByteOffset::new(0), ByteOffset::new(2)).unwrap(),
+                },
+                "message",
+            )
+        };
+        let report_of = |severities: &[Severity]| {
+            AnalysisReport::new(Completeness::complete())
+                .with_diagnostics(severities.iter().copied().map(finding).collect())
+        };
+        let every_finding = report_of(&[Severity::Error, Severity::Error, Severity::Information]);
+        let shown_findings = report_of(&[Severity::Error, Severity::Error]);
+        let everything = [ProjectAnalysis {
+            project: &project,
+            analysis: &every_finding,
+        }];
+        let shown_to_a_person = [ProjectAnalysis {
+            project: &project,
+            analysis: &shown_findings,
+        }];
+        let analyses = ReportedAnalyses {
+            everything: &everything,
+            shown_to_a_person: &shown_to_a_person,
+        };
+        similar_asserts::assert_eq!(
+            actual: [ReportFormat::Text, ReportFormat::Gcc, ReportFormat::Json]
+                .map(|format| check_summary_of_the_counted_report(&[stdout(format)], analyses)),
+            expected: [
+                render_check_summary(&shown_to_a_person, ReportFormat::Text),
+                render_check_summary(&shown_to_a_person, ReportFormat::Gcc),
+                render_check_summary(&everything, ReportFormat::Json),
+            ],
+        );
     }
 
     #[test]

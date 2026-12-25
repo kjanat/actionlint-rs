@@ -1,0 +1,12 @@
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - id: start-server
+        run: echo
+        background: true
+      - wait: start_server
+      - id: start_server
+        run: echo
+        background: true

@@ -302,20 +302,7 @@ fn a_wait_target_one_edit_from_an_earlier_background_step_is_renamed_after_revie
 
 #[test]
 fn a_wait_target_that_is_the_id_of_a_later_step_gets_no_rename() {
-    let text = indoc! {r#"
-        on: push
-        jobs:
-          test:
-            runs-on: ubuntu-latest
-            steps:
-              - id: start-server
-                run: echo
-                background: true
-              - wait: start_server
-              - id: start_server
-                run: echo
-                background: true
-    "#};
+    let text = include_str!("fixtures/wait-target-of-a-later-step-workflow.yml");
     similar_asserts::assert_eq!(
         actual: parallel_findings(text),
         expected: owned(&[("reference-to-unknown-step", "start_server")])

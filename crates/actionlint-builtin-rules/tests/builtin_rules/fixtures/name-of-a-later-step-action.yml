@@ -1,0 +1,13 @@
+name: composite
+description: test
+runs:
+  using: composite
+  steps:
+    - id: get-version
+      run: echo
+      shell: bash
+    - run: echo "${{ steps.get_version.outcome }}"
+      shell: bash
+    - id: get_version
+      run: echo
+      shell: bash
