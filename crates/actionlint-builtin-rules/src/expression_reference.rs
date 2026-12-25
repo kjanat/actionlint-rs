@@ -10,14 +10,16 @@ use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
 use actionlint_project_model::github_event_payloads::{
     EventPayloadCoverage, UntypedEventPayload, declared_event_names, event_payload_coverage,
 };
-use actionlint_project_model::typed_expressions::{ExpressionMeaning, ExpressionOccurrence};
+use actionlint_project_model::typed_expressions::{
+    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
+};
 use actionlint_rule_analysis::rule_interface::{
     ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_rule_analysis::subjects::Expression;
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::model::{
-    ExpressionDelimiters, Job, TriggerEvent, activity_types_of,
+    ExpressionDelimiters, Job, Step, TriggerEvent, activity_types_of, steps_in_sequence,
 };
 use actionlint_yaml_syntax::{ScalarStyle, YamlStream};
 
@@ -116,6 +118,11 @@ impl Rule for ExpressionReference {
                     job_missing_from_needs(subject, problem.span, property)
                         .unwrap_or_else(|| unknown_property_message(property, receiver)),
                     match receiver {
+                        ValueType::Object(_)
+                            if names_an_existing_job_or_step(subject, problem.span, property) =>
+                        {
+                            None
+                        }
                         ValueType::Object(object) => property_rename(
                             context,
                             subject.expression.delimiters,
@@ -396,6 +403,43 @@ fn job_and_every_job_it_needs<'workflow>(
         }
     }
     found
+}
+
+fn steps_beside<'project>(owner: ExpressionOwner<'project>) -> Vec<&'project Step> {
+    match owner {
+        ExpressionOwner::Step(site) => site
+            .owner
+            .step_sequence()
+            .map(|sequence| steps_in_sequence(sequence.items))
+            .unwrap_or_default(),
+        ExpressionOwner::Workflow { .. }
+        | ExpressionOwner::Job { .. }
+        | ExpressionOwner::ActionManifest { .. } => Vec::new(),
+    }
+}
+
+/// `needs` holds only the needed jobs and `steps` only the earlier steps, so an absent name can
+/// still be the correct name of another job or step.
+fn names_an_existing_job_or_step(
+    subject: &ExpressionOccurrence<'_>,
+    property_span: Span,
+    property: &str,
+) -> bool {
+    let Some(context) = receiver_of_property_at(&subject.expression.expression, property_span)
+        .and_then(reference_path)
+    else {
+        return false;
+    };
+    if context == ["needs"] {
+        return owning_workflow(subject.owner)
+            .and_then(|workflow| workflow.jobs.as_ref())
+            .is_some_and(|jobs| job_named(&jobs.jobs, property).is_some());
+    }
+    context == ["steps"]
+        && steps_beside(subject.owner)
+            .iter()
+            .filter_map(|step| step.id.as_ref())
+            .any(|id| id.value.eq_ignore_ascii_case(property))
 }
 
 fn job_missing_from_needs(

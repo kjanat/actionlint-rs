@@ -1,6 +1,9 @@
-use crate::common::{applied_fix, applied_workflow_fixes, texts, workflow_findings};
+use crate::common::{
+    applied_fix, applied_manifest_fixes, applied_workflow_fixes, manifest_findings, texts,
+    workflow_findings,
+};
 use actionlint_diagnostic::FixApplicability;
-use indoc::formatdoc;
+use indoc::{formatdoc, indoc};
 
 const RULE: &str = "expression-reference";
 
@@ -47,6 +50,92 @@ fn a_context_equally_close_to_two_contexts_gets_no_rename() {
         expected: [("workflow.yml", "unknown-variable", "jobz")]
     );
     similar_asserts::assert_eq!(actual: applied_workflow_fixes(&text, RULE), expected: []);
+}
+
+#[test]
+fn a_name_after_needs_or_steps_that_another_job_or_step_has_gets_no_rename() {
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          build_release:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+          build-release:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+          publish:
+            needs: build-release
+            runs-on: ubuntu-latest
+            steps:
+              - id: get-version
+                run: echo
+              - run: echo "${{ needs.build_release.result }}"
+              - run: echo "${{ steps.get_version.outcome }}"
+              - id: get_version
+                run: echo
+    "#};
+    similar_asserts::assert_eq!(
+        actual: texts(&workflow_findings(text, RULE)),
+        expected: [
+            ("workflow.yml", "unknown-property", "build_release"),
+            ("workflow.yml", "unknown-property", "get_version"),
+        ]
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(text, RULE), expected: []);
+}
+
+#[test]
+fn a_name_after_steps_that_a_later_step_of_a_composite_action_has_gets_no_rename() {
+    let text = indoc! {r#"
+        name: composite
+        description: test
+        runs:
+          using: composite
+          steps:
+            - id: get-version
+              run: echo
+              shell: bash
+            - run: echo "${{ steps.get_version.outcome }}"
+              shell: bash
+            - id: get_version
+              run: echo
+              shell: bash
+    "#};
+    similar_asserts::assert_eq!(
+        actual: texts(&manifest_findings(text, RULE)),
+        expected: [("action.yml", "unknown-property", "get_version")]
+    );
+    similar_asserts::assert_eq!(actual: applied_manifest_fixes(text, RULE), expected: []);
+}
+
+#[test]
+fn a_name_after_needs_that_no_job_has_is_renamed_to_the_needed_job() {
+    let workflow = |name: &str| {
+        formatdoc! {r#"
+            on: push
+            jobs:
+              build-release:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+              publish:
+                needs: build-release
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo "${{{{ needs.{name}.result }}}}"
+        "#}
+    };
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(&workflow("build_release"), RULE),
+        expected: [applied_fix(
+            r#"Rename "build_release" to "build-release""#,
+            FixApplicability::Safe,
+            &workflow("build-release"),
+            &[]
+        )]
+    );
 }
 
 fn workflow_with_matrix_axis_echoing(run: &str) -> String {
