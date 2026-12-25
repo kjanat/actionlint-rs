@@ -149,6 +149,13 @@ fn the_command_does_what_dtolnay_rust_toolchain_does_for_the_inputs_of_the_step(
         ("{ toolchain: '1.10' }", None),
         ("{ toolchain: \"${{ matrix.rust }}\" }", None),
         ("{ toolchain: nightly-yesterday }", None),
+        (
+            "{ toolchain: 1.89 }",
+            Some(
+                "rustup toolchain install 1.89 --profile minimal --no-self-update && rustup default 1.89",
+            ),
+        ),
+        ("{ toolchain: 1.90 }", None),
         ("{ components: \"rustfmt;id\" }", None),
         ("{ profile: full }", None),
         (
@@ -185,6 +192,12 @@ fn the_command_does_what_actions_rs_toolchain_does_for_the_inputs_of_the_step() 
             None,
         ),
         ("{ toolchain: stable, unknown: x }", None),
+        ("{ toolchain: 1.90 }", None),
+        (
+            "{ toolchain: '1.90' }",
+            Some("rustup toolchain install 1.90"),
+        ),
+        ("{ toolchain: 1.89 }", Some("rustup toolchain install 1.89")),
     ] {
         similar_asserts::assert_eq!(
             actual: command_for("actions-rs/toolchain@v1", inputs).as_deref(),
@@ -222,7 +235,7 @@ fn the_finding_names_the_tool_and_the_action_at_the_uses_line() {
             .collect::<Vec<_>>(),
         expected: [(
             "dtolnay/rust-toolchain@stable",
-            "rustup on the runner image does the work of action \"dtolnay/rust-toolchain@stable\" in one command",
+            "rustup on the runner image does the work of action \"dtolnay/rust-toolchain@stable\" in one run step",
         )]
     );
 }

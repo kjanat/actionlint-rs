@@ -942,8 +942,37 @@ fn resolution_of_src_local_in(workflow: &str) -> Vec<(String, Resolved)> {
     .unwrap();
     resolutions(&project)
         .into_iter()
-        .filter(|(text, _)| text == "./src/local")
+        .filter(|(text, _)| text.starts_with("./"))
         .collect()
+}
+
+/// `actions/checkout` receives an unquoted `3.10` as `3.1`.
+#[test]
+fn a_checkout_path_that_is_a_number_is_the_directory_that_the_action_receives() {
+    let resolution_after = |path: &str, uses: &str| {
+        resolution_of_src_local_in(&formatdoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - {{uses: actions/checkout@v6, with: {{path: {path}}}}}
+                  - uses: {uses}
+        "#})
+    };
+    let local_action = || manifest("local", "repo/local/action.yml");
+    similar_asserts::assert_eq!(
+        actual: [
+            resolution_after("3.10", "./3.1/local"),
+            resolution_after("3.10", "./3.10/local"),
+            resolution_after("'3.10'", "./3.10/local"),
+        ],
+        expected: [
+            [("./3.1/local".to_owned(), local_action())],
+            [("./3.10/local".to_owned(), Resolved::Unresolved)],
+            [("./3.10/local".to_owned(), local_action())],
+        ]
+    );
 }
 
 /// `actions/checkout` with `path: src` puts this repository into `src` of the workspace. After a

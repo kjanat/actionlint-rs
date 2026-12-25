@@ -8,7 +8,7 @@ use actionlint_github_actions_expressions::runner_values::{
     RunnerExpressionValue, StringConversion, convert_to_predicate_string,
 };
 use actionlint_workflow_documents::model::{
-    ActionManifest, Job, ScalarValue, StepInputs, Templated, TemplatedMapping,
+    ActionManifest, Job, LiteralActionInput, ScalarValue, StepInputs, Templated, TemplatedMapping,
     TemplatedMappingEntry, Workflow, WorkflowCallInputType,
 };
 use actionlint_workflow_documents::model_queries::{
@@ -155,9 +155,9 @@ impl ValuesGivenByCaller {
         }
     }
 
-    fn text_of(&self, value: &Templated<String>) -> Option<String> {
-        if let Some(text) = value.literal() {
-            return Some(text.clone());
+    fn text_of(&self, value: &Templated<LiteralActionInput>) -> Option<String> {
+        if let Some(input) = value.literal() {
+            return input.text_that_the_action_receives();
         }
         match convert_to_predicate_string(&self.evaluated(value)?) {
             StringConversion::Determined(text) => Some(text),

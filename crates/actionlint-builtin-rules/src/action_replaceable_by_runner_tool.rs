@@ -5,8 +5,8 @@ use actionlint_rule_analysis::rule_interface::{
 };
 use actionlint_rule_analysis::subjects::{UsesStep, UsesStepView};
 use actionlint_workflow_documents::model::{
-    ActionManifest, Job, JobKind, StepInputs, StepSequenceOwner, Templated, TemplatedMappingEntry,
-    UsesReference,
+    ActionManifest, Job, JobKind, LiteralActionInput, StepInputs, StepSequenceOwner, Templated,
+    TemplatedMappingEntry, UsesReference,
 };
 use actionlint_workflow_documents::model_queries::{
     RunnerLabelsOfCombination, scheduled_runners_of_job,
@@ -107,7 +107,7 @@ impl Rule for ActionReplaceableByRunnerTool {
 
     const METADATA: RuleMetadata = RuleMetadata::new(
         "action-replaceable-by-runner-tool",
-        "Report an action whose work one command of a tool on the runner image does",
+        "Report an action whose work a tool on the runner image does in one run step",
         &[&RUNNER_TOOL_DOES_THE_SAME],
     );
 
@@ -157,7 +157,7 @@ impl Rule for ActionReplaceableByRunnerTool {
             &RUNNER_TOOL_DOES_THE_SAME,
             subject.uses.text.span,
             DiagnosticWording::stating(format!(
-                "{} on the runner image does the work of action \"{}\" in one command",
+                "{} on the runner image does the work of action \"{}\" in one run step",
                 replaced.tool,
                 called.name_with_a_readable_ref()
             ))
@@ -207,8 +207,8 @@ fn a_run_step_starts_as_the_action_does(context: &RuleContext<'_, UsesStep>) -> 
 }
 
 struct InputsOfTheStep<'step> {
-    supplied: Vec<(&'step str, &'step str)>,
-    manifest: &'step ActionManifest,
+    supplied: Vec<(&'step str, String)>,
+    defaults: Vec<(&'step str, Option<String>)>,
 }
 
 impl<'step> InputsOfTheStep<'step> {
@@ -224,13 +224,26 @@ impl<'step> InputsOfTheStep<'step> {
             .iter()
             .map(|entry| match entry {
                 TemplatedMappingEntry::Named { name, value } => {
-                    Some((name.value.as_str(), value.literal()?.as_str()))
+                    let text = value.literal()?.text_that_the_action_receives()?;
+                    Some((name.value.as_str(), text))
                 }
                 TemplatedMappingEntry::ComputedName { .. }
                 | TemplatedMappingEntry::Inserted { .. } => None,
             })
             .collect::<Option<Vec<_>>>()?;
-        Some(Self { supplied, manifest })
+        let defaults = manifest
+            .inputs
+            .iter()
+            .flat_map(|section| &section.declarations)
+            .filter_map(|declaration| {
+                let default = declaration.default.as_ref()?.literal();
+                Some((
+                    declaration.id.value.as_str(),
+                    default.and_then(LiteralActionInput::text_that_the_action_receives),
+                ))
+            })
+            .collect();
+        Some(Self { supplied, defaults })
     }
 
     fn are_all_among(&self, names: &[&str]) -> bool {
@@ -240,29 +253,21 @@ impl<'step> InputsOfTheStep<'step> {
     }
 
     /// The value of the step or the default of the manifest. An expression as default gives `None`.
-    fn text(&self, name: &str) -> Option<&'step str> {
+    fn text(&self, name: &str) -> Option<&str> {
         let supplied = self
             .supplied
             .iter()
-            .find(|(supplied, _)| supplied.eq_ignore_ascii_case(name))
-            .map(|(_, value)| *value);
-        if supplied.is_some() {
-            return supplied;
+            .find(|(supplied, _)| supplied.eq_ignore_ascii_case(name));
+        if let Some((_, text)) = supplied {
+            return Some(text);
         }
-        let default = self
-            .manifest
-            .inputs
+        self.defaults
             .iter()
-            .flat_map(|section| &section.declarations)
-            .find(|declaration| declaration.id.value.eq_ignore_ascii_case(name))
-            .and_then(|declaration| declaration.default.as_ref());
-        match default {
-            None => Some(""),
-            Some(default) => default.literal().map(String::as_str),
-        }
+            .find(|(input, _)| input.eq_ignore_ascii_case(name))
+            .map_or(Some(""), |(_, default)| default.as_deref())
     }
 
-    fn list(&self, name: &str, is_separator: fn(char) -> bool) -> Option<Vec<&'step str>> {
+    fn list(&self, name: &str, is_separator: fn(char) -> bool) -> Option<Vec<&str>> {
         let items: Vec<&str> = self
             .text(name)?
             .split(is_separator)
@@ -281,7 +286,7 @@ impl<'step> InputsOfTheStep<'step> {
     /// - [`action.yml`, lines 36 to 57][toolchain-forms]
     ///
     /// [toolchain-forms]: https://github.com/dtolnay/rust-toolchain/blob/d915a31d3cb64096b97269d1c7dd6373c82e7d31/action.yml#L36-L57
-    fn toolchain(&self) -> Option<&'step str> {
+    fn toolchain(&self) -> Option<&str> {
         let toolchain = self.text("toolchain")?;
         let (channel, date) = match toolchain.split_once('-') {
             None => (toolchain, None),

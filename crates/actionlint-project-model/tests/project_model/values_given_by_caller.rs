@@ -8,6 +8,8 @@ use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::model::{DocumentKind, UsesReference};
 use indoc::{formatdoc, indoc};
 
+use crate::file_on_github;
+
 struct CalledFile<'text> {
     uses: &'text str,
     kind: DocumentKind,
@@ -35,12 +37,22 @@ impl CallingProject {
         let called: Vec<DocumentId> = files
             .iter()
             .map(|file| {
-                let role = match file.kind {
-                    DocumentKind::Workflow => DocumentRole::ReusableWorkflowReferencedByUses,
-                    DocumentKind::ActionManifest => DocumentRole::ActionReferencedByUses,
+                let (called, git_ref) = file.uses.split_once('@').unwrap();
+                let (location, role) = match file.kind {
+                    DocumentKind::Workflow => {
+                        let (repository, name) = called.split_once("/.github/").unwrap();
+                        (
+                            file_on_github(repository, &format!(".github/{name}"), git_ref),
+                            DocumentRole::ReusableWorkflowReferencedByUses,
+                        )
+                    }
+                    DocumentKind::ActionManifest => (
+                        file_on_github(called, "action.yml", git_ref),
+                        DocumentRole::ActionReferencedByUses,
+                    ),
                 };
                 builder
-                    .add_remote_document(file.uses, file.text, file.kind, role)
+                    .add_remote_document(&location, file.text, file.kind, role)
                     .unwrap()
             })
             .collect();
@@ -143,6 +155,10 @@ fn the_inputs_of_a_step_decide_the_conditions_of_the_composite_action_it_calls()
                         default: ${{{{ github.token }}}}
                       path:
                         description: no default
+                      version:
+                        default: 1.20
+                      delay:
+                        default: 0.00001
                     runs:
                       using: composite
                       steps:
@@ -184,6 +200,14 @@ fn the_inputs_of_a_step_decide_the_conditions_of_the_composite_action_it_calls()
         ("{}", "inputs.path", SKIPPED),
         ("{ path: here }", "inputs.path", RUNS),
         ("{ undeclared: x }", "inputs.undeclared == 'y'", UNKNOWN),
+        ("{ path: 3.10 }", "inputs.path == '3.1'", RUNS),
+        ("{ path: 3.10 }", "inputs.path == '3.10'", SKIPPED),
+        ("{ path: '3.10' }", "inputs.path == '3.10'", RUNS),
+        ("{ path: 0x1F }", "inputs.path == '31'", RUNS),
+        ("{ path: 1e15 }", "inputs.path == '1e15'", UNKNOWN),
+        ("{}", "inputs.version == '1.2'", RUNS),
+        ("{}", "inputs.version == '1.20'", SKIPPED),
+        ("{}", "inputs.delay == '0.00001'", UNKNOWN),
         ("{}", "runner.os == 'macOS'", RUNS),
         ("{}", "runner.os == 'Linux'", SKIPPED),
         ("{}", "github.ref && runner.os == 'Linux'", SKIPPED),

@@ -7,7 +7,7 @@ use crate::lowering::{
     ExpectedShape, FoundShape, GithubAcceptance, InsertedCollection, LooseMappingDefinition,
     LoweringProblem, LoweringProblemKind,
 };
-use crate::model::{DocumentKind, MappingPosition, recognised_keys};
+use crate::model::{DocumentKind, LiteralActionInput, MappingPosition, recognised_keys};
 use crate::template_tree::KeyComparison;
 use actionlint_yaml_syntax::GithubYamlVerdict;
 use indoc::indoc;
@@ -311,7 +311,7 @@ fn action_manifest_input_metadata_ignores_case_and_root_keys_do_not() {
     let input = &manifest.inputs.unwrap().declarations[0];
     similar_asserts::assert_eq!(
         actual: input.default.as_ref().and_then(|value| value.literal()),
-        expected: Some(&"abc".to_owned())
+        expected: Some(&LiteralActionInput::Text("abc".to_owned()))
     );
     similar_asserts::assert_eq!(
         actual: input.deprecation_message.as_ref().unwrap().value,

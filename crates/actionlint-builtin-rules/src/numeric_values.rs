@@ -2,7 +2,9 @@ use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
-use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
+use actionlint_github_actions_expressions::runner_values::{
+    RunnerExpressionValue, runner_text_of_yaml_number,
+};
 use actionlint_project_model::{ProjectDocument, UsesResolution, UsesSiteId};
 use actionlint_rule_analysis::rule_interface::{
     ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -30,8 +32,6 @@ pub const MAX_PARALLEL_OUT_OF_RANGE: RuleCode =
         .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const TRAILING_ZERO_FLOAT: RuleCode = RuleCode::new("trailing-zero-float", Severity::Warning);
-
-const SIGNIFICANT_DIGITS: usize = 15;
 
 const LARGEST_LOADED_MAX_PARALLEL: f64 = 2_147_483_647.0;
 
@@ -387,7 +387,7 @@ impl NumberWalk<'_, '_> {
         if !is_plain_decimal_with_trailing_zero(spelling) || self.has_explicit_tag_or_quotes(span) {
             return;
         }
-        let statement = match runner_number_text(spelling) {
+        let statement = match spelling.parse().ok().and_then(runner_text_of_yaml_number) {
             Some(read) => format!("YAML reads the unquoted {spelling} as the number {read}"),
             None => {
                 format!("YAML reads the unquoted {spelling} as a number without its trailing zeros")
@@ -454,24 +454,6 @@ fn is_plain_decimal_with_trailing_zero(text: &str) -> bool {
         && fraction.ends_with('0')
 }
 
-/// The runner prints a YAML number with the invariant .NET `"G15"` format.
-///
-/// - [`NumberToken.cs`, line 30][number-token]
-///
-/// [number-token]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/Tokens/NumberToken.cs#L30
-fn runner_number_text(text: &str) -> Option<String> {
-    let number: f64 = text.parse().ok()?;
-    if number == 0.0 && number.is_sign_negative() {
-        return None;
-    }
-    let scientific = format!("{number:.precision$e}", precision = SIGNIFICANT_DIGITS - 1);
-    let (_, exponent) = scientific.split_once('e')?;
-    let exponent: i32 = exponent.parse().ok()?;
-    let fixed_notation = number == 0.0 || (-4..15).contains(&exponent);
-    let read: f64 = scientific.parse().ok()?;
-    fixed_notation.then(|| format!("{read}"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -504,26 +486,5 @@ mod tests {
                 .collect::<Vec<_>>(),
             expected: cases.to_vec()
         );
-    }
-
-    #[test]
-    fn runner_number_text_follows_the_g15_format() {
-        similar_asserts::assert_eq!(actual: runner_number_text("3.10").as_deref(), expected: Some("3.1"));
-        similar_asserts::assert_eq!(actual: runner_number_text("100.0").as_deref(), expected: Some("100"));
-        similar_asserts::assert_eq!(actual: runner_number_text(".0").as_deref(), expected: Some("0"));
-        similar_asserts::assert_eq!(actual: runner_number_text("+1.0").as_deref(), expected: Some("1"));
-        similar_asserts::assert_eq!(actual: runner_number_text("-0.0"), expected: None);
-        similar_asserts::assert_eq!(
-            actual: runner_number_text("0.1000000000000000000000"),
-            expected: Some("0.1".to_owned())
-        );
-        similar_asserts::assert_eq!(actual: runner_number_text("1234567890123456789.0"), expected: None);
-        similar_asserts::assert_eq!(actual: runner_number_text("0.000010"), expected: None);
-        similar_asserts::assert_eq!(actual: runner_number_text("0.00010").as_deref(), expected: Some("0.0001"));
-        similar_asserts::assert_eq!(
-            actual: runner_number_text("0.10000000000000001").as_deref(),
-            expected: Some("0.1")
-        );
-        similar_asserts::assert_eq!(actual: runner_number_text("a.0"), expected: None);
     }
 }

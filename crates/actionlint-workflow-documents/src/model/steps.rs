@@ -2,11 +2,13 @@ use actionlint_source_text::Span;
 
 use crate::model::execution_settings::EnvironmentVariables;
 use crate::model::positions::AliasUseSite;
-use crate::model::source_values::{Condition, Spanned, Templated, TemplatedMapping};
+use crate::model::source_values::{
+    Condition, LiteralActionInput, Spanned, Templated, TemplatedMapping,
+};
 use crate::model::text_source_map::TextWithSourceMap;
 use crate::model::uses_reference::UsesSpecification;
 
-pub type StepInputs = TemplatedMapping<Templated<String>>;
+pub type StepInputs = TemplatedMapping<Templated<LiteralActionInput>>;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StepSequenceItem {

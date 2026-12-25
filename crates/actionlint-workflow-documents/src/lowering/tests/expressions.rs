@@ -4,8 +4,8 @@ use crate::lowering::{
 };
 use crate::model::{
     ActionExecution, ComputedKey, Condition, DocumentKind, ExpressionDelimiters,
-    InterpolatedSegment, MappingKey, RawValueKind, Snapshot, Step, StepExecution, Templated,
-    TemplatedMappingEntry,
+    InterpolatedSegment, LiteralActionInput, MappingKey, RawValueKind, Snapshot, Step,
+    StepExecution, Templated, TemplatedMappingEntry,
 };
 use actionlint_source_text::{ByteOffset, Span};
 use indoc::indoc;
@@ -118,7 +118,13 @@ fn insert_directives_in_step_inputs_and_raw_values() {
     let TemplatedMappingEntry::Named { value, .. } = &inputs.entries[1] else {
         panic!()
     };
-    similar_asserts::assert_eq!(actual: literal(value), expected: "24");
+    similar_asserts::assert_eq!(
+        actual: literal(value),
+        expected: &LiteralActionInput::Number {
+            text_in_the_file: "24".to_owned(),
+            value: 24.0,
+        }
+    );
     let strategy = literal(
         workflow.jobs.as_ref().unwrap().jobs[0]
             .strategy
