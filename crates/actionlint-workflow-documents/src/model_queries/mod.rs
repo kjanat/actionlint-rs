@@ -20,4 +20,6 @@ pub use scheduled_job_runners::{
     MatrixCombinationValues, RunnerLabelsOfCombination, ScheduledJobRunner, matrix_key_name,
     scheduled_runners_of_job,
 };
-pub use static_conditions::{StaticCondition, static_condition};
+pub use static_conditions::{
+    StaticCondition, static_condition, static_condition_with_known_references,
+};

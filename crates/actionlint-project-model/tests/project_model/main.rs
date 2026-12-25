@@ -2,6 +2,7 @@ mod call_chain_outcome;
 mod evaluation_points;
 mod project_call_graph_and_step_site_settings;
 mod shell_outcomes_and_environment_names;
+mod values_given_by_caller;
 
 use actionlint_diagnostic::{IncompletenessNote, Location};
 use actionlint_project_model::{

@@ -1,0 +1,560 @@
+use actionlint_diagnostic::{
+    Blocking, Completeness, Diagnostic, DiagnosticCode, GithubRejection, Location, RuleId, Severity,
+};
+use actionlint_project_model::host_ports::{
+    RemoteRepository, RemoteRepositoryHost, RemoteRevision,
+};
+use actionlint_project_model::{
+    Action, ActionDeclaration, ActionIdentity, DocumentRole, Project, ProjectBuilder,
+    ProjectCallGraph, UsesResolution, UsesSiteId,
+};
+use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
+use actionlint_rule_analysis::rule_declarations::{DeclaredCode, RuleDeclaration};
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::suppression::{SuppressionPolicy, apply_policy};
+use actionlint_source_text::{ByteOffset, Span};
+use actionlint_workflow_documents::model::{ActionHost, DocumentKind, RepositoryReference};
+use indoc::{formatdoc, indoc};
+
+const FAILURE: RuleCode = RuleCode::new("sample-failure", Severity::Error)
+    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+
+const LOAD_FAILURE: RuleCode = RuleCode::new("sample-load-failure", Severity::Error)
+    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+
+const FAILURE_OF_THE_CALLED_FILE: RuleCode =
+    RuleCode::new("called-file-fails-to-load", Severity::Error)
+        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+
+const MISTAKE: RuleCode = RuleCode::new("sample-mistake", Severity::Warning)
+    .reported_on_the_calling_line_as(Severity::Error);
+
+/// A file of the repository `octo/<name>` at `v1`.
+struct RemoteFile {
+    uses: &'static str,
+    repository: &'static str,
+    path: &'static str,
+    text: &'static str,
+}
+
+fn action(uses: &'static str, repository: &'static str, text: &'static str) -> RemoteFile {
+    RemoteFile {
+        uses,
+        repository,
+        path: "action.yml",
+        text,
+    }
+}
+
+fn project_calling(workflow: &str, files: &[RemoteFile]) -> Project {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            ".github/workflows/ci.yml",
+            workflow,
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let mut resolutions = Vec::new();
+    for file in files {
+        let is_a_manifest = file.path == "action.yml";
+        let (kind, role) = if is_a_manifest {
+            (
+                DocumentKind::ActionManifest,
+                DocumentRole::ActionReferencedByUses,
+            )
+        } else {
+            (
+                DocumentKind::Workflow,
+                DocumentRole::ReusableWorkflowReferencedByUses,
+            )
+        };
+        let document = builder
+            .add_remote_document(
+                format!("github.com/octo/{}/{}@v1", file.repository, file.path),
+                file.text,
+                kind,
+                role,
+            )
+            .unwrap();
+        builder
+            .record_remote_document_revision(
+                document,
+                RemoteRevision {
+                    repository: RemoteRepository {
+                        host: RemoteRepositoryHost::GitHubDotCom,
+                        owner: "octo".to_owned(),
+                        name: file.repository.to_owned(),
+                    },
+                    git_ref: "v1".to_owned(),
+                },
+            )
+            .unwrap();
+        let resolution = if is_a_manifest {
+            let action = builder
+                .add_action(Action {
+                    identity: ActionIdentity::Repository(RepositoryReference {
+                        host: ActionHost::DefaultHost,
+                        owner: "octo".to_owned(),
+                        repository: file.repository.to_owned(),
+                        subpath: None,
+                        git_ref: Some("v1".to_owned()),
+                    }),
+                    declaration: ActionDeclaration::ManifestFile { manifest: document },
+                })
+                .unwrap();
+            UsesResolution::Action(action)
+        } else {
+            UsesResolution::ReusableWorkflow(document)
+        };
+        resolutions.push((file.uses, resolution));
+    }
+    for (uses, resolution) in resolutions {
+        let sites: Vec<UsesSiteId> = builder
+            .uses_sites()
+            .into_iter()
+            .filter(|site| site.specification.text.value == uses)
+            .map(|site| site.id)
+            .collect();
+        for site in sites {
+            builder.resolve_uses(site, resolution).unwrap();
+        }
+    }
+    builder.build()
+}
+
+fn place(project: &Project, repository: &str, text: &str) -> Location {
+    let document = project
+        .documents()
+        .iter()
+        .find(|document| {
+            document
+                .source()
+                .name()
+                .starts_with(&format!("github.com/octo/{repository}/"))
+        })
+        .unwrap();
+    let start = document.source().text().find(text).unwrap();
+    Location {
+        source: document.source().id(),
+        span: Span::new(
+            ByteOffset::from_usize(start).unwrap(),
+            ByteOffset::from_usize(start + text.len()).unwrap(),
+        )
+        .unwrap(),
+    }
+}
+
+fn finding(project: &Project, code: &RuleCode, repository: &str, text: &str) -> Diagnostic {
+    let origin = place(project, repository, text);
+    let document = project
+        .documents()
+        .iter()
+        .find(|document| document.source().id() == origin.source)
+        .unwrap()
+        .id();
+    ProjectCallGraph::new(project)
+        .calls_from_project_files_reaching(document)
+        .into_iter()
+        .fold(
+            Diagnostic::new(
+                RuleId::new("sample-rule").unwrap(),
+                DiagnosticCode::new(code.name).unwrap(),
+                code.default_severity,
+                origin,
+                format!("{text} is wrong"),
+            )
+            .with_github_rejection(code.github_rejection),
+            |finding, call| {
+                finding.with_reported_through(Location {
+                    source: call.document.source(),
+                    span: call.span,
+                })
+            },
+        )
+}
+
+fn kept(project: &Project, findings: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    let rule = RuleDeclaration::new(
+        RuleId::new("sample-rule").unwrap(),
+        "test rule",
+        "DocumentFile",
+        [FAILURE, LOAD_FAILURE, FAILURE_OF_THE_CALLED_FILE, MISTAKE]
+            .iter()
+            .map(|code| DeclaredCode::declaring(code).unwrap())
+            .collect(),
+        Vec::new(),
+    )
+    .unwrap();
+    let outcome = apply_policy(
+        project,
+        &[rule],
+        LegacyRuleNames::default(),
+        findings,
+        &Completeness::complete(),
+        &SuppressionPolicy::default(),
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(actual: outcome.hidden_remote_findings, expected: 0);
+    outcome.diagnostics
+}
+
+fn texts(project: &Project, locations: &[Location]) -> Vec<String> {
+    locations
+        .iter()
+        .map(|location| {
+            let source = project.source(location.source).unwrap();
+            source.slice(location.span).unwrap().to_owned()
+        })
+        .collect()
+}
+
+const ACTION_WITH_TWO_WRONG_SCRIPTS: &str = indoc! {r#"
+    name: Setup
+    description: d
+    runs:
+      using: composite
+      steps:
+        - run: first-script
+          shell: bash
+        - run: second-script
+          shell: bash
+"#};
+
+#[test]
+fn several_failures_of_one_code_in_an_action_are_one_finding_on_each_line_that_calls_it() {
+    const CALL_BY_COMMIT: &str = "octo/pinned@0123456789abcdef0123456789abcdef01234567";
+    let project = project_calling(
+        &formatdoc! {r#"
+            on: push
+            permissions: {{}}
+            jobs:
+              linux:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: octo/setup@v1
+              windows:
+                runs-on: windows-latest
+                steps:
+                  - uses: {CALL_BY_COMMIT}
+        "#},
+        &[
+            action("octo/setup@v1", "setup", ACTION_WITH_TWO_WRONG_SCRIPTS),
+            action(CALL_BY_COMMIT, "pinned", ACTION_WITH_TWO_WRONG_SCRIPTS),
+        ],
+    );
+    let found = kept(
+        &project,
+        ["setup", "pinned"]
+            .into_iter()
+            .flat_map(|repository| {
+                ["first-script", "second-script"]
+                    .map(|text| finding(&project, &FAILURE, repository, text))
+            })
+            .collect(),
+    );
+    let described: Vec<_> = found
+        .iter()
+        .map(|finding| {
+            (
+                texts(&project, &[finding.origin()]),
+                finding.message(),
+                finding.help().unwrap(),
+                texts(&project, finding.found_inside()),
+                finding.fails_the_check(),
+            )
+        })
+        .collect();
+    let places = || vec!["first-script".to_owned(), "second-script".to_owned()];
+    similar_asserts::assert_eq!(
+        actual: described,
+        expected: [
+            (
+                vec!["octo/setup@v1".to_owned()],
+                "action \"octo/setup@v1\" fails the run: first-script is wrong",
+                "use another version, or report it at https://github.com/octo/setup/issues",
+                places(),
+                true,
+            ),
+            (
+                vec![CALL_BY_COMMIT.to_owned()],
+                "action \"octo/pinned\" fails the run: first-script is wrong",
+                "use another version, or report it at https://github.com/octo/pinned/issues",
+                places(),
+                true,
+            ),
+        ]
+    );
+}
+
+const ACTION_WITH_STEPS_FOR_ONE_INPUT_AND_FOR_ONE_SYSTEM: &str = indoc! {r#"
+    name: Setup
+    description: d
+    inputs:
+      mode:
+        default: quick
+    runs:
+      using: composite
+      steps:
+        - if: inputs.mode == 'full'
+          run: script-of-the-full-mode
+          shell: bash
+        - if: github.ref_type && runner.os == 'Windows'
+          run: script-for-windows
+          shell: bash
+"#};
+
+/// Each entry is what a finding in the step for one input, and one in the step for one runner,
+/// becomes: the consequence it states, whether it blocks, and whether other inputs help.
+#[test]
+fn a_failure_behind_a_condition_exists_only_for_the_calls_that_can_reach_it() {
+    let outcomes_of = |runner: &str, inputs: &str| {
+        let project = project_calling(
+            &formatdoc! {r#"
+                on: push
+                permissions: {{}}
+                jobs:
+                  build:
+                    runs-on: {runner}
+                    steps:
+                      - uses: octo/setup@v1
+                        with: {inputs}
+            "#},
+            &[action(
+                "octo/setup@v1",
+                "setup",
+                ACTION_WITH_STEPS_FOR_ONE_INPUT_AND_FOR_ONE_SYSTEM,
+            )],
+        );
+        ["script-of-the-full-mode", "script-for-windows"].map(|text| {
+            kept(&project, vec![finding(&project, &FAILURE, "setup", text)])
+                .first()
+                .map(|finding| {
+                    let consequence = finding
+                        .message()
+                        .trim_start_matches("action \"octo/setup@v1\" ")
+                        .trim_end_matches(&format!(": {text} is wrong"))
+                        .to_owned();
+                    (
+                        consequence,
+                        finding.blocking(),
+                        finding
+                            .help()
+                            .unwrap()
+                            .starts_with("give it other inputs, "),
+                    )
+                })
+        })
+    };
+    let can_fail = || {
+        Some((
+            "can fail the run".to_owned(),
+            Blocking::ReportedWithoutBlocking,
+            false,
+        ))
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            outcomes_of("ubuntu-latest", "{}"),
+            outcomes_of("ubuntu-latest", "{ mode: full }"),
+            outcomes_of("windows-latest", "{ mode: \"${{ github.ref_name }}\" }"),
+            outcomes_of("\"${{ vars.RUNNER }}\"", "{ MODE: quick }"),
+        ],
+        expected: [
+            [None, None],
+            [
+                Some(("fails the run".to_owned(), Blocking::BlocksTheCheck, true)),
+                None,
+            ],
+            [can_fail(), can_fail()],
+            [None, can_fail()],
+        ]
+    );
+}
+
+#[test]
+fn a_mistake_that_github_accepts_is_an_error_on_the_calling_line_when_the_step_can_run() {
+    let project = project_calling(
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: octo/setup@v1
+                  - if: false
+                    uses: octo/setup@v1
+                  - if: github.ref_type
+                    continue-on-error: true
+                    uses: octo/setup@v1
+        "#},
+        &[action(
+            "octo/setup@v1",
+            "setup",
+            ACTION_WITH_TWO_WRONG_SCRIPTS,
+        )],
+    );
+    let found = kept(
+        &project,
+        vec![finding(&project, &MISTAKE, "setup", "description")],
+    );
+    let described: Vec<_> = found
+        .iter()
+        .map(|finding| {
+            (
+                finding.message(),
+                finding.severity(),
+                finding.fails_the_check(),
+            )
+        })
+        .collect();
+    let mistake = (
+        "action \"octo/setup@v1\" has a mistake: description is wrong",
+        Severity::Error,
+        true,
+    );
+    similar_asserts::assert_eq!(actual: described, expected: [mistake, mistake]);
+}
+
+#[test]
+fn a_failure_of_an_action_inside_an_action_names_both_repositories() {
+    let project = project_calling(
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: octo/outer@v1
+        "#},
+        &[
+            action(
+                "octo/outer@v1",
+                "outer",
+                indoc! {r#"
+                    name: Outer
+                    description: d
+                    runs:
+                      using: composite
+                      steps:
+                        - uses: octo/setup@v1
+                "#},
+            ),
+            action("octo/setup@v1", "setup", ACTION_WITH_TWO_WRONG_SCRIPTS),
+        ],
+    );
+    let found = kept(
+        &project,
+        vec![finding(&project, &FAILURE, "setup", "first-script")],
+    );
+    similar_asserts::assert_eq!(
+        actual: found
+            .iter()
+            .map(|finding| (finding.message(), finding.help().unwrap()))
+            .collect::<Vec<_>>(),
+        expected: [(
+            "action \"octo/outer@v1\" fails the run: first-script is wrong",
+            "use another version, or report it at https://github.com/octo/setup/issues",
+        )]
+    );
+}
+
+#[test]
+fn a_call_behind_an_alias_is_reported_at_the_anchor_through_the_alias() {
+    let project = project_calling(
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: &Setup octo/setup@v1
+                  - uses: *Setup
+        "#},
+        &[action(
+            "octo/setup@v1",
+            "setup",
+            ACTION_WITH_TWO_WRONG_SCRIPTS,
+        )],
+    );
+    let found = kept(
+        &project,
+        vec![finding(&project, &FAILURE, "setup", "first-script")],
+    );
+    similar_asserts::assert_eq!(
+        actual: found
+            .iter()
+            .map(|finding| (
+                texts(&project, &[finding.origin()]),
+                texts(&project, finding.reported_through()),
+                texts(&project, finding.found_inside()),
+            ))
+            .collect::<Vec<_>>(),
+        expected: [(
+            vec!["&Setup octo/setup@v1".to_owned()],
+            vec!["*Setup".to_owned()],
+            vec!["first-script".to_owned()],
+        )]
+    );
+}
+
+#[test]
+fn the_cause_of_a_load_failure_takes_the_place_of_the_finding_that_only_names_the_failure() {
+    const CALLED: &str = "octo/flows/.github/workflows/build.yml@v1";
+    let project = project_calling(
+        &formatdoc! {r#"
+            on: push
+            permissions: {{}}
+            jobs:
+              build:
+                uses: {CALLED}
+        "#},
+        &[RemoteFile {
+            uses: CALLED,
+            repository: "flows",
+            path: ".github/workflows/build.yml",
+            text: indoc! {r#"
+                on: workflow_call
+                permissions: {}
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#},
+        }],
+    );
+    let cause = finding(&project, &LOAD_FAILURE, "flows", "runs-on");
+    let call = cause.reported_through()[0];
+    let failure = Diagnostic::new(
+        RuleId::new("sample-rule").unwrap(),
+        DiagnosticCode::new(FAILURE_OF_THE_CALLED_FILE.name).unwrap(),
+        Severity::Error,
+        call,
+        "the called workflow fails to load",
+    )
+    .with_github_rejection(FAILURE_OF_THE_CALLED_FILE.github_rejection)
+    .with_related_location(cause.origin());
+    let messages = |findings: Vec<Diagnostic>| -> Vec<String> {
+        kept(&project, findings)
+            .iter()
+            .map(|finding| finding.message().to_owned())
+            .collect()
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            messages(vec![failure.clone(), cause]),
+            messages(vec![failure]),
+        ],
+        expected: [
+            [format!(
+                "reusable workflow \"{CALLED}\" fails the run: runs-on is wrong"
+            )],
+            ["the called workflow fails to load".to_owned()],
+        ]
+    );
+}

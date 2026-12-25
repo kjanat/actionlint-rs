@@ -201,17 +201,26 @@ package call it.
 ## Diagnostics
 
 A `Diagnostic` has a `RuleId`, a `DiagnosticCode`, one origin location and the
-locations of the calls it was reported through. An incomplete analysis is a
-`Completeness`, a value of its own.
+locations of the calls it was reported through. A finding on a `uses:` line
+about the called file also holds the places of the problem there, as
+`found_inside`. An incomplete analysis is a `Completeness`, a value of its own.
 
 Suppression is evaluated at the origin, and then at each call the finding was
 reported through. A directive or configured ignore at a call removes that call
 from the finding, and the finding is suppressed when no call is left.
 
-A finding in a remote file blocks the check when its code fails the run and the
-calls that reach it establish the failure. `actionlint-project-model` computes
-the `EvaluationPoint` of the finding and the `call_chain_outcome`, and
-`finding_completion` of `actionlint-rule-analysis` decides the blocking.
+A finding in a remote file whose code fails the run moves to each `uses:` line
+of the project that calls into that repository, as one finding for each line and
+code. So does a finding of a code that declares a
+`severity_on_the_calling_line`.
+`findings_on_the_calling_line` of `actionlint-rule-analysis` writes them after
+suppression. Other findings in a remote file stay there and never block.
+
+A failure blocks the check when the calls that reach it establish it.
+`actionlint-project-model` computes the `EvaluationPoint` of the finding and the
+outcome of its call chain. The inputs of a call and the operating system of its
+runner decide the conditions in the called files, as far as they are known
+before a run.
 
 ## Rules
 

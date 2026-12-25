@@ -49,6 +49,22 @@ pub struct RepositoryReference {
     pub git_ref: Option<String>,
 }
 
+impl RepositoryReference {
+    /// The text of the reference without a commit id, which tells a reader nothing.
+    pub fn name_with_a_readable_ref(&self) -> String {
+        let subpath = self
+            .subpath
+            .as_ref()
+            .map_or_else(String::new, |subpath| format!("/{subpath}"));
+        let git_ref = self
+            .git_ref
+            .as_ref()
+            .filter(|git_ref| !is_full_commit_object_id(git_ref))
+            .map_or_else(String::new, |git_ref| format!("@{git_ref}"));
+        format!("{}/{}{subpath}{git_ref}", self.owner, self.repository)
+    }
+}
+
 /// Git object ids are 40 hexadecimal digits for SHA-1 and 64 for SHA-256.
 ///
 /// - [the hash function transition of Git][hash-function-transition]

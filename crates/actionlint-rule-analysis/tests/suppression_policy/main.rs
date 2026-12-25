@@ -1,5 +1,6 @@
 use indoc::{formatdoc, indoc};
 mod directives_of_workflows_reached_only_through_calls;
+mod findings_on_the_calling_line;
 mod findings_under_constant_false_conditions;
 mod legacy_rule_names;
 mod remote_call_chains;

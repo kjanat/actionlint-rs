@@ -574,16 +574,23 @@ fn blocking_of_findings_in_the_inner_steps_of_the_guarded_action(
         .with_github_rejection(rejection)
         .with_reported_through(call)
     };
+    [
+        "dash",
+        "echo tolerated",
+        "echo ran",
+        "echo string tolerance",
+    ]
+    .into_iter()
+    .flat_map(|text| blocking_of_one_finding(&project, finding_at(text)))
+    .collect()
+}
+
+fn blocking_of_one_finding(project: &Project, finding: Diagnostic) -> Vec<Blocking> {
     apply_policy(
-        &project,
+        project,
         &[declaration()],
         LegacyRuleNames::default(),
-        vec![
-            finding_at("dash"),
-            finding_at("echo tolerated"),
-            finding_at("echo ran"),
-            finding_at("echo string tolerance"),
-        ],
+        vec![finding],
         &Completeness::complete(),
         &SuppressionPolicy {
             remote_findings: RemoteFindingVisibility::EveryFinding,
@@ -782,22 +789,10 @@ fn blocking_of_findings_in_a_called_workflow(
         .with_github_rejection(Some(GithubRejection::WhereGithubEvaluatesThePlace))
         .with_reported_through(call)
     };
-    apply_policy(
-        &project,
-        &[declaration()],
-        LegacyRuleNames::default(),
-        finding_texts.iter().map(|text| finding_at(text)).collect(),
-        &Completeness::complete(),
-        &SuppressionPolicy {
-            remote_findings: RemoteFindingVisibility::EveryFinding,
-            ..SuppressionPolicy::default()
-        },
-    )
-    .unwrap()
-    .diagnostics
-    .iter()
-    .map(Diagnostic::blocking)
-    .collect()
+    finding_texts
+        .iter()
+        .flat_map(|text| blocking_of_one_finding(&project, finding_at(text)))
+        .collect()
 }
 
 #[test]

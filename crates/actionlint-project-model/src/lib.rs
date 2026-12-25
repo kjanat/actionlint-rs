@@ -21,14 +21,16 @@ mod step_sites;
 pub mod typed_expressions;
 mod unavailable_references;
 mod uses_sites;
+mod values_given_by_caller;
 mod workflow_names;
 mod workspace_checkouts;
 mod workspaces_before_steps;
 
 pub use crate::actions::{Action, ActionDeclaration, ActionId, ActionIdentity};
 pub use crate::call_chain_outcome::{
-    CallChainOutcome, OriginGuards, call_chain_outcome, caller_establishes_the_failure,
-    outcome_through_the_origin_step,
+    CallChainOutcome, CallInsideACalledFile, InputsOfTheCall, OriginGuards, call_chain_outcome,
+    called_document, caller_establishes_the_failure, calls_inside_called_files,
+    outcome_of_a_finding_behind_a_call, outcome_through_the_origin_step,
 };
 pub use crate::call_graph::{
     CacheModeGrant, CallableInput, CallableInterface, CallableSecret, CallerGrants,

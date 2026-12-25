@@ -276,6 +276,28 @@ impl Reporter {
         }
     }
 
+    /// Reports a problem of a called file at the call. The wording is about the first place.
+    pub fn report_found_inside(
+        &mut self,
+        code: &'static RuleCode,
+        call: Span,
+        places: &[Location],
+        wording: impl Into<DiagnosticWording>,
+    ) {
+        let reported_before = self.diagnostics.len();
+        self.report_through(code, call, Vec::new(), wording);
+        if self.diagnostics.len() > reported_before
+            && let Some(diagnostic) = self.diagnostics.pop()
+        {
+            self.diagnostics.push(
+                places
+                    .iter()
+                    .copied()
+                    .fold(diagnostic, Diagnostic::with_place_found_inside),
+            );
+        }
+    }
+
     pub fn report_through_calls(
         &mut self,
         code: &'static RuleCode,

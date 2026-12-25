@@ -1,0 +1,391 @@
+use actionlint_diagnostic::Location;
+use actionlint_project_model::{
+    Action, ActionDeclaration, ActionIdentity, CallChainOutcome, DocumentId, DocumentRole,
+    EvaluationPoint, InputsOfTheCall, Project, ProjectBuilder, UsesResolution, UsesSiteId,
+    calls_inside_called_files, outcome_of_a_finding_behind_a_call,
+};
+use actionlint_source_text::{ByteOffset, Span};
+use actionlint_workflow_documents::model::{DocumentKind, UsesReference};
+use indoc::{formatdoc, indoc};
+
+struct CalledFile<'text> {
+    uses: &'text str,
+    kind: DocumentKind,
+    text: &'text str,
+}
+
+struct CallingProject {
+    project: Project,
+    called: Vec<DocumentId>,
+    call: UsesSiteId,
+}
+
+impl CallingProject {
+    fn new(workflow: &str, files: &[CalledFile<'_>]) -> Self {
+        let mut builder = ProjectBuilder::new();
+        builder
+            .add_document(
+                ".github/workflows/ci.yml",
+                workflow,
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+        let call = builder.uses_sites()[0].id;
+        let called: Vec<DocumentId> = files
+            .iter()
+            .map(|file| {
+                let role = match file.kind {
+                    DocumentKind::Workflow => DocumentRole::ReusableWorkflowReferencedByUses,
+                    DocumentKind::ActionManifest => DocumentRole::ActionReferencedByUses,
+                };
+                builder
+                    .add_remote_document(file.uses, file.text, file.kind, role)
+                    .unwrap()
+            })
+            .collect();
+        for (file, document) in files.iter().zip(&called) {
+            let resolution = match file.kind {
+                DocumentKind::Workflow => UsesResolution::ReusableWorkflow(*document),
+                DocumentKind::ActionManifest => UsesResolution::Action(
+                    builder
+                        .add_action(Action {
+                            identity: ActionIdentity::DirectoryInProject {
+                                path: file.uses.to_owned(),
+                            },
+                            declaration: ActionDeclaration::ManifestFile {
+                                manifest: *document,
+                            },
+                        })
+                        .unwrap(),
+                ),
+            };
+            let sites: Vec<UsesSiteId> = builder
+                .uses_sites()
+                .into_iter()
+                .filter(|site| site.specification.text.value == file.uses)
+                .map(|site| site.id)
+                .collect();
+            for site in sites {
+                builder.resolve_uses(site, resolution).unwrap();
+            }
+        }
+        Self {
+            project: builder.build(),
+            called,
+            call,
+        }
+    }
+
+    fn outcome_at(&self, text: &str, inputs: InputsOfTheCall) -> CallChainOutcome {
+        let site = self.project.uses_site(self.call).unwrap();
+        let call = Location {
+            source: site.location.document.source(),
+            span: site.specification.occurrence_span(),
+        };
+        let (origin, start) = self
+            .called
+            .iter()
+            .find_map(|document| {
+                let source = self.project.document(*document).unwrap().source();
+                source.text().find(text).map(|start| (*document, start))
+            })
+            .unwrap();
+        let finding = Location {
+            source: origin.source(),
+            span: Span::new(
+                ByteOffset::from_usize(start).unwrap(),
+                ByteOffset::from_usize(start + text.len()).unwrap(),
+            )
+            .unwrap(),
+        };
+        outcome_of_a_finding_behind_a_call(
+            &self.project,
+            call,
+            origin,
+            finding,
+            EvaluationPoint::StepRun,
+            inputs,
+        )
+        .unwrap()
+    }
+}
+
+const RUNS: CallChainOutcome = CallChainOutcome::EveryCallInTheChainRuns;
+const SKIPPED: CallChainOutcome = CallChainOutcome::CallSkippedByConstantCondition;
+const UNKNOWN: CallChainOutcome = CallChainOutcome::CallDependsOnConditionDecidedAtRuntime;
+
+/// The runner evaluates the `with` of a step before the defaults of the manifest, as
+/// `ActionRunner.cs` shows, and gives a composite action every input as a string.
+#[test]
+fn the_inputs_of_a_step_decide_the_conditions_of_the_composite_action_it_calls() {
+    let outcome = |with: &str, condition: &str| {
+        CallingProject::new(
+            &formatdoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: macos-latest
+                    steps:
+                      - uses: octo/setup@v1
+                        with: {with}
+            "#},
+            &[CalledFile {
+                uses: "octo/setup@v1",
+                kind: DocumentKind::ActionManifest,
+                text: &formatdoc! {r#"
+                    name: Setup
+                    description: d
+                    inputs:
+                      cache:
+                        default: true
+                      token:
+                        default: ${{{{ github.token }}}}
+                      path:
+                        description: no default
+                    runs:
+                      using: composite
+                      steps:
+                        - if: {condition}
+                          run: echo
+                          shell: bash
+                "#},
+            }],
+        )
+        .outcome_at("echo", InputsOfTheCall::DecideConditions)
+    };
+    for (with, condition, expected) in [
+        ("{}", "inputs.cache == 'true'", RUNS),
+        ("{}", "inputs.cache == true", SKIPPED),
+        ("{ Cache: false }", "inputs.cache == 'true'", SKIPPED),
+        ("{ cache: false }", "inputs.cache", RUNS),
+        ("{ cache: '' }", "inputs.cache", SKIPPED),
+        (
+            "{ cache: \"${{ runner.os == 'macOS' }}\" }",
+            "inputs.cache == 'true'",
+            RUNS,
+        ),
+        (
+            "{ cache: \"${{ github.ref }}\" }",
+            "inputs.cache == 'true'",
+            UNKNOWN,
+        ),
+        (
+            "{ cache: \"a ${{ github.ref }}\" }",
+            "inputs.cache == 'true'",
+            UNKNOWN,
+        ),
+        (
+            "{ \"${{ insert }}\": \"${{ fromJSON(vars.INPUTS) }}\" }",
+            "inputs.cache == 'true'",
+            UNKNOWN,
+        ),
+        ("{}", "inputs.token", UNKNOWN),
+        ("{}", "inputs.path", SKIPPED),
+        ("{ path: here }", "inputs.path", RUNS),
+        ("{ undeclared: x }", "inputs.undeclared == 'y'", UNKNOWN),
+        ("{}", "runner.os == 'macOS'", RUNS),
+        ("{}", "runner.os == 'Linux'", SKIPPED),
+        ("{}", "github.ref && runner.os == 'Linux'", SKIPPED),
+        ("{}", "github.ref || runner.os == 'Linux'", UNKNOWN),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: outcome(with, condition),
+            expected: expected,
+            "with: {with}, if: {condition}"
+        );
+    }
+}
+
+#[test]
+fn the_inputs_of_a_job_decide_the_conditions_of_the_workflow_it_calls_by_their_types() {
+    let outcome = |with: &str, condition: &str| {
+        CallingProject::new(
+            &formatdoc! {r#"
+                on: push
+                jobs:
+                  call:
+                    uses: octo/flows/.github/workflows/build.yml@v1
+                    with: {with}
+            "#},
+            &[CalledFile {
+                uses: "octo/flows/.github/workflows/build.yml@v1",
+                kind: DocumentKind::Workflow,
+                text: &formatdoc! {r#"
+                    on:
+                      workflow_call:
+                        inputs:
+                          publish:
+                            type: boolean
+                          retries:
+                            type: number
+                            default: 3
+                          channel:
+                            type: string
+                    jobs:
+                      build:
+                        if: {condition}
+                        runs-on: windows-latest
+                        steps:
+                          - if: runner.os == 'Windows'
+                            run: echo
+                "#},
+            }],
+        )
+        .outcome_at("echo", InputsOfTheCall::DecideConditions)
+    };
+    for (with, condition, expected) in [
+        ("{}", "inputs.publish", SKIPPED),
+        ("{ publish: true }", "inputs.publish", RUNS),
+        (
+            "{ publish: \"${{ github.ref == 'x' }}\" }",
+            "inputs.publish",
+            UNKNOWN,
+        ),
+        ("{ publish: 'true' }", "inputs.publish", UNKNOWN),
+        ("{}", "inputs.retries > 2", RUNS),
+        ("{ retries: 1 }", "inputs.retries > 2", SKIPPED),
+        ("{}", "inputs.channel", SKIPPED),
+        ("{ channel: stable }", "inputs.channel == 'stable'", RUNS),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: outcome(with, condition),
+            expected: expected,
+            "with: {with}, if: {condition}"
+        );
+    }
+}
+
+const OUTER_ACTION: &str = indoc! {r#"
+    name: Outer
+    description: d
+    inputs:
+      mode:
+        default: quick
+    runs:
+      using: composite
+      steps:
+        - uses: octo/inner@v1
+          with:
+            level: ${{ inputs.mode }}
+"#};
+
+const INNER_ACTION: &str = indoc! {r#"
+    name: Inner
+    description: d
+    inputs:
+      level:
+        required: true
+    runs:
+      using: composite
+      steps:
+        - if: inputs.level == 'full'
+          run: echo
+          shell: bash
+        - if: inputs.level == 'quick'
+          uses: octo/quick@v1
+        - if: inputs.level == 'full'
+          uses: octo/full@v1
+        - if: github.ref
+          uses: octo/sometimes@v1
+"#};
+
+fn project_calling_an_action_that_passes_its_input_on(with: &str) -> CallingProject {
+    CallingProject::new(
+        &formatdoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: octo/outer@v1
+                    with: {with}
+        "#},
+        &[
+            CalledFile {
+                uses: "octo/outer@v1",
+                kind: DocumentKind::ActionManifest,
+                text: OUTER_ACTION,
+            },
+            CalledFile {
+                uses: "octo/inner@v1",
+                kind: DocumentKind::ActionManifest,
+                text: INNER_ACTION,
+            },
+        ],
+    )
+}
+
+#[test]
+fn an_input_reaches_the_condition_of_an_action_inside_the_action() {
+    let outcome = |with, inputs| {
+        project_calling_an_action_that_passes_its_input_on(with).outcome_at("echo", inputs)
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            outcome("{ mode: full }", InputsOfTheCall::DecideConditions),
+            outcome("{ mode: full }", InputsOfTheCall::AreLeftUnknown),
+            outcome("{}", InputsOfTheCall::DecideConditions),
+        ],
+        expected: [RUNS, UNKNOWN, SKIPPED]
+    );
+}
+
+#[test]
+fn the_calls_inside_called_files_carry_the_outcome_of_their_own_chain() {
+    let calling = project_calling_an_action_that_passes_its_input_on("{}");
+    let calls = |continues_into: fn(&str) -> bool| -> Vec<(String, CallChainOutcome)> {
+        calls_inside_called_files(&calling.project, calling.call, &|site| {
+            matches!(
+                &site.specification.reference,
+                UsesReference::Repository(repository) if continues_into(&repository.repository)
+            )
+        })
+        .into_iter()
+        .map(|call| (call.site.specification.text.value.clone(), call.outcome))
+        .collect()
+    };
+    let call = |uses: &str, outcome| (uses.to_owned(), outcome);
+    similar_asserts::assert_eq!(
+        actual: [calls(|_| false), calls(|repository| repository == "inner")],
+        expected: [
+            vec![call("octo/inner@v1", RUNS)],
+            vec![
+                call("octo/inner@v1", RUNS),
+                call("octo/quick@v1", RUNS),
+                call("octo/full@v1", SKIPPED),
+                call("octo/sometimes@v1", UNKNOWN),
+            ],
+        ]
+    );
+}
+
+#[test]
+fn an_action_that_calls_itself_ends_the_walk_through_the_called_files() {
+    let calling = CallingProject::new(
+        indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: octo/loop@v1
+        "#},
+        &[CalledFile {
+            uses: "octo/loop@v1",
+            kind: DocumentKind::ActionManifest,
+            text: indoc! {r#"
+                name: Loop
+                description: d
+                runs:
+                  using: composite
+                  steps:
+                    - uses: octo/loop@v1
+            "#},
+        }],
+    );
+    similar_asserts::assert_eq!(
+        actual: calls_inside_called_files(&calling.project, calling.call, &|_| true).len(),
+        expected: 1
+    );
+}

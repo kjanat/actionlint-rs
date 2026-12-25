@@ -76,6 +76,7 @@ pub struct DeclaredCode {
     pub default_severity: Severity,
     pub reported_text: Option<ReportedText>,
     pub github_rejection: Option<GithubRejection>,
+    pub severity_on_the_calling_line: Option<Severity>,
     pub default_state: RuleDefaultState,
 }
 
@@ -86,6 +87,7 @@ impl DeclaredCode {
             default_severity,
             reported_text: None,
             github_rejection: None,
+            severity_on_the_calling_line: None,
             default_state: RuleDefaultState::EnabledByDefault,
         }
     }
@@ -96,6 +98,7 @@ impl DeclaredCode {
             default_severity: code.default_severity,
             reported_text: code.reported_text,
             github_rejection: code.github_rejection,
+            severity_on_the_calling_line: code.severity_on_the_calling_line,
             default_state: code.default_state,
         })
     }

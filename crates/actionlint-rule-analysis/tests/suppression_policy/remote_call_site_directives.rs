@@ -59,7 +59,7 @@ fn text_at(project: &Project, location: Location) -> String {
 struct ReportedFinding {
     code: String,
     text_at_origin: String,
-    reported_through: Vec<String>,
+    texts_found_inside: Vec<String>,
     blocking: Blocking,
 }
 
@@ -75,10 +75,10 @@ fn reported_findings_of_rule(
         .map(|diagnostic| ReportedFinding {
             code: diagnostic.code().to_string(),
             text_at_origin: text_at(project, diagnostic.origin()),
-            reported_through: diagnostic
-                .reported_through()
+            texts_found_inside: diagnostic
+                .found_inside()
                 .iter()
-                .map(|call| text_at(project, *call))
+                .map(|place| text_at(project, *place))
                 .collect(),
             blocking: diagnostic.blocking(),
         })
@@ -176,31 +176,31 @@ fn two_windows_jobs_that_call_a_remote_action_with_a_container_step(
 }
 
 #[test]
-fn a_directive_on_one_call_of_a_remote_action_removes_that_call_from_the_remote_finding() {
+fn a_directive_on_one_call_of_a_remote_action_removes_the_finding_of_that_line() {
     let rule = "action-call-check";
     let code = "container-image";
     let call_by_tag = "octo-org/shared@v1".to_owned();
     let call_by_commit = format!("octo-org/shared@{REMOTE_COMMIT}");
-    let container_step_reported_through = |calls: &[&String]| ReportedFinding {
+    let container_step_reported_at = |call: &String| ReportedFinding {
         code: code.to_owned(),
-        text_at_origin: "docker://alpine:3".to_owned(),
-        reported_through: calls.iter().map(|call| (*call).clone()).collect(),
+        text_at_origin: call.clone(),
+        texts_found_inside: vec!["docker://alpine:3".to_owned()],
         blocking: Blocking::BlocksTheCheck,
     };
     for (comment_on_the_call_by_tag, comment_on_the_call_by_commit, reported, suppressed) in [
         (
             "",
             "",
-            vec![container_step_reported_through(&[
-                &call_by_tag,
-                &call_by_commit,
-            ])],
+            vec![
+                container_step_reported_at(&call_by_tag),
+                container_step_reported_at(&call_by_commit),
+            ],
             Vec::new(),
         ),
         (
             " # ignore[action-call-check]",
             "",
-            vec![container_step_reported_through(&[&call_by_commit])],
+            vec![container_step_reported_at(&call_by_commit)],
             Vec::new(),
         ),
         (
@@ -315,26 +315,26 @@ fn a_directive_on_one_call_of_a_remote_workflow_leaves_the_other_call_blocking()
     let code = "text-input-value";
     let call_by_tag = "octo-org/shared/.github/workflows/caller.yml@v1".to_owned();
     let call_by_commit = format!("octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}");
-    let wrong_input_type_reported_through = |calls: &[&String]| ReportedFinding {
+    let wrong_input_type_reported_at = |call: &String| ReportedFinding {
         code: code.to_owned(),
-        text_at_origin: "bananas".to_owned(),
-        reported_through: calls.iter().map(|call| (*call).clone()).collect(),
+        text_at_origin: call.clone(),
+        texts_found_inside: vec!["bananas".to_owned()],
         blocking: Blocking::BlocksTheCheck,
     };
     for (comment_on_the_call_by_tag, comment_on_the_call_by_commit, reported, suppressed) in [
         (
             "",
             "",
-            vec![wrong_input_type_reported_through(&[
-                &call_by_tag,
-                &call_by_commit,
-            ])],
+            vec![
+                wrong_input_type_reported_at(&call_by_tag),
+                wrong_input_type_reported_at(&call_by_commit),
+            ],
             Vec::new(),
         ),
         (
             " # ignore[workflow-call-check]",
             "",
-            vec![wrong_input_type_reported_through(&[&call_by_commit])],
+            vec![wrong_input_type_reported_at(&call_by_commit)],
             Vec::new(),
         ),
         (

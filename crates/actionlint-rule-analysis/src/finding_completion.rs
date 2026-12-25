@@ -1,8 +1,8 @@
 use actionlint_diagnostic::{Blocking, Diagnostic, Location};
 use actionlint_project_model::{
-    CallChainOutcome, DocumentOrigin, EvaluationPoint, OriginGuards, Project, ProjectDocument,
-    call_chain_outcome, caller_establishes_the_failure, evaluation_point,
-    outcome_through_the_origin_step,
+    CallChainOutcome, DocumentOrigin, EvaluationPoint, InputsOfTheCall, OriginGuards, Project,
+    ProjectDocument, caller_establishes_the_failure, evaluation_point,
+    outcome_of_a_finding_behind_a_call, outcome_through_the_origin_step,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -56,15 +56,37 @@ pub(crate) fn remote_origin<'project>(
 }
 
 /// Where GitHub reads the place of a finding that it rejects, or `None` when GitHub accepts the
-/// text under the finding.
+/// text under the finding. A finding on a `uses:` line has the place of its problem in the called
+/// file.
 pub fn evaluation_point_of(project: &Project, diagnostic: &Diagnostic) -> Option<EvaluationPoint> {
     let rejection = diagnostic.github_rejection()?;
-    let document = document_of(project, diagnostic.origin())?;
-    Some(evaluation_point(
-        document,
-        diagnostic.origin().span,
-        rejection,
-    ))
+    let place = diagnostic
+        .found_inside()
+        .first()
+        .copied()
+        .unwrap_or(diagnostic.origin());
+    let document = document_of(project, place)?;
+    Some(evaluation_point(document, place.span, rejection))
+}
+
+/// A call in a file of another repository runs only behind a call of the project, so the calls of
+/// the project decide for the finding when it names one.
+fn every_call_that_starts_a_chain_is_among(
+    project: &Project,
+    diagnostic: &Diagnostic,
+    calls: &[Location],
+) -> bool {
+    let (from_the_project, from_other_repositories): (Vec<Location>, Vec<Location>) =
+        diagnostic.reported_through().iter().partition(|call| {
+            document_of(project, **call)
+                .is_some_and(|document| document.origin() == DocumentOrigin::ProjectFile)
+        });
+    let starting = if from_the_project.is_empty() {
+        from_other_repositories
+    } else {
+        from_the_project
+    };
+    !starting.is_empty() && starting.iter().all(|call| calls.contains(call))
 }
 
 /// GitHub skips a step or job whose `if` is constant false, and the run succeeds. A finding that
@@ -77,31 +99,23 @@ pub(crate) fn without_what_a_constant_false_condition_skips(
     let Some(point) = evaluation_point_of(project, &diagnostic) else {
         return Some(diagnostic);
     };
-    let origin_guards = match point {
-        EvaluationPoint::WorkflowLoad => return Some(diagnostic),
-        EvaluationPoint::ActionLoadAtTheUsingStep => None,
-        EvaluationPoint::StepRun => Some(OriginGuards::StepAndJob),
-        EvaluationPoint::JobSetUp | EvaluationPoint::StepEnvironmentOrCondition => {
-            Some(OriginGuards::JobOnly)
-        }
-    };
+    if point == EvaluationPoint::WorkflowLoad {
+        return Some(diagnostic);
+    }
     let Some(document) = document_of(project, diagnostic.origin()) else {
         return Some(diagnostic);
     };
-    let skipped = |chain: CallChainOutcome| {
-        let outcome = match origin_guards {
-            Some(guards) => outcome_through_the_origin_step(
-                project,
-                chain,
-                document.id(),
-                diagnostic.origin(),
-                guards,
-            ),
-            None => chain,
-        };
-        outcome == CallChainOutcome::CallSkippedByConstantCondition
-    };
-    if skipped(CallChainOutcome::EveryCallInTheChainRuns) {
+    let skipped = |outcome| outcome == CallChainOutcome::CallSkippedByConstantCondition;
+    let skipped_where_it_stands = OriginGuards::of_a_finding_at(point).is_some_and(|guards| {
+        skipped(outcome_through_the_origin_step(
+            project,
+            CallChainOutcome::EveryCallInTheChainRuns,
+            document.id(),
+            diagnostic.origin(),
+            guards,
+        ))
+    });
+    if skipped_where_it_stands {
         return None;
     }
     let skipped_calls: Vec<Location> = diagnostic
@@ -109,10 +123,18 @@ pub(crate) fn without_what_a_constant_false_condition_skips(
         .iter()
         .copied()
         .filter(|call| {
-            call_chain_outcome(project, *call, document.id(), point).is_some_and(skipped)
+            outcome_of_a_finding_behind_a_call(
+                project,
+                *call,
+                document.id(),
+                diagnostic.origin(),
+                point,
+                InputsOfTheCall::DecideConditions,
+            )
+            .is_some_and(skipped)
         })
         .collect();
-    if !skipped_calls.is_empty() && skipped_calls.len() == diagnostic.reported_through().len() {
+    if every_call_that_starts_a_chain_is_among(project, &diagnostic, &skipped_calls) {
         return None;
     }
     Some(diagnostic.without_reported_through(&skipped_calls))
@@ -126,26 +148,15 @@ pub(crate) fn with_dependency_blocking(project: &Project, diagnostic: Diagnostic
         return diagnostic.with_blocking(Blocking::ReportedWithoutBlocking);
     };
     let established = diagnostic.reported_through().iter().any(|call| {
-        call_chain_outcome(project, *call, origin.id(), point)
-            .map(|outcome| {
-                let guards = match point {
-                    EvaluationPoint::WorkflowLoad | EvaluationPoint::ActionLoadAtTheUsingStep => {
-                        return outcome;
-                    }
-                    EvaluationPoint::JobSetUp | EvaluationPoint::StepEnvironmentOrCondition => {
-                        OriginGuards::JobOnly
-                    }
-                    EvaluationPoint::StepRun => OriginGuards::StepAndJob,
-                };
-                outcome_through_the_origin_step(
-                    project,
-                    outcome,
-                    origin.id(),
-                    diagnostic.origin(),
-                    guards,
-                )
-            })
-            .is_some_and(|outcome| caller_establishes_the_failure(point, outcome))
+        outcome_of_a_finding_behind_a_call(
+            project,
+            *call,
+            origin.id(),
+            diagnostic.origin(),
+            point,
+            InputsOfTheCall::DecideConditions,
+        )
+        .is_some_and(|outcome| caller_establishes_the_failure(point, outcome))
     });
     if established {
         diagnostic

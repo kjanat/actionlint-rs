@@ -1,7 +1,10 @@
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_workflow_documents::model::{
     ActionExecution, JobKind, Step, StepExecution, StepSequenceItem,
 };
-use actionlint_workflow_documents::model_queries::{StaticCondition, static_condition};
+use actionlint_workflow_documents::model_queries::{
+    StaticCondition, static_condition, static_condition_with_known_references,
+};
 
 use crate::{lowered_action_manifest, lowered_workflow};
 
@@ -218,6 +221,60 @@ fn whitespace_at_the_ends_of_a_condition_counts_as_text_only_in_a_composite_step
                 static_condition_of_a_composite_step(Some(condition)),
             ],
             expected: [in_a_workflow, in_a_workflow, in_a_composite_step],
+            "{condition}"
+        );
+    }
+}
+
+/// `&&` gives its first false operand, as `And.cs` of the runner shows, so an operand that is known
+/// to be false decides whatever the others yield.
+#[test]
+fn a_known_value_decides_a_condition_that_reads_it_and_a_false_operand_decides_a_conjunction() {
+    let known_value = |path: &[&str]| match path {
+        ["inputs", "mode"] => Some(RunnerExpressionValue::String("quick".to_owned())),
+        [..] => None,
+    };
+    for (condition, expected) in [
+        ("inputs.mode == 'quick'", StaticCondition::ConstantTrue),
+        (
+            "${{ inputs.mode == 'full' }}",
+            StaticCondition::ConstantFalse,
+        ),
+        ("github.ref == 'x'", StaticCondition::DependsOnRuntime),
+        (
+            "github.ref == 'x' && inputs.mode == 'full'",
+            StaticCondition::ConstantFalse,
+        ),
+        (
+            "always() && (github.ref && inputs.mode == 'full')",
+            StaticCondition::ConstantFalse,
+        ),
+        (
+            "(github.ref && false) || inputs.mode == 'full'",
+            StaticCondition::ConstantFalse,
+        ),
+        (
+            "github.ref == 'x' || inputs.mode == 'full'",
+            StaticCondition::DependsOnRuntime,
+        ),
+        (
+            "github.ref == 'x' && inputs.mode == 'quick'",
+            StaticCondition::DependsOnRuntime,
+        ),
+        ("a ${{ inputs.mode }}", StaticCondition::ConstantTrue),
+        ("inputs.mode == (", StaticCondition::DependsOnRuntime),
+        ("''", StaticCondition::Absent),
+    ] {
+        let workflow = lowered_workflow(
+            &include_str!("fixtures/job-under-a-condition-workflow.yml")
+                .replace("if: CONDITION", &condition_entry(Some(condition))),
+        );
+        similar_asserts::assert_eq!(
+            actual: static_condition_with_known_references(
+                workflow.jobs.as_ref().unwrap().jobs[0].condition.as_ref(),
+                &known_value,
+            ),
+            expected: expected,
             "{condition}"
         );
     }

@@ -1155,8 +1155,7 @@ fn a_wrong_input_type_between_two_remote_workflows_blocks_the_check() {
     similar_asserts::assert_eq!(
         actual: findings_with_blocking,
         expected: [(
-            format!("github.com/octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}")
-                .as_str(),
+            "repo/.github/workflows/ci.yml",
             "input-value-does-not-match-input-type",
             Blocking::BlocksTheCheck
         )],
@@ -1331,11 +1330,6 @@ fn a_remote_callee_that_calls_a_local_workflow_outside_the_workflows_directory_f
         expected: [
             finding(
                 "repo/.github/workflows/entry.yml",
-                "workflow-call",
-                "called-workflow-fails-to-load"
-            ),
-            finding(
-                "github.com/octo/flows/.github/workflows/callee.yml@v1",
                 "reusable-workflow-path",
                 "reusable-workflow-outside-workflows-directory"
             ),
@@ -1469,6 +1463,7 @@ fn a_manifest_load_failure_of_a_self_or_remote_action_stays_under_a_skipped_step
                         diagnostic
                             .reported_through()
                             .iter()
+                            .chain(diagnostic.found_inside())
                             .map(|call| {
                                 checked
                                     .project
@@ -1488,10 +1483,7 @@ fn a_manifest_load_failure_of_a_self_or_remote_action_stays_under_a_skipped_step
     similar_asserts::assert_eq!(
         actual: kept,
         expected: [
-            (
-                "github.com/octo/remote/action.yml@v1".to_owned(),
-                "octo/remote@v1".to_owned()
-            ),
+            ("repo/.github/workflows/ci.yml".to_owned(), "node99".to_owned()),
             ("repo/self-action/action.yml".to_owned(), "$/self-action".to_owned()),
         ]
     );

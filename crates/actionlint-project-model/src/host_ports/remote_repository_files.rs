@@ -23,6 +23,17 @@ pub struct RemoteRepository {
     pub name: String,
 }
 
+impl RemoteRepository {
+    pub fn issues_address(&self) -> String {
+        format!(
+            "https://{}/{}/{}/issues",
+            self.host.name(),
+            self.owner,
+            self.name
+        )
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RemoteRevision {
     pub repository: RemoteRepository,
