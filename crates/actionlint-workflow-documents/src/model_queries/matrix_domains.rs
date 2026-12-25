@@ -2,6 +2,7 @@ use crate::model::{
     Job, MappingKey, Matrix, MatrixCombination, RawValue, RawValueKind, ScalarValue, Strategy,
     Templated, TemplatedMappingEntry,
 };
+use crate::model_queries::matrix_exclude_filter::matrix_value_matches_exclude_filter;
 
 const COMBINATION_LIMIT: usize = 256;
 
@@ -352,25 +353,8 @@ fn exclusion_matches(combination: &Combination<'_>, exclusion: &Combination<'_>)
     exclusion.iter().all(|(name, filter)| {
         combination
             .iter()
-            .any(|(key, value)| key == name && value_matches_filter(value, filter))
+            .any(|(key, value)| key == name && matrix_value_matches_exclude_filter(value, filter))
     })
-}
-
-fn value_matches_filter(value: &RawValue, filter: &RawValue) -> bool {
-    match (&value.kind, &filter.kind) {
-        (RawValueKind::Mapping(entries), RawValueKind::Mapping(filters)) => {
-            filters.iter().all(|wanted| {
-                let MappingKey::Literal(wanted_key) = &wanted.key else {
-                    return false;
-                };
-                entries.iter().any(|entry| {
-                    matches!(&entry.key, MappingKey::Literal(key) if key.value == wanted_key.value)
-                        && value_matches_filter(&entry.value, &wanted.value)
-                })
-            })
-        }
-        _ => raw_values_equal(value, filter),
-    }
 }
 
 pub fn raw_values_equal(left: &RawValue, right: &RawValue) -> bool {

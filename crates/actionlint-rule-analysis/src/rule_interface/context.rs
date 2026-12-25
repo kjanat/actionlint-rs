@@ -137,7 +137,7 @@ impl<'project, S: Subject> RuleContext<'project, S> {
 
     pub fn preceding(&self) -> Preceding<'project, S> {
         self.caller_dependent_value_read.set(true);
-        self.preceding
+        self.preceding.clone()
     }
 
     pub fn callee(&self) -> Callee<'project, S> {

@@ -50,7 +50,7 @@ pub(crate) fn step_invocations<'project>(
             settings: step_settings(call_graph, site, &invocation),
             preceding: PrecedingSteps {
                 position: site.position,
-                workspace: site.workspace_before(&invocation),
+                workspace: call_graph.workspace_before(site, &invocation),
             },
             called_through: invocation.called_through,
         })

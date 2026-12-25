@@ -5,6 +5,7 @@ use actionlint_project_model::typed_expressions::{
 
 use crate::rule_interface::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
 use crate::rule_interface::{Scope, ScopeOwner};
+use crate::subjects::earlier_step_environments::{StepEnvironmentsOfJobs, StepsBeforeAnExpression};
 use crate::subjects::step_context::{StepSettings, step_settings_per_invocation};
 
 pub struct Expression;
@@ -44,7 +45,7 @@ fn expression_scope<'project>(
 impl Subject for Expression {
     type View<'project> = ExpressionOccurrence<'project>;
     type Inherited<'project> = ExpressionSettings<'project>;
-    type Preceding<'project> = NothingPrecedes;
+    type Preceding<'project> = StepsBeforeAnExpression<'project>;
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "Expression";
@@ -54,6 +55,7 @@ impl Subject for Expression {
         graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
     ) -> Vec<Occurrence<'project, Self>> {
         let call_graph = graph_and_expressions.call_graph();
+        let mut step_environments = StepEnvironmentsOfJobs::default();
         let mut occurrences = Vec::new();
         for occurrence in graph_and_expressions.expressions().expression_occurrences() {
             let settings = match occurrence.owner {
@@ -69,13 +71,19 @@ impl Subject for Expression {
                     vec![(ExpressionSettings::OutsideSteps, Vec::new())]
                 }
             };
+            let preceding = match &occurrence.owner {
+                ExpressionOwner::Step(site) => step_environments.before(site),
+                ExpressionOwner::Workflow { .. }
+                | ExpressionOwner::Job { .. }
+                | ExpressionOwner::ActionManifest { .. } => StepsBeforeAnExpression::NoStepsOfAJob,
+            };
             for (inherited, called_through) in settings {
                 occurrences.push(
                     Occurrence::new(
                         occurrence.clone(),
                         expression_scope(occurrence.document, occurrence.owner),
                         inherited,
-                        NothingPrecedes,
+                        preceding.clone(),
                         NotACallSite,
                     )
                     .with_called_through(called_through),
