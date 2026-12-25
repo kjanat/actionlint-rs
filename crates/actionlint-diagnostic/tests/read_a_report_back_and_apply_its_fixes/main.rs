@@ -11,6 +11,7 @@ use actionlint_diagnostic::{
 use actionlint_source_text::{ByteOffset, ColumnUnit, SourceId, SourceText, Span};
 use indoc::indoc;
 use serde::Deserialize;
+use serde_json::Value;
 
 const REPORT: &str = include_str!("fixtures/report_of_two_files_with_fixes.json");
 
@@ -161,6 +162,7 @@ fn the_fixes_of_a_json_report_apply_to_the_files_the_report_names() {
 #[test]
 fn the_diagnostics_read_from_a_json_report_serialize_as_the_report_states_them() {
     let report: Report = serde_json::from_str(REPORT).unwrap();
+    let stated: Value = serde_json::from_str(REPORT).unwrap();
     let files = FilesOfTheReport::new();
     let rebuilt: Vec<SerializedDiagnostic> = report
         .diagnostics
@@ -173,5 +175,8 @@ fn the_diagnostics_read_from_a_json_report_serialize_as_the_report_states_them()
             )
         })
         .collect();
-    similar_asserts::assert_eq!(actual: rebuilt, expected: report.diagnostics);
+    similar_asserts::assert_eq!(
+        actual: serde_json::to_value(&rebuilt).unwrap(),
+        expected: stated["diagnostics"].clone()
+    );
 }
