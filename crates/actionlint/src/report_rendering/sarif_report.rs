@@ -4,6 +4,7 @@ use actionlint_diagnostic::serialized_findings::SerializedLifecycle;
 use actionlint_diagnostic::{Blocking, Diagnostic, Fix, IncompletenessNote, Location, Severity};
 use actionlint_project_model::Project;
 use actionlint_rule_analysis::rule_defects::RuleDefect;
+use serde::{Serialize, Serializer};
 use serde_json::{Value, json};
 
 use crate::report_rendering::ProjectAnalysis;
@@ -171,6 +172,45 @@ fn rule_defect_notification(defect: &RuleDefect) -> Value {
     })
 }
 
+/// The results of a report, each built as a JSON value only while it is written. A finding under a
+/// YAML node with many aliases holds one related location for each alias.
+struct SarifResults<'report> {
+    projects: &'report [ProjectAnalysis<'report>],
+    rules: &'report [String],
+}
+
+impl Serialize for SarifResults<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.projects.iter().flat_map(|checked| {
+            checked.analysis.diagnostics.iter().map(|diagnostic| {
+                let index = self
+                    .rules
+                    .iter()
+                    .position(|rule| rule.as_str() == diagnostic.rule().as_str())
+                    .unwrap_or_default();
+                result(checked.project, diagnostic, index)
+            })
+        }))
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SarifRun<'report> {
+    column_kind: &'static str,
+    invocations: Value,
+    results: SarifResults<'report>,
+    tool: Value,
+}
+
+#[derive(Serialize)]
+struct SarifReport<'report> {
+    #[serde(rename = "$schema")]
+    schema: &'static str,
+    runs: [SarifRun<'report>; 1],
+    version: &'static str,
+}
+
 pub(crate) fn render_sarif_report(
     projects: &[ProjectAnalysis<'_>],
     tool_version: &str,
@@ -181,19 +221,6 @@ pub(crate) fn render_sarif_report(
         .map(|diagnostic| diagnostic.rule().to_string())
         .collect::<BTreeSet<_>>()
         .into_iter()
-        .collect();
-    let results: Vec<Value> = projects
-        .iter()
-        .flat_map(|checked| {
-            let rules = &rules;
-            checked.analysis.diagnostics.iter().map(move |diagnostic| {
-                let index = rules
-                    .iter()
-                    .position(|rule| rule.as_str() == diagnostic.rule().as_str())
-                    .unwrap_or_default();
-                result(checked.project, diagnostic, index)
-            })
-        })
         .collect();
     let notifications: Vec<Value> = projects
         .iter()
@@ -248,25 +275,28 @@ pub(crate) fn render_sarif_report(
             rule_defects.chain(notes)
         })
         .collect();
-    let report = json!({
-        "$schema": SARIF_SCHEMA,
-        "version": SARIF_VERSION,
-        "runs": [{
-            "tool": {
+    let report = SarifReport {
+        schema: SARIF_SCHEMA,
+        runs: [SarifRun {
+            column_kind: COLUMN_KIND,
+            invocations: json!([{
+                "executionSuccessful": true,
+                "toolExecutionNotifications": notifications,
+            }]),
+            results: SarifResults {
+                projects,
+                rules: &rules,
+            },
+            tool: json!({
                 "driver": {
                     "name": TOOL_NAME,
                     "version": tool_version,
                     "rules": rules.iter().map(|rule| json!({ "id": rule })).collect::<Vec<_>>(),
                 }
-            },
-            "columnKind": COLUMN_KIND,
-            "invocations": [{
-                "executionSuccessful": true,
-                "toolExecutionNotifications": notifications,
-            }],
-            "results": results,
+            }),
         }],
-    });
+        version: SARIF_VERSION,
+    };
     let mut text = serde_json::to_string(&report)?;
     text.push('\n');
     Ok(text)
