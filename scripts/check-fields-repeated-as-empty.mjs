@@ -110,9 +110,12 @@ function predicateRequiresTest(predicate) {
 const startOfAnItemOrStatement =
 	/^\s*(?:#!?\[[^\]]*\]\s*)*(?:pub\b\s*(?:\([^)]*\)\s*)?)?(?:(?:fn|impl|struct|enum|union|mod|trait|const|static|use|type|let|async|unsafe|extern|macro_rules)\b|\w+(?:::\w+)*!)/;
 
-/** The formatter puts spaces around a `<` that compares, and none before one that opens arguments. */
-function withoutOperatorsAndGenericArguments(code) {
-	let text = code.replace(/->|=>|==|<=|>=|!=|\s<\s/g, '');
+/**
+ * The formatter puts spaces around a `<` that compares and a `<<` that shifts, and none before a
+ * `<` that opens arguments. A `<` that stays in the result opens arguments that `code` leaves open.
+ */
+export function withoutOperatorsAndGenericArguments(code) {
+	let text = code.replace(/->|=>|==|<<=|<=|>=|!=|\s<<?\s/g, '');
 	for (let shorter = text.replace(/<[^<>]*>/g, ''); shorter !== text; shorter = text.replace(/<[^<>]*>/g, '')) {
 		text = shorter;
 	}

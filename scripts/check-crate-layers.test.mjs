@@ -375,6 +375,44 @@ test('an argument and a match arm for tests only end before the product code bes
 	]);
 });
 
+const armsAndFieldsWithAShiftForTestsOnly = {
+	'a match arm that shifts': [
+		'match runs {',
+		'    #[cfg(test)]',
+		'    4 => 1 << 4,',
+		'    _ => std::env::vars(),',
+		'}',
+	],
+	'a match arm that shifts and assigns': [
+		'match runs {',
+		'    #[cfg(test)]',
+		'    4 => mask <<= 4,',
+		'    _ => std::env::vars(),',
+		'}',
+	],
+	'a match arm with a shift in its guard': [
+		'match runs {',
+		'    #[cfg(test)]',
+		'    count if count << 1 == 4 => 2,',
+		'    _ => std::env::vars(),',
+		'}',
+	],
+	'a field of a struct literal that shifts': [
+		'Probe {',
+		'    #[cfg(test)]',
+		'    mask: 1 << 4,',
+		'    variables: std::env::vars(),',
+		'}',
+	],
+};
+for (const [item, lines] of Object.entries(armsAndFieldsWithAShiftForTestsOnly)) {
+	test(`an effect in product code is reported after ${item} for tests only`, () => {
+		assert.deepEqual(standardLibraryEffectsOutsideTestsIn(rustSource('fn product() {', ...lines, '}')), [
+			{ line: 5, effect: 'std::env' },
+		]);
+	});
+}
+
 test('std under another name is reported', () => {
 	const source = rustSource(
 		'use std as standard;',
@@ -532,6 +570,33 @@ test('a cfg predicate that names a target or a feature is reported with its line
 	]);
 });
 
+test('a cfg_select! arm is reported with its line after an arm whose expression holds a comma or a <', () => {
+	for (
+		const expression of [
+			'HashMap::<u8, u8>::new()',
+			'BTreeMap::<u8, Vec<(u8, u8)>>::from([(1, second)])',
+			'<Probe as Into<Pair<u8, u8>>>::into(first)',
+			'1 << 2',
+			'1<<2',
+			'first<second',
+		]
+	) {
+		const source = rustSource(
+			'const RUNS: Runs = cfg_select! {',
+			`    test => ${expression},`,
+			'    windows => 1 << 2,',
+			'    unix => HashMap::<u8, u8>::new(),',
+			'    _ => HashMap::new(),',
+			'};',
+		);
+		assert.deepEqual(
+			cfgPredicatesOfOneCompileTargetIn(source),
+			[{ line: 3, predicate: 'windows' }, { line: 4, predicate: 'unix' }],
+			expression,
+		);
+	}
+});
+
 test('a cfg predicate of test and target_pointer_width is accepted', () => {
 	const source = rustSource(
 		'#[cfg(test)]',
@@ -547,6 +612,7 @@ test('a cfg predicate of test and target_pointer_width is accepted', () => {
 		'    // A test counts its calls.',
 		'    test => { const CALLS: u8 = 1; }',
 		'    target_pointer_width = "64" => first(second, third),',
+		'    not(test) => HashMap::<u8, u8>::new(),',
 		'    _ => {}',
 		'}',
 		'/// `#[cfg(windows)]` stays out of this crate.',

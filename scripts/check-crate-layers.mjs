@@ -9,6 +9,7 @@ import {
 	rangesOfTestItems,
 	rustSourceFilesBelow,
 	topLevelEntriesBetween,
+	withoutOperatorsAndGenericArguments,
 } from './check-fields-repeated-as-empty.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -349,6 +350,17 @@ export function sourceFilesNamedIn(rustSource) {
 	return namedFiles;
 }
 
+/**
+ * The offset of the comma after the expression at `start`, past the commas in its generic arguments.
+ * Without spaces around it, a `<` that compares reads as one that opens arguments. When every
+ * comma then seems to lie in arguments, the first one ends the expression.
+ */
+function endOfArmExpression(code, start, end) {
+	const entryEnds = topLevelEntriesBetween(code, start, end).map((entry) => entry.start + entry.text.length);
+	return entryEnds.find((entryEnd) => !withoutOperatorsAndGenericArguments(code.slice(start, entryEnd)).includes('<'))
+		?? entryEnds[0];
+}
+
 /** The range of the predicate of each `cfg_select!` arm. The arm `_` has none. */
 function predicateRangesOfCfgSelectArms(code, start, end) {
 	const ranges = [];
@@ -362,7 +374,7 @@ function predicateRangesOfCfgSelectArms(code, start, end) {
 		position += /^\s*/.exec(code.slice(position, end))[0].length;
 		position = code[position] === '{'
 			? closingBracketOf(code, position) + 1
-			: position + topLevelEntriesBetween(code, position, end)[0].text.length;
+			: endOfArmExpression(code, position, end);
 		position += /^\s*,?/.exec(code.slice(position, end))[0].length;
 	}
 	return ranges;
