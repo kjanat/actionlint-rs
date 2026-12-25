@@ -1,4 +1,5 @@
-use actionlint_workflow_documents::model::{TriggerEvent, TriggerEventName, Workflow};
+use actionlint_workflow_documents::model::{Job, TriggerEvent, TriggerEventName, Workflow};
+use actionlint_workflow_documents::model_queries::{StaticCondition, static_condition};
 
 /// The trust classes follow `cacheEventClasses` in the Go implementation and the GitHub
 /// documentation.
@@ -26,6 +27,14 @@ fn is_low_trust(event: TriggerEvent) -> bool {
             | TriggerEvent::WorkflowCall
             | TriggerEvent::WorkflowDispatch
     )
+}
+
+/// Whether the `if` of a job can keep it from running where a job without `if` runs.
+pub(crate) fn condition_restricts_the_job(job: &Job) -> bool {
+    match static_condition(job.condition.as_ref()) {
+        StaticCondition::Absent | StaticCondition::ConstantTrue => false,
+        StaticCondition::ConstantFalse | StaticCondition::DependsOnRuntime => true,
+    }
 }
 
 pub(crate) fn low_trust_event_names(workflow: &Workflow) -> Vec<&'static str> {

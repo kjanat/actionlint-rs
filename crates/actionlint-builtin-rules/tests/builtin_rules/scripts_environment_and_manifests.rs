@@ -436,6 +436,12 @@ fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
                 cache-mode: write-only
                 steps:
                   - run: echo
+              with-blank-condition:
+                if: ${{ '' }}
+                runs-on: ubuntu-latest
+                cache-mode: write
+                steps:
+                  - run: echo
               guarded:
                 if: github.event_name == 'push'
                 runs-on: ubuntu-latest
@@ -454,6 +460,7 @@ fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
                 "cache-writes-on-low-trust-trigger",
                 "write-only"
             ),
+            ("workflow.yml", "cache-writes-on-low-trust-trigger", "write"),
         ]
     );
     similar_asserts::assert_eq!(
