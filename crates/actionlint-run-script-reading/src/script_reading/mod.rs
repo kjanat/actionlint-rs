@@ -17,7 +17,7 @@ pub enum ScriptReaderLanguage {
 }
 
 impl ScriptReaderLanguage {
-    pub fn of_script_language(language: &ScriptLanguage) -> Option<Self> {
+    pub(crate) fn of_script_language(language: &ScriptLanguage) -> Option<Self> {
         Some(match language.as_str() {
             "bash" => Self::PosixShell(ShellDialect::Bash),
             "sh" => Self::PosixShell(ShellDialect::Sh),
