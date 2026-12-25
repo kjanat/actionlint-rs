@@ -2,6 +2,9 @@ mod editor_features;
 mod protocol;
 
 pub use crate::protocol::analysis_notes::{AnalysisNote, analysis_notes};
+pub use crate::protocol::caller_driven_language_server::{
+    CallerDrivenLanguageServer, CallerDrivenLanguageServerError, RETRIEVE_REMOTE_DATA_METHOD,
+};
 pub use crate::protocol::file_uri::{
     FileUriProblem, PathConvention, file_uri_of_path, path_of_file_uri,
 };

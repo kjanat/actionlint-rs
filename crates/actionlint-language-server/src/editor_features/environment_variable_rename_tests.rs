@@ -1,7 +1,8 @@
 use std::path::Path;
 
+use actionlint::InMemoryRemoteRepositoryFiles;
+use actionlint::in_memory_check::{InMemoryFile, check_in_memory_files};
 use actionlint::source_text::ByteOffset;
-use actionlint::{InMemoryFile, InMemoryRemoteRepositoryFiles, check_in_memory_files};
 use indoc::{formatdoc, indoc};
 
 use crate::editor_features::environment_variable_rename::{

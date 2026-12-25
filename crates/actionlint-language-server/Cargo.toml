@@ -15,6 +15,7 @@ compile-target = "portable"
 actionlint                            = { workspace = true }
 actionlint-github-actions-expressions = { workspace = true }
 actionlint-project-model              = { workspace = true }
+actionlint-rule-analysis              = { workspace = true }
 actionlint-run-script-reading         = { workspace = true }
 actionlint-workflow-documents         = { workspace = true }
 actionlint-yaml-syntax                = { workspace = true }
@@ -26,7 +27,6 @@ serde_json                            = { workspace = true }
 [dev-dependencies]
 actionlint-native-host-implementations = { workspace = true }
 actionlint-plugin-host                 = { workspace = true }
-actionlint-rule-analysis               = { workspace = true }
 serde_json                             = { workspace = true }
 similar-asserts.workspace              = true
 

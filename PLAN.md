@@ -491,7 +491,7 @@ that `actionlint-webassembly-bindings` depends on.
 | 3     | `actionlint-plugin-host`                 | wasmtime host, plugin interface versions, compiled plugins for tests   |
 | 3     | `actionlint-plugin-sdk`                  | the WIT package, guest bindings for plugin authors                     |
 | 4     | `actionlint`                             | check pipeline, settings, configuration file and edits, report formats |
-| 4     | `actionlint-language-server`             | the server as a session over JSON-RPC messages, editor features        |
+| 4     | `actionlint-language-server`             | session over JSON-RPC messages, caller-driven server, editor features  |
 | 4     | `actionlint-command-line`                | commands, stdio language server, disk adapters, `actionlint` binary    |
 | 4     | `actionlint-webassembly-bindings`        | the browser package                                                    |
 | 5     | `actionlint-conformance-testing`         | differential runs against `upstream/actionlint` and GitHub test data   |
@@ -553,6 +553,12 @@ Each step ends when its exit condition holds in CI.
   `actionlint-native-host-implementations`, and plugin hosting in
   `actionlint-plugin-host`. The browser package passes the loader that reports
   each configured plugin as unavailable.
+- **Remote data in the browser:** Rust makes no network request there. A check
+  answers from the remote data that its caller retrieved and lists the requests
+  that have no answer. `actionlint::in_memory_check` defines the JSON of a
+  request and of its answer. `lintFiles` returns the open requests, and
+  `CallerDrivenLanguageServer` of `actionlint-language-server` sends them to the
+  client with the method `actionlint/retrieveRemoteData`.
 - **Project root:** the root of an input path is the nearest directory, the
   input included, that holds `.git` or `.github`. The Go implementation looks
   for `.git` alone. Every input of that root shares one project and one

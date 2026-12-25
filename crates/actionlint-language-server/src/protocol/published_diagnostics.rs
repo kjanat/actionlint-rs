@@ -921,7 +921,8 @@ mod tests {
     #[test]
     fn a_finding_depends_on_the_files_its_document_reaches_through_calls_and_reported_through_callers()
      {
-        use actionlint::{InMemoryFile, InMemoryRemoteRepositoryFiles, check_in_memory_files};
+        use actionlint::InMemoryRemoteRepositoryFiles;
+        use actionlint::in_memory_check::{InMemoryFile, check_in_memory_files};
         use actionlint_project_model::host_ports::{
             RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
         };

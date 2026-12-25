@@ -1,4 +1,5 @@
 pub(crate) mod analysis_notes;
+pub(crate) mod caller_driven_language_server;
 pub(crate) mod file_uri;
 pub(crate) mod finding_hover;
 pub(crate) mod json_rpc_message;

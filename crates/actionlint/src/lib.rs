@@ -3,7 +3,7 @@ mod check_settings;
 pub mod configuration;
 mod configured_check;
 mod enforced_lifecycle_policies;
-mod in_memory_check;
+pub mod in_memory_check;
 pub mod report_rendering;
 mod rule_listing;
 #[cfg(test)]
@@ -13,10 +13,6 @@ mod severity_name;
 pub use crate::check::{
     CheckError, CheckPlugins, CheckVerdict, CheckedProject, builtin_rule_enablement, check_paths,
     check_paths_with_plugins, check_verdict, load_plugins,
-};
-pub use crate::in_memory_check::{
-    InMemoryCheckError, InMemoryFile, InMemoryFilePathProblem, check_in_memory_files,
-    check_in_memory_files_assessed_on,
 };
 pub use crate::rule_listing::{
     RuleCodeDetail, RuleCodeFamilyListing, RuleCodeListing, RuleListing, RuleListingError,

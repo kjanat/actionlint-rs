@@ -110,9 +110,10 @@ that meeting point and nothing below it. Examples:
    `LanguageServerSession` takes messages and returns messages and snapshots.
    A session test calls `analyze_snapshot` with an `InMemoryFileSystem` in the
    `CheckEnvironment`. The threaded driver (`serve` of
-   `actionlint-command-line` over `Connection::memory()`) and the WebAssembly
-   export keep the tests of what they add: threads, shutdown, a panic in the
-   worker, and that messages pass through.
+   `actionlint-command-line` over `Connection::memory()`), the
+   `CallerDrivenLanguageServer` and the WebAssembly export keep the tests of
+   what they add: threads, shutdown, a panic in the worker, the requests for
+   remote data, and that messages pass through.
 10. **An equality assertion names its sides.**
     `similar_asserts::assert_eq!(actual: …, expected: …)` prints both texts
     as lines with a diff. In Node.js:

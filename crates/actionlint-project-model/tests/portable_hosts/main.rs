@@ -1,13 +1,13 @@
 mod remote_repository_files;
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use actionlint_project_model::host_ports::{
     DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
     FileSystemFailure,
 };
-use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_model::hosts_without_effects::{EmptyWorkspaceFolders, InMemoryFileSystem};
 
 fn entry(name: &str, kind: DirectoryEntryKind) -> DirectoryEntry {
     DirectoryEntry {
@@ -127,4 +127,40 @@ fn in_memory_reads_fail_like_the_operating_system() {
         expected: FileSystemFailure::Io(io::ErrorKind::NotADirectory)
     );
     assert!(!not_a_directory.is_not_found(), "{not_a_directory:?}");
+}
+
+#[test]
+fn a_workspace_folder_is_an_empty_directory_and_nothing_else_exists() {
+    let roots = [PathBuf::from("/workspace")];
+    let folders = EmptyWorkspaceFolders::new(&roots);
+    let root = Path::new("/workspace");
+    let inside = Path::new("/workspace/action.yml");
+    similar_asserts::assert_eq!(
+        actual: folders.entry_kind(root),
+        expected: Ok(Some(EntryKindAfterFollowingLinks::Directory))
+    );
+    similar_asserts::assert_eq!(actual: folders.entry_kind(inside), expected: Ok(None));
+    similar_asserts::assert_eq!(actual: folders.read_directory(root), expected: Ok(Vec::new()));
+    assert!(folders.read_directory(inside).unwrap_err().is_not_found());
+    similar_asserts::assert_eq!(
+        actual: folders.read_text_file(root).unwrap_err().failure,
+        expected: FileSystemFailure::Io(io::ErrorKind::IsADirectory)
+    );
+    assert!(folders.read_text_file(inside).unwrap_err().is_not_found());
+    similar_asserts::assert_eq!(
+        actual: [root, inside].map(|path| {
+            folders
+                .read_file_bytes(path)
+                .map_err(|error| error.kind())
+        }),
+        expected: [
+            Err(io::ErrorKind::IsADirectory),
+            Err(io::ErrorKind::NotFound),
+        ]
+    );
+    similar_asserts::assert_eq!(actual: folders.working_directory(), expected: None);
+    similar_asserts::assert_eq!(
+        actual: folders.path_with_symbolic_links_resolved(inside),
+        expected: Ok(inside.to_path_buf())
+    );
 }

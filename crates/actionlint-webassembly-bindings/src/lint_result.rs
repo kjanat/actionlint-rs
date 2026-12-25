@@ -4,9 +4,10 @@ use actionlint::diagnostic::serialized_findings::{
     SerializedTextEdit,
 };
 use actionlint::diagnostic::{Diagnostic, IncompletenessNote as CompletenessNote};
-use actionlint::project_model::Project;
+use actionlint::in_memory_check;
 use actionlint::report_rendering::JsonRuleDefect;
 use actionlint::source_text::ColumnUnit;
+use actionlint_project_model::Project;
 use actionlint_rule_analysis::rule_defects::RuleDefect;
 use serde::{Deserialize, Serialize};
 use tsify::Tsify;
@@ -137,7 +138,7 @@ pub enum RuleDefectReport {
 /// A question about a repository on github.com that the check asked and its caller has yet to
 /// answer. The caller retrieves the answer and passes it to the next call as
 /// [`RetrievedRemoteData`].
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Tsify)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Tsify)]
 #[serde(
     tag = "kind",
     rename_all = "kebab-case",
@@ -197,35 +198,6 @@ pub enum RetrievedRemoteData {
         path: String,
         retrieved: RetrievedTextOfFile,
     },
-}
-
-impl RetrievedRemoteData {
-    pub fn request(&self) -> RemoteRequest {
-        match self {
-            Self::CommitOfRevision {
-                owner,
-                repository,
-                git_ref,
-                ..
-            } => RemoteRequest::CommitOfRevision {
-                owner: owner.clone(),
-                repository: repository.clone(),
-                git_ref: git_ref.clone(),
-            },
-            Self::TextOfFile {
-                owner,
-                repository,
-                commit,
-                path,
-                ..
-            } => RemoteRequest::TextOfFile {
-                owner: owner.clone(),
-                repository: repository.clone(),
-                commit: commit.clone(),
-                path: path.clone(),
-            },
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Tsify)]
@@ -358,6 +330,86 @@ impl From<JsonRuleDefect> for RuleDefectReport {
     }
 }
 
+impl From<in_memory_check::RemoteRequest> for RemoteRequest {
+    fn from(request: in_memory_check::RemoteRequest) -> Self {
+        match request {
+            in_memory_check::RemoteRequest::CommitOfRevision {
+                owner,
+                repository,
+                git_ref,
+            } => Self::CommitOfRevision {
+                owner,
+                repository,
+                git_ref,
+            },
+            in_memory_check::RemoteRequest::TextOfFile {
+                owner,
+                repository,
+                commit,
+                path,
+            } => Self::TextOfFile {
+                owner,
+                repository,
+                commit,
+                path,
+            },
+        }
+    }
+}
+
+impl From<RetrievedCommitOfRevision> for in_memory_check::RetrievedCommitOfRevision {
+    fn from(retrieved: RetrievedCommitOfRevision) -> Self {
+        match retrieved {
+            RetrievedCommitOfRevision::Commit { commit } => Self::Commit { commit },
+            RetrievedCommitOfRevision::RevisionNotFound => Self::RevisionNotFound,
+            RetrievedCommitOfRevision::RetrievalFailed { detail } => {
+                Self::RetrievalFailed { detail }
+            }
+        }
+    }
+}
+
+impl From<RetrievedTextOfFile> for in_memory_check::RetrievedTextOfFile {
+    fn from(retrieved: RetrievedTextOfFile) -> Self {
+        match retrieved {
+            RetrievedTextOfFile::Text { text } => Self::Text { text },
+            RetrievedTextOfFile::FileNotFound => Self::FileNotFound,
+            RetrievedTextOfFile::RetrievalFailed { detail } => Self::RetrievalFailed { detail },
+        }
+    }
+}
+
+impl From<RetrievedRemoteData> for in_memory_check::RetrievedRemoteData {
+    fn from(data: RetrievedRemoteData) -> Self {
+        match data {
+            RetrievedRemoteData::CommitOfRevision {
+                owner,
+                repository,
+                git_ref,
+                retrieved,
+            } => Self::CommitOfRevision {
+                owner,
+                repository,
+                git_ref,
+                retrieved: retrieved.into(),
+            },
+            RetrievedRemoteData::TextOfFile {
+                owner,
+                repository,
+                commit,
+                path,
+                retrieved,
+            } => Self::TextOfFile {
+                owner,
+                repository,
+                commit,
+                path,
+                retrieved: retrieved.into(),
+            },
+        }
+    }
+}
+
 pub fn lint_diagnostic(project: &Project, diagnostic: &Diagnostic) -> LintDiagnostic {
     SerializedDiagnostic::new(diagnostic, LINT_RESULT_COLUMN_UNIT, |source| {
         project.source(source)
@@ -383,8 +435,8 @@ mod tests {
         Blocking, DiagnosticCode, DiagnosticWording, Fix, FixApplicability, InvalidFix,
         LifecycleReport, Location, RuleId, Severity, TextEdit,
     };
-    use actionlint::project_model::ProjectBuilder;
     use actionlint::source_text::{ByteOffset, SourceId, Span};
+    use actionlint_project_model::ProjectBuilder;
     use actionlint_rule_analysis::rule_defects::PanicPayload;
     use indoc::indoc;
     use serde_json::{Map, Value, json};
@@ -774,6 +826,73 @@ mod tests {
             expected: serde_json::to_value(SerializedColumnUnit::from(LINT_RESULT_COLUMN_UNIT))
                 .unwrap()
         );
+    }
+
+    #[test]
+    fn the_mirror_of_a_remote_request_writes_the_json_of_its_model() {
+        for request in [
+            in_memory_check::RemoteRequest::CommitOfRevision {
+                owner: "actions".to_owned(),
+                repository: "checkout".to_owned(),
+                git_ref: "v4".to_owned(),
+            },
+            in_memory_check::RemoteRequest::TextOfFile {
+                owner: "actions".to_owned(),
+                repository: "checkout".to_owned(),
+                commit: "11d5960a326750d5838078e36cf38b85af677262".to_owned(),
+                path: "action.yml".to_owned(),
+            },
+        ] {
+            assert_the_mirror_writes_the_json_of_its_model::<_, RemoteRequest>(request);
+        }
+    }
+
+    #[test]
+    fn the_mirror_of_retrieved_remote_data_reads_the_json_of_its_model_and_converts_to_it() {
+        let commit_of_revision =
+            |retrieved| in_memory_check::RetrievedRemoteData::CommitOfRevision {
+                owner: "actions".to_owned(),
+                repository: "checkout".to_owned(),
+                git_ref: "v4".to_owned(),
+                retrieved,
+            };
+        let text_of_file = |retrieved| in_memory_check::RetrievedRemoteData::TextOfFile {
+            owner: "actions".to_owned(),
+            repository: "checkout".to_owned(),
+            commit: "11d5960a326750d5838078e36cf38b85af677262".to_owned(),
+            path: "action.yml".to_owned(),
+            retrieved,
+        };
+        for model in [
+            commit_of_revision(in_memory_check::RetrievedCommitOfRevision::Commit {
+                commit: "11d5960a326750d5838078e36cf38b85af677262".to_owned(),
+            }),
+            commit_of_revision(in_memory_check::RetrievedCommitOfRevision::RevisionNotFound),
+            commit_of_revision(
+                in_memory_check::RetrievedCommitOfRevision::RetrievalFailed {
+                    detail: "GitHub answered with status 403".to_owned(),
+                },
+            ),
+            text_of_file(in_memory_check::RetrievedTextOfFile::Text {
+                text: "name: Checkout".to_owned(),
+            }),
+            text_of_file(in_memory_check::RetrievedTextOfFile::FileNotFound),
+            text_of_file(in_memory_check::RetrievedTextOfFile::RetrievalFailed {
+                detail: "GitHub answered with status 500".to_owned(),
+            }),
+        ] {
+            let json_of_the_model = serde_json::to_value(&model).unwrap();
+            let mirror: RetrievedRemoteData =
+                serde_json::from_value(json_of_the_model.clone()).unwrap();
+            similar_asserts::assert_eq!(
+                actual: serde_json::to_value(&mirror).unwrap(),
+                expected: json_of_the_model
+            );
+            similar_asserts::assert_eq!(
+                actual: in_memory_check::RetrievedRemoteData::from(mirror),
+                expected: model
+            );
+        }
     }
 
     #[test]

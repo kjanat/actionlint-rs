@@ -1,10 +1,14 @@
+mod remote_data_retrieved_by_the_caller;
+
 use indoc::{formatdoc, indoc};
 use std::path::{Path, PathBuf};
 
+use actionlint::in_memory_check::{
+    InMemoryCheckError, InMemoryFile, InMemoryFilePathProblem, check_in_memory_files,
+};
 use actionlint::{
-    CheckError, CheckedProject, InMemoryCheckError, InMemoryFile, InMemoryFilePathProblem,
-    InMemoryRemoteRepositoryFiles, PluginReference, RemoteFileCachePolicy, RemoteRepositoryFiles,
-    check_in_memory_files,
+    CheckError, CheckedProject, InMemoryRemoteRepositoryFiles, PluginReference,
+    RemoteFileCachePolicy, RemoteRepositoryFiles,
 };
 use actionlint_project_model::DocumentOrigin;
 use actionlint_project_model::host_ports::{

@@ -2,30 +2,32 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use actionlint::in_memory_check::{
+    RemoteDataRetrievedByTheCaller, RemoteRequest, RetrievedCommitOfRevision, RetrievedRemoteData,
+    RetrievedRemoteDataByRequest, RetrievedTextOfFile,
+};
 use actionlint::{
     CalendarDate, CheckEnvironment, CheckSettings, RemoteFileCachePolicy, RemoteRepositoryFiles,
     RepositoryFileScope, RunnerHostInputs,
 };
-use actionlint_language_server::{
-    AnalysisNote, AnalysisSnapshot, ClientMessageOutcome, JsonRpcMessage, JsonRpcNotification,
-    JsonRpcRequest, JsonRpcResponse, LanguageServerSession, LanguageServerSessionError,
-    PathConvention, RequestId, ResponseOutcome, WithoutRemoteDocumentFiles, analyze_snapshot,
-};
-use actionlint_project_model::host_ports::{
-    DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure,
-};
-use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_project_model::hosts_without_effects::{EmptyWorkspaceFolders, NoGitRepository};
 use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 use serde::{Deserialize, Serialize};
 
-use crate::lint_result::{
-    RemoteRequest, RetrievedCommitOfRevision, RetrievedRemoteData, RetrievedTextOfFile,
+use crate::protocol::analysis_notes::AnalysisNote;
+use crate::protocol::file_uri::PathConvention;
+use crate::protocol::json_rpc_message::{
+    JsonRpcMessage, JsonRpcNotification, JsonRpcRequest, JsonRpcResponse, RequestId,
+    ResponseOutcome,
 };
-use crate::project_file_linting::{RemoteDataRetrievedByTheCaller, RetrievedRemoteDataByRequest};
+use crate::protocol::language_server_session::{
+    ClientMessageOutcome, LanguageServerSession, LanguageServerSessionError,
+};
+use crate::protocol::remote_document_files::WithoutRemoteDocumentFiles;
+use crate::protocol::snapshot_analysis::{AnalysisSnapshot, analyze_snapshot};
 
 pub const RETRIEVE_REMOTE_DATA_METHOD: &str = "actionlint/retrieveRemoteData";
 const RETRIEVE_REMOTE_DATA_REQUEST_ID_PREFIX: &str = "actionlint/retrieveRemoteData/";
@@ -35,12 +37,12 @@ const LOG_MESSAGE_METHOD: &str = "window/logMessage";
 const ERROR_MESSAGE_TYPE: i32 = 1;
 
 #[derive(Debug)]
-pub enum BrowserLanguageServerError {
+pub enum CallerDrivenLanguageServerError {
     Session(LanguageServerSessionError),
     MessageSerialization(serde_json::Error),
 }
 
-impl fmt::Display for BrowserLanguageServerError {
+impl fmt::Display for CallerDrivenLanguageServerError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Session(error) => error.fmt(formatter),
@@ -51,9 +53,9 @@ impl fmt::Display for BrowserLanguageServerError {
     }
 }
 
-impl Error for BrowserLanguageServerError {}
+impl Error for CallerDrivenLanguageServerError {}
 
-impl From<LanguageServerSessionError> for BrowserLanguageServerError {
+impl From<LanguageServerSessionError> for CallerDrivenLanguageServerError {
     fn from(error: LanguageServerSessionError) -> Self {
         Self::Session(error)
     }
@@ -76,65 +78,6 @@ struct LogMessageParams {
     message: String,
 }
 
-struct EmptyWorkspaceFolders<'roots> {
-    roots: &'roots [PathBuf],
-}
-
-impl EmptyWorkspaceFolders<'_> {
-    fn is_root(&self, path: &Path) -> bool {
-        self.roots.iter().any(|root| root == path)
-    }
-
-    fn failure_of_a_file_read(&self, path: &Path) -> io::ErrorKind {
-        if self.is_root(path) {
-            io::ErrorKind::IsADirectory
-        } else {
-            io::ErrorKind::NotFound
-        }
-    }
-}
-
-impl FileSystem for EmptyWorkspaceFolders<'_> {
-    fn entry_kind(
-        &self,
-        path: &Path,
-    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
-        Ok(self
-            .is_root(path)
-            .then_some(EntryKindAfterFollowingLinks::Directory))
-    }
-
-    fn read_directory(&self, path: &Path) -> Result<Vec<DirectoryEntry>, FileSystemError> {
-        if self.is_root(path) {
-            Ok(Vec::new())
-        } else {
-            Err(FileSystemError::new(
-                path,
-                FileSystemFailure::Io(io::ErrorKind::NotFound),
-            ))
-        }
-    }
-
-    fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
-        Err(FileSystemError::new(
-            path,
-            FileSystemFailure::Io(self.failure_of_a_file_read(path)),
-        ))
-    }
-
-    fn read_file_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
-        Err(self.failure_of_a_file_read(path).into())
-    }
-
-    fn working_directory(&self) -> Option<PathBuf> {
-        None
-    }
-
-    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
-        Ok(path.to_path_buf())
-    }
-}
-
 fn retrieval_failed(data: &RetrievedRemoteData) -> bool {
     matches!(
         data,
@@ -152,18 +95,23 @@ fn is_retrieval_request_id(id: &RequestId) -> bool {
     matches!(id, RequestId::Text(text) if text.starts_with(RETRIEVE_REMOTE_DATA_REQUEST_ID_PREFIX))
 }
 
-fn log_message(message: String) -> Result<JsonRpcMessage, BrowserLanguageServerError> {
+fn log_message(message: String) -> Result<JsonRpcMessage, CallerDrivenLanguageServerError> {
     Ok(JsonRpcMessage::Notification(JsonRpcNotification {
         method: LOG_MESSAGE_METHOD.to_owned(),
         params: serde_json::to_value(LogMessageParams {
             kind: ERROR_MESSAGE_TYPE,
             message,
         })
-        .map_err(BrowserLanguageServerError::MessageSerialization)?,
+        .map_err(CallerDrivenLanguageServerError::MessageSerialization)?,
     }))
 }
 
-pub struct BrowserLanguageServer {
+/// A language server for a caller without threads, files or synchronous network access.
+///
+/// The caller passes each message of the client to the server, sends the returned texts to the
+/// client, and runs the scheduled analysis when it has time. The server asks the client for the
+/// remote data that a check lacks and checks again with each answer.
+pub struct CallerDrivenLanguageServer {
     session: LanguageServerSession,
     notes_of_the_host: Vec<AnalysisNote>,
     scheduled_analysis: Option<AnalysisSnapshot>,
@@ -173,8 +121,8 @@ pub struct BrowserLanguageServer {
     outgoing_messages: Vec<JsonRpcMessage>,
 }
 
-impl BrowserLanguageServer {
-    pub fn new() -> Result<Self, BrowserLanguageServerError> {
+impl CallerDrivenLanguageServer {
+    pub fn new() -> Result<Self, CallerDrivenLanguageServerError> {
         Ok(Self {
             session: LanguageServerSession::new(None, PathConvention::Posix),
             notes_of_the_host: Vec::new(),
@@ -193,7 +141,7 @@ impl BrowserLanguageServer {
     pub fn handle_message(
         &mut self,
         text: &str,
-    ) -> Result<Vec<String>, BrowserLanguageServerError> {
+    ) -> Result<Vec<String>, CallerDrivenLanguageServerError> {
         match JsonRpcMessage::from_json_text(text) {
             Err(error) => {
                 let logged = log_message(format!("a message is not JSON-RPC: {error}"))?;
@@ -236,7 +184,7 @@ impl BrowserLanguageServer {
     pub fn run_scheduled_analysis(
         &mut self,
         assessment_date: Option<CalendarDate>,
-    ) -> Result<Vec<String>, BrowserLanguageServerError> {
+    ) -> Result<Vec<String>, CallerDrivenLanguageServerError> {
         let Some(snapshot) = self.scheduled_analysis.take() else {
             return Ok(Vec::new());
         };
@@ -250,9 +198,7 @@ impl BrowserLanguageServer {
                 NOT_RETRIEVED_BY_THE_CLIENT,
             ))
         };
-        let file_system = EmptyWorkspaceFolders {
-            roots: self.session.workspace_roots(),
-        };
+        let file_system = EmptyWorkspaceFolders::new(self.session.workspace_roots());
         let environment = CheckEnvironment {
             file_system: &file_system,
             git: &NoGitRepository,
@@ -285,7 +231,7 @@ impl BrowserLanguageServer {
             let params = serde_json::to_value(RetrieveRemoteDataParams {
                 requests: &requests,
             })
-            .map_err(BrowserLanguageServerError::MessageSerialization)?;
+            .map_err(CallerDrivenLanguageServerError::MessageSerialization)?;
             self.asked.extend(requests);
             self.outgoing_messages
                 .push(JsonRpcMessage::Request(JsonRpcRequest {
@@ -303,7 +249,7 @@ impl BrowserLanguageServer {
     fn remote_data_retrieved(
         &mut self,
         response: JsonRpcResponse,
-    ) -> Result<(), BrowserLanguageServerError> {
+    ) -> Result<(), CallerDrivenLanguageServerError> {
         let retrieved = match response.outcome {
             ResponseOutcome::Result(result) => {
                 serde_json::from_value::<RetrievedRemoteDataResult>(result)
@@ -335,7 +281,7 @@ impl BrowserLanguageServer {
         Ok(())
     }
 
-    fn outgoing_texts(&mut self) -> Result<Vec<String>, BrowserLanguageServerError> {
+    fn outgoing_texts(&mut self) -> Result<Vec<String>, CallerDrivenLanguageServerError> {
         self.session
             .take_outgoing_messages()
             .into_iter()
@@ -343,7 +289,7 @@ impl BrowserLanguageServer {
             .map(|message| {
                 message
                     .to_json_text()
-                    .map_err(BrowserLanguageServerError::MessageSerialization)
+                    .map_err(CallerDrivenLanguageServerError::MessageSerialization)
             })
             .collect()
     }
@@ -352,7 +298,7 @@ impl BrowserLanguageServer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint_language_server as language_server;
+    use crate::protocol::language_server_session::ANALYSIS_NOTES_METHOD;
     use indoc::indoc;
     use serde_json::{Value, json};
 
@@ -387,11 +333,11 @@ mod tests {
           main: dist/setup/index.js
     "#};
 
-    fn handled(server: &mut BrowserLanguageServer, message: &Value) -> Vec<Value> {
+    fn handled(server: &mut CallerDrivenLanguageServer, message: &Value) -> Vec<Value> {
         parsed(server.handle_message(&message.to_string()).unwrap())
     }
 
-    fn analyzed(server: &mut BrowserLanguageServer) -> Vec<Value> {
+    fn analyzed(server: &mut CallerDrivenLanguageServer) -> Vec<Value> {
         parsed(server.run_scheduled_analysis(None).unwrap())
     }
 
@@ -428,7 +374,7 @@ mod tests {
     }
 
     fn detail_of_the_incomplete_analysis(messages: &[Value]) -> Vec<String> {
-        with_method(messages, language_server::ANALYSIS_NOTES_METHOD)
+        with_method(messages, ANALYSIS_NOTES_METHOD)
             .into_iter()
             .flat_map(|notification| {
                 notification["params"]["notes"]
@@ -457,8 +403,8 @@ mod tests {
             .collect()
     }
 
-    fn server_with_the_workflow_open() -> BrowserLanguageServer {
-        let mut server = BrowserLanguageServer::new().unwrap();
+    fn server_with_the_workflow_open() -> CallerDrivenLanguageServer {
+        let mut server = CallerDrivenLanguageServer::new().unwrap();
         handled(
             &mut server,
             &json!({
@@ -514,7 +460,7 @@ mod tests {
 
     #[test]
     fn an_analysis_is_scheduled_by_a_document_and_runs_once() {
-        let mut server = BrowserLanguageServer::new().unwrap();
+        let mut server = CallerDrivenLanguageServer::new().unwrap();
         let scheduled_before_a_document = server.has_scheduled_analysis();
         let mut server_with_a_document = server_with_the_workflow_open();
         let scheduled_by_the_document = server_with_a_document.has_scheduled_analysis();
@@ -734,6 +680,7 @@ mod tests {
         similar_asserts::assert_eq!(actual: server.has_scheduled_analysis(), expected: false);
     }
 }
+
 #[cfg(test)]
 mod workspace_shapes {
     use super::*;
@@ -745,11 +692,11 @@ mod workspace_shapes {
         jobs: {}
     "#};
 
-    fn handled(server: &mut BrowserLanguageServer, message: &Value) -> Vec<Value> {
+    fn handled(server: &mut CallerDrivenLanguageServer, message: &Value) -> Vec<Value> {
         parsed(server.handle_message(&message.to_string()).unwrap())
     }
 
-    fn analyzed(server: &mut BrowserLanguageServer) -> Vec<Value> {
+    fn analyzed(server: &mut CallerDrivenLanguageServer) -> Vec<Value> {
         parsed(server.run_scheduled_analysis(None).unwrap())
     }
 
@@ -760,8 +707,8 @@ mod workspace_shapes {
             .collect()
     }
 
-    fn initialized() -> BrowserLanguageServer {
-        let mut server = BrowserLanguageServer::new().unwrap();
+    fn initialized() -> CallerDrivenLanguageServer {
+        let mut server = CallerDrivenLanguageServer::new().unwrap();
         handled(
             &mut server,
             &json!({
@@ -781,7 +728,7 @@ mod workspace_shapes {
         format!("file:///workspace/{path}")
     }
 
-    fn open(server: &mut BrowserLanguageServer, path: &str, text: &str) {
+    fn open(server: &mut CallerDrivenLanguageServer, path: &str, text: &str) {
         handled(
             server,
             &json!({
@@ -794,7 +741,7 @@ mod workspace_shapes {
         );
     }
 
-    fn close(server: &mut BrowserLanguageServer, path: &str) {
+    fn close(server: &mut CallerDrivenLanguageServer, path: &str) {
         handled(
             server,
             &json!({
@@ -911,31 +858,6 @@ mod workspace_shapes {
                 ])],
                 Vec::new(),
             ]
-        );
-    }
-
-    #[test]
-    fn a_workspace_folder_is_an_empty_directory_and_nothing_else_exists() {
-        let roots = [PathBuf::from("/workspace")];
-        let folders = EmptyWorkspaceFolders { roots: &roots };
-        let root = Path::new("/workspace");
-        let inside = Path::new("/workspace/action.yml");
-        similar_asserts::assert_eq!(
-            actual: folders.entry_kind(root),
-            expected: Ok(Some(EntryKindAfterFollowingLinks::Directory))
-        );
-        similar_asserts::assert_eq!(actual: folders.entry_kind(inside), expected: Ok(None));
-        similar_asserts::assert_eq!(actual: folders.read_directory(root), expected: Ok(Vec::new()));
-        assert!(folders.read_directory(inside).unwrap_err().is_not_found());
-        similar_asserts::assert_eq!(
-            actual: folders.read_text_file(root).unwrap_err().failure,
-            expected: FileSystemFailure::Io(io::ErrorKind::IsADirectory)
-        );
-        assert!(folders.read_text_file(inside).unwrap_err().is_not_found());
-        similar_asserts::assert_eq!(actual: folders.working_directory(), expected: None);
-        similar_asserts::assert_eq!(
-            actual: folders.path_with_symbolic_links_resolved(inside),
-            expected: Ok(inside.to_path_buf())
         );
     }
 }
