@@ -16,6 +16,7 @@ jobs:
           - os: {}
           - os: { runner: "${{ inputs.runner }}" }
           - os: { "${{ inputs.key }}": windows-latest }
+          - os: { "${{ inputs.key }}": x64, runner: windows-latest }
     steps:
       - run: echo
   array:
