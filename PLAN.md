@@ -280,9 +280,11 @@ impl<'p, S: Subject> RuleContext<'p, S> {
   ignored, a warning on faded text.
 - The project model computes the evaluation point of a rejected finding from
   its file kind and span: workflow load, action load at the step that uses the
-  action, job set-up, a step `env` or `if`, or the step run. The suppression
-  policy combines the evaluation point with the call chain into the blocking
-  of the finding. A plugin finding carries no GitHub rejection.
+  action, job set-up, a step `env` or `if`, or the step run. Its function
+  `call_chain_outcome` tells whether the calls that reach the finding run, are
+  skipped, tolerate its failure or depend on a condition decided at runtime.
+  The suppression policy combines the evaluation point with that outcome into
+  the blocking of the finding. A plugin finding carries no GitHub rejection.
 - A rule that wraps a tool declares a `RuleCodeFamily` next to its codes: a
   prefix of capital letters, possibly empty. A code of
   the family is the prefix, then capital letters, then digits, such as
@@ -336,8 +338,7 @@ What a rule reads beyond its subject lives with the data it is computed from:
   files of a project, and the shell, working directory, environment and
   checkout of each step. Its module `typed_expressions` holds
   `TypedProjectExpressions`, every expression of the project typed with the
-  contexts and event payloads available where it stands. Its function
-  `call_chain_outcome` tells whether every call of a chain runs.
+  contexts and event payloads available where it stands.
 
 `actionlint-rule-api` passes `CallGraphAndTypedExpressions` to
 `Subject::occurrences`.
