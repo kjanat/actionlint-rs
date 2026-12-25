@@ -1,6 +1,4 @@
-use std::collections::HashSet;
-
-use actionlint_diagnostic::{GithubRejection, Severity};
+use actionlint_diagnostic::{DistinctValues, GithubRejection, Severity};
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -34,13 +32,13 @@ impl Rule for JobNeedsCheck {
         report: &mut Reporter,
     ) {
         let job = &subject.job.id.value;
-        let needed_job_ids: HashSet<&str> = subject
+        let needed_job_ids: DistinctValues<&str> = subject
             .needs
             .job_ids
             .iter()
             .map(|needed| needed.value.as_str())
             .collect();
-        let is_not_needed_yet = |other: &str| other != job && !needed_job_ids.contains(other);
+        let is_not_needed_yet = |other: &str| other != job && !needed_job_ids.contains(&other);
         for rejected in &subject.rejected {
             let need = &rejected.need.value;
             let (code, message) = match rejected.reason {

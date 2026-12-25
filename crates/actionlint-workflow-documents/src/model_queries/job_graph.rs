@@ -103,13 +103,13 @@ pub fn job_graph_of(workflow: &Workflow) -> JobGraph<'_> {
         })
         .filter(|pending| !pending.needs.is_empty())
         .collect();
-    let groups_of_cycles = groups_of_jobs_that_need_each_other(&pending);
+    let places_in_cycles = groups_of_jobs_that_need_each_other(&pending, |_| {});
     let mut rejected_needs = Vec::new();
     let mut rejected_needs_by_job_id = HashMap::new();
     for pending_job in &pending {
         let first = rejected_needs.len();
         rejected_needs.extend(pending_job.needs.iter().filter_map(|need| {
-            let reason = match groups_of_cycles.get(need.key.as_str()) {
+            let reason = match places_in_cycles.get(need.key.as_str()) {
                 None => RejectedNeedReason::UnknownJob,
                 Some(PlaceInCycles::OnACycle) => RejectedNeedReason::DependencyCycle,
                 Some(PlaceInCycles::BehindACycleOrAnUnknownJob) => return None,
@@ -179,9 +179,12 @@ struct Visit {
 
 /// Finds for each pending job id whether that job needs itself through others.
 ///
+/// `follows` receives each need the search follows.
+///
 /// This is Tarjan's search for strongly connected components, with a list in place of recursion.
 fn groups_of_jobs_that_need_each_other<'jobs>(
     pending: &'jobs [PendingJob<'jobs, '_>],
+    mut follows: impl FnMut(&Need<'_>),
 ) -> HashMap<&'jobs str, PlaceInCycles> {
     let mut job_with_key: HashMap<&str, usize> = HashMap::new();
     for (position, pending_job) in pending.iter().enumerate() {
@@ -212,6 +215,7 @@ fn groups_of_jobs_that_need_each_other<'jobs>(
             }
             if let Some(need) = pending[job].needs.get(visit.next_need) {
                 visit.next_need += 1;
+                follows(need);
                 let Some(needed) = job_with_key.get(need.key.as_str()).copied() else {
                     continue;
                 };
@@ -254,4 +258,48 @@ fn groups_of_jobs_that_need_each_other<'jobs>(
         }
     }
     places
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::document_reading::read_document;
+    use crate::model::{Document, DocumentKind};
+    use actionlint_source_text::{SourceId, SourceText};
+
+    #[test]
+    fn a_search_for_cycles_follows_each_need_once() {
+        let followed = [10, 1000].map(|job_count: usize| {
+            let jobs: String = (0..job_count)
+                .map(|number| {
+                    let next = (number + 1) % job_count;
+                    format!("  job{number}: {{needs: [job{next}, job0]}}\n")
+                })
+                .collect();
+            let source =
+                SourceText::new(SourceId::new(0), "ci.yml", format!("jobs:\n{jobs}")).unwrap();
+            let Some(Document::WorkflowFile(workflow)) =
+                read_document(&source, DocumentKind::Workflow).model
+            else {
+                panic!("no workflow");
+            };
+            let jobs: Vec<JobWithNeeds<'_>> = workflow
+                .jobs
+                .iter()
+                .flat_map(|jobs| &jobs.jobs)
+                .map(JobWithNeeds::of)
+                .collect();
+            let pending: Vec<PendingJob<'_, '_>> = jobs
+                .iter()
+                .map(|job| PendingJob {
+                    job,
+                    needs: job.needs.iter().collect(),
+                })
+                .collect();
+            let mut followed_need_count = 0;
+            groups_of_jobs_that_need_each_other(&pending, |_| followed_need_count += 1);
+            followed_need_count
+        });
+        similar_asserts::assert_eq!(actual: followed, expected: [20, 2000]);
+    }
 }

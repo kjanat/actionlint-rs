@@ -1,14 +1,14 @@
 use std::cell::OnceCell;
-use std::collections::{HashMap, HashSet};
 
 use crate::source_text_edits::{rename_to_close_spelling, report_with_fix_when_available};
 use actionlint_diagnostic::{
-    CloseSpelling, DiagnosticWording, GithubRejection, Severity, SpellingCandidates,
+    CloseSpelling, DiagnosticWording, DistinctValues, GithubRejection, Severity, SpellingCandidates,
 };
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_rule_analysis::subjects::Job;
+use actionlint_source_text::ValuesByKey;
 use actionlint_workflow_documents::model::{
     Job as JobDeclaration, JobKind, ParallelSteps as ParallelGroup, Spanned, Step, StepExecution,
     StepSequenceItem, StepSequenceItems, Templated, WaitAllValue, steps_in_sequence,
@@ -91,9 +91,9 @@ struct EarlierStep<'project> {
 
 struct StepsOfTheJob<'project> {
     items: &'project [StepSequenceItem],
-    lowercase_ids: HashSet<String>,
+    lowercase_ids: DistinctValues<String>,
     ids_of_background_steps: OnceCell<SpellingCandidates<&'project str>>,
-    earlier_by_lowercase_id: HashMap<String, Vec<EarlierStep<'project>>>,
+    earlier_by_lowercase_id: ValuesByKey<String, EarlierStep<'project>>,
 }
 
 impl<'project> StepsOfTheJob<'project> {
@@ -106,7 +106,7 @@ impl<'project> StepsOfTheJob<'project> {
                 .map(|id| id.value.to_ascii_lowercase())
                 .collect(),
             ids_of_background_steps: OnceCell::new(),
-            earlier_by_lowercase_id: HashMap::new(),
+            earlier_by_lowercase_id: ValuesByKey::default(),
         }
     }
 
@@ -118,13 +118,13 @@ impl<'project> StepsOfTheJob<'project> {
         let Some(id) = &step.id else {
             return;
         };
-        self.earlier_by_lowercase_id
-            .entry(id.value.to_ascii_lowercase())
-            .or_default()
-            .push(EarlierStep {
+        self.earlier_by_lowercase_id.add(
+            id.value.to_ascii_lowercase(),
+            EarlierStep {
                 id: &id.value,
                 execution,
-            });
+            },
+        );
     }
 
     /// The id of an earlier background step that is the only close spelling of `name`.
@@ -152,9 +152,9 @@ impl<'project> StepsOfTheJob<'project> {
         name: &str,
     ) -> impl Iterator<Item = &EarlierStep<'project>> {
         self.earlier_by_lowercase_id
-            .get(&name.to_ascii_lowercase())
-            .into_iter()
-            .flat_map(|earlier| earlier.iter().rev())
+            .all(&name.to_ascii_lowercase())
+            .iter()
+            .rev()
     }
 }
 

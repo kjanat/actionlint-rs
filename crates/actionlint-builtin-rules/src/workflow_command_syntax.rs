@@ -1,6 +1,4 @@
-use std::collections::HashSet;
-
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, DistinctValues, Severity};
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -61,12 +59,12 @@ impl Rule for WorkflowCommandSyntax {
                 continue;
             };
             let mut reader = WorkflowCommandReader::default();
-            let mut reported_ranges = HashSet::new();
+            let mut reported_ranges = DistinctValues::default();
             for line in literal_standard_output_lines(&reading.standard_output) {
                 let Some(problem) = reader.read_line(&line.text) else {
                     continue;
                 };
-                if !reported_ranges.insert(line.byte_range.clone()) {
+                if !reported_ranges.add(line.byte_range.clone()) {
                     continue;
                 }
                 let (code, statement) = match problem {

@@ -3,6 +3,7 @@ use std::ops::Range;
 
 use actionlint_github_actions_expressions::syntax::scan_template_expressions;
 use actionlint_project_model::step_shells::ShellDialect;
+use actionlint_source_text::positions_between;
 use shuck_ast::{
     Assignment, AssignmentValue, BourneParameterExpansion, Command, CompoundCommand,
     ConditionalExpr, DeclOperand, Heredoc, NormalizedDeclaration, ParameterExpansionSyntax,
@@ -384,9 +385,11 @@ pub(crate) fn templates_in_range<'ranges>(
     template_ranges: &'ranges [Range<usize>],
     range: &Range<usize>,
 ) -> &'ranges [Range<usize>] {
-    let first = template_ranges.partition_point(|template| template.end <= range.start);
-    let after = template_ranges.partition_point(|template| template.start < range.end);
-    template_ranges.get(first..after).unwrap_or_default()
+    &template_ranges[positions_between(
+        template_ranges,
+        |template| template.end <= range.start,
+        |template| template.start >= range.end,
+    )]
 }
 
 pub(crate) fn script_with_templates_masked(

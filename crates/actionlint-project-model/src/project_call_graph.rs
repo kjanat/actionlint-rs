@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use actionlint_source_text::Span;
@@ -16,6 +16,7 @@ use crate::call_graph::{
     WorkflowInvocation, effective_caller_grants, workflow_call_sites_of,
 };
 use crate::inherited_environment::{EnvironmentBlock, InheritedEnvironment};
+use crate::readings_by_key::ReadingsByKey;
 use crate::step_shells::{PossibleStepShell, ShellProgramLookup};
 use crate::step_site_settings::{
     DefaultShell, WorkspaceCheckout, default_shell_of_job, initial_workspace_of_job,
@@ -72,9 +73,9 @@ pub struct ProjectCallGraph<'project> {
     step_sites: Vec<StepSite<'project>>,
     edges: CallEdges,
     workflow_call_sites: BTreeMap<DocumentId, Vec<WorkflowCallSite<'project>>>,
-    workflow_environments: RefCell<HashMap<DocumentId, Rc<EnvironmentBlock<'project>>>>,
+    workflow_environments: ReadingsByKey<DocumentId, EnvironmentBlock<'project>>,
     /// The invocation of the steps of each job, by the place of its id.
-    job_invocations: RefCell<HashMap<(DocumentId, Span), StepSequenceInvocation<'project>>>,
+    job_invocations: ReadingsByKey<(DocumentId, Span), StepSequenceInvocation<'project>>,
     composite_invocations: RefCell<BTreeMap<DocumentId, Vec<StepSequenceInvocation<'project>>>>,
     workflow_invocations: RefCell<BTreeMap<DocumentId, Vec<WorkflowInvocation<'project>>>>,
     workflows_checked_alone: BTreeSet<DocumentId>,
@@ -103,8 +104,8 @@ impl<'project> ProjectCallGraph<'project> {
                 .iter()
                 .map(|document| (document.id(), workflow_call_sites_of(document)))
                 .collect(),
-            workflow_environments: RefCell::new(HashMap::new()),
-            job_invocations: RefCell::new(HashMap::new()),
+            workflow_environments: ReadingsByKey::default(),
+            job_invocations: ReadingsByKey::default(),
             composite_invocations: RefCell::new(BTreeMap::new()),
             workflow_invocations: RefCell::new(BTreeMap::new()),
             workflows_checked_alone,
@@ -185,22 +186,17 @@ impl<'project> ProjectCallGraph<'project> {
         workflow: &'project Workflow,
         job: &'project Job,
     ) -> StepSequenceInvocation<'project> {
-        self.job_invocations
-            .borrow_mut()
-            .entry((document.id(), job.id.span))
-            .or_insert_with(|| {
+        let invocation = self
+            .job_invocations
+            .get_or_read((document.id(), job.id.span), || {
                 let workflow_environment =
                     workflow.environment_variables.as_ref().map(|variables| {
-                        Rc::clone(
-                            self.workflow_environments
-                                .borrow_mut()
-                                .entry(document.id())
-                                .or_insert_with(|| Rc::new(EnvironmentBlock::new(variables))),
-                        )
+                        self.workflow_environments
+                            .get_or_read(document.id(), || EnvironmentBlock::new(variables))
                     });
                 job_invocation(workflow_environment, job)
-            })
-            .clone()
+            });
+        invocation.as_ref().clone()
     }
 
     /// The shells under which GitHub can run the script of a step in any of its invocations.

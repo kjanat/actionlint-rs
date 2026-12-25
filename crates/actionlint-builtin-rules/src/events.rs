@@ -1,6 +1,6 @@
-use std::collections::HashSet;
-
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity, SpellingCandidates};
+use actionlint_diagnostic::{
+    DiagnosticWording, DistinctValues, GithubRejection, Severity, SpellingCandidates,
+};
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -185,7 +185,7 @@ fn check_webhook(
 ) {
     let supported_types = activity_types_of(event);
     if let Some(types) = &webhook.activity_types {
-        let listed_types: HashSet<&str> = types
+        let listed_types: DistinctValues<&str> = types
             .types
             .iter()
             .map(|listed| listed.text.value.as_str())

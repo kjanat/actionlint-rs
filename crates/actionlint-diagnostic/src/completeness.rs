@@ -342,8 +342,51 @@ impl Completeness {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::hash::Hasher;
+
     use super::*;
     use crate::locations_and_edits_for_tests::location;
+
+    struct CountedKey<'count> {
+        number: usize,
+        comparisons: &'count Cell<usize>,
+    }
+
+    impl PartialEq for CountedKey<'_> {
+        fn eq(&self, other: &Self) -> bool {
+            self.comparisons.set(self.comparisons.get() + 1);
+            self.number == other.number
+        }
+    }
+
+    impl Eq for CountedKey<'_> {}
+
+    impl Hash for CountedKey<'_> {
+        fn hash<H: Hasher>(&self, state: &mut H) {
+            self.number.hash(state);
+        }
+    }
+
+    #[test]
+    fn a_key_is_compared_with_the_keys_of_few_groups() {
+        const KEY_COUNT: usize = 1000;
+        let comparisons = Cell::new(0);
+        let mut groups = GroupsByKey::default();
+        for number in 0..2 * KEY_COUNT {
+            let key = CountedKey {
+                number: number % KEY_COUNT,
+                comparisons: &comparisons,
+            };
+            *groups.group_of(key, |_| 0) += 1;
+        }
+        similar_asserts::assert_eq!(actual: groups.groups, expected: vec![2; KEY_COUNT]);
+        assert!(
+            comparisons.get() < 10 * KEY_COUNT,
+            "{} comparisons",
+            comparisons.get()
+        );
+    }
 
     #[test]
     fn a_kept_group_is_found_again_after_others_went_away() {

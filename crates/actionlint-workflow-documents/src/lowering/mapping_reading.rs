@@ -1,8 +1,6 @@
-use std::collections::HashMap;
-use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
-use actionlint_source_text::Span;
+use actionlint_source_text::{Span, ValuesByKey};
 use actionlint_yaml_syntax::{MappingKeyOrigin, ScalarStyle};
 
 use crate::file_dialects::DialectViolation;
@@ -189,7 +187,7 @@ impl Lowerer {
             literal_entries: Vec::new(),
             computed_entries: Vec::new(),
         };
-        let mut spans_of_literal_keys: HashMap<String, Span> = HashMap::new();
+        let mut spans_of_literal_keys = ValuesByKey::default();
         for (order, entry) in mapping.entries.iter().enumerate() {
             match classify_key(entry) {
                 // The Go implementation rejects a merge key: [`parse.go`, line 448][go-merge-key].
@@ -204,18 +202,17 @@ impl Lowerer {
                 ),
                 KeyClass::Literal(key) => {
                     let key = read_key(key);
-                    match spans_of_literal_keys
-                        .entry(comparison.text_shared_by_matching_keys(&key.value))
-                    {
-                        Entry::Occupied(first) => self.report(
+                    let shared_text = comparison.text_shared_by_matching_keys(&key.value);
+                    match spans_of_literal_keys.first(&shared_text) {
+                        Some(first_occurrence) => self.report(
                             entry.key.problem_span(),
                             LoweringProblemKind::DuplicateKey {
                                 key: key.value,
-                                first_occurrence: *first.get(),
+                                first_occurrence: *first_occurrence,
                             },
                         ),
-                        Entry::Vacant(unknown) => {
-                            unknown.insert(key.span);
+                        None => {
+                            spans_of_literal_keys.add(shared_text, key.span);
                             classified.literal_entries.push(LiteralEntry {
                                 order,
                                 key,
@@ -250,7 +247,7 @@ impl Lowerer {
     fn report_inserted_keys_that_repeat_a_literal_key(
         &mut self,
         classified: &ClassifiedMapping<'_, '_>,
-        spans_of_literal_keys: &HashMap<String, Span>,
+        spans_of_literal_keys: &ValuesByKey<String, Span>,
     ) {
         let comparison = self.dialect.key_case.value.duplicate_detection;
         for computed in &classified.computed_entries {
@@ -265,8 +262,8 @@ impl Lowerer {
                     KeyClass::Literal(key) => key,
                     KeyClass::MergeKey | KeyClass::Computed(..) | KeyClass::NotScalar => continue,
                 };
-                let first =
-                    spans_of_literal_keys.get(&comparison.text_shared_by_matching_keys(&key.value));
+                let first = spans_of_literal_keys
+                    .first(&comparison.text_shared_by_matching_keys(&key.value));
                 if let Some(first_occurrence) = first {
                     self.report(
                         entry.key.problem_span(),

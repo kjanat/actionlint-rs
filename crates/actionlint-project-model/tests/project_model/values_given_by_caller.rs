@@ -467,16 +467,17 @@ fn a_runner_decides_a_condition_unless_constants_decide_alone() {
 fn the_calls_inside_called_files_carry_the_outcome_of_their_own_chain() {
     let calling = project_calling_an_action_that_passes_its_input_on("{}");
     let calls = |continues_into: fn(&str) -> bool| -> Vec<(String, CallChainOutcome)> {
-        CallChains::new(&calling.project).files_behind_call(calling.call, &|site| {
-            matches!(
-                &site.specification.reference,
-                UsesReference::Repository(repository) if continues_into(&repository.repository)
-            )
-        })
-        .into_iter()
-        .flat_map(|file| file.calls)
-        .map(|call| (call.site.specification.text.value.clone(), call.outcome))
-        .collect()
+        CallChains::new(&calling.project)
+            .files_behind_call(calling.call, &|site| {
+                matches!(
+                    &site.specification.reference,
+                    UsesReference::Repository(repository) if continues_into(&repository.repository)
+                )
+            })
+            .into_iter()
+            .flat_map(|file| file.calls)
+            .map(|call| (call.site.specification.text.value.clone(), call.outcome))
+            .collect()
     };
     let call = |uses: &str, outcome| (uses.to_owned(), outcome);
     similar_asserts::assert_eq!(

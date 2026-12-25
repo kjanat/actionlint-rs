@@ -3,7 +3,9 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use actionlint_github_actions_expressions::runner_values::ordinal_ignore_case_key;
-use actionlint_project_model::{DocumentId, ProjectDocument, StepPosition, StepSite};
+use actionlint_project_model::{
+    DocumentId, ProjectDocument, ReadingsByKey, StepPosition, StepSite,
+};
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
     EnvironmentVariables, Job, JobKind, Step, StepExecution, StepSequenceItem, StepSequenceItems,
@@ -178,15 +180,12 @@ impl<'project> EarlierStepEnvironments<'project> {
 /// The step environments of each job that the occurrences of a subject have reached.
 #[derive(Default)]
 pub(crate) struct StepEnvironmentsOfJobs<'project> {
-    by_job_id: HashMap<(DocumentId, Span), Rc<JobStepEnvironments<'project>>>,
-    workflow_variables: HashMap<DocumentId, Rc<DeclaredVariables<'project>>>,
+    by_job_id: ReadingsByKey<(DocumentId, Span), JobStepEnvironments<'project>>,
+    workflow_variables: ReadingsByKey<DocumentId, DeclaredVariables<'project>>,
 }
 
 impl<'project> StepEnvironmentsOfJobs<'project> {
-    pub(crate) fn before(
-        &mut self,
-        site: &StepSite<'project>,
-    ) -> StepsBeforeAnExpression<'project> {
+    pub(crate) fn before(&self, site: &StepSite<'project>) -> StepsBeforeAnExpression<'project> {
         let StepSequenceOwner::Job { workflow, job } = site.owner else {
             return StepsBeforeAnExpression::NoStepsOfAJob;
         };
@@ -198,31 +197,25 @@ impl<'project> StepEnvironmentsOfJobs<'project> {
             StepSequenceItems::WithParallelGroups(items) => items.len(),
             StepSequenceItems::StepsOnly(steps) => steps.len(),
         };
-        let workflow_variables = self
-            .workflow_variables
-            .entry(site.document.id())
-            .or_insert_with(|| {
-                Rc::new(DeclaredVariables {
+        let workflow_variables =
+            self.workflow_variables
+                .get_or_read(site.document.id(), || DeclaredVariables {
                     document: site.document,
                     environment: workflow.environment_variables.as_ref(),
                     defaults: workflow.defaults.as_ref().map(|defaults| defaults.span),
                     names: OnceCell::new(),
-                })
-            });
+                });
         let job_steps = self
             .by_job_id
-            .entry((site.document.id(), job.id.span))
-            .or_insert_with(|| {
-                Rc::new(JobStepEnvironments {
-                    document: site.document,
-                    items: items_of_job(job),
-                    workflow_variables: Rc::clone(workflow_variables),
-                    job_variables: variables_of_job(site.document, job),
-                    read: OnceCell::new(),
-                })
+            .get_or_read((site.document.id(), job.id.span), || JobStepEnvironments {
+                document: site.document,
+                items: items_of_job(job),
+                workflow_variables,
+                job_variables: variables_of_job(site.document, job),
+                read: OnceCell::new(),
             });
         StepsBeforeAnExpression::EarlierStepsOfTheJob(EarlierStepEnvironments {
-            job_steps: Rc::clone(job_steps),
+            job_steps,
             earlier_items,
         })
     }

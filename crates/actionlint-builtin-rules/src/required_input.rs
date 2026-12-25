@@ -1,7 +1,5 @@
-use std::collections::HashSet;
-
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_actions_expressions::runner_values::ordinal_ignore_case_key;
+use actionlint_github_actions_expressions::runner_values::ValuesByName;
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -36,7 +34,7 @@ impl Rule for RequiredInput {
         let Some(manifest) = context.project().manifest_of_action(action) else {
             return;
         };
-        let Some(supplied) = keys_of_supplied_inputs(subject.inputs) else {
+        let Some(supplied) = names_of_supplied_inputs(subject.inputs) else {
             return;
         };
         let declarations = manifest
@@ -45,7 +43,7 @@ impl Rule for RequiredInput {
             .flat_map(|inputs| &inputs.declarations);
         for input in declarations.filter(|input| requires_a_value(input)) {
             let name = input.id.value.as_str();
-            if supplied.contains(&ordinal_ignore_case_key(name)) {
+            if supplied.holds(name) {
                 continue;
             }
             report.report(
@@ -74,9 +72,9 @@ fn requires_a_value(input: &ActionInput) -> bool {
         && input.default.is_none()
 }
 
-fn keys_of_supplied_inputs(inputs: Option<&Templated<StepInputs>>) -> Option<HashSet<String>> {
+fn names_of_supplied_inputs(inputs: Option<&Templated<StepInputs>>) -> Option<ValuesByName<()>> {
     let Some(inputs) = inputs else {
-        return Some(HashSet::new());
+        return Some(ValuesByName::default());
     };
     let Templated::Literal(inputs) = inputs else {
         return None;
@@ -86,7 +84,7 @@ fn keys_of_supplied_inputs(inputs: Option<&Templated<StepInputs>>) -> Option<Has
         .entries
         .iter()
         .map(|entry| match entry {
-            TemplatedMappingEntry::Named { name, .. } => Some(ordinal_ignore_case_key(&name.value)),
+            TemplatedMappingEntry::Named { name, .. } => Some(name.value.as_str()),
             TemplatedMappingEntry::ComputedName { .. } | TemplatedMappingEntry::Inserted { .. } => {
                 None
             }

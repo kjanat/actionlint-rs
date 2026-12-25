@@ -1,8 +1,8 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::BTreeSet;
 
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Location, Severity};
 use actionlint_github_actions_expressions::runner_values::{
-    compare_ordinal_ignore_case, ordinal_ignore_case_key,
+    ValuesByName, compare_ordinal_ignore_case,
 };
 use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::typed_expressions::ExpressionInputValue;
@@ -582,7 +582,7 @@ fn check_input_types(
     interface: &CallableInterface<'_>,
     supplied: Option<&TemplatedMapping<Templated<ScalarValue>>>,
 ) {
-    let input_types = input_types_by_key(interface);
+    let input_types = input_types_by_name(interface);
     for entry in supplied.iter().flat_map(|mapping| &mapping.entries) {
         let TemplatedMappingEntry::Named {
             name,
@@ -591,11 +591,7 @@ fn check_input_types(
         else {
             continue;
         };
-        let Some(input_type) = input_types
-            .get(&ordinal_ignore_case_key(&name.value))
-            .copied()
-            .flatten()
-        else {
+        let Some(input_type) = input_types.first(&name.value).copied().flatten() else {
             continue;
         };
         if !literal_matches_input_type(input_type, &value.value) {
@@ -678,16 +674,14 @@ fn expression_type_converts_to_input_type(
     }
 }
 
-fn input_types_by_key(
+fn input_types_by_name(
     interface: &CallableInterface<'_>,
-) -> HashMap<String, Option<WorkflowCallInputType>> {
-    let mut input_types = HashMap::new();
-    for input in &interface.inputs {
-        input_types
-            .entry(ordinal_ignore_case_key(&input.name.value))
-            .or_insert(input.input_type);
-    }
-    input_types
+) -> ValuesByName<Option<WorkflowCallInputType>> {
+    interface
+        .inputs
+        .iter()
+        .map(|input| (input.name.value.as_str(), input.input_type))
+        .collect()
 }
 
 fn check_expression_input_types(
@@ -697,13 +691,9 @@ fn check_expression_input_types(
     interface: &CallableInterface<'_>,
     supplied: &[ExpressionInputValue<'_>],
 ) {
-    let input_types = input_types_by_key(interface);
+    let input_types = input_types_by_name(interface);
     for supplied in supplied {
-        let Some(input_type) = input_types
-            .get(&ordinal_ignore_case_key(&supplied.name.value))
-            .copied()
-            .flatten()
-        else {
+        let Some(input_type) = input_types.first(&supplied.name.value).copied().flatten() else {
             continue;
         };
         if !expression_type_converts_to_input_type(&supplied.value_type, input_type) {
@@ -763,14 +753,14 @@ fn check_parameters(
 ) {
     let noun = kind.noun();
     let workflow = &uses.text.value;
-    let supplied_keys: HashSet<String> = supplied
+    let supplied_by_name: ValuesByName<()> = supplied
         .names
         .iter()
-        .map(|name| ordinal_ignore_case_key(&name.value))
+        .map(|name| name.value.as_str())
         .collect();
     if supplied.every_name_is_literal {
         for parameter in declared.iter().filter(|parameter| parameter.required) {
-            if !supplied_keys.contains(&ordinal_ignore_case_key(parameter.name)) {
+            if !supplied_by_name.holds(parameter.name) {
                 report.report(
                     kind.missing_code(),
                     uses.occurrence_span(),
@@ -783,10 +773,8 @@ fn check_parameters(
             }
         }
     }
-    let declared_keys: HashSet<String> = declared
-        .iter()
-        .map(|parameter| ordinal_ignore_case_key(parameter.name))
-        .collect();
+    let declared_by_name: ValuesByName<()> =
+        declared.iter().map(|parameter| parameter.name).collect();
     let mut declared_names: Vec<&str> = declared.iter().map(|parameter| parameter.name).collect();
     declared_names.sort_by(|left, right| compare_ordinal_ignore_case(left, right));
     let declared_list = match declared_names.as_slice() {
@@ -803,12 +791,12 @@ fn check_parameters(
     let declared_names_not_supplied: Vec<&str> = declared_names
         .iter()
         .copied()
-        .filter(|declared| !supplied_keys.contains(&ordinal_ignore_case_key(declared)))
+        .filter(|declared| !supplied_by_name.holds(declared))
         .collect();
     let undeclared: Vec<(Span, &str)> = supplied
         .names
         .iter()
-        .filter(|name| !declared_keys.contains(&ordinal_ignore_case_key(&name.value)))
+        .filter(|name| !declared_by_name.holds(&name.value))
         .map(|name| (name.span, name.value.as_str()))
         .collect();
     let undeclared_names = UnknownKeysOfOneMapping::new(

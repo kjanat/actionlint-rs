@@ -1,4 +1,4 @@
-use actionlint_source_text::Span;
+use actionlint_source_text::{Span, positions_between};
 
 use crate::syntax_tree::{
     CollectionStyle, MappingEntry, MappingNode, Node, NodeKind, SequenceNode, YamlStream,
@@ -77,10 +77,12 @@ impl YamlStream {
 fn child_that_contains(node: &Node, span: Span) -> Option<(NodePathSegment<'_>, &Node)> {
     match &node.kind {
         NodeKind::Mapping(mapping) => {
-            let index = mapping.entries.partition_point(|entry| {
-                entry.key.span.end().max(entry.value.span.end()) < span.end()
-            });
-            let entry = mapping.entries.get(index)?;
+            let around = positions_between(
+                &mapping.entries,
+                |entry| entry.key.span.end().max(entry.value.span.end()) < span.end(),
+                |entry| entry.key.span.start().min(entry.value.span.start()) > span.start(),
+            );
+            let entry = mapping.entries.get(around)?.first()?;
             if entry.key.span.contains_span(span) {
                 Some((NodePathSegment::KeyOfEntry { mapping, entry }, &entry.key))
             } else if entry.value.span.contains_span(span) {
@@ -93,13 +95,13 @@ fn child_that_contains(node: &Node, span: Span) -> Option<(NodePathSegment<'_>, 
             }
         }
         NodeKind::Sequence(sequence) => {
-            let item_index = sequence
-                .items
-                .partition_point(|item| item.span.end() < span.end());
-            let item = sequence
-                .items
-                .get(item_index)
-                .filter(|item| item.span.contains_span(span))?;
+            let item_index = positions_between(
+                &sequence.items,
+                |item| item.span.end() < span.end(),
+                |item| item.span.start() > span.start(),
+            )
+            .next()?;
+            let item = sequence.items.get(item_index)?;
             Some((
                 NodePathSegment::SequenceItem {
                     sequence,

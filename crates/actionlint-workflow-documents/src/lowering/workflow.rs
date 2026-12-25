@@ -16,7 +16,7 @@ pub(crate) fn lower_workflow(
     lowerer.colons_inside_flow_plain_scalars = yaml_syntax_problems
         .iter()
         .filter(|problem| problem.kind == YamlSyntaxProblemKind::ColonInsideFlowPlainScalar)
-        .map(|problem| problem.span.start())
+        .map(|problem| (problem.span.start(), ()))
         .collect();
     check_anchors_and_aliases(
         &WORKFLOW_DIALECT,

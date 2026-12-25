@@ -274,9 +274,7 @@ fn only_the_calls_that_a_finding_names_decide_how_a_run_reaches_the_file_of_a_ca
         })
         .collect();
     let own_action = files.calls_named(name_of_the_calling_file)[0].1.id.document;
-    let outcome = |named: &[Location]| {
-        files.outcome_of_reaching(own_action, named)
-    };
+    let outcome = |named: &[Location]| files.outcome_of_reaching(own_action, named);
     similar_asserts::assert_eq!(
         actual: [outcome(&[]), outcome(&callers[..1]), outcome(&callers[1..]), outcome(&callers)],
         expected: [RUNS, RUNS, UNKNOWN, RUNS]
@@ -311,9 +309,7 @@ fn the_best_call_in_the_project_decides_how_a_run_reaches_a_file_without_an_even
     let outcomes: Vec<(String, CallChainOutcome)> = files
         .calls_named(name_of_the_calling_file)
         .into_iter()
-        .map(|(file, call)| {
-            (file, files.outcome_of_reaching(call.id.document, &[]))
-        })
+        .map(|(file, call)| (file, files.outcome_of_reaching(call.id.document, &[])))
         .collect();
     let expected = [
         (".github/workflows/called.yml", UNKNOWN),

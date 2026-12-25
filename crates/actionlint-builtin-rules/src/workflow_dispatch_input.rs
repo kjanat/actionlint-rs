@@ -1,6 +1,4 @@
-use std::collections::HashSet;
-
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DistinctValues, Severity};
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -72,9 +70,9 @@ impl Rule for WorkflowDispatchInputCheck {
                 );
                 return;
             };
-            let mut earlier_options = HashSet::new();
+            let mut earlier_options = DistinctValues::default();
             for option in &options.value {
-                if !earlier_options.insert(&option.value) {
+                if !earlier_options.add(&option.value) {
                     report.report(
                         &DUPLICATE_CHOICE_OPTION,
                         option.span,

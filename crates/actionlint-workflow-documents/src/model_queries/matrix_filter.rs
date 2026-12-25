@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use actionlint_github_actions_expressions::runner_values::{
     ConditionComparison, RunnerExpressionValue, coerce_to_number, compare_condition_values,
@@ -73,12 +73,25 @@ pub fn compare_matrix_value_with_filter(value: &RawValue, filter: &RawValue) -> 
 #[derive(Debug)]
 pub struct ValuesOfAMatrixKey<'project> {
     values: &'project [RawValue],
-    /// The string values without their case, as two strings are compared.
-    strings: HashSet<String>,
-    /// The number of each scalar value, as values of two types are compared.
-    numbers_of_strings: HashSet<u64>,
-    numbers_of_other_scalars: HashSet<u64>,
-    holds_an_expression: bool,
+    scalars_at_leaves: HashMap<Vec<StepToALeaf>, ScalarsAtALeaf>,
+}
+
+/// One step of the way from a filter to one of its literal scalars.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum StepToALeaf {
+    Key(String),
+    Position(usize),
+}
+
+/// The positions of the values that hold each scalar at the leaf of a filter.
+#[derive(Debug, Default)]
+struct ScalarsAtALeaf {
+    /// The strings without their case, as two strings are compared.
+    strings_by_text: HashMap<String, Vec<usize>>,
+    /// The number of each scalar, as values of two types are compared.
+    strings_by_number: HashMap<u64, Vec<usize>>,
+    others_by_number: HashMap<u64, Vec<usize>>,
+    decided_by_an_expression: Vec<usize>,
 }
 
 /// Equal numbers have equal bits, and a number that equals none, not even itself, has no bits.
@@ -86,54 +99,158 @@ fn bits_of_number(number: f64) -> Option<u64> {
     (!number.is_nan()).then(|| (number + 0.0).to_bits())
 }
 
-impl<'project> ValuesOfAMatrixKey<'project> {
-    pub fn new(values: &'project [RawValue]) -> Self {
-        let mut of_the_key = Self {
-            values,
-            strings: HashSet::new(),
-            numbers_of_strings: HashSet::new(),
-            numbers_of_other_scalars: HashSet::new(),
-            holds_an_expression: false,
-        };
-        for value in values {
-            match &value.kind {
-                RawValueKind::Scalar(scalar) => {
-                    let number = bits_of_number(coerce_to_number(&loose_json_scalar(scalar)));
-                    if let ScalarValue::String(text) = scalar {
-                        of_the_key.strings.insert(ordinal_ignore_case_key(text));
-                        of_the_key.numbers_of_strings.extend(number);
-                    } else {
-                        of_the_key.numbers_of_other_scalars.extend(number);
-                    }
+fn number_of(scalar: &ScalarValue) -> Option<u64> {
+    bits_of_number(coerce_to_number(&loose_json_scalar(scalar)))
+}
+
+fn positions_with_number(
+    positions: &HashMap<u64, Vec<usize>>,
+    number: Option<u64>,
+) -> Option<&[usize]> {
+    positions.get(&number?).map(Vec::as_slice)
+}
+
+impl ScalarsAtALeaf {
+    fn of(values: &[RawValue], leaf: &[StepToALeaf]) -> Self {
+        let mut scalars = Self::default();
+        for (position, value) in values.iter().enumerate() {
+            let target = leaf
+                .iter()
+                .fold(FilterTarget::Value(value), |target, step| match step {
+                    StepToALeaf::Key(key) => member_by_key(target, key),
+                    StepToALeaf::Position(position) => member_by_position(target, *position),
+                });
+            let scalar = match target {
+                FilterTarget::Missing => &ScalarValue::Null,
+                FilterTarget::Undecidable => {
+                    scalars.decided_by_an_expression.push(position);
+                    continue;
                 }
-                RawValueKind::Sequence(_) | RawValueKind::Mapping(_) => {}
-                RawValueKind::SingleExpression(_)
-                | RawValueKind::Interpolated(_)
-                | RawValueKind::Unavailable => of_the_key.holds_an_expression = true,
+                FilterTarget::Value(value) => match &value.kind {
+                    RawValueKind::Scalar(scalar) => scalar,
+                    RawValueKind::Sequence(_) | RawValueKind::Mapping(_) => continue,
+                    RawValueKind::SingleExpression(_)
+                    | RawValueKind::Interpolated(_)
+                    | RawValueKind::Unavailable => {
+                        scalars.decided_by_an_expression.push(position);
+                        continue;
+                    }
+                },
+            };
+            let by_number = if let ScalarValue::String(text) = scalar {
+                scalars
+                    .strings_by_text
+                    .entry(ordinal_ignore_case_key(text))
+                    .or_default()
+                    .push(position);
+                &mut scalars.strings_by_number
+            } else {
+                &mut scalars.others_by_number
+            };
+            if let Some(number) = number_of(scalar) {
+                by_number.entry(number).or_default().push(position);
             }
         }
-        of_the_key
+        scalars
+    }
+
+    /// The positions of the values where the leaf equals `literal` or an expression decides it.
+    fn that_may_equal(&self, literal: &ScalarValue) -> [&[usize]; 3] {
+        let number = number_of(literal);
+        let equal_strings = match literal {
+            ScalarValue::String(text) => self
+                .strings_by_text
+                .get(&ordinal_ignore_case_key(text))
+                .map(Vec::as_slice),
+            ScalarValue::Null | ScalarValue::Boolean(_) | ScalarValue::Number(_) => {
+                positions_with_number(&self.strings_by_number, number)
+            }
+        };
+        [
+            &self.decided_by_an_expression,
+            equal_strings.unwrap_or_default(),
+            positions_with_number(&self.others_by_number, number).unwrap_or_default(),
+        ]
+    }
+}
+
+fn literal_leaves<'filter>(
+    filter: &'filter RawValue,
+    way: &mut Vec<StepToALeaf>,
+    leaves: &mut Vec<(Vec<StepToALeaf>, &'filter ScalarValue)>,
+) {
+    match &filter.kind {
+        RawValueKind::Scalar(literal) => leaves.push((way.clone(), literal)),
+        RawValueKind::Mapping(entries) => {
+            for entry in entries {
+                if let Some(key) = entry.literal_key() {
+                    way.push(StepToALeaf::Key(key.to_owned()));
+                    literal_leaves(&entry.value, way, leaves);
+                    way.pop();
+                }
+            }
+        }
+        RawValueKind::Sequence(items) => {
+            for (position, item) in items.iter().enumerate() {
+                way.push(StepToALeaf::Position(position));
+                literal_leaves(item, way, leaves);
+                way.pop();
+            }
+        }
+        RawValueKind::SingleExpression(_)
+        | RawValueKind::Interpolated(_)
+        | RawValueKind::Unavailable => {}
+    }
+}
+
+impl<'project> ValuesOfAMatrixKey<'project> {
+    pub fn new(values: &'project [RawValue]) -> Self {
+        Self {
+            values,
+            scalars_at_leaves: HashMap::new(),
+        }
     }
 
     /// Whether [`compare_matrix_value_with_filter`] finds a value that matches the filter, or one
     /// where an expression decides it.
-    pub fn one_may_match(&self, filter: &RawValue) -> bool {
-        let RawValueKind::Scalar(literal) = &filter.kind else {
-            return self.values.iter().any(|value| {
-                compare_matrix_value_with_filter(value, filter) != MatrixFilterResult::Differs
-            });
+    pub fn one_may_match(&mut self, filter: &RawValue) -> bool {
+        let mut comparisons = 0;
+        self.one_may_match_counting_comparisons(filter, &mut comparisons)
+    }
+
+    /// Only the values that may equal one leaf of the filter are compared with all of it. The leaf
+    /// that the fewest values may equal is the one.
+    fn one_may_match_counting_comparisons(
+        &mut self,
+        filter: &RawValue,
+        comparisons: &mut usize,
+    ) -> bool {
+        let mut may_match = |value: &RawValue| {
+            *comparisons += 1;
+            compare_matrix_value_with_filter(value, filter) != MatrixFilterResult::Differs
         };
-        let has = |numbers: &HashSet<u64>| {
-            bits_of_number(coerce_to_number(&loose_json_scalar(literal)))
-                .is_some_and(|number| numbers.contains(&number))
-        };
-        let equals_a_string = match literal {
-            ScalarValue::String(text) => self.strings.contains(&ordinal_ignore_case_key(text)),
-            ScalarValue::Null | ScalarValue::Boolean(_) | ScalarValue::Number(_) => {
-                has(&self.numbers_of_strings)
+        let mut leaves = Vec::new();
+        literal_leaves(filter, &mut Vec::new(), &mut leaves);
+        for (leaf, _) in &leaves {
+            if !self.scalars_at_leaves.contains_key(leaf) {
+                self.scalars_at_leaves
+                    .insert(leaf.clone(), ScalarsAtALeaf::of(self.values, leaf));
             }
-        };
-        self.holds_an_expression || equals_a_string || has(&self.numbers_of_other_scalars)
+        }
+        let fewest = leaves
+            .iter()
+            .filter_map(|(leaf, literal)| {
+                Some(self.scalars_at_leaves.get(leaf)?.that_may_equal(literal))
+            })
+            .min_by_key(|positions| positions.iter().map(|part| part.len()).sum::<usize>());
+        match fewest {
+            Some(positions) => positions
+                .into_iter()
+                .flatten()
+                .filter_map(|position| self.values.get(*position))
+                .any(may_match),
+            None => self.values.iter().any(&mut may_match),
+        }
     }
 }
 
@@ -255,5 +372,65 @@ fn loose_json_scalar(scalar: &ScalarValue) -> RunnerExpressionValue {
         ScalarValue::Boolean(boolean) => RunnerExpressionValue::Boolean(*boolean),
         ScalarValue::Number(number) => RunnerExpressionValue::Number(*number),
         ScalarValue::String(text) => RunnerExpressionValue::String(text.clone()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{MappingKey, RawMappingEntry, Spanned};
+    use actionlint_source_text::{ByteOffset, Span};
+
+    fn raw(kind: RawValueKind) -> RawValue {
+        RawValue {
+            kind,
+            span: Span::empty_at(ByteOffset::new(0)),
+        }
+    }
+
+    fn text(text: String) -> RawValue {
+        raw(RawValueKind::Scalar(ScalarValue::String(text)))
+    }
+
+    fn named_system(name: String) -> RawValue {
+        let entry = |key: &str, value| RawMappingEntry {
+            key: MappingKey::Literal(Spanned {
+                value: key.to_owned(),
+                span: Span::empty_at(ByteOffset::new(0)),
+            }),
+            value,
+        };
+        raw(RawValueKind::Mapping(vec![
+            entry("system", text("linux".to_owned())),
+            entry("name", text(name)),
+        ]))
+    }
+
+    #[test]
+    fn a_filter_is_compared_with_as_many_of_many_values_as_of_few() {
+        let comparisons = [10, 1000].map(|count| {
+            let texts: Vec<RawValue> = (0..count)
+                .map(|number| text(format!("v{number}")))
+                .collect();
+            let mappings: Vec<RawValue> = (0..count)
+                .map(|number| named_system(format!("v{number}")))
+                .collect();
+            let count_comparisons = |values: &[RawValue], filter: RawValue| {
+                let mut comparisons = 0;
+                let may_match = ValuesOfAMatrixKey::new(values)
+                    .one_may_match_counting_comparisons(&filter, &mut comparisons);
+                (may_match, comparisons)
+            };
+            [
+                count_comparisons(&texts, text("V9".to_owned())),
+                count_comparisons(&texts, text("w9".to_owned())),
+                count_comparisons(&mappings, named_system("V9".to_owned())),
+                count_comparisons(&mappings, named_system("w9".to_owned())),
+            ]
+        });
+        similar_asserts::assert_eq!(
+            actual: comparisons,
+            expected: [[(true, 1), (false, 0), (true, 1), (false, 0)]; 2]
+        );
     }
 }

@@ -50,6 +50,15 @@ pub(crate) fn receiver_of_property_at(
     expression: &Expression,
     property_span: Span,
 ) -> Option<&Expression> {
+    receiver_among(expression, property_span, &mut |_| {})
+}
+
+fn receiver_among<'expression>(
+    expression: &'expression Expression,
+    property_span: Span,
+    entered: &mut impl FnMut(&Expression),
+) -> Option<&'expression Expression> {
+    entered(expression);
     if let ExpressionKind::PropertyDereference { receiver, property } = &expression.kind
         && property.span == property_span
     {
@@ -59,7 +68,7 @@ pub(crate) fn receiver_of_property_at(
         .children()
         .into_iter()
         .filter(|child| child.span.contains_span(property_span))
-        .find_map(|child| receiver_of_property_at(child, property_span))
+        .find_map(|child| receiver_among(child, property_span, entered))
 }
 
 pub(crate) fn analyzed_problems<'occurrence>(
@@ -354,5 +363,29 @@ fn collect_case_branches_the_runner_never_evaluates(
     }
     for default in default {
         collect_operands_the_runner_never_evaluates(default, known, never_evaluated);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use actionlint_github_actions_expressions::syntax::parse_expression;
+
+    #[test]
+    fn a_property_is_found_in_a_long_chain_without_a_look_into_the_other_operands() {
+        let expressions_entered = [2, 500].map(|operand_count: usize| {
+            let text = vec!["github.actor"; operand_count].join(" || ");
+            let parsed = parse_expression(&text);
+            let end = text.len();
+            let last_property = Span::between_offsets_saturating(end - "actor".len(), end);
+            let mut entered = 0;
+            let receiver = receiver_among(&parsed.expression, last_property, &mut |_| entered += 1);
+            let receiver = receiver.map(|receiver| {
+                &text[receiver.span.start().to_usize()..receiver.span.end().to_usize()]
+            });
+            similar_asserts::assert_eq!(actual: receiver, expected: Some("github"));
+            entered
+        });
+        similar_asserts::assert_eq!(actual: expressions_entered, expected: [2, 2]);
     }
 }

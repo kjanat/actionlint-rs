@@ -1,6 +1,5 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::rc::Rc;
 
 use actionlint_github_actions_expressions::constant_condition_truth::{
     ConditionTruth, constant_condition_truth,
@@ -14,7 +13,7 @@ use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_i
 use actionlint_project_model::step_shells::{
     CustomShells, ShellProgramLookup, StepShellPlace, possible_step_shells,
 };
-use actionlint_project_model::{DefaultShell, EffectiveShell, SettingOrigin};
+use actionlint_project_model::{DefaultShell, EffectiveShell, ReadingsByKey, SettingOrigin};
 use actionlint_run_script_reading::{
     RunnerFile, ScriptReaderChoice, distinct_script_reader_choices, literal_runner_file_contents,
     read_script,
@@ -337,7 +336,7 @@ pub(crate) fn environment_variables_reaching(expression: &Expression) -> BTreeSe
 pub(crate) struct CallerSuppliedValues {
     first_step_by_lowercase_id: HashMap<String, usize>,
     inputs_with_untrusted_defaults: BTreeSet<String>,
-    written_outputs_of_steps: RefCell<HashMap<usize, Rc<Option<WrittenOutputs>>>>,
+    written_outputs_of_steps: ReadingsByKey<usize, Option<WrittenOutputs>>,
     verdicts_of_outputs: RefCell<HashMap<(usize, String), bool>>,
 }
 
@@ -354,7 +353,7 @@ impl CallerSuppliedValues {
         Self {
             first_step_by_lowercase_id,
             inputs_with_untrusted_defaults: tainted_input_defaults(manifest).into_keys().collect(),
-            written_outputs_of_steps: RefCell::new(HashMap::new()),
+            written_outputs_of_steps: ReadingsByKey::default(),
             verdicts_of_outputs: RefCell::new(HashMap::new()),
         }
     }
@@ -395,7 +394,9 @@ impl CallerSuppliedValues {
         let verdict = steps_of_composite_action(manifest)
             .get(output.0)
             .is_some_and(|step| {
-                let written = self.written_outputs_of(output.0, step);
+                let written = self
+                    .written_outputs_of_steps
+                    .get_or_read(output.0, || WrittenOutputs::of(step));
                 written
                     .as_ref()
                     .as_ref()
@@ -412,15 +413,6 @@ impl CallerSuppliedValues {
             .borrow_mut()
             .insert(output, verdict);
         verdict
-    }
-
-    fn written_outputs_of(&self, index: usize, step: &Step) -> Rc<Option<WrittenOutputs>> {
-        Rc::clone(
-            self.written_outputs_of_steps
-                .borrow_mut()
-                .entry(index)
-                .or_insert_with(|| Rc::new(WrittenOutputs::of(step))),
-        )
     }
 
     fn output_read(&self, path: &str) -> Option<(usize, String)> {

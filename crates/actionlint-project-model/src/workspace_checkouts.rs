@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use actionlint_source_text::Span;
+use actionlint_source_text::{Span, positions_between};
 use actionlint_workflow_documents::model::{
     Step, StepExecution, StepSequence, StepSequenceItem, StepSequenceItems, StepSequenceOwner,
     Templated, step_sequences_of, steps_in_sequence,
@@ -151,26 +151,25 @@ impl CheckoutSteps {
     }
 
     fn with_numbers_in(&self, steps: &Range<usize>) -> &[CheckoutStep] {
-        let first = self
-            .checkouts
-            .partition_point(|checkout| checkout.number < steps.start);
-        let after = self
-            .checkouts
-            .partition_point(|checkout| checkout.number < steps.end);
-        self.checkouts.get(first..after).unwrap_or_default()
+        &self.checkouts[positions_between(
+            &self.checkouts,
+            |checkout| checkout.number < steps.start,
+            |checkout| checkout.number >= steps.end,
+        )]
     }
 
     fn in_background_with_numbers_in(
         &self,
         steps: &Range<usize>,
     ) -> impl Iterator<Item = &CheckoutStep> {
-        let first = self
-            .in_background
-            .partition_point(|position| self.checkouts[*position].number < steps.start);
-        self.in_background[first..]
+        let positions = positions_between(
+            &self.in_background,
+            |position| self.checkouts[*position].number < steps.start,
+            |position| self.checkouts[*position].number >= steps.end,
+        );
+        self.in_background[positions]
             .iter()
             .map(|position| &self.checkouts[*position])
-            .take_while(move |checkout| checkout.number < steps.end)
     }
 }
 

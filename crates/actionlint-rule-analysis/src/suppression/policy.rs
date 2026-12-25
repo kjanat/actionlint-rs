@@ -445,7 +445,9 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
             &mut configured_matches,
         ) {
             Decision::Keep(diagnostic) => {
-                if let Some(findings) = finding_on_each_calling_line(&call_chains, rules, &diagnostic) {
+                if let Some(findings) =
+                    finding_on_each_calling_line(&call_chains, rules, &diagnostic)
+                {
                     on_calling_lines.extend(findings);
                 } else if policy.remote_findings
                     == RemoteFindingVisibility::OnlyFindingsThatFailTheRun
@@ -590,8 +592,7 @@ fn decide(
     let mut suppressed_calls = DistinctValues::default();
     let mut first_suppression = None;
     for call in diagnostic.reported_through() {
-        let caller =
-            document_of(project, *call).filter(|_| !calls_at(project, *call).is_empty());
+        let caller = document_of(project, *call).filter(|_| !calls_at(project, *call).is_empty());
         let Some(caller) = caller else {
             continue;
         };

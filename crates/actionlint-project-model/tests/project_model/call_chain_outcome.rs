@@ -1,7 +1,7 @@
 use crate::file_on_github;
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, CallChainOutcome, CallChains, DocumentId, DocumentRole,
-    EvaluationPoint, Project, ProjectBuilder, UsesResolution, UsesSite, UsesSiteId,
+    Action, ActionDeclaration, ActionIdentity, CallChainOutcome, CallChains, DocumentId,
+    DocumentRole, EvaluationPoint, Project, ProjectBuilder, UsesResolution, UsesSite, UsesSiteId,
     caller_establishes_the_failure,
 };
 use actionlint_workflow_documents::model::DocumentKind;

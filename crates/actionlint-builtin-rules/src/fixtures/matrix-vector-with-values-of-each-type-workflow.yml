@@ -1,0 +1,27 @@
+on: push
+jobs:
+  test:
+    strategy:
+      matrix:
+        value:
+          - text
+          - "1"
+          - 1
+          - true
+          - null
+          - ${{ github.ref }}
+          - ref-${{ github.ref }}
+          - []
+          - [text]
+          - [1]
+          - [1, text]
+          - [text, "${{ github.ref }}", 1]
+          - {}
+          - { name: text }
+          - { NAME: 1 }
+          - { name: null }
+          - { name: "${{ github.ref }}" }
+          - { name: { first: text }, number: 1 }
+          - { "0": text }
+          - { "${{ github.ref }}": text }
+    runs-on: ubuntu-latest

@@ -1,0 +1,8 @@
+on: push
+jobs:
+  test:
+    strategy:
+      matrix:
+        value:
+          - VALUES
+    runs-on: ubuntu-latest

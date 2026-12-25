@@ -14,6 +14,7 @@ pub mod loading;
 mod problem_lookup;
 mod project;
 mod project_call_graph;
+mod readings_by_key;
 mod repository_files;
 pub mod runner_inventory_and_support_lifecycle;
 mod step_and_job_lookup;
@@ -49,6 +50,7 @@ pub use crate::evaluation_points::{EvaluationPoint, evaluation_point};
 pub use crate::inherited_environment::{EnvironmentBlock, InheritedEnvironment};
 pub use crate::project::{Project, ProjectBuilder, ProjectBuilderError, RunnerProvider};
 pub use crate::project_call_graph::{ProjectCallGraph, StepSequenceInvocation};
+pub use crate::readings_by_key::ReadingsByKey;
 pub use crate::repository_files::{
     ActionExecutionFile, ActionExecutionFileKey, RepositoryFileMode, RepositoryFileModes,
     RepositoryFileScope, RepositoryPathPresence, UnavailableRepositoryFileModes,

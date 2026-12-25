@@ -1,8 +1,7 @@
-use std::cell::OnceCell;
 use std::collections::HashMap;
 
 use actionlint_diagnostic::RuleId;
-use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::{DocumentId, ProjectDocument, ReadingsByKey};
 use actionlint_source_text::{ByteOffset, ColumnUnit, LineColumn, Span};
 use actionlint_yaml_syntax::{Comment, CommentPlacement};
 
@@ -129,7 +128,7 @@ pub fn directives_of(
     legacy_rule_names: LegacyRuleNames,
 ) -> DocumentDirectives {
     let mut found = DocumentDirectives::default();
-    let lines_of_scalars = OnceCell::new();
+    let lines_of_scalars = ReadingsByKey::default();
     for comment in &document.layout().yaml_stream.comments {
         let Some(untrimmed) = document.source().slice(comment.text_span) else {
             continue;
@@ -223,7 +222,7 @@ fn span_of_bytes(start: usize, length: usize) -> Option<Span> {
 
 fn parse_directive(
     document: &ProjectDocument,
-    lines_of_scalars: &OnceCell<LastLinesOfMultiLineScalars>,
+    lines_of_scalars: &ReadingsByKey<DocumentId, LastLinesOfMultiLineScalars>,
     comment: &Comment,
     (text, text_start): (&str, usize),
     rules: &[RuleDeclaration],
@@ -321,7 +320,7 @@ fn parse_directive(
         lines: LineRange {
             first: target,
             last: lines_of_scalars
-                .get_or_init(|| LastLinesOfMultiLineScalars::of(document))
+                .get_or_read(document.id(), || LastLinesOfMultiLineScalars::of(document))
                 .last_line_from(target),
         },
         selectors: parsed,

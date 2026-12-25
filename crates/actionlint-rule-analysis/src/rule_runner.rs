@@ -260,7 +260,7 @@ fn text_of_panic_payload(payload: &(dyn Any + Send)) -> PanicPayload {
 }
 
 /// What a reader sees of a report. Two diagnostics with an equal view are one finding.
-#[derive(Debug, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct ReaderViewOfAFinding<'diagnostic> {
     rule: &'diagnostic RuleId,
     code: &'diagnostic DiagnosticCode,

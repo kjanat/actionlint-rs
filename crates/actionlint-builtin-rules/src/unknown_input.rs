@@ -1,8 +1,6 @@
-use std::collections::HashSet;
-
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_actions_expressions::runner_values::{
-    compare_ordinal_ignore_case, equals_ordinal_ignore_case, ordinal_ignore_case_key,
+    ValuesByName, compare_ordinal_ignore_case, equals_ordinal_ignore_case,
 };
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -53,18 +51,13 @@ impl Rule for UnknownInput {
             return;
         };
         let accepted = accepted_input_names(manifest);
-        let accepted_keys: HashSet<String> = accepted
-            .iter()
-            .map(|accepted| ordinal_ignore_case_key(accepted))
-            .collect();
-        let passed_keys: HashSet<String> = inputs
+        let accepted_by_name: ValuesByName<()> = accepted.iter().copied().collect();
+        let passed_by_name: ValuesByName<()> = inputs
             .value
             .entries
             .iter()
             .filter_map(|entry| match entry {
-                TemplatedMappingEntry::Named { name, .. } => {
-                    Some(ordinal_ignore_case_key(&name.value))
-                }
+                TemplatedMappingEntry::Named { name, .. } => Some(name.value.as_str()),
                 TemplatedMappingEntry::ComputedName { .. }
                 | TemplatedMappingEntry::Inserted { .. } => None,
             })
@@ -72,7 +65,7 @@ impl Rule for UnknownInput {
         let accepted_names_not_passed: Vec<&str> = accepted
             .iter()
             .copied()
-            .filter(|accepted| !passed_keys.contains(&ordinal_ignore_case_key(accepted)))
+            .filter(|accepted| !passed_by_name.holds(accepted))
             .collect();
         // Input names compare without case in the runner.
         //
@@ -92,7 +85,7 @@ impl Rule for UnknownInput {
                 TemplatedMappingEntry::ComputedName { .. }
                 | TemplatedMappingEntry::Inserted { .. } => None,
             })
-            .filter(|(_, name)| !accepted_keys.contains(&ordinal_ignore_case_key(name)))
+            .filter(|(_, name)| !accepted_by_name.holds(name))
             .collect();
         let undeclared_names = UnknownKeysOfOneMapping::new(
             undeclared.iter().map(|&(_, name)| name),

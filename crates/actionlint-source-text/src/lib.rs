@@ -1,9 +1,13 @@
 mod range_lookup;
+mod sorted_lookup;
+mod values_by_key;
 
 use std::error::Error;
 use std::fmt;
 
 pub use crate::range_lookup::RangeLookup;
+pub use crate::sorted_lookup::positions_between;
+pub use crate::values_by_key::ValuesByKey;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SourceId(u32);

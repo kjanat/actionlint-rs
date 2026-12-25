@@ -2,10 +2,11 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
 use actionlint_diagnostic::SpellingCandidates;
-use actionlint_github_actions_expressions::runner_values::ordinal_ignore_case_key;
-use actionlint_source_text::{RangeLookup, Span};
+use actionlint_github_actions_expressions::runner_values::ValuesByName;
+use actionlint_source_text::{RangeLookup, Span, ValuesByKey, positions_between};
 use actionlint_workflow_documents::model::{
-    AliasUseSite, Document, Job, Step, StepSequenceItem, StepSequenceItems, StepSequenceOwner, step_sequences_of,
+    AliasUseSite, Document, Job, Step, StepSequenceItem, StepSequenceItems, StepSequenceOwner,
+    step_sequences_of,
 };
 
 use crate::documents::ProjectDocument;
@@ -39,17 +40,17 @@ pub(crate) struct StepAndJobLookup {
     steps: Vec<StepPath>,
     steps_by_span: RangeLookup,
     steps_by_anchored_node: AnchoredNodes,
-    steps_by_id: HashMap<String, Vec<usize>>,
+    steps_by_id: ValuesByName<usize>,
     jobs_by_span: RangeLookup,
     jobs_by_span_of_id: RangeLookup,
     jobs_by_anchored_node: AnchoredNodes,
-    jobs_by_id: HashMap<String, Vec<usize>>,
+    jobs_by_id: ValuesByName<usize>,
     job_ids_by_spelling: SpellingCandidates<String>,
     /// The positions of the jobs that each job needs.
     needed_jobs: Vec<Vec<usize>>,
     uses_by_site: HashMap<UsesSiteId, UsesPath>,
     /// The calls that stand at each place, those of steps before those of jobs.
-    uses_by_place: HashMap<Span, Vec<UsesPath>>,
+    uses_by_place: ValuesByKey<Span, UsesPath>,
 }
 
 /// The nodes that YAML aliases inside steps or inside jobs repeat.
@@ -146,11 +147,7 @@ impl StepAndJobLookup {
         lookup.jobs_by_span = RangeLookup::of_spans(jobs.iter().map(|job| job.span));
         lookup.jobs_by_span_of_id = RangeLookup::of_spans(jobs.iter().map(|job| job.id.span));
         for (position, job) in jobs.iter().enumerate() {
-            lookup
-                .jobs_by_id
-                .entry(ordinal_ignore_case_key(&job.id.value))
-                .or_default()
-                .push(position);
+            lookup.jobs_by_id.add(&job.id.value, position);
         }
         lookup.job_ids_by_spelling =
             SpellingCandidates::new(jobs.iter().map(|job| job.id.value.clone()));
@@ -164,11 +161,10 @@ impl StepAndJobLookup {
                     .collect()
             })
             .collect();
-        lookup.jobs_by_anchored_node = AnchoredNodes::of(
-            jobs.iter()
-                .enumerate()
-                .flat_map(|(position, job)| job.alias_uses.iter().map(move |site| (position, site))),
-        );
+        lookup.jobs_by_anchored_node =
+            AnchoredNodes::of(jobs.iter().enumerate().flat_map(|(position, job)| {
+                job.alias_uses.iter().map(move |site| (position, site))
+            }));
         let mut step_spans = Vec::new();
         let mut alias_uses_of_steps: Vec<(usize, AliasUseSite)> = Vec::new();
         for sequence in step_sequences_of(model) {
@@ -182,11 +178,7 @@ impl StepAndJobLookup {
                 step_spans.push(step.span);
                 alias_uses_of_steps.extend(step.alias_uses.iter().map(|site| (number, *site)));
                 if let Some(id) = &step.id {
-                    lookup
-                        .steps_by_id
-                        .entry(ordinal_ignore_case_key(&id.value))
-                        .or_default()
-                        .push(number);
+                    lookup.steps_by_id.add(&id.value, number);
                 }
                 lookup.add_uses(
                     uses_site_of_step(document.id(), step),
@@ -195,8 +187,11 @@ impl StepAndJobLookup {
             });
         }
         lookup.steps_by_span = RangeLookup::of_spans(step_spans);
-        lookup.steps_by_anchored_node =
-            AnchoredNodes::of(alias_uses_of_steps.iter().map(|(number, site)| (*number, site)));
+        lookup.steps_by_anchored_node = AnchoredNodes::of(
+            alias_uses_of_steps
+                .iter()
+                .map(|(number, site)| (*number, site)),
+        );
         for (position, job) in jobs.iter().enumerate() {
             lookup.add_uses(
                 uses_site_of_job(document.id(), job),
@@ -210,25 +205,34 @@ impl StepAndJobLookup {
         if let Some(site) = site {
             self.uses_by_site.entry(site.id).or_insert(path);
             self.uses_by_place
-                .entry(site.specification.occurrence_span())
-                .or_default()
-                .push(path);
+                .add(site.specification.occurrence_span(), path);
         }
     }
 
     fn position_of_job_named(&self, jobs: &[Job], name: &str) -> Option<usize> {
-        self.jobs_by_id
-            .get(&ordinal_ignore_case_key(name))?
-            .iter()
-            .copied()
-            .find(|position| {
-                jobs.get(*position)
-                    .is_some_and(|job| job.id.value.eq_ignore_ascii_case(name))
-            })
+        self.jobs_by_id.all(name).iter().copied().find(|position| {
+            jobs.get(*position)
+                .is_some_and(|job| job.id.value.eq_ignore_ascii_case(name))
+        })
     }
 
     fn position_of_job(&self, job: &Job) -> Option<usize> {
         self.jobs_by_span_of_id.first_equal_to(job.id.span)
+    }
+
+    /// The position of a job and of each job that it needs, itself or through others, each once.
+    fn jobs_reached_from(&self, first: usize) -> impl Iterator<Item = usize> {
+        let mut found = vec![false; self.needed_jobs.len()];
+        let mut unread = vec![first];
+        std::iter::from_fn(move || {
+            loop {
+                let position = unread.pop()?;
+                if !std::mem::replace(&mut found[position], true) {
+                    unread.extend(&self.needed_jobs[position]);
+                    return Some(position);
+                }
+            }
+        })
     }
 
     /// The numbers of the steps of one sequence.
@@ -240,9 +244,7 @@ impl StepAndJobLookup {
             },
             StepSequenceOwner::CompositeAction { .. } => None,
         };
-        let first = self.steps.partition_point(|step| step.job < job);
-        let after = self.steps.partition_point(|step| step.job <= job);
-        first..after
+        positions_between(&self.steps, |step| step.job < job, |step| step.job > job)
     }
 
     /// The numbers of the steps in the items before a position of one sequence.
@@ -260,9 +262,12 @@ impl StepAndJobLookup {
             StepSequenceItems::WithParallelGroups(items) => items.len(),
         };
         let sequence = self.steps_of_sequence(owner);
-        let steps = self.steps.get(sequence.clone()).unwrap_or_default();
-        let length = steps.partition_point(|step| step.item < item_count);
-        sequence.start..sequence.start + length
+        let earlier = positions_between(
+            &self.steps[sequence.clone()],
+            |_| false,
+            |step| step.item >= item_count,
+        );
+        sequence.start..sequence.start + earlier.end
     }
 }
 
@@ -409,9 +414,8 @@ impl ProjectDocument {
     pub(crate) fn jobs_with_id(&self, id: &str) -> impl Iterator<Item = &Job> {
         self.step_and_job_lookup()
             .jobs_by_id
-            .get(&ordinal_ignore_case_key(id))
-            .into_iter()
-            .flatten()
+            .all(id)
+            .iter()
             .filter_map(|position| self.job_at_position(*position))
     }
 
@@ -436,26 +440,15 @@ impl ProjectDocument {
         else {
             return false;
         };
-        let mut found = vec![false; lookup.needed_jobs.len()];
-        let mut unread = vec![first];
-        while let Some(position) = unread.pop() {
-            if position == wanted {
-                return true;
-            }
-            if !std::mem::replace(&mut found[position], true) {
-                unread.extend(&lookup.needed_jobs[position]);
-            }
-        }
-        false
+        lookup.jobs_reached_from(first).any(|job| job == wanted)
     }
 
     /// The steps of every sequence whose id is `id` when neither has a case.
     pub(crate) fn steps_with_id(&self, id: &str) -> impl Iterator<Item = &Step> {
         self.step_and_job_lookup()
             .steps_by_id
-            .get(&ordinal_ignore_case_key(id))
-            .into_iter()
-            .flatten()
+            .all(id)
+            .iter()
             .filter_map(|number| self.step_site_numbered(*number))
             .map(|site| site.step)
     }
@@ -484,16 +477,13 @@ impl ProjectDocument {
         wanted: Range<usize>,
         id: &str,
     ) -> impl Iterator<Item = &Step> {
-        let numbers = self
-            .step_and_job_lookup()
-            .steps_by_id
-            .get(&ordinal_ignore_case_key(id))
-            .map_or(&[][..], Vec::as_slice);
-        let first = numbers.partition_point(|number| *number < wanted.start);
-        let after = numbers.partition_point(|number| *number < wanted.end);
-        numbers
-            .get(first..after)
-            .unwrap_or_default()
+        let numbers = self.step_and_job_lookup().steps_by_id.all(id);
+        let wanted = positions_between(
+            numbers,
+            |number| *number < wanted.start,
+            |number| *number >= wanted.end,
+        );
+        numbers[wanted]
             .iter()
             .filter_map(|number| self.step_site_numbered(*number))
             .map(|site| site.step)
@@ -507,9 +497,8 @@ impl ProjectDocument {
     pub(crate) fn uses_sites_standing_at(&self, place: Span) -> Vec<UsesSite<'_>> {
         self.step_and_job_lookup()
             .uses_by_place
-            .get(&place)
-            .into_iter()
-            .flatten()
+            .all(&place)
+            .iter()
             .filter_map(|path| self.uses_site_at_path(*path))
             .collect()
     }
@@ -537,5 +526,37 @@ impl ProjectDocument {
                 uses_site_of_job(self.id(), self.job_at_position(position)?)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{DocumentRole, ProjectBuilder};
+    use actionlint_workflow_documents::model::DocumentKind;
+
+    #[test]
+    fn each_job_is_reached_once_when_every_job_needs_all_the_earlier_ones() {
+        let reached = [10, 200].map(|job_count: usize| {
+            let jobs: String = (0..job_count)
+                .map(|number| {
+                    let needs: Vec<String> =
+                        (0..number).map(|earlier| format!("job{earlier}")).collect();
+                    format!("  job{number}: {{needs: [{}]}}\n", needs.join(", "))
+                })
+                .collect();
+            let mut builder = ProjectBuilder::new();
+            let workflow = builder
+                .add_document(
+                    "ci.yml",
+                    format!("jobs:\n{jobs}"),
+                    DocumentKind::Workflow,
+                    DocumentRole::WorkflowInWorkflowsDirectory,
+                )
+                .unwrap();
+            let project = builder.build();
+            let lookup = project.document(workflow).unwrap().step_and_job_lookup();
+            lookup.jobs_reached_from(job_count - 1).count()
+        });
+        similar_asserts::assert_eq!(actual: reached, expected: [10, 200]);
     }
 }

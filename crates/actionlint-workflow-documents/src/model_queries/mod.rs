@@ -12,9 +12,7 @@ pub use matrix_domains::{
     MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, matrix_combinations_of,
     matrix_domains_of, raw_values_equal,
 };
-pub use matrix_filter::{
-    MatrixFilterResult, ValuesOfAMatrixKey, compare_matrix_value_with_filter,
-};
+pub use matrix_filter::{MatrixFilterResult, ValuesOfAMatrixKey, compare_matrix_value_with_filter};
 pub use runner_knowledge::{
     GITHUB_HOSTED_RUNNER_LABELS, RunnerHosting, RunnerKnowledge, RunnerOperatingSystem,
     RunnerPlatform, UndeterminedRunnerPlatform, github_hosted_runner_architecture,

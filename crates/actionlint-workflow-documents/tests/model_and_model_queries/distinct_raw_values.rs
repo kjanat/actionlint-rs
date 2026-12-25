@@ -66,14 +66,11 @@ fn the_values_of_a_key_may_match_a_filter_unless_each_of_them_differs() {
             &values[first..=first],
             &values[first..values.len().min(first + 4)],
         ] {
-            let of_the_key = ValuesOfAMatrixKey::new(some_values);
+            let mut of_the_key = ValuesOfAMatrixKey::new(some_values);
             for filter in values {
-                let expected = some_values
-                    .iter()
-                    .any(|value| {
-                        compare_matrix_value_with_filter(value, filter)
-                            != MatrixFilterResult::Differs
-                    });
+                let expected = some_values.iter().any(|value| {
+                    compare_matrix_value_with_filter(value, filter) != MatrixFilterResult::Differs
+                });
                 if of_the_key.one_may_match(filter) != expected {
                     wrong_answers.push((some_values, filter, expected));
                 }

@@ -1,8 +1,8 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
 
 use actionlint_diagnostic::{
-    Blocking, Diagnostic, DiagnosticCode, DiagnosticWording, GithubRejection, Location,
-    MergedDiagnostic, RuleId, Severity,
+    Blocking, Diagnostic, DiagnosticWording, DistinctValues, GithubRejection, Location,
+    MergedDiagnostic, Severity,
 };
 use actionlint_project_model::host_ports::RemoteRepository;
 use actionlint_project_model::{
@@ -10,6 +10,7 @@ use actionlint_project_model::{
     Project, UsesSite, ValuesThatDecideConditions, called_document, caller_establishes_the_failure,
     calls_at,
 };
+use actionlint_source_text::ValuesByKey;
 use actionlint_workflow_documents::model::UsesReference;
 
 use crate::finding_completion::{calls_that_start_a_chain, document_of, evaluation_point_of};
@@ -106,7 +107,7 @@ pub(crate) fn joined_with_findings_on_calling_lines(
         .into_iter()
         .partition(|on_a_line| says_only_that_a_called_file_fails(project, &on_a_line.finding));
     let naming_the_cause = one_finding_for_each_line_called_file_and_code(naming_the_cause);
-    let lines_with_the_cause: HashSet<Location> = naming_the_cause
+    let lines_with_the_cause: DistinctValues<Location> = naming_the_cause
         .iter()
         .filter(|finding| {
             evaluation_point_of(project, finding) == Some(EvaluationPoint::WorkflowLoad)
@@ -153,26 +154,27 @@ fn one_finding_for_each_line_called_file_and_code(
     findings: Vec<FindingOnACallingLine>,
 ) -> Vec<Diagnostic> {
     let mut kept: Vec<(MergedDiagnostic, EffectOnTheCall)> = Vec::new();
-    let mut positions: HashMap<(Location, DocumentId, RuleId, DiagnosticCode), usize> =
-        HashMap::new();
+    let mut positions = ValuesByKey::default();
     for later in findings {
-        let position = *positions
-            .entry((
-                later.finding.origin(),
-                later.called_file,
-                later.finding.rule().clone(),
-                later.finding.code().clone(),
-            ))
-            .or_insert(kept.len());
+        let problem = (
+            later.finding.origin(),
+            later.called_file,
+            later.finding.rule().clone(),
+            later.finding.code().clone(),
+        );
+        let position = positions.first(&problem).copied().unwrap_or(kept.len());
         match kept.get_mut(position) {
             Some((merged, effect)) if later.effect.is_worse_than(*effect) => {
-                let earlier =
-                    std::mem::replace(merged, MergedDiagnostic::new(later.finding)).into_diagnostic();
+                let earlier = std::mem::replace(merged, MergedDiagnostic::new(later.finding))
+                    .into_diagnostic();
                 merged.add(&earlier);
                 *effect = later.effect;
             }
             Some((merged, _)) => merged.add(&later.finding),
-            None => kept.push((MergedDiagnostic::new(later.finding), later.effect)),
+            None => {
+                positions.add(problem, position);
+                kept.push((MergedDiagnostic::new(later.finding), later.effect));
+            }
         }
     }
     kept.into_iter()
@@ -275,9 +277,8 @@ impl ProblemInTheCalledFile {
         match self {
             Self::FailsTheRun { point } => {
                 let finding = finding_at(point);
-                let reaching = |deciding| {
-                    call_chains.call_that_reaches_a_finding(calls, &finding, deciding)
-                };
+                let reaching =
+                    |deciding| call_chains.call_that_reaches_a_finding(calls, &finding, deciding);
                 let known = reaching(ValuesThatDecideConditions::RunnerAndInputsOfTheCall)?;
                 let outcome_before_the_call = call_chains
                     .outcome_of_reaching_a_project_file(known.site.id.document, &finding);
@@ -309,8 +310,7 @@ impl ProblemInTheCalledFile {
             Self::RunsWithTheProblem { severity } => {
                 let point = EvaluationPoint::StepRun;
                 let finding = finding_at(point);
-                let can_run =
-                    |outcome| outcome != CallChainOutcome::CallSkippedByConstantCondition;
+                let can_run = |outcome| outcome != CallChainOutcome::CallSkippedByConstantCondition;
                 calls
                     .iter()
                     .find(|call| {

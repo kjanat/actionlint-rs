@@ -8,7 +8,7 @@ use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
 use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
-use actionlint_source_text::Span;
+use actionlint_source_text::{Span, ValuesByKey};
 use actionlint_workflow_documents::model::{
     Condition, JobKind, Step, StepExecution, StepSequenceOwner, Templated, UsesReference, Workflow,
 };
@@ -17,6 +17,7 @@ use crate::actions::ActionDeclaration;
 use crate::documents::{DocumentId, DocumentOrigin, ProjectDocument};
 use crate::evaluation_points::EvaluationPoint;
 use crate::project::Project;
+use crate::readings_by_key::ReadingsByKey;
 use crate::step_sites::StepSite;
 use crate::uses_sites::{InvocationKind, UsesResolution, UsesSite, UsesSiteId, uses_sites_of};
 use crate::values_given_by_caller::ValuesGivenByCaller;
@@ -147,9 +148,9 @@ struct JobsReadWithValues {
 /// and the jobs of each workflow once.
 pub struct CallChains<'project> {
     project: &'project Project,
-    calls_of_project_files: OnceCell<HashMap<DocumentId, Vec<UsesSite<'project>>>>,
+    calls_of_project_files: OnceCell<ValuesByKey<DocumentId, UsesSite<'project>>>,
     named_calls: RefCell<HashMap<Vec<Location>, Rc<NamedCalls>>>,
-    readings: RefCell<HashMap<WalkFromACall, Rc<[ReadingOfACalledFile]>>>,
+    readings: ReadingsByKey<WalkFromACall, Vec<ReadingOfACalledFile>>,
     jobs: RefCell<HashMap<DocumentId, Vec<Rc<JobsReadWithValues>>>>,
 }
 
@@ -159,7 +160,7 @@ impl<'project> CallChains<'project> {
             project,
             calls_of_project_files: OnceCell::new(),
             named_calls: RefCell::default(),
-            readings: RefCell::default(),
+            readings: ReadingsByKey::default(),
             jobs: RefCell::default(),
         }
     }
@@ -203,25 +204,22 @@ impl<'project> CallChains<'project> {
         point: EvaluationPoint,
         named_calls: &NamedCalls,
         deciding: ValuesThatDecideConditions,
-    ) -> Rc<[ReadingOfACalledFile]> {
+    ) -> Rc<Vec<ReadingOfACalledFile>> {
         let key = WalkFromACall {
             entry: entry.id,
             point,
             deciding,
             number_of_the_named_calls: named_calls.number,
         };
-        if let Some(known) = self.readings.borrow().get(&key) {
-            return Rc::clone(known);
-        }
-        let walk = CallWalk {
-            chains: self,
-            named_calls,
-            point,
-            deciding,
-        };
-        let readings: Rc<[ReadingOfACalledFile]> = walk.readings_behind(entry, &|_| true).into();
-        self.readings.borrow_mut().insert(key, Rc::clone(&readings));
-        readings
+        self.readings.get_or_read(key, || {
+            let walk = CallWalk {
+                chains: self,
+                named_calls,
+                point,
+                deciding,
+            };
+            walk.readings_behind(entry, &|_| true)
+        })
     }
 
     fn jobs_read_with(
@@ -266,22 +264,15 @@ impl<'project> CallChains<'project> {
     fn calls_of_project_files_to(&self, file: DocumentId) -> &[UsesSite<'project>] {
         self.calls_of_project_files
             .get_or_init(|| {
-                let mut calls: HashMap<DocumentId, Vec<UsesSite<'project>>> = HashMap::new();
-                for site in self
-                    .project
+                self.project
                     .documents()
                     .iter()
                     .filter(|document| document.origin() == DocumentOrigin::ProjectFile)
                     .flat_map(uses_sites_of)
-                {
-                    if let Some(called) = called_document(self.project, &site) {
-                        calls.entry(called).or_default().push(site);
-                    }
-                }
-                calls
+                    .filter_map(|site| Some((called_document(self.project, &site)?, site)))
+                    .collect()
             })
-            .get(&file)
-            .map_or(&[], Vec::as_slice)
+            .all(&file)
     }
 
     /// The runner loads the manifest of a `$/` or remote action when it sets up the job, before any
@@ -952,12 +943,10 @@ fn calling_step_or_job<'project>(
                     job: job_of_a_step(&calling),
                 })
         }
-        InvocationKind::JobCallsReusableWorkflow => {
-            Some(CallingStepOrJob::Job(JobInItsWorkflow {
-                document,
-                job: document.calling_job(site.id)?,
-            }))
-        }
+        InvocationKind::JobCallsReusableWorkflow => Some(CallingStepOrJob::Job(JobInItsWorkflow {
+            document,
+            job: document.calling_job(site.id)?,
+        })),
     }
 }
 
@@ -1000,5 +989,125 @@ impl OriginGuards {
             }
             EvaluationPoint::StepRun => Some(Self::StepAndJob),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        Action, ActionIdentity, DocumentRole, ProjectBuilder, StepSequenceInvocation,
+        project_call_graph::ProjectCallGraph,
+    };
+    use actionlint_workflow_documents::model::DocumentKind;
+
+    fn project_with_a_local_action() -> (Project, DocumentId, DocumentId) {
+        let mut builder = ProjectBuilder::new();
+        let workflow = builder
+            .add_document(
+                ".github/workflows/ci.yml",
+                include_str!("fixtures/caller-of-a-local-action-workflow.yml"),
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+        let manifest = builder
+            .add_document(
+                "tool/action.yml",
+                include_str!("fixtures/local-action-with-two-scripts-action.yml"),
+                DocumentKind::ActionManifest,
+                DocumentRole::ActionReferencedByUses,
+            )
+            .unwrap();
+        let action = builder
+            .add_action(Action {
+                identity: ActionIdentity::DirectoryInProject {
+                    path: "tool".to_owned(),
+                },
+                declaration: ActionDeclaration::ManifestFile { manifest },
+            })
+            .unwrap();
+        let call = builder.uses_sites()[0].id;
+        builder
+            .resolve_uses(call, UsesResolution::Action(action))
+            .unwrap();
+        (builder.build(), workflow, manifest)
+    }
+
+    fn place_of(project: &Project, document: DocumentId, text: &str) -> Location {
+        let source = project.document(document).unwrap().source();
+        let start = source.text().find(text).unwrap();
+        Location {
+            source: source.id(),
+            span: Span::between_offsets_saturating(start, start + text.len()),
+        }
+    }
+
+    #[test]
+    fn two_findings_behind_the_same_calls_share_the_reading_of_those_calls() {
+        let (project, workflow, manifest) = project_with_a_local_action();
+        let chains = CallChains::new(&project);
+        let call = project.uses_sites()[0];
+        let named = [place_of(&project, workflow, "./tool")];
+        let readings_for = |script: &str, named: &[Location]| {
+            let finding = chains.finding_behind_calls(
+                manifest,
+                place_of(&project, manifest, script),
+                EvaluationPoint::StepRun,
+                named,
+            );
+            chains.readings_behind(
+                &call,
+                finding.point,
+                &finding.named_calls,
+                ValuesThatDecideConditions::RunnerOfTheCall,
+            )
+        };
+        let of_the_first = readings_for("echo first", &named);
+        similar_asserts::assert_eq!(
+            actual: [
+                Rc::ptr_eq(&of_the_first, &readings_for("echo second", &named)),
+                Rc::ptr_eq(&of_the_first, &readings_for("echo second", &[])),
+            ],
+            expected: [true, false]
+        );
+    }
+
+    #[test]
+    fn the_jobs_of_a_workflow_are_read_once_for_each_kind_of_values() {
+        let (project, workflow, _) = project_with_a_local_action();
+        let chains = CallChains::new(&project);
+        let document = project.document(workflow).unwrap();
+        let without_values = ValuesGivenByCaller::default();
+        let jobs = chains.jobs_read_with(document, &without_values);
+        let on_linux = without_values
+            .clone()
+            .on_the_runner_of(&document.workflow().unwrap().jobs.as_ref().unwrap().jobs[0]);
+        similar_asserts::assert_eq!(
+            actual: [&without_values, &on_linux]
+                .map(|values| Rc::ptr_eq(&jobs, &chains.jobs_read_with(document, values))),
+            expected: [true, false]
+        );
+    }
+
+    #[test]
+    fn the_steps_of_a_job_share_the_reading_of_its_environment() {
+        let (project, workflow, _) = project_with_a_local_action();
+        let graph = ProjectCallGraph::new(&project);
+        let document = project.document(workflow).unwrap();
+        let invocations: Vec<StepSequenceInvocation<'_>> = graph
+            .step_sites()
+            .iter()
+            .filter(|site| site.document.id() == workflow)
+            .flat_map(|site| graph.step_sequence_invocations(document, site.owner))
+            .collect();
+        let shared: Vec<bool> = invocations[0]
+            .environment
+            .blocks()
+            .iter()
+            .zip(invocations[1].environment.blocks())
+            .map(|(left, right)| Rc::ptr_eq(left, right))
+            .collect();
+        similar_asserts::assert_eq!(actual: shared, expected: [true, true]);
     }
 }

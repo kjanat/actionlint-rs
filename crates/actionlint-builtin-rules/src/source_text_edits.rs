@@ -1,4 +1,3 @@
-use std::cell::OnceCell;
 use std::collections::HashMap;
 
 use actionlint_diagnostic::{
@@ -113,10 +112,9 @@ pub(crate) fn rename_to_close_spelling<S: Subject>(
 
 /// The unknown keys of one mapping, with the known keys that the mapping lacks.
 pub(crate) struct UnknownKeysOfOneMapping<'keys> {
-    unknown_keys: Vec<&'keys str>,
     absent_known_keys: SpellingCandidates<&'keys str>,
     /// How many of the unknown keys are a close spelling of each absent known key.
-    close_spelling_counts: OnceCell<HashMap<String, usize>>,
+    close_spelling_counts: HashMap<String, usize>,
 }
 
 impl<'keys> UnknownKeysOfOneMapping<'keys> {
@@ -124,27 +122,26 @@ impl<'keys> UnknownKeysOfOneMapping<'keys> {
         unknown_keys: impl IntoIterator<Item = &'keys str>,
         absent_known_keys: impl IntoIterator<Item = &'keys str>,
     ) -> Self {
+        let absent_known_keys = SpellingCandidates::new(absent_known_keys);
+        let mut close_spelling_counts = HashMap::new();
+        for unknown_key in unknown_keys {
+            if let Some(close) = absent_known_keys.single_close_spelling(unknown_key) {
+                *close_spelling_counts
+                    .entry(close.candidate.to_owned())
+                    .or_default() += 1;
+            }
+        }
         Self {
-            unknown_keys: unknown_keys.into_iter().collect(),
-            absent_known_keys: SpellingCandidates::new(absent_known_keys),
-            close_spelling_counts: OnceCell::new(),
+            absent_known_keys,
+            close_spelling_counts,
         }
     }
 
-    fn count_of_close_spellings(&self, known_key: &str) -> usize {
+    /// Whether another unknown key is close to the known key that one of them is close to.
+    fn another_key_is_close_to(&self, known_key: &str) -> bool {
         self.close_spelling_counts
-            .get_or_init(|| {
-                let mut counts = HashMap::new();
-                for unknown_key in &self.unknown_keys {
-                    if let Some(close) = self.absent_known_keys.single_close_spelling(unknown_key) {
-                        *counts.entry(close.candidate.to_owned()).or_default() += 1;
-                    }
-                }
-                counts
-            })
             .get(known_key)
-            .copied()
-            .unwrap_or_default()
+            .is_some_and(|count| *count > 1)
     }
 
     /// A fix that renames `written`, one of the unknown keys, to the known key it is close to.
@@ -158,7 +155,7 @@ impl<'keys> UnknownKeysOfOneMapping<'keys> {
     ) -> Option<ProposedFix> {
         let close = self.absent_known_keys.single_close_spelling(written)?;
         let mut fix = rename_to_close_spelling(context, span, written, close)?;
-        if self.count_of_close_spellings(close.candidate) > 1 {
+        if self.another_key_is_close_to(close.candidate) {
             fix.applicability = FixApplicability::NeedsReview;
         }
         Some(fix)
@@ -213,4 +210,30 @@ pub(crate) fn expression_wrapped_in_function_fix<S: Subject>(
             replacement: format!(" {function}({inner}) "),
         }],
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_unknown_keys_of_a_mapping_are_read_once_for_all_their_findings() {
+        let unknown: Vec<String> = (0..100).map(|number| format!("tiken-{number}")).collect();
+        let known: Vec<String> = (0..100).map(|number| format!("token-{number}")).collect();
+        let mut read_count = 0;
+        let keys = UnknownKeysOfOneMapping::new(
+            unknown
+                .iter()
+                .map(String::as_str)
+                .chain(["tokn-7"])
+                .inspect(|_| read_count += 1),
+            known.iter().map(String::as_str),
+        );
+        let close_to_two: Vec<&String> = known
+            .iter()
+            .filter(|key| keys.another_key_is_close_to(key))
+            .collect();
+        similar_asserts::assert_eq!(actual: close_to_two, expected: ["token-7"]);
+        similar_asserts::assert_eq!(actual: read_count, expected: 101);
+    }
 }

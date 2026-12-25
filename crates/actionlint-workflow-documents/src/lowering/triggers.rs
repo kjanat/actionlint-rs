@@ -1,10 +1,8 @@
-use std::collections::HashSet;
-
 use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
 use actionlint_glob_matching::{
     FilterPattern, FilterPatternKind, FilterPatternProblemKind, parse_filter_pattern,
 };
-use actionlint_source_text::{ByteOffset, Span};
+use actionlint_source_text::{ByteOffset, Span, ValuesByKey};
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
 use crate::lowering::embedded_values::{literal_scalar_value, text_source_map_of_scalar};
@@ -86,12 +84,12 @@ fn trigger_event_named(name: String) -> TriggerEventName {
 /// follow as a name that ends in `:`. GitHub run 49687104971 rejected
 /// `on: {push: {}, pull_request:}` at `pull_request:` as an unknown event.
 fn workflow_service_reading_of_event_key(
-    colons_inside_flow_plain_scalars: &HashSet<ByteOffset>,
+    colons_inside_flow_plain_scalars: &ValuesByKey<ByteOffset, ()>,
     key: Spanned<String>,
 ) -> Spanned<String> {
     let colon = key.span.end();
     match Span::new(key.span.start(), ByteOffset::new(colon.to_u32() + 1)) {
-        Some(span) if colons_inside_flow_plain_scalars.contains(&colon) => Spanned {
+        Some(span) if colons_inside_flow_plain_scalars.holds(&colon) => Spanned {
             value: format!("{}:", key.value),
             span,
         },

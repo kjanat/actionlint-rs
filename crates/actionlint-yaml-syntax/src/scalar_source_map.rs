@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use actionlint_source_text::{ByteOffset, Span};
+use actionlint_source_text::{ByteOffset, Span, positions_between};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScalarSourceSegmentOrigin {
@@ -53,13 +53,11 @@ impl ScalarSourceMap {
 
     /// The segments that hold a part of the decoded range.
     pub fn segments_in_decoded_range(&self, decoded: Range<usize>) -> &[ScalarSourceSegment] {
-        let first = self
-            .segments
-            .partition_point(|segment| segment.decoded_end <= decoded.start);
-        let after = self
-            .segments
-            .partition_point(|segment| segment.decoded_start < decoded.end);
-        self.segments.get(first..after).unwrap_or_default()
+        &self.segments[positions_between(
+            &self.segments,
+            |segment| segment.decoded_end <= decoded.start,
+            |segment| segment.decoded_start >= decoded.end,
+        )]
     }
 
     pub fn verbatim_source_span(&self) -> Option<Span> {

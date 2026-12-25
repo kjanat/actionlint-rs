@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::rc::Rc;
 
-use actionlint_project_model::{CallChains, DocumentId, Project};
+use actionlint_project_model::{CallChains, DocumentId, Project, ReadingsByKey};
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model_queries::{MatrixDomains, matrix_domains_of};
@@ -13,8 +13,8 @@ use actionlint_workflow_documents::model_queries::{MatrixDomains, matrix_domains
 /// over one project.
 pub(crate) struct SharedReadings<'project> {
     call_chains: CallChains<'project>,
-    matrix_domains: RefCell<HashMap<(DocumentId, Span), Rc<MatrixDomains<'project>>>>,
-    /// A `RefCell<HashMap<Key, Rc<Reading>>>` for each pair of types.
+    matrix_domains: ReadingsByKey<(DocumentId, Span), MatrixDomains<'project>>,
+    /// A `ReadingsByKey<Key, Reading>` for each pair of types.
     by_types: RefCell<HashMap<TypeId, Rc<dyn Any>>>,
 }
 
@@ -22,7 +22,7 @@ impl<'project> SharedReadings<'project> {
     pub(crate) fn new(project: &'project Project) -> Self {
         Self {
             call_chains: CallChains::new(project),
-            matrix_domains: RefCell::default(),
+            matrix_domains: ReadingsByKey::default(),
             by_types: RefCell::default(),
         }
     }
@@ -36,12 +36,8 @@ impl<'project> SharedReadings<'project> {
         document: DocumentId,
         job: &'project Job,
     ) -> Rc<MatrixDomains<'project>> {
-        Rc::clone(
-            self.matrix_domains
-                .borrow_mut()
-                .entry((document, job.id.span))
-                .or_insert_with(|| Rc::new(matrix_domains_of(job))),
-        )
+        self.matrix_domains
+            .get_or_read((document, job.id.span), || matrix_domains_of(job))
     }
 
     pub(crate) fn get_or_read<Key: Eq + Hash + 'static, Reading: 'static>(
@@ -53,17 +49,12 @@ impl<'project> SharedReadings<'project> {
             self.by_types
                 .borrow_mut()
                 .entry(TypeId::of::<(Key, Reading)>())
-                .or_insert_with(|| Rc::new(RefCell::new(HashMap::<Key, Rc<Reading>>::new()))),
+                .or_insert_with(|| Rc::new(ReadingsByKey::<Key, Reading>::default())),
         );
-        let Ok(readings) = of_these_types.downcast::<RefCell<HashMap<Key, Rc<Reading>>>>() else {
-            return Rc::new(read());
-        };
-        if let Some(known) = readings.borrow().get(&key) {
-            return Rc::clone(known);
+        match of_these_types.downcast::<ReadingsByKey<Key, Reading>>() {
+            Ok(readings) => readings.get_or_read(key, read),
+            Err(_) => Rc::new(read()),
         }
-        let reading = Rc::new(read());
-        readings.borrow_mut().insert(key, Rc::clone(&reading));
-        reading
     }
 }
 

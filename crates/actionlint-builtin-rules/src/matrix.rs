@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_github_actions_expressions::runner_values::ordinal_ignore_case_key;
+use actionlint_github_actions_expressions::runner_values::ValuesByName;
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -46,27 +46,25 @@ struct Vector<'project> {
 /// The vectors that an `exclude` entry can name. The first of two with the same name counts.
 struct VectorsByName<'vectors, 'project> {
     vectors: &'vectors [Vector<'project>],
-    positions: HashMap<String, usize>,
+    positions: ValuesByName<usize>,
     values: HashMap<usize, ValuesOfAMatrixKey<'project>>,
 }
 
 impl<'vectors, 'project> VectorsByName<'vectors, 'project> {
     fn new(vectors: &'vectors [Vector<'project>]) -> Self {
-        let mut positions = HashMap::new();
-        for (position, vector) in vectors.iter().enumerate() {
-            positions
-                .entry(ordinal_ignore_case_key(&vector.name.value))
-                .or_insert(position);
-        }
         Self {
             vectors,
-            positions,
+            positions: vectors
+                .iter()
+                .enumerate()
+                .map(|(position, vector)| (vector.name.value.as_str(), position))
+                .collect(),
             values: HashMap::new(),
         }
     }
 
     fn position_of(&self, name: &str) -> Option<usize> {
-        self.positions.get(&ordinal_ignore_case_key(name)).copied()
+        self.positions.first(name).copied()
     }
 
     fn one_value_may_match(

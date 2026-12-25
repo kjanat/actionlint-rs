@@ -1,5 +1,4 @@
-use std::collections::{HashMap, HashSet};
-
+use actionlint_diagnostic::DistinctValues;
 use actionlint_github_actions_expressions::builtin_context_types::{
     github_context_type, github_context_type_with_event, job_context_type, runner_context_type,
     secrets_context_type, strategy_context_type, string_map_type,
@@ -549,33 +548,48 @@ impl MatrixValueTyping<'_> {
 /// value: [1, 2]
 /// include: [{ value: '1', extra: added }]   # run 51800636743 kept the number 1
 /// ```
-struct ListedMatrixValues {
-    /// A key without an entry has values that an expression decides.
-    by_key: HashMap<String, HashSet<*const RawValue>>,
+enum ListedMatrixValues {
+    EveryValue,
+    OfEachKey {
+        lowercase_names_of_keys_with_every_value: DistinctValues<String>,
+        places: DistinctValues<*const RawValue>,
+    },
 }
 
 impl ListedMatrixValues {
     fn of(job: &Job) -> Self {
-        let keys = match matrix_domains_of(job) {
-            MatrixDomains::Keys(keys) => keys,
-            MatrixDomains::NoMatrix | MatrixDomains::Undetermined => Vec::new(),
+        let MatrixDomains::Keys(keys) = matrix_domains_of(job) else {
+            return Self::EveryValue;
         };
-        let places = keys.into_iter().filter_map(|domain| match domain.values {
-            MatrixKeyValues::Enumerated(values) => {
-                let places = values.into_iter().map(std::ptr::from_ref).collect();
-                Some((domain.name.to_ascii_lowercase(), places))
+        let mut lowercase_names_of_keys_with_every_value = DistinctValues::default();
+        let mut places = DistinctValues::default();
+        for domain in keys {
+            match domain.values {
+                MatrixKeyValues::Enumerated(values) => {
+                    places.extend(values.into_iter().map(std::ptr::from_ref));
+                }
+                MatrixKeyValues::Undetermined => {
+                    lowercase_names_of_keys_with_every_value.add(domain.name.to_ascii_lowercase());
+                }
             }
-            MatrixKeyValues::Undetermined => None,
-        });
-        Self {
-            by_key: places.collect(),
+        }
+        Self::OfEachKey {
+            lowercase_names_of_keys_with_every_value,
+            places,
         }
     }
 
     fn hold(&self, name: &str, value: &RawValue) -> bool {
-        self.by_key
-            .get(&name.to_ascii_lowercase())
-            .is_none_or(|places| places.contains(&std::ptr::from_ref(value)))
+        match self {
+            Self::EveryValue => true,
+            Self::OfEachKey {
+                lowercase_names_of_keys_with_every_value,
+                places,
+            } => {
+                places.contains(&std::ptr::from_ref(value))
+                    || lowercase_names_of_keys_with_every_value.contains(&name.to_ascii_lowercase())
+            }
+        }
     }
 }
 

@@ -13,7 +13,7 @@ pub struct DistinctRawValues<'project> {
 impl<'project> DistinctRawValues<'project> {
     /// Adds the value unless an equal one is there. The result says whether the value is new.
     ///
-    /// A value with an expression in it equals no value, so it is always new.
+    /// A value with an expression or `.nan` in it equals no value, so it is always new.
     pub fn add(&mut self, value: &'project RawValue) -> bool {
         let Some(hash) = hash_of(value) else {
             return true;
@@ -47,6 +47,7 @@ fn hash_of(value: &RawValue) -> Option<u64> {
     match &value.kind {
         RawValueKind::Scalar(ScalarValue::Null) => "null".hash(&mut hasher),
         RawValueKind::Scalar(ScalarValue::Boolean(boolean)) => boolean.hash(&mut hasher),
+        RawValueKind::Scalar(ScalarValue::Number(number)) if number.is_nan() => return None,
         // The sum gives -0.0, which equals 0.0, the bits of 0.0.
         RawValueKind::Scalar(ScalarValue::Number(number)) => {
             (number + 0.0).to_bits().hash(&mut hasher);
@@ -77,4 +78,51 @@ fn hash_of(value: &RawValue) -> Option<u64> {
         | RawValueKind::Unavailable => return None,
     }
     Some(hasher.finish())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::document_reading::read_document;
+    use crate::model::{Document, DocumentKind, Templated, TemplatedMappingEntry};
+    use actionlint_source_text::{SourceId, SourceText};
+
+    /// Values that differ in their hash are never compared with each other.
+    #[test]
+    fn a_thousand_different_values_share_few_hashes_and_nan_is_not_kept() {
+        let entries: String = (0..250)
+            .map(|number| {
+                format!(
+                    "          - v{number}\n          - {number}\n          - [v{number}, a]\n          - {{ name: v{number} }}\n          - .nan\n"
+                )
+            })
+            .collect();
+        let text = include_str!("fixtures/matrix-key-to-fill-workflow.yml")
+            .replace("          - VALUES\n", &entries);
+        let source = SourceText::new(SourceId::new(0), "ci.yml", text).unwrap();
+        let Some(Document::WorkflowFile(workflow)) =
+            read_document(&source, DocumentKind::Workflow).model
+        else {
+            panic!("no workflow");
+        };
+        let strategy = workflow.jobs.as_ref().unwrap().jobs[0].strategy.as_ref();
+        let matrix = strategy.unwrap().literal().unwrap().matrix.as_ref();
+        let TemplatedMappingEntry::Named {
+            value: Templated::Literal(values),
+            ..
+        } = &matrix.unwrap().literal().unwrap().axes[0]
+        else {
+            panic!("no values");
+        };
+        let mut distinct = DistinctRawValues::default();
+        let new_values = values
+            .value
+            .iter()
+            .filter(|value| distinct.add(value))
+            .count();
+        let kept: usize = distinct.by_hash.values().map(Vec::len).sum();
+        let most_with_one_hash = distinct.by_hash.values().map(Vec::len).max();
+        similar_asserts::assert_eq!(actual: (new_values, kept), expected: (1250, 1000));
+        assert!(most_with_one_hash < Some(5), "{most_with_one_hash:?}");
+    }
 }

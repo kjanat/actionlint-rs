@@ -1,7 +1,8 @@
 use std::collections::{BTreeSet, HashSet};
 
 use actionlint_diagnostic::{
-    Completeness, Diagnostic, IncompleteRuleAnalysis, Location, RuleId, Severity, UnevaluatedPlace,
+    Completeness, Diagnostic, DistinctValues, IncompleteRuleAnalysis, Location, RuleId, Severity,
+    UnevaluatedPlace,
 };
 use actionlint_project_model::cancellation::{CancellationCheckpoint, UncancellableAnalysis};
 use actionlint_project_model::typed_expressions::{
@@ -61,7 +62,7 @@ pub fn analyze_until_cancelled<C: CancellationCheckpoint>(
     };
     let diagnostics = with_calls(findings.reported);
     let withheld = with_calls(findings.withheld_until_the_called_workflow_is_checked);
-    let origins_of_errors: HashSet<Location> = diagnostics
+    let origins_of_errors: DistinctValues<Location> = diagnostics
         .iter()
         .filter(|diagnostic| diagnostic.severity() == Severity::Error)
         .map(Diagnostic::origin)
@@ -151,10 +152,11 @@ fn split_off_findings_that_a_check_of_each_called_workflow_reports_by_itself<
         .into_iter()
         .filter(|diagnostic| sources_of_called_workflows.contains(&diagnostic.origin().source))
         .collect();
-    let views_when_checked_alone: HashSet<ReaderViewOfAFinding<'_>> = reported_when_checked_alone
-        .iter()
-        .map(ReaderViewOfAFinding::of)
-        .collect();
+    let views_when_checked_alone: DistinctValues<ReaderViewOfAFinding<'_>> =
+        reported_when_checked_alone
+            .iter()
+            .map(ReaderViewOfAFinding::of)
+            .collect();
     let (withheld, reported) = diagnostics.into_iter().partition(|diagnostic| {
         views_when_checked_alone.contains(&ReaderViewOfAFinding::of(diagnostic))
     });
@@ -245,7 +247,7 @@ fn with_calls_into_dependency(
     if files_without_their_callers.is_empty() && !names_a_place_in_the_project {
         files_without_their_callers.insert(dependency.id());
     }
-    let reported_through: HashSet<Location> =
+    let reported_through: DistinctValues<Location> =
         diagnostic.reported_through().iter().copied().collect();
     let calls: BTreeSet<Location> = files_without_their_callers
         .into_iter()
@@ -265,7 +267,7 @@ fn with_calls_into_dependency(
 /// was not checked tells the reader nothing more.
 fn an_error_is_reported_at(
     project: &Project,
-    origins_of_errors: &HashSet<Location>,
+    origins_of_errors: &DistinctValues<Location>,
     site: UsesSiteId,
 ) -> bool {
     project.uses_site(site).is_some_and(|site| {

@@ -1,6 +1,4 @@
-use std::collections::HashSet;
-
-use actionlint_diagnostic::{DiagnosticWording, Location, Severity};
+use actionlint_diagnostic::{DiagnosticWording, DistinctValues, Location, Severity};
 use actionlint_project_model::host_ports::RemoteRepository;
 use actionlint_project_model::{
     CallChainOutcome, DocumentOrigin, FileBehindACall, Project, UsesSiteId,
@@ -63,11 +61,11 @@ impl Rule for UnpinnedReferenceInsideCalledFile {
         let files = context.call_chains().files_behind_call(site, &|inner| {
             runs_the_code_that_the_call_chose(&inner.specification.reference, called)
         });
-        let mut known_locations = HashSet::new();
+        let mut known_locations = DistinctValues::default();
         let places: Vec<UnpinnedPlace> = files
             .iter()
             .flat_map(|file| unpinned_places_in(project, file, called))
-            .filter(|place| known_locations.insert(place.location))
+            .filter(|place| known_locations.add(place.location))
             .collect();
         let Some(first) = places.first() else {
             return;

@@ -1,0 +1,11 @@
+on: push
+env:
+  FIRST: a
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      SECOND: b
+    steps:
+      - uses: ./tool
+      - run: echo

@@ -173,6 +173,29 @@ impl<'project> ChainsOfNeeds<'project> {
     }
 }
 
+/// The chains of needs of a workflow, with the positions of the needs of each of its jobs. A need
+/// that no job has the name of has no position.
+fn chains_of_needs<'project>(
+    project: &'project Project,
+    document: &'project ProjectDocument,
+    values: &ValuesGivenByCaller,
+) -> (ChainsOfNeeds<'project>, Vec<Vec<Option<usize>>>) {
+    let mut chains = ChainsOfNeeds::default();
+    let needs_of_each_job = jobs_in_their_workflow(document)
+        .into_iter()
+        .flatten()
+        .map(|job| {
+            job.needed_jobs()
+                .map(|need| {
+                    need.map(|need| chains.position_of(need, EffectOfASkippedNeed::SkipsTheJob))
+                })
+                .collect()
+        })
+        .collect();
+    chains.read_every_needed_job(project, document.id(), values);
+    (chains, needs_of_each_job)
+}
+
 /// Whether GitHub runs each job of a workflow that runs, by the place of the id of the job.
 ///
 /// GitHub skips a job after a skipped need, with `success()` as its `if` and without one:
@@ -190,41 +213,68 @@ pub(crate) fn truth_that_each_job_runs(
     values: &ValuesGivenByCaller,
 ) -> HashMap<Span, ConditionTruth> {
     let jobs = || jobs_in_their_workflow(document).into_iter().flatten();
-    let mut chains = ChainsOfNeeds::default();
-    let needs_of_each_job: Vec<Vec<Option<usize>>> = jobs()
-        .map(|job| {
-            job.needed_jobs()
-                .map(|need| {
-                    need.map(|need| chains.position_of(need, EffectOfASkippedNeed::SkipsTheJob))
-                })
-                .collect()
-        })
-        .collect();
-    chains.read_every_needed_job(project, document.id(), values);
+    let (chains, needs_of_each_job) = chains_of_needs(project, document, values);
     let behind_a_skipped_job = chains.leads_to_one(|job| job.is_skipped_and_skips_the_job);
     let left_to_the_run = chains.leads_to_one(|job| job.leaves_it_to_the_run);
     jobs()
         .zip(needs_of_each_job)
         .map(|(job, needs)| {
             let own_truth = condition_truth(job.job.condition.as_ref(), values);
-            let truth = if own_truth == ConditionTruth::AlwaysFalse
-                || ignores_a_skipped_need(job.job)
-            {
-                own_truth
-            } else if needs
-                .iter()
-                .any(|need| need.is_some_and(|need| behind_a_skipped_job[need]))
-            {
-                ConditionTruth::AlwaysFalse
-            } else if needs
-                .iter()
-                .any(|need| need.is_none_or(|need| left_to_the_run[need]))
-            {
-                ConditionTruth::DecidedAtRuntime
-            } else {
-                own_truth
-            };
+            let truth =
+                if own_truth == ConditionTruth::AlwaysFalse || ignores_a_skipped_need(job.job) {
+                    own_truth
+                } else if needs
+                    .iter()
+                    .any(|need| need.is_some_and(|need| behind_a_skipped_job[need]))
+                {
+                    ConditionTruth::AlwaysFalse
+                } else if needs
+                    .iter()
+                    .any(|need| need.is_none_or(|need| left_to_the_run[need]))
+                {
+                    ConditionTruth::DecidedAtRuntime
+                } else {
+                    own_truth
+                };
             (job.job.id.span, truth)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{DocumentRole, ProjectBuilder};
+    use actionlint_workflow_documents::model::DocumentKind;
+
+    #[test]
+    fn each_needed_job_is_read_once_for_all_the_jobs_behind_it() {
+        let read = [10, 1000].map(|job_count: usize| {
+            let jobs: String = (0..job_count)
+                .map(|number| match number.checked_sub(1) {
+                    Some(earlier) => format!("  job{number}: {{needs: job{earlier}}}\n"),
+                    None => format!("  job{number}: {{}}\n"),
+                })
+                .collect();
+            let mut builder = ProjectBuilder::new();
+            let workflow = builder
+                .add_document(
+                    "ci.yml",
+                    format!("jobs:\n{jobs}"),
+                    DocumentKind::Workflow,
+                    DocumentRole::WorkflowInWorkflowsDirectory,
+                )
+                .unwrap();
+            let project = builder.build();
+            let document = project.document(workflow).unwrap();
+            let (chains, _) = chains_of_needs(&project, document, &ValuesGivenByCaller::default());
+            let ways: usize = chains
+                .needed_jobs
+                .iter()
+                .map(|job| job.led_to_by.len())
+                .sum();
+            (chains.needed_jobs.len(), ways)
+        });
+        similar_asserts::assert_eq!(actual: read, expected: [(9, 8), (999, 998)]);
+    }
 }

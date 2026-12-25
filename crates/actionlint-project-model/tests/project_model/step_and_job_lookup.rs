@@ -1,7 +1,5 @@
 use actionlint_diagnostic::Location;
-use actionlint_project_model::{
-    DocumentRole, Project, ProjectBuilder, calls_at, step_sites_of,
-};
+use actionlint_project_model::{DocumentRole, Project, ProjectBuilder, calls_at, step_sites_of};
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{DocumentKind, Job, Step};
 
