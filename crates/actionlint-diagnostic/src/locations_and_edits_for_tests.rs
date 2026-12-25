@@ -1,0 +1,17 @@
+use actionlint_source_text::{ByteOffset, SourceId, Span};
+
+use crate::{Location, TextEdit};
+
+pub(crate) fn location(source: u32, start: u32, end: u32) -> Location {
+    Location {
+        source: SourceId::new(source),
+        span: Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap(),
+    }
+}
+
+pub(crate) fn edit(source: u32, start: u32, end: u32) -> TextEdit {
+    TextEdit {
+        location: location(source, start, end),
+        replacement: "x".to_owned(),
+    }
+}

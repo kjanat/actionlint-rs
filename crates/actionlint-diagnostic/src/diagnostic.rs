@@ -1,0 +1,359 @@
+use actionlint_source_text::{SourceId, Span};
+
+use crate::{DiagnosticCode, Fix, LifecyclePolicyEnforcement, LifecycleReport, RuleId};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Severity {
+    Information,
+    Warning,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Blocking {
+    #[default]
+    BlocksTheCheck,
+    ReportedWithoutBlocking,
+}
+
+/// When GitHub rejects the text under a finding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum GithubRejection {
+    /// GitHub rejects the text when it loads the file that holds it: the workflow service for a
+    /// workflow file, and the runner for an action manifest.
+    WhenGithubLoadsTheFile,
+    /// GitHub rejects the value when it evaluates the place that holds it.
+    WhereGithubEvaluatesThePlace,
+}
+
+/// What the text under a finding is to its reader.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ReportedText {
+    /// GitHub or the linter ignores the text, or nothing uses it. An editor fades it.
+    WithoutEffect,
+    /// The text uses a deprecated feature. An editor strikes it through.
+    Deprecated,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Location {
+    pub source: SourceId,
+    pub span: Span,
+}
+
+/// The words of a finding: a statement of what is wrong, and an optional help text that says
+/// what to do about it or what is valid instead.
+///
+/// A report shows the two parts apart, so a rule writes each part as its own text.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DiagnosticWording {
+    statement: String,
+    help: Option<String>,
+}
+
+impl DiagnosticWording {
+    pub fn stating(statement: impl Into<String>) -> Self {
+        Self {
+            statement: statement.into(),
+            help: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_help(mut self, help: impl Into<String>) -> Self {
+        self.help = Some(help.into());
+        self
+    }
+
+    pub fn statement(&self) -> &str {
+        &self.statement
+    }
+
+    pub fn help(&self) -> Option<&str> {
+        self.help.as_deref()
+    }
+}
+
+impl From<String> for DiagnosticWording {
+    fn from(statement: String) -> Self {
+        Self::stating(statement)
+    }
+}
+
+impl From<&str> for DiagnosticWording {
+    fn from(statement: &str) -> Self {
+        Self::stating(statement)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Diagnostic {
+    rule: RuleId,
+    code: DiagnosticCode,
+    severity: Severity,
+    wording: DiagnosticWording,
+    origin: Location,
+    reported_through: Vec<Location>,
+    related_locations: Vec<Location>,
+    fixes: Vec<Fix>,
+    blocking: Blocking,
+    github_rejection: Option<GithubRejection>,
+    reported_text: Option<ReportedText>,
+    lifecycle: Option<Box<LifecycleReport>>,
+}
+
+impl Diagnostic {
+    pub fn new(
+        rule: RuleId,
+        code: DiagnosticCode,
+        severity: Severity,
+        origin: Location,
+        wording: impl Into<DiagnosticWording>,
+    ) -> Self {
+        Self {
+            rule,
+            code,
+            severity,
+            wording: wording.into(),
+            origin,
+            reported_through: Vec::new(),
+            related_locations: Vec::new(),
+            fixes: Vec::new(),
+            blocking: Blocking::BlocksTheCheck,
+            github_rejection: None,
+            reported_text: None,
+            lifecycle: None,
+        }
+    }
+
+    pub fn with_github_rejection(mut self, github_rejection: Option<GithubRejection>) -> Self {
+        self.github_rejection = github_rejection;
+        self
+    }
+
+    /// When GitHub rejects the text under this finding. `None` means GitHub accepts it.
+    pub fn github_rejection(&self) -> Option<GithubRejection> {
+        self.github_rejection
+    }
+
+    pub fn with_reported_text(mut self, reported_text: Option<ReportedText>) -> Self {
+        self.reported_text = reported_text;
+        self
+    }
+
+    pub fn reported_text(&self) -> Option<ReportedText> {
+        self.reported_text
+    }
+
+    pub fn with_lifecycle(mut self, lifecycle: LifecycleReport) -> Self {
+        self.lifecycle = Some(Box::new(lifecycle));
+        self
+    }
+
+    pub fn lifecycle(&self) -> Option<&LifecycleReport> {
+        self.lifecycle.as_deref()
+    }
+
+    pub fn is_decided_by_an_enforced_policy(&self) -> bool {
+        self.lifecycle().is_some_and(|lifecycle| {
+            lifecycle
+                .policies
+                .iter()
+                .any(|policy| policy.enforcement == LifecyclePolicyEnforcement::Required)
+        })
+    }
+
+    pub fn with_reported_through(mut self, location: Location) -> Self {
+        self.reported_through.push(location);
+        self
+    }
+
+    pub fn without_reported_through(mut self, removed: &[Location]) -> Self {
+        self.reported_through
+            .retain(|location| !removed.contains(location));
+        self
+    }
+
+    pub fn with_related_location(mut self, location: Location) -> Self {
+        self.related_locations.push(location);
+        self
+    }
+
+    pub fn with_fix(mut self, fix: Fix) -> Self {
+        self.fixes.push(fix);
+        self
+    }
+
+    pub fn with_severity(mut self, severity: Severity) -> Self {
+        self.severity = severity;
+        self
+    }
+
+    pub fn with_blocking(mut self, blocking: Blocking) -> Self {
+        self.blocking = blocking;
+        self
+    }
+
+    pub fn blocking(&self) -> Blocking {
+        self.blocking
+    }
+
+    pub fn fails_the_check(&self) -> bool {
+        self.severity == Severity::Error && self.blocking == Blocking::BlocksTheCheck
+    }
+
+    pub fn rule(&self) -> &RuleId {
+        &self.rule
+    }
+
+    pub fn code(&self) -> &DiagnosticCode {
+        &self.code
+    }
+
+    pub fn severity(&self) -> Severity {
+        self.severity
+    }
+
+    pub fn wording(&self) -> &DiagnosticWording {
+        &self.wording
+    }
+
+    pub fn message(&self) -> &str {
+        self.wording.statement()
+    }
+
+    pub fn help(&self) -> Option<&str> {
+        self.wording.help()
+    }
+
+    pub fn origin(&self) -> Location {
+        self.origin
+    }
+
+    pub fn reported_through(&self) -> &[Location] {
+        &self.reported_through
+    }
+
+    pub fn related_locations(&self) -> &[Location] {
+        &self.related_locations
+    }
+
+    pub fn fixes(&self) -> &[Fix] {
+        &self.fixes
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::FixApplicability;
+    use crate::locations_and_edits_for_tests::{edit, location};
+
+    #[test]
+    fn severity_orders_from_information_to_error() {
+        assert!(Severity::Information < Severity::Warning);
+        assert!(Severity::Warning < Severity::Error);
+    }
+
+    #[test]
+    fn a_diagnostic_keeps_its_origin_and_the_locations_it_was_reported_through() {
+        let fix = Fix::new("Pin it", FixApplicability::NeedsReview, vec![edit(1, 0, 2)]).unwrap();
+        let diagnostic = Diagnostic::new(
+            RuleId::new("invalid-input-id").unwrap(),
+            DiagnosticCode::new("invalid-input-id").unwrap(),
+            Severity::Error,
+            location(2, 10, 14),
+            "input id starts with a digit",
+        )
+        .with_reported_through(location(1, 40, 46))
+        .with_fix(fix.clone());
+        similar_asserts::assert_eq!(actual: diagnostic.rule().as_str(), expected: "invalid-input-id");
+        similar_asserts::assert_eq!(actual: diagnostic.code().to_string(), expected: "invalid-input-id");
+        similar_asserts::assert_eq!(actual: diagnostic.severity(), expected: Severity::Error);
+        similar_asserts::assert_eq!(actual: diagnostic.message(), expected: "input id starts with a digit");
+        similar_asserts::assert_eq!(actual: diagnostic.origin(), expected: location(2, 10, 14));
+        similar_asserts::assert_eq!(actual: diagnostic.reported_through(), expected: [location(1, 40, 46)]);
+        similar_asserts::assert_eq!(
+            actual: diagnostic
+                .clone()
+                .with_reported_through(location(3, 5, 9))
+                .without_reported_through(&[location(1, 40, 46)])
+                .reported_through(),
+            expected: [location(3, 5, 9)]
+        );
+        similar_asserts::assert_eq!(actual: diagnostic.related_locations(), expected: []);
+        similar_asserts::assert_eq!(
+            actual: diagnostic
+                .clone()
+                .with_related_location(location(2, 0, 4))
+                .related_locations(),
+            expected: [location(2, 0, 4)]
+        );
+        similar_asserts::assert_eq!(actual: diagnostic.fixes(), expected: [fix]);
+        similar_asserts::assert_eq!(actual: diagnostic.blocking(), expected: Blocking::BlocksTheCheck);
+        let lowered = diagnostic.with_severity(Severity::Information);
+        similar_asserts::assert_eq!(actual: lowered.severity(), expected: Severity::Information);
+        similar_asserts::assert_eq!(actual: lowered.message(), expected: "input id starts with a digit");
+        let reported = lowered.with_blocking(Blocking::ReportedWithoutBlocking);
+        similar_asserts::assert_eq!(actual: reported.blocking(), expected: Blocking::ReportedWithoutBlocking);
+        similar_asserts::assert_eq!(actual: reported.severity(), expected: Severity::Information);
+    }
+
+    #[test]
+    fn a_diagnostic_keeps_the_github_rejection_and_the_reported_text_of_its_finding() {
+        let accepted = Diagnostic::new(
+            RuleId::new("syntax-check").unwrap(),
+            DiagnosticCode::new("unknown-key").unwrap(),
+            Severity::Warning,
+            location(0, 3, 9),
+            "unknown key",
+        );
+        similar_asserts::assert_eq!(
+            actual: (accepted.github_rejection(), accepted.reported_text()),
+            expected: (None, None)
+        );
+        let rejected = accepted
+            .clone()
+            .with_github_rejection(Some(GithubRejection::WhenGithubLoadsTheFile));
+        let ignored = accepted.with_reported_text(Some(ReportedText::WithoutEffect));
+        similar_asserts::assert_eq!(
+            actual: (
+                rejected.github_rejection(),
+                rejected.reported_text(),
+                ignored.github_rejection(),
+                ignored.reported_text(),
+            ),
+            expected: (
+                Some(GithubRejection::WhenGithubLoadsTheFile),
+                None,
+                None,
+                Some(ReportedText::WithoutEffect),
+            )
+        );
+    }
+
+    #[test]
+    fn only_an_error_that_blocks_the_check_fails_it() {
+        let error = Diagnostic::new(
+            RuleId::new("sample-rule").unwrap(),
+            DiagnosticCode::new("sample-code").unwrap(),
+            Severity::Error,
+            location(1, 0, 1),
+            "sample",
+        );
+        assert!(error.fails_the_check());
+        assert!(
+            !error
+                .clone()
+                .with_blocking(Blocking::ReportedWithoutBlocking)
+                .fails_the_check()
+        );
+        assert!(
+            !error
+                .clone()
+                .with_severity(Severity::Warning)
+                .fails_the_check()
+        );
+        assert!(!error.with_severity(Severity::Information).fails_the_check());
+    }
+}
