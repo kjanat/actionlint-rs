@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{DiagnosticWording, Location, Severity};
+use actionlint_project_model::host_ports::RemoteRepository;
 use actionlint_project_model::{
-    CallChainOutcome, DocumentId, DocumentOrigin, FileBehindACall, Project, UsesSiteId,
-    files_behind_call,
+    CallChainOutcome, DocumentOrigin, FileBehindACall, Project, UsesSiteId, files_behind_call,
 };
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -80,10 +80,7 @@ impl Rule for UnpinnedReferenceInsideCalledFile {
         let (code, statement) = if is_unpinned(called) {
             (
                 &UNPINNED_CALL_RUNS_UNPINNED_ACTION,
-                format!(
-                    "{kind} \"{name}\" runs code that can change without a new version of \"{}/{}\"",
-                    called.owner, called.repository
-                ),
+                format!("{kind} \"{name}\" runs code that can change without a new version of it"),
             )
         } else {
             (
@@ -106,12 +103,7 @@ impl Rule for UnpinnedReferenceInsideCalledFile {
                 format!("pins \"docker://{image}\" to a digest"),
             ),
         };
-        let request = project
-            .remote_document_revision(first.document)
-            .map_or_else(
-                || "ask its author for one".to_owned(),
-                |revision| format!("ask for one at {}", revision.repository.issues_address()),
-            );
+        let issues = first.repository.issues_address();
         let locations: Vec<Location> = places.iter().map(|place| place.location).collect();
         report.report_found_inside(
             code,
@@ -119,13 +111,15 @@ impl Rule for UnpinnedReferenceInsideCalledFile {
             &locations,
             DiagnosticWording::stating(statement)
                 .with_cause(cause)
-                .with_help(format!("use a version that {pin}, or {request}")),
+                .with_help(format!(
+                    "use a version that {pin}, or ask for one at {issues}"
+                )),
         );
     }
 }
 
 struct UnpinnedPlace<'project> {
-    document: DocumentId,
+    repository: &'project RemoteRepository,
     location: Location,
     target: UnpinnedTarget<'project>,
 }
@@ -140,8 +134,11 @@ fn unpinned_places_in<'project>(
     file: &FileBehindACall<'project>,
     called: &RepositoryReference,
 ) -> Vec<UnpinnedPlace<'project>> {
+    let Some(revision) = project.remote_document_revision(file.document) else {
+        return Vec::new();
+    };
     let place = |span, target| UnpinnedPlace {
-        document: file.document,
+        repository: &revision.repository,
         location: Location {
             source: file.document.source(),
             span,

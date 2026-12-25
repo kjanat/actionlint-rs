@@ -3,8 +3,8 @@ use actionlint_workflow_documents::model::DocumentKind;
 use indoc::{formatdoc, indoc};
 
 use crate::common::{
-    OwnedFindingTexts, ProjectFixture, applied_fix, applied_fixes, findings, manifest_findings,
-    owned_texts, texts, workflow_findings,
+    OwnedFindingTexts, ProjectFixture, applied_fix, applied_fixes, file_on_github, findings,
+    manifest_findings, owned_texts, texts, workflow_findings,
 };
 use actionlint_diagnostic::FixApplicability;
 
@@ -568,7 +568,7 @@ fn a_registry_image_without_the_docker_prefix_is_an_error_in_a_remote_manifest()
     let mut builder = ProjectBuilder::new();
     builder
         .add_remote_document(
-            "github.com/octo/image/action.yml@v1",
+            &file_on_github("octo/image", "action.yml", "v1"),
             REGISTRY_IMAGE_WITHOUT_PREFIX,
             DocumentKind::ActionManifest,
             DocumentRole::ActionReferencedByUses,

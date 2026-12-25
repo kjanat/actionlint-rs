@@ -1,4 +1,7 @@
 use actionlint_diagnostic::{IncompletenessNote, Location, Severity};
+use actionlint_project_model::host_ports::{
+    RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
+};
 use actionlint_project_model::{
     CachedAnswerAfterRefetchFailure, DocumentRole, Project, ProjectBuilder, ProjectDocument,
     ReferenceUnavailability, UnavailableReference, UsesSiteId,
@@ -12,6 +15,21 @@ use actionlint_rule_analysis::subjects::DocumentFile;
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
+
+fn file_on_github(repository: &str, path: &str, git_ref: &str) -> RemoteFileLocation {
+    let (owner, name) = repository.split_once('/').unwrap();
+    RemoteFileLocation {
+        revision: RemoteRevision {
+            repository: RemoteRepository {
+                host: RemoteRepositoryHost::GitHubDotCom,
+                owner: owner.to_owned(),
+                name: name.to_owned(),
+            },
+            git_ref: git_ref.to_owned(),
+        },
+        path: path.to_owned(),
+    }
+}
 
 const FILE_CODE: RuleCode = RuleCode::new("file", Severity::Information);
 
@@ -414,7 +432,7 @@ fn an_unevaluated_place_in_a_project_file_becomes_a_note_naming_the_file_and_rem
     }
     builder
         .add_remote_document(
-            "github.com/octo/reusable/.github/workflows/w.yml@v1",
+            &file_on_github("octo/reusable", ".github/workflows/w.yml", "v1"),
             script,
             DocumentKind::Workflow,
             DocumentRole::ReusableWorkflowReferencedByUses,

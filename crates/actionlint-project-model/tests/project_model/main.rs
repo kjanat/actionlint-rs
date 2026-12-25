@@ -5,6 +5,9 @@ mod shell_outcomes_and_environment_names;
 mod values_given_by_caller;
 
 use actionlint_diagnostic::{IncompletenessNote, Location};
+use actionlint_project_model::host_ports::{
+    RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
+};
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionExecutionFileKey, ActionIdentity, DocumentOrigin,
     DocumentRole, InvocationKind, JobReference, Project, ProjectBuilder, ProjectBuilderError,
@@ -20,6 +23,21 @@ use actionlint_yaml_syntax::{
     MAXIMUM_NODES_ADDED_BY_ALIASES, MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES, YamlSyntaxProblemKind,
 };
 use indoc::{formatdoc, indoc};
+
+fn file_on_github(repository: &str, path: &str, git_ref: &str) -> RemoteFileLocation {
+    let (owner, name) = repository.split_once('/').unwrap();
+    RemoteFileLocation {
+        revision: RemoteRevision {
+            repository: RemoteRepository {
+                host: RemoteRepositoryHost::GitHubDotCom,
+                owner: owner.to_owned(),
+                name: name.to_owned(),
+            },
+            git_ref: git_ref.to_owned(),
+        },
+        path: path.to_owned(),
+    }
+}
 
 const WORKFLOW: &str = indoc! {r#"
     on: push
@@ -754,7 +772,7 @@ fn the_builder_rejects_unknown_references() {
         .unwrap();
     let remote = builder
         .add_remote_document(
-            "github.com/octo/act/action.yml@v1",
+            &file_on_github("octo/act", "action.yml", "v1"),
             "name: n\n",
             DocumentKind::ActionManifest,
             DocumentRole::ActionManifestByFileName,

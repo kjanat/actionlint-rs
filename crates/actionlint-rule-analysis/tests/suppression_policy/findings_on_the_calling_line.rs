@@ -1,9 +1,6 @@
 use actionlint_diagnostic::{
     Blocking, Completeness, Diagnostic, DiagnosticCode, GithubRejection, Location, RuleId, Severity,
 };
-use actionlint_project_model::host_ports::{
-    RemoteRepository, RemoteRepositoryHost, RemoteRevision,
-};
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentRole, Project, ProjectBuilder,
     ProjectCallGraph, UsesResolution, UsesSiteId,
@@ -15,6 +12,8 @@ use actionlint_rule_analysis::suppression::{SuppressionPolicy, apply_policy};
 use actionlint_source_text::{ByteOffset, SourceId, Span};
 use actionlint_workflow_documents::model::{ActionHost, DocumentKind, RepositoryReference};
 use indoc::{formatdoc, indoc};
+
+use crate::file_on_github;
 
 const FAILURE: RuleCode = RuleCode::new("sample-failure", Severity::Error)
     .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
@@ -30,14 +29,18 @@ const MISTAKE: RuleCode = RuleCode::new("sample-mistake", Severity::Warning)
     .reported_on_the_calling_line_as(Severity::Error);
 
 /// A file of the repository `octo/<name>` at `v1`.
-struct RemoteFile {
+struct RemoteFile<'text> {
     uses: &'static str,
     repository: &'static str,
     path: &'static str,
-    text: &'static str,
+    text: &'text str,
 }
 
-fn action(uses: &'static str, repository: &'static str, text: &'static str) -> RemoteFile {
+fn action<'text>(
+    uses: &'static str,
+    repository: &'static str,
+    text: &'text str,
+) -> RemoteFile<'text> {
     RemoteFile {
         uses,
         repository,
@@ -46,7 +49,7 @@ fn action(uses: &'static str, repository: &'static str, text: &'static str) -> R
     }
 }
 
-fn project_calling(workflow: &str, files: &[RemoteFile]) -> Project {
+fn project_calling(workflow: &str, files: &[RemoteFile<'_>]) -> Project {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -72,23 +75,10 @@ fn project_calling(workflow: &str, files: &[RemoteFile]) -> Project {
         };
         let document = builder
             .add_remote_document(
-                format!("github.com/octo/{}/{}@v1", file.repository, file.path),
+                &file_on_github(&format!("octo/{}", file.repository), file.path, "v1"),
                 file.text,
                 kind,
                 role,
-            )
-            .unwrap();
-        builder
-            .record_remote_document_revision(
-                document,
-                RemoteRevision {
-                    repository: RemoteRepository {
-                        host: RemoteRepositoryHost::GitHubDotCom,
-                        owner: "octo".to_owned(),
-                        name: file.repository.to_owned(),
-                    },
-                    git_ref: "v1".to_owned(),
-                },
             )
             .unwrap();
         let resolution = if is_a_manifest {
@@ -379,6 +369,71 @@ fn a_failure_behind_a_condition_exists_only_for_the_calls_that_can_reach_it() {
             [can_fail(), can_fail()],
             [None, can_fail()],
         ]
+    );
+}
+
+/// Other inputs stop the first failure and leave the second.
+#[test]
+fn a_failure_with_every_input_comes_before_one_that_the_inputs_of_the_call_turn_on() {
+    const STEP_FOR_ONE_INPUT: &str = "{ if: inputs.mode == 'full', run: for-one-input }";
+    const STEP_WITHOUT_A_CONDITION: &str = "{ run: with-every-input }";
+    let described = |first_step: &str, second_step: &str| {
+        let project = project_calling(
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: octo/setup@v1
+                        with: { mode: full }
+            "#},
+            &[action(
+                "octo/setup@v1",
+                "setup",
+                &formatdoc! {r#"
+                    name: Setup
+                    description: d
+                    inputs:
+                      mode:
+                        default: quick
+                    runs:
+                      using: composite
+                      steps:
+                        - {first_step}
+                        - {second_step}
+                "#},
+            )],
+        );
+        let mut origins = ["for-one-input", "with-every-input"]
+            .map(|text| (place(&project, "setup", text), text));
+        origins.sort_by_key(|(origin, _)| origin.span.start());
+        let findings = origins
+            .map(|(origin, text)| finding_at(&project, &FAILURE, origin, text))
+            .to_vec();
+        kept(&project, findings)
+            .iter()
+            .map(|finding| {
+                (
+                    finding.cause().unwrap().to_owned(),
+                    finding.help().unwrap().to_owned(),
+                    texts(&project, finding.found_inside()),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let expected = [(
+        "with-every-input is wrong".to_owned(),
+        "use another version, or report it at https://github.com/octo/setup/issues".to_owned(),
+        vec!["with-every-input".to_owned(), "for-one-input".to_owned()],
+    )];
+    similar_asserts::assert_eq!(
+        actual: [
+            described(STEP_FOR_ONE_INPUT, STEP_WITHOUT_A_CONDITION),
+            described(STEP_WITHOUT_A_CONDITION, STEP_FOR_ONE_INPUT),
+        ],
+        expected: [expected.clone().to_vec(), expected.to_vec()]
     );
 }
 

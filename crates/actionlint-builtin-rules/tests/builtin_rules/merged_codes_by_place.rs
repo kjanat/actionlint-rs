@@ -1,4 +1,4 @@
-use crate::common::{FindingVerdict, ProjectFixture, finding_verdicts};
+use crate::common::{FindingVerdict, ProjectFixture, file_on_github, finding_verdicts};
 use actionlint_diagnostic::{ReportedText, Severity};
 use actionlint_project_model::{DocumentRole, EvaluationPoint, ProjectBuilder};
 use actionlint_workflow_documents::model::DocumentKind;
@@ -490,7 +490,7 @@ fn a_registry_image_without_the_docker_prefix_is_accepted_locally_and_rejected_i
         .unwrap();
     builder
         .add_remote_document(
-            "github.com/octo/image/action.yml@v1",
+            &file_on_github("octo/image", "action.yml", "v1"),
             manifest,
             DocumentKind::ActionManifest,
             DocumentRole::ActionReferencedByUses,

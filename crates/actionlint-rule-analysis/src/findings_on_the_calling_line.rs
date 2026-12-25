@@ -1,6 +1,7 @@
 use actionlint_diagnostic::{
     Blocking, Diagnostic, DiagnosticWording, GithubRejection, Location, Severity,
 };
+use actionlint_project_model::host_ports::RemoteRepository;
 use actionlint_project_model::{
     CallChainOutcome, DocumentId, DocumentOrigin, EvaluationPoint, InvocationKind, Project,
     UsesSite, ValuesThatDecideConditions, call_chain_outcome, called_document,
@@ -8,7 +9,7 @@ use actionlint_project_model::{
 };
 use actionlint_workflow_documents::model::UsesReference;
 
-use crate::finding_completion::{document_of, evaluation_point_of, remote_origin};
+use crate::finding_completion::{document_of, evaluation_point_of};
 use crate::rule_declarations::RuleDeclaration;
 
 pub(crate) struct FindingOnACallingLine {
@@ -26,7 +27,8 @@ pub(crate) fn finding_on_each_calling_line(
     rules: &[RuleDeclaration],
     diagnostic: &Diagnostic,
 ) -> Option<Vec<FindingOnACallingLine>> {
-    let origin = remote_origin(project, diagnostic)?.id();
+    let origin = document_of(project, diagnostic.origin())?.id();
+    let repository = &project.remote_document_revision(origin)?.repository;
     let problem = ProblemInTheCalledFile::of(project, rules, diagnostic)?;
     let sites = project.uses_sites();
     let findings: Vec<FindingOnACallingLine> = diagnostic
@@ -37,7 +39,7 @@ pub(crate) fn finding_on_each_calling_line(
                 .iter()
                 .find(|site| calls_another_repository_at(project, site, *call))?;
             let effect = problem.effect_through(project, *call, origin, diagnostic.origin())?;
-            let finding = finding_on_the_line_of(project, site, *call, origin, diagnostic, effect);
+            let finding = finding_on_the_line_of(site, *call, repository, diagnostic, effect);
             Some(FindingOnACallingLine { finding, effect })
         })
         .collect();
@@ -141,7 +143,12 @@ enum EffectOnTheCall {
 impl EffectOnTheCall {
     fn is_worse_than(self, other: Self) -> bool {
         let rank = |effect| match effect {
-            Self::Fails { .. } => 3,
+            Self::Fails {
+                inputs: DecisionByInputs::ItHappensWithEveryInput,
+            } => 4,
+            Self::Fails {
+                inputs: DecisionByInputs::TheInputsOfTheCallTurnItOn,
+            } => 3,
             Self::CanFail => 2,
             Self::FailsWithoutFailingTheRun => 1,
             Self::RunsWithTheProblem { .. } => 0,
@@ -231,10 +238,9 @@ fn calls_another_repository_at(project: &Project, site: &UsesSite<'_>, call: Loc
 }
 
 fn finding_on_the_line_of(
-    project: &Project,
     site: &UsesSite<'_>,
     call: Location,
-    origin: DocumentId,
+    repository: &RemoteRepository,
     diagnostic: &Diagnostic,
     effect: EffectOnTheCall,
 ) -> Diagnostic {
@@ -274,7 +280,7 @@ fn finding_on_the_line_of(
         line,
         DiagnosticWording::stating(statement)
             .with_cause(diagnostic.message())
-            .with_help(help(project, site, origin, effect)),
+            .with_help(help(repository, effect)),
     )
     .with_github_rejection(diagnostic.github_rejection())
     .with_blocking(blocking)
@@ -302,12 +308,7 @@ fn called_name(site: &UsesSite<'_>) -> String {
     }
 }
 
-fn help(
-    project: &Project,
-    site: &UsesSite<'_>,
-    origin: DocumentId,
-    effect: EffectOnTheCall,
-) -> String {
+fn help(repository: &RemoteRepository, effect: EffectOnTheCall) -> String {
     let inputs = match effect {
         EffectOnTheCall::Fails {
             inputs: DecisionByInputs::TheInputsOfTheCallTurnItOn,
@@ -320,24 +321,7 @@ fn help(
         | EffectOnTheCall::RunsWithTheProblem { .. } => "",
     };
     format!(
-        "{inputs}use another version, or report it {}",
-        where_to_report_a_problem_in(project, origin, site)
+        "{inputs}use another version, or report it at {}",
+        repository.issues_address()
     )
-}
-
-fn where_to_report_a_problem_in(
-    project: &Project,
-    document: DocumentId,
-    site: &UsesSite<'_>,
-) -> String {
-    match (
-        project.remote_document_revision(document),
-        site.id.invocation,
-    ) {
-        (Some(revision), _) => format!("at {}", revision.repository.issues_address()),
-        (None, InvocationKind::StepCallsAction) => "to the author of the action".to_owned(),
-        (None, InvocationKind::JobCallsReusableWorkflow) => {
-            "to the author of the workflow".to_owned()
-        }
-    }
 }

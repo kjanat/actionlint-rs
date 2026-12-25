@@ -1,4 +1,7 @@
 use actionlint_diagnostic::{IncompletenessNote, Location, Severity};
+use actionlint_project_model::host_ports::{
+    RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
+};
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionId, ActionIdentity, DocumentRole, Project, ProjectBuilder,
     ProjectDocument, UsesResolution, UsesSiteId,
@@ -12,6 +15,21 @@ use actionlint_rule_analysis::rule_runner::RuleSet;
 use actionlint_rule_analysis::subjects::DocumentFile;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::{formatdoc, indoc};
+
+fn file_on_github(repository: &str, path: &str, git_ref: &str) -> RemoteFileLocation {
+    let (owner, name) = repository.split_once('/').unwrap();
+    RemoteFileLocation {
+        revision: RemoteRevision {
+            repository: RemoteRepository {
+                host: RemoteRepositoryHost::GitHubDotCom,
+                owner: owner.to_owned(),
+                name: name.to_owned(),
+            },
+            git_ref: git_ref.to_owned(),
+        },
+        path: path.to_owned(),
+    }
+}
 
 const REMOTE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -53,7 +71,11 @@ fn add_calling_workflow(builder: &mut ProjectBuilder, text: &str) {
 fn add_remote_action(builder: &mut ProjectBuilder, repository: &str, manifest: &str) -> ActionId {
     let manifest = builder
         .add_remote_document(
-            format!("github.com/octo-org/{repository}/action.yml@{REMOTE_COMMIT}"),
+            &file_on_github(
+                &format!("octo-org/{repository}"),
+                "action.yml",
+                REMOTE_COMMIT,
+            ),
             manifest,
             DocumentKind::ActionManifest,
             DocumentRole::ActionReferencedByUses,

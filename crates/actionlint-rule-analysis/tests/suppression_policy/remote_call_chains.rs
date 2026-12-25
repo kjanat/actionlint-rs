@@ -13,6 +13,7 @@ use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 
+use crate::file_on_github;
 use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
 
 const CALLING_WORKFLOW: &str = indoc! {r#"
@@ -175,7 +176,7 @@ fn job_of(call: Location) -> String {
 fn action(builder: &mut ProjectBuilder, name: &str, text: &str) -> (DocumentId, Action) {
     let manifest = builder
         .add_remote_document(
-            format!("github.com/octo/{name}/action.yml@v1"),
+            &file_on_github(&format!("octo/{name}"), "action.yml", "v1"),
             text,
             DocumentKind::ActionManifest,
             DocumentRole::ActionReferencedByUses,
@@ -207,7 +208,7 @@ fn calling_project() -> CallingProject {
     let (_, skipping_outer_action) = action(&mut builder, "skipping-outer", SKIPPING_OUTER_ACTION);
     let called_workflow = builder
         .add_remote_document(
-            "github.com/octo/flows/.github/workflows/called.yml@v1",
+            &file_on_github("octo/flows", ".github/workflows/called.yml", "v1"),
             CALLED_WORKFLOW,
             DocumentKind::Workflow,
             DocumentRole::ReusableWorkflowReferencedByUses,
@@ -750,7 +751,7 @@ fn blocking_of_findings_in_a_called_workflow(
         .unwrap();
     let called = builder
         .add_remote_document(
-            "github.com/octo/flows/.github/workflows/guarded.yml@v1",
+            &file_on_github("octo/flows", ".github/workflows/guarded.yml", "v1"),
             called_workflow,
             DocumentKind::Workflow,
             DocumentRole::ReusableWorkflowReferencedByUses,
@@ -880,7 +881,7 @@ fn a_docker_action_on_a_runner_without_a_daemon_fails_the_job_past_step_toleranc
         .unwrap();
     let called = builder
         .add_remote_document(
-            "github.com/octo/flows/.github/workflows/slim.yml@v1",
+            &file_on_github("octo/flows", ".github/workflows/slim.yml", "v1"),
             include_str!(
                 "remote_call_chains/tolerated-docker-step-on-ubuntu-slim-called-workflow.yml"
             ),

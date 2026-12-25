@@ -118,7 +118,7 @@ fn an_action_that_calls_others_by_tag_is_a_warning_under_a_commit_and_informatio
             [finding(
                 "v1",
                 Severity::Information,
-                "action \"octo/shared@v1\" runs code that can change without a new version of \"octo/shared\""
+                "action \"octo/shared@v1\" runs code that can change without a new version of it"
             )],
         ]
     );

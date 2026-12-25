@@ -11,6 +11,7 @@ use actionlint_rule_analysis::suppression::{
 use actionlint_workflow_documents::model::{ActionHost, DocumentKind, RepositoryReference};
 use indoc::{formatdoc, indoc};
 
+use crate::file_on_github;
 use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
 
 const REMOTE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -141,7 +142,7 @@ fn two_windows_jobs_that_call_a_remote_action_with_a_container_step(
         .unwrap();
     let manifest = builder
         .add_remote_document(
-            format!("github.com/octo-org/shared/action.yml@{REMOTE_COMMIT}"),
+            &file_on_github("octo-org/shared", "action.yml", REMOTE_COMMIT),
             indoc! {r#"
                 name: Docker step
                 description: Run a container
@@ -256,7 +257,11 @@ fn two_jobs_that_call_a_remote_workflow_with_a_wrong_input_type(
         .unwrap();
     let caller = builder
         .add_remote_document(
-            format!("github.com/octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}"),
+            &file_on_github(
+                "octo-org/shared",
+                ".github/workflows/caller.yml",
+                REMOTE_COMMIT,
+            ),
             indoc! {r#"
                 on:
                   workflow_call:
@@ -273,7 +278,11 @@ fn two_jobs_that_call_a_remote_workflow_with_a_wrong_input_type(
         .unwrap();
     let called = builder
         .add_remote_document(
-            format!("github.com/octo-org/shared/.github/workflows/called.yml@{REMOTE_COMMIT}"),
+            &file_on_github(
+                "octo-org/shared",
+                ".github/workflows/called.yml",
+                REMOTE_COMMIT,
+            ),
             indoc! {r#"
                 on:
                   workflow_call:

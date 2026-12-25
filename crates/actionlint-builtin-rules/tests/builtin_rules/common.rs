@@ -24,14 +24,18 @@ pub struct Finding {
     pub help: Option<String>,
 }
 
-fn github_revision(owner: &str, repository: &str, git_ref: &str) -> RemoteRevision {
-    RemoteRevision {
-        repository: RemoteRepository {
-            host: RemoteRepositoryHost::GitHubDotCom,
-            owner: owner.to_owned(),
-            name: repository.to_owned(),
+pub fn file_on_github(repository: &str, path: &str, git_ref: &str) -> RemoteFileLocation {
+    let (owner, name) = repository.split_once('/').unwrap();
+    RemoteFileLocation {
+        revision: RemoteRevision {
+            repository: RemoteRepository {
+                host: RemoteRepositoryHost::GitHubDotCom,
+                owner: owner.to_owned(),
+                name: name.to_owned(),
+            },
+            git_ref: git_ref.to_owned(),
         },
-        git_ref: git_ref.to_owned(),
+        path: path.to_owned(),
     }
 }
 
@@ -108,25 +112,14 @@ impl ProjectFixture {
 
     fn remote_document(
         &mut self,
-        revision: RemoteRevision,
-        path: &str,
+        location: &RemoteFileLocation,
         text: &str,
         kind: DocumentKind,
         role: DocumentRole,
     ) -> DocumentId {
-        let name = RemoteFileLocation {
-            revision: revision.clone(),
-            path: path.to_owned(),
-        }
-        .to_string();
-        let document = self
-            .builder
-            .add_remote_document(name, text, kind, role)
-            .unwrap();
         self.builder
-            .record_remote_document_revision(document, revision)
-            .unwrap();
-        document
+            .add_remote_document(location, text, kind, role)
+            .unwrap()
     }
 
     /// Adds the `action.yml` of a repository on github.com, which each step with this `uses` calls.
@@ -139,8 +132,7 @@ impl ProjectFixture {
         text: &str,
     ) {
         let manifest = self.remote_document(
-            github_revision(owner, repository, git_ref),
-            "action.yml",
+            &file_on_github(&format!("{owner}/{repository}"), "action.yml", git_ref),
             text,
             DocumentKind::ActionManifest,
             DocumentRole::ActionReferencedByUses,
@@ -158,8 +150,11 @@ impl ProjectFixture {
         text: &str,
     ) {
         let workflow = self.remote_document(
-            github_revision(owner, repository, git_ref),
-            ".github/workflows/called.yml",
+            &file_on_github(
+                &format!("{owner}/{repository}"),
+                ".github/workflows/called.yml",
+                git_ref,
+            ),
             text,
             DocumentKind::Workflow,
             DocumentRole::ReusableWorkflowReferencedByUses,

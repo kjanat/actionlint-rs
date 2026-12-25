@@ -14,7 +14,7 @@ use crate::actions::{Action, ActionDeclaration, ActionId};
 use crate::documents::{
     DocumentId, DocumentLayout, DocumentOrigin, DocumentProblems, DocumentRole, ProjectDocument,
 };
-use crate::host_ports::RemoteRevision;
+use crate::host_ports::{RemoteFileLocation, RemoteRevision};
 use crate::repository_files::{
     RepositoryFileMode, RepositoryFileModes, RepositoryFileScope, RepositoryPathPresence,
     UnknownRepositoryPathPresence,
@@ -275,12 +275,22 @@ impl ProjectBuilder {
 
     pub fn add_remote_document(
         &mut self,
-        name: impl Into<String>,
+        location: &RemoteFileLocation,
         text: impl Into<String>,
         kind: DocumentKind,
         role: DocumentRole,
     ) -> Result<DocumentId, ProjectBuilderError> {
-        self.add_document_from(name, text, kind, role, DocumentOrigin::RemoteRepositoryFile)
+        let document = self.add_document_from(
+            location.to_string(),
+            text,
+            kind,
+            role,
+            DocumentOrigin::RemoteRepositoryFile,
+        )?;
+        self.project
+            .remote_document_revisions
+            .insert(document, location.revision.clone());
+        Ok(document)
     }
 
     fn add_document_from(
@@ -454,20 +464,6 @@ impl ProjectBuilder {
 
     pub(crate) fn remote_document_revision(&self, document: DocumentId) -> Option<&RemoteRevision> {
         self.project.remote_document_revision(document)
-    }
-
-    pub fn record_remote_document_revision(
-        &mut self,
-        document: DocumentId,
-        revision: RemoteRevision,
-    ) -> Result<(), ProjectBuilderError> {
-        if self.project.document(document).is_none() {
-            return Err(ProjectBuilderError::UnknownDocument(document));
-        }
-        self.project
-            .remote_document_revisions
-            .insert(document, revision);
-        Ok(())
     }
 
     pub fn document(&self, id: DocumentId) -> Option<&ProjectDocument> {

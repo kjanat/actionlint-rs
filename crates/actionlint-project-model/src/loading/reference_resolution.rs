@@ -665,13 +665,12 @@ impl ReferenceResolver<'_> {
                         .project
                         .builder_mut()
                         .add_remote_document(
-                            location.to_string(),
+                            &location,
                             text,
                             DocumentKind::ActionManifest,
                             DocumentRole::ActionReferencedByUses,
                         )
                         .map_err(|error| self.remote_error(&location, error))?;
-                    self.record_remote_document(manifest, &directory.revision, &location)?;
                     declaration = Some(ActionDeclaration::ManifestFile { manifest });
                     break;
                 }
@@ -729,18 +728,6 @@ impl ReferenceResolver<'_> {
         Ok(Ok(action))
     }
 
-    fn record_remote_document(
-        &mut self,
-        document: DocumentId,
-        revision: &RemoteRevision,
-        location: &RemoteFileLocation,
-    ) -> Result<(), ResolutionError> {
-        self.project
-            .builder_mut()
-            .record_remote_document_revision(document, revision.clone())
-            .map_err(|error| self.remote_error(location, error))
-    }
-
     fn remote_workflow(
         &mut self,
         location: RemoteFileLocation,
@@ -766,13 +753,12 @@ impl ReferenceResolver<'_> {
                     .project
                     .builder_mut()
                     .add_remote_document(
-                        location.to_string(),
+                        &location,
                         text,
                         DocumentKind::Workflow,
                         DocumentRole::ReusableWorkflowReferencedByUses,
                     )
                     .map_err(|error| self.remote_error(&location, error))?;
-                self.record_remote_document(workflow, &location.revision, &location)?;
                 Ok(workflow)
             }
             Ok(FetchedRemoteFile::NotFound) => {
