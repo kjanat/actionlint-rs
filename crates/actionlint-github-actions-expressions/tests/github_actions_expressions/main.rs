@@ -728,19 +728,44 @@ fn types_merge_display_and_derive_from_json() {
     );
 }
 
-/// An expression has 1 MiB of memory on the runner.
+/// The runner counts 26 bytes for each text of the result and 2 bytes for each UTF-16 code unit,
+/// and has 1,048,576 bytes.
 #[test]
 fn a_format_result_that_the_runner_has_no_memory_for_stays_unknown() {
-    let argument = "x".repeat(1024);
-    let result = |repetitions: usize| {
-        let text = format!("format('{}', '{argument}')", "{0}".repeat(repetitions));
-        evaluate_constant(&parse_expression(&text).expression)
+    let length_of_result = |format: &str, argument: &str| {
+        let text = format!("format('{format}', '{argument}')");
+        match evaluate_constant(&parse_expression(&text).expression) {
+            ConstantValue::Known(RunnerExpressionValue::String(text)) => {
+                Some(text.encode_utf16().count())
+            }
+            ConstantValue::Known(_) | ConstantValue::DependsOnRuntime => None,
+        }
     };
-    let known = |length| ConstantValue::Known(RunnerExpressionValue::String("x".repeat(length)));
-    assert!(result(1024) == known(1024 * 1024), "1 MiB");
-    assert!(
-        result(1025) == ConstantValue::DependsOnRuntime,
-        "1 MiB and 1 KiB"
+    let once = |argument: String| length_of_result("{0}", &argument);
+    let repeated =
+        |repetitions: usize| length_of_result(&"{0}".repeat(repetitions), &"x".repeat(1_024));
+    let between_texts = |length: usize| length_of_result("a{{b{0}c", &"x".repeat(length));
+    similar_asserts::assert_eq!(
+        actual: [
+            once("x".repeat(524_275)),
+            once("x".repeat(524_276)),
+            once("\u{1f600}".repeat(262_137)),
+            once("\u{1f600}".repeat(262_138)),
+            repeated(505),
+            repeated(506),
+            between_texts(524_232),
+            between_texts(524_233),
+        ],
+        expected: [
+            Some(524_275),
+            None,
+            Some(524_274),
+            None,
+            Some(517_120),
+            None,
+            Some(524_236),
+            None,
+        ]
     );
 }
 
