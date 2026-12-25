@@ -8,7 +8,7 @@ use actionlint_project_model::{
     UndeterminedShell, UsesLocation, UsesResolution, UsesSiteId, WorkspaceCheckout,
 };
 use actionlint_workflow_documents::model::{
-    DocumentKind, StepExecution, Templated, TemplatedMappingEntry,
+    DocumentKind, StepExecution, StepSequenceOwner, Templated, TemplatedMappingEntry,
 };
 use actionlint_workflow_documents::model_queries::{
     RunnerHosting, RunnerKnowledge, RunnerOperatingSystem, RunnerPlatform,
@@ -302,7 +302,7 @@ fn runner_defaults_and_workspace_directories_apply_without_settings() {
                 site.document.source().slice(site.step.span),
                 site.effective_shell(),
                 site.effective_working_directory(),
-                site.workspace_before(&only_invocation(&call_graph, site)),
+                call_graph.workspace_before(site, &only_invocation(&call_graph, site)),
             )
         })
         .collect();
@@ -364,7 +364,7 @@ fn a_workspace_action_before_any_checkout_leaves_the_workspace_empty() {
         .map(|site| {
             (
                 site.document.source().slice(site.step.span),
-                site.workspace_before(&only_invocation(&call_graph, site)),
+                call_graph.workspace_before(site, &only_invocation(&call_graph, site)),
             )
         })
         .collect();
@@ -413,7 +413,7 @@ fn steps_in_parallel_groups_and_after_ambiguous_steps_have_no_known_workspace() 
             (
                 site.document.source().slice(site.step.span),
                 matches!(site.position, StepPosition::InsideParallelGroup { .. }),
-                site.workspace_before(&only_invocation(&call_graph, site)),
+                call_graph.workspace_before(site, &only_invocation(&call_graph, site)),
             )
         })
         .collect();
@@ -604,7 +604,7 @@ fn composite_steps_inherit_runner_and_environment_from_their_caller() {
         }
     );
     similar_asserts::assert_eq!(
-        actual: composite.workspace_before(&invocation),
+        actual: call_graph.workspace_before(&composite, &invocation),
         expected: WorkspaceCheckout::Undetermined
     );
 }
@@ -628,9 +628,141 @@ fn composite_steps_start_in_the_workspace_their_caller_leaves() {
         expected: WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository
     );
     similar_asserts::assert_eq!(
-        actual: composite.workspace_before(&invocation),
+        actual: call_graph.workspace_before(&composite, &invocation),
         expected: WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository
     );
+}
+
+#[test]
+fn jobs_that_share_their_steps_through_an_alias_each_start_from_their_own_workspace() {
+    let project = workflow_project(indoc! {r#"
+            on: push
+            jobs:
+              hosted:
+                runs-on: ubuntu-latest
+                steps: &steps
+                  - uses: actions/checkout@v6
+                  - uses: actions/checkout@v6
+                  - run: a
+              self-hosted:
+                runs-on: self-hosted
+                steps: *steps
+              redirected:
+                runs-on: ubuntu-latest
+                env:
+                  GIT_DIR: /tmp
+                steps: *steps
+        "#});
+    let from_the_first_step = ProjectCallGraph::new(&project);
+    let forwards = workspace_before_each_step(&from_the_first_step, sites(&from_the_first_step));
+    let nothing = WorkspaceCheckout::NothingCheckedOut;
+    let checkout = WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository;
+    let undetermined = WorkspaceCheckout::Undetermined;
+    similar_asserts::assert_eq!(
+        actual: forwards.clone(),
+        expected: [
+            ("hosted", nothing),
+            ("self-hosted", undetermined),
+            ("redirected", nothing),
+            ("hosted", checkout),
+            ("self-hosted", undetermined),
+            ("redirected", undetermined),
+            ("hosted", checkout),
+            ("self-hosted", undetermined),
+            ("redirected", undetermined),
+        ]
+    );
+    let from_the_last_step = ProjectCallGraph::new(&project);
+    let backwards = workspace_before_each_step(
+        &from_the_last_step,
+        sites(&from_the_last_step).into_iter().rev().collect(),
+    );
+    similar_asserts::assert_eq!(
+        actual: backwards.into_iter().rev().collect::<Vec<_>>(),
+        expected: forwards
+    );
+}
+
+#[test]
+fn jobs_with_their_own_steps_each_keep_their_own_workspace() {
+    let project = workflow_project(indoc! {r#"
+            on: push
+            jobs:
+              checks-out:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v6
+                  - run: a
+              runs-a-script:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: b
+                  - run: c
+        "#});
+    let call_graph = ProjectCallGraph::new(&project);
+    similar_asserts::assert_eq!(
+        actual: workspace_before_each_step(&call_graph, sites(&call_graph)),
+        expected: [
+            ("checks-out", WorkspaceCheckout::NothingCheckedOut),
+            ("checks-out", WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository),
+            ("runs-a-script", WorkspaceCheckout::NothingCheckedOut),
+            ("runs-a-script", WorkspaceCheckout::Undetermined),
+        ]
+    );
+}
+
+#[test]
+fn jobs_at_the_same_place_of_two_workflows_each_keep_their_own_workspace() {
+    let mut builder = ProjectBuilder::new();
+    for (name, first_step) in [
+        ("checks-out.yml", "uses: actions/checkout@v6"),
+        ("runs-a-script.yml", "run: b"),
+    ] {
+        builder
+            .add_document(
+                name,
+                formatdoc! {r#"
+                    on: push
+                    jobs:
+                      test:
+                        runs-on: ubuntu-latest
+                        steps:
+                          - {first_step}
+                          - run: a
+                "#},
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+    }
+    let project = builder.build();
+    let call_graph = ProjectCallGraph::new(&project);
+    similar_asserts::assert_eq!(
+        actual: workspace_before_each_step(&call_graph, sites(&call_graph)),
+        expected: [
+            ("test", WorkspaceCheckout::NothingCheckedOut),
+            ("test", WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository),
+            ("test", WorkspaceCheckout::NothingCheckedOut),
+            ("test", WorkspaceCheckout::Undetermined),
+        ]
+    );
+}
+
+fn workspace_before_each_step<'project>(
+    call_graph: &ProjectCallGraph<'project>,
+    sites: Vec<StepSite<'project>>,
+) -> Vec<(&'project str, WorkspaceCheckout)> {
+    sites
+        .iter()
+        .map(|site| {
+            let owner = match site.owner {
+                StepSequenceOwner::Job { job, .. } => job.id.value.as_str(),
+                StepSequenceOwner::CompositeAction { .. } => "composite action",
+            };
+            let invocation = only_invocation(call_graph, site);
+            (owner, call_graph.workspace_before(site, &invocation))
+        })
+        .collect()
 }
 
 #[test]
@@ -854,7 +986,7 @@ fn composite_steps_without_a_known_caller_inherit_nothing_known() {
     assert!(environment.may_alter_shell_startup());
     assert!(environment.may_alter_git_checkout());
     similar_asserts::assert_eq!(
-        actual: composite.workspace_before(&invocation),
+        actual: call_graph.workspace_before(&composite, &invocation),
         expected: WorkspaceCheckout::Undetermined
     );
 }
@@ -1215,7 +1347,7 @@ fn a_checkout_leaves_the_project_repository_unmodified_only_when_it_surely_compl
         let project = single_job_project(runs_on, "", &format!("{steps}\n- run: ./bad.sh"));
         let call_graph = ProjectCallGraph::new(&project);
         let last = sites(&call_graph).pop().unwrap();
-        last.workspace_before(&only_invocation(&call_graph, &last))
+        call_graph.workspace_before(&last, &only_invocation(&call_graph, &last))
     };
     let actual: Vec<(&str, WorkspaceCheckout)> = cases
         .iter()
@@ -1322,7 +1454,7 @@ fn a_workflow_environment_that_redirects_git_leaves_the_checkout_undetermined() 
         ));
         let call_graph = ProjectCallGraph::new(&project);
         let last = sites(&call_graph).pop().unwrap();
-        last.workspace_before(&only_invocation(&call_graph, &last))
+        call_graph.workspace_before(&last, &only_invocation(&call_graph, &last))
     };
     similar_asserts::assert_eq!(
         actual: [

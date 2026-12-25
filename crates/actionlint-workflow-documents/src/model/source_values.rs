@@ -128,6 +128,16 @@ pub struct RawMappingEntry {
     pub value: RawValue,
 }
 
+impl RawMappingEntry {
+    /// The key when the file spells it out without an expression.
+    pub fn literal_key(&self) -> Option<&str> {
+        match &self.key {
+            MappingKey::Literal(key) => Some(&key.value),
+            MappingKey::InsertDirective { .. } | MappingKey::Computed(_) => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TemplatedMapping<V> {
     pub span: Span,

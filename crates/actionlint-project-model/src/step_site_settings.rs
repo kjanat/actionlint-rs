@@ -6,17 +6,17 @@ use actionlint_github_actions_expressions::runner_values::{
 };
 use actionlint_workflow_documents::model::{
     ActionHost, Container, Defaults, Job, JobKind, RunDefaults, Step, StepExecution,
-    StepRunningJob, StepSequenceItem, StepSequenceItems, StepSequenceOwner, Templated,
-    TemplatedMappingEntry, UsesActionStep, UsesReference, Workflow,
+    StepRunningJob, StepSequenceOwner, Templated, TemplatedMappingEntry, UsesActionStep,
+    UsesReference, Workflow,
 };
 use actionlint_workflow_documents::model_queries::{
-    RunnerHosting, RunnerKnowledge, StaticCondition, runner_knowledge_of_job, static_condition,
+    RunnerHosting, RunnerKnowledge, runner_knowledge_of_job,
 };
 
 use crate::inherited_environment::InheritedEnvironment;
 use crate::project_call_graph::StepSequenceInvocation;
 use crate::step_shells::{PossibleStepShell, StepShellPlace, possible_step_shells};
-use crate::step_sites::{StepPosition, StepSite};
+use crate::step_sites::StepSite;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingOrigin {
@@ -173,108 +173,6 @@ impl<'project> StepSite<'project> {
         }
         environment
     }
-
-    pub fn workspace_before(
-        &self,
-        invocation: &StepSequenceInvocation<'project>,
-    ) -> WorkspaceCheckout {
-        let StepPosition::Sequential { earlier } = self.position else {
-            return WorkspaceCheckout::Undetermined;
-        };
-        let earlier_steps: Vec<&Step> = match earlier {
-            StepSequenceItems::StepsOnly(steps) => steps.iter().collect(),
-            StepSequenceItems::WithParallelGroups(items) => {
-                let mut steps = Vec::new();
-                for item in items {
-                    match item {
-                        StepSequenceItem::Step(step) => steps.push(step.as_ref()),
-                        StepSequenceItem::Parallel(_) => return WorkspaceCheckout::Undetermined,
-                    }
-                }
-                steps
-            }
-        };
-        earlier_steps
-            .into_iter()
-            .fold(invocation.workspace_at_start, |workspace, step| {
-                self.workspace_after(step, workspace, invocation)
-            })
-    }
-
-    pub(crate) fn workspace_when_caller_runs(
-        &self,
-        caller_invocation: &StepSequenceInvocation<'project>,
-    ) -> WorkspaceCheckout {
-        let StepExecution::UsesAction(uses_step) = &self.step.execution else {
-            return WorkspaceCheckout::Undetermined;
-        };
-        let skipped =
-            static_condition(uses_step.condition.as_ref()) == StaticCondition::ConstantFalse;
-        let in_background = uses_step
-            .background
-            .as_ref()
-            .is_some_and(|background| background.value);
-        if skipped || in_background {
-            return WorkspaceCheckout::Undetermined;
-        }
-        self.workspace_before(caller_invocation)
-    }
-
-    fn workspace_after(
-        &self,
-        step: &'project Step,
-        workspace: WorkspaceCheckout,
-        invocation: &StepSequenceInvocation<'project>,
-    ) -> WorkspaceCheckout {
-        let (condition, background) = match &step.execution {
-            StepExecution::RunScript(run) => (run.condition.as_ref(), run.background.as_ref()),
-            StepExecution::UsesAction(uses_step) => {
-                (uses_step.condition.as_ref(), uses_step.background.as_ref())
-            }
-            StepExecution::WaitForBackgroundSteps(_)
-            | StepExecution::WaitForAllBackgroundSteps(_)
-            | StepExecution::CancelBackgroundStep(_) => return workspace,
-            StepExecution::Ambiguous(_) | StepExecution::Undetermined => {
-                return WorkspaceCheckout::Undetermined;
-            }
-        };
-        if workspace == WorkspaceCheckout::NothingCheckedOut
-            && let StepExecution::UsesAction(uses_step) = &step.execution
-            && uses_step
-                .uses
-                .as_ref()
-                .is_some_and(|uses| matches!(uses.reference, UsesReference::Workspace { .. }))
-        {
-            // The runner finds no action in an empty workspace and runs no code of the step.
-            return WorkspaceCheckout::NothingCheckedOut;
-        }
-        let condition = static_condition(condition);
-        if condition == StaticCondition::ConstantFalse {
-            return workspace;
-        }
-        if background.is_some_and(|background| background.value) {
-            return WorkspaceCheckout::Undetermined;
-        }
-        let StepExecution::UsesAction(uses_step) = &step.execution else {
-            return WorkspaceCheckout::Undetermined;
-        };
-        let checkout_site = StepSite { step, ..*self };
-        let completes = matches!(
-            condition,
-            StaticCondition::Absent | StaticCondition::ConstantTrue
-        ) && continue_on_error_is_off(step);
-        let unmodified_checkout = workspace != WorkspaceCheckout::Undetermined
-            && completes
-            && checks_out_project_repository_unmodified(uses_step)
-            && !checkout_site
-                .inherited_environment(invocation)
-                .may_alter_git_checkout();
-        if unmodified_checkout {
-            WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository
-        } else {
-            WorkspaceCheckout::Undetermined
-        }
-    }
 }
 
 pub(crate) fn initial_workspace_of_job(job: &Job) -> WorkspaceCheckout {
@@ -390,7 +288,7 @@ fn runs_in_containers(job: &StepRunningJob) -> bool {
     job.container.is_some() || job.services.is_some()
 }
 
-fn continue_on_error_is_off(step: &Step) -> bool {
+pub(crate) fn continue_on_error_is_off(step: &Step) -> bool {
     match &step.continue_on_error {
         None => true,
         Some(value) => value.literal() == Some(&false),

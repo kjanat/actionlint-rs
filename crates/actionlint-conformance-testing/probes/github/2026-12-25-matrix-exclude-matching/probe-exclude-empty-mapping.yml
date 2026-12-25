@@ -1,0 +1,17 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        value: [{ name: one }, [two], three]
+        side: [left, right]
+        exclude:
+          - value: {}
+            side: left
+    steps:
+      - run: echo probe

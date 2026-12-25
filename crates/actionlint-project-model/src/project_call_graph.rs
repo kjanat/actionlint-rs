@@ -19,6 +19,7 @@ use crate::step_site_settings::{
     DefaultShell, WorkspaceCheckout, default_shell_of_job, initial_workspace_of_job,
 };
 use crate::step_sites::{StepSite, index_step_sites};
+use crate::workspaces_before_steps::WorkspacesBeforeSteps;
 use crate::{DocumentId, DocumentOrigin, Project, ProjectDocument, StepReference, UsesLocation};
 
 const GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS: CallerGrants<'static> = CallerGrants {
@@ -71,6 +72,7 @@ pub struct ProjectCallGraph<'project> {
     composite_invocations: RefCell<BTreeMap<DocumentId, Vec<StepSequenceInvocation<'project>>>>,
     workflow_invocations: RefCell<BTreeMap<DocumentId, Vec<WorkflowInvocation<'project>>>>,
     workflows_checked_alone: BTreeSet<DocumentId>,
+    workspaces_before_steps: WorkspacesBeforeSteps,
 }
 
 impl<'project> ProjectCallGraph<'project> {
@@ -93,6 +95,7 @@ impl<'project> ProjectCallGraph<'project> {
             composite_invocations: RefCell::new(BTreeMap::new()),
             workflow_invocations: RefCell::new(BTreeMap::new()),
             workflows_checked_alone,
+            workspaces_before_steps: WorkspacesBeforeSteps::default(),
         }
     }
 
@@ -119,6 +122,15 @@ impl<'project> ProjectCallGraph<'project> {
         let mut sites: Vec<StepSite<'project>> = self.step_sites.clone();
         sites.sort_by_key(StepSite::reference);
         sites
+    }
+
+    pub fn workspace_before(
+        &self,
+        site: &StepSite<'project>,
+        invocation: &StepSequenceInvocation<'project>,
+    ) -> WorkspaceCheckout {
+        self.workspaces_before_steps
+            .workspace_before(site, invocation)
     }
 
     pub fn composite_callers(&self, document: &ProjectDocument) -> Vec<StepSite<'project>> {
@@ -207,7 +219,9 @@ impl<'project> ProjectCallGraph<'project> {
                     operating_system: caller_invocation.operating_system,
                     default_shell: caller_invocation.default_shell,
                     environment: caller.inherited_environment(&caller_invocation),
-                    workspace_at_start: caller.workspace_when_caller_runs(&caller_invocation),
+                    workspace_at_start: self
+                        .workspaces_before_steps
+                        .workspace_when_caller_runs(&caller, &caller_invocation),
                 };
                 let mut called_through = caller_invocation.called_through;
                 called_through.push(location);

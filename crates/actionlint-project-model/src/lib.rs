@@ -23,6 +23,7 @@ mod unavailable_references;
 mod uses_sites;
 mod workflow_names;
 mod workspace_checkouts;
+mod workspaces_before_steps;
 
 pub use crate::actions::{Action, ActionDeclaration, ActionId, ActionIdentity};
 pub use crate::call_chain_outcome::{

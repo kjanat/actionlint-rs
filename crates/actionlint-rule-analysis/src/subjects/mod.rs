@@ -3,6 +3,7 @@ mod cache_modes;
 mod call_sites;
 mod document_file;
 mod document_iteration;
+mod earlier_step_environments;
 mod expressions;
 mod jobs;
 mod reusable_workflow_call;
@@ -26,6 +27,10 @@ pub use crate::subjects::cache_modes::{
     CallerCacheMode, JobCacheMode, StepCacheMode, WorkflowCallGrants,
 };
 pub use crate::subjects::document_file::DocumentFile;
+pub use crate::subjects::earlier_step_environments::{
+    EarlierStepEnvironments, StepEnvironmentVariable, StepsBeforeAnExpression,
+    text_may_export_variables,
+};
 pub use crate::subjects::expressions::{Condition, Expression, ExpressionSettings};
 pub use crate::subjects::jobs::{
     ContainerOrService, ContainerOrServiceView, ContainerRole, Job, JobNeeds, JobNeedsView,

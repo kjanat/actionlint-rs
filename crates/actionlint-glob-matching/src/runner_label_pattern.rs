@@ -1,24 +1,12 @@
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum PatternItem {
-    Character(char),
-    AnySequence,
-    AnyCharacter,
-    CharacterClass {
-        negated: ClassNegation,
-        ranges: Vec<(char, char)>,
-    },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ClassNegation {
-    MatchesListed,
-    MatchesUnlisted,
-}
+use crate::matcher::elements_match_text;
+use crate::pattern::{
+    CharacterClass, CharacterRange, LiteralCharacter, PatternElement, RepeatedAtom, Repetition,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunnerLabelPattern {
     text: String,
-    items: Vec<PatternItem>,
+    elements: Vec<PatternElement>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -29,7 +17,10 @@ pub enum RunnerLabelPatternProblem {
     MalformedCharacterRange,
 }
 
-const SEPARATOR: char = '/';
+const SEPARATOR: CharacterRange = CharacterRange {
+    first: '/',
+    last: '/',
+};
 
 /// The syntax follows Go's `path.Match`, which actionlint applies to `repository.runners`.
 ///
@@ -39,25 +30,43 @@ const SEPARATOR: char = '/';
 pub fn parse_runner_label_pattern(
     text: &str,
 ) -> Result<RunnerLabelPattern, RunnerLabelPatternProblem> {
-    let mut items = Vec::new();
+    let mut elements = Vec::new();
     let mut characters = text.chars();
     while let Some(character) = characters.next() {
-        let item = match character {
-            '*' => PatternItem::AnySequence,
-            '?' => PatternItem::AnyCharacter,
-            '\\' => PatternItem::Character(
-                characters
+        let element = match character {
+            '*' => PatternElement::SingleSegmentWildcard,
+            '?' => class_element(CharacterClass {
+                negated: true,
+                members: vec![SEPARATOR],
+            }),
+            '\\' => {
+                let character = characters
                     .next()
-                    .ok_or(RunnerLabelPatternProblem::TrailingBackslash)?,
-            ),
-            '[' => character_class(&mut characters)?,
-            other => PatternItem::Character(other),
+                    .ok_or(RunnerLabelPatternProblem::TrailingBackslash)?;
+                literal_element(character, true)
+            }
+            '[' => class_element(character_class(&mut characters)?),
+            other => literal_element(other, false),
         };
-        items.push(item);
+        elements.push(element);
     }
     Ok(RunnerLabelPattern {
         text: text.to_owned(),
-        items,
+        elements,
+    })
+}
+
+fn literal_element(character: char, escaped: bool) -> PatternElement {
+    PatternElement::Literal(RepeatedAtom {
+        atom: LiteralCharacter { character, escaped },
+        repetition: Repetition::ExactlyOnce,
+    })
+}
+
+fn class_element(class: CharacterClass) -> PatternElement {
+    PatternElement::Class(RepeatedAtom {
+        atom: class,
+        repetition: Repetition::ExactlyOnce,
     })
 }
 
@@ -76,30 +85,31 @@ fn class_character(
 
 fn character_class(
     characters: &mut std::str::Chars<'_>,
-) -> Result<PatternItem, RunnerLabelPatternProblem> {
-    let negated = if characters.as_str().starts_with('^') {
+) -> Result<CharacterClass, RunnerLabelPatternProblem> {
+    let negated = characters.as_str().starts_with('^');
+    if negated {
         characters.next();
-        ClassNegation::MatchesUnlisted
-    } else {
-        ClassNegation::MatchesListed
-    };
-    let mut ranges = Vec::new();
+    }
+    let mut members = Vec::new();
     loop {
         if characters.as_str().starts_with(']') {
             characters.next();
-            if ranges.is_empty() {
+            if members.is_empty() {
                 return Err(RunnerLabelPatternProblem::EmptyCharacterClass);
             }
-            return Ok(PatternItem::CharacterClass { negated, ranges });
+            if negated {
+                members.push(SEPARATOR);
+            }
+            return Ok(CharacterClass { negated, members });
         }
-        let low = class_character(characters)?;
-        let high = if characters.as_str().starts_with('-') {
+        let first = class_character(characters)?;
+        let last = if characters.as_str().starts_with('-') {
             characters.next();
             class_character(characters)?
         } else {
-            low
+            first
         };
-        ranges.push((low, high));
+        members.push(CharacterRange { first, last });
     }
 }
 
@@ -109,41 +119,7 @@ impl RunnerLabelPattern {
     }
 
     pub fn matches(&self, label: &str) -> bool {
-        let label: Vec<char> = label.chars().collect();
-        matches_from(&self.items, &label)
-    }
-}
-
-fn matches_from(items: &[PatternItem], label: &[char]) -> bool {
-    let Some((item, rest)) = items.split_first() else {
-        return label.is_empty();
-    };
-    match item {
-        PatternItem::AnySequence => (0..=label.len())
-            .take_while(|&taken| {
-                label[..taken]
-                    .iter()
-                    .all(|&character| character != SEPARATOR)
-            })
-            .any(|taken| matches_from(rest, &label[taken..])),
-        PatternItem::AnyCharacter => label
-            .split_first()
-            .is_some_and(|(&first, remaining)| first != SEPARATOR && matches_from(rest, remaining)),
-        PatternItem::Character(expected) => label
-            .split_first()
-            .is_some_and(|(first, remaining)| first == expected && matches_from(rest, remaining)),
-        PatternItem::CharacterClass { negated, ranges } => {
-            label.split_first().is_some_and(|(&first, remaining)| {
-                let listed = ranges
-                    .iter()
-                    .any(|&(low, high)| low <= first && first <= high);
-                let accepted = match negated {
-                    ClassNegation::MatchesListed => listed,
-                    ClassNegation::MatchesUnlisted => !listed && first != SEPARATOR,
-                };
-                accepted && matches_from(rest, remaining)
-            })
-        }
+        elements_match_text(&self.elements, label)
     }
 }
 
@@ -172,6 +148,12 @@ mod tests {
             ("node-[^0-9]", "node-7", false),
             ("x[^0-9]", "x/", false),
             ("a[xy]c", "ayc", true),
+            ("a[/]c", "a/c", true),
+            ("[z-a]", "m", false),
+            ("*", "", true),
+            ("?", "", false),
+            ("", "", true),
+            ("", "a", false),
             ("\\*", "*", true),
             ("\\*", "a", false),
             ("[\\]]", "]", true),
@@ -186,6 +168,14 @@ mod tests {
             actual: parse_runner_label_pattern("linux-*").map(|pattern| pattern.text().to_owned()),
             expected: Ok("linux-*".to_owned())
         );
+    }
+
+    #[test]
+    fn a_pattern_with_many_wildcards_matches_a_long_label_without_trying_every_length() {
+        let pattern = "*a".repeat(200);
+        let label = "a".repeat(2_000);
+        assert!(matches(&pattern, &label));
+        assert!(!matches(&format!("{pattern}*b"), &label));
     }
 
     #[test]

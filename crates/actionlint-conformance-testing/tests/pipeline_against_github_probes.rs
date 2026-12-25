@@ -4310,7 +4310,113 @@ const STEP_SHELLS: ProbeDirectory = ProbeDirectory::new(
     ),
 ]);
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 96] = [
+/// GitHub starts no job for a combination that an `exclude` entry matches. An entry matches by the
+/// loose equality of expressions on each scalar it holds.
+///
+/// ```yaml
+/// value: [one, two]
+/// exclude: [{ value: one }]              # run 51783770370 started (two)
+/// exclude: [{ value: three }]            # run 51783770284 started (one) and (two)
+/// exclude: [{ VALUE: one }]              # run 51783770347 started (two)
+///
+/// value: [One, two]
+/// exclude: [{ value: one }]              # run 51783770274 started (two)
+///
+/// value: [1, 2]
+/// exclude: [{ value: '1' }]              # run 51783770379 started (2)
+///
+/// value: [0, 1]
+/// exclude: [{ value: '' }]               # run 51783770295 started (1)
+///
+/// value: [true, false]
+/// exclude: [{ value: 1 }]                # run 51783770302 started (false)
+///
+/// value: [{ Name: one }, two]
+/// exclude: [{ value: { name: one } }]    # run 51783770237 started (two)
+///
+/// value: [{ name: one }, two]
+/// exclude: [{ value: one }]              # run 51783770279 started (one) and (two)
+///
+/// value: [{ name: one }, { name: two, version: 3 }]
+/// exclude: [{ value: { version: null } }]  # run 51783770227 started (two, 3)
+///
+/// value: [[one, two], [three, four]]
+/// exclude: [{ value: [one] }]            # run 51783770300 started (three, four)
+/// exclude: [{ value: { '1': two } }]     # run 51783770278 started (three, four)
+///
+/// value: [{ '0': one }, { '0': two }]
+/// exclude: [{ value: [one] }]            # run 51783770249 started (two)
+///
+/// value: [{ name: one }, [two], three]
+/// side: [left, right]
+/// exclude: [{ value: {}, side: left }]   # run 51783770114 started no job with left
+/// exclude: [{ value: [], side: left }]   # run 51783770141 started no job with left
+/// ```
+const MATRIX_EXCLUDE_MATCHING: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-25-matrix-exclude-matching",
+    &[
+        ProbeFile::new(
+            "probe-control-exclude-text-with-the-same-spelling.yml",
+            GithubVerdict::Ran,
+        )
+        .with_findings_github_contradicts(EXCLUDE_THAT_TAKES_NOTHING_OUT),
+        ProbeFile::new(
+            "probe-control-exclude-text-the-vector-lacks.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(EXCLUDE_THAT_TAKES_NOTHING_OUT),
+        ProbeFile::new("probe-exclude-text-in-other-case.yml", GithubVerdict::Ran)
+            .with_findings_github_contradicts(EXCLUDE_THAT_TAKES_NOTHING_OUT),
+        ProbeFile::new(
+            "probe-exclude-vector-name-in-other-case.yml",
+            GithubVerdict::Ran,
+        )
+        .with_findings_github_contradicts(EXCLUDE_THAT_TAKES_NOTHING_OUT),
+        ProbeFile::new("probe-exclude-string-for-a-number.yml", GithubVerdict::Ran)
+            .with_findings_github_contradicts(EXCLUDE_THAT_TAKES_NOTHING_OUT),
+        ProbeFile::new(
+            "probe-exclude-empty-string-for-zero.yml",
+            GithubVerdict::Ran,
+        )
+        .with_findings_github_contradicts(EXCLUDE_THAT_TAKES_NOTHING_OUT),
+        ProbeFile::new("probe-exclude-number-for-a-boolean.yml", GithubVerdict::Ran)
+            .with_findings_github_contradicts(EXCLUDE_THAT_TAKES_NOTHING_OUT),
+        ProbeFile::new(
+            "probe-exclude-mapping-key-in-other-case.yml",
+            GithubVerdict::Ran,
+        )
+        .with_findings_github_contradicts(EXCLUDE_THAT_TAKES_NOTHING_OUT),
+        ProbeFile::new(
+            "probe-exclude-null-for-an-absent-mapping-key.yml",
+            GithubVerdict::Ran,
+        )
+        .with_findings_github_contradicts(EXCLUDE_THAT_TAKES_NOTHING_OUT),
+        ProbeFile::new("probe-exclude-start-of-a-sequence.yml", GithubVerdict::Ran)
+            .with_findings_github_contradicts(EXCLUDE_THAT_TAKES_NOTHING_OUT),
+        ProbeFile::new(
+            "probe-exclude-sequence-item-by-its-index-as-a-key.yml",
+            GithubVerdict::Ran,
+        )
+        .with_findings_github_contradicts(EXCLUDE_THAT_TAKES_NOTHING_OUT),
+        ProbeFile::new(
+            "probe-exclude-mapping-with-index-keys-by-a-sequence.yml",
+            GithubVerdict::Ran,
+        )
+        .with_findings_github_contradicts(EXCLUDE_THAT_TAKES_NOTHING_OUT),
+        ProbeFile::new("probe-exclude-text-for-a-mapping.yml", GithubVerdict::Ran)
+            .with_required_findings(EXCLUDE_THAT_TAKES_NOTHING_OUT),
+        ProbeFile::new("probe-exclude-empty-mapping.yml", GithubVerdict::Ran)
+            .with_findings_github_contradicts(EXCLUDE_THAT_TAKES_NOTHING_OUT),
+        ProbeFile::new("probe-exclude-empty-sequence.yml", GithubVerdict::Ran)
+            .with_findings_github_contradicts(EXCLUDE_THAT_TAKES_NOTHING_OUT),
+    ],
+);
+
+const EXCLUDE_THAT_TAKES_NOTHING_OUT: &[(Severity, &str)] =
+    &[(Severity::Warning, "matrix/exclude-matches-no-combination")];
+
+const PROBE_DIRECTORIES: [&ProbeDirectory; 97] = [
+    &MATRIX_EXCLUDE_MATCHING,
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -4632,6 +4738,11 @@ fn the_pipeline_loads_a_cancel_in_another_case_than_the_step_id_as_github_did() 
 #[test]
 fn the_pipeline_loads_a_wait_or_cancel_of_a_parallel_group_child_as_github_did() {
     assert_the_pipeline_agrees_with_github(&PARALLEL_CHILD_TARGET);
+}
+
+#[test]
+fn the_pipeline_matches_matrix_exclude_entries_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&MATRIX_EXCLUDE_MATCHING);
 }
 
 #[test]

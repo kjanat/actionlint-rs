@@ -1,3 +1,5 @@
+use std::cell::OnceCell;
+
 use actionlint_diagnostic::{
     Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, Fix, FixApplicability,
     IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId, Severity, TextEdit,
@@ -452,17 +454,17 @@ fn decide(
             }
         }
     }
+    let place = document.map(|document| PlaceInDocument::new(document, origin.span));
     for (ignore, count) in policy
         .configured_ignores
         .iter()
         .zip(configured_matches.iter_mut())
     {
         if !ignore.selector.selects(rule, diagnostic.code())
-            || !document.is_some_and(|document| {
+            || !place.as_ref().is_some_and(|place| {
                 ignore_matches(
                     &ignore.location,
-                    document,
-                    origin.span,
+                    place,
                     &policy.repository_root_in_source_names,
                 )
             })
@@ -499,6 +501,7 @@ fn decide(
                 .get_or_insert(SuppressionSource::InlineDirective { comment: *comment });
             continue;
         }
+        let place = PlaceInDocument::new(caller, call.span);
         for (ignore, count) in policy
             .configured_ignores
             .iter()
@@ -507,8 +510,7 @@ fn decide(
             if !ignore.selector.selects(rule, diagnostic.code())
                 || !ignore_matches(
                     &ignore.location,
-                    caller,
-                    call.span,
+                    &place,
                     &policy.repository_root_in_source_names,
                 )
             {
@@ -579,6 +581,28 @@ fn matching_directives(
     comments
 }
 
+/// One place of a file, with the job and the step around it.
+struct PlaceInDocument<'project> {
+    document: &'project ProjectDocument,
+    span: Span,
+    enclosing: OnceCell<EnclosingDeclarations<'project>>,
+}
+
+impl<'project> PlaceInDocument<'project> {
+    fn new(document: &'project ProjectDocument, span: Span) -> Self {
+        Self {
+            document,
+            span,
+            enclosing: OnceCell::new(),
+        }
+    }
+
+    fn enclosing_declarations(&self) -> &EnclosingDeclarations<'project> {
+        self.enclosing
+            .get_or_init(|| enclosing_declarations(self.document, self.span))
+    }
+}
+
 struct EnclosingDeclarations<'project> {
     job: Option<&'project str>,
     step_id: Option<&'project str>,
@@ -629,18 +653,17 @@ fn enclosing_declarations(document: &ProjectDocument, span: Span) -> EnclosingDe
 
 fn ignore_matches(
     location: &IgnoreLocation,
-    document: &ProjectDocument,
-    span: Span,
+    place: &PlaceInDocument<'_>,
     root: &RepositoryRootInSourceNames,
 ) -> bool {
     if let Some(file) = &location.file
         && !file
             .pattern
-            .matches(root.repository_path(document.source().name()))
+            .matches(root.repository_path(place.document.source().name()))
     {
         return false;
     }
-    let enclosing = enclosing_declarations(document, span);
+    let enclosing = place.enclosing_declarations();
     let job_matches = location
         .job
         .as_deref()
