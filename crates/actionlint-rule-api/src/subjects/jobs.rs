@@ -1,3 +1,4 @@
+use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_workflow_documents::model::{
     Container, Job as JobDeclaration, JobKind, JobNeeds as JobNeedsDeclaration,
     RunsOn as RunsOnDeclaration, Spanned, Strategy, Templated, TemplatedMappingEntry,
@@ -6,7 +7,6 @@ use actionlint_workflow_documents::model_queries::{
     RejectedNeed, RunnerOperatingSystem, job_graph_of, runner_operating_system_of_job,
 };
 
-use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
 use crate::subjects::document_iteration::{job_scope, jobs_of, workflows_of};
 use crate::subjects::workflow_file::occurrence_without_context;

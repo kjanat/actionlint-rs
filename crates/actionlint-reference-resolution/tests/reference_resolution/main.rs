@@ -5,9 +5,6 @@ mod remote_references;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use actionlint_analysis_cancellation::{
-    AnalysisCancellation, AnalysisCancellationRequester, AnalysisCancelled,
-};
 use actionlint_host_interfaces::{
     DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure,
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, InMemoryFileSystem,
@@ -16,6 +13,9 @@ use actionlint_host_interfaces::{
 use actionlint_project_discovery::{
     DiscoveredProject, DiscoveryError, RequestedFileInProjectRoot, RequestedPathsInProjectRoot,
     discover_directory_selecting, discover_requested_paths, locate_project_root,
+};
+use actionlint_project_model::cancellation::{
+    AnalysisCancellation, AnalysisCancellationRequester, AnalysisCancelled,
 };
 use actionlint_project_model::{
     ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, Project,

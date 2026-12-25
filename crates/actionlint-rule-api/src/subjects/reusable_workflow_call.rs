@@ -1,14 +1,15 @@
+use actionlint_project_model::typed_expressions::{
+    CallGraphAndTypedExpressions, ExpressionInputValue,
+};
 use actionlint_project_model::{
     PermissionGrant, Project, ProjectCallGraph, ProjectDocument, UnavailableReference,
     UsesLocation, UsesResolution, WorkflowCallSite, WorkflowCallTrigger,
     workflow_call_configuration,
 };
-use actionlint_typed_project_expressions::ExpressionInputValue;
 use actionlint_workflow_documents::model::{
     Job, JobKind, ReusableWorkflowCallJob, UsesSpecification, Workflow,
 };
 
-use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::{Scope, ScopeOwner};
 use crate::subject::{CalleeAvailability, NothingPrecedes, Occurrence, Subject};
 use crate::subjects::cache_modes::{WorkflowCallGrants, job_cache_mode};

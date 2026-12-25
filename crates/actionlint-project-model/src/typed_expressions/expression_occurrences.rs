@@ -4,7 +4,6 @@ use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_github_actions_expressions::type_inference::{
     ContextTypes, ExpressionAnalysis, ExpressionEnvironment, analyze_expression,
 };
-use actionlint_project_model::{Project, ProjectDocument, StepSite};
 use actionlint_workflow_documents::model::{
     ActionExecution, ActionManifest, CalledWorkflowSecrets, ComputedKey, Concurrency, Condition,
     Container, ContainerCredentials, Defaults, DeploymentEnvironment, Document, EmbeddedExpression,
@@ -14,7 +13,10 @@ use actionlint_workflow_documents::model::{
     TriggerConfiguration, Workflow, WorkflowCallInputType,
 };
 
-use crate::context_typing::{
+use crate::documents::ProjectDocument;
+use crate::project::Project;
+use crate::step_sites::StepSite;
+use crate::typed_expressions::context_typing::{
     StepSequenceContextTypes, job_context_types, job_context_types_without_steps,
     manifest_context_types, manifest_context_types_without_steps, workflow_context_types,
 };

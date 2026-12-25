@@ -3,7 +3,6 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use actionlint_analysis_cancellation::AnalysisCancellation;
 use actionlint_analysis_engine::AnalysisReport;
 use actionlint_builtin_rules::{
     BuiltinRuleInputs, RunnerSupport, RuntimeLifecycle, builtin_rule_set,
@@ -27,6 +26,7 @@ use actionlint_project_discovery::{
     RequestedPathsInProjectRoot, discover_requested_paths, display_path_from_working_directory,
     lexically_normalized_path, locate_project_root,
 };
+use actionlint_project_model::cancellation::AnalysisCancellation;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     CalendarDate, LifecyclePolicy, LifecycleRuleLevel, NotificationSeverity, RunnerInventory,
     WorkflowService,

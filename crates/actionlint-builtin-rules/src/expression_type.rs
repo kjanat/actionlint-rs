@@ -7,13 +7,13 @@ use actionlint_github_actions_expressions::expression_problems::ExpressionProble
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_github_actions_expressions::runner_values::LooseJsonValue;
 use actionlint_github_actions_expressions::value_types::ValueType;
+use actionlint_project_model::typed_expressions::{
+    ExpressionMeaning, ExpressionOccurrence, FilledValueDefinition,
+};
 use actionlint_rule_api::{
     Expression, GithubReading, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
-use actionlint_typed_project_expressions::{
-    ExpressionMeaning, ExpressionOccurrence, FilledValueDefinition,
-};
 
 use crate::context_availability::site_description;
 use crate::expression_rule_support::{

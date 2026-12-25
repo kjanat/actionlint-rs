@@ -13,7 +13,6 @@ publish    = false
 
 [workspace.dependencies]  # tombi: format.rules.table-keys-order = "ascending"
 actionlint                             = { path = "crates/actionlint", default-features = false }
-actionlint-analysis-cancellation       = { path = "crates/actionlint-analysis-cancellation" }
 actionlint-analysis-engine             = { path = "crates/actionlint-analysis-engine" }
 actionlint-builtin-rules               = { path = "crates/actionlint-builtin-rules", default-features = false }
 actionlint-configuration               = { path = "crates/actionlint-configuration" }
@@ -36,7 +35,6 @@ actionlint-run-script-reading          = { path = "crates/actionlint-run-script-
 actionlint-shell-command-analysis      = { path = "crates/actionlint-shell-command-analysis", default-features = false }
 actionlint-source-text                 = { path = "crates/actionlint-source-text" }
 actionlint-suppression-policy          = { path = "crates/actionlint-suppression-policy" }
-actionlint-typed-project-expressions   = { path = "crates/actionlint-typed-project-expressions" }
 actionlint-workflow-documents          = { path = "crates/actionlint-workflow-documents" }
 actionlint-yaml-syntax                 = { path = "crates/actionlint-yaml-syntax" }
 actions-rs                             = "0.1.2"

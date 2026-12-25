@@ -1,6 +1,6 @@
+use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_workflow_documents::model::{Job, JobKind, Step, StepExecution, UsesSpecification};
 
-use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::{Scope, ScopeOwner};
 use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
 use crate::subjects::step_context::step_scope;

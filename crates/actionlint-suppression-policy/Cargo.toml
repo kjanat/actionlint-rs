@@ -12,14 +12,13 @@ layer          = 2
 compile-target = "portable"
 
 [dependencies]
-actionlint-diagnostic                 = { workspace = true }
-actionlint-github-actions-expressions = { workspace = true }
-actionlint-glob-matching              = { workspace = true }
-actionlint-project-model              = { workspace = true }
-actionlint-rule-api                   = { workspace = true }
-actionlint-source-text                = { workspace = true }
-actionlint-workflow-documents         = { workspace = true }
-actionlint-yaml-syntax                = { workspace = true }
+actionlint-diagnostic         = { workspace = true }
+actionlint-glob-matching      = { workspace = true }
+actionlint-project-model      = { workspace = true }
+actionlint-rule-api           = { workspace = true }
+actionlint-source-text        = { workspace = true }
+actionlint-workflow-documents = { workspace = true }
+actionlint-yaml-syntax        = { workspace = true }
 
 [dev-dependencies]
 actionlint-analysis-engine = { workspace = true }

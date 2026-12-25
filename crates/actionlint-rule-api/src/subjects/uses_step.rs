@@ -1,9 +1,9 @@
 use actionlint_project_model::Action;
+use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_workflow_documents::model::{
     Step, StepExecution, StepInputs, Templated, UsesActionStep, UsesSpecification,
 };
 
-use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::Resolution;
 use crate::subject::{Occurrence, Subject};
 use crate::subjects::call_sites::action_callee;

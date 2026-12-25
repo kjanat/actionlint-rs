@@ -3,7 +3,6 @@ use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use actionlint_analysis_cancellation::AnalysisCancellation;
 use actionlint_host_interfaces::{
     DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure,
     GitError, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
@@ -13,6 +12,7 @@ use actionlint_project_discovery::{
     DiscoveredProject, DiscoveryError, RequestedFileInProjectRoot, RequestedPathsInProjectRoot,
     discover_directory_selecting, discover_requested_paths, inspect_action_execution_files,
 };
+use actionlint_project_model::cancellation::AnalysisCancellation;
 use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, RepositoryFileMode, RepositoryFileModes,
     RepositoryFileScope, RepositoryPathPresence, UnavailableRepositoryFileModes,
@@ -504,7 +504,7 @@ fn a_discovery_error_from_a_lower_crate_reads_as_that_error() {
     );
     let git = GitError::OutputIsNotUtf8;
     let project = actionlint_project_model::ProjectBuilderError::TooManySources;
-    let cancelled = actionlint_analysis_cancellation::AnalysisCancelled;
+    let cancelled = actionlint_project_model::cancellation::AnalysisCancelled;
     similar_asserts::assert_eq!(
         actual: [
             DiscoveryError::FileSystem(file_system.clone()).to_string(),

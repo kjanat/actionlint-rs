@@ -10,7 +10,10 @@ const directoriesThatHoldNoSourceOfOurs = new Set(['target', 'upstream']);
 export const mostLiteralsThatGiveOneFieldAnEmptyValue = 5;
 
 const generatedFilesAndTheCommandThatWritesThem = new Map([
-	['crates/actionlint-typed-project-expressions/src/event_payload_table.rs', 'mise run record:event-payloads'],
+	[
+		'crates/actionlint-project-model/src/github_event_payloads/event_payload_table.rs',
+		'mise run record:event-payloads',
+	],
 	[
 		'crates/actionlint-workflow-documents/src/lowering/loose_mapping_definitions.rs',
 		'mise run record:loose-mappings',

@@ -1,3 +1,4 @@
+use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_project_model::{ProjectCallGraph, ProjectDocument};
 use actionlint_workflow_documents::model::{
     ActionExecution, ActionManifest, CacheMode, Concurrency, Container, Defaults,
@@ -5,7 +6,6 @@ use actionlint_workflow_documents::model::{
     TemplatedMappingEntry, Workflow,
 };
 
-use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::Scope;
 use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
 use crate::subjects::document_iteration::{

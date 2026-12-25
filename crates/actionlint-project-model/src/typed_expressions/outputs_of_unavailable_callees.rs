@@ -1,11 +1,12 @@
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
-use actionlint_project_model::{Project, UnavailableReference};
 use actionlint_workflow_documents::model::{
     JobKind, StepExecution, UsesOccurrenceIndex, UsesSpecification, step_sequences_of,
     steps_in_sequence,
 };
 
-use crate::expression_occurrences::ExpressionOccurrence;
+use crate::project::Project;
+use crate::typed_expressions::expression_occurrences::ExpressionOccurrence;
+use crate::unavailable_references::UnavailableReference;
 
 enum OutputOwner<'expression> {
     Step(&'expression str),

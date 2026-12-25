@@ -11,6 +11,9 @@ use actionlint_github_actions_expressions::taint::tainted_values_in_rendered_tex
 use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
 use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::StepSite;
+use actionlint_project_model::typed_expressions::{
+    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
+};
 use actionlint_rule_api::{
     Expression as ExpressionSubject, ExpressionSettings, Reporter, Rule, RuleCode, RuleContext,
     RuleMetadata,
@@ -19,9 +22,6 @@ use actionlint_run_script_reading::{
     TemplatePlaceInShellScript, read_template_places_in_shell_script,
 };
 use actionlint_shell_command_analysis::ShellDialect;
-use actionlint_typed_project_expressions::{
-    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
-};
 use actionlint_workflow_documents::model::{
     EnvironmentVariables, MappingKey, RawValue, RawValueKind, ScalarValue, StepExecution,
     StepSequenceOwner, Templated, TemplatedMappingEntry,

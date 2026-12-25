@@ -1,6 +1,6 @@
+use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_workflow_documents::model::{RunScriptStep, Step, StepExecution};
 
-use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::subject::{NotACallSite, Occurrence, Subject};
 use crate::subjects::step_context::{PrecedingSteps, StepSettings, step_invocations, step_scope};
 

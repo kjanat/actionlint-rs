@@ -1,20 +1,21 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use actionlint_analysis_cancellation::{AnalysisCancellationRequester, AnalysisCancelled};
 use actionlint_diagnostic::{
     DiagnosticCode, FixApplicability, GithubRejection, IncompleteRuleAnalysis, InvalidFix,
     InvalidIdentifier, Location, ReportedText, RuleId, Severity,
 };
+use actionlint_project_model::cancellation::{AnalysisCancellationRequester, AnalysisCancelled};
+use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, Project, ProjectBuilder,
     ProjectDocument, ReferenceUnavailability, UnavailableReference, UsesLocation, UsesResolution,
     UsesSiteId,
 };
 use actionlint_rule_api::{
-    CallGraphAndTypedExpressions, CodeDeclaration, DeclaredCode, DeclaredCodeFamily, DocumentFile,
-    GithubReading, InvalidRuleDeclaration, NotACallSite, NothingInherited, NothingPrecedes,
-    ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleCodeFamily, RuleContext,
+    CodeDeclaration, DeclaredCode, DeclaredCodeFamily, DocumentFile, GithubReading,
+    InvalidRuleDeclaration, NotACallSite, NothingInherited, NothingPrecedes, ProposedEdit,
+    ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleCodeFamily, RuleContext,
     RuleDeclaration, RuleDefect, RuleMetadata, RuleSet, SUBJECTS, ScopeOwner, Step, UsesStep,
     UsesStepView, subject_description,
 };

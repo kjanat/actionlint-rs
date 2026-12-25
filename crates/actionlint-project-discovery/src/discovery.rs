@@ -3,12 +3,12 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use actionlint_analysis_cancellation::{
-    AnalysisCancellation, AnalysisCancelled, CancellationCheckpoint,
-};
 use actionlint_host_interfaces::{
     DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, GitError,
     GitFileMode, GitRecordedMode, GitRepository, GitWorkingTreeListing,
+};
+use actionlint_project_model::cancellation::{
+    AnalysisCancellation, AnalysisCancelled, CancellationCheckpoint,
 };
 use actionlint_project_model::{
     DocumentKind, DocumentRole, ProjectBuilderError, RepositoryFileMode, RepositoryFileModes,

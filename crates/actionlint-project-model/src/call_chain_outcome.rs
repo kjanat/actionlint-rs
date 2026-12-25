@@ -8,13 +8,16 @@ use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
 use actionlint_github_actions_expressions::runner_values::LooseJsonValue;
-use actionlint_project_model::{
-    ActionDeclaration, DocumentId, EvaluationPoint, Project, UsesCaller, UsesResolution, UsesSite,
-};
 use actionlint_workflow_documents::model::{
     Condition, Document, EmbeddedExpression, Job, JobKind, Step, StepExecution, StepSequenceOwner,
     Templated, UsesReference, step_sequences_of, steps_in_sequence,
 };
+
+use crate::actions::ActionDeclaration;
+use crate::documents::DocumentId;
+use crate::evaluation_points::EvaluationPoint;
+use crate::project::Project;
+use crate::uses_sites::{UsesCaller, UsesResolution, UsesSite};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CallChainOutcome {

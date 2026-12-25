@@ -7,14 +7,14 @@ use actionlint_github_actions_expressions::syntax::{
     Expression as SyntaxExpression, ExpressionKind,
 };
 use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
+use actionlint_project_model::github_event_payloads::{
+    EventPayloadCoverage, UntypedEventPayload, declared_event_names, event_payload_coverage,
+};
+use actionlint_project_model::typed_expressions::{ExpressionMeaning, ExpressionOccurrence};
 use actionlint_rule_api::{
     Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::{ByteOffset, SourceText, Span};
-use actionlint_typed_project_expressions::{
-    EventPayloadCoverage, ExpressionMeaning, ExpressionOccurrence, UntypedEventPayload,
-    declared_event_names, event_payload_coverage,
-};
 use actionlint_workflow_documents::lowering::activity_types_of;
 use actionlint_workflow_documents::model::{Job, TriggerEvent};
 use actionlint_yaml_syntax::{CollectionStyle, Node, NodeKind, ScalarStyle, parse_yaml};

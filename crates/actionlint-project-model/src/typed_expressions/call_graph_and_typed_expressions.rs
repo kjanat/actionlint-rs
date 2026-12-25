@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
 
-use actionlint_project_model::{DocumentId, Project, ProjectCallGraph};
-use actionlint_typed_project_expressions::TypedProjectExpressions;
+use crate::documents::DocumentId;
+use crate::project::Project;
+use crate::project_call_graph::ProjectCallGraph;
+use crate::typed_expressions::typed_project_expressions::TypedProjectExpressions;
 
 pub struct CallGraphAndTypedExpressions<'project> {
     call_graph: ProjectCallGraph<'project>,

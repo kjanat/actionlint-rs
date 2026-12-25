@@ -1,17 +1,17 @@
-use actionlint_analysis_cancellation::{CancellationCheckpoint, UncancellableAnalysis};
 use actionlint_diagnostic::{
     Completeness, Diagnostic, IncompleteRuleAnalysis, Location, RuleId, Severity, UnevaluatedPlace,
+};
+use actionlint_project_model::cancellation::{CancellationCheckpoint, UncancellableAnalysis};
+use actionlint_project_model::typed_expressions::{
+    CallGraphAndTypedExpressions, TypedProjectExpressions,
+    unavailable_references_behind_output_reads,
 };
 use actionlint_project_model::{
     ActionDeclaration, DocumentId, DocumentOrigin, Project, ProjectCallGraph, ProjectDocument,
     ReferenceUnavailability, UnavailableReference, UsesResolution, UsesSiteId,
 };
 use actionlint_rule_api::{
-    CallGraphAndTypedExpressions, Condition, Expression, RuleDefect, RuleSet, Subject,
-    UnevaluatedRulePlace, is_the_same_finding,
-};
-use actionlint_typed_project_expressions::{
-    TypedProjectExpressions, unavailable_references_behind_output_reads,
+    Condition, Expression, RuleDefect, RuleSet, Subject, UnevaluatedRulePlace, is_the_same_finding,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]

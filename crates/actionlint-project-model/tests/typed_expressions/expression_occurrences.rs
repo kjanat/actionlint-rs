@@ -1,8 +1,8 @@
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
-use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
-use actionlint_typed_project_expressions::{
+use actionlint_project_model::typed_expressions::{
     ExpressionMeaning, ExpressionPlacement, TypedProjectExpressions,
 };
+use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
 use indoc::indoc;
 
 const WORKFLOW: &str = indoc! {r#"

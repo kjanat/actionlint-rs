@@ -1,8 +1,8 @@
+use actionlint_project_model::typed_expressions::{
+    TypedProjectExpressions, unavailable_references_behind_output_reads,
+};
 use actionlint_project_model::{
     DocumentKind, DocumentRole, ProjectBuilder, ReferenceUnavailability, UnavailableReference,
-};
-use actionlint_typed_project_expressions::{
-    TypedProjectExpressions, unavailable_references_behind_output_reads,
 };
 use indoc::indoc;
 

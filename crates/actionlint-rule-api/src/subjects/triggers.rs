@@ -1,10 +1,10 @@
+use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_workflow_documents::model::{
     Spanned, Trigger as TriggerDeclaration, TriggerConfiguration, TriggerEventName,
     TriggerFilter as TriggerFilterDeclaration, WorkflowCallConfiguration,
     WorkflowDispatchInput as WorkflowDispatchInputDeclaration, WorkflowDispatchInputs,
 };
 
-use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
 use crate::subjects::document_iteration::{workflow_scope, workflows_of};
 use crate::subjects::workflow_file::occurrence_without_context;

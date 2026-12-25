@@ -8,7 +8,9 @@ use actionlint_glob_matching::{
     FilterPattern, FilterPatternKind, FilterPatternProblems, parse_filter_pattern,
 };
 use actionlint_project_model::{
-    DocumentOrigin, EvaluationPoint, Project, ProjectDocument, evaluation_point,
+    CallChainOutcome, DocumentOrigin, EvaluationPoint, OriginGuards, Project, ProjectDocument,
+    call_chain_outcome, caller_establishes_the_failure, evaluation_point,
+    outcome_through_the_origin_step,
 };
 use actionlint_rule_api::{
     DeclaredCode, InvalidRuleDeclaration, RuleCode, RuleDeclaration, RuleDefaultState,
@@ -18,10 +20,6 @@ use actionlint_workflow_documents::model::{
     Document, JobKind, StepExecution, Templated, step_sequences_of, steps_in_sequence,
 };
 
-use crate::call_chain_outcome::{
-    CallChainOutcome, OriginGuards, call_chain_outcome, caller_establishes_the_failure,
-    outcome_through_the_origin_step,
-};
 use crate::directives::{
     DirectiveDefect, DirectivePlacement, LineRange, RuleCheck, SuppressionDirective,
     SuppressionSelector, directives_of, line_of,

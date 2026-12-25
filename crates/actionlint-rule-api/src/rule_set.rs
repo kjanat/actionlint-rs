@@ -5,13 +5,13 @@ use std::fmt;
 use std::panic::{self, AssertUnwindSafe};
 use std::rc::Rc;
 
-use actionlint_analysis_cancellation::{CancellationCheckpoint, UncancellableAnalysis};
 use actionlint_diagnostic::{
     Diagnostic, DiagnosticCode, Fix, GithubRejection, IncompleteRuleAnalysis, InvalidIdentifier,
     Location, ReportedText, RuleId, Severity,
 };
+use actionlint_project_model::cancellation::{CancellationCheckpoint, UncancellableAnalysis};
+use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 
-use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::{LoadRejectionsReportedByRules, RuleContext};
 use crate::reporter::{PanicPayload, Reporter, RuleDefect, UnevaluatedRulePlace};
 use crate::rule::{

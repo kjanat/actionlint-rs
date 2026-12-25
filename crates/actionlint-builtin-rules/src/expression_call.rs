@@ -6,11 +6,11 @@ use actionlint_github_actions_expressions::expression_problems::{
     ExpressionProblemKind, JsonArgumentDefect,
 };
 use actionlint_github_actions_expressions::runner_values::LooseJsonSyntaxErrorReason;
+use actionlint_project_model::typed_expressions::{ExpressionMeaning, ExpressionOccurrence};
 use actionlint_rule_api::{
     Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
-use actionlint_typed_project_expressions::{ExpressionMeaning, ExpressionOccurrence};
 
 use crate::expression_rule_support::{
     EventNamesAndSubexpressionTypes, PossibleEventNames, analyzed_problems, character_name,

@@ -1,7 +1,6 @@
 use indoc::indoc;
 use std::path::Path;
 
-use actionlint_analysis_cancellation::{AnalysisCancellationRequester, AnalysisCancelled};
 use actionlint_host_interfaces::{
     CachedRevisionResolution, CommitId, CommittedFileLocation, InMemoryFileSystem,
     InMemoryRemoteRepositoryFiles, RemoteFileContent, RemoteFileLocation, RemoteRepository,
@@ -9,6 +8,7 @@ use actionlint_host_interfaces::{
     RevisionResolution,
 };
 use actionlint_project_discovery::discover_directory_selecting;
+use actionlint_project_model::cancellation::{AnalysisCancellationRequester, AnalysisCancelled};
 use actionlint_project_model::{
     ActionDeclaration, ActionIdentity, DocumentKind, DocumentOrigin, DocumentRole, Project,
     ReferenceUnavailability, UsesResolution,

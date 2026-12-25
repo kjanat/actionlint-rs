@@ -6,15 +6,17 @@ use actionlint::builtin_rules::{
     script_reader_choice,
 };
 use actionlint::diagnostic::DiagnosticWording;
-use actionlint::project_model::{
-    Project, ProjectBuilder, ProjectDocument, StepSite, UndeterminedShell,
-};
-use actionlint::rule_api::CallGraphAndTypedExpressions;
 use actionlint::source_text::{ByteOffset, SourceText, Span};
 use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
 use actionlint_project_discovery::classify_named_file;
+use actionlint_project_model::typed_expressions::{
+    CallGraphAndTypedExpressions, ExpressionOccurrence, ExpressionOwner,
+};
+use actionlint_project_model::{
+    Project, ProjectBuilder, ProjectDocument, StepSite, UndeterminedShell,
+};
 use actionlint_run_script_reading::{
     EnvironmentVariableAccess, ShellVariableName, UNCLOSED_OPENING_BRACE_LIMIT,
     UnlistedEnvironmentReadForm, read_script,
@@ -23,7 +25,6 @@ use actionlint_shell_command_analysis::{
     CustomShells, ShellInputOtherThanTheScriptFile, UndeterminedShellArguments,
     UnsupportedShellInvocation,
 };
-use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
 use actionlint_workflow_documents::model::{
     AliasUseSite, Container, EnvironmentVariables, Job, JobKind, RunScriptStep, Step,
     StepExecution, StepRunningJob, StepSequenceOwner, Templated, TemplatedMappingEntry, Workflow,

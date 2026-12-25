@@ -1,9 +1,9 @@
+use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_workflow_documents::model::{Defaults, JobKind, Step, StepExecution, Templated};
 use actionlint_workflow_documents::model_queries::{
     RunnerKnowledge, UndeterminedRunnerPlatform, runner_knowledge_of_job,
 };
 
-use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::{Scope, ScopeOwner};
 use crate::subject::{NotACallSite, NothingPrecedes, Occurrence, Subject};
 use crate::subjects::step_context::step_scope;

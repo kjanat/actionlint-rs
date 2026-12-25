@@ -1,9 +1,8 @@
 use actionlint_project_model::ProjectDocument;
-use actionlint_typed_project_expressions::{
-    ConditionOccurrence, ExpressionOccurrence, ExpressionOwner,
+use actionlint_project_model::typed_expressions::{
+    CallGraphAndTypedExpressions, ConditionOccurrence, ExpressionOccurrence, ExpressionOwner,
 };
 
-use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::{Scope, ScopeOwner};
 use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
 use crate::subjects::step_context::{StepSettings, step_settings_per_invocation};

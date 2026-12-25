@@ -3,8 +3,8 @@ use actionlint_github_actions_expressions::syntax::{
     ComparisonOperator, Expression as ExpressionTree, ExpressionKind,
 };
 use actionlint_github_actions_expressions::value_types::ValueType;
+use actionlint_project_model::typed_expressions::{ExpressionMeaning, ExpressionOccurrence};
 use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
-use actionlint_typed_project_expressions::{ExpressionMeaning, ExpressionOccurrence};
 
 use crate::expression_rule_support::{evaluated_subexpressions, source_span};
 

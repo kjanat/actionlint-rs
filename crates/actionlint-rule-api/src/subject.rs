@@ -1,6 +1,6 @@
+use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_project_model::{UnavailableReference, UsesLocation};
 
-use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::Scope;
 
 pub trait Subject: 'static {

@@ -8,9 +8,6 @@ use actionlint_github_actions_expressions::type_inference::{
     ContextTypes, ExpressionEnvironment, analyze_expression,
 };
 use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
-use actionlint_project_model::{
-    Project, ProjectDocument, StepPosition, StepSite, UsesResolution, UsesSiteId,
-};
 use actionlint_workflow_documents::model::{
     ActionExecution, ActionManifest, Job, JobKind, Matrix, MatrixCombination, RawValue,
     RawValueKind, ScalarValue, Step, StepExecution, StepSequenceItem, StepSequenceItems,
@@ -19,11 +16,15 @@ use actionlint_workflow_documents::model::{
     WorkflowDispatchInputs,
 };
 
-use crate::context_property_tables::{
+use crate::documents::ProjectDocument;
+use crate::github_event_payloads::documented_event_payload_type;
+use crate::project::Project;
+use crate::step_sites::{StepPosition, StepSite};
+use crate::typed_expressions::context_property_tables::{
     github_context_type, github_context_type_with_event, job_context_type, runner_context_type,
     secrets_context_type, strategy_context_type, string_map_type,
 };
-use crate::event_payload_typing::documented_event_payload_type;
+use crate::uses_sites::{UsesResolution, UsesSiteId};
 
 fn base_context_types() -> ContextTypes {
     ContextTypes::new()
@@ -647,15 +648,15 @@ fn declared_outputs_base(manifest: &ActionManifest) -> ObjectType {
 mod tests {
     use actionlint_github_actions_expressions::context_names::ContextName;
     use actionlint_github_actions_expressions::value_types::ValueType;
-    use actionlint_project_model::{
-        DocumentKind, DocumentRole, ProjectBuilder, StepPosition, step_sites_of,
-    };
-    use actionlint_workflow_documents::model::StepSequenceOwner;
+    use actionlint_workflow_documents::model::{DocumentKind, StepSequenceOwner};
     use indoc::formatdoc;
 
     use super::{
         StepSequenceContextTypes, job_context_types_without_steps, workflow_context_types,
     };
+    use crate::documents::DocumentRole;
+    use crate::project::ProjectBuilder;
+    use crate::step_sites::{StepPosition, step_sites_of};
 
     #[test]
     fn a_step_sequence_types_each_step_once_and_extends_the_steps_context_in_order() {

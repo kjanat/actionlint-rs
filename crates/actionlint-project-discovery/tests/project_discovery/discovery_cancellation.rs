@@ -1,15 +1,15 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use actionlint_analysis_cancellation::{
-    AnalysisCancellation, AnalysisCancellationRequester, AnalysisCancelled,
-};
 use actionlint_host_interfaces::{
     DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, InMemoryFileSystem,
 };
 use actionlint_project_discovery::{
     DiscoveryError, RequestedFileInProjectRoot, RequestedPathsInProjectRoot,
     discover_requested_paths,
+};
+use actionlint_project_model::cancellation::{
+    AnalysisCancellation, AnalysisCancellationRequester, AnalysisCancelled,
 };
 
 use crate::outside_git;

@@ -2,11 +2,11 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
 use actionlint_github_actions_expressions::value_types::ValueType;
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
-use actionlint_source_text::Span;
-use actionlint_typed_project_expressions::{
+use actionlint_project_model::typed_expressions::{
     ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
 };
+use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{StepExecution, Templated, TemplatedMappingEntry};
 
 use crate::expression_reference::reported_reference_spans;

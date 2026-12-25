@@ -5,10 +5,12 @@ use actionlint_workflow_documents::model::{
     TRIGGER_EVENT_NAMES, TriggerConfiguration, TriggerEvent, TriggerEventName, Workflow,
 };
 
-use crate::event_payload_shapes::{
+use crate::github_event_payloads::event_payload_shapes::{
     EventPayload, OtherPayloadProperties, PayloadObject, PayloadShape,
 };
-use crate::event_payload_table::{EVENT_PAYLOADS, PAYLOAD_OBJECTS, PAYLOAD_SHAPES, PROPERTY_NAMES};
+use crate::github_event_payloads::event_payload_table::{
+    EVENT_PAYLOADS, PAYLOAD_OBJECTS, PAYLOAD_SHAPES, PROPERTY_NAMES,
+};
 
 fn trigger_event_name(event: TriggerEvent) -> &'static str {
     TRIGGER_EVENT_NAMES

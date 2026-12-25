@@ -12,10 +12,9 @@ layer          = 3
 compile-target = "portable"
 
 [dependencies]
-actionlint-analysis-cancellation = { workspace = true }
-actionlint-host-interfaces       = { workspace = true }
-actionlint-project-model         = { workspace = true }
-actionlint-source-text           = { workspace = true }
+actionlint-host-interfaces = { workspace = true }
+actionlint-project-model   = { workspace = true }
+actionlint-source-text     = { workspace = true }
 
 [dev-dependencies]
 indoc                     = { workspace = true }

@@ -12,7 +12,6 @@ layer          = 4
 compile-target = "portable"
 
 [dependencies]
-actionlint-analysis-cancellation  = { workspace = true }
 actionlint-analysis-engine        = { workspace = true }
 actionlint-builtin-rules          = { workspace = true }
 actionlint-configuration          = { workspace = true }

@@ -4,8 +4,8 @@ use actionlint_analysis_engine::analyze;
 use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
 use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::typed_expressions::{ExpressionMeaning, ExpressionOccurrence};
 use actionlint_rule_api::{Expression, Job, Reporter, Rule, RuleContext, RuleMetadata, RuleSet};
-use actionlint_typed_project_expressions::{ExpressionMeaning, ExpressionOccurrence};
 use actionlint_workflow_documents::model_queries::MatrixDomains;
 use indoc::indoc;
 

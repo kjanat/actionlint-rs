@@ -1,9 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
 use actionlint_rule_api::{
     Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_typed_project_expressions::ExpressionOccurrence;
 
 use crate::expression_rule_support::{
     evaluated_subexpressions, source_span, verbatim_expression_text,

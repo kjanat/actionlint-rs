@@ -4,9 +4,6 @@ use std::fmt;
 use std::io;
 use std::path::PathBuf;
 
-use actionlint_analysis_cancellation::{
-    AnalysisCancellation, AnalysisCancelled, CancellationCheckpoint,
-};
 use actionlint_host_interfaces::{
     CachedRevisionResolution, CommittedFileLocation, DirectoryEntryKind, FileSystem,
     FileSystemFailure, RemoteCommit, RemoteFileContent, RemoteFileLocation, RemoteRepository,
@@ -14,6 +11,9 @@ use actionlint_host_interfaces::{
     RevisionResolution,
 };
 use actionlint_project_discovery::{DiscoveredProject, classify_discovered_file};
+use actionlint_project_model::cancellation::{
+    AnalysisCancellation, AnalysisCancelled, CancellationCheckpoint,
+};
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionId, ActionIdentity, CachedAnswerAfterRefetchFailure,
     CheckoutBeforeStep, DocumentId, DocumentKind, DocumentRole, Project, ProjectBuilderError,

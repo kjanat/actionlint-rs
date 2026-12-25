@@ -57,9 +57,6 @@ pub use crate::enforced_lifecycle_policies::{
 pub use crate::enforced_lifecycle_policies::{
     DownloadedPolicyDocuments, EnforcedLifecyclePolicyError, EnforcedLifecyclePolicyProblem,
 };
-pub use actionlint_analysis_cancellation::{
-    AnalysisCancellation, AnalysisCancellationRequester, AnalysisCancelled,
-};
 pub use actionlint_analysis_engine::{AnalysisReport, analyze, unavailability_reason};
 pub use actionlint_host_interfaces::{
     CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS, FileSystem, GitRepository,
@@ -75,6 +72,9 @@ pub use actionlint_plugin_host::{
 };
 pub use actionlint_plugin_registry::{PluginReference, PluginResolutionError};
 pub use actionlint_project_model::RepositoryFileScope;
+pub use actionlint_project_model::cancellation::{
+    AnalysisCancellation, AnalysisCancellationRequester, AnalysisCancelled,
+};
 pub use actionlint_report_rendering::{
     JsonIncompletenessNote, JsonReport, ProjectAnalysis, TerminalColors, json_report,
     render_check_summary, render_json_report, render_pretty_report,

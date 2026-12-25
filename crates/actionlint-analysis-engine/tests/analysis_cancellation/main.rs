@@ -1,9 +1,9 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use actionlint_analysis_cancellation::AnalysisCancellationRequester;
 use actionlint_analysis_engine::{analyze, analyze_until_cancelled};
 use actionlint_diagnostic::Severity;
+use actionlint_project_model::cancellation::AnalysisCancellationRequester;
 use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, ProjectBuilder, ProjectDocument,
 };

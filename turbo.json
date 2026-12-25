@@ -170,11 +170,11 @@
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
-				"!crates/actionlint-typed-project-expressions/src/event_payload_table.rs",
+				"!crates/actionlint-project-model/src/github_event_payloads/event_payload_table.rs",
 				"mise.toml"
 			],
 			"outputs": [
-				"crates/actionlint-typed-project-expressions/src/event_payload_table.rs"
+				"crates/actionlint-project-model/src/github_event_payloads/event_payload_table.rs"
 			]
 		},
 		"//#record:loose-mappings": {

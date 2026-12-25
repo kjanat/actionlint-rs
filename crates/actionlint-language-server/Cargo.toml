@@ -16,9 +16,9 @@ actionlint                            = { workspace = true }
 actionlint-github-actions-expressions = { workspace = true }
 actionlint-host-interfaces            = { workspace = true }
 actionlint-project-discovery          = { workspace = true }
+actionlint-project-model              = { workspace = true }
 actionlint-run-script-reading         = { workspace = true }
 actionlint-shell-command-analysis     = { workspace = true }
-actionlint-typed-project-expressions  = { workspace = true }
 actionlint-workflow-documents         = { workspace = true }
 actionlint-yaml-syntax                = { workspace = true }
 indoc                                 = { workspace = true }

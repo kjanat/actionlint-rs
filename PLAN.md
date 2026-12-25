@@ -334,10 +334,10 @@ What a rule reads beyond its subject lives with the data it is computed from:
   inputs.
 - `actionlint-project-model` holds `ProjectCallGraph`, the calls between the
   files of a project, and the shell, working directory, environment and
-  checkout of each step.
-- `actionlint-typed-project-expressions` holds `TypedProjectExpressions`, every
-  expression of the project typed with the contexts and event payloads
-  available where it stands.
+  checkout of each step. Its module `typed_expressions` holds
+  `TypedProjectExpressions`, every expression of the project typed with the
+  contexts and event payloads available where it stands. Its function
+  `call_chain_outcome` tells whether every call of a chain runs.
 
 `actionlint-rule-api` passes `CallGraphAndTypedExpressions` to
 `Subject::occurrences`.
@@ -472,9 +472,7 @@ that `actionlint-webassembly-bindings` depends on.
 | 1     | `actionlint-github-actions-expressions`  | expression parser, .NET value rules, types, constants, taint tracing   |
 | 1     | `actionlint-glob-matching`               | syntax and matching of filter patterns and runner label patterns       |
 | 1     | `actionlint-workflow-documents`          | `read_document`, template tree, model and queries, lowering, dialects  |
-| 1     | `actionlint-analysis-cancellation`       | cooperative cancellation of a running analysis                         |
-| 2     | `actionlint-project-model`               | `Project`, call graph, step settings, runner support and lifecycles    |
-| 2     | `actionlint-typed-project-expressions`   | every expression of the project with its type                          |
+| 2     | `actionlint-project-model`               | `Project`, call graph, typed expressions, runner support, cancellation |
 | 2     | `actionlint-rule-api`                    | `Rule`, `Subject`, `RuleContext`, `Reporter`                           |
 | 2     | `actionlint-builtin-rules`               | the rules, workflow command lines and environment file records         |
 | 2     | `actionlint-suppression-policy`          | inline directives, configured ignores, thresholds                      |
@@ -511,10 +509,9 @@ Each step ends when its exit condition holds in CI.
    `UsesReference`. Exit: every workflow and action manifest in the corpus
    lowers, and round-trips its source spans.
 4. **Engine and first rules.** `actionlint-rule-api`,
-   `actionlint-typed-project-expressions`, `actionlint-analysis-engine`, plus
-   `unpinned-reference`, `cron syntax`, `shell-name`, `unknown-input` and
-   `executable-bit`. Exit: each rule runs on job steps and composite steps from
-   one implementation.
+   `actionlint-analysis-engine`, plus `unpinned-reference`, `cron syntax`,
+   `shell-name`, `unknown-input` and `executable-bit`. Exit: each rule runs on
+   job steps and composite steps from one implementation.
 5. **Check command.** `actionlint-command-line` with `check` and the JSON and
    pretty formats. Exit: `actionlint check` lints this repository.
 6. **Discovery, resolution, scripts.** Local actions, reusable workflows, remote

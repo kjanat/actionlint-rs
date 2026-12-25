@@ -9,10 +9,11 @@ use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, 
 use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
 use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::StepSite;
-use actionlint_source_text::Span;
-use actionlint_typed_project_expressions::{
-    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner, declared_event_names,
+use actionlint_project_model::github_event_payloads::declared_event_names;
+use actionlint_project_model::typed_expressions::{
+    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
 };
+use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
     EmbeddedExpression, Job, StepSequenceOwner, TriggerEventName, Workflow,
 };

@@ -3,8 +3,8 @@ use actionlint_github_actions_expressions::syntax::{
     RUNNER_EXPRESSION_LENGTH_LIMIT, SyntaxError, SyntaxErrorKind, TokenKind, UnexpectedInput,
     runner_expression_length,
 };
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
 use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
-use actionlint_typed_project_expressions::ExpressionOccurrence;
 use actionlint_workflow_documents::model::{InterpolatedSegment, InterpolatedText};
 
 use crate::expression_rule_support::{

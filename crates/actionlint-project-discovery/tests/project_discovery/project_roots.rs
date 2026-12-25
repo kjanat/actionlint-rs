@@ -1,12 +1,12 @@
 use std::path::{Path, PathBuf};
 
-use actionlint_analysis_cancellation::AnalysisCancellation;
 use actionlint_host_interfaces::InMemoryFileSystem;
 use actionlint_project_discovery::{
     LocatedProjectRoot, RequestedFileInProjectRoot, RequestedPathsInProjectRoot,
     discover_requested_paths, display_path_from_working_directory, lexically_normalized_path,
     locate_project_root,
 };
+use actionlint_project_model::cancellation::AnalysisCancellation;
 use actionlint_project_model::{DocumentKind, DocumentRole};
 
 use crate::{built, documents, outside_git, workflow};

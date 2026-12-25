@@ -1,6 +1,6 @@
 use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 
-use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::{Scope, ScopeOwner};
 use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
 

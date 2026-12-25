@@ -2,8 +2,8 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_actions_expressions::syntax::{
     Expression as ExpressionNode, ExpressionKind, LogicalOperator,
 };
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
 use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
-use actionlint_typed_project_expressions::ExpressionOccurrence;
 
 use crate::expression_rule_support::{source_span, subexpressions};
 

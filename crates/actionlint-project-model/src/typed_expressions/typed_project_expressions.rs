@@ -1,12 +1,13 @@
 use std::cell::OnceCell;
 
 use actionlint_github_actions_expressions::value_types::ValueType;
-use actionlint_project_model::{Project, step_sites_of};
 use actionlint_workflow_documents::model::{
     EmbeddedExpression, ReusableWorkflowCallJob, Spanned, Templated, TemplatedMappingEntry,
 };
 
-use crate::expression_occurrences::{
+use crate::project::Project;
+use crate::step_sites::step_sites_of;
+use crate::typed_expressions::expression_occurrences::{
     CollectedExpressions, ConditionOccurrence, ExpressionMeaning, ExpressionOccurrence,
     collect_expressions,
 };

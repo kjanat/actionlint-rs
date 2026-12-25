@@ -4,8 +4,8 @@ use actionlint_github_actions_expressions::constant_evaluation::{
 };
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_github_actions_expressions::runner_values::LooseJsonValue;
+use actionlint_project_model::typed_expressions::{ExpressionOccurrence, ExpressionPlacement};
 use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
-use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionPlacement};
 
 pub struct InsertedMapping;
 

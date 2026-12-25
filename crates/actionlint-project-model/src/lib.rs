@@ -1,7 +1,10 @@
 mod actions;
+mod call_chain_outcome;
 mod call_graph;
+pub mod cancellation;
 mod documents;
 mod evaluation_points;
+pub mod github_event_payloads;
 mod inherited_environment;
 mod project;
 mod project_call_graph;
@@ -9,12 +12,17 @@ mod repository_files;
 pub mod runner_inventory_and_support_lifecycle;
 mod step_site_settings;
 mod step_sites;
+pub mod typed_expressions;
 mod unavailable_references;
 mod uses_sites;
 mod workflow_names;
 mod workspace_checkouts;
 
 pub use crate::actions::{Action, ActionDeclaration, ActionId, ActionIdentity};
+pub use crate::call_chain_outcome::{
+    CallChainOutcome, OriginGuards, call_chain_outcome, caller_establishes_the_failure,
+    outcome_through_the_origin_step,
+};
 pub use crate::call_graph::{
     CacheModeGrant, CallableInput, CallableInterface, CallableSecret, CallerGrants,
     PermissionGrant, WorkflowCallSite, WorkflowCallTrigger, WorkflowInvocation,

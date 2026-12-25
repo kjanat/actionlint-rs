@@ -1,13 +1,9 @@
-mod call_chain_outcome;
 mod directives;
 mod go_code_correspondence;
 mod go_rule_correspondence;
 mod policy;
 mod rule_name_resolution;
 
-pub use crate::call_chain_outcome::{
-    CallChainOutcome, call_chain_outcome, caller_establishes_the_failure,
-};
 pub use crate::directives::{
     DirectiveDefect, DirectivePlacement, DirectiveSelector, DocumentDirectives, InvalidDirective,
     LineRange, RuleCheck, SuppressionDirective, SuppressionSelector, directives_of,

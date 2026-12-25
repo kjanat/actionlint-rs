@@ -4,10 +4,10 @@ use std::path::PathBuf;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, OnceLock};
 
-use actionlint_analysis_cancellation::{AnalysisCancellation, AnalysisCancelled};
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_analysis_engine::sort_diagnostics;
 use actionlint_analysis_engine::{AnalysisReport, analyze_until_cancelled};
+use actionlint_project_model::cancellation::{AnalysisCancellation, AnalysisCancelled};
 
 use crate::configuration_messages::{
     runner_snapshot_problem_help, runner_snapshot_problem_statement,

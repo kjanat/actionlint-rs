@@ -2,15 +2,12 @@ use actionlint_diagnostic::{
     Blocking, Completeness, Diagnostic, DiagnosticCode, GithubRejection, Location, RuleId, Severity,
 };
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole,
-    EvaluationPoint, Project, ProjectBuilder, UsesResolution,
+    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
+    ProjectBuilder, UsesResolution,
 };
 use actionlint_rule_api::{DeclaredCode, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_suppression_policy::{
-    CallChainOutcome, RemoteFindingVisibility, SuppressionPolicy, apply_policy, call_chain_outcome,
-    caller_establishes_the_failure,
-};
+use actionlint_suppression_policy::{RemoteFindingVisibility, SuppressionPolicy, apply_policy};
 use indoc::indoc;
 
 const CALLING_WORKFLOW: &str = indoc! {r#"
@@ -97,71 +94,6 @@ const CALLING_WORKFLOW: &str = indoc! {r#"
         if: ${{ false }}
         uses: octo/flows/.github/workflows/called.yml@v1
 "#};
-
-const EXPECTED_OUTCOMES: [(&str, Option<CallChainOutcome>); 17] = [
-    ("ordinary", Some(CallChainOutcome::EveryCallInTheChainRuns)),
-    (
-        "skipped-job",
-        Some(CallChainOutcome::CallSkippedByConstantCondition),
-    ),
-    (
-        "skipped-step",
-        Some(CallChainOutcome::CallSkippedByConstantCondition),
-    ),
-    (
-        "empty-string-condition",
-        Some(CallChainOutcome::CallSkippedByConstantCondition),
-    ),
-    (
-        "text-condition",
-        Some(CallChainOutcome::EveryCallInTheChainRuns),
-    ),
-    (
-        "tolerated-step",
-        Some(CallChainOutcome::FailureToleratedByContinueOnErrorOfStep),
-    ),
-    (
-        "tolerated-step-by-expression",
-        Some(CallChainOutcome::FailureToleratedByContinueOnErrorOfStep),
-    ),
-    (
-        "untolerated-step",
-        Some(CallChainOutcome::EveryCallInTheChainRuns),
-    ),
-    (
-        "tolerated-job",
-        Some(CallChainOutcome::FailureToleratedByContinueOnErrorOfJob),
-    ),
-    (
-        "runtime-condition",
-        Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime),
-    ),
-    (
-        "interpolated-condition",
-        Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime),
-    ),
-    (
-        "condition-with-syntax-error",
-        Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime),
-    ),
-    (
-        "runtime-continue-on-error",
-        Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime),
-    ),
-    (
-        "through-outer",
-        Some(CallChainOutcome::EveryCallInTheChainRuns),
-    ),
-    (
-        "through-skipping-outer",
-        Some(CallChainOutcome::CallSkippedByConstantCondition),
-    ),
-    ("unresolved", None),
-    (
-        "skipped-reusable-workflow-call",
-        Some(CallChainOutcome::CallSkippedByConstantCondition),
-    ),
-];
 
 const INNER_ACTION: &str = indoc! {r#"
     name: Inner
@@ -394,27 +326,6 @@ fn blocking_per_call<'job>(
 }
 
 #[test]
-fn each_call_chain_has_the_outcome_its_conditions_give() {
-    let calling = calling_project();
-    let outcomes: Vec<(&str, Option<CallChainOutcome>)> = calling
-        .calls
-        .iter()
-        .map(|(job, call)| {
-            (
-                job.as_str(),
-                call_chain_outcome(
-                    &calling.project,
-                    *call,
-                    calling.origin_of(job),
-                    EvaluationPoint::StepRun,
-                ),
-            )
-        })
-        .collect();
-    similar_asserts::assert_eq!(actual: outcomes, expected: EXPECTED_OUTCOMES);
-}
-
-#[test]
 fn a_remote_failure_reached_by_a_step_blocks_only_through_a_call_that_always_runs() {
     let calling = calling_project();
     let jobs = [
@@ -498,7 +409,7 @@ fn a_remote_workflow_load_failure_blocks_through_every_call_and_an_action_one_th
 #[test]
 fn a_remote_finding_that_github_accepts_or_without_a_call_never_blocks() {
     let calling = calling_project();
-    let jobs: Vec<&str> = EXPECTED_OUTCOMES.iter().map(|(job, _)| *job).collect();
+    let jobs: Vec<&str> = calling.calls.iter().map(|(job, _)| job.as_str()).collect();
     let reported_without_blocking: Vec<_> = jobs
         .iter()
         .map(|job| (*job, vec![Blocking::ReportedWithoutBlocking]))
@@ -696,53 +607,6 @@ fn a_remote_failure_at_the_load_of_an_always_called_action_blocks_in_any_inner_s
             Blocking::BlocksTheCheck,
             Blocking::BlocksTheCheck,
             Blocking::BlocksTheCheck,
-        ]
-    );
-}
-
-#[test]
-fn only_a_finding_at_workflow_load_establishes_its_failure_through_a_call_chain_that_may_not_run() {
-    let points = [
-        EvaluationPoint::WorkflowLoad,
-        EvaluationPoint::ActionLoadAtTheUsingStep,
-        EvaluationPoint::JobSetUp,
-        EvaluationPoint::StepEnvironmentOrCondition,
-        EvaluationPoint::StepRun,
-    ];
-    let established: Vec<(EvaluationPoint, Vec<CallChainOutcome>)> = points
-        .into_iter()
-        .map(|point| {
-            let outcomes = [
-                CallChainOutcome::EveryCallInTheChainRuns,
-                CallChainOutcome::FailureToleratedByContinueOnErrorOfStep,
-                CallChainOutcome::FailureToleratedByContinueOnErrorOfJob,
-                CallChainOutcome::CallDependsOnConditionDecidedAtRuntime,
-                CallChainOutcome::CallSkippedByConstantCondition,
-            ]
-            .into_iter()
-            .filter(|outcome| caller_establishes_the_failure(point, *outcome))
-            .collect();
-            (point, outcomes)
-        })
-        .collect();
-    let only_every_call = || vec![CallChainOutcome::EveryCallInTheChainRuns];
-    similar_asserts::assert_eq!(
-        actual: established,
-        expected: [
-            (
-                EvaluationPoint::WorkflowLoad,
-                vec![
-                    CallChainOutcome::EveryCallInTheChainRuns,
-                    CallChainOutcome::FailureToleratedByContinueOnErrorOfStep,
-                    CallChainOutcome::FailureToleratedByContinueOnErrorOfJob,
-                    CallChainOutcome::CallDependsOnConditionDecidedAtRuntime,
-                    CallChainOutcome::CallSkippedByConstantCondition,
-                ],
-            ),
-            (EvaluationPoint::ActionLoadAtTheUsingStep, only_every_call()),
-            (EvaluationPoint::JobSetUp, only_every_call()),
-            (EvaluationPoint::StepEnvironmentOrCondition, only_every_call()),
-            (EvaluationPoint::StepRun, only_every_call()),
         ]
     );
 }
