@@ -234,9 +234,11 @@ fn a_document_beyond_a_limit_of_this_linter_names_the_limit_as_its_reason_for_in
         actual: [
             source_and_reading_of(DocumentKind::Workflow, &deeply_nested)
                 .1
+                .yaml_stream
                 .reasons_for_incompleteness,
             source_and_reading_of(DocumentKind::Workflow, within_the_limits)
                 .1
+                .yaml_stream
                 .reasons_for_incompleteness,
         ],
         expected: [vec![OmissionReason::NestingDepthLimitExceeded], vec![]]

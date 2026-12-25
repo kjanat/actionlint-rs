@@ -245,8 +245,7 @@ const REASON_SEPARATOR: &str = " -- ";
 /// [documentation]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L600
 pub fn directives_of(document: &ProjectDocument, rules: &[RuleDeclaration]) -> DocumentDirectives {
     let mut found = DocumentDirectives::default();
-    let layout = document.layout();
-    for comment in &layout.comments {
+    for comment in &document.layout().yaml_stream.comments {
         let Some(untrimmed) = document.source().slice(comment.text_span) else {
             continue;
         };

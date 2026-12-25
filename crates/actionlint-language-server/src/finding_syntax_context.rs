@@ -1,5 +1,5 @@
 use actionlint::source_text::{SourceText, Span};
-use actionlint_yaml_syntax::{Node, NodeKind, ScalarStyle, YamlStream, parse_yaml};
+use actionlint_yaml_syntax::{Node, NodeKind, NodePathSegment, ScalarStyle, YamlStream};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum YamlPathSegment {
@@ -29,7 +29,7 @@ pub enum FindingSyntaxContext {
 }
 
 impl FindingSyntaxContext {
-    pub fn holds_in(&self, latest: Option<&ParsedYamlText<'_>>, span: Span) -> bool {
+    pub fn holds_in(&self, latest: Option<ParsedYamlText<'_>>, span: Span) -> bool {
         match self {
             Self::OriginIsNotAWorkflowOrActionManifest => true,
             Self::YamlNode(_) | Self::OutsideEveryYamlNode => {
@@ -39,39 +39,47 @@ impl FindingSyntaxContext {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct ParsedYamlText<'text> {
     text: &'text str,
-    stream: YamlStream,
+    stream: &'text YamlStream,
 }
 
 impl<'text> ParsedYamlText<'text> {
-    pub fn of_source(source: &'text SourceText) -> Self {
+    pub fn new(source: &'text SourceText, stream: &'text YamlStream) -> Self {
         Self {
             text: source.text(),
-            stream: parse_yaml(source),
+            stream,
         }
     }
 
     pub fn context_of(&self, span: Span) -> FindingSyntaxContext {
-        self.yaml_node_context(span)
-            .map_or(FindingSyntaxContext::OutsideEveryYamlNode, |context| {
-                FindingSyntaxContext::YamlNode(context)
-            })
+        let Some(found) = self.stream.node_at_span(span) else {
+            return FindingSyntaxContext::OutsideEveryYamlNode;
+        };
+        FindingSyntaxContext::YamlNode(YamlNodeContext {
+            path: std::iter::once(YamlPathSegment::Document(found.document_index))
+                .chain(found.path.iter().map(|segment| self.path_segment(segment)))
+                .collect(),
+            enclosing_scalar: found.node.as_scalar().map(|scalar| EnclosingScalar {
+                style: scalar.style,
+                source_text: self.source_text_of(found.node.span),
+            }),
+        })
     }
 
-    fn yaml_node_context(&self, span: Span) -> Option<YamlNodeContext> {
-        let (index, document) = self
-            .stream
-            .documents
-            .iter()
-            .enumerate()
-            .find(|(_, document)| document.root.span.contains_span(span))?;
-        let mut path = vec![YamlPathSegment::Document(index)];
-        let enclosing_scalar = self.descend(&document.root, span, &mut path);
-        Some(YamlNodeContext {
-            path,
-            enclosing_scalar,
-        })
+    fn path_segment(&self, segment: &NodePathSegment<'_>) -> YamlPathSegment {
+        match segment {
+            NodePathSegment::KeyOfEntry { entry, .. } => {
+                YamlPathSegment::KeyOfEntry(self.key_text_of(&entry.key))
+            }
+            NodePathSegment::ValueOfEntry { entry, .. } => {
+                YamlPathSegment::ValueOfEntry(self.key_text_of(&entry.key))
+            }
+            NodePathSegment::SequenceItem { item_index, .. } => {
+                YamlPathSegment::SequenceItem(*item_index)
+            }
+        }
     }
 
     fn source_text_of(&self, span: Span) -> String {
@@ -90,50 +98,12 @@ impl<'text> ParsedYamlText<'text> {
             | NodeKind::Omitted(_) => self.source_text_of(key.span),
         }
     }
-
-    fn descend(
-        &self,
-        node: &Node,
-        span: Span,
-        path: &mut Vec<YamlPathSegment>,
-    ) -> Option<EnclosingScalar> {
-        match &node.kind {
-            NodeKind::Scalar(scalar) => Some(EnclosingScalar {
-                style: scalar.style,
-                source_text: self.source_text_of(node.span),
-            }),
-            NodeKind::Mapping(mapping) => {
-                for entry in &mapping.entries {
-                    let key = self.key_text_of(&entry.key);
-                    if entry.key.span.contains_span(span) {
-                        path.push(YamlPathSegment::KeyOfEntry(key));
-                        return self.descend(&entry.key, span, path);
-                    }
-                    if entry.value.span.contains_span(span) {
-                        path.push(YamlPathSegment::ValueOfEntry(key));
-                        return self.descend(&entry.value, span, path);
-                    }
-                }
-                None
-            }
-            NodeKind::Sequence(sequence) => {
-                let (index, item) = sequence
-                    .items
-                    .iter()
-                    .enumerate()
-                    .find(|(_, item)| item.span.contains_span(span))?;
-                path.push(YamlPathSegment::SequenceItem(index));
-                self.descend(item, span, path)
-            }
-            NodeKind::Alias(_) | NodeKind::Omitted(_) => None,
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use actionlint::source_text::{ByteOffset, SourceId};
-    use actionlint_yaml_syntax::{BlockScalarChompingIndicator, BlockScalarHeader};
+    use actionlint_yaml_syntax::{BlockScalarChompingIndicator, BlockScalarHeader, parse_yaml};
     use indoc::indoc;
 
     use super::*;
@@ -146,7 +116,7 @@ mod tests {
         )
         .unwrap();
         let source = SourceText::new(SourceId::new(0), "", text).unwrap();
-        ParsedYamlText::of_source(&source).context_of(span)
+        ParsedYamlText::new(&source, &parse_yaml(&source)).context_of(span)
     }
 
     fn value(key: &str) -> YamlPathSegment {

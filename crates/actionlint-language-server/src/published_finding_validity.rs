@@ -3,6 +3,7 @@ use std::path::Path;
 
 use actionlint::configuration::CONFIGURATION_FILE_CANDIDATES;
 use actionlint::source_text::{ByteOffset, SourceId, SourceText, Span};
+use actionlint_yaml_syntax::parse_yaml;
 use lsp_types::Range;
 
 use crate::finding_syntax_context::ParsedYamlText;
@@ -140,7 +141,15 @@ impl PublishedAnalysis {
     pub fn follow_text_changes(&mut self, path: &Path, texts: &[String]) {
         let history = TextHistory { texts };
         let latest_source = texts.last().and_then(|text| source_text(text));
-        let latest_yaml = OnceCell::new();
+        let latest_yaml_stream = OnceCell::new();
+        let latest_yaml = || {
+            latest_source.as_ref().map(|source| {
+                ParsedYamlText::new(
+                    source,
+                    latest_yaml_stream.get_or_init(|| parse_yaml(source)),
+                )
+            })
+        };
         for file in self.files.iter_mut().filter(|file| file.path == path) {
             for diagnostic in &mut file.diagnostics {
                 if diagnostic.validity == PublishedValidity::WithheldUntilTheRecheck {
@@ -149,11 +158,9 @@ impl PublishedAnalysis {
                 let Some(location) = history
                     .location_in_latest_text(diagnostic.diagnostic.range, &diagnostic.origin_text)
                     .filter(|location| {
-                        let latest = latest_yaml
-                            .get_or_init(|| latest_source.as_ref().map(ParsedYamlText::of_source));
                         diagnostic
                             .syntax_context
-                            .holds_in(latest.as_ref(), location.span)
+                            .holds_in(latest_yaml(), location.span)
                     })
                 else {
                     withhold(diagnostic);
@@ -204,11 +211,9 @@ impl PublishedAnalysis {
             let location = history
                 .location_in_latest_text(rewrite.range, &rewrite.origin_text)
                 .filter(|location| {
-                    let latest = latest_yaml
-                        .get_or_init(|| latest_source.as_ref().map(ParsedYamlText::of_source));
                     rewrite
                         .syntax_context
-                        .holds_in(latest.as_ref(), location.span)
+                        .holds_in(latest_yaml(), location.span)
                 });
             let edits_followed = rewrite
                 .rewrite
@@ -228,13 +233,7 @@ impl PublishedAnalysis {
         {
             let location = history
                 .location_in_latest_text(target.range, &target.origin_text)
-                .filter(|location| {
-                    let latest = latest_yaml
-                        .get_or_init(|| latest_source.as_ref().map(ParsedYamlText::of_source));
-                    target
-                        .syntax_context
-                        .holds_in(latest.as_ref(), location.span)
-                });
+                .filter(|location| target.syntax_context.holds_in(latest_yaml(), location.span));
             let content_reads: Option<Vec<Range>> = target
                 .content_reads
                 .iter()
@@ -354,7 +353,7 @@ mod tests {
             ByteOffset::from_usize(start + 3).unwrap(),
         )
         .unwrap();
-        ParsedYamlText::of_source(&source).context_of(span)
+        ParsedYamlText::new(&source, &parse_yaml(&source)).context_of(span)
     }
 
     fn analysis(depends_on: &[&str]) -> PublishedAnalysis {

@@ -4,7 +4,7 @@ use actionlint_workflow_documents::document_reading::first_yaml_syntax_problem_t
 use actionlint_workflow_documents::lowering::{LoweringProblem, LoweringProblemKind};
 use actionlint_workflow_documents::model::{ActionManifest, Document, DocumentKind, Workflow};
 use actionlint_workflow_documents::template_tree::TemplateProblem;
-use actionlint_yaml_syntax::{Comment, YamlSyntaxProblem};
+use actionlint_yaml_syntax::{YamlStream, YamlSyntaxProblem};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DocumentId(SourceId);
@@ -54,9 +54,9 @@ pub struct DocumentProblems {
     pub completeness: Completeness,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocumentLayout {
-    pub comments: Vec<Comment>,
+    pub yaml_stream: YamlStream,
     pub multi_line_scalars: Vec<Span>,
 }
 

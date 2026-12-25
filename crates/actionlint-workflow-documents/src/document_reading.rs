@@ -1,7 +1,6 @@
 use actionlint_source_text::{SourceText, Span};
 use actionlint_yaml_syntax::{
-    Comment, Node, NodeKind, OmissionReason, YamlStream, YamlSyntaxProblem, YamlSyntaxProblemKind,
-    parse_yaml,
+    Node, NodeKind, YamlStream, YamlSyntaxProblem, YamlSyntaxProblemKind, parse_yaml,
 };
 
 use crate::file_dialects::{file_dialect, github_rejects_the_file_for_a_yaml_syntax_problem};
@@ -12,28 +11,29 @@ use crate::template_tree::{TemplateProblem, TemplateProblemKind, read_template_t
 /// What GitHub reads in the text of one workflow file or action manifest.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DocumentReading {
+    /// Everything the parser read from the text, the parts that GitHub ignores included.
+    pub yaml_stream: YamlStream,
     /// The typed document. `None` when GitHub reads no document from the text.
     pub model: Option<Document>,
+    /// The syntax problems of `yaml_stream` up to where GitHub stops reading. Only the first one
+    /// that GitHub rejects the file for, when there is one.
     pub yaml_syntax_problems: Vec<YamlSyntaxProblem>,
     pub template_problems: Vec<TemplateProblem>,
     pub lowering_problems: Vec<LoweringProblem>,
-    /// The limits of this linter that cut the YAML tree short.
-    pub reasons_for_incompleteness: Vec<OmissionReason>,
-    pub comments: Vec<Comment>,
     /// The spans of the scalars that cover more than one line.
     pub multi_line_scalars: Vec<Span>,
 }
 
 /// Reads the text of one workflow file or action manifest as GitHub reads a file of that kind.
 pub fn read_document(source: &SourceText, kind: DocumentKind) -> DocumentReading {
-    let stream = parse_yaml(source);
+    let yaml_stream = parse_yaml(source);
+    let yaml_syntax_problems = yaml_syntax_problems_that_github_reads(&yaml_stream, kind);
     let mut reading = DocumentReading {
+        yaml_stream,
         model: None,
-        yaml_syntax_problems: yaml_syntax_problems_that_github_reads(&stream, kind),
+        yaml_syntax_problems,
         template_problems: Vec::new(),
         lowering_problems: Vec::new(),
-        reasons_for_incompleteness: stream.reasons_for_incompleteness.clone(),
-        comments: stream.comments.clone(),
         multi_line_scalars: Vec::new(),
     };
     if let Some(rejected) =
@@ -42,7 +42,7 @@ pub fn read_document(source: &SourceText, kind: DocumentKind) -> DocumentReading
         reading.yaml_syntax_problems = vec![rejected];
         return reading;
     }
-    let Some(yaml_document) = stream.documents.first() else {
+    let Some(yaml_document) = reading.yaml_stream.documents.first() else {
         reading.lowering_problems = vec![LoweringProblem::source_without_yaml_document()];
         return reading;
     };
@@ -66,7 +66,7 @@ pub fn read_document(source: &SourceText, kind: DocumentKind) -> DocumentReading
     }
     reading.model = match kind {
         DocumentKind::Workflow => {
-            let lowered = lower_workflow(&template, &stream.syntax_problems);
+            let lowered = lower_workflow(&template, &reading.yaml_stream.syntax_problems);
             reading.lowering_problems = lowered.problems;
             lowered.value.map(Document::WorkflowFile)
         }
@@ -78,7 +78,10 @@ pub fn read_document(source: &SourceText, kind: DocumentKind) -> DocumentReading
     };
     reading
         .lowering_problems
-        .extend(LoweringProblem::additional_yaml_documents(&stream, kind));
+        .extend(LoweringProblem::additional_yaml_documents(
+            &reading.yaml_stream,
+            kind,
+        ));
     reading
 }
 

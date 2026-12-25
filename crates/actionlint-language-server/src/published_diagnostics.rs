@@ -423,11 +423,10 @@ fn placed_text(
 }
 
 fn published_rewrite(
-    documents: &mut ParsedProjectDocuments<'_>,
+    project: &Project,
     rewrite: &DescribedRewrite,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
 ) -> Result<PublishedRewrite, UnplacedLocationReason> {
-    let project = documents.project;
     let origin = place(project, rewrite.location, uri_of)?;
     let edits = rewrite
         .edits
@@ -457,7 +456,7 @@ fn published_rewrite(
             std::iter::empty(),
             &origin.path,
         ),
-        syntax_context: documents.syntax_context_of(rewrite.location),
+        syntax_context: syntax_context_of(project, rewrite.location),
         rewrite: PublishedFix {
             title: rewrite.title.clone(),
             kind: CodeActionKind::REFACTOR_REWRITE,
@@ -476,34 +475,22 @@ fn published_rewrite(
     })
 }
 
-struct ParsedProjectDocuments<'project> {
-    project: &'project Project,
-    parsed: BTreeMap<SourceId, ParsedYamlText<'project>>,
-}
-
-impl<'project> ParsedProjectDocuments<'project> {
-    fn syntax_context_of(&mut self, origin: Location) -> FindingSyntaxContext {
-        let Some(document) = self
-            .project
-            .documents()
-            .iter()
-            .find(|document| document.source().id() == origin.source)
-        else {
-            return FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest;
-        };
-        self.parsed
-            .entry(origin.source)
-            .or_insert_with(|| ParsedYamlText::of_source(document.source()))
-            .context_of(origin.span)
-    }
+fn syntax_context_of(project: &Project, origin: Location) -> FindingSyntaxContext {
+    let Some(document) = project
+        .documents()
+        .iter()
+        .find(|document| document.source().id() == origin.source)
+    else {
+        return FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest;
+    };
+    ParsedYamlText::new(document.source(), &document.layout().yaml_stream).context_of(origin.span)
 }
 
 fn published_diagnostic(
-    documents: &mut ParsedProjectDocuments<'_>,
+    project: &Project,
     diagnostic: &Diagnostic,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
 ) -> Result<(PathBuf, Uri, PublishedDiagnostic), UnplacedLocationReason> {
-    let project = documents.project;
     let origin = place(project, diagnostic.origin(), uri_of)?;
     let related_information = diagnostic
         .reported_through()
@@ -560,7 +547,7 @@ fn published_diagnostic(
             diagnostic: lsp_diagnostic,
             fixes,
             origin_text: origin.text,
-            syntax_context: documents.syntax_context_of(diagnostic.origin()),
+            syntax_context: syntax_context_of(project, diagnostic.origin()),
             depends_on,
             validity: PublishedValidity::MatchesTheCurrentText,
         },
@@ -578,10 +565,6 @@ pub fn published_analysis(
     let mut links: Vec<PublishedNavigationLink> = Vec::new();
     let mut unplaced = Vec::new();
     for checked in projects {
-        let mut documents = ParsedProjectDocuments {
-            project: &checked.project,
-            parsed: BTreeMap::new(),
-        };
         for described in described_uses_locations(&checked.project) {
             let Ok(placed) = place(&checked.project, described.location, uri_of) else {
                 continue;
@@ -606,7 +589,7 @@ pub fn published_analysis(
                     std::iter::empty(),
                     &placed.path,
                 ),
-                syntax_context: documents.syntax_context_of(described.location),
+                syntax_context: syntax_context_of(&checked.project, described.location),
                 path: placed.path,
                 range: placed.range,
                 origin_text: placed.text,
@@ -641,7 +624,7 @@ pub fn published_analysis(
             }
         }
         for rewrite in uses_rewrites(&checked.project) {
-            let Ok(published) = published_rewrite(&mut documents, &rewrite, uri_of) else {
+            let Ok(published) = published_rewrite(&checked.project, &rewrite, uri_of) else {
                 continue;
             };
             let already_published = rewrites.iter().any(|earlier| {
@@ -654,7 +637,7 @@ pub fn published_analysis(
             }
         }
         for diagnostic in &checked.analysis.diagnostics {
-            match published_diagnostic(&mut documents, diagnostic, uri_of) {
+            match published_diagnostic(&checked.project, diagnostic, uri_of) {
                 Ok((path, uri, published)) => files
                     .entry(path.clone())
                     .or_insert_with(|| PublishedFile {

@@ -534,6 +534,7 @@ fn project_document_read_from(
         template_problems: reading.template_problems,
         lowering_problems: reading.lowering_problems,
         completeness: reading
+            .yaml_stream
             .reasons_for_incompleteness
             .iter()
             .map(|reason| {
@@ -548,7 +549,7 @@ fn project_document_read_from(
             .fold(Completeness::complete(), Completeness::combined_with),
     };
     let layout = DocumentLayout {
-        comments: reading.comments,
+        yaml_stream: reading.yaml_stream,
         multi_line_scalars: reading.multi_line_scalars,
     };
     ProjectDocument::new(source, kind, role, origin, reading.model, problems, layout)
