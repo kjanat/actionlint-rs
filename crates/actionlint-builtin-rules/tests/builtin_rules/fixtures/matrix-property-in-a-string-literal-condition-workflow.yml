@@ -1,0 +1,11 @@
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        1a: [x]
+        system: [y]
+    steps:
+      - run: echo
+        if: ${{ 'CONDITION' }}

@@ -1,0 +1,15 @@
+name: probe-composite-step-with-success-call-after-a-failed-composite-step
+description: Composite steps with success(), without a condition and with always() after a failed composite step
+runs:
+  using: composite
+  steps:
+    - run: exit 1
+      shell: bash
+    - if: success()
+      run: echo "the composite step with success() ran"
+      shell: bash
+    - run: echo "the composite step without a condition ran"
+      shell: bash
+    - if: always()
+      run: echo "the composite step with always() ran"
+      shell: bash

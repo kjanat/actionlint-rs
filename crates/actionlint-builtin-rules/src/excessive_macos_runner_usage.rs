@@ -331,12 +331,13 @@ fn job_condition_value(job: &Job, event: Option<&str>) -> Option<bool> {
         StaticCondition::Absent | StaticCondition::ConstantTrue => return Some(true),
         StaticCondition::ConstantFalse => return Some(false),
         StaticCondition::DependsOnRuntime => match job.condition.as_ref()? {
-            Condition::Implicit(expression)
-            | Condition::Templated(Templated::SingleExpression(expression)) => expression,
-            Condition::Templated(Templated::Literal(_) | Templated::Interpolated(_))
-            | Condition::Empty { .. } => return None,
+            Condition::Implicit(expression) | Condition::SingleExpression(expression) => expression,
+            Condition::Interpolated(_) | Condition::Empty { .. } => return None,
         },
     };
+    if !expression.syntax_errors.is_empty() {
+        return None;
+    }
     let evaluated = evaluate_constant(&substituted(&expression.expression, &|path| match path {
         ["github", "event_name"] => event.map(str::to_owned),
         [..] => None,

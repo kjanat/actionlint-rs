@@ -1,17 +1,16 @@
 use std::collections::BTreeSet;
 
 use actionlint_diagnostic::Location;
-use actionlint_github_actions_expressions::constant_condition_truth::{
-    ConditionTruth, constant_condition_truth,
-};
+use actionlint_github_actions_expressions::constant_condition_truth::ConditionTruth;
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
 use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_workflow_documents::model::{
-    Condition, Document, EmbeddedExpression, Job, JobKind, Step, StepExecution, StepSequenceOwner,
-    Templated, UsesReference, step_sequences_of, steps_in_sequence,
+    Condition, Document, Job, JobKind, Step, StepExecution, StepSequenceOwner, Templated,
+    UsesReference, step_sequences_of, steps_in_sequence,
 };
+use actionlint_workflow_documents::model_queries::{StaticCondition, static_condition};
 
 use crate::actions::ActionDeclaration;
 use crate::documents::DocumentId;
@@ -127,25 +126,11 @@ fn called_document(project: &Project, site: &UsesSite<'_>) -> Option<DocumentId>
     }
 }
 
-fn expression_truth(expression: &EmbeddedExpression) -> ConditionTruth {
-    if !expression.syntax_errors.is_empty() {
-        return ConditionTruth::DecidedAtRuntime;
-    }
-    constant_condition_truth(&expression.expression)
-}
-
 fn condition_truth(condition: Option<&Condition>) -> ConditionTruth {
-    match condition {
-        None | Some(Condition::Empty { .. }) => ConditionTruth::AlwaysTrue,
-        Some(
-            Condition::Implicit(expression)
-            | Condition::Templated(Templated::SingleExpression(expression)),
-        ) => expression_truth(expression),
-        Some(Condition::Templated(Templated::Literal(text))) if text.value.is_empty() => {
-            ConditionTruth::AlwaysFalse
-        }
-        Some(Condition::Templated(Templated::Literal(_))) => ConditionTruth::AlwaysTrue,
-        Some(Condition::Templated(Templated::Interpolated(_))) => ConditionTruth::DecidedAtRuntime,
+    match static_condition(condition) {
+        StaticCondition::Absent | StaticCondition::ConstantTrue => ConditionTruth::AlwaysTrue,
+        StaticCondition::ConstantFalse => ConditionTruth::AlwaysFalse,
+        StaticCondition::DependsOnRuntime => ConditionTruth::DecidedAtRuntime,
     }
 }
 

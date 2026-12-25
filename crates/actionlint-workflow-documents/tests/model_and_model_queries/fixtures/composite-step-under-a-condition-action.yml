@@ -1,0 +1,8 @@
+name: n
+description: d
+runs:
+  using: composite
+  steps:
+    - run: a
+      shell: bash
+      if: CONDITION

@@ -1,0 +1,14 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - run: exit 1
+        continue-on-error: true
+      - if: success()
+        run: echo "the step with success() ran"
+      - run: echo "the step without a condition ran"

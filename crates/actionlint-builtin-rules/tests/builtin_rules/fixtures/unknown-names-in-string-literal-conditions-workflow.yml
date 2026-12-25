@@ -1,0 +1,8 @@
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    if: ${{ 'job_text' }}
+    steps:
+      - run: echo
+        if: ${{ 'github.ref == ''x'' && step_text' }}

@@ -23,6 +23,14 @@ pub enum AdditionalYamlDocuments {
     RejectTheFile,
 }
 
+/// What GitHub makes of whitespace before the first or after the last `${{ }}` in the `if` of a
+/// job or step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WhitespaceAtTheEndsOfACondition {
+    Ignored,
+    PartOfTheText,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceOfDialectFact {
     MeasuredOnGithub,
@@ -44,6 +52,8 @@ pub struct FileDialect {
     pub(crate) key_case: DialectFactWithItsSource<KeyCaseRule>,
     pub additional_yaml_documents: DialectFactWithItsSource<AdditionalYamlDocuments>,
     pub template_nesting_depth_limit: DialectFactWithItsSource<usize>,
+    pub(crate) whitespace_at_the_ends_of_a_condition:
+        DialectFactWithItsSource<WhitespaceAtTheEndsOfACondition>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -56,6 +66,8 @@ pub enum DialectViolation {
 const RUNNER_SOURCE_VERSION: &str = "2.337.0";
 
 const GITHUB_PROBE_DATE: &str = "github.com on 2026-12-08";
+
+const GITHUB_CONDITION_PROBE_DATE: &str = "github.com on 2026-12-25";
 
 const KEY_CASE_RULE: KeyCaseRule = KeyCaseRule {
     property_names: KeyComparison::Exact,
@@ -108,6 +120,41 @@ const ACTION_MANIFEST_TEMPLATE_NESTING_DEPTH_LIMIT: DialectFactWithItsSource<usi
         },
     };
 
+/// ```yaml
+/// if: "${{ false }} "  # runs 51732406199 and 51735184960 skipped the step and the job
+/// if: " ${{ false }}"  # run 51735185057 skipped the step
+/// if: |                # run 51735185138 skipped the step
+///   ${{ false }}
+/// if: "${{ true }} "   # run 51735185473 ran the step
+/// ```
+///
+/// The published sources disagree. The language service says that GitHub trims `if`:
+/// [`validate.ts`, line 789][trimmed-fields]. The template reader keeps the whitespace as text
+/// and reads `" ${{ 'false' }} "` as a true string: [`TemplateReader.cs`, lines 582 to
+/// 627][format-call]. The runs above agree with the language service.
+///
+/// No run measured whitespace other than one space or one line feed, or whitespace around one
+/// string literal.
+///
+/// [trimmed-fields]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/languageservice/src/validate.ts#L789
+/// [format-call]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L582-L627
+const WORKFLOW_WHITESPACE_AT_THE_ENDS_OF_A_CONDITION: DialectFactWithItsSource<
+    WhitespaceAtTheEndsOfACondition,
+> = DialectFactWithItsSource {
+    value: WhitespaceAtTheEndsOfACondition::Ignored,
+    runner_version: GITHUB_CONDITION_PROBE_DATE,
+    source: SourceOfDialectFact::MeasuredOnGithub,
+};
+
+/// Run 51735185167 ran the step of a composite action under `"${{ false }} "`.
+const ACTION_MANIFEST_WHITESPACE_AT_THE_ENDS_OF_A_CONDITION: DialectFactWithItsSource<
+    WhitespaceAtTheEndsOfACondition,
+> = DialectFactWithItsSource {
+    value: WhitespaceAtTheEndsOfACondition::PartOfTheText,
+    runner_version: GITHUB_CONDITION_PROBE_DATE,
+    source: SourceOfDialectFact::MeasuredOnGithub,
+};
+
 pub const WORKFLOW_DIALECT: FileDialect = FileDialect {
     document: DocumentKind::Workflow,
     anchors_and_aliases: DialectFactWithItsSource {
@@ -129,6 +176,7 @@ pub const WORKFLOW_DIALECT: FileDialect = FileDialect {
         source: SourceOfDialectFact::MeasuredOnGithub,
     },
     template_nesting_depth_limit: WORKFLOW_TEMPLATE_NESTING_DEPTH_LIMIT,
+    whitespace_at_the_ends_of_a_condition: WORKFLOW_WHITESPACE_AT_THE_ENDS_OF_A_CONDITION,
 };
 
 pub const ACTION_MANIFEST_DIALECT: FileDialect = FileDialect {
@@ -152,6 +200,7 @@ pub const ACTION_MANIFEST_DIALECT: FileDialect = FileDialect {
         },
     },
     template_nesting_depth_limit: ACTION_MANIFEST_TEMPLATE_NESTING_DEPTH_LIMIT,
+    whitespace_at_the_ends_of_a_condition: ACTION_MANIFEST_WHITESPACE_AT_THE_ENDS_OF_A_CONDITION,
 };
 
 pub fn file_dialect(document: DocumentKind) -> &'static FileDialect {

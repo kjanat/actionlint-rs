@@ -5,7 +5,8 @@ use crate::model::{
     Spanned, TextSourceMap, TextSourceOrigin, TextSourceSegment,
 };
 use crate::template_tree::{
-    InterpolatedString, InterpolationSegment, LiteralScalar, TemplateExpression, TemplateNode,
+    ExpressionStringLiteral, InterpolatedString, InterpolationSegment, LiteralScalar,
+    TemplateExpression, TemplateNode,
 };
 use actionlint_github_actions_expressions::syntax::parse_expression;
 use actionlint_source_text::{ByteOffset, Span};
@@ -26,7 +27,23 @@ fn text_source_map(
     decoded: Range<usize>,
     fallback_source_end: ByteOffset,
 ) -> TextSourceMap {
-    let segments = scalar_source_map
+    let source_end = scalar_source_map
+        .source_offset_of_decoded_offset(decoded.end)
+        .unwrap_or(fallback_source_end);
+    let text_length = ByteOffset::from_usize_saturating(decoded.len());
+    TextSourceMap::new(
+        text_source_segments(scalar_source_map, decoded, 0),
+        text_length,
+        source_end,
+    )
+}
+
+fn text_source_segments(
+    scalar_source_map: &ScalarSourceMap,
+    decoded: Range<usize>,
+    text_start: usize,
+) -> Vec<TextSourceSegment> {
+    scalar_source_map
         .segments()
         .iter()
         .filter(|segment| {
@@ -50,19 +67,14 @@ fn text_source_map(
             };
             TextSourceSegment {
                 text_range: Span::between_offsets_saturating(
-                    start.saturating_sub(decoded.start),
-                    end.saturating_sub(decoded.start),
+                    text_start + start.saturating_sub(decoded.start),
+                    text_start + end.saturating_sub(decoded.start),
                 ),
                 source,
                 origin: text_source_origin(segment.origin()),
             }
         })
-        .collect();
-    let source_end = scalar_source_map
-        .source_offset_of_decoded_offset(decoded.end)
-        .unwrap_or(fallback_source_end);
-    let text_length = ByteOffset::from_usize_saturating(decoded.len());
-    TextSourceMap::new(segments, text_length, source_end)
+        .collect()
 }
 
 fn text_source_origin(origin: ScalarSourceSegmentOrigin) -> TextSourceOrigin {
@@ -87,6 +99,68 @@ pub(crate) fn delimited_expression(expression: &TemplateExpression<'_>) -> Embed
         expression: expression.expression.clone(),
         syntax_errors: expression.syntax_errors.clone(),
         source_map,
+    }
+}
+
+/// The text that an expression of one string literal holds, read as an expression of its own. A
+/// doubled quote in the literal is one quote in that text.
+pub(crate) fn expression_in_a_string_literal(
+    literal: &ExpressionStringLiteral<'_>,
+) -> EmbeddedExpression {
+    const QUOTE: &str = "'";
+    const DOUBLED_QUOTE: &str = "''";
+    let expression = &literal.expression;
+    let scalar_source_map = expression.scalar_source_map();
+    let inner_start = expression.inner_decoded_range().start;
+    let literal_span = expression.expression.span;
+    let content_in_expression = literal_span.start().to_usize() + QUOTE.len()
+        ..literal_span.end().to_usize().saturating_sub(QUOTE.len());
+    let content =
+        inner_start + content_in_expression.start..inner_start + content_in_expression.end;
+    let mut segments = Vec::new();
+    let mut decoded_offset = content.start;
+    let mut text_offset = 0;
+    let written = expression
+        .inner_text
+        .get(content_in_expression)
+        .unwrap_or_default();
+    for (position, run) in written.split(DOUBLED_QUOTE).enumerate() {
+        if position > 0 {
+            let doubled_quote = decoded_offset..decoded_offset + DOUBLED_QUOTE.len();
+            decoded_offset = doubled_quote.end;
+            segments.push(TextSourceSegment {
+                text_range: Span::between_offsets_saturating(
+                    text_offset,
+                    text_offset + QUOTE.len(),
+                ),
+                source: scalar_source_map
+                    .source_span_of_decoded_range(doubled_quote)
+                    .unwrap_or(expression.inner_span),
+                origin: TextSourceOrigin::EscapeSequence,
+            });
+            text_offset += QUOTE.len();
+        }
+        let copied = decoded_offset..decoded_offset + run.len();
+        decoded_offset = copied.end;
+        segments.extend(text_source_segments(scalar_source_map, copied, text_offset));
+        text_offset += run.len();
+    }
+    let inner_span = scalar_source_map
+        .source_span_of_decoded_range(content)
+        .unwrap_or(expression.inner_span);
+    let parsed = parse_expression(&literal.value);
+    EmbeddedExpression {
+        delimiters: ExpressionDelimiters::StringLiteralInDollarDoubleBraces,
+        delimited_span: expression.delimited_span,
+        inner_span,
+        text: literal.value.clone(),
+        expression: parsed.expression,
+        syntax_errors: parsed.errors,
+        source_map: TextSourceMap::new(
+            segments,
+            ByteOffset::from_usize_saturating(literal.value.len()),
+            inner_span.end(),
+        ),
     }
 }
 
