@@ -27,25 +27,6 @@ wasm-bindgen = "github:wasm-bindgen/wasm-bindgen"
 [wrappers]
 actionlint = { command = "npx", args = ["-y", "--allow-remote=all", "https://pkg.pr.new/@kjanat/actionlint@master"] }
 
-[wrappers.kprint]
-command = "sh"
-args    = [
-  "-c",
-  '''
-for seconds_until_next_attempt in 2 4 8; do
-  failure="$(kprint install 2>&1 </dev/null)" && break
-  case "$failure" in
-    *"http status: 5"[0-9][0-9]*) ;;
-    *) break ;;
-  esac
-  printf '%s\nnext download attempt in %s seconds\n' "$failure" "$seconds_until_next_attempt" >&2
-  sleep "$seconds_until_next_attempt"
-done
-exec kprint "$@"
-''',
-  "kprint",
-]
-
 [env]
 _.path                                 = ["{{config_root}}/node_modules/.bin"]
 HOST_OPERATING_SYSTEM_AND_ARCHITECTURE = "{{ os() }}-{{ arch() }}"
