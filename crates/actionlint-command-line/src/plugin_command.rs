@@ -18,8 +18,8 @@ use actionlint_project_model::host_ports::display_path_from_working_directory;
 use fujo::{CliError, Command, arg, flag, group};
 use serde::Serialize;
 
+use crate::native_check_host::CACHE_APPLICATION_DIRECTORY;
 use crate::operational_failure::{operational_failure, with_help};
-use crate::project_input_flags::CACHE_APPLICATION_DIRECTORY;
 
 struct EditedConfiguration {
     path: PathBuf,

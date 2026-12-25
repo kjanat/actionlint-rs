@@ -12,10 +12,11 @@ use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use fujo::{Arg, CliError, Command, Flag, Optional, Output, Required, arg, flag, value};
 
 use crate::check_error_help::{check_error_help, enforced_policy_error_message};
+use crate::native_check_host::{HTTP_USER_AGENT, NativeCheckHost};
 use crate::operational_failure::{OPERATIONAL_FAILURE_EXIT_STATUS, operational_failure, with_help};
 use crate::project_input_flags::{
-    HTTP_USER_AGENT, NativeCheckHost, ProjectInputFlags, command_line_settings,
-    project_input_flags, with_downloaded_enforced_policies,
+    ProjectInputFlags, command_line_settings, project_input_flags,
+    with_downloaded_enforced_policies,
 };
 use crate::report_targets::{
     ExistingReportFiles, ReportDestination, ReportTarget, ReportedAnalyses,

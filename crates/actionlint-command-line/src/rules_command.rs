@@ -8,10 +8,9 @@ use actionlint_native_host_implementations::user_cache_directory::user_cache_dir
 use actionlint_plugin_host::{PluginLimits, WasmtimeRuleProviderLoader};
 use fujo::{CliError, Command, arg, group};
 
+use crate::native_check_host::CACHE_APPLICATION_DIRECTORY;
 use crate::operational_failure::operational_failure;
-use crate::project_input_flags::{
-    CACHE_APPLICATION_DIRECTORY, configuration_choice_from_environment,
-};
+use crate::project_input_flags::configuration_choice_from_environment;
 
 fn listings() -> Result<RulesListing, CliError> {
     let project_root = project_root_of_the_working_directory(&NativeFileSystem)

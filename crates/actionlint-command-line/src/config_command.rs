@@ -25,10 +25,11 @@ use serde::Serialize;
 
 use crate::check_command::exit_status_of;
 use crate::check_error_help::{check_error_help, enforced_policy_error_message};
+use crate::native_check_host::{CACHE_APPLICATION_DIRECTORY, HTTP_USER_AGENT};
 use crate::operational_failure::{operational_failure, with_help};
 use crate::project_input_flags::{
-    CACHE_APPLICATION_DIRECTORY, HTTP_USER_AGENT, ProjectInputValues, command_line_settings,
-    project_input_flags, with_downloaded_enforced_policies,
+    ProjectInputValues, command_line_settings, project_input_flags,
+    with_downloaded_enforced_policies,
 };
 
 const PROJECT_ROOT: &str = ".";

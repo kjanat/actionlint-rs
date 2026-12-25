@@ -10,10 +10,10 @@ use lsp_server::Connection;
 
 use crate::check_error_help::enforced_policy_error_message;
 use crate::language_server_over_standard_streams::{LanguageServerHost, serve};
+use crate::native_check_host::{HTTP_USER_AGENT, NativeCheckHost};
 use crate::operational_failure::operational_failure;
 use crate::project_input_flags::{
-    HTTP_USER_AGENT, NativeCheckHost, configuration_choice_from_environment, enforce_policy_flag,
-    with_downloaded_enforced_policies,
+    configuration_choice_from_environment, enforce_policy_flag, with_downloaded_enforced_policies,
 };
 use crate::runner_input_flags::{
     RunnerInputFlags, read_runner_snapshot, runner_host_inputs, runner_input_flags,
