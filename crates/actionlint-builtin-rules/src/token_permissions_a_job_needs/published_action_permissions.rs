@@ -7,7 +7,7 @@ use crate::permission_levels::AccessRank;
 use crate::token_permissions_a_job_needs::published_action_permissions::PermissionCondition::{
     ConfigurationDecidesOnPullRequests, EveryUse, FirstInputIsGivenAndSecondIsMissing,
     GitCredentialsHoldTheJobToken, InputHoldsNoneOf, InputIsGiven, InputIsMissing, InputIsTrue,
-    WorkflowRunsOnPullRequests,
+    LabelsOfTheRepositoryDecide, WorkflowRunsOnPullRequests,
 };
 
 /// When a permission counts for one use of an action.
@@ -23,6 +23,8 @@ pub(crate) enum PermissionCondition {
     /// Never without a run on a pull request, and open with one.
     ConfigurationDecidesOnPullRequests,
     GitCredentialsHoldTheJobToken,
+    /// Always open, as no workflow file shows which labels exist.
+    LabelsOfTheRepositoryDecide,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,8 +57,8 @@ impl PublishedPermission {
 
 /// The permissions that one action asks for, and the input that can hold another token.
 ///
-/// With one of `inputs_that_change_the_needs`, only the permissions of every use are certain and
-/// the action can need more.
+/// With one of `inputs_that_change_the_needs` other than `false`, only the permissions of every use
+/// are certain and the action can need more.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PublishedActionPermissions {
     pub(crate) action: &'static str,
@@ -136,8 +138,6 @@ const ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY: &[&str] = &[
     "dtolnay/rust-toolchain",
     "jdx/mise-action",
     "oven-sh/setup-bun",
-    "pnpm/action-setup",
-    "ruby/setup-ruby",
     "sigstore/cosign-installer",
     "swatinem/rust-cache",
     "taiki-e/install-action",
@@ -153,11 +153,12 @@ const ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY: &[&str] = &[
 /// - `actions/delete-package-versions`: [`README.md`, lines 88 to 95][delete-package-versions]
 /// - `actions/dependency-review-action`: [`README.md`, lines 65 to 66][dependency-review-action]
 ///   and [line 127][dependency-review-comment], with the values of `comment-summary-in-pr` in
-///   [`schemas.ts`, lines 119 to 135][dependency-review-values]
+///   [`schemas.ts`, lines 119 to 135][dependency-review-values]. A configuration file can set it
+///   too: [`README.md`, line 203][dependency-review-configuration]
 /// - `actions/deploy-pages`: [`README.md`, lines 76 to 78][deploy-pages]
 /// - `actions/download-artifact` from another run: [`README.md`, line 296][download-artifact]
 /// - `actions/first-interaction`: [`README.md`, lines 39 to 41][first-interaction]
-/// - `actions/labeler`: [`README.md`, lines 261 to 263][labeler]
+/// - `actions/labeler`: [`README.md`, lines 379 to 405][labeler]
 /// - `actions/stale`: [`README.md`, lines 32 to 36][stale]
 /// - `aws-actions/configure-aws-credentials`: [`README.md`, lines 56 to 58][aws], and
 ///   [`index.ts`, lines 106 to 131][aws-inputs] for the inputs that replace OpenID Connect
@@ -169,7 +170,9 @@ const ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY: &[&str] = &[
 /// - `codecov/codecov-action`: [`README.md`, lines 123 to 127][codecov]
 /// - `dorny/paths-filter`: [`README.md`, line 23][paths-filter]
 /// - `github/codeql-action`: [`README.md`, line 41][codeql-action], and for the analysis
-///   [`codeql.yml` of the starter workflows, lines 31 to 40][codeql-starter-workflow]
+///   [`codeql.yml` of the starter workflows, lines 31 to 40][codeql-starter-workflow], where a
+///   private CodeQL pack needs `packages: read`, and for `upload-sarif`
+///   [`trivy.yml`, lines 22 to 25][trivy-starter-workflow]
 /// - `golangci/golangci-lint-action`: [`README.md`, lines 648 to 655][golangci-lint]
 /// - `google-github-actions/auth`: [`README.md`, lines 55 to 58][google-auth]
 /// - `googleapis/release-please-action`: [`README.md`, lines 121 to 127][release-please]
@@ -178,10 +181,15 @@ const ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY: &[&str] = &[
 /// - `ncipollo/release-action`: [`README.md`, line 45][release-action]
 /// - `peaceiris/actions-gh-pages`: [`README.md`, lines 588 to 592][gh-pages]
 /// - `peter-evans/create-or-update-comment`: [`README.md`, line 54][create-comment]
-/// - `peter-evans/create-pull-request`: [`README.md`, lines 84 to 88][create-pull-request]
+/// - `peter-evans/create-pull-request`: [`README.md`, lines 84 to 88][create-pull-request], and
+///   [line 54][create-pull-request-branch-token] for the token that pushes the branch
+/// - `pnpm/action-setup` runs `pnpm install` with `run_install`:
+///   [`README.md`, lines 75 to 83][pnpm-setup]
 /// - `pypa/gh-action-pypi-publish`: [`README.md`, lines 58 to 70][pypi-publish]
 /// - `release-drafter/release-drafter`: [`README.md`, lines 27 to 30][release-drafter].
 ///   Version 6 also labels pull requests: [`README.md`, lines 23 to 41][release-drafter-6]
+/// - `ruby/setup-ruby` runs `bundle install` with `bundler-cache`:
+///   [`README.md`, lines 184 to 186][setup-ruby]
 /// - `rust-lang/crates-io-auth-action`: [`README.md`, lines 37 to 41][crates-io-auth]
 /// - `softprops/action-gh-release`: [`README.md`, lines 544 to 549][gh-release]
 /// - `stefanzweifel/git-auto-commit-action`: [`README.md`, line 23][git-auto-commit]
@@ -193,11 +201,12 @@ const ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY: &[&str] = &[
 /// [delete-package-versions]: https://github.com/actions/delete-package-versions/blob/4dbb860504f6d0cde296a192842138c03915746a/README.md#L88-L95
 /// [dependency-review-action]: https://github.com/actions/dependency-review-action/blob/d97f3e68362906bfaac5f3aae155655d0ee17f4b/README.md#L65-L66
 /// [dependency-review-comment]: https://github.com/actions/dependency-review-action/blob/d97f3e68362906bfaac5f3aae155655d0ee17f4b/README.md#L127
+/// [dependency-review-configuration]: https://github.com/actions/dependency-review-action/blob/d97f3e68362906bfaac5f3aae155655d0ee17f4b/README.md#L203
 /// [dependency-review-values]: https://github.com/actions/dependency-review-action/blob/d97f3e68362906bfaac5f3aae155655d0ee17f4b/src/schemas.ts#L119-L135
 /// [deploy-pages]: https://github.com/actions/deploy-pages/blob/368f82528645a54fb793d4d04e342629a3f51346/README.md#L76-L78
 /// [download-artifact]: https://github.com/actions/download-artifact/blob/9000827ccba6bdab643e8b6fd33ac0654aef8333/README.md#L296
 /// [first-interaction]: https://github.com/actions/first-interaction/blob/a1db7729b356323c7988c20ed6f0d33fe31297be/README.md#L39-L41
-/// [labeler]: https://github.com/actions/labeler/blob/720a775701cf71475f3dc6170f56983c53e560da/README.md#L261-L263
+/// [labeler]: https://github.com/actions/labeler/blob/720a775701cf71475f3dc6170f56983c53e560da/README.md#L379-L405
 /// [stale]: https://github.com/actions/stale/blob/ec121ca3e788b11c50bc075404c40757da46c68b/README.md#L32-L36
 /// [aws]: https://github.com/aws-actions/configure-aws-credentials/blob/d862ab49705287480520a58d4b84bba8051c1a21/README.md#L56-L58
 /// [azure-login]: https://github.com/Azure/login/blob/3c9cd905ed9691489eaacc9398f496d73ab95864/README.md#L329
@@ -210,6 +219,7 @@ const ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY: &[&str] = &[
 /// [paths-filter]: https://github.com/dorny/paths-filter/blob/f3360c560367c9daf72b88c0e6164162034c5721/README.md#L23
 /// [codeql-action]: https://github.com/github/codeql-action/blob/43823006c2d6e078f030f23b810e689de02a1268/README.md#L41
 /// [codeql-starter-workflow]: https://github.com/actions/starter-workflows/blob/e3c451d60f119b71caebf13c98ac45da6e15b4b7/code-scanning/codeql.yml#L31-L40
+/// [trivy-starter-workflow]: https://github.com/actions/starter-workflows/blob/e3c451d60f119b71caebf13c98ac45da6e15b4b7/code-scanning/trivy.yml#L22-L25
 /// [golangci-lint]: https://github.com/golangci/golangci-lint-action/blob/cc093231b8ee9ab1ca0dcfd8cd421bed99bc4d2d/README.md#L648-L655
 /// [google-auth]: https://github.com/google-github-actions/auth/blob/9f7340860df7cdfaba9f643d21e26ff0024a5e77/README.md#L55-L58
 /// [release-please]: https://github.com/googleapis/release-please-action/blob/27f1e904f8f8f51ba798e71484ab92895a74d0dc/README.md#L121-L127
@@ -219,9 +229,12 @@ const ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY: &[&str] = &[
 /// [gh-pages]: https://github.com/peaceiris/actions-gh-pages/blob/ee11634fc5021842bfe723f9857cbc7858220a39/README.md#L588-L592
 /// [create-comment]: https://github.com/peter-evans/create-or-update-comment/blob/ee1792e7f5fa94c6de14b15cce9615664734c35d/README.md#L54
 /// [create-pull-request]: https://github.com/peter-evans/create-pull-request/blob/e5b5aa8e18f676760a46ca8f5678522165749f77/README.md#L84-L88
+/// [create-pull-request-branch-token]: https://github.com/peter-evans/create-pull-request/blob/e5b5aa8e18f676760a46ca8f5678522165749f77/README.md#L54
+/// [pnpm-setup]: https://github.com/pnpm/action-setup/blob/5eea8caf49c844361c1e9ddc1324e179c54b58e9/README.md#L75-L83
 /// [pypi-publish]: https://github.com/pypa/gh-action-pypi-publish/blob/291acab77c1c711c0667da4695ad2f428dcf00f3/README.md#L58-L70
 /// [release-drafter]: https://github.com/release-drafter/release-drafter/blob/cce41fd68732e511269b4d713cc9000d8c09e3de/README.md#L27-L30
 /// [release-drafter-6]: https://github.com/release-drafter/release-drafter/blob/b1476f6e6eb133afa41ed8589daba6dc69b4d3f5/README.md#L23-L41
+/// [setup-ruby]: https://github.com/ruby/setup-ruby/blob/d04e0ade5751d863a3a446549819cebffb0a6973/README.md#L184-L186
 /// [crates-io-auth]: https://github.com/rust-lang/crates-io-auth-action/blob/1c0b74064207b121c656e503307dd9efbf11d4b3/README.md#L37-L41
 /// [gh-release]: https://github.com/softprops/action-gh-release/blob/68548d16fef1848a358cdd0ebde4a2d4e623b261/README.md#L544-L549
 /// [git-auto-commit]: https://github.com/stefanzweifel/git-auto-commit-action/blob/f62d71e9bfe19036a90be3d1bf7230c28609d267/README.md#L23
@@ -249,7 +262,8 @@ const PUBLISHED_ACTION_PERMISSIONS: &[PublishedActionPermissions] = &[
             )),
         ],
     )
-    .with_token("repo-token"),
+    .with_token("repo-token")
+    .can_need_more_with(&["config-file"]),
     of("actions/deploy-pages", &[write(Pages), write(IdToken)]).with_token("token"),
     of(
         "actions/download-artifact",
@@ -257,7 +271,15 @@ const PUBLISHED_ACTION_PERMISSIONS: &[PublishedActionPermissions] = &[
     )
     .with_token("github-token"),
     of("actions/first-interaction", ISSUES_AND_PULL_REQUESTS).with_token("repo_token"),
-    of("actions/labeler", &[read(Contents), write(PullRequests)]).with_token("repo-token"),
+    of(
+        "actions/labeler",
+        &[
+            read(Contents),
+            write(PullRequests),
+            write(Issues).when(LabelsOfTheRepositoryDecide),
+        ],
+    )
+    .with_token("repo-token"),
     of(
         "actions/stale",
         &[
@@ -297,9 +319,11 @@ const PUBLISHED_ACTION_PERMISSIONS: &[PublishedActionPermissions] = &[
         &[read(PullRequests).when(WorkflowRunsOnPullRequests)],
     )
     .with_token("token"),
-    of("github/codeql-action/analyze", CODEQL_ANALYSIS).with_token("token"),
-    of("github/codeql-action/autobuild", CODEQL_ANALYSIS).with_token("token"),
-    of("github/codeql-action/init", CODEQL_ANALYSIS).with_token("token"),
+    of("github/codeql-action/analyze", CODE_SCANNING).with_token("token"),
+    of("github/codeql-action/autobuild", CODE_SCANNING).with_token("token"),
+    of("github/codeql-action/init", CODE_SCANNING)
+        .with_token("token")
+        .can_need_more_with(&["config", "config-file", "packs"]),
     of("github/codeql-action/upload-sarif", CODE_SCANNING).with_token("token"),
     of(
         "golangci/golangci-lint-action",
@@ -348,9 +372,14 @@ const PUBLISHED_ACTION_PERMISSIONS: &[PublishedActionPermissions] = &[
     .with_token("token"),
     of(
         "peter-evans/create-pull-request",
-        CONTENTS_AND_PULL_REQUESTS,
+        &[
+            write(Contents).when(InputIsMissing("branch-token")),
+            write(PullRequests),
+        ],
     )
-    .with_token("token"),
+    .with_token("token")
+    .can_need_more_with(&["branch-token"]),
+    of("pnpm/action-setup", &[]).can_need_more_with(&["run_install"]),
     of(
         "pypa/gh-action-pypi-publish",
         &[write(IdToken).when(InputIsMissing("password"))],
@@ -364,6 +393,7 @@ const PUBLISHED_ACTION_PERMISSIONS: &[PublishedActionPermissions] = &[
         ],
     )
     .with_token("token"),
+    of("ruby/setup-ruby", &[]).can_need_more_with(&["bundler-cache"]),
     of("rust-lang/crates-io-auth-action", &[write(IdToken)]),
     of(
         "softprops/action-gh-release",
@@ -386,9 +416,7 @@ const ATTESTATION: &[PublishedPermission] = &[
     write(Packages).when(InputIsTrue("push-to-registry")),
 ];
 
-const CODE_SCANNING: &[PublishedPermission] = &[read(Contents), write(SecurityEvents)];
-
-const CODEQL_ANALYSIS: &[PublishedPermission] =
+const CODE_SCANNING: &[PublishedPermission] =
     &[read(Actions), read(Contents), write(SecurityEvents)];
 
 const CONTENTS_AND_PULL_REQUESTS: &[PublishedPermission] = &[write(Contents), write(PullRequests)];

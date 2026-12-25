@@ -474,7 +474,7 @@ impl<'project> JobReading<'project> {
         let can_need_more = published
             .inputs_that_change_the_needs
             .iter()
-            .any(|input| inputs.is_given(input) != Some(false));
+            .any(|input| inputs.can_be_other_than_false(input));
         if can_need_more {
             self.needs.add_unknown_needs_of(uses);
         }
@@ -531,6 +531,7 @@ impl<'project> JobReading<'project> {
                 Some(GitCredentials::JobTokenForTheOwnRepository) => Some(true),
                 Some(GitCredentials::NotShownByTheFile) => None,
             },
+            PermissionCondition::LabelsOfTheRepositoryDecide => None,
         }
     }
 
@@ -678,6 +679,14 @@ impl<'step> GivenInputs<'step> {
     fn is_given(&self, input: &str) -> Option<bool> {
         self.value_of(input)
             .map_or(Some(false), |value| self.holders.has_text(value))
+    }
+
+    fn can_be_other_than_false(&self, input: &str) -> bool {
+        self.is_given(input) != Some(false)
+            && self
+                .value_of(input)
+                .and_then(Templated::literal)
+                .is_none_or(|text| !text.trim().eq_ignore_ascii_case("false"))
     }
 
     /// Whether the input is `true`, or `None` when an expression gives its value.

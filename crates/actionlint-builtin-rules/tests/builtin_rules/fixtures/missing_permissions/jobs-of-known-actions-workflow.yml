@@ -54,10 +54,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: github/codeql-action/upload-sarif@v4
-  labeler:
+  release-please:
     runs-on: ubuntu-latest
     steps:
-      - uses: Actions/Labeler@v6
+      - uses: GoogleApis/Release-Please-Action@v5
+  ruby-without-an-install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ruby/setup-ruby@v1
+        with: { bundler-cache: false }
+  pnpm-without-an-install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: pnpm/action-setup@v6
+        with: { run_install: false }
+  pull-request-with-one-token:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: peter-evans/create-pull-request@v8
   pages:
     runs-on: ubuntu-latest
     steps:

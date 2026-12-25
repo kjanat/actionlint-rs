@@ -128,6 +128,40 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: release-drafter/release-drafter@v6
+  labeler:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/labeler@v6
+  dependency-review-with-a-configuration-file:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/dependency-review-action@v5
+        with: { config-file: ./.github/dependency-review.yml }
+  codeql-with-packs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: github/codeql-action/init@v4
+        with: { packs: example/queries }
+  ruby-with-an-install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ruby/setup-ruby@v1
+        with: { bundler-cache: true }
+  pnpm-with-an-install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: pnpm/action-setup@v6
+        with: { run_install: true }
+  pull-request-with-another-token-for-the-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: peter-evans/create-pull-request@v8
+        with: { branch-token: "${{ secrets.OTHER }}" }
+  pull-request-with-the-job-token-for-the-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: peter-evans/create-pull-request@v8
+        with: { token: "${{ secrets.OTHER }}", branch-token: "${{ github.token }}" }
   password-that-can-be-empty:
     runs-on: ubuntu-latest
     steps:

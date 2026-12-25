@@ -62,8 +62,6 @@ pub(crate) fn permissions_of_github_command(group: &str, command: &str) -> &'sta
             "close" | "comment" | "create" | "new" | "edit" | "lock" | "pin" | "reopen" | "unlock"
             | "unpin",
         ) => WRITE_ISSUES,
-        ("label", "list" | "ls") => READ_ISSUES,
-        ("label", "clone" | "create" | "delete" | "edit") => WRITE_ISSUES,
         ("pr", "diff" | "list" | "ls" | "view") => READ_PULL_REQUESTS,
         ("pr", "checks") => READ_THE_CHECKS_OF_A_PULL_REQUEST,
         ("pr", "checkout" | "co") => CHECK_OUT_A_PULL_REQUEST,

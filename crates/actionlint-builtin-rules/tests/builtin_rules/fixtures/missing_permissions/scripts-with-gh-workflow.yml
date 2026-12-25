@@ -63,7 +63,7 @@ jobs:
   outside-the-table:
     runs-on: ubuntu-latest
     steps:
-      - run: gh api user && gh secret set NAME && gh auth status
+      - run: gh api user && gh secret set NAME && gh auth status && gh label create bug
   without-the-usual-request:
     runs-on: ubuntu-latest
     steps:
