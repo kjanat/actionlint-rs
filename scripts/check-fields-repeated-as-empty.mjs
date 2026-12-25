@@ -117,8 +117,11 @@ const startOfAnItemOrStatement =
 const startOfAStatementWithABody = /^\s*(?:'\w+\s*:\s*)?(?:if|while|for|match)\b/;
 const endsInTheArrowOfAMatchArm = /=>\s*(?:'\w+\s*:\s*)?$/;
 
-/** The braces of a struct pattern, of a block in a condition and of an `if` with an `else` end no item. */
-const restOfAnItemAfterABlock = /^(?:\s*(?:else\b|=|\|\s)|[ \t]+(?:\{|if\b))/;
+/**
+ * The braces of a struct pattern, that of a `for` statement included, of a block in a condition and
+ * of an `if` with an `else` end no item.
+ */
+const restOfAnItemAfterABlock = /^(?:\s*(?:else\b|in\b|=|\|\s)|[ \t]+(?:\{|if\b))/;
 
 /**
  * The formatter puts spaces around a `<` that compares and a `<<` that shifts, and none before a
@@ -142,9 +145,24 @@ function closesTheParametersOfTheParent(before) {
 	return !/(?:[-=\s]|\s>)$/.test(before) && !withoutOperatorsAndGenericArguments(before).includes('<');
 }
 
+/**
+ * A name, a type or a closing bracket stands before a `|` that closes the parameters. The formatter
+ * puts whitespace before the `|` of an or-pattern, and a `|` that opens parameters follows
+ * whitespace, a bracket or the `&` of a borrowed closure.
+ */
+function closesTheParametersOfTheClosure(before) {
+	return /[\w)\]}>]$/.test(before) && !before.includes('|');
+}
+
+/** What follows a comma or a `<` is an element of a list. A constant parameter starts with `const`, as an item does. */
+function followsACommaOrAnOpeningAngleBracket(code, start) {
+	return /[<,]$/.test(code.slice(0, start).trimEnd());
+}
+
 /** `code` holds spaces in place of its attributes. */
 function endOfItem(code, start) {
-	const endsAtAComma = !startOfAnItemOrStatement.test(code.slice(start));
+	const endsAtAComma = followsACommaOrAnOpeningAngleBracket(code, start)
+		|| !startOfAnItemOrStatement.test(code.slice(start));
 	let depth = 0;
 	for (let index = start; index < code.length; index++) {
 		const character = code[index];
@@ -163,6 +181,9 @@ function endOfItem(code, start) {
 		) return index;
 		else if (
 			character === '>' && depth === 0 && endsAtAComma && closesTheParametersOfTheParent(code.slice(start, index))
+		) return index - 1;
+		else if (
+			character === '|' && depth === 0 && endsAtAComma && closesTheParametersOfTheClosure(code.slice(start, index))
 		) return index - 1;
 	}
 	return code.length;

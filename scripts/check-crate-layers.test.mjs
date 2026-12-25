@@ -458,6 +458,13 @@ const statementsAndArmsWithABodyForTestsOnly = {
 		'std::fs::read("x");',
 		'}',
 	],
+	'a for statement with a struct pattern': [
+		'{',
+		'#[cfg(test)]',
+		'for Probe { runs } in probes {',
+		'std::fs::read("x");',
+		'}',
+	],
 	'a for statement over a range': ['{', '#[cfg(test)]', 'for run in 0..=3 {', 'std::fs::read("x");', '}'],
 	'an if statement with a closure that assigns': [
 		'{',
@@ -514,6 +521,54 @@ for (const [item, lines] of Object.entries(otherItemsForTestsOnly)) {
 		assert.deepEqual(standardLibraryEffectsOutsideTestsIn(rustSource(...lines)), [{ line: 4, effect: 'std::env' }]);
 	});
 }
+
+const productCodeAfterAParameterForTestsOnly = {
+	'the only constant parameter of a function': 'fn product<#[cfg(test)] const RUNS: usize>() { std::fs::read("x"); }',
+	'a constant parameter before another parameter':
+		'fn product<#[cfg(test)] const RUNS: usize, Bytes>() { std::fs::read("x"); }',
+	'a constant parameter after another parameter':
+		'fn product<Bytes, #[cfg(test)] const RUNS: usize>() { std::fs::read("x"); }',
+	'a constant parameter of an impl block':
+		'impl<#[cfg(test)] const RUNS: usize> Probe<RUNS> { fn product() { std::fs::read("x"); } }',
+	'a constant parameter with a default': 'struct Probe<#[cfg(test)] const RUNS: usize = 3> { file: std::fs::File }',
+	'the parameter of a closure': 'fn product() { let read = |#[cfg(test)] runs: u8| std::fs::read("x"); }',
+	'the parameter of a closure with a block':
+		'fn product() { let read = |#[cfg(test)] runs: u8| { std::fs::read("x") }; }',
+	'the last parameter of a closure': 'fn product() { let read = |path, #[cfg(test)] runs| std::fs::read(path); }',
+};
+for (const [parameter, source] of Object.entries(productCodeAfterAParameterForTestsOnly)) {
+	test(`an effect in product code is reported after ${parameter} for tests only`, () => {
+		assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [{ line: 1, effect: 'std::fs' }]);
+	});
+}
+
+test('a match arm for tests only with an or-pattern or a closure ends before the product arm after it', () => {
+	const source = rustSource(
+		'fn product() {',
+		'    match runs {',
+		'        #[cfg(test)]',
+		'        A | B => std::fs::read("x"),',
+		'        #[cfg(test)]',
+		'        4 => |x| std::fs::read("x"),',
+		'        _ => std::env::vars(),',
+		'    }',
+		'}',
+	);
+	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [{ line: 7, effect: 'std::env' }]);
+});
+
+test('a borrowed closure for tests only as an argument ends after its body', () => {
+	const source = rustSource(
+		'fn product() {',
+		'    probe(',
+		'        #[cfg(test)]',
+		'        &|path| std::fs::read(path),',
+		'        std::env::vars(),',
+		'    );',
+		'}',
+	);
+	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [{ line: 5, effect: 'std::env' }]);
+});
 
 test('std under another name is reported', () => {
 	const source = rustSource(
