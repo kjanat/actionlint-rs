@@ -80,24 +80,26 @@ export const cratesKeptOutOfADirectory = {
 /** What Clippy lets pass in a portable package. The search reads one line at a time. */
 const lineThatAsksForATargetAFeatureOrASourceFile = new RegExp(
 	[
-		/\bcfg_(?:attr|select)\b/,
+		// cfg_attr, cfg_select! and cfg_accessible.
+		/\bcfg_/,
 		// The word cfg outside a predicate, and a predicate with a name other than test and
-		// target_pointer_width, with a comment before the last name, with a macro variable, or with a
-		// line end where a name can follow.
-		/\bcfg\b(?:\s*!)?\s*(?:$|[^\s!([{]|[([{](?:[\s,()]|(?:all|any|not|test)\b|target_pointer_width\s*=\s*"\d+")*(?:$|[/$]|(?!(?:all|any|not|test)\b|target_pointer_width\s*=\s*"\d+")\w))/,
-		// std::env::consts under any name. The modules of f32 and f64 hold numbers only.
-		/(?<!\bf(?:16|32|64|128)::)\bconsts\b/,
-		// A path attribute, and an attribute with a comment, a line end or a macro variable before its
-		// name.
-		/#\s*!?\s*(?:\/[/*]|\$[a-z_]|\[\s*(?:$|\/|\$|path\b))/,
+		// target_pointer_width, with a comment before the last name, or with a line end where a name can
+		// follow.
+		/\bcfg\b(?:\s*!)?\s*(?:$|[^\s!([{]|[([{](?:[\s,()]|(?:all|any|not|test)\b|target_pointer_width\s*=\s*"\d+")*(?:$|\/|(?!(?:all|any|not|test)\b|target_pointer_width\s*=\s*"\d+")\w))/,
+		// std::env::consts under any name.
+		/\bconsts\b/,
+		// A macro can build an attribute or an include! from its arguments.
+		/\b(?:macro_rules|decl_macro)\b/,
+		// A path attribute, and an attribute with a comment or a line end before its name.
+		/#\s*!?\s*(?:\/[/*]|\[\s*(?:$|\/|(?:r#)?path\b))/,
 		// An attribute with a line end after its #. The # that ends a raw string follows a quote or a #.
 		/(?<!["#])#\s*!?\s*$/,
 		// An include! of anything but the output of the build script, and an include under another name.
 		/\binclude\s*(?:\/[/*]|as\b|!(?!=|\s*\(\s*concat!\(\s*env!\(\s*"OUT_DIR"\s*\)\s*,))/,
-		// The rest of an include! with its name on the line above.
-		/^\s*!\s*[([{]\s*(?:$|r?#*"|concat\b)/,
-		// A macro call with a macro variable as its name.
-		/\$[a-z_]\w*\s*(?:\/[/*]|!(?!=))/,
+		// The macro include with a line end after its name.
+		/(?:^|[:{,/#])\s*include\s*$/,
+		// The rest of an include! with its name on a line above.
+		/(?:^|\*\/)\s*!\s*(?:$|\/[/*]|[([{][\w\s:#]*(?:$|"|\/[/*]|!(?!=)))/,
 	].map((pattern) => pattern.source).join('|'),
 );
 

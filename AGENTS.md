@@ -184,9 +184,10 @@ A `portable` crate is one source for `wasm32-unknown-unknown` and for the host.
   environment variables or the clock, outside tests, also below an `allow` attribute.
   `scripts/clippy-for-portable-crates/clippy.toml` lists them for Clippy and says where such code goes
 - a `cfg` predicate with a name other than `test` and `target_pointer_width`, a `cfg_attr`, a
-  `cfg_select!`, `std::env::consts` or the word `cfg` elsewhere, in a comment or a test too
+  `cfg_select!`, a `cfg_accessible`, the word `cfg` elsewhere or the word `consts`, in a comment or
+  a test too
 - a `#[path]` attribute, or an `include!` of a file other than the output of the build script
-- a macro variable as the name of an attribute or of a macro call
+- a `macro_rules!` definition, or the feature `decl_macro`
 - a dependency under a `[target.…]` table
 - an external dependency outside the list that `scripts/check-crate-boundaries.mjs` keeps for that crate
 
