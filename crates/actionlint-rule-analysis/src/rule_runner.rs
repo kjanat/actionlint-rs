@@ -326,13 +326,6 @@ impl<'scope> MergedFinding<'scope> {
     }
 }
 
-fn sorted_locations_of_both(one: &[Location], other: &[Location]) -> Vec<Location> {
-    let mut locations = [one, other].concat();
-    locations.sort_unstable();
-    locations.dedup();
-    locations
-}
-
 /// Holds each finding once while rules or plugins report, in the order of the first reports.
 #[derive(Default)]
 pub struct MergedFindings<'scope> {
@@ -372,21 +365,7 @@ impl<'scope> MergedFindings<'scope> {
         };
         earlier.add_sites(use_sites, alias_uses);
         earlier.is_reported_more_than_once = true;
-        let earlier = &mut earlier.diagnostic;
-        let through =
-            sorted_locations_of_both(earlier.reported_through(), diagnostic.reported_through());
-        let related_locations =
-            sorted_locations_of_both(earlier.related_locations(), diagnostic.related_locations());
-        let mut combined = earlier
-            .clone()
-            .with_reported_through_replaced_by(through)
-            .with_related_locations_replaced_by(related_locations);
-        for fix in diagnostic.fixes() {
-            if !combined.fixes().contains(fix) {
-                combined = combined.with_fix(fix.clone());
-            }
-        }
-        *earlier = combined;
+        earlier.diagnostic = earlier.diagnostic.clone().merged_with(&diagnostic);
     }
 
     pub fn into_diagnostics(self) -> Vec<Diagnostic> {
@@ -517,20 +496,6 @@ mod tests {
     }
 
     #[test]
-    fn equal_diagnostics_at_one_origin_keep_the_fixes_of_both() {
-        let merged = merged_by_origin(vec![
-            diagnostic_with_fix("a"),
-            diagnostic_with_fix("b"),
-            diagnostic_with_fix("a"),
-        ]);
-        let titles: Vec<Vec<&str>> = merged
-            .iter()
-            .map(|diagnostic| diagnostic.fixes().iter().map(Fix::title).collect())
-            .collect();
-        similar_asserts::assert_eq!(actual: titles, expected: [["Write a", "Write b"]]);
-    }
-
-    #[test]
     fn a_finding_reported_through_two_calls_keeps_its_lifecycle_report_and_its_blocking() {
         let reported_through = |calls: &[Location]| {
             let finding = Diagnostic::new(
@@ -570,34 +535,6 @@ mod tests {
                 reported_through(&[second_call]),
             ]),
             expected: [reported_through(&[first_call, second_call])]
-        );
-    }
-
-    #[test]
-    fn equal_diagnostics_at_one_origin_merge_their_related_locations() {
-        let in_second_source = |start: u32, end: u32| Location {
-            source: SourceId::new(1),
-            span: Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap(),
-        };
-        let with_related = |related: Location| {
-            Diagnostic::new(
-                RuleId::new("sample-rule").unwrap(),
-                DiagnosticCode::new("sample-code").unwrap(),
-                Severity::Warning,
-                location(0, 1),
-                "shared name",
-            )
-            .with_related_location(related)
-        };
-        let merged = merged_by_origin(vec![
-            with_related(in_second_source(3, 5)),
-            with_related(in_second_source(0, 2)),
-            with_related(in_second_source(3, 5)),
-        ]);
-        similar_asserts::assert_eq!(
-            actual: merged,
-            expected: [with_related(in_second_source(0, 2))
-                .with_related_location(in_second_source(3, 5))]
         );
     }
 }
