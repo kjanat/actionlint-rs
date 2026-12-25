@@ -2,7 +2,7 @@ use actionlint_workflow_documents::model::{RawValueKind, ScalarValue};
 use actionlint_workflow_documents::model_queries::{
     MatrixDomains, MatrixKeyPresence, MatrixKeyValues, matrix_combinations_of, matrix_domains_of,
 };
-use indoc::formatdoc;
+use indoc::{formatdoc, indoc};
 
 use crate::lowered_workflow;
 
@@ -355,6 +355,44 @@ fn an_include_joins_the_originals_it_keeps_and_stands_alone_when_it_joins_none()
             combination(&[("os", "macos"), ("extra", "y")]),
             combination(&[("os", "windows")]),
         ]),
+    );
+}
+
+#[test]
+fn an_exclude_entry_takes_out_a_value_that_differs_in_the_case_of_a_text_or_a_key() {
+    similar_asserts::assert_eq!(
+        actual: combinations_of(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ${{ matrix.os }}
+                strategy:
+                  matrix:
+                    os: [Ubuntu-Latest, macos-latest]
+                    exclude:
+                      - os: ubuntu-latest
+                steps:
+                  - run: a
+        "#}),
+        expected: Some(vec![combination(&[("os", "macos-latest")])]),
+    );
+    similar_asserts::assert_eq!(
+        actual: combinations_of(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                strategy:
+                  matrix:
+                    target:
+                      - { Name: linux, bits: 64 }
+                      - plain
+                    exclude:
+                      - target: { name: linux }
+                steps:
+                  - run: a
+        "#}),
+        expected: Some(vec![combination(&[("target", "plain")])]),
     );
 }
 

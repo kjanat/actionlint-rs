@@ -1,17 +1,14 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_github_actions_expressions::runner_values::{
-    ConditionComparison, RunnerExpressionValue, compare_condition_values,
-    equals_ordinal_ignore_case, parse_runner_number,
-};
-use actionlint_github_actions_expressions::syntax::ComparisonOperator;
+use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_rule_analysis::subjects::{MatrixStrategy, MatrixStrategyView};
 use actionlint_workflow_documents::model::{
-    MappingKey, Matrix as MatrixDeclaration, MatrixCombination, RawMappingEntry, RawValue,
-    RawValueKind, ScalarValue, Spanned, Templated, TemplatedMappingEntry,
+    Matrix as MatrixDeclaration, MatrixCombination, RawValue, RawValueKind, ScalarValue, Spanned,
+    Templated, TemplatedMappingEntry,
 };
+use actionlint_workflow_documents::model_queries::matrix_value_matches_exclude_filter;
 
 pub struct Matrix;
 
@@ -210,7 +207,7 @@ fn check_exclude_entry(
         }
         if !values
             .iter()
-            .any(|candidate| matches_filter(FilterTarget::Value(candidate), value))
+            .any(|candidate| matrix_value_matches_exclude_filter(candidate, value))
         {
             report.report(
                 &EXCLUDE_MATCHES_NO_COMBINATION,
@@ -278,147 +275,12 @@ fn values_equal(left: &RawValue, right: &RawValue) -> bool {
             left.len() == right.len()
                 && left.iter().all(|entry| {
                     right.iter().any(|other| {
-                        literal_key(entry) == literal_key(other)
+                        entry.literal_key() == other.literal_key()
                             && values_equal(&entry.value, &other.value)
                     })
                 })
         }
         _ => false,
-    }
-}
-
-#[derive(Clone, Copy)]
-enum FilterTarget<'value> {
-    Value(&'value RawValue),
-    Missing,
-    Undecidable,
-}
-
-/// `MatrixFilter` in the runner compares each leaf of the filter with `matrix[path] == literal`.
-///
-/// - `MatrixFilter`: [`MatrixBuilder.cs`, line 513][matrix-filter]
-/// - the comparison: [`MatrixBuilder.cs`, line 609][matrix-filter-comparison]
-///
-/// [matrix-filter]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs#L513
-/// [matrix-filter-comparison]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs#L609
-fn matches_filter(target: FilterTarget<'_>, filter: &RawValue) -> bool {
-    match &filter.kind {
-        RawValueKind::Mapping(entries) => entries.iter().all(|entry| match literal_key(entry) {
-            Some(key) => matches_filter(member_by_key(target, key), &entry.value),
-            None => true,
-        }),
-        RawValueKind::Sequence(items) => items
-            .iter()
-            .enumerate()
-            .all(|(position, item)| matches_filter(member_by_position(target, position), item)),
-        RawValueKind::Scalar(literal) => leaf_equals(target, literal),
-        RawValueKind::SingleExpression(_)
-        | RawValueKind::Interpolated(_)
-        | RawValueKind::Unavailable => true,
-    }
-}
-
-/// The index operator in the runner looks a key up without case and converts an array index to a
-/// number.
-///
-/// - the key lookup: [`Index.cs`, lines 205 to 206][index-key-lookup]
-/// - without case: [`DictionaryExpressionData.cs`, line 75][index-key-without-case]
-/// - the array index: [`Index.cs`, line 282][index-array-number]
-///
-/// [index-key-lookup]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/Index.cs#L205-L206
-/// [index-key-without-case]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Data/DictionaryExpressionData.cs#L75
-/// [index-array-number]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/Index.cs#L282
-fn member_by_key<'value>(target: FilterTarget<'value>, key: &str) -> FilterTarget<'value> {
-    let FilterTarget::Value(container) = target else {
-        return target;
-    };
-    match &container.kind {
-        RawValueKind::Mapping(entries) => {
-            let found = entries.iter().find(|entry| {
-                literal_key(entry).is_some_and(|name| equals_ordinal_ignore_case(name, key))
-            });
-            match found {
-                Some(entry) => FilterTarget::Value(&entry.value),
-                None if entries.iter().all(|entry| literal_key(entry).is_some()) => {
-                    FilterTarget::Missing
-                }
-                None => FilterTarget::Undecidable,
-            }
-        }
-        RawValueKind::Sequence(items) => {
-            let index = parse_runner_number(key).floor();
-            items
-                .iter()
-                .enumerate()
-                .find(|(position, _)| {
-                    u32::try_from(*position).is_ok_and(|position| f64::from(position) == index)
-                })
-                .map_or(FilterTarget::Missing, |(_, item)| FilterTarget::Value(item))
-        }
-        RawValueKind::Scalar(_) => FilterTarget::Missing,
-        RawValueKind::SingleExpression(_)
-        | RawValueKind::Interpolated(_)
-        | RawValueKind::Unavailable => FilterTarget::Undecidable,
-    }
-}
-
-fn member_by_position(target: FilterTarget<'_>, position: usize) -> FilterTarget<'_> {
-    match target {
-        FilterTarget::Value(RawValue {
-            kind: RawValueKind::Sequence(items),
-            ..
-        }) => items
-            .get(position)
-            .map_or(FilterTarget::Missing, FilterTarget::Value),
-        FilterTarget::Value(_) | FilterTarget::Missing | FilterTarget::Undecidable => {
-            member_by_key(target, &position.to_string())
-        }
-    }
-}
-
-fn leaf_equals(target: FilterTarget<'_>, literal: &ScalarValue) -> bool {
-    let candidate = match target {
-        FilterTarget::Missing => RunnerExpressionValue::Null,
-        FilterTarget::Value(RawValue {
-            kind: RawValueKind::Scalar(scalar),
-            ..
-        }) => loose_json_scalar(scalar),
-        FilterTarget::Value(RawValue {
-            kind: RawValueKind::Mapping(_) | RawValueKind::Sequence(_),
-            ..
-        }) => return false,
-        FilterTarget::Value(RawValue {
-            kind:
-                RawValueKind::SingleExpression(_)
-                | RawValueKind::Interpolated(_)
-                | RawValueKind::Unavailable,
-            ..
-        })
-        | FilterTarget::Undecidable => return true,
-    };
-    matches!(
-        compare_condition_values(
-            ComparisonOperator::Equal,
-            &candidate,
-            &loose_json_scalar(literal)
-        ),
-        ConditionComparison::Decided(true)
-    )
-}
-
-fn loose_json_scalar(scalar: &ScalarValue) -> RunnerExpressionValue {
-    match scalar {
-        ScalarValue::Null => RunnerExpressionValue::Null,
-        ScalarValue::Boolean(boolean) => RunnerExpressionValue::Boolean(*boolean),
-        ScalarValue::Number(number) => RunnerExpressionValue::Number(*number),
-        ScalarValue::String(text) => RunnerExpressionValue::String(text.clone()),
-    }
-}
-
-fn literal_key(entry: &RawMappingEntry) -> Option<&str> {
-    match &entry.key {
-        MappingKey::Literal(key) => Some(&key.value),
-        MappingKey::InsertDirective { .. } | MappingKey::Computed(_) => None,
     }
 }
 
@@ -438,7 +300,7 @@ fn display(value: &RawValue) -> String {
                 .iter()
                 .map(|entry| format!(
                     "\"{}\": {}",
-                    literal_key(entry).unwrap_or("expression"),
+                    entry.literal_key().unwrap_or("expression"),
                     display(&entry.value)
                 ))
                 .collect::<Vec<_>>()

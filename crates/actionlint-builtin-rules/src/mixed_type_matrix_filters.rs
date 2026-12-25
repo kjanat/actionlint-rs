@@ -5,8 +5,8 @@ use actionlint_rule_analysis::rule_interface::{
 };
 use actionlint_rule_analysis::subjects::{MatrixStrategy, MatrixStrategyView};
 use actionlint_workflow_documents::model::{
-    MappingKey, Matrix as MatrixDeclaration, MatrixCombination, RawValue, RawValueKind,
-    ScalarValue, Templated, TemplatedMappingEntry,
+    Matrix as MatrixDeclaration, MatrixCombination, RawValue, RawValueKind, ScalarValue, Templated,
+    TemplatedMappingEntry,
 };
 
 /// The Go implementation ships this rule disabled.
@@ -147,13 +147,6 @@ fn scalar_kind(scalar: &ScalarValue) -> ScalarKind {
     }
 }
 
-fn literal_key(key: &MappingKey) -> Option<&str> {
-    match key {
-        MappingKey::Literal(key) => Some(&key.value),
-        MappingKey::InsertDirective { .. } | MappingKey::Computed(_) => None,
-    }
-}
-
 enum Member<'value> {
     Found(&'value RawValue),
     Missing,
@@ -164,7 +157,9 @@ fn member_by_name<'value>(container: &'value RawValue, name: &str) -> Member<'va
         RawValueKind::Mapping(entries) => entries
             .iter()
             .find(|entry| {
-                literal_key(&entry.key).is_some_and(|key| equals_ordinal_ignore_case(key, name))
+                entry
+                    .literal_key()
+                    .is_some_and(|key| equals_ordinal_ignore_case(key, name))
             })
             .map_or(Member::Missing, |entry| Member::Found(&entry.value)),
         RawValueKind::Sequence(items) => name
@@ -208,7 +203,7 @@ fn filter_may_compare_different_types(axis: &RawValue, filter: &RawValue) -> boo
     }
     match &filter.kind {
         RawValueKind::Mapping(entries) => entries.iter().any(|entry| {
-            let Some(name) = literal_key(&entry.key) else {
+            let Some(name) = entry.literal_key() else {
                 return false;
             };
             if name

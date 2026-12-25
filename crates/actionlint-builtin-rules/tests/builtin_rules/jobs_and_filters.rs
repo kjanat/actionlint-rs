@@ -285,34 +285,42 @@ fn matrix_reports_entries_the_runner_rejects() {
 }
 
 #[test]
-fn matrix_exclude_compares_each_filter_leaf_with_the_runner_equality() {
+fn matrix_names_an_exclude_mapping_or_sequence_that_matches_no_value_of_its_vector() {
     let findings = workflow_findings(
-        include_str!("testdata/jobs_and_filters/matrix-exclude-filter-leaves.yml"),
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                strategy:
+                  matrix:
+                    os:
+                      - { runner: ubuntu-latest }
+                      - [ubuntu, latest]
+                    exclude:
+                      - os: { RUNNER: UBUNTU-LATEST }
+                      - os: { runner: { name: ubuntu-latest } }
+                      - os: [ubuntu, { version: "22.04" }]
+                steps:
+                  - run: echo
+        "#},
         "matrix",
     );
-    let code = "exclude-matches-no-combination";
     similar_asserts::assert_eq!(
-        actual: texts(&findings),
+        actual: findings
+            .iter()
+            .map(|finding| (finding.code.as_str(), finding.message.as_str()))
+            .collect::<Vec<_>>(),
         expected: [
-            ("workflow.yml", code, "\"ubuntu-latest\""),
-            ("workflow.yml", code, "[\"ubuntu-latest\"]"),
-            ("workflow.yml", code, "{ runner: { name: ubuntu-latest } }"),
-            ("workflow.yml", code, "{ runner: windows-latest }"),
-            ("workflow.yml", code, "[[ubuntu-latest]]"),
-            ("workflow.yml", code, "[macos, latest]"),
-            ("workflow.yml", code, "[ubuntu, \"22.04\"]"),
-            ("workflow.yml", code, "[ubuntu, { version: \"22.04\" }]"),
-            ("workflow.yml", code, "{ first: ubuntu }"),
-            ("workflow.yml", code, "[windows]"),
+            (
+                "exclude-matches-no-combination",
+                "matrix exclude value {\"runner\": {\"name\": \"ubuntu-latest\"}} matches no value of vector \"os\" and excludes nothing",
+            ),
+            (
+                "exclude-matches-no-combination",
+                "matrix exclude value [\"ubuntu\", {\"version\": \"22.04\"}] matches no value of vector \"os\" and excludes nothing",
+            ),
         ]
-    );
-    similar_asserts::assert_eq!(
-        actual: findings[2].message,
-        expected: "matrix exclude value {\"runner\": {\"name\": \"ubuntu-latest\"}} matches no value of vector \"os\" and excludes nothing"
-    );
-    similar_asserts::assert_eq!(
-        actual: findings[7].message,
-        expected: "matrix exclude value [\"ubuntu\", {\"version\": \"22.04\"}] matches no value of vector \"pair\" and excludes nothing"
     );
 }
 

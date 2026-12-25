@@ -1,5 +1,6 @@
 mod job_graph;
 mod matrix_domains;
+mod matrix_exclude_filter;
 mod runner_knowledge;
 mod scheduled_job_runners;
 mod static_conditions;
@@ -9,6 +10,7 @@ pub use matrix_domains::{
     MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, matrix_combinations_of,
     matrix_domains_of, raw_values_equal,
 };
+pub use matrix_exclude_filter::matrix_value_matches_exclude_filter;
 pub use runner_knowledge::{
     GITHUB_HOSTED_RUNNER_LABELS, RunnerHosting, RunnerKnowledge, RunnerOperatingSystem,
     RunnerPlatform, UndeterminedRunnerPlatform, github_hosted_runner_architecture,
