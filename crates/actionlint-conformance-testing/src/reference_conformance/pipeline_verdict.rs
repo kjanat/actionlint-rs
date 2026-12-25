@@ -10,7 +10,9 @@ use actionlint::{
     evaluation_point_of,
 };
 use actionlint_rule_analysis::rule_declarations::{InvalidRuleDeclaration, RuleDeclaration};
-use actionlint_yaml_syntax::{GithubYamlVerdict, YamlSyntaxProblemKind, parse_yaml};
+use actionlint_workflow_documents::file_dialects::github_rejects_the_file_for_a_yaml_syntax_problem;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_yaml_syntax::{YamlSyntaxProblemKind, parse_yaml};
 use serde::{Deserialize, Serialize};
 
 use super::reference_cases::{
@@ -229,11 +231,11 @@ fn rejecting_yaml_stream_problem(
     kind: &YamlSyntaxProblemKind,
     text: &str,
 ) -> Option<RejectingProblem> {
-    match kind.github_verdict() {
-        GithubYamlVerdict::RejectsTheFile => {}
-        GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts
-        | GithubYamlVerdict::AcceptsAgainstTheYamlSpecification
-        | GithubYamlVerdict::AcceptsLikeTheYamlSpecification => return None,
+    if !github_rejects_the_file_for_a_yaml_syntax_problem(
+        kind.github_verdict(),
+        DocumentKind::Workflow,
+    ) {
+        return None;
     }
     let rejecting = |name: &str| {
         Some(RejectingProblem::new(

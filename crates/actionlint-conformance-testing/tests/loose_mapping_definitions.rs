@@ -1,5 +1,5 @@
 use actionlint_conformance_testing::GithubTemplateSchema;
-use actionlint_conformance_testing::loose_mapping_definitions::{
+use actionlint_conformance_testing::source_generators::loose_mapping_definitions::{
     LooseMappingDocumentKind, LooseMappingTableRow, LooseMappingValueAcceptance,
     generate_loose_mapping_definitions, generated_loose_mapping_definitions_path,
     loose_mapping_table_rows,

@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 
 use actionlint_conformance_testing::GithubTemplateSchema;
-use actionlint_conformance_testing::loose_mapping_definitions::{
+use actionlint_conformance_testing::source_generators::loose_mapping_definitions::{
     generate_loose_mapping_definitions, generated_loose_mapping_definitions_path,
 };
 

@@ -789,11 +789,17 @@ test('a module declared for tests only is a test file, with its submodules', () 
 		{ path: 'crates/model/src/graph/walk.rs', text: '' },
 		{ path: 'crates/model/src/graph/walk_tests.rs', text: '' },
 		{ path: 'crates/model/src/walk_tests.rs', text: '' },
+		{ path: 'crates/model/src/syntax/mod.rs', text: rustSource('#[cfg(test)]', 'mod parser_tests;') },
+		{ path: 'crates/model/src/syntax/parser_tests.rs', text: '' },
+		{ path: 'crates/tool/src/main.rs', text: rustSource('#[cfg(test)]', 'mod flag_tests;') },
+		{ path: 'crates/tool/src/flag_tests.rs', text: '' },
 	];
 	assert.deepEqual([...filesOfModulesDeclaredForTestsOnly(rustFiles)].sort(), [
 		'crates/model/src/graph/walk_tests.rs',
+		'crates/model/src/syntax/parser_tests.rs',
 		'crates/model/src/tests.rs',
 		'crates/model/src/tests/fixtures.rs',
+		'crates/tool/src/flag_tests.rs',
 	]);
 });
 

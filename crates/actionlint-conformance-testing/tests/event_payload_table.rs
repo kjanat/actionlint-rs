@@ -1,4 +1,4 @@
-use actionlint_conformance_testing::event_payload_table::{
+use actionlint_conformance_testing::source_generators::event_payload_table::{
     EventPayloadTable, EventPayloadTableEvent, EventPayloadTableObject,
     EventPayloadTableOtherProperties, EventPayloadTableProperty, EventPayloadTableShape,
     event_payload_table_of_catalogue, generate_event_payload_table,
