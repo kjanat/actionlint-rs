@@ -1,0 +1,18 @@
+on:
+  push:
+    branches: ['probe/2026-12-25-matrix-include-matching']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        value: [one, two]
+        include:
+          - VALUE: one
+            extra: added
+    steps:
+      - run: echo "$MATRIX_OF_THIS_JOB"
+        env:
+          MATRIX_OF_THIS_JOB: ${{ toJSON(matrix) }}

@@ -4641,13 +4641,112 @@ const MATRIX_EXCLUDE_MATCHING: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
+/// An `include` entry extends each combination that it matches by the loose equality of
+/// expressions, and the combination keeps its own values. An entry without a match starts a job
+/// of its own.
+///
+/// ```yaml
+/// value: [one, two]
+/// include: [{ value: one, extra: added }]     # run 51800636482 extended one
+/// include: [{ value: three, extra: added }]   # run 51800636435 added a third job
+/// include: [{ VALUE: one, extra: added }]     # run 51800636582 extended one
+/// include: [{ extra: added }]                 # run 51800636822 extended one and two
+/// include:                                    # run 51800636565 gave one `extra: second`
+///   - { value: one, extra: first, kept: first }   # and `kept: first`
+///   - { value: one, extra: second }
+/// include:                                    # run 51800636607 added two jobs
+///   - { value: three, extra: first }
+///   - { value: three, other: second }
+///
+/// value: [One, two]
+/// include: [{ value: one, extra: added }]     # run 51800636628 extended One
+///
+/// value: [1, 2]
+/// include: [{ value: '1', extra: added }]     # run 51800636743 extended the number 1
+///
+/// value: [0, 1]
+/// include: [{ value: null, extra: added }]    # run 51800636560 extended 0
+///
+/// value: [{ Name: one }, two]
+/// include:                                    # run 51800636616 extended { Name: one }
+///   - { value: { name: one }, extra: added }
+///
+/// value: [{ name: one, version: 3 }, two]
+/// include:                                    # run 51800636772 extended the mapping
+///   - { value: { name: one }, extra: added }
+///
+/// value: [{ name: one }, { name: two, version: 3 }]
+/// include:                                    # run 51800636539 extended { name: one }
+///   - { value: { version: null }, extra: added }
+///
+/// value: [{ name: one }, [two], three]
+/// include: [{ value: {}, extra: added }]      # run 51800638191 extended all three
+///
+/// value: [[one, two], [three, four]]
+/// include: [{ value: [one], extra: added }]   # run 51800636491 extended [one, two]
+///
+/// value: [{ name: one }, two]
+/// include: [{ value: one, extra: added }]     # run 51800636624 added a third job
+///
+/// value: [one, two]
+/// side: [left, right]
+/// include:                                    # run 51800636526 added a fifth job
+///   - { value: one, side: up, extra: added }
+/// ```
+const MATRIX_INCLUDE_MATCHING: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-25-matrix-include-matching",
+    &[
+        ProbeFile::new(
+            "probe-control-include-text-with-the-same-spelling.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-control-include-text-the-vector-lacks.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new("probe-include-text-in-other-case.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-include-vector-name-in-other-case.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new("probe-include-string-for-a-number.yml", GithubVerdict::Ran),
+        ProbeFile::new("probe-include-null-for-zero.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-include-mapping-key-in-other-case.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new("probe-include-part-of-a-mapping.yml", GithubVerdict::Ran),
+        ProbeFile::new("probe-include-empty-mapping.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-include-null-for-an-absent-mapping-key.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new("probe-include-start-of-a-sequence.yml", GithubVerdict::Ran),
+        ProbeFile::new("probe-include-text-for-a-mapping.yml", GithubVerdict::Ran),
+        ProbeFile::new("probe-include-only-an-extra-key.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-include-value-that-would-overwrite-an-original-value.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-two-includes-that-match-the-same-combination.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-second-include-that-matches-an-added-combination.yml",
+            GithubVerdict::Ran,
+        ),
+    ],
+);
+
 const EXCLUDE_THAT_TAKES_NOTHING_OUT: &[(Severity, &str)] =
     &[(Severity::Warning, "matrix/exclude-matches-no-combination")];
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 98] = [
+const PROBE_DIRECTORIES: [&ProbeDirectory; 99] = [
     &CONSTANT_CONDITIONS,
     &CONDITION_FOLLOW_UPS,
     &MATRIX_EXCLUDE_MATCHING,
+    &MATRIX_INCLUDE_MATCHING,
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
     &GO_COMPARISON,
@@ -4755,7 +4854,7 @@ fn probe_workflows_that_github_ran() -> BTreeSet<String> {
                     directory
                         .repository_path(file)
                         .starts_with(".github/workflows/")
-                        && text.contains("branches: ['probe/**']")
+                        && text.contains("branches: ['probe/")
                 })
                 .map(|(file, _)| format!("{}/{file}", directory.name))
         })
@@ -4972,6 +5071,11 @@ fn the_pipeline_loads_a_wait_or_cancel_of_a_parallel_group_child_as_github_did()
 #[test]
 fn the_pipeline_matches_matrix_exclude_entries_as_github_did() {
     assert_the_pipeline_agrees_with_github(&MATRIX_EXCLUDE_MATCHING);
+}
+
+#[test]
+fn the_pipeline_loads_the_matrix_include_entries_github_loaded() {
+    assert_the_pipeline_agrees_with_github(&MATRIX_INCLUDE_MATCHING);
 }
 
 #[test]

@@ -481,6 +481,251 @@ fn an_exclude_entry_takes_out_the_jobs_github_took_out() {
     similar_asserts::assert_eq!(actual: actual, expected: expected);
 }
 
+macro_rules! matrix_include_probe {
+    ($file:literal) => {
+        (
+            $file,
+            include_str!(concat!(
+                "../../../actionlint-conformance-testing/probes/github/",
+                "2026-12-25-matrix-include-matching/",
+                $file
+            )),
+        )
+    };
+}
+
+/// A value as `toJSON` of GitHub prints it, without spaces and line breaks.
+fn json_text(value: &RawValue) -> String {
+    match &value.kind {
+        RawValueKind::Scalar(ScalarValue::Null) => "null".to_owned(),
+        RawValueKind::Scalar(ScalarValue::Boolean(boolean)) => boolean.to_string(),
+        RawValueKind::Scalar(ScalarValue::Number(number)) => number.to_string(),
+        RawValueKind::Scalar(ScalarValue::String(text)) => format!("{text:?}"),
+        RawValueKind::Sequence(items) => {
+            format!(
+                "[{}]",
+                items.iter().map(json_text).collect::<Vec<_>>().join(",")
+            )
+        }
+        RawValueKind::Mapping(entries) => json_object_text(
+            entries
+                .iter()
+                .map(|entry| (entry.literal_key().unwrap(), &entry.value)),
+        ),
+        RawValueKind::SingleExpression(_)
+        | RawValueKind::Interpolated(_)
+        | RawValueKind::Unavailable => panic!("{value:?}"),
+    }
+}
+
+fn json_object_text<'value>(
+    entries: impl Iterator<Item = (&'value str, &'value RawValue)>,
+) -> String {
+    format!(
+        "{{{}}}",
+        entries
+            .map(|(name, value)| format!("{name:?}:{}", json_text(value)))
+            .collect::<Vec<_>>()
+            .join(",")
+    )
+}
+
+/// Each row holds the `matrix` context of every job that GitHub started for a probe.
+/// `MATRIX_INCLUDE_MATCHING` in `pipeline_against_github_probes.rs` names the runs.
+#[test]
+fn an_include_entry_extends_and_adds_the_jobs_github_did() {
+    let started_by_github: [((&str, &str), &[&str]); 16] = [
+        (
+            matrix_include_probe!("probe-control-include-text-with-the-same-spelling.yml"),
+            &[r#"{"value":"one","extra":"added"}"#, r#"{"value":"two"}"#],
+        ),
+        (
+            matrix_include_probe!("probe-control-include-text-the-vector-lacks.yml"),
+            &[
+                r#"{"value":"one"}"#,
+                r#"{"value":"two"}"#,
+                r#"{"value":"three","extra":"added"}"#,
+            ],
+        ),
+        (
+            matrix_include_probe!("probe-include-text-in-other-case.yml"),
+            &[r#"{"value":"One","extra":"added"}"#, r#"{"value":"two"}"#],
+        ),
+        (
+            matrix_include_probe!("probe-include-vector-name-in-other-case.yml"),
+            &[r#"{"value":"one","extra":"added"}"#, r#"{"value":"two"}"#],
+        ),
+        (
+            matrix_include_probe!("probe-include-string-for-a-number.yml"),
+            &[r#"{"value":1,"extra":"added"}"#, r#"{"value":2}"#],
+        ),
+        (
+            matrix_include_probe!("probe-include-null-for-zero.yml"),
+            &[r#"{"value":0,"extra":"added"}"#, r#"{"value":1}"#],
+        ),
+        (
+            matrix_include_probe!("probe-include-mapping-key-in-other-case.yml"),
+            &[
+                r#"{"value":{"Name":"one"},"extra":"added"}"#,
+                r#"{"value":"two"}"#,
+            ],
+        ),
+        (
+            matrix_include_probe!("probe-include-part-of-a-mapping.yml"),
+            &[
+                r#"{"value":{"name":"one","version":3},"extra":"added"}"#,
+                r#"{"value":"two"}"#,
+            ],
+        ),
+        (
+            matrix_include_probe!("probe-include-empty-mapping.yml"),
+            &[
+                r#"{"value":{"name":"one"},"extra":"added"}"#,
+                r#"{"value":["two"],"extra":"added"}"#,
+                r#"{"value":"three","extra":"added"}"#,
+            ],
+        ),
+        (
+            matrix_include_probe!("probe-include-null-for-an-absent-mapping-key.yml"),
+            &[
+                r#"{"value":{"name":"one"},"extra":"added"}"#,
+                r#"{"value":{"name":"two","version":3}}"#,
+            ],
+        ),
+        (
+            matrix_include_probe!("probe-include-start-of-a-sequence.yml"),
+            &[
+                r#"{"value":["one","two"],"extra":"added"}"#,
+                r#"{"value":["three","four"]}"#,
+            ],
+        ),
+        (
+            matrix_include_probe!("probe-include-text-for-a-mapping.yml"),
+            &[
+                r#"{"value":{"name":"one"}}"#,
+                r#"{"value":"two"}"#,
+                r#"{"value":"one","extra":"added"}"#,
+            ],
+        ),
+        (
+            matrix_include_probe!("probe-include-only-an-extra-key.yml"),
+            &[
+                r#"{"value":"one","extra":"added"}"#,
+                r#"{"value":"two","extra":"added"}"#,
+            ],
+        ),
+        (
+            matrix_include_probe!("probe-include-value-that-would-overwrite-an-original-value.yml"),
+            &[
+                r#"{"value":"one","side":"left"}"#,
+                r#"{"value":"one","side":"right"}"#,
+                r#"{"value":"two","side":"left"}"#,
+                r#"{"value":"two","side":"right"}"#,
+                r#"{"value":"one","side":"up","extra":"added"}"#,
+            ],
+        ),
+        (
+            matrix_include_probe!("probe-two-includes-that-match-the-same-combination.yml"),
+            &[
+                r#"{"value":"one","extra":"second","kept":"first"}"#,
+                r#"{"value":"two"}"#,
+            ],
+        ),
+        (
+            matrix_include_probe!("probe-second-include-that-matches-an-added-combination.yml"),
+            &[
+                r#"{"value":"one"}"#,
+                r#"{"value":"two"}"#,
+                r#"{"value":"three","extra":"first"}"#,
+                r#"{"value":"three","other":"second"}"#,
+            ],
+        ),
+    ];
+    let actual: Vec<(&str, Vec<String>)> = started_by_github
+        .iter()
+        .map(|((file, text), _)| {
+            let workflow = lowered_workflow(text);
+            let job = &workflow.jobs.as_ref().unwrap().jobs[0];
+            let matrices = matrix_combinations_of(job)
+                .unwrap()
+                .iter()
+                .map(|combination| {
+                    json_object_text(
+                        combination
+                            .iter()
+                            .map(|(name, value)| (name.as_str(), *value)),
+                    )
+                })
+                .collect();
+            (*file, matrices)
+        })
+        .collect();
+    let expected: Vec<(&str, Vec<String>)> = started_by_github
+        .iter()
+        .map(|((file, _), jobs)| (*file, jobs.iter().map(|job| (*job).to_owned()).collect()))
+        .collect();
+    similar_asserts::assert_eq!(actual: actual, expected: expected);
+}
+
+/// GitHub started one job with `value: One` and none with `value: one` in run 51800636628.
+#[test]
+fn an_include_that_extends_an_original_adds_no_value_to_the_matrix_key() {
+    similar_asserts::assert_eq!(
+        actual: domains_of(concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        os: [linux]\n",
+            "        value: [One, two]\n",
+            "        include:\n",
+            "          - value: one\n",
+            "            extra: added\n",
+        )),
+        expected: [
+            (
+                "extra".to_owned(),
+                texts(&["added"]),
+                MatrixKeyPresence::MayBeMissing
+            ),
+            (
+                "os".to_owned(),
+                texts(&["linux"]),
+                MatrixKeyPresence::InEveryCombination
+            ),
+            (
+                "value".to_owned(),
+                texts(&["One", "two"]),
+                MatrixKeyPresence::InEveryCombination
+            ),
+        ]
+    );
+}
+
+#[test]
+fn an_include_with_an_expression_for_a_matrix_key_stays_a_combination_of_its_own() {
+    similar_asserts::assert_eq!(
+        actual: domains_of(concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        os: [linux]\n",
+            "        value: [one]\n",
+            "        include:\n",
+            "          - value: ${{ inputs.value }}\n",
+        )),
+        expected: [
+            (
+                "os".to_owned(),
+                texts(&["linux"]),
+                MatrixKeyPresence::MayBeMissing
+            ),
+            (
+                "value".to_owned(),
+                texts(&["one", "expression"]),
+                MatrixKeyPresence::InEveryCombination
+            ),
+        ]
+    );
+}
+
 #[test]
 fn a_matrix_with_an_expression_axis_has_no_known_combinations() {
     similar_asserts::assert_eq!(
