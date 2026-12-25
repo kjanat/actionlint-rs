@@ -11,6 +11,10 @@ publish     = { workspace = true }
 layer          = 1
 compile-target = "portable"
 
+[[example]]
+name = "does_a_push_trigger"
+test = true
+
 [dependencies]
 actionlint-source-text = { workspace = true }
 

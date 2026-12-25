@@ -475,6 +475,12 @@ that `actionlint-webassembly-bindings` depends on.
 `scripts/check-crate-layers.mjs` checks the layers and the classes in
 `mise run lint`, and CI runs it.
 
+An example in `actionlint-yaml-syntax`, `actionlint-glob-matching`,
+`actionlint-github-actions-expressions` and `actionlint-workflow-documents`
+shows the main calls that a program outside this workspace makes to that crate.
+It has one built-in input, prints the result, and imports only the crate and its
+normal dependencies.
+
 | Layer | Crate                                             | Holds                                                                  |
 | ----- | ------------------------------------------------- | ---------------------------------------------------------------------- |
 | 1     | `actionlint-source-text`                          | source ids, spans, line index, column conversions                      |

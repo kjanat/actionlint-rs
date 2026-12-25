@@ -8,11 +8,14 @@ import {
 	describeEveryViolation,
 	describeViolation,
 	directoryNamesACrateKeptOutOfIt,
+	exampleOfAStandalonePackageCanImportAnotherWorkspacePackage,
+	exampleOfAStandalonePackageRunsInNoTest,
 	filesOfModulesDeclaredForTestsOnly,
 	findCompileTargetViolationsInManifests,
 	findCompileTargetViolationsInSources,
 	findCrateLayerViolations,
 	findCratesNamedInADirectoryTheyAreKeptOutOf,
+	findViolationsOfStandaloneUse,
 	guestPackageDependsOnPackageOfAnotherClass,
 	packagesWithoutACompileTarget,
 	portablePackageDependsOnGuestBrowserOrDevelopmentPackage,
@@ -23,6 +26,7 @@ import {
 	portablePackageUsesCfgPredicate,
 	portablePackageUsesStandardLibraryEffect,
 	sourceFilesNamedIn,
+	standalonePackageHasNoExample,
 	standardLibraryEffectsOutsideTestsIn,
 } from './check-crate-layers.mjs';
 
@@ -43,6 +47,13 @@ const packageOfLayerAndClass = (name, layer, compileTarget, dependencies = []) =
 });
 const dependsOn = (name, kind = null) => ({ name, kind, target: null });
 const dependsOnForTarget = (name, target) => ({ name, kind: null, target });
+const packageWithExamples = (name, examples, dependencies = []) => ({
+	name,
+	metadata: { actionlint: { layer: 1, 'compile-target': 'portable' } },
+	targets: [{ name, kind: ['lib'], test: true }, ...examples],
+	dependencies,
+});
+const exampleThatTestsRun = (name) => ({ name, kind: ['example'], test: true });
 const rustSource = (...lines) => lines.join('\n');
 
 test('a dependency on the same layer or a lower layer is accepted', () => {
@@ -219,6 +230,51 @@ test('an allow-list entry is reported when its package or its dependency is gone
 		'rendering: the allow-list of external dependencies names indoc, a normal dependency that the manifest lacks',
 		'host: the allow-list of external dependencies has an entry for a package outside the portable packages of the workspace',
 		'dissolved: the allow-list of external dependencies has an entry for a package outside the portable packages of the workspace',
+	]);
+});
+
+test('an example of a standalone package imports its normal dependencies and external dev dependencies', () => {
+	const workspacePackages = [
+		crate('text', 1),
+		packageWithExamples(
+			'syntax',
+			[exampleThatTestsRun('edit_by_span')],
+			[dependsOn('text'), dependsOn('text', 'dev'), dependsOn('indoc', 'dev')],
+		),
+	];
+	assert.deepEqual(findViolationsOfStandaloneUse(workspacePackages, ['syntax']), []);
+});
+
+test('a workspace package that only the dev dependencies of a standalone package name is reported', () => {
+	const workspacePackages = [
+		crate('text', 1),
+		crate('documents', 1),
+		crate('pipeline', 4),
+		packageWithExamples(
+			'syntax',
+			[exampleThatTestsRun('edit_by_span')],
+			[dependsOn('text'), dependsOn('documents', 'dev'), dependsOn('pipeline', 'dev')],
+		),
+		packageWithExamples('model', [], [dependsOn('pipeline', 'dev')]),
+	];
+	assert.deepEqual(findViolationsOfStandaloneUse(workspacePackages, ['syntax']), [
+		{ rule: exampleOfAStandalonePackageCanImportAnotherWorkspacePackage, place: 'syntax', subject: 'documents' },
+		{ rule: exampleOfAStandalonePackageCanImportAnotherWorkspacePackage, place: 'syntax', subject: 'pipeline' },
+	]);
+});
+
+test('a standalone package without an example that a test runs is reported', () => {
+	const workspacePackages = [
+		packageWithExamples('globs', []),
+		packageWithExamples('syntax', [
+			exampleThatTestsRun('edit_by_span'),
+			{ name: 'print_the_tree', kind: ['example'], test: false },
+		]),
+	];
+	assert.deepEqual(findViolationsOfStandaloneUse(workspacePackages, ['globs', 'syntax', 'dissolved']), [
+		{ rule: standalonePackageHasNoExample, place: 'globs', subject: 'examples/' },
+		{ rule: exampleOfAStandalonePackageRunsInNoTest, place: 'syntax', subject: 'print_the_tree' },
+		{ rule: standalonePackageHasNoExample, place: 'dissolved', subject: 'examples/' },
 	]);
 });
 
@@ -906,12 +962,13 @@ test('the check prints the violations of every rule, then the entries to delete'
 	const allowed = { syntax: ['strsim', 'serde'] };
 	const tolerated = { [portablePackageUsesCfgPredicate]: { 'crates/syntax/src/lib.rs': ['unix', 'windows'] } };
 	const keptOut = { 'crates/syntax/src': ['mode'], 'crates/syntax/src/moved': ['mode'] };
-	assert.deepEqual(describeEveryViolation(workspacePackages, rustFiles, allowed, tolerated, keptOut), [
+	assert.deepEqual(describeEveryViolation(workspacePackages, rustFiles, allowed, tolerated, keptOut, ['globs']), [
 		'syntax (layer 1) depends on host (layer 3)',
 		'unlabelled: [package.metadata.actionlint] compile-target is missing or is none of portable, native, wasip2-guest, browser-artefact, development',
 		'syntax: normal dependency of a portable package on a native package: host',
 		'crates/syntax/src/lib.rs:1: standard library effect of a portable package outside tests: std::fs',
 		'crates/syntax/src/lib.rs:3: crate kept out of this directory: mode',
+		'globs: example of a standalone package is missing: examples/',
 		'syntax: the allow-list of external dependencies names serde, a normal dependency that the manifest lacks; delete the entry in scripts/check-crate-layers.mjs',
 		'crates/syntax/src/moved: the list of crates kept out of a directory names a directory without Rust files; correct the entry in scripts/check-crate-layers.mjs',
 		'crates/syntax/src/lib.rs: cfg predicate of a portable package other than test and target_pointer_width: windows: the violation is gone; delete its entry in scripts/check-crate-layers.mjs',
@@ -920,9 +977,12 @@ test('the check prints the violations of every rule, then the entries to delete'
 
 test('a workspace that keeps every rule prints nothing', () => {
 	const workspacePackages = [
-		packageOfLayerAndClass('syntax', 1, 'portable', [dependsOn('strsim')]),
+		packageWithExamples('syntax', [exampleThatTestsRun('edit_by_span')], [dependsOn('strsim')]),
 		packageOfLayerAndClass('host', 3, 'native', [dependsOn('syntax'), dependsOn('ureq')]),
 	];
 	const rustFiles = [{ path: 'crates/syntax/src/lib.rs', text: 'pub fn parse() {}' }];
-	assert.deepEqual(describeEveryViolation(workspacePackages, rustFiles, { syntax: ['strsim'] }, {}, {}), []);
+	assert.deepEqual(
+		describeEveryViolation(workspacePackages, rustFiles, { syntax: ['strsim'] }, {}, {}, ['syntax']),
+		[],
+	);
 });

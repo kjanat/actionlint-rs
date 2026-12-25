@@ -5,58 +5,51 @@ use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_i
 use actionlint_github_actions_expressions::type_inference::{
     ContextTypes, ExpressionEnvironment, analyze_expression,
 };
-use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
-use actionlint_source_text::Span;
+use actionlint_github_actions_expressions::value_types::ObjectType;
 
 const EXPRESSION_OF_A_RUN_SCRIPT: &str =
     "format('{0} by {1}', github.event.pull_request.title, github.actor)";
 
-fn expression_text_under(span: Span) -> &'static str {
-    EXPRESSION_OF_A_RUN_SCRIPT
-        .get(span.start().to_usize()..span.end().to_usize())
-        .unwrap_or_default()
+fn main() {
+    print!("{}", type_and_taint_of_the_expression());
 }
 
-fn main() {
+fn type_and_taint_of_the_expression() -> String {
     let parsed = parse_expression(EXPRESSION_OF_A_RUN_SCRIPT);
-    for error in &parsed.errors {
-        println!(
-            "syntax error at `{}`: {:?}",
-            expression_text_under(error.span),
-            error.kind
-        );
-    }
 
-    let context_types = ContextTypes::new().with_context(
-        ContextName::Github,
-        ObjectType::strict()
-            .with_property("actor", ValueType::String)
-            .with_property("event", ObjectType::loose().into_value_type())
-            .into_value_type(),
-    );
-    let analysis = analyze_expression(
-        &parsed.expression,
-        &ExpressionEnvironment {
-            availability: ExpressionSite::JobStepRunScript.availability(),
-            context_types: &context_types,
-        },
-    );
-    println!("type: {}", analysis.value_type);
-    for problem in &analysis.problems {
-        println!(
-            "problem at `{}`: {:?}",
-            expression_text_under(problem.span),
-            problem.kind
-        );
-    }
+    let context_types = ContextTypes::new()
+        .with_context(ContextName::Github, ObjectType::loose().into_value_type());
+    let environment = ExpressionEnvironment {
+        availability: ExpressionSite::JobStepRunScript.availability(),
+        context_types: &context_types,
+    };
+    let analysis = analyze_expression(&parsed.expression, &environment);
 
-    for tainted in tainted_values_in_rendered_text(&parsed.expression) {
-        let place = expression_text_under(tainted.span);
-        match tainted.source {
-            TaintSource::UntrustedEventInput { paths } => {
-                println!("untrusted input at `{place}`: {}", paths.join(", "));
-            }
-            TaintSource::Secret { name } => println!("secret at `{place}`: {name}"),
-        }
-    }
+    let tainted_values: Vec<String> = tainted_values_in_rendered_text(&parsed.expression)
+        .into_iter()
+        .map(|tainted| match tainted.source {
+            TaintSource::UntrustedEventInput { paths } => paths.join(", "),
+            TaintSource::Secret { name } => name,
+        })
+        .collect();
+    format!(
+        "\
+type: {}
+tainted values: {}
+",
+        analysis.value_type,
+        tainted_values.join(", ")
+    )
+}
+
+#[cfg(test)]
+#[test]
+fn the_expression_is_a_string_with_the_title_as_tainted_value() {
+    similar_asserts::assert_eq!(
+        actual: type_and_taint_of_the_expression(),
+        expected: "\
+type: string
+tainted values: github.event.pull_request.title
+"
+    );
 }

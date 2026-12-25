@@ -11,6 +11,10 @@ publish     = { workspace = true }
 layer          = 1
 compile-target = "portable"
 
+[[example]]
+name = "rewrite_a_uses_pin_by_span"
+test = true
+
 [dependencies]
 actionlint-source-text = { workspace = true }
 

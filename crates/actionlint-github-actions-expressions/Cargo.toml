@@ -11,6 +11,10 @@ publish     = { workspace = true }
 layer          = 1
 compile-target = "portable"
 
+[[example]]
+name = "type_and_taint_one_expression"
+test = true
+
 [dependencies]
 actionlint-source-text = { workspace = true }
 

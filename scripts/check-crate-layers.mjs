@@ -37,6 +37,22 @@ export const portablePackageUsesCfgPredicate =
 export const portablePackageTakesSourceFromANamedFile = 'path attribute or include! of a portable package';
 export const directoryNamesACrateKeptOutOfIt = 'crate kept out of this directory';
 
+export const standalonePackageHasNoExample = 'example of a standalone package is missing';
+export const exampleOfAStandalonePackageRunsInNoTest = 'example of a standalone package without `test = true`';
+export const exampleOfAStandalonePackageCanImportAnotherWorkspacePackage =
+	'workspace package that only the dev dependencies of a standalone package name';
+
+/**
+ * The packages that a program outside this workspace can use alone. An example of each shows that
+ * use with the package and its normal dependencies.
+ */
+export const standalonePackages = [
+	'actionlint-github-actions-expressions',
+	'actionlint-glob-matching',
+	'actionlint-workflow-documents',
+	'actionlint-yaml-syntax',
+];
+
 /** The normal dependencies from outside the workspace that each portable package may have. */
 export const externalDependenciesAllowedInAPortablePackage = {
 	'actionlint': ['actions-rs', 'indoc', 'jsonc-parser', 'serde', 'serde_json', 'toml_edit', 'unicode-width', 'url'],
@@ -223,6 +239,38 @@ export function allowListEntriesWithoutADependency(
 		}
 	}
 	return problems;
+}
+
+/**
+ * Cargo lets an example import the normal and the dev dependencies of its package. The manifest
+ * names no target for a dev dependency, so one that only the tests import is reported too.
+ */
+export function findViolationsOfStandaloneUse(workspacePackages, packageNames = standalonePackages) {
+	const packageByName = new Map(
+		workspacePackages.map((workspacePackage) => [workspacePackage.name, workspacePackage]),
+	);
+	return packageNames.flatMap((place) => {
+		const workspacePackage = packageByName.get(place);
+		const examples = workspacePackage?.targets.filter((target) => target.kind.includes('example')) ?? [];
+		if (examples.length === 0) return [{ rule: standalonePackageHasNoExample, place, subject: 'examples/' }];
+		const normalDependencies = normalDependenciesOf(workspacePackage).map((dependency) => dependency.name);
+		return [
+			...examples
+				.filter((example) => !example.test)
+				.map((example) => ({ rule: exampleOfAStandalonePackageRunsInNoTest, place, subject: example.name })),
+			...workspacePackage.dependencies
+				.filter((dependency) =>
+					dependency.kind === 'dev'
+					&& packageByName.has(dependency.name)
+					&& !normalDependencies.includes(dependency.name)
+				)
+				.map((dependency) => ({
+					rule: exampleOfAStandalonePackageCanImportAnotherWorkspacePackage,
+					place,
+					subject: dependency.name,
+				})),
+		];
+	});
 }
 
 export function crateNamesThatBuildForWebAssembly(workspacePackages) {
@@ -532,12 +580,14 @@ export function describeEveryViolation(
 	allowedExternalDependencies = externalDependenciesAllowedInAPortablePackage,
 	tolerated = violationsThatExistToday,
 	keptOut = cratesKeptOutOfADirectory,
+	packageNames = standalonePackages,
 ) {
 	const { reported, toleratedEntriesWithoutAViolation } = applyTolerance(
 		[
 			...findCompileTargetViolationsInManifests(workspacePackages, allowedExternalDependencies),
 			...findCompileTargetViolationsInSources(rustFiles),
 			...findCratesNamedInADirectoryTheyAreKeptOutOf(rustFiles, keptOut),
+			...findViolationsOfStandaloneUse(workspacePackages, packageNames),
 		],
 		tolerated,
 	);

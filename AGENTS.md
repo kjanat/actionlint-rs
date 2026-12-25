@@ -191,6 +191,14 @@ A `portable` crate is one source for `wasm32-unknown-unknown` and for the host.
 
 It fails on a `wasip2-guest` crate with a normal dependency on a crate of another class,
 and on `lsp_types` in `crates/actionlint-language-server/src/editor_features`.
+
+A program outside this workspace can use `actionlint-yaml-syntax`, `actionlint-glob-matching`,
+`actionlint-github-actions-expressions` and `actionlint-workflow-documents` alone. An example of
+each shows the main calls of the crate on one built-in input, in at most 80 lines, and holds one
+test of its output. The example program imports only the crate and its normal dependencies.
+`mise run lint` fails on such a crate without an example, on an example without `test = true` in
+the `Cargo.toml`, and on a workspace crate that only the dev dependencies name.
+
 Put new native HTTP, Git, file system and plugin code in a `native` crate,
 behind a trait that the `portable` crate declares.
 
