@@ -1,12 +1,11 @@
 use actionlint_github_actions_expressions::string_alternatives::template_string_alternatives;
-use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
 use actionlint_source_text::SourceText;
 use actionlint_workflow_documents::model::{
     EmbeddedExpression, InterpolatedSegment, Job, RawValue, RawValueKind, ScalarValue, Templated,
 };
 use actionlint_workflow_documents::model_queries::{
     MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, RunnerPlatform,
-    UndeterminedRunnerPlatform, matrix_combinations_of, matrix_domains_of,
+    UndeterminedRunnerPlatform, matrix_combinations_of, matrix_domains_of, matrix_key_name,
 };
 
 use crate::step_shells::script_languages::{
@@ -25,8 +24,6 @@ use crate::step_shells::shell_invocation::{
 use crate::step_site_settings::{EffectiveShell, SettingOrigin, UndeterminedShell};
 
 const MAXIMUM_SHELL_OUTCOMES: usize = 32;
-
-const MATRIX_CONTEXT: &str = "matrix";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShellOutcome {
@@ -181,15 +178,16 @@ fn literal_command_lines(selection: &Templated<String>, job: Option<&Job>) -> Op
         };
         let Some(varying_key) = varying_key else {
             return command_lines_with(selection, |expression| {
-                template_string_alternatives(&expression.text)
-                    .or_else(|| matrix_key_outcomes(&matrix_key(&expression.expression)?, job?))
+                template_string_alternatives(&expression.text).or_else(|| {
+                    matrix_key_outcomes(&matrix_key_name(&expression.expression)?, job?)
+                })
             });
         };
         let mut command_lines: Vec<String> = Vec::new();
         for value in matrix_key_outcomes(varying_key, job?)? {
             let with_this_value = command_lines_with(selection, |expression| {
                 template_string_alternatives(&expression.text).or_else(|| {
-                    let key = matrix_key(&expression.expression)?;
+                    let key = matrix_key_name(&expression.expression)?;
                     if key == *varying_key {
                         Some(vec![value.clone()])
                     } else {
@@ -213,7 +211,7 @@ fn literal_command_lines(selection: &Templated<String>, job: Option<&Job>) -> Op
     for combination in &combinations {
         let in_combination = command_lines_with(selection, |expression| {
             template_string_alternatives(&expression.text).or_else(|| {
-                let key = matrix_key(&expression.expression)?;
+                let key = matrix_key_name(&expression.expression)?;
                 let (_, value) = combination.iter().find(|(name, _)| *name == key)?;
                 Some(vec![string_value(value)?])
             })
@@ -283,26 +281,13 @@ fn matrix_keys_in(selection: &Templated<String>) -> Vec<String> {
     let mut keys: Vec<String> = Vec::new();
     for key in expressions
         .into_iter()
-        .filter_map(|expression| matrix_key(&expression.expression))
+        .filter_map(|expression| matrix_key_name(&expression.expression))
     {
         if !keys.contains(&key) {
             keys.push(key);
         }
     }
     keys
-}
-
-fn matrix_key(expression: &Expression) -> Option<String> {
-    let ExpressionKind::PropertyDereference { receiver, property } = &expression.kind else {
-        return None;
-    };
-    let ExpressionKind::ContextAccess(context) = &receiver.kind else {
-        return None;
-    };
-    if context.case_insensitive_name() != MATRIX_CONTEXT {
-        return None;
-    }
-    Some(property.case_insensitive_name().to_owned())
 }
 
 fn string_value(value: &RawValue) -> Option<String> {
