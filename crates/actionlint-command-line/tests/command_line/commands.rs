@@ -324,7 +324,7 @@ fn a_closed_standard_output_fails_the_check_after_the_report_files_and_the_summa
         actionlint_in(tree.root())
             .args(["check", "--offline", "--cache-directory"])
             .arg(tree.cache_directory())
-            .args(["-o", "oneline", "-o", &format!("json={report_file}")])
+            .args(["-o", "github,oneline", "-o", &format!("json={report_file}")])
             .stdout(standard_output)
             .output()
             .unwrap()
