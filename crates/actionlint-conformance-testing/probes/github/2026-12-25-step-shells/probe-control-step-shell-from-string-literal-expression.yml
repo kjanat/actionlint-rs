@@ -1,0 +1,12 @@
+name: probe control step shell from string literal expression
+on:
+  push:
+    branches: ["probe/2026-12-25-which-shell-runs"]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - run: "[[ -o errexit && -o pipefail ]]"
+        shell: ${{ 'bash' }}

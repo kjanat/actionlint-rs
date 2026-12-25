@@ -11,7 +11,7 @@ use actionlint_github_actions_expressions::taint::tainted_values_in_rendered_tex
 use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
 use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::StepSite;
-use actionlint_project_model::step_shells::{ScriptShell, ShellDialect};
+use actionlint_project_model::step_shells::{ScriptShell, ShellDialect, posix_shell_invocation};
 use actionlint_project_model::typed_expressions::{
     ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
 };
@@ -156,40 +156,46 @@ impl Rule for ScriptInterpolation {
             return;
         }
         let environment = StepEnvironment::of(subject, context.inherited());
-        let dialect = shell_script_dialect(subject, context);
         let mut judge = Judge {
             analysis,
-            insertion: dialect.map_or(Insertion::UnknownLanguage, |_| Insertion::ShellWord),
+            insertion: Insertion::UnknownLanguage,
             environment: &environment,
             matrix: matrix_proofs(subject),
         };
-        let mut verdict = judge.verdict(expression, &analysis.value_type);
-        if verdict != Verdict::Safe
-            && let Some(dialect) = dialect
-            && stands_in_a_data_argument(subject, dialect)
-        {
-            judge.insertion = Insertion::DataArgument;
-            verdict = judge.verdict(expression, &analysis.value_type);
-        }
         let span = source_span(subject.expression, expression.span);
-        match verdict {
-            Verdict::Safe => {}
-            Verdict::MayChangeSyntax => report.report(
-                &VALUE_MAY_CHANGE_SCRIPT_SYNTAX,
-                span,
-                DiagnosticWording::stating(
-                    "the runner pastes this value into the script text, where its characters may change the script's syntax",
-                )
-                .with_help("pass it through an environment variable and read the variable as data"),
-            ),
-            Verdict::ScalarPastedIntoScriptText => report.report(
-                &SCALAR_PASTED_INTO_SCRIPT_TEXT,
-                span,
-                DiagnosticWording::stating(
-                    "the runner pastes this number, boolean or null into the script text, where it can form a command word or a redirection",
-                )
-                .with_help("pass it through an environment variable and read the variable as data"),
-            ),
+        for dialect in shell_script_dialects(subject, context) {
+            judge.insertion = dialect.map_or(Insertion::UnknownLanguage, |_| Insertion::ShellWord);
+            let mut verdict = judge.verdict(expression, &analysis.value_type);
+            if verdict != Verdict::Safe
+                && let Some(dialect) = dialect
+                && stands_in_a_data_argument(subject, dialect)
+            {
+                judge.insertion = Insertion::DataArgument;
+                verdict = judge.verdict(expression, &analysis.value_type);
+            }
+            match verdict {
+                Verdict::Safe => {}
+                Verdict::MayChangeSyntax => report.report(
+                    &VALUE_MAY_CHANGE_SCRIPT_SYNTAX,
+                    span,
+                    DiagnosticWording::stating(
+                        "the runner pastes this value into the script text, where its characters may change the script's syntax",
+                    )
+                    .with_help(
+                        "pass it through an environment variable and read the variable as data",
+                    ),
+                ),
+                Verdict::ScalarPastedIntoScriptText => report.report(
+                    &SCALAR_PASTED_INTO_SCRIPT_TEXT,
+                    span,
+                    DiagnosticWording::stating(
+                        "the runner pastes this number, boolean or null into the script text, where it can form a command word or a redirection",
+                    )
+                    .with_help(
+                        "pass it through an environment variable and read the variable as data",
+                    ),
+                ),
+            }
         }
     }
 }
@@ -209,23 +215,32 @@ fn invalidates_expression(analysis: &ExpressionAnalysis) -> bool {
     })
 }
 
-fn shell_script_dialect(
+/// One entry for each language that can read the script text, and `None` for a language other than
+/// bash and sh.
+fn shell_script_dialects(
     subject: &ExpressionOccurrence<'_>,
     context: &RuleContext<'_, ExpressionSubject>,
-) -> Option<ShellDialect> {
+) -> Vec<Option<ShellDialect>> {
     let ExpressionSettings::InsideStep(settings) = context.inherited() else {
-        return None;
+        return vec![None];
     };
     let ExpressionOwner::Step(site) = subject.owner else {
-        return None;
+        return vec![None];
     };
     let StepExecution::RunScript(_) = &site.step.execution else {
-        return None;
+        return vec![None];
     };
-    match crate::script_shell::shell_invocation_of(settings) {
-        ScriptShell::ReadsRunBlockAsScriptFile { dialect, .. } => Some(dialect),
-        ScriptShell::StopsBeforeTheScript | ScriptShell::Unchecked(_) => None,
+    let mut dialects = Vec::new();
+    for shell in &settings.possible_shells {
+        let dialect = match posix_shell_invocation(shell) {
+            ScriptShell::ReadsRunBlockAsScriptFile { dialect, .. } => Some(dialect),
+            ScriptShell::StopsBeforeTheScript | ScriptShell::Unchecked(_) => None,
+        };
+        if !dialects.contains(&dialect) {
+            dialects.push(dialect);
+        }
     }
+    dialects
 }
 
 fn stands_in_a_data_argument(subject: &ExpressionOccurrence<'_>, dialect: ShellDialect) -> bool {

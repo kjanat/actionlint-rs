@@ -8,17 +8,18 @@ use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
 use actionlint_project_model::step_shells::{
     CustomShells, ShellInputOtherThanTheScriptFile, UncheckedScriptShell,
-    UndeterminedShellArguments, UnsupportedShellInvocation,
+    UndeterminedShellArguments, UnknownStepShell, UnsupportedShellInvocation,
 };
 use actionlint_project_model::typed_expressions::{
     CallGraphAndTypedExpressions, ExpressionOccurrence, ExpressionOwner,
 };
 use actionlint_project_model::{
-    Project, ProjectBuilder, ProjectDocument, StepSite, UndeterminedShell, classify_named_file,
+    Project, ProjectBuilder, ProjectCallGraph, ProjectDocument, StepSite, UndeterminedShell,
+    classify_named_file,
 };
 use actionlint_run_script_reading::{
     EnvironmentVariableAccess, ScriptReaderChoice, ShellVariableName, UNCLOSED_OPENING_BRACE_LIMIT,
-    UnlistedEnvironmentReadForm, read_script, script_reader_choice,
+    UnlistedEnvironmentReadForm, distinct_script_reader_choices, read_script,
 };
 use actionlint_source_text::{ByteOffset, SourceText, Span};
 use actionlint_workflow_documents::model::{
@@ -599,7 +600,7 @@ impl<'project> EnvironmentIndex<'project> {
             index
                 .blocks
                 .extend(block(BlockScope::Step, site.step.environment_variables()));
-            index.add_step(site);
+            index.add_step(graph_and_expressions.call_graph(), site);
         }
         for occurrence in graph_and_expressions.expressions().expression_occurrences() {
             if occurrence.document.id() == document.id() {
@@ -642,9 +643,9 @@ impl<'project> EnvironmentIndex<'project> {
         }
     }
 
-    fn add_step(&mut self, site: &StepSite<'project>) {
+    fn add_step(&mut self, call_graph: &ProjectCallGraph<'project>, site: &StepSite<'project>) {
         match &site.step.execution {
-            StepExecution::RunScript(run) => self.add_run_script(site, run),
+            StepExecution::RunScript(run) => self.add_run_script(call_graph, site, run),
             StepExecution::Ambiguous(_) | StepExecution::Undetermined => {
                 self.obstacles.push(ScopedObstacle {
                     chain: shell_chain(site),
@@ -659,7 +660,12 @@ impl<'project> EnvironmentIndex<'project> {
         }
     }
 
-    fn add_run_script(&mut self, site: &StepSite<'project>, run: &'project RunScriptStep) {
+    fn add_run_script(
+        &mut self,
+        call_graph: &ProjectCallGraph<'project>,
+        site: &StepSite<'project>,
+        run: &'project RunScriptStep,
+    ) {
         let chain = shell_chain(site);
         let (Some(script_value), Some(script)) = (&run.script, &run.script_text) else {
             return;
@@ -679,37 +685,6 @@ impl<'project> EnvironmentIndex<'project> {
                 UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
             ),
         };
-        let language = match script_reader_choice(
-            site.effective_shell(),
-            platform,
-            &CustomShells::default(),
-        ) {
-            ScriptReaderChoice::ReadsTheScriptAs(language) => language,
-            ScriptReaderChoice::ShellStopsBeforeTheScript => {
-                self.obstacles.push(ScopedObstacle {
-                    chain,
-                    span: script_span,
-                    obstacle: Obstacle::ScriptShellStopsBeforeTheScript,
-                });
-                return;
-            }
-            ScriptReaderChoice::LanguageWithoutReader { language, .. } => {
-                self.obstacles.push(ScopedObstacle {
-                    chain,
-                    span: script_span,
-                    obstacle: Obstacle::ScriptLanguageWithoutReader(language.to_string()),
-                });
-                return;
-            }
-            ScriptReaderChoice::Unread(unchecked) => {
-                self.obstacles.push(ScopedObstacle {
-                    chain,
-                    span: script_span,
-                    obstacle: Obstacle::ScriptShellIsUnchecked(unchecked),
-                });
-                return;
-            }
-        };
         let matching = match platform {
             RunnerPlatform::MacOsOrLinux => NameMatching::CaseSensitive,
             RunnerPlatform::Windows | RunnerPlatform::Undetermined(_) => {
@@ -723,37 +698,67 @@ impl<'project> EnvironmentIndex<'project> {
                 .and_then(|span| script.source_map.source_span_of(span))
                 .unwrap_or(script_span)
         };
-        let reading = read_script(&script.text, language);
-        for unlisted in reading.unlisted_environment_reads {
-            self.obstacles.push(ScopedObstacle {
-                chain: chain.clone(),
-                span: source_span_of(unlisted.byte_range),
-                obstacle: Obstacle::ScriptReadsNamesItCannotList(unlisted.form.clone()),
-            });
-        }
-        for mention in reading.environment_variables {
-            let source_span = source_span_of(mention.name_byte_range);
-            let kind = match mention.access {
-                EnvironmentVariableAccess::Read
-                    if name_span_in_source(self.source, source_span, &mention.name)
-                        == Some(source_span) =>
-                {
-                    MentionKind::ScriptRead
+        let possible_shells = call_graph.possible_shells_of_step(site);
+        for choice in distinct_script_reader_choices(&possible_shells, &CustomShells::default()) {
+            let language = match choice {
+                ScriptReaderChoice::ReadsTheScriptAs(language) => language,
+                ScriptReaderChoice::ShellStopsBeforeTheScript => {
+                    self.obstacles.push(ScopedObstacle {
+                        chain: chain.clone(),
+                        span: script_span,
+                        obstacle: Obstacle::ScriptShellStopsBeforeTheScript,
+                    });
+                    continue;
                 }
-                EnvironmentVariableAccess::Read => MentionKind::NameWrittenWithYamlEscapes,
-                EnvironmentVariableAccess::Set => MentionKind::ScriptAssignment,
-                EnvironmentVariableAccess::OtherForm
-                | EnvironmentVariableAccess::ReadWithEscapedSpelling => {
-                    MentionKind::ScriptReadInAnotherForm
+                ScriptReaderChoice::LanguageWithoutReader { language, .. } => {
+                    self.obstacles.push(ScopedObstacle {
+                        chain: chain.clone(),
+                        span: script_span,
+                        obstacle: Obstacle::ScriptLanguageWithoutReader(language.to_string()),
+                    });
+                    continue;
+                }
+                ScriptReaderChoice::Unread(unchecked) => {
+                    self.obstacles.push(ScopedObstacle {
+                        chain: chain.clone(),
+                        span: script_span,
+                        obstacle: Obstacle::ScriptShellIsUnchecked(unchecked),
+                    });
+                    continue;
                 }
             };
-            self.mentions.push(Mention {
-                name: mention.name,
-                span: source_span,
-                kind,
-                matching,
-                chain: chain.clone(),
-            });
+            let reading = read_script(&script.text, language);
+            for unlisted in reading.unlisted_environment_reads {
+                self.obstacles.push(ScopedObstacle {
+                    chain: chain.clone(),
+                    span: source_span_of(unlisted.byte_range),
+                    obstacle: Obstacle::ScriptReadsNamesItCannotList(unlisted.form.clone()),
+                });
+            }
+            for mention in reading.environment_variables {
+                let source_span = source_span_of(mention.name_byte_range);
+                let kind = match mention.access {
+                    EnvironmentVariableAccess::Read
+                        if name_span_in_source(self.source, source_span, &mention.name)
+                            == Some(source_span) =>
+                    {
+                        MentionKind::ScriptRead
+                    }
+                    EnvironmentVariableAccess::Read => MentionKind::NameWrittenWithYamlEscapes,
+                    EnvironmentVariableAccess::Set => MentionKind::ScriptAssignment,
+                    EnvironmentVariableAccess::OtherForm
+                    | EnvironmentVariableAccess::ReadWithEscapedSpelling => {
+                        MentionKind::ScriptReadInAnotherForm
+                    }
+                };
+                self.mentions.push(Mention {
+                    name: mention.name,
+                    span: source_span,
+                    kind,
+                    matching,
+                    chain: chain.clone(),
+                });
+            }
         }
     }
 
@@ -1252,25 +1257,24 @@ fn unchecked_shell_description(shell: &UncheckedScriptShell) -> String {
                 "runs under shell \"{command}\", whose options lie outside the options the server knows for that shell"
             ),
         },
-        UncheckedScriptShell::SelectedByExpression => {
+        UncheckedScriptShell::UnknownCommand(UnknownStepShell::SelectedByExpression) => {
             "runs under a shell chosen by an expression".to_owned()
         }
-        UncheckedScriptShell::RunnerDefaultOnWindows => {
-            "runs in the default shell of a Windows runner, PowerShell".to_owned()
-        }
-        UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform(reason) => format!(
+        UncheckedScriptShell::UnknownCommand(
+            UnknownStepShell::RunnerDefaultOnUndeterminedPlatform(reason),
+        ) => format!(
             "runs in the default shell of its runner, {}",
             undetermined_platform_reason(*reason)
         ),
-        UncheckedScriptShell::Undetermined(UndeterminedShell::RunDefaultsWrittenAsExpression) => {
-            "runs under run defaults written as an expression".to_owned()
-        }
-        UncheckedScriptShell::Undetermined(UndeterminedShell::JobContainerUndetermined) => {
-            "runs in a job whose container image is an expression or missing".to_owned()
-        }
-        UncheckedScriptShell::Undetermined(UndeterminedShell::CompositeStepWithoutShell) => {
-            "belongs to a composite action step without a shell".to_owned()
-        }
+        UncheckedScriptShell::UnknownCommand(UnknownStepShell::Undetermined(
+            UndeterminedShell::RunDefaultsWrittenAsExpression,
+        )) => "runs under run defaults written as an expression".to_owned(),
+        UncheckedScriptShell::UnknownCommand(UnknownStepShell::Undetermined(
+            UndeterminedShell::JobContainerUndetermined,
+        )) => "runs in a job whose container image is an expression or missing".to_owned(),
+        UncheckedScriptShell::UnknownCommand(UnknownStepShell::Undetermined(
+            UndeterminedShell::CompositeStepWithoutShell,
+        )) => "belongs to a composite action step without a shell".to_owned(),
     }
 }
 

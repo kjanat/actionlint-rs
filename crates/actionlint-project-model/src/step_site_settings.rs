@@ -15,6 +15,7 @@ use actionlint_workflow_documents::model_queries::{
 
 use crate::inherited_environment::InheritedEnvironment;
 use crate::project_call_graph::StepSequenceInvocation;
+use crate::step_shells::{PossibleStepShell, possible_step_shells};
 use crate::step_sites::{StepPosition, StepSite};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -125,6 +126,17 @@ impl<'project> StepSite<'project> {
                 EffectiveShell::Undetermined(UndeterminedShell::JobContainerUndetermined)
             }
         }
+    }
+
+    pub fn possible_shells(
+        &self,
+        invocation: &StepSequenceInvocation<'project>,
+    ) -> Vec<PossibleStepShell> {
+        let job = match self.owner {
+            StepSequenceOwner::Job { job, .. } => Some(job),
+            StepSequenceOwner::CompositeAction { .. } => None,
+        };
+        possible_step_shells(self.effective_shell(), invocation.runner.platform, job)
     }
 
     pub fn effective_working_directory(&self) -> EffectiveWorkingDirectory<'project> {

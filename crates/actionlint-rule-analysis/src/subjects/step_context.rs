@@ -1,3 +1,4 @@
+use actionlint_project_model::step_shells::PossibleStepShell;
 use actionlint_project_model::{
     EffectiveShell, EffectiveWorkingDirectory, InheritedEnvironment, ProjectCallGraph,
     StepPosition, StepSequenceInvocation, StepSite, UsesLocation, WorkspaceCheckout,
@@ -14,6 +15,7 @@ pub struct StepSettings<'project> {
     pub runner: RunnerKnowledge,
     pub operating_system: RunnerOperatingSystem,
     pub shell: EffectiveShell<'project>,
+    pub possible_shells: Vec<PossibleStepShell>,
     pub working_directory: EffectiveWorkingDirectory<'project>,
     pub environment: InheritedEnvironment<'project>,
     pub cache_mode: StepCacheMode<'project>,
@@ -82,6 +84,7 @@ fn step_settings<'project>(
         runner: invocation.runner,
         operating_system: invocation.operating_system,
         shell: site.effective_shell(),
+        possible_shells: site.possible_shells(invocation),
         working_directory: site.effective_working_directory(),
         environment: site.inherited_environment(invocation),
         cache_mode: step_cache_mode(call_graph, site),

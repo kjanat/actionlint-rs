@@ -1,13 +1,8 @@
-use actionlint_project_model::EffectiveShell;
 use actionlint_project_model::step_shells::{
-    CustomShells, DEFAULT_SHELL_COMMAND_IN_A_JOB_CONTAINER,
-    DEFAULT_SHELL_COMMAND_ON_LINUX_AND_MACOS, DEFAULT_SHELL_COMMAND_ON_WINDOWS, ScriptLanguage,
-    ShellArgumentPlatform, ShellCommandOrigin, ShellInputOtherThanTheScriptFile, ShellInvocation,
-    ShellLanguage, UncheckedScriptShell, UnsupportedShellInvocation, analyze_shell_invocation,
-    interpreter_reads_the_script_file, shell_argument_platform, shell_language,
+    CustomShells, PossibleStepShell, ScriptLanguage, ShellInputOtherThanTheScriptFile,
+    ShellInvocation, ShellLanguage, UncheckedScriptShell, UnsupportedShellInvocation,
+    interpreter_reads_the_script_file, shell_language,
 };
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model_queries::RunnerPlatform;
 
 use crate::script_reading::ScriptReaderLanguage;
 
@@ -23,69 +18,16 @@ pub enum ScriptReaderChoice {
 }
 
 pub fn script_reader_choice(
-    shell: EffectiveShell<'_>,
-    runner_platform: RunnerPlatform,
+    shell: &PossibleStepShell,
     custom_shells: &CustomShells,
 ) -> ScriptReaderChoice {
-    let platform = shell_argument_platform(runner_platform);
-    match shell {
-        EffectiveShell::Selected {
-            selection: Templated::Literal(selection),
-            ..
-        } => command_reader_choice(
-            &selection.value,
-            ShellCommandOrigin::Selected,
-            platform,
-            custom_shells,
-        ),
-        EffectiveShell::RunnerDefault {
-            platform: RunnerPlatform::MacOsOrLinux,
-        } => command_reader_choice(
-            DEFAULT_SHELL_COMMAND_ON_LINUX_AND_MACOS,
-            ShellCommandOrigin::RunnerDefault,
-            platform,
-            custom_shells,
-        ),
-        // The runner runs a script without a shell through pwsh on Windows.
-        //
-        // - [`ScriptHandler.cs`, line 190][windows-default-shell]
-        //
-        // [windows-default-shell]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/Handlers/ScriptHandler.cs#L190
-        EffectiveShell::RunnerDefault {
-            platform: RunnerPlatform::Windows,
-        } => command_reader_choice(
-            DEFAULT_SHELL_COMMAND_ON_WINDOWS,
-            ShellCommandOrigin::RunnerDefault,
-            platform,
-            custom_shells,
-        ),
-        EffectiveShell::JobContainerDefault => command_reader_choice(
-            DEFAULT_SHELL_COMMAND_IN_A_JOB_CONTAINER,
-            ShellCommandOrigin::RunnerDefault,
-            ShellArgumentPlatform::Unix,
-            custom_shells,
-        ),
-        EffectiveShell::Selected {
-            selection: Templated::SingleExpression(_) | Templated::Interpolated(_),
-            ..
-        } => ScriptReaderChoice::Unread(UncheckedScriptShell::SelectedByExpression),
-        EffectiveShell::RunnerDefault {
-            platform: RunnerPlatform::Undetermined(reason),
-        } => ScriptReaderChoice::Unread(UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform(
-            reason,
-        )),
-        EffectiveShell::Undetermined(reason) => {
-            ScriptReaderChoice::Unread(UncheckedScriptShell::Undetermined(reason))
+    let command_line = match shell {
+        PossibleStepShell::Command(command_line) => command_line,
+        PossibleStepShell::Unknown(unknown) => {
+            return ScriptReaderChoice::Unread(UncheckedScriptShell::UnknownCommand(*unknown));
         }
-    }
-}
-
-fn command_reader_choice(
-    command: &str,
-    origin: ShellCommandOrigin,
-    platform: ShellArgumentPlatform,
-    custom_shells: &CustomShells,
-) -> ScriptReaderChoice {
+    };
+    let command = command_line.text.as_str();
     let unrecognized = || {
         ScriptReaderChoice::Unread(UncheckedScriptShell::UnsupportedInvocation {
             command: command.to_owned(),
@@ -94,7 +36,7 @@ fn command_reader_choice(
     };
     let language = match shell_language(command, custom_shells) {
         ShellLanguage::BuiltinShell(language) if language.sh_family_dialect().is_some() => {
-            return match analyze_shell_invocation(command, origin, platform) {
+            return match command_line.invocation() {
                 ShellInvocation::ReadsRunBlockAsScriptFile { dialect, .. } => {
                     ScriptReaderChoice::ReadsTheScriptAs(ScriptReaderLanguage::PosixShell(dialect))
                 }
@@ -128,4 +70,18 @@ fn command_reader_choice(
             language,
         },
     }
+}
+
+pub fn distinct_script_reader_choices(
+    shells: &[PossibleStepShell],
+    custom_shells: &CustomShells,
+) -> Vec<ScriptReaderChoice> {
+    let mut choices: Vec<ScriptReaderChoice> = Vec::new();
+    for shell in shells {
+        let choice = script_reader_choice(shell, custom_shells);
+        if !choices.contains(&choice) {
+            choices.push(choice);
+        }
+    }
+    choices
 }

@@ -9,10 +9,11 @@ use actionlint_github_actions_expressions::constant_evaluation::{
 use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
-use actionlint_project_model::step_shells::CustomShells;
+use actionlint_project_model::step_shells::{CustomShells, possible_step_shells};
 use actionlint_project_model::{EffectiveShell, SettingOrigin};
 use actionlint_run_script_reading::{
-    RunnerFile, ScriptReaderChoice, literal_runner_file_contents, read_script, script_reader_choice,
+    RunnerFile, ScriptReaderChoice, distinct_script_reader_choices, literal_runner_file_contents,
+    read_script,
 };
 use actionlint_workflow_documents::model::{
     ActionExecution, ActionManifest, EmbeddedExpression, InterpolatedSegment, Step, StepExecution,
@@ -413,8 +414,9 @@ pub(crate) fn tainted_input_defaults(
         .collect()
 }
 
-/// The template values in the last record of an output that a run step writes, or `None` when
-/// the reader cannot read every write of the step to `GITHUB_OUTPUT`.
+/// The template values in the last record of an output that a run step writes under any of its
+/// possible shells, or `None` when the reader cannot read every write of the step to
+/// `GITHUB_OUTPUT` under one of them.
 pub(crate) fn values_of_written_output<'step>(
     step: &'step Step,
     output: &str,
@@ -422,7 +424,7 @@ pub(crate) fn values_of_written_output<'step>(
     let StepExecution::RunScript(run) = &step.execution else {
         return None;
     };
-    let ScriptReaderChoice::ReadsTheScriptAs(language) = script_reader_choice(
+    let possible_shells = possible_step_shells(
         EffectiveShell::Selected {
             selection: run.shell.as_ref()?,
             origin: SettingOrigin::Step,
@@ -430,21 +432,26 @@ pub(crate) fn values_of_written_output<'step>(
         RunnerPlatform::Undetermined(
             UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
         ),
-        &CustomShells::default(),
-    ) else {
-        return None;
-    };
+        None,
+    );
     let (text, values) = marked_script_text(run.script.as_ref()?)?;
-    let reading = read_script(&text, language);
-    let written = literal_runner_file_contents(&reading.runner_file_writes)
-        .into_iter()
-        .find(|contents| contents.file == RunnerFile::Output)?;
-    let records = runner_file_record_values(&written.text)?;
-    let (_, value) = records
-        .iter()
-        .rev()
-        .find(|(name, _)| name.eq_ignore_ascii_case(output))?;
-    marked_values(value, &values)
+    let mut written_values = Vec::new();
+    for choice in distinct_script_reader_choices(&possible_shells, &CustomShells::default()) {
+        let ScriptReaderChoice::ReadsTheScriptAs(language) = choice else {
+            return None;
+        };
+        let reading = read_script(&text, language);
+        let written = literal_runner_file_contents(&reading.runner_file_writes)
+            .into_iter()
+            .find(|contents| contents.file == RunnerFile::Output)?;
+        let records = runner_file_record_values(&written.text)?;
+        let (_, value) = records
+            .iter()
+            .rev()
+            .find(|(name, _)| name.eq_ignore_ascii_case(output))?;
+        written_values.extend(marked_values(value, &values)?);
+    }
+    Some(written_values)
 }
 
 fn marked_script_text(script: &Templated<String>) -> Option<(String, Vec<&Expression>)> {

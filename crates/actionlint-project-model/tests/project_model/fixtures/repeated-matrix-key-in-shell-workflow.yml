@@ -6,6 +6,8 @@ jobs:
         tool: [bash, python]
         os: ${{ fromJSON(vars.OSES) }}
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: ./tools/${{ matrix.tool }}/${{ matrix.tool }} {0}
     steps:
       - run: echo 1
-        shell: ./tools/${{ matrix.tool }}/${{ matrix.tool }} {0}

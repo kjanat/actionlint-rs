@@ -46,14 +46,9 @@ fn shell_outcomes_of_project(
     custom_shells: &CustomShells,
 ) -> Vec<Vec<ShellOutcome>> {
     of_each_run_script(project, |site, invocation| {
-        let job = match site.owner {
-            StepSequenceOwner::Job { job, .. } => Some(job),
-            StepSequenceOwner::CompositeAction { .. } => None,
-        };
         shell_outcomes(
             site.effective_shell(),
-            invocation.runner.platform,
-            job,
+            &site.possible_shells(invocation),
             site.document.source(),
             custom_shells,
         )
@@ -236,7 +231,7 @@ fn a_shell_expression_with_literal_outcomes_gives_one_script_per_outcome() {
         command(
             "bash",
             command_line,
-            StepShellOrigin::Selected(SettingOrigin::Step),
+            StepShellOrigin::Selected(SettingOrigin::JobDefaults),
             "bash",
             Some(sh_family(ShellDialect::Bash, &[(option, true)])),
         )
@@ -248,14 +243,14 @@ fn a_shell_expression_with_literal_outcomes_gives_one_script_per_outcome() {
                 command(
                     "bash",
                     "bash",
-                    StepShellOrigin::Selected(SettingOrigin::Step),
+                    StepShellOrigin::Selected(SettingOrigin::JobDefaults),
                     "bash",
                     Some(sh_family(ShellDialect::Bash, &[("errexit", true), ("pipefail", true)]))
                 ),
                 command(
                     "pwsh",
                     "pwsh",
-                    StepShellOrigin::Selected(SettingOrigin::Step),
+                    StepShellOrigin::Selected(SettingOrigin::JobDefaults),
                     "pwsh",
                     None
                 ),
@@ -265,7 +260,7 @@ fn a_shell_expression_with_literal_outcomes_gives_one_script_per_outcome() {
                 command(
                     "sh",
                     "sh",
-                    StepShellOrigin::Selected(SettingOrigin::Step),
+                    StepShellOrigin::Selected(SettingOrigin::JobDefaults),
                     "sh",
                     Some(sh_family(ShellDialect::Sh, &[("errexit", true)]))
                 ),

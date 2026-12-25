@@ -1300,6 +1300,44 @@ fn scripts_in_every_language_with_a_reader_rename_their_reads() {
 }
 
 #[test]
+fn a_script_under_a_shell_from_a_matrix_renames_when_every_value_has_a_reader() {
+    let text = |shells: &str| {
+        formatdoc! {r#"
+            on: push
+            permissions: {{}}
+            jobs:
+              test:
+                strategy:
+                  matrix:
+                    shell: {shells}
+                runs-on: ubuntu-latest
+                defaults:
+                  run:
+                    shell: ${{{{ matrix.shell }}}}
+                env:
+                  HEAD_REF: a
+                steps:
+                  - run: echo "$HEAD_REF"
+        "#}
+    };
+    let readable = text("[bash, sh]");
+    let partly_readable = text("[bash, 'fish {0}']");
+    similar_asserts::assert_eq!(
+        actual: [
+            renamed(&readable, "      HEAD_", "SOURCE_BRANCH"),
+            renamed(&partly_readable, "      HEAD_", "SOURCE_BRANCH"),
+        ],
+        expected: [
+            with_occurrences_renamed(&readable, "HEAD_REF", &[0, 1], "SOURCE_BRANCH"),
+            RenameAnswer::Refused(formatdoc! {r#"
+                the run script on line 15 runs under shell "fish {{0}}", whose script language the server does not know
+
+                help: {BY_HAND}"#}),
+        ]
+    );
+}
+
+#[test]
 fn a_windows_script_that_spells_the_name_in_another_case_refuses_the_rename() {
     let case = RefusalCase::new(
         indoc! {r#"

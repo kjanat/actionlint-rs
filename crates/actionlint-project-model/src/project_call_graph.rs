@@ -14,6 +14,7 @@ use crate::call_graph::{
     effective_caller_grants, merge_invocation, workflow_call_sites_of,
 };
 use crate::inherited_environment::InheritedEnvironment;
+use crate::step_shells::PossibleStepShell;
 use crate::step_site_settings::{WorkspaceCheckout, initial_workspace_of_job};
 use crate::step_sites::{StepSite, index_step_sites};
 use crate::{DocumentId, DocumentOrigin, Project, ProjectDocument, StepReference, UsesLocation};
@@ -141,6 +142,19 @@ impl<'project> ProjectCallGraph<'project> {
                 invocations
             }
         }
+    }
+
+    /// The shells under which GitHub can run the script of a step in any of its invocations.
+    pub fn possible_shells_of_step(&self, site: &StepSite<'project>) -> Vec<PossibleStepShell> {
+        let mut shells: Vec<PossibleStepShell> = Vec::new();
+        for invocation in self.step_sequence_invocations(site.document, site.owner) {
+            for shell in site.possible_shells(&invocation) {
+                if !shells.contains(&shell) {
+                    shells.push(shell);
+                }
+            }
+        }
+        shells
     }
 
     /// Returns the invocations and whether a call cycle cut the walk short.

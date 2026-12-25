@@ -4209,8 +4209,38 @@ const STEP_SHELLS: ProbeDirectory = ProbeDirectory::new(
             "probe-job-defaults-empty-mapping-under-workflow-defaults-shell.yml",
             GithubVerdict::Ran,
         ),
+        ProbeFile::new(
+            "probe-job-defaults-shell-from-matrix.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-job-defaults-shell-with-matrix-value-between-text.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-action-composite-step-shell-from-logical-expression.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-control-step-shell-from-string-literal-expression.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-step-shell-from-matrix.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/expression-not-allowed")]),
+        ProbeFile::new(
+            "probe-step-shell-with-text-before-string-literal-expression.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/expression-not-allowed")]),
     ],
-);
+)
+.with_files_outside_the_workflows_directory(&[(
+    "probe-composite-step-shell-from-logical-expression/action.yml",
+    ".github/actions/probe-composite-step-shell-from-logical-expression/action.yml",
+)]);
 
 const PROBE_DIRECTORIES: [&ProbeDirectory; 96] = [
     &ANCHORS_AND_EVENTS,
