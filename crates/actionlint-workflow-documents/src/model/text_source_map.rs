@@ -44,10 +44,6 @@ impl TextSourceMap {
         &self.segments
     }
 
-    pub fn text_length(&self) -> ByteOffset {
-        self.text_length
-    }
-
     pub fn source_offset_of(&self, text_offset: ByteOffset) -> Option<ByteOffset> {
         if text_offset == self.text_length {
             return Some(self.source_end);

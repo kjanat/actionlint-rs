@@ -36,7 +36,6 @@ fn copied_text_maps_offset_by_offset() {
         expected: Some(ByteOffset::new(23))
     );
     similar_asserts::assert_eq!(actual: map.segments().len(), expected: 4);
-    similar_asserts::assert_eq!(actual: map.text_length(), expected: ByteOffset::new(8));
 }
 
 #[test]

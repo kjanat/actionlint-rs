@@ -1,7 +1,6 @@
 use crate::file_dialects::{
-    ACTION_MANIFEST_DIALECT, AdditionalYamlDocuments, DialectViolation, FILE_DIALECTS,
-    ObservationSource, Support, WORKFLOW_DIALECT, file_dialect,
-    github_rejects_the_file_for_a_yaml_syntax_problem,
+    ACTION_MANIFEST_DIALECT, AdditionalYamlDocuments, DialectViolation, ObservationSource, Support,
+    WORKFLOW_DIALECT, file_dialect, github_rejects_the_file_for_a_yaml_syntax_problem,
 };
 use crate::lowering::{
     ExpectedShape, FoundShape, GithubAcceptance, InsertedCollection, LooseMappingDefinition,
@@ -16,7 +15,6 @@ use crate::lowering::tests::common::{Fixture, problem_texts, workflow_without_pr
 
 #[test]
 fn the_dialect_table_records_what_each_document_kind_accepts() {
-    similar_asserts::assert_eq!(actual: FILE_DIALECTS, expected: [WORKFLOW_DIALECT, ACTION_MANIFEST_DIALECT]);
     similar_asserts::assert_eq!(actual: file_dialect(DocumentKind::Workflow), expected: &WORKFLOW_DIALECT);
     similar_asserts::assert_eq!(
         actual: file_dialect(DocumentKind::ActionManifest),
@@ -57,12 +55,7 @@ fn the_dialect_table_records_what_each_document_kind_accepts() {
             line: 176
         }
     ));
-    for dialect in FILE_DIALECTS {
-        similar_asserts::assert_eq!(actual: dialect.merge_keys.value, expected: Support::Unsupported);
-        similar_asserts::assert_eq!(
-            actual: dialect.expression_in_keys.value,
-            expected: Support::WhereExpressionsAreAllowed
-        );
+    for dialect in [WORKFLOW_DIALECT, ACTION_MANIFEST_DIALECT] {
         similar_asserts::assert_eq!(actual: dialect.key_case.value.property_names, expected: KeyComparison::Exact);
         similar_asserts::assert_eq!(
             actual: dialect.key_case.value.duplicate_detection,
@@ -75,10 +68,6 @@ fn the_dialect_table_records_what_each_document_kind_accepts() {
         assert!(matches!(
             dialect.key_case.source,
             ObservationSource::RunnerSource { line: 72, .. }
-        ));
-        assert!(matches!(
-            dialect.merge_keys.source,
-            ObservationSource::GoImplementation { line: 448, .. }
         ));
     }
 }

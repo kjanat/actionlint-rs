@@ -8,7 +8,6 @@ use crate::template_tree::KeyComparison;
 pub enum Support {
     Supported,
     Unsupported,
-    WhereExpressionsAreAllowed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,7 +28,6 @@ pub enum ObservationSource {
     MeasuredOnGithub,
     RunnerOutput,
     RunnerSource { file: &'static str, line: u32 },
-    GoImplementation { file: &'static str, line: u32 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,9 +41,7 @@ pub struct Observed<T> {
 pub struct FileDialect {
     pub document: DocumentKind,
     pub anchors_and_aliases: Observed<Support>,
-    pub merge_keys: Observed<Support>,
     pub(crate) key_case: Observed<KeyCaseRule>,
-    pub expression_in_keys: Observed<Support>,
     pub additional_yaml_documents: Observed<AdditionalYamlDocuments>,
     pub template_nesting_depth_limit: Observed<usize>,
 }
@@ -80,16 +76,6 @@ const KEY_CASE_RULE: KeyCaseRule = KeyCaseRule {
 const KEY_CASE_SOURCE: ObservationSource = ObservationSource::RunnerSource {
     file: "src/Sdk/WorkflowParser/ObjectTemplating/Schema/MappingDefinition.cs",
     line: 72,
-};
-
-const EXPRESSION_KEY_SOURCE: ObservationSource = ObservationSource::RunnerSource {
-    file: "src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs",
-    line: 189,
-};
-
-const MERGE_KEY_SOURCE: ObservationSource = ObservationSource::GoImplementation {
-    file: "internal/model/workflows/parser/parse.go",
-    line: 448,
 };
 
 /// The runner reads a workflow with a `MaxDepth` of 50.
@@ -130,20 +116,10 @@ pub const WORKFLOW_DIALECT: FileDialect = FileDialect {
             line: 94,
         },
     },
-    merge_keys: Observed {
-        value: Support::Unsupported,
-        runner_version: RUNNER_SOURCE_VERSION,
-        source: MERGE_KEY_SOURCE,
-    },
     key_case: Observed {
         value: KEY_CASE_RULE,
         runner_version: RUNNER_SOURCE_VERSION,
         source: KEY_CASE_SOURCE,
-    },
-    expression_in_keys: Observed {
-        value: Support::WhereExpressionsAreAllowed,
-        runner_version: RUNNER_SOURCE_VERSION,
-        source: EXPRESSION_KEY_SOURCE,
     },
     additional_yaml_documents: Observed {
         value: AdditionalYamlDocuments::IgnoredAfterTheFirst,
@@ -160,20 +136,10 @@ pub const ACTION_MANIFEST_DIALECT: FileDialect = FileDialect {
         runner_version: "2.338.0",
         source: ObservationSource::RunnerOutput,
     },
-    merge_keys: Observed {
-        value: Support::Unsupported,
-        runner_version: RUNNER_SOURCE_VERSION,
-        source: MERGE_KEY_SOURCE,
-    },
     key_case: Observed {
         value: KEY_CASE_RULE,
         runner_version: RUNNER_SOURCE_VERSION,
         source: KEY_CASE_SOURCE,
-    },
-    expression_in_keys: Observed {
-        value: Support::WhereExpressionsAreAllowed,
-        runner_version: RUNNER_SOURCE_VERSION,
-        source: EXPRESSION_KEY_SOURCE,
     },
     additional_yaml_documents: Observed {
         value: AdditionalYamlDocuments::RejectTheFile,
@@ -185,8 +151,6 @@ pub const ACTION_MANIFEST_DIALECT: FileDialect = FileDialect {
     },
     template_nesting_depth_limit: ACTION_MANIFEST_TEMPLATE_NESTING_DEPTH_LIMIT,
 };
-
-pub const FILE_DIALECTS: [FileDialect; 2] = [WORKFLOW_DIALECT, ACTION_MANIFEST_DIALECT];
 
 pub fn file_dialect(document: DocumentKind) -> &'static FileDialect {
     match document {

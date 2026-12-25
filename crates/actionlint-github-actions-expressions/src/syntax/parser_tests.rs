@@ -980,20 +980,14 @@ fn long_logical_chains_stay_flat() {
 }
 
 #[test]
-fn errors_carry_the_expected_characters_and_token_kinds_as_data() {
-    use crate::syntax::syntax_errors::{ExpectedCharacters, UnexpectedInput};
+fn a_lexer_error_is_the_first_error_of_the_parsed_expression() {
+    use crate::syntax::syntax_errors::UnexpectedInput;
     let lexed = parse_like_go("1.x");
     similar_asserts::assert_eq!(actual: lexed.errors[0].kind, expected: SyntaxErrorKind::UnrecognizedNumber);
-    similar_asserts::assert_eq!(actual: lexed.errors[0].kind.expected_characters(), expected: None);
-    similar_asserts::assert_eq!(actual: lexed.errors[0].kind.expected_token_kinds(), expected: []);
     let lexed = parse_like_go("'a");
     similar_asserts::assert_eq!(
         actual: lexed.errors[0].kind,
         expected: SyntaxErrorKind::UnterminatedStringLiteral
-    );
-    similar_asserts::assert_eq!(
-        actual: lexed.errors[0].kind.expected_characters(),
-        expected: Some(ExpectedCharacters::SingleQuote)
     );
     let lexed = parse_like_go("a &b");
     similar_asserts::assert_eq!(
@@ -1001,16 +995,5 @@ fn errors_carry_the_expected_characters_and_token_kinds_as_data() {
         expected: SyntaxErrorKind::UnexpectedInputInAndOperator {
             found: UnexpectedInput::Character('b')
         }
-    );
-    let parsed = parse_like_go("a b");
-    similar_asserts::assert_eq!(actual: parsed.errors[0].kind.expected_characters(), expected: None);
-    similar_asserts::assert_eq!(
-        actual: parsed.errors[0].kind.expected_token_kinds(),
-        expected: [TokenKind::EndOfExpression]
-    );
-    let parsed = parse_like_go("a.(");
-    similar_asserts::assert_eq!(
-        actual: parsed.errors[0].kind.expected_token_kinds(),
-        expected: [TokenKind::Identifier, TokenKind::Star]
     );
 }

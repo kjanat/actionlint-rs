@@ -84,10 +84,6 @@ impl Span {
         self.start.0 == self.end.0
     }
 
-    pub fn contains_offset(self, offset: ByteOffset) -> bool {
-        self.start <= offset && offset < self.end
-    }
-
     pub fn contains_span(self, other: Self) -> bool {
         self.start <= other.start && other.end <= self.end
     }
@@ -206,10 +202,6 @@ impl SourceText {
         self.text.get(span.start.to_usize()..span.end.to_usize())
     }
 
-    pub fn line_count(&self) -> u32 {
-        self.line_starts.len() as u32
-    }
-
     pub fn line_span(&self, one_based_line: u32) -> Option<Span> {
         let index = one_based_line.checked_sub(1)? as usize;
         let start = *self.line_starts.get(index)?;
@@ -312,8 +304,6 @@ mod tests {
         let outer = Span::new(ByteOffset::new(2), ByteOffset::new(8)).unwrap();
         let inner = Span::new(ByteOffset::new(3), ByteOffset::new(8)).unwrap();
         let after = Span::new(ByteOffset::new(8), ByteOffset::new(9)).unwrap();
-        assert!(outer.contains_offset(ByteOffset::new(2)));
-        assert!(!outer.contains_offset(ByteOffset::new(8)));
         assert!(outer.contains_span(inner));
         assert!(!inner.contains_span(outer));
         assert!(outer.overlaps(inner));
@@ -327,7 +317,6 @@ mod tests {
     #[test]
     fn lines_end_at_line_feed_carriage_return_and_the_pair() {
         let text = source(concat!("a\n", "bb\r\n", "ccc\rd",));
-        similar_asserts::assert_eq!(actual: text.line_count(), expected: 4);
         similar_asserts::assert_eq!(actual: text.slice(text.line_span(1).unwrap()), expected: Some("a"));
         similar_asserts::assert_eq!(actual: text.slice(text.line_span(2).unwrap()), expected: Some("bb"));
         similar_asserts::assert_eq!(actual: text.slice(text.line_span(3).unwrap()), expected: Some("ccc"));
@@ -339,9 +328,7 @@ mod tests {
     #[test]
     fn a_trailing_terminator_starts_an_empty_last_line() {
         let text = source("a\n");
-        similar_asserts::assert_eq!(actual: text.line_count(), expected: 2);
         similar_asserts::assert_eq!(actual: text.slice(text.line_span(2).unwrap()), expected: Some(""));
-        similar_asserts::assert_eq!(actual: source("").line_count(), expected: 1);
     }
 
     #[test]

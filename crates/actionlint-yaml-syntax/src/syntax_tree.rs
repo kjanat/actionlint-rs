@@ -13,23 +13,6 @@ pub struct YamlStream {
     pub reasons_for_incompleteness: Vec<OmissionReason>,
 }
 
-impl YamlStream {
-    pub fn comment_on_line(&self, one_based_line: u32) -> Option<&Comment> {
-        let index = self
-            .comments
-            .partition_point(|comment| comment.one_based_line < one_based_line);
-        self.comments
-            .get(index)
-            .filter(|comment| comment.one_based_line == one_based_line)
-    }
-
-    pub fn comments_within(&self, span: Span) -> impl Iterator<Item = &Comment> {
-        self.comments
-            .iter()
-            .filter(move |comment| span.contains_span(comment.span))
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct YamlDocument {
     pub span: Span,
@@ -172,12 +155,6 @@ pub struct ScalarNode {
     pub content_span: Span,
     pub value: String,
     pub source_map: ScalarSourceMap,
-}
-
-impl ScalarNode {
-    pub fn is_empty_node(&self) -> bool {
-        self.style == ScalarStyle::Plain && self.content_span.is_empty()
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

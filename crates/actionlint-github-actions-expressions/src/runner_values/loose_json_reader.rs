@@ -50,16 +50,6 @@ pub fn read_loose_json(source: &str) -> Result<LooseJsonReading, LooseJsonReadFa
     })
 }
 
-pub fn loose_json_member_collisions(source: &str) -> Vec<MemberCollision> {
-    match read_loose_json(source) {
-        Ok(reading) => reading.member_collisions,
-        Err(LooseJsonReadFailure::UnsupportedConstructor {
-            member_collisions, ..
-        }) => member_collisions,
-        Err(LooseJsonReadFailure::Syntax(_)) => Vec::new(),
-    }
-}
-
 impl Reader<'_> {
     fn fail<T>(&self, reason: LooseJsonSyntaxErrorReason) -> ReadResult<T> {
         Err(LooseJsonSyntaxError {
@@ -448,6 +438,16 @@ mod tests {
     const INTEGER_BOUNDARY_TABLE: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/runnerjson/integer_reference_test.go#L22";
     const LARGE_INTEGER_TABLE: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/runnerjson/integer_reference_test.go#L72";
     const ACTION_METADATA_COLLISION_TABLE: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/actioncheck/action_metadata_known_expression_test.go#L134";
+
+    fn loose_json_member_collisions(source: &str) -> Vec<MemberCollision> {
+        match read_loose_json(source) {
+            Ok(reading) => reading.member_collisions,
+            Err(LooseJsonReadFailure::UnsupportedConstructor {
+                member_collisions, ..
+            }) => member_collisions,
+            Err(LooseJsonReadFailure::Syntax(_)) => Vec::new(),
+        }
+    }
 
     fn text(value: &str) -> LooseJsonValue {
         LooseJsonValue::String(value.to_owned())

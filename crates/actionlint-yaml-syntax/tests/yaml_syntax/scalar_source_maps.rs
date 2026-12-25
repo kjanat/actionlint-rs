@@ -620,7 +620,6 @@ fn an_empty_value_maps_its_only_offset_to_where_it_would_start() {
     "#});
     let mapping = first_root(&stream).as_mapping().unwrap();
     let empty = mapping.entries[0].value.as_scalar().unwrap();
-    assert!(empty.is_empty_node());
     similar_asserts::assert_eq!(
         actual: empty.source_map.source_offset_of_decoded_offset(0),
         expected: Some(source_offset(
@@ -631,7 +630,6 @@ fn an_empty_value_maps_its_only_offset_to_where_it_would_start() {
         ))
     );
     let quoted = mapping.entries[1].value.as_scalar().unwrap();
-    assert!(!quoted.is_empty_node());
     similar_asserts::assert_eq!(
         actual: quoted.source_map.source_offset_of_decoded_offset(0),
         expected: Some(source_offset(&source, "'\n"))

@@ -14,12 +14,6 @@ impl FilterPatternList {
         &self.patterns
     }
 
-    pub fn contains_inclusion(&self) -> bool {
-        self.patterns
-            .iter()
-            .any(|pattern| pattern.polarity() == FilterPatternPolarity::Inclusion)
-    }
-
     pub fn selects(&self, text: &str) -> bool {
         self.patterns
             .iter()

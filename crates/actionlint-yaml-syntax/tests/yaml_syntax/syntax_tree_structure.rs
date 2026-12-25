@@ -291,30 +291,10 @@ fn comments_are_recorded_with_their_placement_and_line() {
         actual: slice(&source, stream.comments[1].text_span),
         expected: " trailing"
     );
-    let comments_on_lines: Vec<_> = [3, 5, 99]
-        .into_iter()
-        .map(|one_based_line| {
-            stream
-                .comment_on_line(one_based_line)
-                .map(|comment| slice(&source, comment.span))
-        })
-        .collect();
-    similar_asserts::assert_eq!(
-        actual: comments_on_lines,
-        expected: [Some("# indented"), None, None]
-    );
     let block = mapping_value(first_root(&stream), "block")
         .as_scalar()
         .unwrap();
     similar_asserts::assert_eq!(actual: block.value, expected: "# content\n");
-    let within: Vec<_> = stream
-        .comments_within(first_root(&stream).span)
-        .map(|comment| slice(&source, comment.span))
-        .collect();
-    similar_asserts::assert_eq!(
-        actual: within,
-        expected: ["# trailing", "# indented", "# in flow", "# header"]
-    );
 }
 
 #[test]
@@ -456,7 +436,6 @@ fn empty_streams_and_documents() {
     let (source, stream, _) = parse("---\n");
     let document = &stream.documents[0];
     similar_asserts::assert_eq!(actual: slice(&source, document.span), expected: "---");
-    assert!(document.root.as_scalar().unwrap().is_empty_node());
 }
 
 #[test]

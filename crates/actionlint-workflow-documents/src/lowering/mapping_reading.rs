@@ -187,6 +187,9 @@ impl Lowerer {
         };
         for (order, entry) in mapping.entries.iter().enumerate() {
             match classify_key(entry) {
+                // The Go implementation rejects a merge key: [`parse.go`, line 448][go-merge-key].
+                //
+                // [go-merge-key]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/parser/parse.go#L448
                 KeyClass::MergeKey => self.report(
                     entry.key.problem_span(),
                     LoweringProblemKind::DialectViolation {

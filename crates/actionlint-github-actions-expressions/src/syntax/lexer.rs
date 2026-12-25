@@ -10,40 +10,6 @@ pub(crate) enum ExpressionTermination {
     ClosingBraces,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LexedExpression {
-    pub tokens: Vec<Token>,
-    pub error: Option<SyntaxError>,
-}
-
-pub fn lex_expression(text: &str) -> LexedExpression {
-    lex_until_end_of_expression(text, ExpressionTermination::EndOfText)
-}
-
-pub(crate) fn lex_until_end_of_expression(
-    text: &str,
-    termination: ExpressionTermination,
-) -> LexedExpression {
-    let mut lexer = Lexer::new(text, termination);
-    let mut tokens = Vec::new();
-    loop {
-        let token = lexer.next_token();
-        if let Some(error) = lexer.take_first_error() {
-            return LexedExpression {
-                tokens,
-                error: Some(error),
-            };
-        }
-        tokens.push(token);
-        if token.kind == TokenKind::EndOfExpression {
-            return LexedExpression {
-                tokens,
-                error: None,
-            };
-        }
-    }
-}
-
 pub(crate) struct Lexer<'text> {
     text: &'text str,
     position: usize,

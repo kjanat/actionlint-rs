@@ -15,7 +15,7 @@ pub use loose_json_failure::{
     LooseJsonReadFailure, LooseJsonReading, LooseJsonSyntaxError, LooseJsonSyntaxErrorReason,
     MemberCollision,
 };
-pub use loose_json_reader::{loose_json_member_collisions, read_loose_json};
+pub use loose_json_reader::read_loose_json;
 pub use loose_json_value::LooseJsonValue;
 pub use number_coercion::{coerce_to_number, parse_runner_number};
 pub use ordinal_ignore_case::{

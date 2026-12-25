@@ -26,16 +26,6 @@ pub enum UnexpectedInput {
     EndOfInput,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ExpectedCharacters {
-    ExpressionStart,
-    SingleQuote,
-    ClosingBrace,
-    EqualsSign,
-    Ampersand,
-    VerticalBar,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SyntaxErrorKind {
     NulCharacter,
@@ -58,70 +48,6 @@ pub enum SyntaxErrorKind {
     ExpressionDepthExceedsRunnerLimit { limit: usize },
     NestingDepthExceedsParserLimit { limit: usize },
     ClosingBracesBeforeEndOfText,
-}
-
-impl SyntaxErrorKind {
-    pub fn expected_characters(&self) -> Option<ExpectedCharacters> {
-        match self {
-            Self::UnexpectedCharacterInExpression { .. } => {
-                Some(ExpectedCharacters::ExpressionStart)
-            }
-            Self::UnterminatedStringLiteral => Some(ExpectedCharacters::SingleQuote),
-            Self::UnexpectedInputInClosingBraces { .. } => Some(ExpectedCharacters::ClosingBrace),
-            Self::UnexpectedInputInEqualityOperator { .. } => Some(ExpectedCharacters::EqualsSign),
-            Self::UnexpectedInputInAndOperator { .. } => Some(ExpectedCharacters::Ampersand),
-            Self::UnexpectedInputInOrOperator { .. } => Some(ExpectedCharacters::VerticalBar),
-            Self::NulCharacter
-            | Self::UnexpectedEndOfInput
-            | Self::IllegalCharacterInName { .. }
-            | Self::UnrecognizedNumber
-            | Self::NumberOutsideTheDoubleRange
-            | Self::UnexpectedTokenInsteadOfOperand { .. }
-            | Self::UnexpectedTokenAfterDot { .. }
-            | Self::UnexpectedTokenInsteadOfClosingBracket { .. }
-            | Self::UnexpectedTokenInsteadOfClosingParenthesis { .. }
-            | Self::UnexpectedTokenInFunctionArguments { .. }
-            | Self::TokensAfterExpression { .. }
-            | Self::ExpressionDepthExceedsRunnerLimit { .. }
-            | Self::NestingDepthExceedsParserLimit { .. }
-            | Self::ClosingBracesBeforeEndOfText => None,
-        }
-    }
-
-    pub fn expected_token_kinds(&self) -> &'static [TokenKind] {
-        match self {
-            Self::UnexpectedTokenInsteadOfOperand { .. } => &[
-                TokenKind::Identifier,
-                TokenKind::LeftParenthesis,
-                TokenKind::IntegerLiteral,
-                TokenKind::FloatLiteral,
-                TokenKind::StringLiteral,
-            ],
-            Self::UnexpectedTokenAfterDot { .. } => &[TokenKind::Identifier, TokenKind::Star],
-            Self::UnexpectedTokenInsteadOfClosingBracket { .. } => &[TokenKind::RightBracket],
-            Self::UnexpectedTokenInsteadOfClosingParenthesis { .. } => {
-                &[TokenKind::RightParenthesis]
-            }
-            Self::UnexpectedTokenInFunctionArguments { .. } => {
-                &[TokenKind::Comma, TokenKind::RightParenthesis]
-            }
-            Self::TokensAfterExpression { .. } => &[TokenKind::EndOfExpression],
-            Self::NulCharacter
-            | Self::UnexpectedEndOfInput
-            | Self::UnexpectedCharacterInExpression { .. }
-            | Self::IllegalCharacterInName { .. }
-            | Self::UnrecognizedNumber
-            | Self::NumberOutsideTheDoubleRange
-            | Self::UnterminatedStringLiteral
-            | Self::UnexpectedInputInClosingBraces { .. }
-            | Self::UnexpectedInputInEqualityOperator { .. }
-            | Self::UnexpectedInputInAndOperator { .. }
-            | Self::UnexpectedInputInOrOperator { .. }
-            | Self::ExpressionDepthExceedsRunnerLimit { .. }
-            | Self::NestingDepthExceedsParserLimit { .. }
-            | Self::ClosingBracesBeforeEndOfText => &[],
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
