@@ -90,6 +90,8 @@ const lineThatAsksForATargetAFeatureOrASourceFile = new RegExp(
 		// A path attribute, and an attribute with a comment, a line end or a macro variable before its
 		// name.
 		/#\s*!?\s*(?:\/[/*]|\$[a-z_]|\[\s*(?:$|\/|\$|path\b))/,
+		// An attribute with a line end after its #. The # that ends a raw string follows a quote or a #.
+		/(?<!["#])#\s*!?\s*$/,
 		// An include! of anything but the output of the build script, and an include under another name.
 		/\binclude\s*(?:\/[/*]|as\b|!(?!=|\s*\(\s*concat!\(\s*env!\(\s*"OUT_DIR"\s*\)\s*,))/,
 		// The rest of an include! with its name on the line above.

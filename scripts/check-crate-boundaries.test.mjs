@@ -260,6 +260,8 @@ for (
 		'#![path = "../native/files.rs"]',
 		'#[/* why */ path = "../native/files.rs"]',
 		'#[',
+		'#',
+		'#!',
 		'#/* why */[path = "../native/files.rs"]',
 		'#[$attribute = $file]',
 		'#$attribute',
@@ -311,6 +313,8 @@ test('a line that asks for neither a target, a feature nor a source file is acce
 		'let merges = include',
 		'!(character.is_ascii_lowercase()',
 		'"#;',
+		'"#',
+		'"##',
 		'# $HEAD_REF',
 		'($left:expr, $right:expr) => { $left!=$right };',
 	);
