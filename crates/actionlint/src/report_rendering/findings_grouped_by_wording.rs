@@ -1,5 +1,11 @@
-use actionlint_diagnostic::Diagnostic;
+use std::collections::{HashMap, HashSet};
+
+use actionlint_diagnostic::{
+    Blocking, Diagnostic, DiagnosticCode, DiagnosticWording, LifecycleReport, Location, RuleId,
+    Severity,
+};
 use actionlint_project_model::Project;
+use actionlint_source_text::SourceId;
 
 use crate::report_rendering::ProjectAnalysis;
 use crate::report_rendering::located_text::locate;
@@ -8,7 +14,6 @@ use crate::report_rendering::located_text::locate;
 /// person prints once.
 pub(crate) struct FindingsWithTheSameWording<'report> {
     pub(crate) first: &'report Diagnostic,
-    first_line: Option<u32>,
     other_lines: Vec<u32>,
 }
 
@@ -24,15 +29,31 @@ impl FindingsWithTheSameWording<'_> {
     }
 }
 
-fn have_the_same_wording(one: &Diagnostic, other: &Diagnostic) -> bool {
-    one.origin().source == other.origin().source
-        && one.rule() == other.rule()
-        && one.code() == other.code()
-        && one.severity() == other.severity()
-        && one.blocking() == other.blocking()
-        && one.wording() == other.wording()
-        && one.reported_through() == other.reported_through()
-        && one.lifecycle() == other.lifecycle()
+#[derive(PartialEq, Eq, Hash)]
+struct WhatFindingsOfOneGroupShare<'report> {
+    source: SourceId,
+    rule: &'report RuleId,
+    code: &'report DiagnosticCode,
+    severity: Severity,
+    blocking: Blocking,
+    wording: &'report DiagnosticWording,
+    reported_through: &'report [Location],
+    lifecycle: Option<&'report LifecycleReport>,
+}
+
+impl<'report> WhatFindingsOfOneGroupShare<'report> {
+    fn of(diagnostic: &'report Diagnostic) -> Self {
+        Self {
+            source: diagnostic.origin().source,
+            rule: diagnostic.rule(),
+            code: diagnostic.code(),
+            severity: diagnostic.severity(),
+            blocking: diagnostic.blocking(),
+            wording: diagnostic.wording(),
+            reported_through: diagnostic.reported_through(),
+            lifecycle: diagnostic.lifecycle(),
+        }
+    }
 }
 
 fn line_of(project: &Project, diagnostic: &Diagnostic) -> Option<u32> {
@@ -45,20 +66,24 @@ pub(crate) fn findings_grouped_by_wording<'report>(
     checked: &ProjectAnalysis<'report>,
 ) -> Vec<FindingsWithTheSameWording<'report>> {
     let mut groups: Vec<FindingsWithTheSameWording<'report>> = Vec::new();
+    let mut first_group_of: HashMap<WhatFindingsOfOneGroupShare<'report>, usize> = HashMap::new();
+    let mut lines_of_groups: HashSet<(usize, u32)> = HashSet::new();
     for diagnostic in &checked.analysis.diagnostics {
         let line = line_of(checked.project, diagnostic);
-        let group = groups
-            .iter_mut()
-            .find(|group| have_the_same_wording(group.first, diagnostic));
-        match (group, line) {
-            (Some(group), Some(line)) => {
-                if group.first_line != Some(line) && !group.other_lines.contains(&line) {
-                    group.other_lines.push(line);
-                }
-            }
-            (None, _) | (_, None) => groups.push(FindingsWithTheSameWording {
+        let new_group = groups.len();
+        let first_group = *first_group_of
+            .entry(WhatFindingsOfOneGroupShare::of(diagnostic))
+            .or_insert(new_group);
+        let group = if line.is_some() {
+            first_group
+        } else {
+            new_group
+        };
+        let is_a_new_line = line.is_some_and(|line| lines_of_groups.insert((group, line)));
+        match groups.get_mut(group) {
+            Some(group) => group.other_lines.extend(line.filter(|_| is_a_new_line)),
+            None => groups.push(FindingsWithTheSameWording {
                 first: diagnostic,
-                first_line: line,
                 other_lines: Vec::new(),
             }),
         }

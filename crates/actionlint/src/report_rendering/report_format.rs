@@ -55,6 +55,15 @@ impl ReportFormat {
             }
         }
     }
+
+    pub(crate) fn prints_findings_with_the_same_wording_once(self) -> bool {
+        match self {
+            Self::Pretty | Self::Text | Self::OneLine => true,
+            Self::Gcc | Self::Json | Self::JsonLines | Self::Sarif | Self::GitHubAnnotations => {
+                false
+            }
+        }
+    }
 }
 
 impl fmt::Display for ReportFormat {

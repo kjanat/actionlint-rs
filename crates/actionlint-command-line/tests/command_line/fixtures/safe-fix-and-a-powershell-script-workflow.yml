@@ -1,0 +1,9 @@
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: https://github.com/actions/checkout@v4
+      - run: Write-Output build
+        shell: pwsh

@@ -6,7 +6,7 @@ use actionlint_rule_analysis::rule_interface::{
 use actionlint_rule_analysis::subjects::Job;
 use actionlint_workflow_documents::model::{
     Job as JobDeclaration, JobKind, ParallelSteps as ParallelGroup, Spanned, Step, StepExecution,
-    StepSequenceItem, Templated, WaitAllValue,
+    StepSequenceItem, StepSequenceItems, Templated, WaitAllValue, steps_in_sequence,
 };
 
 pub struct ParallelSteps;
@@ -83,6 +83,20 @@ struct EarlierStep<'project> {
     execution: Execution,
 }
 
+struct StepsOfTheJob<'steps, 'project> {
+    all: &'steps [&'project Step],
+    earlier: &'steps [EarlierStep<'project>],
+}
+
+impl StepsOfTheJob<'_, '_> {
+    fn hold_the_id(&self, name: &str) -> bool {
+        self.all
+            .iter()
+            .filter_map(|step| step.id.as_ref())
+            .any(|id| id.value.eq_ignore_ascii_case(name))
+    }
+}
+
 impl Rule for ParallelSteps {
     type Subject = Job;
 
@@ -122,11 +136,16 @@ fn check_sequence(
     items: &[StepSequenceItem],
     report: &mut Reporter,
 ) {
+    let all = steps_in_sequence(StepSequenceItems::WithParallelGroups(items));
     let mut earlier: Vec<EarlierStep<'_>> = Vec::new();
     for item in items {
         match item {
             StepSequenceItem::Step(step) => {
-                check_step_references(context, step, &earlier, report);
+                let steps = StepsOfTheJob {
+                    all: &all,
+                    earlier: &earlier,
+                };
+                check_step_references(context, step, &steps, report);
                 if let Some(id) = &step.id {
                     earlier.push(EarlierStep {
                         id: &id.value,
@@ -192,27 +211,20 @@ fn execution_of(step: &Step) -> Execution {
 fn check_step_references(
     context: &RuleContext<'_, Job>,
     step: &Step,
-    earlier: &[EarlierStep<'_>],
+    steps: &StepsOfTheJob<'_, '_>,
     report: &mut Reporter,
 ) {
     match &step.execution {
         StepExecution::WaitForBackgroundSteps(wait) => {
             if let Some(Templated::Literal(targets)) = &wait.step_ids {
                 for target in &targets.value {
-                    check_reference(context, ReferenceKind::Wait, target, step, earlier, report);
+                    check_reference(context, ReferenceKind::Wait, target, step, steps, report);
                 }
             }
         }
         StepExecution::CancelBackgroundStep(cancel) => {
             if let Some(Templated::Literal(target)) = &cancel.step_id {
-                check_reference(
-                    context,
-                    ReferenceKind::Cancel,
-                    target,
-                    step,
-                    earlier,
-                    report,
-                );
+                check_reference(context, ReferenceKind::Cancel, target, step, steps, report);
             }
         }
         StepExecution::WaitForAllBackgroundSteps(wait_all) => {
@@ -248,9 +260,10 @@ fn check_reference(
     kind: ReferenceKind,
     target: &Spanned<String>,
     step: &Step,
-    earlier: &[EarlierStep<'_>],
+    steps: &StepsOfTheJob<'_, '_>,
     report: &mut Reporter,
 ) {
+    let earlier = steps.earlier;
     let key = kind.key();
     let name = &target.value;
     if name.starts_with("__") {
@@ -293,6 +306,11 @@ fn check_reference(
                 .iter()
                 .filter(|earlier| earlier.execution == Execution::InBackground)
                 .map(|earlier| earlier.id);
+            let rename = if steps.hold_the_id(name) {
+                None
+            } else {
+                close_spelling_rename(context, target.span, name, earlier_background_steps)
+            };
             report_with_fix_when_available(
                 report,
                 &REFERENCE_TO_UNKNOWN_STEP,
@@ -300,7 +318,7 @@ fn check_reference(
                 format!(
                     "{key} refers to \"{name}\", and no earlier step of this step list has that ID, so GitHub Actions rejects the workflow"
                 ),
-                close_spelling_rename(context, target.span, name, earlier_background_steps),
+                rename,
             );
         }
         // The runner ignores a target without a background task.

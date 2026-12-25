@@ -1,5 +1,8 @@
-use actionlint_diagnostic::RuleId;
-use actionlint_rule_analysis::rule_declarations::{DeclaredCodeFamily, RuleDeclaration};
+use actionlint_diagnostic::{RuleId, Severity};
+use actionlint_rule_analysis::rule_declarations::{
+    DeclaredCode, DeclaredCodeFamily, RuleDeclaration,
+};
+use actionlint_rule_analysis::rule_interface::RuleCode;
 
 use crate::rule_listing::listing;
 use crate::{
@@ -133,10 +136,50 @@ fn the_listing_of_a_rule_disabled_by_default_states_its_subject_and_its_code() {
             vec![RuleCodeListing {
                 code: "join-of-string-literal".to_owned(),
                 default_severity: "information",
-                enabled_by_default: true,
+                enabled_by_default: false,
                 github_rejection: GITHUB_ACCEPTS_THE_TEXT,
             }],
         )
+    );
+}
+
+#[test]
+fn a_code_is_enabled_by_default_when_both_its_rule_and_the_code_are() {
+    let declaration = || {
+        RuleDeclaration::new(
+            RuleId::new("made-up-rule").unwrap(),
+            "Describe made-up-rule",
+            "Job",
+            vec![
+                DeclaredCode::declaring(&RuleCode::new("ordinary-code", Severity::Error)).unwrap(),
+                DeclaredCode::declaring(
+                    &RuleCode::new("opt-in-code", Severity::Error)
+                        .disabled_until_the_configuration_enables_it(),
+                )
+                .unwrap(),
+            ],
+            Vec::new(),
+        )
+        .unwrap()
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            declaration(),
+            declaration().disabled_until_the_configuration_enables_it(),
+        ]
+        .map(|declaration| {
+            listing(&declaration)
+                .codes
+                .into_iter()
+                .map(|code| (code.code, code.enabled_by_default))
+                .collect::<Vec<_>>()
+        }),
+        expected: [[true, false], [false, false]].map(|[ordinary, opt_in]| {
+            vec![
+                ("ordinary-code".to_owned(), ordinary),
+                ("opt-in-code".to_owned(), opt_in),
+            ]
+        }),
     );
 }
 
@@ -310,7 +353,7 @@ fn the_rules_listing_separates_rules_by_a_blank_line_and_states_which_are_enable
                 vec![RuleCodeListing {
                     code: "second-code".to_owned(),
                     default_severity: "information",
-                    enabled_by_default: true,
+                    enabled_by_default: false,
                     github_rejection: GITHUB_ACCEPTS_THE_TEXT,
                 }],
             ),
@@ -327,7 +370,7 @@ fn the_rules_listing_separates_rules_by_a_blank_line_and_states_which_are_enable
             second-rule (disabled by default)
               Describe second-rule
               subject: Job, which occurs in each job
-              code: second-code (information)
+              code: second-code (information, disabled by default)
         "#}
     );
 }

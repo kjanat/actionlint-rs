@@ -11,6 +11,7 @@ mod operational_failure;
 mod plugin_command;
 mod project_input_flags;
 mod remote_document_files_in_directory;
+mod report_detail_flags;
 mod report_targets;
 mod rules_command;
 mod runner_input_flags;

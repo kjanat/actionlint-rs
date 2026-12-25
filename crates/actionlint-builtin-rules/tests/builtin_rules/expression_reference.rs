@@ -1,4 +1,7 @@
-use crate::common::{applied_fix, applied_workflow_fixes, texts, workflow_findings};
+use crate::common::{
+    applied_fix, applied_manifest_fixes, applied_workflow_fixes, manifest_findings, texts,
+    workflow_findings,
+};
 use actionlint_diagnostic::FixApplicability;
 use indoc::formatdoc;
 
@@ -47,6 +50,59 @@ fn a_context_equally_close_to_two_contexts_gets_no_rename() {
         expected: [("workflow.yml", "unknown-variable", "jobz")]
     );
     similar_asserts::assert_eq!(actual: applied_workflow_fixes(&text, RULE), expected: []);
+}
+
+#[test]
+fn a_name_after_needs_or_steps_that_another_job_or_step_has_gets_no_rename() {
+    for (needs, steps) in [
+        ("needs", "steps"),
+        ("(needs)", "((steps))"),
+        ("(needs || needs)", "(steps && steps)"),
+        ("case(true, needs, needs)", "case(true, steps, steps)"),
+    ] {
+        let text = include_str!("fixtures/names-of-another-job-and-a-later-step-workflow.yml")
+            .replace("NEEDS", needs)
+            .replace("STEPS", steps);
+        similar_asserts::assert_eq!(
+            actual: texts(&workflow_findings(&text, RULE)),
+            expected: [
+                ("workflow.yml", "unknown-property", "build_release"),
+                ("workflow.yml", "unknown-property", "get_version"),
+            ],
+            "{needs} {steps}"
+        );
+        similar_asserts::assert_eq!(
+            actual: applied_workflow_fixes(&text, RULE),
+            expected: [],
+            "{needs} {steps}"
+        );
+    }
+}
+
+#[test]
+fn a_name_after_steps_that_a_later_step_of_a_composite_action_has_gets_no_rename() {
+    let text = include_str!("fixtures/name-of-a-later-step-action.yml");
+    similar_asserts::assert_eq!(
+        actual: texts(&manifest_findings(text, RULE)),
+        expected: [("action.yml", "unknown-property", "get_version")]
+    );
+    similar_asserts::assert_eq!(actual: applied_manifest_fixes(text, RULE), expected: []);
+}
+
+#[test]
+fn a_name_after_needs_that_no_job_has_is_renamed_to_the_needed_job() {
+    let workflow = |name: &str| {
+        include_str!("fixtures/result-of-a-needed-job-workflow.yml").replace("JOB_NAME", name)
+    };
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(&workflow("build_release"), RULE),
+        expected: [applied_fix(
+            r#"Rename "build_release" to "build-release""#,
+            FixApplicability::Safe,
+            &workflow("build-release"),
+            &[]
+        )]
+    );
 }
 
 fn workflow_with_matrix_axis_echoing(run: &str) -> String {

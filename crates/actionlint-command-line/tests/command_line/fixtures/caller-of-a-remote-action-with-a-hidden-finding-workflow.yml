@@ -1,0 +1,7 @@
+on: push
+permissions: {}
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: octo-org/shared@FULL_COMMIT

@@ -3,8 +3,8 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use actionlint::report_rendering::{
-    TerminalColors, render_check_summary, render_incompleteness_note_lines, render_pretty_report,
-    render_rule_defect_lines,
+    ReportFormat, TerminalColors, render_check_summary, render_incompleteness_note_lines,
+    render_pretty_report, render_rule_defect_lines,
 };
 use actionlint::{CheckedProject, check_verdict};
 use actionlint_diagnostic::{
@@ -15,20 +15,22 @@ use actionlint_source_text::{ColumnUnit, SourceId};
 use fujo::{Arg, CliError, Command, Flag, Optional, Required, flag};
 
 use crate::check_command::{
-    analyses_shown_to_a_person, exit_status_of, paths_argument, projects_with_analyses, run_check,
-    terminal_colors_for,
+    analyses_shown_to_a_person, count_of_hidden_remote_findings, exit_status_of, paths_argument,
+    projects_with_analyses, run_check, terminal_colors_for,
 };
 use crate::fixed_file_replacement::{FixedFile, commit_replacements, stage_replacements};
 use crate::operational_failure::operational_failure;
 use crate::project_input_flags::{ProjectInputFlags, project_input_flags};
+use crate::report_detail_flags::{ReportDetailFlags, report_detail, report_detail_flags};
 use crate::runner_input_flags::{RunnerInputFlags, runner_input_flags};
-use crate::terminal_output::{ReportDetail, unified_diff};
+use crate::terminal_output::{hidden_remote_findings_lines, unified_diff};
 
 fujo::inputs! {
     pub struct FixInputs => FixValues {
         paths: Arg<Vec<PathBuf>, Optional>,
         include_suggested: Flag<bool, Required>,
         diff: Flag<bool, Required>,
+        detail: ReportDetailFlags,
         project: ProjectInputFlags,
         runners: RunnerInputFlags,
     }
@@ -131,6 +133,7 @@ pub fn fix_command() -> Command {
             paths: paths_argument(),
             include_suggested,
             diff,
+            detail: report_detail_flags(),
             project: project_input_flags(),
             runners: runner_input_flags(),
         })
@@ -182,15 +185,16 @@ pub fn fix_command() -> Command {
             if replacements.written.is_empty() {
                 written.push_str("No fixes written.\n");
             }
+            context.out.raw_stderr(&written);
+            context.out.raw_stderr(&status);
             let rechecked = run_check(values.paths, &values.project, &values.runners, context.out)?;
-            let shown = analyses_shown_to_a_person(&rechecked, ReportDetail::default());
+            let detail = report_detail(&values.detail);
+            let shown = analyses_shown_to_a_person(&rechecked, detail);
             let analyses = projects_with_analyses(&rechecked, &shown);
             context.out.raw_stdout(&render_pretty_report(
                 &analyses,
                 terminal_colors_for(context.out.options().color),
             ));
-            context.out.raw_stderr(&written);
-            context.out.raw_stderr(&status);
             context.out.raw_stderr(&render_rule_defect_lines(
                 &analyses,
                 TerminalColors::Disabled,
@@ -199,7 +203,13 @@ pub fn fix_command() -> Command {
                 &analyses,
                 TerminalColors::Disabled,
             ));
-            context.out.raw_stderr(&render_check_summary(&analyses));
+            context
+                .out
+                .raw_stderr(&render_check_summary(&analyses, ReportFormat::Pretty));
+            context.out.raw_stderr(&hidden_remote_findings_lines(
+                count_of_hidden_remote_findings(&rechecked),
+                detail,
+            ));
             context
                 .out
                 .set_exit_code(exit_status_of(check_verdict(&rechecked)));
