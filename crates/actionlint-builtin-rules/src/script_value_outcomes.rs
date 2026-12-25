@@ -1,9 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use actionlint_github_actions_expressions::constant_condition_truth::{
+    ConditionTruth, constant_condition_truth,
+};
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
-use actionlint_github_actions_expressions::runner_values::{LooseJsonValue, is_truthy};
+use actionlint_github_actions_expressions::runner_values::LooseJsonValue;
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
 use actionlint_project_model::step_shells::CustomShells;
@@ -70,7 +73,7 @@ fn outcomes_with(expression: &Expression, and_operands: AndOperands) -> Vec<Outc
         } => {
             let chosen = operands
                 .iter()
-                .position(|operand| constant_truthiness(operand) == Some(true))
+                .position(|operand| constant_condition_truth(operand) == ConditionTruth::AlwaysTrue)
                 .map_or(operands.len(), |truthy| truthy + 1);
             operands[..chosen].iter().flat_map(of).collect()
         }
@@ -79,7 +82,7 @@ fn outcomes_with(expression: &Expression, and_operands: AndOperands) -> Vec<Outc
             operands,
         } => match operands
             .iter()
-            .position(|operand| constant_truthiness(operand) == Some(false))
+            .position(|operand| constant_condition_truth(operand) == ConditionTruth::AlwaysFalse)
         {
             Some(_) if and_operands == AndOperands::OnlyTheLast => vec![Outcome::WrittenLiteral],
             Some(falsy) => operands[..=falsy].iter().flat_map(of).collect(),
@@ -96,13 +99,13 @@ fn outcomes_with(expression: &Expression, and_operands: AndOperands) -> Vec<Outc
                 let mut reachable = Vec::new();
                 let (pairs, fallback) = arguments.as_chunks::<2>();
                 for [condition, value] in pairs {
-                    match evaluate_constant(condition) {
-                        ConstantValue::Known(constant) if is_truthy(&constant) => {
+                    match constant_condition_truth(condition) {
+                        ConditionTruth::AlwaysTrue => {
                             reachable.extend(of(value));
                             return reachable;
                         }
-                        ConstantValue::Known(_) => {}
-                        ConstantValue::DependsOnRuntime => reachable.extend(of(value)),
+                        ConditionTruth::AlwaysFalse => {}
+                        ConditionTruth::DecidedAtRuntime => reachable.extend(of(value)),
                     }
                 }
                 reachable.extend(fallback.iter().flat_map(of));
@@ -157,14 +160,6 @@ fn without_object_filters(expression: &Expression) -> &Expression {
         | ExpressionKind::LogicalChain { .. }
         | ExpressionKind::Grouping { .. }
         | ExpressionKind::MissingAfterSyntaxError => expression,
-    }
-}
-
-/// `Some(true)` or `Some(false)` for an operand whose value the file fixes, `None` otherwise.
-fn constant_truthiness(operand: &Expression) -> Option<bool> {
-    match evaluate_constant(operand) {
-        ConstantValue::Known(constant) => Some(is_truthy(&constant)),
-        ConstantValue::DependsOnRuntime => None,
     }
 }
 
