@@ -605,6 +605,128 @@ fn expression_reference_warns_about_event_properties_absent_from_the_documented_
     );
 }
 
+fn event_property_findings(
+    trigger: &str,
+    expression: &str,
+) -> Vec<(String, String, Option<String>)> {
+    workflow_findings(
+        &formatdoc! {"
+            on: {trigger}
+            concurrency:
+              group: ${{{{ {expression} }}}}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ok
+        "},
+        "expression-reference",
+    )
+    .into_iter()
+    .map(|finding| (finding.text, finding.message, finding.help))
+    .collect()
+}
+
+#[test]
+fn a_fallback_for_an_event_property_is_silent_when_a_trigger_carries_the_property() {
+    let number = "github.event.pull_request.number || github.ref";
+    for (trigger, expression) in [
+        ("pull_request", number),
+        ("[push, pull_request]", number),
+        ("[pull_request_target, merge_group]", number),
+        ("[pull_request_review, workflow_dispatch]", number),
+        ("{schedule: [{cron: '0 0 * * *'}], pull_request: }", number),
+        ("[push, workflow_call]", number),
+        (
+            "[issues, pull_request]",
+            "github.event.issue.number || github.event.pull_request.number",
+        ),
+        (
+            "[push, workflow_dispatch]",
+            "github.event.inputs.tag || github.ref_name",
+        ),
+        (
+            "[release, workflow_dispatch]",
+            "github.event.release.tag_name || github.ref_name",
+        ),
+        (
+            "{schedule: [{cron: '0 0 * * *'}], push: }",
+            "github.event.schedule || github.event.repository.name || github.event.organization.login",
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: event_property_findings(trigger, expression),
+            expected: [],
+            "{trigger} {expression}"
+        );
+    }
+}
+
+#[test]
+fn a_property_that_only_other_events_carry_is_always_empty() {
+    let pull_request_events = "\"pull_request\", \"pull_request_review\", \"pull_request_review_comment\", \"pull_request_target\"";
+    let always_empty = |property: &str| {
+        format!("\"github.event.{property}\" is always empty, no event of this workflow carries it")
+    };
+    for trigger in [
+        "push",
+        "[push, workflow_dispatch]",
+        "{schedule: [{cron: '0 0 * * *'}]}",
+        "{schedule: [{cron: '0 0 * * *'}], push: }",
+        "[push, issue_comment]",
+    ] {
+        similar_asserts::assert_eq!(
+            actual: event_property_findings(
+                trigger,
+                "github.event.pull_request.number || github.ref"
+            ),
+            expected: [(
+                "pull_request".to_owned(),
+                always_empty("pull_request"),
+                Some(format!(
+                    "remove it and keep the value after ||, or run the workflow on one of {pull_request_events}"
+                )),
+            )],
+            "{trigger}"
+        );
+    }
+    for (expression, property, help) in [
+        (
+            "github.ref || github.event.pull_request.number",
+            "pull_request",
+            format!("remove it, or run the workflow on one of {pull_request_events}"),
+        ),
+        (
+            "github.event_name == 'x' && github.event.pull_request.number || github.ref",
+            "pull_request",
+            format!("remove it, or run the workflow on one of {pull_request_events}"),
+        ),
+        (
+            "format('a-{0}', (github.event.release.id) || github.event.after || 'x')",
+            "release",
+            "remove it and keep the value after ||, or run the workflow on \"release\"".to_owned(),
+        ),
+        (
+            "github.event['inputs'].tag || github.event.inputs.tag || 'x'",
+            "inputs",
+            "remove it and keep the value after ||, or run the workflow on \"workflow_dispatch\"".to_owned(),
+        ),
+        (
+            "github.event.action || 'x'",
+            "action",
+            "remove it and keep the value after ||, or run the workflow on one of \"branch_protection_rule\", \"check_run\", \"check_suite\", \"deployment\" and 20 more".to_owned(),
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: event_property_findings("push", expression)
+                .into_iter()
+                .find(|(text, ..)| text == property),
+            expected: Some((property.to_owned(), always_empty(property), Some(help))),
+            "{expression}"
+        );
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 enum IncompletenessNoteSeen {
     Reason {
@@ -670,13 +792,12 @@ fn event_properties_under_an_event_outside_the_payload_catalogue_are_noted_once_
     let text = indoc! {r#"
         on:
           push:
-          schedule:
-            - cron: '0 0 * * *'
+          pull_request_comment:
           image_version:
             names: [base]
         jobs:
           build:
-            if: github.event.schedule
+            if: github.event.comment
             runs-on: ubuntu-latest
             steps:
               - run: echo ${{ github.event.nope }} ${{ github.event['also_nope'] }} ${{ github.sha }}
@@ -690,10 +811,10 @@ fn event_properties_under_an_event_outside_the_payload_catalogue_are_noted_once_
         expected: vec![
             IncompletenessNoteSeen::Unevaluated {
                 rules: vec!["expression-reference".to_owned()],
-                explanation: "cannot check github.event properties under event \"schedule\", whose payload the webhook payload catalogue lacks".to_owned(),
+                explanation: "cannot check github.event properties under event \"pull_request_comment\", whose payload the webhook payload catalogue lacks".to_owned(),
                 document: "workflow.yml".to_owned(),
                 location_texts: vec![
-                    "github.event.schedule".to_owned(),
+                    "github.event.comment".to_owned(),
                     "github.event.nope".to_owned(),
                     "github.event['also_nope']".to_owned(),
                 ],
@@ -703,7 +824,7 @@ fn event_properties_under_an_event_outside_the_payload_catalogue_are_noted_once_
                 explanation: "cannot check github.event properties under event \"image_version\", whose payload the webhook payload catalogue lacks".to_owned(),
                 document: "workflow.yml".to_owned(),
                 location_texts: vec![
-                    "github.event.schedule".to_owned(),
+                    "github.event.comment".to_owned(),
                     "github.event.nope".to_owned(),
                     "github.event['also_nope']".to_owned(),
                 ],
