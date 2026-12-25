@@ -1,8 +1,10 @@
 use indoc::indoc;
+use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 use actionlint::configuration::editing::starter_configuration;
 use actionlint::configuration::{ConfigurationFormat, default_configuration_file_path};
@@ -240,6 +242,19 @@ fn each_output_flag_writes_its_report_to_its_file_and_standard_output_stays_empt
         actual: findings_of_json_report(&json),
         expected: vec![finding(WORKFLOW, DEPRECATED_COMMAND, "error")],
     );
+}
+
+#[test]
+fn the_selected_report_changes_the_summary_of_check_on_standard_error() {
+    let tree = ScratchTree::git_repository_in_target_directory("commands-summary-counts");
+    tree.write(
+        WORKFLOW,
+        include_str!("fixtures/repeated-finding-and-an-unused-anchor-workflow.yml"),
+    );
+    let distinct_standard_errors: HashSet<Vec<u8>> = ["text", "gcc", "json"]
+        .map(|format| offline_check_with_outputs(&tree, &["-o", format]).stderr)
+        .into();
+    similar_asserts::assert_eq!(actual: distinct_standard_errors.len(), expected: 3);
 }
 
 #[test]
@@ -546,6 +561,79 @@ fn fix_exits_with_status_one_when_an_error_remains() {
     similar_asserts::assert_eq!(
         actual: (tree.read(WORKFLOW), output.status.code()),
         expected: (before.replace("https://github.com/", ""), Some(1)),
+    );
+}
+
+#[test]
+fn verbose_adds_lines_to_the_standard_output_of_fix_and_debug_to_its_standard_error() {
+    let tree = ScratchTree::git_repository_in_target_directory("commands-fix-report-detail");
+    tree.write(
+        WORKFLOW,
+        include_str!("fixtures/safe-fix-and-a-powershell-script-workflow.yml"),
+    );
+    tree.write(
+        ".github/actions/setup/action.yml",
+        include_str!("fixtures/input-with-an-extra-key-action.yml"),
+    );
+    fix(&tree, &[]);
+    let [without_a_flag, verbose, debug] =
+        [&[][..], &["--verbose"], &["--debug"]].map(|arguments| fix(&tree, arguments));
+    let compared_line_counts =
+        |one: &[u8], other: &[u8]| text(one).lines().count().cmp(&text(other).lines().count());
+    similar_asserts::assert_eq!(
+        actual: (
+            compared_line_counts(&verbose.stdout, &without_a_flag.stdout),
+            compared_line_counts(&debug.stdout, &verbose.stdout),
+            compared_line_counts(&debug.stderr, &verbose.stderr),
+        ),
+        expected: (Ordering::Greater, Ordering::Equal, Ordering::Greater),
+    );
+    similar_asserts::assert_eq!(
+        actual: [without_a_flag, verbose, debug].map(|output| output.status.code()),
+        expected: [Some(0); 3],
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn fix_names_the_file_it_wrote_when_the_check_after_it_fails() {
+    let tree = fixable_repository("commands-fix-recheck-fails");
+    let mut started = actionlint_in(tree.root())
+        .args(["fix", "--offline", "--cache-directory"])
+        .arg(tree.cache_directory())
+        .args(["--runner-provider", "snapshot"])
+        .args(["--runner-scope", "octo-org/example"])
+        .args(["--runner-snapshot", "/dev/stdin"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    started
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(indoc! {br#"
+                {
+                  "content": { "runners": [] },
+                  "scope": "octo-org/example",
+                  "freshness": "fresh",
+                  "complete": true
+                }
+            "#})
+        .unwrap();
+    let output = started.wait_with_output().unwrap();
+    similar_asserts::assert_eq!(
+        actual: (
+            tree.read(WORKFLOW).as_str(),
+            text(&output.stderr).lines().next(),
+            output.status.code(),
+        ),
+        expected: (
+            WORKFLOW_AFTER_THE_SAFE_FIX,
+            Some("Fixed .github/workflows/ci.yml"),
+            Some(2),
+        ),
     );
 }
 

@@ -1,0 +1,11 @@
+on: push
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+  publish:
+    needs: build-release
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ needs.JOB_NAME.result }}"

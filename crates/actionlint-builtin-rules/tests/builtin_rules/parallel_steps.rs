@@ -301,6 +301,16 @@ fn a_wait_target_one_edit_from_an_earlier_background_step_is_renamed_after_revie
 }
 
 #[test]
+fn a_wait_target_that_is_the_id_of_a_later_step_gets_no_rename() {
+    let text = include_str!("fixtures/wait-target-of-a-later-step-workflow.yml");
+    similar_asserts::assert_eq!(
+        actual: parallel_findings(text),
+        expected: owned(&[("reference-to-unknown-step", "start_server")])
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(text, "parallel-steps"), expected: []);
+}
+
+#[test]
 fn a_wait_target_equally_close_to_two_background_steps_gets_no_rename() {
     let text = workflow_with_background_steps_and_wait("build-a", "build-b", "build-c");
     similar_asserts::assert_eq!(

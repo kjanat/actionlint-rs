@@ -1,0 +1,20 @@
+on: push
+jobs:
+  build_release:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+  build-release:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+  publish:
+    needs: build-release
+    runs-on: ubuntu-latest
+    steps:
+      - id: get-version
+        run: echo
+      - run: echo "${{ NEEDS.build_release.result }}"
+      - run: echo "${{ STEPS.get_version.outcome }}"
+      - id: get_version
+        run: echo

@@ -1,8 +1,13 @@
-use actionlint::report_rendering::{ProjectAnalysis, ReportFormat, render_check_summary};
+use actionlint::report_rendering::{
+    ProjectAnalysis, REPORT_FORMATS, ReportFormat, render_check_summary,
+};
 use actionlint_diagnostic::{Diagnostic, DiagnosticWording, Severity};
 use indoc::indoc;
 
-use crate::{ProjectWithOneSourceFile, complete_report_of, finding, rendered_findings};
+use crate::{
+    ProjectWithOneSourceFile, complete_report_of, finding, location_inside_the_first_character_of,
+    rendered_findings,
+};
 
 fn workflow() -> ProjectWithOneSourceFile {
     ProjectWithOneSourceFile::named(
@@ -73,13 +78,69 @@ fn findings_with_the_same_wording_are_one_finding_that_names_the_other_lines() {
 
         "#},
     );
-    let analysis = complete_report_of(findings.clone());
+}
+
+#[test]
+fn the_check_summary_counts_findings_with_the_same_wording_as_the_report_prints_them() {
+    let workflow = workflow();
+    let analysis = complete_report_of(bad_values(&workflow, &["a: ", "a: bad ", "b: "]));
+    let printed_once = "Checked 0 files: 1 error, 0 warnings\n";
+    let printed_at_each_place = "Checked 0 files: 3 errors, 0 warnings\n";
     similar_asserts::assert_eq!(
-        actual: render_check_summary(&[ProjectAnalysis {
-            project: &workflow.project,
-            analysis: &analysis,
-        }]),
-        expected: "Checked 0 files: 2 errors, 0 warnings\n",
+        actual: REPORT_FORMATS.map(|format| {
+            let checked = ProjectAnalysis {
+                project: &workflow.project,
+                analysis: &analysis,
+            };
+            (format, render_check_summary(&[checked], format))
+        }),
+        expected: [
+            (ReportFormat::Pretty, printed_once),
+            (ReportFormat::Text, printed_once),
+            (ReportFormat::OneLine, printed_once),
+            (ReportFormat::Gcc, printed_at_each_place),
+            (ReportFormat::Json, printed_at_each_place),
+            (ReportFormat::JsonLines, printed_at_each_place),
+            (ReportFormat::Sarif, printed_at_each_place),
+            (ReportFormat::GitHubAnnotations, printed_at_each_place),
+        ]
+        .map(|(format, summary)| (format, summary.to_owned())),
+    );
+}
+
+#[test]
+fn the_other_lines_keep_the_order_of_the_findings_and_name_each_line_once() {
+    let workflow = workflow();
+    similar_asserts::assert_eq!(
+        actual: rendered_findings(
+            ReportFormat::OneLine,
+            &workflow.project,
+            bad_values(&workflow, &["b: ", "d: ", "a: ", "d: ", "b: ", "a: bad "]),
+        ),
+        expected: "ci.yml:2:4: error: the value is bad (also lines 4, 1) [sample-rule/bad-value]\n",
+    );
+}
+
+#[test]
+fn a_finding_without_a_line_stands_apart_and_gathers_the_lines_of_later_findings() {
+    let notes = ProjectWithOneSourceFile::named("notes.txt", concat!("漢\n", "bad\n"));
+    let bad_value_at =
+        |location| finding(Severity::Error, "bad-value", location, "the value is bad");
+    let without_a_line = || bad_value_at(location_inside_the_first_character_of(notes.file.source));
+    similar_asserts::assert_eq!(
+        actual: rendered_findings(
+            ReportFormat::OneLine,
+            &notes.project,
+            vec![
+                without_a_line(),
+                without_a_line(),
+                bad_value_at(notes.location_of("", "bad")),
+            ],
+        ),
+        expected: indoc! {r#"
+            notes.txt: error: the value is bad (also line 2) [sample-rule/bad-value]
+            notes.txt: error: the value is bad [sample-rule/bad-value]
+        "#},
     );
 }
 

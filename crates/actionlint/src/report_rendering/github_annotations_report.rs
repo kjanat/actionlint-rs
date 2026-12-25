@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::io;
 
 use actionlint_diagnostic::{Blocking, Diagnostic, Fix, Location, Severity};
@@ -27,7 +28,7 @@ const INDENTATION_OF_A_LISTED_LINE: &str = "  ";
 /// and nothing from steps 4 and 5: 50 annotations.
 const MOST_ANNOTATIONS_OF_ONE_KIND_GITHUB_KEEPS_PER_STEP: usize = 10;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum AnnotationLevel {
     Error,
     Warning,
@@ -150,6 +151,13 @@ fn message(project: &Project, diagnostic: &Diagnostic) -> String {
     lines.join("\n")
 }
 
+#[derive(PartialEq, Eq, Hash)]
+struct LineWithAnAnnotation<'report> {
+    level: AnnotationLevel,
+    file: &'report str,
+    line_github_shows_it_under: u32,
+}
+
 struct LocatedFinding<'report> {
     project: &'report Project,
     diagnostic: &'report Diagnostic,
@@ -172,18 +180,12 @@ impl<'report> LocatedFinding<'report> {
         }
     }
 
-    fn line_github_shows_it_under(&self) -> Option<u32> {
-        self.end
-            .or(self.start)
-            .map(|position| position.one_based_line)
-    }
-
-    fn shares_an_annotation_with(&self, other: &Self) -> bool {
-        self.level == other.level
-            && self.file.is_some()
-            && self.file == other.file
-            && self.line_github_shows_it_under().is_some()
-            && self.line_github_shows_it_under() == other.line_github_shows_it_under()
+    fn line_with_an_annotation(&self) -> Option<LineWithAnAnnotation<'report>> {
+        Some(LineWithAnAnnotation {
+            level: self.level,
+            file: self.file?,
+            line_github_shows_it_under: self.end.or(self.start)?.one_based_line,
+        })
     }
 }
 
@@ -281,14 +283,15 @@ fn annotations_of_findings_under_one_line<'report>(
     findings: Vec<LocatedFinding<'report>>,
 ) -> Vec<AnnotationOfFindings<'report>> {
     let mut annotations: Vec<AnnotationOfFindings<'report>> = Vec::new();
+    let mut annotation_of_line: HashMap<LineWithAnAnnotation<'report>, usize> = HashMap::new();
     for finding in findings {
-        let annotation_under_the_same_line = annotations.iter_mut().find(|annotation| {
-            annotation
-                .findings
-                .first()
-                .is_some_and(|first| first.shares_an_annotation_with(&finding))
-        });
-        match annotation_under_the_same_line {
+        let new_annotation = annotations.len();
+        let annotation = finding
+            .line_with_an_annotation()
+            .map_or(new_annotation, |line| {
+                *annotation_of_line.entry(line).or_insert(new_annotation)
+            });
+        match annotations.get_mut(annotation) {
             Some(annotation) => annotation.findings.push(finding),
             None => annotations.push(AnnotationOfFindings {
                 findings: vec![finding],

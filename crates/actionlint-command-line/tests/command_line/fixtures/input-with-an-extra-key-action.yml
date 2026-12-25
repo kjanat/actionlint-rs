@@ -1,0 +1,11 @@
+name: Setup
+description: Set up the build
+inputs:
+  version:
+    description: Version to set up
+    choices: [one, two]
+runs:
+  using: composite
+  steps:
+    - run: echo setup
+      shell: bash
