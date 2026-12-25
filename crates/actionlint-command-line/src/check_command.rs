@@ -12,8 +12,8 @@ use fujo::{Arg, CliError, Command, Flag, Optional, Output, Required, arg, flag, 
 use crate::check_error_help::{check_error_help, enforced_policy_error_message};
 use crate::operational_failure::{OPERATIONAL_FAILURE_EXIT_STATUS, operational_failure, with_help};
 use crate::project_input_flags::{
-    NativeCheckHost, ProjectInputFlags, command_line_settings, project_input_flags,
-    with_downloaded_enforced_policies,
+    HTTP_USER_AGENT, NativeCheckHost, ProjectInputFlags, command_line_settings,
+    project_input_flags, with_downloaded_enforced_policies,
 };
 use crate::report_targets::{
     ExistingReportFiles, ReportDestination, ReportTarget, ReportedAnalyses,
@@ -97,7 +97,7 @@ pub fn run_check(
             runner_host_inputs,
             ..command_line_settings(project_inputs)
         },
-        &NativeHttpClient::new(),
+        &NativeHttpClient::new(HTTP_USER_AGENT),
         output,
     )
     .map_err(|error| operational_failure("CHECK_FAILED", enforced_policy_error_message(&error)))?;

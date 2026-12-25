@@ -11,13 +11,17 @@ use actionlint::{
 use actionlint_native_host_implementations::git_command_line::GitCommandLine;
 use actionlint_native_host_implementations::github_remote_files_with_disk_cache::github_remote_files_with_policy;
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
-use actionlint_native_host_implementations::user_cache_directory::default_cache_directory;
+use actionlint_native_host_implementations::user_cache_directory::user_cache_directory_of;
 use actionlint_plugin_host::{PluginLimits, WasmtimeRuleProviderLoader};
 use fujo::{Flag, Output, Required, flag, value};
 
 use crate::downloaded_policy_document_disk_cache::DownloadedPolicyDocumentDiskCache;
 
 pub const GIT_PROGRAM: &str = "git";
+
+pub const HTTP_USER_AGENT: &str = concat!("actionlint/", env!("CARGO_PKG_VERSION"));
+
+pub const CACHE_APPLICATION_DIRECTORY: &str = "actionlint";
 
 fujo::flags! {
     pub struct ProjectInputFlags => ProjectInputValues {
@@ -145,7 +149,7 @@ pub fn with_downloaded_enforced_policies(
     let cache = settings
         .cache_directory
         .clone()
-        .or_else(default_cache_directory)
+        .or_else(|| user_cache_directory_of(CACHE_APPLICATION_DIRECTORY))
         .map(|directory| DownloadedPolicyDocumentDiskCache::in_cache_directory(&directory));
     let acquired = acquire_enforced_lifecycle_policies(
         &NativeFileSystem,
@@ -173,6 +177,7 @@ fn native_remote_files(
     cache_directory: &std::path::Path,
 ) -> Box<dyn RemoteRepositoryFiles> {
     Box::new(github_remote_files_with_policy(
+        HTTP_USER_AGENT,
         policy,
         cache_directory,
         |name| env::var(name).ok(),
@@ -192,7 +197,7 @@ impl NativeCheckHost {
             git: GitCommandLine::new(GIT_PROGRAM),
             external_rule_provider_loader: WasmtimeRuleProviderLoader::in_user_cache_directory(
                 PluginLimits::default(),
-                default_cache_directory(),
+                user_cache_directory_of(CACHE_APPLICATION_DIRECTORY),
             ),
         }
     }
@@ -201,7 +206,7 @@ impl NativeCheckHost {
         CheckEnvironment {
             file_system: &self.file_system,
             git: &self.git,
-            platform_cache_directory: default_cache_directory(),
+            platform_cache_directory: user_cache_directory_of(CACHE_APPLICATION_DIRECTORY),
             remote_files: &native_remote_files,
             external_rule_provider_loader: &self.external_rule_provider_loader,
             repository_file_scope: RepositoryFileScope::WholeRepository,

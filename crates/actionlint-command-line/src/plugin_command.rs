@@ -12,13 +12,14 @@ use actionlint::{
     load_plugins, project_root_of_the_working_directory, render_rule_listing, rule_listings_of,
 };
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
-use actionlint_native_host_implementations::user_cache_directory::default_cache_directory;
+use actionlint_native_host_implementations::user_cache_directory::user_cache_directory_of;
 use actionlint_plugin_host::{PluginLimits, WasmtimeRuleProviderLoader};
 use actionlint_project_model::host_ports::display_path_from_working_directory;
 use fujo::{CliError, Command, arg, flag, group};
 use serde::Serialize;
 
 use crate::operational_failure::{operational_failure, with_help};
+use crate::project_input_flags::CACHE_APPLICATION_DIRECTORY;
 
 struct EditedConfiguration {
     path: PathBuf,
@@ -118,7 +119,7 @@ fn install_command() -> Command {
                 &NativeFileSystem,
                 &WasmtimeRuleProviderLoader::in_user_cache_directory(
                     PluginLimits::default(),
-                    default_cache_directory(),
+                    user_cache_directory_of(CACHE_APPLICATION_DIRECTORY),
                 ),
             )
             .map_err(|error| operational_failure("PLUGIN_FAILED", error))?;
@@ -255,7 +256,7 @@ fn inspect_command() -> Command {
                 &NativeFileSystem,
                 &WasmtimeRuleProviderLoader::in_user_cache_directory(
                     PluginLimits::default(),
-                    default_cache_directory(),
+                    user_cache_directory_of(CACHE_APPLICATION_DIRECTORY),
                 ),
             )
             .map_err(|error| operational_failure("PLUGIN_FAILED", error))?;

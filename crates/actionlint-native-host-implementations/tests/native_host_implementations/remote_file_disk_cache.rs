@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use actionlint_native_host_implementations::clock::{Clock, SystemClock};
 use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
-use actionlint_native_host_implementations::user_cache_directory::default_cache_directory;
+use actionlint_native_host_implementations::user_cache_directory::user_cache_directory_of;
 use actionlint_project_model::ReferenceUnavailability;
 use actionlint_project_model::host_ports::{
     CachedRevisionResolution, CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS,
@@ -136,7 +136,7 @@ fn the_default_freshness_refetches_named_references_after_a_day() {
         expected: NamedReferenceFreshness::RefetchAfter(DAY)
     );
     similar_asserts::assert_eq!(
-        actual: default_cache_directory()
+        actual: user_cache_directory_of("actionlint")
             .and_then(|directory| directory.file_name().map(std::ffi::OsStr::to_owned)),
         expected: Some("actionlint".into())
     );

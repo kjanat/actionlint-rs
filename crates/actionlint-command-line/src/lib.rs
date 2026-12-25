@@ -15,9 +15,15 @@ mod rules_command;
 mod runner_input_flags;
 pub mod terminal_output;
 
+use std::process::ExitCode;
+
 use fujo::{Builtins, Cli};
 
-pub fn command_tree() -> Cli {
+pub fn run_the_actionlint_command() -> ExitCode {
+    command_tree().run()
+}
+
+fn command_tree() -> Cli {
     Cli::new("actionlint")
         .version(env!("CARGO_PKG_VERSION"))
         .describe("Lint GitHub Actions workflows and action manifests")

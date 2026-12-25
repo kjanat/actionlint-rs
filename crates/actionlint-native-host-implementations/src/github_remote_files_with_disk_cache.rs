@@ -21,13 +21,14 @@ pub type GitHubRemoteFiles =
     CachedRemoteRepositoryFiles<GitHubRawFiles<NativeHttpClient>, SystemClock>;
 
 pub fn github_remote_files_with_policy(
+    user_agent: &str,
     policy: RemoteFileCachePolicy,
     cache_directory: &Path,
     read_environment_variable: impl Fn(&str) -> Option<String>,
 ) -> GitHubRemoteFiles {
     CachedRemoteRepositoryFiles::new(
         GitHubRawFiles::new(
-            NativeHttpClient::new(),
+            NativeHttpClient::new(user_agent),
             github_token_from_environment(read_environment_variable),
         ),
         SystemClock,

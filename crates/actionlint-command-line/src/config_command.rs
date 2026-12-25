@@ -16,7 +16,7 @@ use actionlint::{
 };
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
 use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
-use actionlint_native_host_implementations::user_cache_directory::default_cache_directory;
+use actionlint_native_host_implementations::user_cache_directory::user_cache_directory_of;
 use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
 use fujo::{CliError, Command, Output, flag, group};
 use serde::Serialize;
@@ -25,8 +25,8 @@ use crate::check_command::exit_status_of;
 use crate::check_error_help::{check_error_help, enforced_policy_error_message};
 use crate::operational_failure::{operational_failure, with_help};
 use crate::project_input_flags::{
-    ProjectInputValues, command_line_settings, project_input_flags,
-    with_downloaded_enforced_policies,
+    CACHE_APPLICATION_DIRECTORY, HTTP_USER_AGENT, ProjectInputValues, command_line_settings,
+    project_input_flags, with_downloaded_enforced_policies,
 };
 
 const PROJECT_ROOT: &str = ".";
@@ -216,7 +216,7 @@ fn current_settings(
         &project_root,
         &with_downloaded_enforced_policies(
             command_line_settings(project),
-            &NativeHttpClient::new(),
+            &NativeHttpClient::new(HTTP_USER_AGENT),
             output,
         )
         .map_err(|error| {
@@ -225,7 +225,7 @@ fn current_settings(
                 enforced_policy_error_message(&error),
             )
         })?,
-        default_cache_directory(),
+        user_cache_directory_of(CACHE_APPLICATION_DIRECTORY),
     )
     .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))
 }

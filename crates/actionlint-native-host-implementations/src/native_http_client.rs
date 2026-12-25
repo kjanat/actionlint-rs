@@ -7,7 +7,6 @@ use actionlint_project_model::host_ports::{
 use ureq::Agent;
 use ureq::http::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderName};
 
-const USER_AGENT: &str = concat!("actionlint/", env!("CARGO_PKG_VERSION"));
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 const SERVICE_UNAVAILABLE: u16 = 503;
@@ -22,11 +21,13 @@ pub struct NativeHttpClient {
 }
 
 impl NativeHttpClient {
-    pub fn new() -> Self {
+    /// `ureq` panics at the first request when `user_agent` holds a character that no HTTP header
+    /// value may hold, such as a line break.
+    pub fn new(user_agent: &str) -> Self {
         let agent = Agent::config_builder()
             .http_status_as_error(false)
             .https_only(true)
-            .user_agent(USER_AGENT)
+            .user_agent(user_agent)
             .timeout_global(Some(REQUEST_TIMEOUT))
             .build()
             .into();
@@ -84,12 +85,6 @@ fn retrying_while_unavailable(
     send()
 }
 
-impl Default for NativeHttpClient {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl HttpClient for NativeHttpClient {
     fn get(&self, request: &HttpGetRequest) -> Result<HttpResponse, HttpFailure> {
         retrying_while_unavailable(&PAUSES_BEFORE_NEW_ATTEMPTS, || self.send(request))
@@ -120,6 +115,16 @@ fn media_type_of(content_type: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ureq::config::AutoHeaderValue;
+
+    #[test]
+    fn a_client_sends_the_user_agent_of_its_caller() {
+        let client = NativeHttpClient::new("pin-updater/2.1");
+        let AutoHeaderValue::Provided(user_agent) = client.agent.config().user_agent() else {
+            panic!("the client has no user agent of its caller");
+        };
+        similar_asserts::assert_eq!(actual: user_agent.as_str(), expected: "pin-updater/2.1");
+    }
 
     #[test]
     fn requests_send_the_accepted_media_type_and_the_token_when_present() {

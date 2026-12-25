@@ -11,7 +11,7 @@ use crate::check_error_help::enforced_policy_error_message;
 use crate::language_server_over_standard_streams::{LanguageServerHost, serve};
 use crate::operational_failure::operational_failure;
 use crate::project_input_flags::{
-    NativeCheckHost, configuration_choice_from_environment, enforce_policy_flag,
+    HTTP_USER_AGENT, NativeCheckHost, configuration_choice_from_environment, enforce_policy_flag,
     with_downloaded_enforced_policies,
 };
 use crate::runner_input_flags::{
@@ -61,7 +61,7 @@ pub fn language_server_command() -> Command {
                     enforced_lifecycle_policy_files: values.enforce_policy.clone(),
                     ..CheckSettings::default()
                 },
-                &NativeHttpClient::new(),
+                &NativeHttpClient::new(HTTP_USER_AGENT),
                 context.out,
             )
             .map_err(|error| {
