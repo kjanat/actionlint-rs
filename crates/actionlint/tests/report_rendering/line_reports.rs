@@ -100,6 +100,30 @@ fn the_oneline_report_joins_the_lines_of_a_statement_with_a_space() {
 }
 
 #[test]
+fn the_gcc_report_prints_one_line_for_a_statement_and_one_for_a_help_text_over_several_lines() {
+    let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
+    similar_asserts::assert_eq!(
+        actual: rendered_findings(
+            ReportFormat::Gcc,
+            &workflow.project,
+            vec![sample_error(
+                workflow.location_of("on: ", "push"),
+                DiagnosticWording::stating(indoc! {r#"
+                    key "first
+                    second" is unknown"#})
+                .with_help(indoc! {r#"
+                    write "third
+                    fourth""#}),
+            )],
+        ),
+        expected: indoc! {r#"
+            ci.yml:1:5: error: key "first second" is unknown [sample-rule/sample-error]
+            ci.yml:1:5: note: write "third fourth"
+        "#},
+    );
+}
+
+#[test]
 fn the_gcc_report_calls_an_information_finding_a_note() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     similar_asserts::assert_eq!(
