@@ -1,5 +1,5 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_project_model::{EffectiveShell, EffectiveWorkingDirectory};
+use actionlint_project_model::{DefaultShell, EffectiveShell, EffectiveWorkingDirectory};
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
 };
@@ -193,11 +193,14 @@ fn every_runner_has_one_of(job: &Job, labels_with_the_tool: &[&str]) -> bool {
 fn a_run_step_starts_as_the_action_does(context: &RuleContext<'_, UsesStep>) -> bool {
     let settings = context.inherited();
     let shell_reads_the_command = match settings.shell {
-        EffectiveShell::RunnerDefault { .. } => true,
+        EffectiveShell::Default(DefaultShell::OfTheRunner { .. }) => true,
         EffectiveShell::Selected { selection, .. } => selection
             .literal()
             .is_some_and(|shell| matches!(shell.as_str(), "bash" | "sh" | "pwsh")),
-        EffectiveShell::JobContainerDefault | EffectiveShell::Undetermined(_) => false,
+        EffectiveShell::Default(
+            DefaultShell::OfTheJobContainer | DefaultShell::OfTheRunnerOrTheJobContainer,
+        )
+        | EffectiveShell::Undetermined(_) => false,
     };
     shell_reads_the_command
         && matches!(
