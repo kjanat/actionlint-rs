@@ -42,6 +42,7 @@ const DISABLED_AT_BASH_START: &[&str] = &[
     "xtrace",
 ];
 
+#[cfg(test)]
 const SET_OPTIONS_WITH_SHORT_FLAGS: &[(&str, char)] = &[
     ("allexport", 'a'),
     ("notify", 'b'),
@@ -123,7 +124,10 @@ impl ShellCommandOptions {
                 && matches!(setting.name, "noexec" | "onecmd")
         })
     }
+}
 
+#[cfg(test)]
+impl ShellCommandOptions {
     /// The rendering follows `BashSetup` in the Go implementation.
     ///
     /// - [`bash.go`, line 41][bash-setup]
