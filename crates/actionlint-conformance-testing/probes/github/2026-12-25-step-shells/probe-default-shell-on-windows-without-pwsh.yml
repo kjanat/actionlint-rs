@@ -1,0 +1,15 @@
+name: probe default shell on windows without pwsh
+on:
+  push:
+    branches: ["probe/2026-12-25-which-shell-runs"]
+permissions: {}
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - shell: cmd
+        run: |
+          for /f "delims=" %%p in ('where pwsh') do ren "%%p" pwsh-renamed.exe
+      - run: |
+          if ($PSVersionTable.PSEdition -ne 'Desktop') { exit 1 }

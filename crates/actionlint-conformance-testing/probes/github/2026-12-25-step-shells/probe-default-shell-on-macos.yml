@@ -1,0 +1,11 @@
+name: probe default shell on macos
+on:
+  push:
+    branches: ["probe/2026-12-25-conditions-and-shells-follow-up"]
+permissions: {}
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: "[[ -o errexit && ! -o pipefail ]]"

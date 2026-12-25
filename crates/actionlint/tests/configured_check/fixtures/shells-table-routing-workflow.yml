@@ -16,3 +16,9 @@ jobs:
       - name: Misspelled
         run: echo 1
         shell: bsh
+      - name: Quoted in another case
+        run: echo 1
+        shell: "BASH"
+      - name: In another case before arguments
+        run: echo 1
+        shell: BASH -e {0}

@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 use crate::source_text_edits::{
@@ -6,12 +7,13 @@ use crate::source_text_edits::{
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_project_model::step_shells::{
     InvalidShellArgument, InvalidShellArguments, ShellCommandOrigin, ShellDialect, ShellInvocation,
-    ShellOptionGroup, analyze_shell_invocation, shell_argument_platform,
+    ShellOptionGroup, analyze_shell_invocation, default_shell_from_the_matrix_of_the_job,
+    shell_argument_platform,
 };
 use actionlint_rule_analysis::rule_interface::{
-    ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
 };
-use actionlint_rule_analysis::subjects::{ShellSelection, ShellSelectionView};
+use actionlint_rule_analysis::subjects::{ShellSelection, ShellSelectionSite, ShellSelectionView};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::model::{Spanned, Templated};
 use actionlint_workflow_documents::model_queries::RunnerPlatform;
@@ -83,6 +85,7 @@ impl Rule for ShellName {
         report: &mut Reporter,
     ) {
         let Templated::Literal(selection) = subject.selection else {
+            report_programs_from_the_matrix_that_the_runner_misses(subject, context, report);
             return;
         };
         let text = selection.value.as_str();
@@ -97,6 +100,37 @@ impl Rule for ShellName {
         // [split-shell]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandlerHelpers.cs#L72
         // [reject-arguments]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandler.cs#L245
         let (command, arguments) = text.split_once(' ').unwrap_or((text, ""));
+        if context
+            .inherited()
+            .program_lookup
+            .misses_the_program_of(text)
+        {
+            let program_span = source_span_of_command_bytes(
+                context.scope().document.source().slice(selection.span),
+                selection,
+                0..command.len(),
+            );
+            let help = match shell_of_linux_in_another_case(command) {
+                Some(name) => format!("write {name}"),
+                None => shells_to_use_instead(SHELLS_ON_MAC_OS_OR_LINUX),
+            };
+            report_with_fix_when_available(
+                report,
+                &UNKNOWN_SHELL_NAME,
+                program_span,
+                DiagnosticWording::stating(format!(
+                    "a Linux runner finds no program \"{command}\" and fails the step"
+                ))
+                .with_help(help),
+                close_spelling_rename(
+                    context,
+                    program_span,
+                    command,
+                    SHELLS_ON_MAC_OS_OR_LINUX.iter().copied(),
+                ),
+            );
+            return;
+        }
         let arguments = arguments.trim_start();
         if !arguments.is_empty() {
             if !arguments.contains(SCRIPT_PATH_PLACEHOLDER) {
@@ -110,7 +144,7 @@ impl Rule for ShellName {
                 );
                 return;
             }
-            let platform = shell_argument_platform(context.inherited().platform);
+            let platform = shell_argument_platform(context.inherited().runner.platform);
             match analyze_shell_invocation(text, ShellCommandOrigin::Selected, platform) {
                 ShellInvocation::StopsBeforeTheScript(invalid) => {
                     let span = source_span_of_command_bytes(
@@ -127,10 +161,9 @@ impl Rule for ShellName {
             }
             return;
         }
-        let platform = context.inherited().platform;
+        let platform = context.inherited().runner.platform;
         let available = shells_on(platform);
-        let name = command.to_ascii_lowercase();
-        if available.contains(&name.as_str()) {
+        if available.contains(&command.to_ascii_lowercase().as_str()) {
             return;
         }
         let platform_clause = match platform {
@@ -146,13 +179,64 @@ impl Rule for ShellName {
             DiagnosticWording::stating(format!(
                 "shell \"{text}\" is not a built-in shell{platform_clause}"
             ))
-            .with_help(format!(
-                "use one of {} or a command with {SCRIPT_PATH_PLACEHOLDER} for the script path",
-                quoted_list(available)
-            )),
+            .with_help(shells_to_use_instead(available)),
             fix,
         );
     }
+}
+
+/// GitHub runs a value of a matrix shell like the same text written as the shell, and a Linux
+/// runner failed a step under `BASH`.
+///
+/// - a shell from a matrix: [run 51732678376][from-matrix]
+/// - `BASH` on a Linux runner: [run 51735185031][uppercase-bash]
+///
+/// [from-matrix]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678376
+/// [uppercase-bash]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185031
+fn report_programs_from_the_matrix_that_the_runner_misses(
+    subject: &ShellSelectionView<'_>,
+    context: &RuleContext<'_, ShellSelection>,
+    report: &mut Reporter,
+) {
+    let (ShellSelectionSite::JobDefaults, ScopeOwner::Job { job, .. }) =
+        (subject.site, context.scope().owner)
+    else {
+        return;
+    };
+    let Some(shell) = default_shell_from_the_matrix_of_the_job(job) else {
+        return;
+    };
+    let program_lookup = context.inherited().program_lookup;
+    let missing_programs: BTreeSet<&str> = shell
+        .command_lines
+        .iter()
+        .filter(|command_line| program_lookup.misses_the_program_of(command_line))
+        .map(|command_line| {
+            command_line
+                .split_once(' ')
+                .map_or(command_line.as_str(), |(program, _)| program)
+        })
+        .collect();
+    for program in missing_programs {
+        report.report(
+            &UNKNOWN_SHELL_NAME,
+            subject.selection.span(),
+            DiagnosticWording::stating(format!(
+                "for a matrix combination, a Linux runner finds no program \"{program}\" and fails the step"
+            ))
+            .with_help(match shell_of_linux_in_another_case(program) {
+                Some(name) => format!("write {name} in the matrix"),
+                None => shells_to_use_instead(SHELLS_ON_MAC_OS_OR_LINUX),
+            }),
+        );
+    }
+}
+
+fn shell_of_linux_in_another_case(program: &str) -> Option<&'static str> {
+    SHELLS_ON_MAC_OS_OR_LINUX
+        .iter()
+        .copied()
+        .find(|name| name.eq_ignore_ascii_case(program))
 }
 
 fn invalid_arguments_fix(
@@ -298,6 +382,13 @@ fn source_span_of_command_bytes(
             )
         })
         .unwrap_or(selection.span)
+}
+
+fn shells_to_use_instead(available: &[&str]) -> String {
+    format!(
+        "use one of {} or a command with {SCRIPT_PATH_PLACEHOLDER} for the script path",
+        quoted_list(available)
+    )
 }
 
 fn quoted_list(names: &[&str]) -> String {

@@ -1,12 +1,9 @@
-use actionlint_project_model::step_shells::{ScriptShell, posix_shell_invocation};
-use actionlint_rule_analysis::subjects::StepSettings;
+use actionlint_project_model::step_shells::{
+    PossibleStepShell, ScriptShell, posix_shell_invocation,
+};
 
-pub(crate) fn shell_invocation_of(settings: &StepSettings<'_>) -> ScriptShell {
-    posix_shell_invocation(settings.shell, settings.runner.platform)
-}
-
-pub(crate) fn shell_command_options_stop_the_script_commands(settings: &StepSettings<'_>) -> bool {
-    match shell_invocation_of(settings) {
+pub(crate) fn shell_command_options_stop_the_script_commands(shell: &PossibleStepShell) -> bool {
+    match posix_shell_invocation(shell) {
         ScriptShell::ReadsRunBlockAsScriptFile {
             shell_command_options,
             ..

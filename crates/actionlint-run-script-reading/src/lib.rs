@@ -9,7 +9,9 @@ pub use crate::run_script_variables::{
     ShellVariablePlace, ShellVariablePlaceKind, UNCLOSED_OPENING_BRACE_LIMIT,
     read_run_script_variables,
 };
-pub use crate::script_reader_choice::{ScriptReaderChoice, script_reader_choice};
+pub use crate::script_reader_choice::{
+    ScriptReaderChoice, distinct_script_reader_choices, script_reader_choice,
+};
 pub use crate::script_reading::{
     EnvironmentVariableAccess, EnvironmentVariableMention, RunnerFile, RunnerFileContents,
     RunnerFileWrite, RunnerFileWriteMode, ScriptReaderLanguage, ScriptReading, StandardOutputLine,

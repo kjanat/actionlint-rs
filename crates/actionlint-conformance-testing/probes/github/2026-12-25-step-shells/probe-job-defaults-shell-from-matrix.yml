@@ -1,0 +1,21 @@
+name: probe job defaults shell from matrix
+on:
+  push:
+    branches: ["probe/2026-12-25-which-shell-runs"]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        shell:
+          - bash
+          - sh
+          - "bash -x {0}"
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - run: echo probe

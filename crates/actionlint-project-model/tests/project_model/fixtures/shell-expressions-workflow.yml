@@ -1,20 +1,39 @@
 on: push
 jobs:
-  matrix:
+  whole-matrix-value:
     strategy:
       matrix:
         shell: [bash, pwsh, bash]
-        flags: [-e, -x]
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
     steps:
       - run: echo 1
-        shell: ${{ matrix.shell }}
-      - run: echo 2
+  matrix-value-between-text:
+    strategy:
+      matrix:
+        flags: [-e, -x]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
         shell: bash ${{ matrix.flags }} {0}
-      - run: echo 3
+    steps:
+      - run: echo 2
+  constant-alternatives:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
         shell: ${{ github.ref == 'main' && 'sh' || 'nix-shell {0}' }}
-      - run: echo 4
+    steps:
+      - run: echo 3
+  run-time-value:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
         shell: ${{ inputs.shell }}
+    steps:
+      - run: echo 4
   expression-defaults:
     runs-on: ubuntu-latest
     defaults:

@@ -8,6 +8,7 @@ use actionlint_project_model::host_ports::{
     RemoteRevision,
 };
 use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use indoc::indoc;
 use serde_json::{Value, json};
 
 use crate::uses_rewrites::github_with_the_remote_setup_action;
@@ -631,4 +632,47 @@ fn an_edit_of_a_step_job_or_callee_withholds_the_links_that_go_through_it() {
             Value::Null,
         ]
     );
+}
+
+#[test]
+fn a_definition_request_finds_the_output_of_a_step_under_a_shell_that_an_expression_chooses() {
+    let path = "actions/pick/action.yml";
+    let action = indoc! {r#"
+        name: Pick
+        description: Pick a shell
+        inputs:
+          posix: {description: Run under sh}
+        outputs:
+          file:
+            description: The file
+            value: ${{ steps.pack.outputs.file }}
+        runs:
+          using: composite
+          steps:
+            - id: pack
+              shell: ${{ inputs.posix == 'true' && 'sh' || 'bash' }}
+              run: echo "file=dist.tar" >> "$GITHUB_OUTPUT"
+    "#};
+    let mut editor = Editor::in_workspace();
+    editor.open(path, 1, action);
+    editor.analyze();
+    let before = "steps.pack.outputs.";
+    let answer = editor.request(
+        "textDocument/definition",
+        json!({
+            "textDocument": { "uri": uri_of(path) },
+            "position": position_at(action, offset_of(action, before) + before.len())
+        }),
+    );
+    let found: Vec<(&str, &str)> = answer["result"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|location| {
+            let start = byte_offset_at(action, &location["range"]["start"]);
+            let end = byte_offset_at(action, &location["range"]["end"]);
+            (&action[start - 1..start], &action[start..end])
+        })
+        .collect();
+    similar_asserts::assert_eq!(actual: found, expected: [("\"", "file")]);
 }

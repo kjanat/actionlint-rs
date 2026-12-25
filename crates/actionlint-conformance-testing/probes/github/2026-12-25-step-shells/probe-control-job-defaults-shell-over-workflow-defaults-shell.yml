@@ -1,0 +1,17 @@
+name: probe control job defaults shell over workflow defaults shell
+on:
+  push:
+    branches: ["probe/2026-12-25-which-shell-runs"]
+permissions: {}
+defaults:
+  run:
+    shell: sh
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: "[[ -o errexit && -o pipefail ]]"

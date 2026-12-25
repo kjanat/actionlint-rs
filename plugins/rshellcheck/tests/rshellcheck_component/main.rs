@@ -574,7 +574,7 @@ fn the_effective_shell_chooses_the_dialect_or_skips_the_script() {
         .iter()
         .map(|finding| finding.code.as_str())
         .collect();
-    similar_asserts::assert_eq!(actual: codes, expected: ["SC3010", "SC2086"]);
+    similar_asserts::assert_eq!(actual: codes, expected: ["SC3010"]);
 }
 
 #[test]
