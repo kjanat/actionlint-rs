@@ -148,10 +148,6 @@ impl StepShellCommandLine {
 /// - a composite step with `${{ inputs.posix == 'true' && 'sh' || 'bash' }}`:
 ///   [run 51732678302][logical]
 ///
-/// [from-matrix]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678376
-/// [between-text]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678530
-/// [logical]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678302
-///
 /// A composite step with an empty shell runs under the default shell of the place where the
 /// calling job runs. The run defaults of that job stay out of it.
 ///
@@ -160,13 +156,16 @@ impl StepShellCommandLine {
 /// - an empty text in a job container gave `sh -e {0}`: [run 51735184915][empty-in-a-container]
 /// - `shell: ''` gave `bash -e {0}`: [run 51735184906][empty-literal]
 ///
+/// A job whose run defaults give an empty shell fails before its first step, so an empty text
+/// there adds no shell to the list.
+///
+/// [from-matrix]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678376
+/// [between-text]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678530
+/// [logical]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678302
 /// [empty-on-linux]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678392
 /// [empty-on-windows]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185094
 /// [empty-in-a-container]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184915
 /// [empty-literal]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184906
-///
-/// A job whose run defaults give an empty shell fails before its first step, so an empty text
-/// there adds no shell to the list.
 pub fn possible_step_shells(
     shell: EffectiveShell<'_>,
     runner_platform: RunnerPlatform,
