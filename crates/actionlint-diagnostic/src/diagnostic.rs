@@ -44,10 +44,14 @@ pub struct Location {
 /// The words of a finding: a statement of what is wrong, and an optional help text that says
 /// what to do about it or what is valid instead.
 ///
-/// A report shows the two parts apart, so a rule writes each part as its own text.
+/// The statement of a finding on a `uses:` line can say what the called file does to the run. The
+/// cause then says what is wrong at the first place in that file.
+///
+/// A report shows the parts apart, so a rule writes each part as its own text.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DiagnosticWording {
     statement: String,
+    cause: Option<String>,
     help: Option<String>,
 }
 
@@ -55,8 +59,15 @@ impl DiagnosticWording {
     pub fn stating(statement: impl Into<String>) -> Self {
         Self {
             statement: statement.into(),
+            cause: None,
             help: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_cause(mut self, cause: impl Into<String>) -> Self {
+        self.cause = Some(cause.into());
+        self
     }
 
     #[must_use]
@@ -67,6 +78,10 @@ impl DiagnosticWording {
 
     pub fn statement(&self) -> &str {
         &self.statement
+    }
+
+    pub fn cause(&self) -> Option<&str> {
+        self.cause.as_deref()
     }
 
     pub fn help(&self) -> Option<&str> {
@@ -93,6 +108,7 @@ pub struct Diagnostic {
     severity: Severity,
     wording: DiagnosticWording,
     origin: Location,
+    found_inside: Vec<Location>,
     reported_through: Vec<Location>,
     related_locations: Vec<Location>,
     fixes: Vec<Fix>,
@@ -117,6 +133,7 @@ impl Diagnostic {
             severity,
             wording: wording.into(),
             origin,
+            found_inside: Vec::new(),
             reported_through: Vec::new(),
             related_locations: Vec::new(),
             fixes: Vec::new(),
@@ -181,6 +198,18 @@ impl Diagnostic {
         })
     }
 
+    /// Adds a place of a problem that stands in a file which the origin calls.
+    pub fn with_place_found_inside(mut self, location: Location) -> Self {
+        self.found_inside.push(location);
+        self
+    }
+
+    /// The places of the problem in a called file, when the origin is the `uses:` line that calls
+    /// it. The wording is about the first one.
+    pub fn found_inside(&self) -> &[Location] {
+        &self.found_inside
+    }
+
     pub fn with_reported_through(mut self, location: Location) -> Self {
         self.reported_through.push(location);
         self.with_each_place_changed(|place| place.with_reported_through(location))
@@ -216,6 +245,11 @@ impl Diagnostic {
             locations.extend(of_the_other);
             locations.sort_unstable();
             locations.dedup();
+        }
+        for place in &other.found_inside {
+            if !self.found_inside.contains(place) {
+                self.found_inside.push(*place);
+            }
         }
         for fix in &other.fixes {
             if !self.fixes.contains(fix) {
@@ -269,6 +303,11 @@ impl Diagnostic {
 
     pub fn message(&self) -> &str {
         self.wording.statement()
+    }
+
+    /// What is wrong at the first place of `found_inside`.
+    pub fn cause(&self) -> Option<&str> {
+        self.wording.cause()
     }
 
     pub fn help(&self) -> Option<&str> {
@@ -395,11 +434,14 @@ mod tests {
         );
         let first_report = finding
             .clone()
+            .with_place_found_inside(location(3, 8, 9))
             .with_reported_through(location(1, 7, 8))
             .with_related_location(location(2, 3, 5))
             .with_fix(titled("Pin it"));
         let second_report = finding
             .clone()
+            .with_place_found_inside(location(3, 0, 1))
+            .with_place_found_inside(location(3, 8, 9))
             .with_reported_through(location(1, 5, 6))
             .with_reported_through(location(1, 7, 8))
             .with_related_location(location(2, 3, 5))
@@ -409,6 +451,8 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: first_report.merged_with(&second_report),
             expected: finding
+                .with_place_found_inside(location(3, 8, 9))
+                .with_place_found_inside(location(3, 0, 1))
                 .with_reported_through(location(1, 5, 6))
                 .with_reported_through(location(1, 7, 8))
                 .with_related_location(location(2, 0, 2))

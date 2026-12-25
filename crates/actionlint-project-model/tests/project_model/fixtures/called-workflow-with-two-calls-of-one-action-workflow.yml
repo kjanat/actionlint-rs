@@ -1,0 +1,12 @@
+on: workflow_call
+permissions: {}
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: octo/setup@v1
+  linux:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1

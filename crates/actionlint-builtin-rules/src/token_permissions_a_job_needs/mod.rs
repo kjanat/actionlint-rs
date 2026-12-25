@@ -14,10 +14,10 @@ use actionlint_run_script_reading::{
     ScriptReaderChoice, ScriptReaderLanguage, distinct_script_reader_choices, read_shell_commands,
 };
 use actionlint_workflow_documents::model::{
-    ActionExecution, ActionHost, ActionManifest, Job, JobKind, PermissionGrant, PermissionScope,
-    ReusableWorkflowCallJob, RunScriptStep, Step, StepExecution, StepInputs, StepRunningJob,
-    StepSequenceItems, StepSequenceOwner, Templated, TemplatedMappingEntry, TriggerEvent,
-    TriggerEventName, UsesActionStep, UsesReference, UsesSpecification, Workflow,
+    ActionExecution, ActionHost, ActionManifest, Job, JobKind, LiteralActionInput, PermissionGrant,
+    PermissionScope, ReusableWorkflowCallJob, RunScriptStep, Step, StepExecution, StepInputs,
+    StepRunningJob, StepSequenceItems, StepSequenceOwner, Templated, TemplatedMappingEntry,
+    TriggerEvent, TriggerEventName, UsesActionStep, UsesReference, UsesSpecification, Workflow,
 };
 use actionlint_workflow_documents::model_queries::{StaticCondition, static_condition};
 
@@ -449,7 +449,9 @@ impl<'project> JobReading<'project> {
         }
         let is_the_github_registry = match inputs.value_of("registry") {
             None => Some(false),
-            Some(registry) => registry.literal().map(|name| name.trim() == "ghcr.io"),
+            Some(registry) => registry
+                .literal()
+                .map(|name| name.text_in_the_file().trim() == "ghcr.io"),
         };
         if is_the_github_registry != Some(false) {
             self.credentials
@@ -518,7 +520,7 @@ impl<'project> JobReading<'project> {
                 if inputs.is_given(input) == Some(false) {
                     return Some(false);
                 }
-                let text = inputs.value_of(input)?.literal()?;
+                let text = inputs.value_of(input)?.literal()?.text_in_the_file();
                 Some(!values.contains(&text.trim()))
             }
             PermissionCondition::FirstInputIsGivenAndSecondIsMissing(first, second) => {
@@ -675,7 +677,7 @@ struct GivenInputs<'step> {
 }
 
 impl<'step> GivenInputs<'step> {
-    fn value_of(&self, input: &str) -> Option<&'step Templated<String>> {
+    fn value_of(&self, input: &str) -> Option<&'step Templated<LiteralActionInput>> {
         let inputs = self.inputs?.literal()?;
         inputs.entries.iter().find_map(|entry| match entry {
             TemplatedMappingEntry::Named { name, value }
@@ -700,7 +702,12 @@ impl<'step> GivenInputs<'step> {
             && self
                 .value_of(input)
                 .and_then(Templated::literal)
-                .is_none_or(|text| !text.trim().eq_ignore_ascii_case("false"))
+                .is_none_or(|value| {
+                    !value
+                        .text_in_the_file()
+                        .trim()
+                        .eq_ignore_ascii_case("false")
+                })
     }
 
     /// Whether the input is `true`, or `None` when an expression gives its value.
@@ -708,7 +715,7 @@ impl<'step> GivenInputs<'step> {
         if self.is_given(input) == Some(false) {
             return Some(default);
         }
-        let text = self.value_of(input)?.literal()?;
+        let text = self.value_of(input)?.literal()?.text_in_the_file();
         Some(text.trim().eq_ignore_ascii_case("true"))
     }
 

@@ -1,0 +1,12 @@
+on:
+  workflow_call:
+    inputs:
+      build:
+        type: boolean
+permissions: {}
+jobs:
+  build:
+    if: inputs.build
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo

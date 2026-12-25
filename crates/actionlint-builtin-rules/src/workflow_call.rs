@@ -19,7 +19,7 @@ use actionlint_rule_analysis::subjects::{
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
     CacheMode, CalledWorkflowSecrets, Permissions, ScalarValue, Spanned, Templated,
-    TemplatedMapping, TemplatedMappingEntry, Workflow, WorkflowCallInputType,
+    TemplatedMapping, TemplatedMappingEntry, UsesSpecification, Workflow, WorkflowCallInputType,
 };
 
 use crate::cache_operation::{cache_access, cache_mode_spelling};
@@ -362,7 +362,7 @@ impl Rule for WorkflowCall {
         check_parameters(
             context,
             report,
-            uses,
+            subject.uses,
             ParameterKind::Input,
             &inputs,
             &supplied_parameters(subject.call.inputs.as_ref()),
@@ -386,7 +386,7 @@ impl Rule for WorkflowCall {
         check_parameters(
             context,
             report,
-            uses,
+            subject.uses,
             ParameterKind::Secret,
             &secrets,
             &passed,
@@ -745,13 +745,13 @@ fn supplied_parameters<Value>(mapping: Option<&TemplatedMapping<Value>>) -> Supp
 fn check_parameters(
     context: &RuleContext<'_, ReusableWorkflowCall>,
     report: &mut Reporter,
-    uses: &Spanned<String>,
+    uses: &UsesSpecification,
     kind: ParameterKind,
     declared: &[DeclaredParameter<'_>],
     supplied: &SuppliedParameters<'_>,
 ) {
     let noun = kind.noun();
-    let workflow = &uses.value;
+    let workflow = &uses.text.value;
     if supplied.every_name_is_literal {
         for parameter in declared.iter().filter(|parameter| parameter.required) {
             let is_supplied = supplied
@@ -761,7 +761,7 @@ fn check_parameters(
             if !is_supplied {
                 report.report(
                     kind.missing_code(),
-                    uses.span,
+                    uses.occurrence_span(),
                     DiagnosticWording::stating(format!(
                         "{noun} \"{}\" is required by reusable workflow \"{workflow}\"",
                         parameter.name

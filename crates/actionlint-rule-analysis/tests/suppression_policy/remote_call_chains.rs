@@ -13,6 +13,7 @@ use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 
+use crate::file_on_github;
 use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
 
 const CALLING_WORKFLOW: &str = indoc! {r#"
@@ -175,7 +176,7 @@ fn job_of(call: Location) -> String {
 fn action(builder: &mut ProjectBuilder, name: &str, text: &str) -> (DocumentId, Action) {
     let manifest = builder
         .add_remote_document(
-            format!("github.com/octo/{name}/action.yml@v1"),
+            &file_on_github(&format!("octo/{name}"), "action.yml", "v1"),
             text,
             DocumentKind::ActionManifest,
             DocumentRole::ActionReferencedByUses,
@@ -207,7 +208,7 @@ fn calling_project() -> CallingProject {
     let (_, skipping_outer_action) = action(&mut builder, "skipping-outer", SKIPPING_OUTER_ACTION);
     let called_workflow = builder
         .add_remote_document(
-            "github.com/octo/flows/.github/workflows/called.yml@v1",
+            &file_on_github("octo/flows", ".github/workflows/called.yml", "v1"),
             CALLED_WORKFLOW,
             DocumentKind::Workflow,
             DocumentRole::ReusableWorkflowReferencedByUses,
@@ -574,16 +575,23 @@ fn blocking_of_findings_in_the_inner_steps_of_the_guarded_action(
         .with_github_rejection(rejection)
         .with_reported_through(call)
     };
+    [
+        "dash",
+        "echo tolerated",
+        "echo ran",
+        "echo string tolerance",
+    ]
+    .into_iter()
+    .flat_map(|text| blocking_of_one_finding(&project, finding_at(text)))
+    .collect()
+}
+
+fn blocking_of_one_finding(project: &Project, finding: Diagnostic) -> Vec<Blocking> {
     apply_policy(
-        &project,
+        project,
         &[declaration()],
         LegacyRuleNames::default(),
-        vec![
-            finding_at("dash"),
-            finding_at("echo tolerated"),
-            finding_at("echo ran"),
-            finding_at("echo string tolerance"),
-        ],
+        vec![finding],
         &Completeness::complete(),
         &SuppressionPolicy {
             remote_findings: RemoteFindingVisibility::EveryFinding,
@@ -743,7 +751,7 @@ fn blocking_of_findings_in_a_called_workflow(
         .unwrap();
     let called = builder
         .add_remote_document(
-            "github.com/octo/flows/.github/workflows/guarded.yml@v1",
+            &file_on_github("octo/flows", ".github/workflows/guarded.yml", "v1"),
             called_workflow,
             DocumentKind::Workflow,
             DocumentRole::ReusableWorkflowReferencedByUses,
@@ -782,22 +790,10 @@ fn blocking_of_findings_in_a_called_workflow(
         .with_github_rejection(Some(GithubRejection::WhereGithubEvaluatesThePlace))
         .with_reported_through(call)
     };
-    apply_policy(
-        &project,
-        &[declaration()],
-        LegacyRuleNames::default(),
-        finding_texts.iter().map(|text| finding_at(text)).collect(),
-        &Completeness::complete(),
-        &SuppressionPolicy {
-            remote_findings: RemoteFindingVisibility::EveryFinding,
-            ..SuppressionPolicy::default()
-        },
-    )
-    .unwrap()
-    .diagnostics
-    .iter()
-    .map(Diagnostic::blocking)
-    .collect()
+    finding_texts
+        .iter()
+        .flat_map(|text| blocking_of_one_finding(&project, finding_at(text)))
+        .collect()
 }
 
 #[test]
@@ -885,7 +881,7 @@ fn a_docker_action_on_a_runner_without_a_daemon_fails_the_job_past_step_toleranc
         .unwrap();
     let called = builder
         .add_remote_document(
-            "github.com/octo/flows/.github/workflows/slim.yml@v1",
+            &file_on_github("octo/flows", ".github/workflows/slim.yml", "v1"),
             include_str!(
                 "remote_call_chains/tolerated-docker-step-on-ubuntu-slim-called-workflow.yml"
             ),

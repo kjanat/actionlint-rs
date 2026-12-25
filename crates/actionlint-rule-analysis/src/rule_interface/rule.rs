@@ -22,6 +22,7 @@ pub struct RuleCode {
     pub default_severity: Severity,
     pub reported_text: Option<ReportedText>,
     pub github_rejection: Option<GithubRejection>,
+    pub severity_on_the_calling_line: Option<Severity>,
     pub default_state: RuleDefaultState,
 }
 
@@ -33,6 +34,7 @@ impl RuleCode {
             default_severity,
             reported_text: None,
             github_rejection: None,
+            severity_on_the_calling_line: None,
             default_state: RuleDefaultState::EnabledByDefault,
         }
     }
@@ -49,6 +51,16 @@ impl RuleCode {
     pub const fn rejected_by_github(self, rejection: GithubRejection) -> Self {
         Self {
             github_rejection: Some(rejection),
+            ..self
+        }
+    }
+
+    /// A finding of this code in an action or a reusable workflow of another repository is reported
+    /// with this severity on each `uses:` line that calls it. A code that GitHub rejects needs no
+    /// such severity: its finding is reported there with its own.
+    pub const fn reported_on_the_calling_line_as(self, severity: Severity) -> Self {
+        Self {
+            severity_on_the_calling_line: Some(severity),
             ..self
         }
     }

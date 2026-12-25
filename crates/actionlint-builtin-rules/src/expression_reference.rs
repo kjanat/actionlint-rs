@@ -4,6 +4,7 @@ use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_problems::{
     ConfigurationVariableNameDefect, ExpressionProblemKind,
 };
+use actionlint_github_actions_expressions::known_references::reference_path;
 use actionlint_github_actions_expressions::syntax::{
     Expression as SyntaxExpression, ExpressionKind, LogicalOperator,
 };
@@ -26,9 +27,8 @@ use actionlint_workflow_documents::model::{
 use actionlint_yaml_syntax::{ScalarStyle, YamlStream};
 
 use crate::expression_rule_support::{
-    analyzed_problems, character_name, owning_job, owning_workflow, path_of_a_named_value,
-    quoted_list, receiver_and_span_of_a_named_property, receiver_of_property_at, reference_path,
-    source_span,
+    analyzed_problems, character_name, owning_job, owning_workflow, quoted_list,
+    receiver_and_span_of_a_named_property, receiver_of_property_at, source_span,
 };
 use crate::repository_name_references::{
     RepositoryNameCheck, RepositoryNameKind, RepositoryNames, UnlistedRepositoryName,
@@ -378,7 +378,7 @@ fn first_event_property_read(expression: &SyntaxExpression) -> Option<&SyntaxExp
 }
 
 fn is_github_event(expression: &SyntaxExpression) -> bool {
-    path_of_a_named_value(expression).is_some_and(|path| path == "github.event")
+    reference_path(expression).is_some_and(|path| path == ["github", "event"])
 }
 
 const EVENTS_NAMED_IN_A_HELP_TEXT: usize = 4;

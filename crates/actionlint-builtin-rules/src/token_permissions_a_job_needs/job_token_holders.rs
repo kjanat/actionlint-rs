@@ -1,15 +1,14 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
+use actionlint_github_actions_expressions::known_references::reference_path;
 use actionlint_github_actions_expressions::syntax::{
     Expression, ExpressionKind, LogicalOperator, parse_expression, scan_template_expressions,
 };
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
-    EnvironmentVariables, InterpolatedSegment, Templated, TemplatedMappingEntry,
+    EnvironmentVariables, InterpolatedSegment, LiteralActionInput, Templated, TemplatedMappingEntry,
 };
-
-use crate::expression_rule_support::path_of_a_named_value;
 
 /// `gh` reads the first of these variables that is set.
 ///
@@ -154,8 +153,8 @@ impl JobTokenHolders {
     }
 
     pub(crate) fn value_of_expression(&self, expression: &Expression) -> HeldValue {
-        if let Some(path) = path_of_a_named_value(expression) {
-            return self.named_value(&path);
+        if let Some(path) = reference_path(expression) {
+            return self.named_value(&path.join("."));
         }
         let children: Vec<HeldValue> = expression
             .children()
@@ -218,12 +217,14 @@ impl JobTokenHolders {
 
     /// Whether the value has text, or `None` when an expression can give an empty one. A secret
     /// counts as set.
-    pub(crate) fn has_text(&self, value: &Templated<String>) -> Option<bool> {
+    pub(crate) fn has_text(&self, value: &Templated<LiteralActionInput>) -> Option<bool> {
         let can_be_empty = match value {
-            Templated::Literal(text) => return Some(!text.value.trim().is_empty()),
+            Templated::Literal(input) => {
+                return Some(!input.value.text_in_the_file().trim().is_empty());
+            },
             Templated::SingleExpression(expression) => {
-                !path_of_a_named_value(&expression.expression)
-                    .is_some_and(|path| path.starts_with("secrets."))
+                !reference_path(&expression.expression)
+                    .is_some_and(|path| path.len() > 1 && path[0] == "secrets")
                     && !matches!(
                         self.value_of(value),
                         HeldValue::JobToken | HeldValue::OwnRepository

@@ -1,0 +1,13 @@
+name: Loop
+description: d
+inputs:
+  text:
+    description: d
+runs:
+  using: composite
+  steps:
+    - uses: octo/loop@v1
+      with:
+        text: ${{ format('{0}x', inputs.text) }}
+    - run: echo
+      shell: bash

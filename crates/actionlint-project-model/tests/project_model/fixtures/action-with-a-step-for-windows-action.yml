@@ -1,0 +1,8 @@
+name: Setup
+description: d
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Windows'
+      run: echo
+      shell: bash

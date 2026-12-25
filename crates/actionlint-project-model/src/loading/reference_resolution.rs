@@ -103,7 +103,6 @@ struct ReferenceResolver<'host> {
     remote_workflows: BTreeMap<CommittedFileLocation, Remembered<DocumentId>>,
     answers_from_cache_for_the_site: Vec<AnswerFromCache>,
     container_actions: BTreeMap<String, ActionId>,
-    remote_documents: BTreeMap<DocumentId, RemoteRevision>,
 }
 
 pub fn resolve_references(
@@ -135,7 +134,6 @@ pub fn resolve_references_in_discovered_project(
         remote_actions: BTreeMap::new(),
         remote_workflows: BTreeMap::new(),
         container_actions: BTreeMap::new(),
-        remote_documents: BTreeMap::new(),
         answers_from_cache_for_the_site: Vec::new(),
     };
     let mut attempted = BTreeSet::new();
@@ -168,7 +166,11 @@ pub fn resolve_references_in_discovered_project(
 impl ReferenceResolver<'_> {
     fn resolve(&mut self, site: &PendingUsesSite) -> Result<(), ResolutionError> {
         self.answers_from_cache_for_the_site.clear();
-        let declaring_revision = self.remote_documents.get(&site.id.document).cloned();
+        let declaring_revision = self
+            .project
+            .builder_mut()
+            .remote_document_revision(site.id.document)
+            .cloned();
         let outcome = match (&site.reference, site.caller, declaring_revision) {
             (UsesReference::Workspace { .. }, UsesCaller::Step(_), Some(_)) => {
                 Ok(Some(UsesResolution::DependsOnCallerCheckout))
@@ -663,14 +665,12 @@ impl ReferenceResolver<'_> {
                         .project
                         .builder_mut()
                         .add_remote_document(
-                            location.to_string(),
+                            &location,
                             text,
                             DocumentKind::ActionManifest,
                             DocumentRole::ActionReferencedByUses,
                         )
                         .map_err(|error| self.remote_error(&location, error))?;
-                    self.remote_documents
-                        .insert(manifest, directory.revision.clone());
                     declaration = Some(ActionDeclaration::ManifestFile { manifest });
                     break;
                 }
@@ -753,14 +753,12 @@ impl ReferenceResolver<'_> {
                     .project
                     .builder_mut()
                     .add_remote_document(
-                        location.to_string(),
+                        &location,
                         text,
                         DocumentKind::Workflow,
                         DocumentRole::ReusableWorkflowReferencedByUses,
                     )
                     .map_err(|error| self.remote_error(&location, error))?;
-                self.remote_documents
-                    .insert(workflow, location.revision.clone());
                 Ok(workflow)
             }
             Ok(FetchedRemoteFile::NotFound) => {

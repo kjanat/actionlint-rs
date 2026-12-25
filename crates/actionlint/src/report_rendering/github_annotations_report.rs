@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::io;
 
-use actionlint_diagnostic::{Blocking, Diagnostic, Fix, Location, Severity};
+use actionlint_diagnostic::{Blocking, Diagnostic, Fix, Severity};
 use actionlint_project_model::Project;
 use actionlint_source_text::{LineColumn, SourceText};
 use actions_rs::{Annotation, AnnotationKind};
@@ -9,7 +9,9 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::report_rendering::ProjectAnalysis;
 use crate::report_rendering::line_report::NON_BLOCKING_MARK;
-use crate::report_rendering::located_text::locate;
+use crate::report_rendering::located_text::{
+    locate, location_label, on_one_line, place_found_inside_with_its_cause,
+};
 
 /// GitHub's diff view shows a message in a fixed-width font, keeps its line breaks and
 /// indentation, and scrolls sideways from about 155 columns on.
@@ -114,24 +116,15 @@ fn fix_lines(fix: &Fix) -> Vec<String> {
     lines
 }
 
-fn location_label(project: &Project, location: Location) -> String {
-    let located = locate(project, location);
-    let file = located.source.map_or_else(
-        || format!("<source {}>", location.source.index()),
-        |source| source.name().to_owned(),
-    );
-    match located.start {
-        Some(start) => format!("{file}:{}:{}", start.one_based_line, start.one_based_column),
-        None => file,
-    }
-}
-
 fn message(project: &Project, diagnostic: &Diagnostic) -> String {
     let mut lines: Vec<String> = diagnostic
         .message()
         .lines()
         .flat_map(wrapped_at_word_boundaries)
         .collect();
+    if let Some(place) = place_found_inside_with_its_cause(project, diagnostic) {
+        lines.extend(wrapped_at_word_boundaries(&format!("found at {place}")));
+    }
     if let Some(help) = diagnostic.help() {
         lines.push(String::new());
         lines.extend(wrapped_at_word_boundaries(&format!("help: {help}")));
@@ -268,8 +261,12 @@ impl AnnotationOfFindings<'_> {
         self.findings
             .iter()
             .map(|finding| {
+                let cause = finding
+                    .diagnostic
+                    .cause()
+                    .map_or_else(String::new, |cause| format!(": {}", on_one_line(cause)));
                 format!(
-                    "{}: {}: {}",
+                    "{}: {}: {}{cause}",
                     location_label(finding.project, finding.diagnostic.origin()),
                     title(finding.diagnostic),
                     finding.diagnostic.message()

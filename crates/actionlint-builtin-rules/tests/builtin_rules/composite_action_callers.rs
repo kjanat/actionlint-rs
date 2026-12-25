@@ -5,7 +5,7 @@ use actionlint_project_model::{
 use actionlint_workflow_documents::model::{DocumentKind, UsesReference};
 use indoc::indoc;
 
-use crate::common::ProjectFixture;
+use crate::common::{ProjectFixture, file_on_github};
 use crate::findings_reported_through_calls::{
     CallLocation, call_in_action_manifest, call_in_job, findings_reported_through_calls,
     places_and_calls,
@@ -217,8 +217,11 @@ fn a_composite_action_without_callers_has_an_undetermined_runner() {
 
 #[test]
 fn a_windows_only_finding_in_a_remote_composite_action_names_only_the_windows_call() {
-    let remote_manifest =
-        "github.com/octo-org/shared/action.yml@0123456789abcdef0123456789abcdef01234567";
+    let remote_manifest = file_on_github(
+        "octo-org/shared",
+        "action.yml",
+        "0123456789abcdef0123456789abcdef01234567",
+    );
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -242,7 +245,7 @@ fn a_windows_only_finding_in_a_remote_composite_action_names_only_the_windows_ca
         .unwrap();
     let manifest = builder
         .add_remote_document(
-            remote_manifest,
+            &remote_manifest,
             DOCKER_STEP_ACTION,
             DocumentKind::ActionManifest,
             DocumentRole::ActionReferencedByUses,
@@ -272,7 +275,7 @@ fn a_windows_only_finding_in_a_remote_composite_action_names_only_the_windows_ca
     similar_asserts::assert_eq!(
         actual: places_and_calls(&findings),
         expected: [(
-            remote_manifest,
+            remote_manifest.to_string().as_str(),
             "container-action-on-runner-without-linux",
             "docker://alpine:3",
             vec![call_in_job(

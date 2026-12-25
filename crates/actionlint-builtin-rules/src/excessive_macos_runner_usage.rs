@@ -2,6 +2,7 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
+use actionlint_github_actions_expressions::known_references::{reference_path, substituted};
 use actionlint_github_actions_expressions::runner_values::{RunnerExpressionValue, is_truthy};
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
 use actionlint_rule_analysis::rule_interface::{
@@ -16,8 +17,6 @@ use actionlint_workflow_documents::model_queries::{
     RunnerHosting, RunnerOperatingSystem, ScheduledJobRunner, StaticCondition, raw_values_equal,
     scheduled_runners_of_job, static_condition,
 };
-
-use crate::expression_rule_support::{reference_path, substituted};
 
 pub struct ExcessiveMacOsRunnerUsage {
     pub limit: MacOsJobsPerMatrixLimit,
@@ -339,7 +338,7 @@ fn job_condition_value(job: &Job, event: Option<&str>) -> Option<bool> {
         return None;
     }
     let evaluated = evaluate_constant(&substituted(&expression.expression, &|path| match path {
-        ["github", "event_name"] => event.map(str::to_owned),
+        ["github", "event_name"] => event.map(string_value),
         [..] => None,
     }));
     match evaluated {
@@ -486,14 +485,18 @@ fn mapping_has_per_run_group(expression: &Expression, event: &str) -> bool {
     group.contains(RUN_IDENTIFIER_MARKER) && group_of("1").is_some_and(|other| other != group)
 }
 
+fn string_value(text: &str) -> RunnerExpressionValue {
+    RunnerExpressionValue::String(text.to_owned())
+}
+
 fn evaluate_for_run(
     expression: &Expression,
     event: &str,
     run_identifier: Option<&str>,
 ) -> ConstantValue {
     evaluate_constant(&substituted(expression, &|path| match path {
-        ["github", "event_name"] => Some(event.to_owned()),
-        ["github", "run_id" | "run_number"] => run_identifier.map(str::to_owned),
+        ["github", "event_name"] => Some(string_value(event)),
+        ["github", "run_id" | "run_number"] => run_identifier.map(string_value),
         [..] => None,
     }))
 }

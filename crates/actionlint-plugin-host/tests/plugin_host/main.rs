@@ -10,6 +10,9 @@ use actionlint_diagnostic::{FixApplicability, Severity};
 use actionlint_plugin_host::{
     CompiledComponentStorage, LoadedPlugin, PluginComponent, PluginHost, PluginLimits, run_plugin,
 };
+use actionlint_project_model::host_ports::{
+    RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
+};
 use actionlint_project_model::step_shells::{CustomShell, CustomShells, ScriptLanguage};
 use actionlint_project_model::{DocumentRole, Project, ProjectBuilder};
 use actionlint_rule_analysis::external_rule_providers::{
@@ -17,6 +20,21 @@ use actionlint_rule_analysis::external_rule_providers::{
     PluginProtocolViolation, run_external_rule_providers,
 };
 use actionlint_workflow_documents::model::DocumentKind;
+
+fn file_on_github(repository: &str, path: &str, git_ref: &str) -> RemoteFileLocation {
+    let (owner, name) = repository.split_once('/').unwrap();
+    RemoteFileLocation {
+        revision: RemoteRevision {
+            repository: RemoteRepository {
+                host: RemoteRepositoryHost::GitHubDotCom,
+                owner: owner.to_owned(),
+                name: name.to_owned(),
+            },
+            git_ref: git_ref.to_owned(),
+        },
+        path: path.to_owned(),
+    }
+}
 
 fn host_with(limits: PluginLimits) -> PluginHost {
     PluginHost::new(limits, CompiledComponentStorage::ProcessMemory).unwrap()
@@ -220,7 +238,7 @@ fn no_plugins_and_documents_from_other_repositories_cost_no_plugin_call() {
     let mut builder = ProjectBuilder::new();
     builder
         .add_remote_document(
-            "owner/repository/.github/workflows/reusable.yml",
+            &file_on_github("owner/repository", ".github/workflows/reusable.yml", "v1"),
             include_str!(
                 "fixtures/no-plugins-and-documents-from-other-repositories-cost-no-plugin-call.yml"
             ),

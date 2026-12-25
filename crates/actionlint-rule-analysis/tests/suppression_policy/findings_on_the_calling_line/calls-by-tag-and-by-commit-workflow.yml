@@ -1,0 +1,11 @@
+on: push
+permissions: {}
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: octo/pinned@0123456789abcdef0123456789abcdef01234567

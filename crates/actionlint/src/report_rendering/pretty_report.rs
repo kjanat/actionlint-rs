@@ -1,5 +1,5 @@
 use actionlint_diagnostic::{
-    Blocking, IncompletenessNote, LifecyclePolicyEnforcement, LifecycleReport, Location, Severity,
+    Blocking, IncompletenessNote, LifecyclePolicyEnforcement, LifecycleReport, Severity,
 };
 use actionlint_project_model::Project;
 use actionlint_rule_analysis::rule_defects::RuleDefect;
@@ -11,7 +11,7 @@ use crate::report_rendering::findings_grouped_by_wording::{
     FindingsWithTheSameWording, findings_grouped_by_wording,
 };
 use crate::report_rendering::line_report::NON_BLOCKING_MARK;
-use crate::report_rendering::located_text::locate;
+use crate::report_rendering::located_text::{location_label, place_found_inside_with_its_cause};
 use crate::severity_name::severity_name;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,18 +59,6 @@ impl TerminalColors {
             Self::Enabled => format!("{}{text}{RESET}", style.escape_sequence()),
             Self::Disabled => text.to_owned(),
         }
-    }
-}
-
-fn location_label(project: &Project, location: Location) -> String {
-    let located = locate(project, location);
-    let file = located.source.map_or_else(
-        || format!("<source {}>", location.source.index()),
-        |source| source.name().to_owned(),
-    );
-    match located.start {
-        Some(start) => format!("{file}:{}:{}", start.one_based_line, start.one_based_column),
-        None => file,
     }
 }
 
@@ -150,6 +138,10 @@ fn diagnostic_lines(
             colors.paint(severity_style, &"^".repeat(excerpt.caret_count))
         ));
     }
+    lines.extend(
+        place_found_inside_with_its_cause(project, diagnostic)
+            .map(|place| format!("{} = found at {place}", " ".repeat(gutter_width))),
+    );
     lines.extend(diagnostic.reported_through().iter().map(|location| {
         format!(
             "{} = reported through {}",

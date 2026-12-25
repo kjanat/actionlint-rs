@@ -2,7 +2,9 @@ use actionlint_source_text::Span;
 
 use crate::model::execution_settings::EnvironmentVariables;
 use crate::model::positions::{AliasUseSite, UnrecognizedContent};
-use crate::model::source_values::{Condition, DeclarationSection, Spanned, Templated};
+use crate::model::source_values::{
+    Condition, DeclarationSection, LiteralActionInput, Spanned, Templated,
+};
 use crate::model::steps::Step;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -25,7 +27,7 @@ pub struct ActionInput {
     pub id: Spanned<String>,
     pub description: Option<Spanned<String>>,
     pub required: Option<Spanned<bool>>,
-    pub default: Option<Templated<String>>,
+    pub default: Option<Templated<LiteralActionInput>>,
     pub deprecation_message: Option<Spanned<String>>,
 }
 

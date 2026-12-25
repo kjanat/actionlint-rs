@@ -1,0 +1,404 @@
+use std::collections::BTreeMap;
+
+use actionlint_diagnostic::{
+    Blocking, Diagnostic, DiagnosticWording, GithubRejection, Location, Severity,
+};
+use actionlint_project_model::host_ports::RemoteRepository;
+use actionlint_project_model::{
+    CallChainOutcome, DocumentId, DocumentOrigin, EvaluationPoint, FindingBehindCalls,
+    InvocationKind, Project, UsesSite, ValuesThatDecideConditions, call_chain_outcome,
+    call_that_reaches_a_finding, called_document, caller_establishes_the_failure, calls_at,
+    outcome_of_reaching_a_project_file,
+};
+use actionlint_workflow_documents::model::UsesReference;
+
+use crate::finding_completion::{calls_that_start_a_chain, document_of, evaluation_point_of};
+use crate::rule_declarations::RuleDeclaration;
+
+pub(crate) struct FindingOnACallingLine {
+    finding: Diagnostic,
+    called_file: DocumentId,
+    effect: EffectOnTheCall,
+}
+
+/// A finding in an action or a reusable workflow of another repository, once for each `uses:` line
+/// of the project and each file called there that leads to it.
+///
+/// `None` keeps the finding where it stands: its code fails no run and declares no severity for the
+/// calling line, or no line of the project calls into the other repository.
+pub(crate) fn finding_on_each_calling_line(
+    project: &Project,
+    rules: &[RuleDeclaration],
+    diagnostic: &Diagnostic,
+) -> Option<Vec<FindingOnACallingLine>> {
+    let origin = document_of(project, diagnostic.origin())?.id();
+    let repository = &project.remote_document_revision(origin)?.repository;
+    let problem = ProblemInTheCalledFile::of(project, rules, diagnostic)?;
+    let findings: Vec<FindingOnACallingLine> = diagnostic
+        .reported_through()
+        .iter()
+        .flat_map(|line| {
+            let mut calls_per_called_file: BTreeMap<DocumentId, Vec<UsesSite<'_>>> =
+                BTreeMap::new();
+            for site in calls_at(project, *line) {
+                if calls_another_repository_from_the_project(project, &site)
+                    && let Some(called_file) = called_document(project, &site)
+                {
+                    calls_per_called_file
+                        .entry(called_file)
+                        .or_default()
+                        .push(site);
+                }
+            }
+            calls_per_called_file
+        })
+        .filter_map(|(called_file, calls)| {
+            let (site, effect) = problem.effect_through(project, &calls, diagnostic)?;
+            Some(FindingOnACallingLine {
+                finding: finding_on_the_line_of(&site, repository, diagnostic, effect),
+                called_file,
+                effect,
+            })
+        })
+        .collect();
+    (!findings.is_empty()).then_some(findings)
+}
+
+/// The calls that directives and configured ignores must cover to suppress a finding. A finding in
+/// another repository stands on the lines of the project that call into other repositories. Those
+/// lines decide.
+pub(crate) fn calls_that_decide_the_suppression(
+    project: &Project,
+    diagnostic: &Diagnostic,
+) -> Vec<Location> {
+    let is_in_another_repository = document_of(project, diagnostic.origin())
+        .is_some_and(|document| document.origin() == DocumentOrigin::RemoteRepositoryFile);
+    let calling_lines: Vec<Location> = diagnostic
+        .reported_through()
+        .iter()
+        .copied()
+        .filter(|line| {
+            is_in_another_repository
+                && calls_at(project, *line)
+                    .iter()
+                    .any(|site| calls_another_repository_from_the_project(project, site))
+        })
+        .collect();
+    if calling_lines.is_empty() {
+        calls_that_start_a_chain(project, diagnostic)
+    } else {
+        calling_lines
+    }
+}
+
+/// Joins the findings of the project files with the ones that stand on calling lines, one for each
+/// line, called file and problem.
+///
+/// A finding such as "the called workflow fails to load" repeats, without the cause, what a finding
+/// of the called file says on the same line. It goes when that one stands there.
+pub(crate) fn joined_with_findings_on_calling_lines(
+    project: &Project,
+    findings: Vec<Diagnostic>,
+    on_calling_lines: Vec<FindingOnACallingLine>,
+) -> Vec<Diagnostic> {
+    let (repeating, naming_the_cause): (Vec<_>, Vec<_>) = on_calling_lines
+        .into_iter()
+        .partition(|on_a_line| says_only_that_a_called_file_fails(project, &on_a_line.finding));
+    let naming_the_cause = one_finding_for_each_line_called_file_and_code(naming_the_cause);
+    let lines_with_the_cause: Vec<Location> = naming_the_cause
+        .iter()
+        .filter(|finding| {
+            evaluation_point_of(project, finding) == Some(EvaluationPoint::WorkflowLoad)
+        })
+        .map(Diagnostic::origin)
+        .collect();
+    let has_no_cause_on_its_line = |finding: &Diagnostic| {
+        !lines_with_the_cause
+            .iter()
+            .any(|line| *line == finding.origin() || finding.reported_through().contains(line))
+    };
+    findings
+        .into_iter()
+        .filter(|finding| {
+            !says_only_that_a_called_file_fails(project, finding)
+                || has_no_cause_on_its_line(finding)
+        })
+        .chain(one_finding_for_each_line_called_file_and_code(
+            repeating
+                .into_iter()
+                .filter(|on_a_line| has_no_cause_on_its_line(&on_a_line.finding))
+                .collect(),
+        ))
+        .chain(naming_the_cause)
+        .collect()
+}
+
+fn says_only_that_a_called_file_fails(project: &Project, finding: &Diagnostic) -> bool {
+    let is_in_another_repository = |place: &Location| {
+        document_of(project, *place)
+            .is_some_and(|document| document.origin() == DocumentOrigin::RemoteRepositoryFile)
+    };
+    finding.github_rejection() == Some(GithubRejection::WhenGithubLoadsTheFile)
+        && !finding.related_locations().is_empty()
+        && finding
+            .related_locations()
+            .iter()
+            .all(is_in_another_repository)
+}
+
+/// The first place of a finding is the one that its wording is about, so the place with the worst
+/// effect on the run comes first. An alias of a list of steps is one line that calls several files.
+fn one_finding_for_each_line_called_file_and_code(
+    findings: Vec<FindingOnACallingLine>,
+) -> Vec<Diagnostic> {
+    let mut kept: Vec<FindingOnACallingLine> = Vec::new();
+    for later in findings {
+        let same_problem = kept.iter_mut().find(|earlier| {
+            earlier.finding.origin() == later.finding.origin()
+                && earlier.called_file == later.called_file
+                && earlier.finding.rule() == later.finding.rule()
+                && earlier.finding.code() == later.finding.code()
+        });
+        match same_problem {
+            Some(earlier) if later.effect.is_worse_than(earlier.effect) => {
+                *earlier = FindingOnACallingLine {
+                    finding: later.finding.merged_with(&earlier.finding),
+                    ..later
+                };
+            }
+            Some(earlier) => {
+                earlier.finding = earlier.finding.clone().merged_with(&later.finding);
+            }
+            None => kept.push(later),
+        }
+    }
+    kept.into_iter()
+        .map(|on_a_line| on_a_line.finding)
+        .collect()
+}
+
+#[derive(Debug, Clone, Copy)]
+enum ProblemInTheCalledFile {
+    FailsTheRun { point: EvaluationPoint },
+    RunsWithTheProblem { severity: Severity },
+}
+
+#[derive(Debug, Clone, Copy)]
+enum EffectOnTheCall {
+    Fails { inputs: DecisionByInputs },
+    CanFail,
+    FailsWithoutFailingTheRun,
+    RunsWithTheProblem { severity: Severity },
+}
+
+impl EffectOnTheCall {
+    /// An error says that the run fails, so a failure that the run decides, or that
+    /// `continue-on-error` tolerates, is information.
+    fn severity_and_blocking(self, severity_of_the_failure: Severity) -> (Severity, Blocking) {
+        match self {
+            Self::Fails { .. } => (severity_of_the_failure, Blocking::BlocksTheCheck),
+            Self::CanFail | Self::FailsWithoutFailingTheRun => {
+                (Severity::Information, Blocking::ReportedWithoutBlocking)
+            }
+            Self::RunsWithTheProblem { severity } => (severity, Blocking::BlocksTheCheck),
+        }
+    }
+
+    fn consequence(self) -> &'static str {
+        match self {
+            Self::Fails { .. } => "fails the run",
+            Self::CanFail => "can fail the run",
+            Self::FailsWithoutFailingTheRun => {
+                "has a mistake, and continue-on-error keeps the run going"
+            }
+            Self::RunsWithTheProblem { .. } => "has a mistake",
+        }
+    }
+
+    fn is_worse_than(self, other: Self) -> bool {
+        let rank = |effect| match effect {
+            Self::Fails {
+                inputs: DecisionByInputs::ItHappensWithEveryInput,
+            } => 4,
+            Self::Fails {
+                inputs: DecisionByInputs::TheInputsOfTheCallTurnItOn,
+            } => 3,
+            Self::CanFail => 2,
+            Self::FailsWithoutFailingTheRun => 1,
+            Self::RunsWithTheProblem { .. } => 0,
+        };
+        rank(self) > rank(other)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DecisionByInputs {
+    TheInputsOfTheCallTurnItOn,
+    ItHappensWithEveryInput,
+}
+
+impl ProblemInTheCalledFile {
+    fn of(project: &Project, rules: &[RuleDeclaration], diagnostic: &Diagnostic) -> Option<Self> {
+        if let Some(point) = evaluation_point_of(project, diagnostic) {
+            return Some(Self::FailsTheRun { point });
+        }
+        rules
+            .iter()
+            .find(|rule| rule.id() == diagnostic.rule())?
+            .codes()
+            .iter()
+            .find(|declared| declared.code == *diagnostic.code())?
+            .severity_on_the_calling_line
+            .map(|severity| Self::RunsWithTheProblem { severity })
+    }
+
+    /// The one of these calls that the finding is about, and what the problem does to it. The calls
+    /// stand at one place of a project file.
+    fn effect_through<'project>(
+        self,
+        project: &'project Project,
+        calls: &[UsesSite<'project>],
+        diagnostic: &Diagnostic,
+    ) -> Option<(UsesSite<'project>, EffectOnTheCall)> {
+        let document = document_of(project, diagnostic.origin())?.id();
+        match self {
+            Self::FailsTheRun { point } => {
+                let finding = FindingBehindCalls {
+                    document,
+                    place: diagnostic.origin(),
+                    point,
+                    reported_through: diagnostic.reported_through(),
+                };
+                let reaching =
+                    |deciding| call_that_reaches_a_finding(project, calls, finding, deciding);
+                let known = reaching(ValuesThatDecideConditions::RunnerAndInputsOfTheCall)?;
+                let outcome_before_the_call = outcome_of_reaching_a_project_file(
+                    project,
+                    known.site.id.document,
+                    diagnostic.reported_through(),
+                    point,
+                );
+                let establishes = |outcome: CallChainOutcome| {
+                    [outcome_before_the_call, outcome]
+                        .into_iter()
+                        .all(|outcome| caller_establishes_the_failure(point, outcome))
+                };
+                let effect = if establishes(known.outcome) {
+                    EffectOnTheCall::Fails {
+                        inputs: if reaching(ValuesThatDecideConditions::RunnerOfTheCall)
+                            .is_some_and(|reaching| establishes(reaching.outcome))
+                        {
+                            DecisionByInputs::ItHappensWithEveryInput
+                        } else {
+                            DecisionByInputs::TheInputsOfTheCallTurnItOn
+                        },
+                    }
+                } else if [outcome_before_the_call, known.outcome]
+                    .iter()
+                    .any(is_tolerated_by_continue_on_error)
+                {
+                    EffectOnTheCall::FailsWithoutFailingTheRun
+                } else {
+                    EffectOnTheCall::CanFail
+                };
+                Some((known.site, effect))
+            }
+            Self::RunsWithTheProblem { severity } => calls
+                .iter()
+                .find(|call| {
+                    let point = EvaluationPoint::StepRun;
+                    let can_run =
+                        |outcome| outcome != CallChainOutcome::CallSkippedByConstantCondition;
+                    call_chain_outcome(project, call, document, point).is_some_and(can_run)
+                        && can_run(outcome_of_reaching_a_project_file(
+                            project,
+                            call.id.document,
+                            diagnostic.reported_through(),
+                            point,
+                        ))
+                })
+                .map(|call| (*call, EffectOnTheCall::RunsWithTheProblem { severity })),
+        }
+    }
+}
+
+fn is_tolerated_by_continue_on_error(outcome: &CallChainOutcome) -> bool {
+    match outcome {
+        CallChainOutcome::FailureToleratedByContinueOnErrorOfStep
+        | CallChainOutcome::FailureToleratedByContinueOnErrorOfJob => true,
+        CallChainOutcome::EveryCallInTheChainRuns
+        | CallChainOutcome::CallDependsOnConditionDecidedAtRuntime
+        | CallChainOutcome::CallSkippedByConstantCondition => false,
+    }
+}
+
+fn calls_another_repository_from_the_project(project: &Project, site: &UsesSite<'_>) -> bool {
+    let origin_of = |document| project.document(document).map(|document| document.origin());
+    origin_of(site.id.document) == Some(DocumentOrigin::ProjectFile)
+        && called_document(project, site).and_then(origin_of)
+            == Some(DocumentOrigin::RemoteRepositoryFile)
+}
+
+fn finding_on_the_line_of(
+    site: &UsesSite<'_>,
+    repository: &RemoteRepository,
+    diagnostic: &Diagnostic,
+    effect: EffectOnTheCall,
+) -> Diagnostic {
+    let line = Location {
+        source: site.location.document.source(),
+        span: site.specification.occurrence_span(),
+    };
+    let (severity, blocking) = effect.severity_and_blocking(diagnostic.severity());
+    let kind = match site.id.invocation {
+        InvocationKind::StepCallsAction => "action",
+        InvocationKind::JobCallsReusableWorkflow => "reusable workflow",
+    };
+    let statement = format!("{kind} \"{}\" {}", called_name(site), effect.consequence());
+    let finding = Diagnostic::new(
+        diagnostic.rule().clone(),
+        diagnostic.code().clone(),
+        severity,
+        line,
+        DiagnosticWording::stating(statement)
+            .with_cause(diagnostic.message())
+            .with_help(help(repository, effect)),
+    )
+    .with_github_rejection(diagnostic.github_rejection())
+    .with_blocking(blocking)
+    .with_place_found_inside(diagnostic.origin());
+    diagnostic
+        .related_locations()
+        .iter()
+        .copied()
+        .fold(finding, Diagnostic::with_related_location)
+}
+
+fn called_name(site: &UsesSite<'_>) -> String {
+    match &site.specification.reference {
+        UsesReference::Repository(repository) => repository.name_with_a_readable_ref(),
+        UsesReference::UnresolvableRepository(_)
+        | UsesReference::Workspace { .. }
+        | UsesReference::SelfRepository { .. }
+        | UsesReference::ContainerImage { .. }
+        | UsesReference::Unknown(_) => site.specification.text.value.clone(),
+    }
+}
+
+fn help(repository: &RemoteRepository, effect: EffectOnTheCall) -> String {
+    let inputs = match effect {
+        EffectOnTheCall::Fails {
+            inputs: DecisionByInputs::TheInputsOfTheCallTurnItOn,
+        } => "give it other inputs, ",
+        EffectOnTheCall::Fails {
+            inputs: DecisionByInputs::ItHappensWithEveryInput,
+        }
+        | EffectOnTheCall::CanFail
+        | EffectOnTheCall::FailsWithoutFailingTheRun
+        | EffectOnTheCall::RunsWithTheProblem { .. } => "",
+    };
+    format!(
+        "{inputs}use another version, or report it at {}",
+        repository.issues_address()
+    )
+}

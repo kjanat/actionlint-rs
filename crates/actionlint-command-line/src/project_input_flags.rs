@@ -56,7 +56,7 @@ pub fn project_input_flags() -> ProjectInputFlags {
         "WebAssembly component file of a plugin to run in addition to the configured plugins. Repeat the flag for each plugin",
     );
     let remote_findings = flag::enumeration("remote-findings", REMOTE_FINDING_VISIBILITY_NAMES)
-        .describe("Report findings in remote actions and reusable workflows: failing reports only the codes that fail the GitHub run, all reports every finding. The flag overrides lint.remote-findings");
+        .describe("Report findings in remote actions and reusable workflows: failing reports the ones that fail the GitHub run and misspelled manifest keys, all reports every finding. The flag overrides lint.remote-findings");
     ProjectInputFlags {
         config,
         no_config,

@@ -143,6 +143,7 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - GitHub rejects a workflow file with a step `uses` that names a workflow file.
 - A step `uses: https://github.com/owner/repository@ref` fails the job at "Set up job".
 - `shell: dash` fails the step, and so does a shell command without `{0}`, such as `bash -e`.
+- `shell: sh` runs on a hosted Windows runner, through `C:\Program Files\Git\bin\sh.EXE`.
 - GitHub rejects a `needs` on an unknown job, a cycle of `needs`, a workflow without a job free of `needs`, and an empty `jobs` mapping at load.
 - GitHub rejects an empty matrix include or exclude entry and an exclude key the matrix lacks at load.
 - GitHub rejects `!!int` on a quoted scalar or a word, `!!bool` on `yes`, an unknown tag such as `!custom`, and a second `%TAG` for one handle at load.
@@ -234,15 +235,17 @@ write, move or delete a test. Its main rules:
 
 ## Diagnostics
 
-A rule writes the words of a finding as a `DiagnosticWording`: a statement and an optional help text.
+A rule writes the words of a finding as a `DiagnosticWording`: a statement, an optional cause and an optional help text.
 
 - The statement says what is wrong and what GitHub does with it, in one sentence of at most
   120 columns. It starts in lower case and ends without a full stop.
+- A finding on a `uses:` line about the called file states what that file does to the run.
+  Its cause says what is wrong at the first place there: `.with_cause(cause)`.
 - The help text says what to do, or what is valid there. It is its own text:
   `DiagnosticWording::stating(statement).with_help(help)`.
 - A statement holds no `;`. A sentence that needs one is a statement and a help text.
 - Text the reader types, such as a key, a command or a value, stands in the help text as written.
-- Every report format prints the two parts apart. A test asserts each part on its own.
+- Every report format prints the parts apart. A test asserts each part on its own.
 
 ## Code a person reads
 

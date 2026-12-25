@@ -17,6 +17,10 @@ use crate::finding_completion::{
     RemoteFindingVisibility, document_of, remote_origin, with_dependency_blocking,
     without_what_a_constant_false_condition_skips,
 };
+use crate::findings_on_the_calling_line::{
+    calls_that_decide_the_suppression, finding_on_each_calling_line,
+    joined_with_findings_on_calling_lines,
+};
 use crate::legacy_rule_names::LegacyRuleNames;
 use crate::project_analysis::sort_diagnostics;
 use crate::rule_declarations::{DeclaredCode, InvalidRuleDeclaration, RuleDeclaration};
@@ -338,6 +342,7 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
             &mut configured_matches,
         );
     }
+    let mut on_calling_lines = Vec::new();
     for diagnostic in diagnostics {
         if !is_decided(&diagnostic) {
             continue;
@@ -355,7 +360,12 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
         ) {
             match decision {
                 Decision::Keep(diagnostic) => {
-                    if policy.remote_findings == RemoteFindingVisibility::OnlyFindingsThatFailTheRun
+                    if let Some(findings) =
+                        finding_on_each_calling_line(project, rules, &diagnostic)
+                    {
+                        on_calling_lines.extend(findings);
+                    } else if policy.remote_findings
+                        == RemoteFindingVisibility::OnlyFindingsThatFailTheRun
                         && remote_origin(project, &diagnostic).is_some()
                         && diagnostic.github_rejection().is_none()
                         && diagnostic.rule().namespace().is_none()
@@ -377,6 +387,8 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
             }
         }
     }
+    outcome.diagnostics =
+        joined_with_findings_on_calling_lines(project, outcome.diagnostics, on_calling_lines);
     for directive_use in directives
         .iter()
         .filter(|directive_use| !project.is_reached_only_through_calls(directive_use.document.id()))
@@ -515,7 +527,8 @@ fn decide(
     let mut first_suppression = None;
     for call in diagnostic.reported_through() {
         let is_call_site = call_sites.iter().any(|site| {
-            site.location.document.source() == call.source && site.location.span == call.span
+            site.location.document.source() == call.source
+                && site.specification.occurrence_span() == call.span
         });
         let Some(caller) = document_of(project, *call).filter(|_| is_call_site) else {
             continue;
@@ -553,8 +566,7 @@ fn decide(
     }
     match first_suppression {
         Some(suppression) if suppressible => {
-            if diagnostic
-                .reported_through()
+            if calls_that_decide_the_suppression(project, &diagnostic)
                 .iter()
                 .all(|call| suppressed_calls.contains(call))
             {

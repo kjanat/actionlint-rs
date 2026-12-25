@@ -1,5 +1,9 @@
 # Glossary
 
+**Calling line**: the `uses:` line of a project file that calls an action or a
+reusable workflow of another repository.
+*Avoid*: call site of a dependency, user line
+
 **Evaluation point**: the place in a run where GitHub reads the text under a
 finding that it rejects: when it loads the workflow file, when the runner loads
 the action at the step that uses it, when the runner sets up the job, when it
