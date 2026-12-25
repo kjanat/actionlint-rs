@@ -6,7 +6,7 @@ use std::panic::{self, AssertUnwindSafe};
 use std::ptr;
 use std::rc::Rc;
 
-use actionlint_diagnostic::{Diagnostic, Fix, IncompleteRuleAnalysis, Location, RuleId};
+use actionlint_diagnostic::{Diagnostic, IncompleteRuleAnalysis, Location, RuleId};
 use actionlint_project_model::cancellation::{CancellationCheckpoint, UncancellableAnalysis};
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_source_text::Span;
@@ -326,6 +326,13 @@ impl<'scope> MergedFinding<'scope> {
     }
 }
 
+fn sorted_locations_of_both(one: &[Location], other: &[Location]) -> Vec<Location> {
+    let mut locations = [one, other].concat();
+    locations.sort_unstable();
+    locations.dedup();
+    locations
+}
+
 /// Holds each finding once while rules or plugins report, in the order of the first reports.
 #[derive(Default)]
 pub struct MergedFindings<'scope> {
@@ -366,44 +373,20 @@ impl<'scope> MergedFindings<'scope> {
         earlier.add_sites(use_sites, alias_uses);
         earlier.is_reported_more_than_once = true;
         let earlier = &mut earlier.diagnostic;
-        let mut through: Vec<Location> = earlier
-            .reported_through()
-            .iter()
-            .chain(diagnostic.reported_through())
-            .copied()
-            .collect();
-        through.sort_unstable();
-        through.dedup();
-        let combined = Diagnostic::new(
-            earlier.rule().clone(),
-            earlier.code().clone(),
-            earlier.severity(),
-            earlier.origin(),
-            earlier.wording().clone(),
-        )
-        .with_github_rejection(earlier.github_rejection())
-        .with_reported_text(earlier.reported_text());
-        let mut fixes: Vec<Fix> = earlier.fixes().to_vec();
+        let through =
+            sorted_locations_of_both(earlier.reported_through(), diagnostic.reported_through());
+        let related_locations =
+            sorted_locations_of_both(earlier.related_locations(), diagnostic.related_locations());
+        let mut combined = earlier
+            .clone()
+            .with_reported_through_replaced_by(through)
+            .with_related_locations_replaced_by(related_locations);
         for fix in diagnostic.fixes() {
-            if !fixes.contains(fix) {
-                fixes.push(fix.clone());
+            if !combined.fixes().contains(fix) {
+                combined = combined.with_fix(fix.clone());
             }
         }
-        let combined = fixes.into_iter().fold(combined, Diagnostic::with_fix);
-        let mut related_locations: Vec<Location> = earlier
-            .related_locations()
-            .iter()
-            .chain(diagnostic.related_locations())
-            .copied()
-            .collect();
-        related_locations.sort_unstable();
-        related_locations.dedup();
-        let combined = related_locations
-            .into_iter()
-            .fold(combined, Diagnostic::with_related_location);
-        *earlier = through
-            .into_iter()
-            .fold(combined, Diagnostic::with_reported_through);
+        *earlier = combined;
     }
 
     pub fn into_diagnostics(self) -> Vec<Diagnostic> {
@@ -430,7 +413,10 @@ impl<'scope> MergedFindings<'scope> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint_diagnostic::{DiagnosticCode, FixApplicability, Severity, TextEdit};
+    use actionlint_diagnostic::{
+        Blocking, DiagnosticCode, Fix, FixApplicability, LifecyclePolicyEnforcement,
+        LifecyclePolicyReport, LifecycleReport, Severity, TextEdit,
+    };
     use actionlint_source_text::{ByteOffset, SourceId, Span};
 
     fn location(start: u32, end: u32) -> Location {
@@ -542,6 +528,49 @@ mod tests {
             .map(|diagnostic| diagnostic.fixes().iter().map(Fix::title).collect())
             .collect();
         similar_asserts::assert_eq!(actual: titles, expected: [["Write a", "Write b"]]);
+    }
+
+    #[test]
+    fn a_finding_reported_through_two_calls_keeps_its_lifecycle_report_and_its_blocking() {
+        let reported_through = |calls: &[Location]| {
+            let finding = Diagnostic::new(
+                RuleId::new("runtime-lifecycle").unwrap(),
+                DiagnosticCode::new("support-ends").unwrap(),
+                Severity::Error,
+                location(0, 1),
+                "support for Node.js 16 ended on 2023-09-11",
+            )
+            .with_lifecycle(LifecycleReport {
+                subject: "language-runtimes".to_owned(),
+                name: "node16".to_owned(),
+                event: "support-ends".to_owned(),
+                source: "https://example.com".to_owned(),
+                announced_on: None,
+                effective_on: Some("2023-09-11".to_owned()),
+                as_of: "2026-12-08".to_owned(),
+                policies: vec![LifecyclePolicyReport {
+                    id: "enforced".to_owned(),
+                    description: String::new(),
+                    origin: "policy.yaml".to_owned(),
+                    severity: Severity::Error,
+                    starts_on: "2023-09-11".to_owned(),
+                    enforcement: LifecyclePolicyEnforcement::Required,
+                }],
+            })
+            .with_blocking(Blocking::ReportedWithoutBlocking);
+            calls
+                .iter()
+                .copied()
+                .fold(finding, Diagnostic::with_reported_through)
+        };
+        let (first_call, second_call) = (location(5, 6), location(7, 8));
+        similar_asserts::assert_eq!(
+            actual: merged_by_origin(vec![
+                reported_through(&[first_call]),
+                reported_through(&[second_call]),
+            ]),
+            expected: [reported_through(&[first_call, second_call])]
+        );
     }
 
     #[test]

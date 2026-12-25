@@ -184,6 +184,11 @@ impl Diagnostic {
         self
     }
 
+    pub fn with_related_locations_replaced_by(mut self, locations: Vec<Location>) -> Self {
+        self.related_locations = locations;
+        self
+    }
+
     pub fn with_fix(mut self, fix: Fix) -> Self {
         self.fixes.push(fix);
         self
