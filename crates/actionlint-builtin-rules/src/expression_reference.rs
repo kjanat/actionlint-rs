@@ -22,7 +22,7 @@ use actionlint_yaml_syntax::{ScalarStyle, YamlStream};
 
 use crate::expression_rule_support::{
     analyzed_problems, character_name, owning_job, owning_workflow, quoted_list,
-    receiver_of_property_at, reference_path, source_span,
+    receiver_and_span_of_a_named_property, receiver_of_property_at, reference_path, source_span,
 };
 use crate::repository_name_references::{
     RepositoryNameCheck, RepositoryNameKind, RepositoryNames, UnlistedRepositoryName,
@@ -426,13 +426,17 @@ fn is_read_before_a_fallback(expression: &SyntaxExpression, property_span: Span)
         loop {
             read = match &read.kind {
                 ExpressionKind::Grouping { inner } => inner,
-                ExpressionKind::PropertyDereference { receiver, property } => {
-                    if property.span == property_span {
+                ExpressionKind::PropertyDereference { receiver, .. }
+                | ExpressionKind::IndexAccess {
+                    operand: receiver, ..
+                } => {
+                    if receiver_and_span_of_a_named_property(read)
+                        .is_some_and(|(_, span)| span == property_span)
+                    {
                         return true;
                     }
                     receiver
                 }
-                ExpressionKind::IndexAccess { operand, .. } => operand,
                 ExpressionKind::ObjectFilter { .. }
                 | ExpressionKind::NullLiteral
                 | ExpressionKind::BooleanLiteral(_)

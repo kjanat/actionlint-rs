@@ -712,6 +712,13 @@ fn a_property_that_only_other_events_carry_is_always_empty() {
             "remove it and keep the value after ||, or run the workflow on \"workflow_dispatch\"".to_owned(),
         ),
         (
+            "github.event['pull_request'].number || github.ref",
+            "'pull_request'",
+            format!(
+                "remove it and keep the value after ||, or run the workflow on one of {pull_request_events}"
+            ),
+        ),
+        (
             "github.event.action || 'x'",
             "action",
             "remove it and keep the value after ||, or run the workflow on one of \"branch_protection_rule\", \"check_run\", \"check_suite\", \"deployment\" and 20 more".to_owned(),
@@ -721,7 +728,11 @@ fn a_property_that_only_other_events_carry_is_always_empty() {
             actual: event_property_findings("push", expression)
                 .into_iter()
                 .find(|(text, ..)| text == property),
-            expected: Some((property.to_owned(), always_empty(property), Some(help))),
+            expected: Some((
+                property.to_owned(),
+                always_empty(property.trim_matches('\'')),
+                Some(help)
+            )),
             "{expression}"
         );
     }
