@@ -168,6 +168,11 @@ impl Diagnostic {
         self
     }
 
+    pub fn with_reported_through_replaced_by(mut self, locations: Vec<Location>) -> Self {
+        self.reported_through = locations;
+        self
+    }
+
     pub fn without_reported_through(mut self, removed: &[Location]) -> Self {
         self.reported_through
             .retain(|location| !removed.contains(location));
