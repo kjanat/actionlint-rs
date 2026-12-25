@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use actionlint_source_text::Span;
 
 use crate::comments::{Comment, CommentPlacement};
-use crate::positions::{empty_span_at, one_based_line, span_between};
+use crate::positions::{empty_span_at, one_based_line};
 use crate::syntax_problems::{YamlSyntaxProblem, YamlSyntaxProblemKind};
 use crate::tokens::{Token, TokenKind};
 
@@ -307,14 +307,14 @@ impl<'text> Scanner<'text> {
                     let start = self.position;
                     self.report(
                         YamlSyntaxProblemKind::PlainScalarDashBeforeFlowIndicator,
-                        span_between(start, start + 1),
+                        Span::between_offsets_saturating(start, start + 1),
                     );
                 }
                 self.fetch_plain_scalar(false);
             }
             Some(character) => {
                 let start = self.position;
-                let span = span_between(start, start + character.len_utf8());
+                let span = Span::between_offsets_saturating(start, start + character.len_utf8());
                 self.report(
                     YamlSyntaxProblemKind::UnexpectedCharacter { character },
                     span,
@@ -350,7 +350,7 @@ impl<'text> Scanner<'text> {
                     // [tab-as-whitespace]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L491-L494
                     self.report(
                         YamlSyntaxProblemKind::TabInIndentation,
-                        span_between(self.position, self.position + 1),
+                        Span::between_offsets_saturating(self.position, self.position + 1),
                     );
                     tab_reported = true;
                 }
@@ -380,7 +380,7 @@ impl<'text> Scanner<'text> {
         if !self.comment_can_start_here() {
             self.report(
                 YamlSyntaxProblemKind::CommentWithoutPrecedingWhitespace,
-                span_between(start, start + 1),
+                Span::between_offsets_saturating(start, start + 1),
             );
         }
         let placement = if self.only_whitespace_since_line_start() {
@@ -392,8 +392,8 @@ impl<'text> Scanner<'text> {
             self.advance();
         }
         self.comments.push(Comment {
-            span: span_between(start, self.position),
-            text_span: span_between(start + 1, self.position),
+            span: Span::between_offsets_saturating(start, self.position),
+            text_span: Span::between_offsets_saturating(start + 1, self.position),
             placement,
             one_based_line: one_based_line(self.line),
         });
@@ -510,7 +510,7 @@ impl<'text> Scanner<'text> {
         self.simple_key_allowed = true;
         if self.rest().starts_with('\u{FEFF}') {
             let length = '\u{FEFF}'.len_utf8();
-            self.byte_order_mark = Some(span_between(0, length));
+            self.byte_order_mark = Some(Span::between_offsets_saturating(0, length));
             self.position = length;
             self.line_start = length;
         }
@@ -546,7 +546,7 @@ impl<'text> Scanner<'text> {
             let length = self.current().map_or(0, char::len_utf8);
             self.report(
                 YamlSyntaxProblemKind::FlowContentLineNotIndented,
-                span_between(start, start + length),
+                Span::between_offsets_saturating(start, start + length),
             );
         }
     }
@@ -572,14 +572,14 @@ impl<'text> Scanner<'text> {
         for _ in 0..3 {
             self.advance();
         }
-        self.push_token(kind, span_between(start, self.position));
+        self.push_token(kind, Span::between_offsets_saturating(start, self.position));
     }
 
     fn fetch_flow_collection_start(&mut self, kind: FlowCollectionKind) {
         self.save_simple_key();
         let start = self.position;
         self.advance();
-        let opening = span_between(start, self.position);
+        let opening = Span::between_offsets_saturating(start, self.position);
         self.open_flow_collections
             .push(OpenFlowCollection { kind, opening });
         if self.open_flow_collections.len() <= self.maximum_tracked_flow_depth {
@@ -596,7 +596,7 @@ impl<'text> Scanner<'text> {
     fn fetch_flow_collection_end(&mut self, found: FlowCollectionKind) {
         let start = self.position;
         self.advance();
-        let span = span_between(start, self.position);
+        let span = Span::between_offsets_saturating(start, self.position);
         let Some(collection) = self.open_flow_collections.last().copied() else {
             let character = found.closing_character();
             self.report(
@@ -627,7 +627,10 @@ impl<'text> Scanner<'text> {
         self.simple_key_allowed = true;
         let start = self.position;
         self.advance();
-        self.push_token(TokenKind::FlowEntry, span_between(start, self.position));
+        self.push_token(
+            TokenKind::FlowEntry,
+            Span::between_offsets_saturating(start, self.position),
+        );
     }
 
     fn fetch_block_entry(&mut self) {
@@ -636,7 +639,7 @@ impl<'text> Scanner<'text> {
             self.advance();
             self.report(
                 YamlSyntaxProblemKind::SequenceEntryNotAllowed,
-                span_between(start, self.position),
+                Span::between_offsets_saturating(start, self.position),
             );
             return;
         }
@@ -644,7 +647,10 @@ impl<'text> Scanner<'text> {
         self.remove_simple_key();
         self.simple_key_allowed = true;
         self.advance();
-        self.push_token(TokenKind::BlockEntry, span_between(start, self.position));
+        self.push_token(
+            TokenKind::BlockEntry,
+            Span::between_offsets_saturating(start, self.position),
+        );
     }
 
     fn fetch_key(&mut self) {
@@ -654,7 +660,7 @@ impl<'text> Scanner<'text> {
                 self.advance();
                 self.report(
                     YamlSyntaxProblemKind::MappingKeyNotAllowed,
-                    span_between(start, self.position),
+                    Span::between_offsets_saturating(start, self.position),
                 );
                 return;
             }
@@ -665,7 +671,7 @@ impl<'text> Scanner<'text> {
         self.advance();
         self.push_token(
             TokenKind::Key { explicit: true },
-            span_between(start, self.position),
+            Span::between_offsets_saturating(start, self.position),
         );
     }
 
@@ -705,13 +711,16 @@ impl<'text> Scanner<'text> {
                 } else {
                     self.report(
                         YamlSyntaxProblemKind::MappingValueNotAllowed,
-                        span_between(start, start + 1),
+                        Span::between_offsets_saturating(start, start + 1),
                     );
                 }
             }
             self.simple_key_allowed = !self.in_flow_context() && self.simple_key_allowed;
         }
         self.advance();
-        self.push_token(TokenKind::Value, span_between(start, self.position));
+        self.push_token(
+            TokenKind::Value,
+            Span::between_offsets_saturating(start, self.position),
+        );
     }
 }

@@ -1,7 +1,5 @@
 use actionlint_source_text::Span;
 
-use crate::syntax::lexer::byte_span;
-
 const OPENING_DELIMITER: &str = "${{";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -35,16 +33,16 @@ pub fn scan_template_expressions(text: &str) -> TemplateExpressionScan {
             return TemplateExpressionScan {
                 terminated_expressions,
                 unterminated_expression: Some(UnterminatedTemplateExpression {
-                    opening_delimiter_span: byte_span(opening, inner_start),
-                    inner_span: byte_span(inner_start, text.len()),
+                    opening_delimiter_span: Span::between_offsets_saturating(opening, inner_start),
+                    inner_span: Span::between_offsets_saturating(inner_start, text.len()),
                 }),
             };
         };
         let inner_end = inner_start + inner_length;
         search_start = inner_end + 2;
         terminated_expressions.push(TemplateExpressionLocation {
-            delimited_span: byte_span(opening, search_start),
-            inner_span: byte_span(inner_start, inner_end),
+            delimited_span: Span::between_offsets_saturating(opening, search_start),
+            inner_span: Span::between_offsets_saturating(inner_start, inner_end),
         });
     }
     TemplateExpressionScan {

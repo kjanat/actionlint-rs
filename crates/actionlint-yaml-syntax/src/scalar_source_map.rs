@@ -2,8 +2,6 @@ use std::ops::Range;
 
 use actionlint_source_text::{ByteOffset, Span};
 
-use crate::positions::{byte_offset, span_between};
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScalarSourceSegmentOrigin {
     CopiedFromSource,
@@ -75,7 +73,7 @@ impl ScalarSourceMap {
             .partition_point(|segment| segment.decoded_end <= decoded_offset);
         let segment = self.segments.get(index)?;
         Some(match segment.origin {
-            ScalarSourceSegmentOrigin::CopiedFromSource => byte_offset(
+            ScalarSourceSegmentOrigin::CopiedFromSource => ByteOffset::from_usize_saturating(
                 segment.source.start().to_usize() + decoded_offset - segment.decoded_start,
             ),
             ScalarSourceSegmentOrigin::EscapeSequence | ScalarSourceSegmentOrigin::LineBreaks => {
@@ -97,13 +95,13 @@ impl ScalarSourceMap {
             .partition_point(|segment| segment.decoded_end < decoded.end);
         self.segments.get(index).map(|segment| {
             let end = match segment.origin {
-                ScalarSourceSegmentOrigin::CopiedFromSource => byte_offset(
+                ScalarSourceSegmentOrigin::CopiedFromSource => ByteOffset::from_usize_saturating(
                     segment.source.start().to_usize() + decoded.end - segment.decoded_start,
                 ),
                 ScalarSourceSegmentOrigin::EscapeSequence
                 | ScalarSourceSegmentOrigin::LineBreaks => segment.source.end(),
             };
-            span_between(start.to_usize(), end.to_usize())
+            Span::between_offsets_saturating(start.to_usize(), end.to_usize())
         })
     }
 
@@ -140,13 +138,14 @@ impl DecodedScalarBuilder {
             && last.source.end().to_usize() == source_start
         {
             last.decoded_end = decoded_end;
-            last.source = span_between(last.source.start().to_usize(), source_end);
+            last.source =
+                Span::between_offsets_saturating(last.source.start().to_usize(), source_end);
             return;
         }
         self.segments.push(ScalarSourceSegment {
             decoded_start,
             decoded_end,
-            source: span_between(source_start, source_end),
+            source: Span::between_offsets_saturating(source_start, source_end),
             origin: ScalarSourceSegmentOrigin::CopiedFromSource,
         });
     }
@@ -165,7 +164,7 @@ impl DecodedScalarBuilder {
         self.segments.push(ScalarSourceSegment {
             decoded_start,
             decoded_end: self.value.len(),
-            source: span_between(source.start, source.end),
+            source: Span::between_offsets_saturating(source.start, source.end),
             origin,
         });
     }
@@ -177,7 +176,7 @@ impl DecodedScalarBuilder {
             ScalarSourceMap {
                 segments: self.segments,
                 decoded_length,
-                source_start: byte_offset(self.source_start),
+                source_start: ByteOffset::from_usize_saturating(self.source_start),
             },
         )
     }

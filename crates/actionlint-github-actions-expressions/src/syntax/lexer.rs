@@ -1,4 +1,4 @@
-use actionlint_source_text::{ByteOffset, Span};
+use actionlint_source_text::Span;
 
 use crate::runner_values::parse_runner_number;
 use crate::syntax::syntax_errors::{SyntaxError, SyntaxErrorKind, UnexpectedInput};
@@ -8,14 +8,6 @@ use crate::syntax::tokens::{Token, TokenKind};
 pub(crate) enum ExpressionTermination {
     EndOfText,
     ClosingBraces,
-}
-
-pub(crate) fn byte_offset(index: usize) -> ByteOffset {
-    ByteOffset::from_usize(index).unwrap_or(ByteOffset::new(u32::MAX))
-}
-
-pub(crate) fn byte_span(start: usize, end: usize) -> Span {
-    Span::empty_at(byte_offset(start)).cover(Span::empty_at(byte_offset(end)))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,7 +99,7 @@ impl<'text> Lexer<'text> {
                 ExpressionTermination::ClosingBraces => {
                     self.record_error(
                         SyntaxErrorKind::UnexpectedEndOfInput,
-                        byte_span(self.position, self.position),
+                        Span::between_offsets_saturating(self.position, self.position),
                     );
                     self.failed_token()
                 }
@@ -141,7 +133,7 @@ impl<'text> Lexer<'text> {
             0 => {
                 self.record_error(
                     SyntaxErrorKind::NulCharacter,
-                    byte_span(self.position, self.position + 1),
+                    Span::between_offsets_saturating(self.position, self.position + 1),
                 );
                 self.failed_token()
             }
@@ -203,14 +195,14 @@ impl<'text> Lexer<'text> {
     fn finish(&self, kind: TokenKind) -> Token {
         Token {
             kind,
-            span: byte_span(self.token_start, self.position),
+            span: Span::between_offsets_saturating(self.token_start, self.position),
         }
     }
 
     fn failed_token(&self) -> Token {
         Token {
             kind: TokenKind::EndOfExpression,
-            span: byte_span(self.token_start, self.token_start),
+            span: Span::between_offsets_saturating(self.token_start, self.token_start),
         }
     }
 
@@ -229,7 +221,7 @@ impl<'text> Lexer<'text> {
             .map_or(UnexpectedInput::EndOfInput, UnexpectedInput::Character);
         self.record_error(
             error(found),
-            byte_span(self.token_start, self.end_of_unexpected_token()),
+            Span::between_offsets_saturating(self.token_start, self.end_of_unexpected_token()),
         );
         self.failed_token()
     }
@@ -238,7 +230,7 @@ impl<'text> Lexer<'text> {
         let found = self.peek_character().unwrap_or(char::REPLACEMENT_CHARACTER);
         self.record_error(
             error(found),
-            byte_span(self.position, self.position + found.len_utf8()),
+            Span::between_offsets_saturating(self.position, self.position + found.len_utf8()),
         );
         self.failed_token()
     }
@@ -267,7 +259,7 @@ impl<'text> Lexer<'text> {
         };
         self.record_error(
             kind,
-            byte_span(self.token_start, self.end_of_unexpected_token()),
+            Span::between_offsets_saturating(self.token_start, self.end_of_unexpected_token()),
         );
         self.failed_token()
     }
@@ -323,14 +315,14 @@ impl<'text> Lexer<'text> {
         if value.is_nan() || infinity_in_another_case {
             self.record_error(
                 SyntaxErrorKind::UnrecognizedNumber,
-                byte_span(self.token_start, self.position),
+                Span::between_offsets_saturating(self.token_start, self.position),
             );
             return self.failed_token();
         }
         if value.is_infinite() && text.bytes().any(|byte| byte.is_ascii_digit()) {
             self.record_error(
                 SyntaxErrorKind::NumberOutsideTheDoubleRange,
-                byte_span(self.token_start, self.position),
+                Span::between_offsets_saturating(self.token_start, self.position),
             );
             return self.failed_token();
         }
@@ -358,7 +350,7 @@ impl<'text> Lexer<'text> {
                 None => {
                     self.record_error(
                         SyntaxErrorKind::UnterminatedStringLiteral,
-                        byte_span(self.position, self.position),
+                        Span::between_offsets_saturating(self.position, self.position),
                     );
                     return self.failed_token();
                 }
@@ -377,13 +369,13 @@ impl<'text> Lexer<'text> {
         if self.peek() == Some(0) {
             self.record_error(
                 SyntaxErrorKind::NulCharacter,
-                byte_span(self.position, self.position + 1),
+                Span::between_offsets_saturating(self.position, self.position + 1),
             );
         }
         if self.termination == ExpressionTermination::EndOfText {
             self.record_error(
                 SyntaxErrorKind::ClosingBracesBeforeEndOfText,
-                byte_span(self.token_start, self.text.len()),
+                Span::between_offsets_saturating(self.token_start, self.text.len()),
             );
         }
         self.finish(TokenKind::EndOfExpression)

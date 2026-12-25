@@ -1,4 +1,5 @@
-use crate::positions::span_between;
+use actionlint_source_text::Span;
+
 use crate::scanner::{
     Scanner, is_blank, is_blank_or_line_break_or_end, is_flow_indicator, is_line_break,
 };
@@ -56,7 +57,7 @@ impl Scanner<'_> {
             let length = character.len_utf8();
             self.report(
                 YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { character },
-                span_between(start, self.position + length),
+                Span::between_offsets_saturating(start, self.position + length),
             );
             unsupported_character_reported = true;
             while !is_blank_or_line_break_or_end(self.current())
@@ -66,7 +67,7 @@ impl Scanner<'_> {
             }
         }
         let name = self.slice(name_start, self.position).to_owned();
-        let span = span_between(start, self.position);
+        let span = Span::between_offsets_saturating(start, self.position);
         match (name.is_empty(), alias) {
             (true, _) if unsupported_character_reported => {}
             (true, true) => self.report(YamlSyntaxProblemKind::EmptyAliasName, span),
@@ -104,10 +105,13 @@ impl Scanner<'_> {
             };
             self.report(
                 YamlSyntaxProblemKind::InvalidTag,
-                span_between(invalid_start, invalid_end),
+                Span::between_offsets_saturating(invalid_start, invalid_end),
             );
         }
-        self.push_token(TokenKind::Tag(notation), span_between(start, self.position));
+        self.push_token(
+            TokenKind::Tag(notation),
+            Span::between_offsets_saturating(start, self.position),
+        );
     }
 
     fn scan_verbatim_tag(&mut self, start: usize) -> TagNotation {
@@ -121,13 +125,13 @@ impl Scanner<'_> {
             if uri.is_empty() {
                 self.report(
                     YamlSyntaxProblemKind::InvalidTag,
-                    span_between(start, self.position),
+                    Span::between_offsets_saturating(start, self.position),
                 );
             }
         } else {
             self.report(
                 YamlSyntaxProblemKind::UnterminatedVerbatimTag,
-                span_between(start, self.position),
+                Span::between_offsets_saturating(start, self.position),
             );
         }
         TagNotation::Verbatim { uri }
@@ -147,7 +151,7 @@ impl Scanner<'_> {
             if suffix.is_empty() {
                 self.report(
                     YamlSyntaxProblemKind::InvalidTag,
-                    span_between(start, self.position),
+                    Span::between_offsets_saturating(start, self.position),
                 );
             }
             return TagNotation::Shorthand { handle, suffix };
@@ -163,7 +167,7 @@ impl Scanner<'_> {
             // [tag-suffix]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L2162-L2165
             self.report(
                 YamlSyntaxProblemKind::NonSpecificTag,
-                span_between(start, self.position),
+                Span::between_offsets_saturating(start, self.position),
             );
             return TagNotation::NonSpecific;
         }
@@ -193,7 +197,7 @@ impl Scanner<'_> {
                     }
                     self.report(
                         YamlSyntaxProblemKind::InvalidTag,
-                        span_between(escape_start, self.position),
+                        Span::between_offsets_saturating(escape_start, self.position),
                     );
                 }
                 continue;
@@ -206,7 +210,7 @@ impl Scanner<'_> {
                     YamlSyntaxProblemKind::TagSuffixCharacterOutsideTheYamlSpecification {
                         character,
                     },
-                    span_between(self.position, self.position + 1),
+                    Span::between_offsets_saturating(self.position, self.position + 1),
                 );
                 character_outside_the_specification_reported = true;
             }
@@ -278,7 +282,7 @@ impl Scanner<'_> {
                     // [directive-names]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L732-L744
                     self.report(
                         YamlSyntaxProblemKind::UnknownDirective { name: name.clone() },
-                        span_between(start, self.position),
+                        Span::between_offsets_saturating(start, self.position),
                     );
                     while !is_line_break(self.current())
                         && self.current().is_some()
@@ -299,16 +303,17 @@ impl Scanner<'_> {
         }
         let line_is_finished = is_line_break(self.current()) || self.current().is_none();
         match kind {
-            Some(kind) if line_is_finished => {
-                self.push_token(TokenKind::Directive(kind), span_between(start, end))
-            }
+            Some(kind) if line_is_finished => self.push_token(
+                TokenKind::Directive(kind),
+                Span::between_offsets_saturating(start, end),
+            ),
             _ => {
                 while !is_line_break(self.current()) && self.current().is_some() {
                     self.advance();
                 }
                 self.report(
                     YamlSyntaxProblemKind::InvalidDirective,
-                    span_between(start, self.position),
+                    Span::between_offsets_saturating(start, self.position),
                 );
             }
         }

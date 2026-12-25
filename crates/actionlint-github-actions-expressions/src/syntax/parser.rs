@@ -1,7 +1,7 @@
 use actionlint_source_text::Span;
 
 use crate::runner_values::parse_runner_number;
-use crate::syntax::lexer::{ExpressionTermination, Lexer, byte_span};
+use crate::syntax::lexer::{ExpressionTermination, Lexer};
 use crate::syntax::syntax_errors::{
     PARSER_NESTING_DEPTH_LIMIT, RUNNER_EXPRESSION_DEPTH_LIMIT, SyntaxError, SyntaxErrorKind,
 };
@@ -175,7 +175,7 @@ impl<'text> Parser<'text> {
             .map_or(start, |operand| operand.span.end().to_usize());
         Subtree {
             expression: Expression {
-                span: byte_span(start, end),
+                span: Span::between_offsets_saturating(start, end),
                 kind: ExpressionKind::LogicalChain { operator, operands },
             },
             height: height + 1,
@@ -228,7 +228,10 @@ impl<'text> Parser<'text> {
             let right = parse_operand(self);
             left = Subtree {
                 expression: Expression {
-                    span: byte_span(left.expression.span.start().to_usize(), right.end()),
+                    span: Span::between_offsets_saturating(
+                        left.expression.span.start().to_usize(),
+                        right.end(),
+                    ),
                     kind: ExpressionKind::Comparison {
                         operator,
                         left: Box::new(left.expression),
@@ -254,7 +257,10 @@ impl<'text> Parser<'text> {
         let operand = self.parse_logical_not(depth + 1);
         Subtree {
             expression: Expression {
-                span: byte_span(operator.span.start().to_usize(), operand.end()),
+                span: Span::between_offsets_saturating(
+                    operator.span.start().to_usize(),
+                    operand.end(),
+                ),
                 kind: ExpressionKind::LogicalNot {
                     operand: Box::new(operand.expression),
                 },
@@ -352,7 +358,7 @@ impl<'text> Parser<'text> {
                 };
                 receiver = Subtree {
                     expression: Expression {
-                        span: byte_span(start, end),
+                        span: Span::between_offsets_saturating(start, end),
                         kind,
                     },
                     height: height + 1,
@@ -361,7 +367,7 @@ impl<'text> Parser<'text> {
             };
             receiver = Subtree {
                 expression: Expression {
-                    span: byte_span(start, end),
+                    span: Span::between_offsets_saturating(start, end),
                     kind,
                 },
                 height: receiver_height + 1,
@@ -484,7 +490,7 @@ impl<'text> Parser<'text> {
         }
         Subtree {
             expression: Expression {
-                span: byte_span(name.span.start().to_usize(), end),
+                span: Span::between_offsets_saturating(name.span.start().to_usize(), end),
                 kind: ExpressionKind::FunctionCall {
                     function,
                     arguments,
@@ -511,7 +517,7 @@ impl<'text> Parser<'text> {
         }
         Subtree {
             expression: Expression {
-                span: byte_span(opening.span.start().to_usize(), end),
+                span: Span::between_offsets_saturating(opening.span.start().to_usize(), end),
                 kind: ExpressionKind::Grouping {
                     inner: Box::new(inner.expression),
                 },

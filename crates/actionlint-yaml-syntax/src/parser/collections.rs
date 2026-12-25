@@ -1,7 +1,6 @@
 use actionlint_source_text::Span;
 
 use crate::parser::Parser;
-use crate::positions::span_between;
 use crate::syntax_problems::YamlSyntaxProblemKind;
 use crate::syntax_tree::{
     CollectionStyle, MappingEntry, MappingKeyOrigin, MappingNode, Node, NodeKind, NodeProperties,
@@ -171,7 +170,7 @@ impl Parser<'_> {
                 style: CollectionStyle::Block,
                 entries,
             }),
-            span_between(start, end),
+            Span::between_offsets_saturating(start, end),
         )
     }
 
@@ -228,7 +227,7 @@ impl Parser<'_> {
                 style: CollectionStyle::Block,
                 items,
             }),
-            span_between(start, end),
+            Span::between_offsets_saturating(start, end),
         )
     }
 
@@ -247,7 +246,7 @@ impl Parser<'_> {
                 style: CollectionStyle::Block,
                 items,
             }),
-            span_between(start, end),
+            Span::between_offsets_saturating(start, end),
         )
     }
 
@@ -255,7 +254,7 @@ impl Parser<'_> {
         let start = self.peek_span().start().to_usize();
         let entry = self.parse_mapping_entry(false);
         let end = mapping_entry_end(&entry);
-        let span = span_between(start, end);
+        let span = Span::between_offsets_saturating(start, end);
         self.count_node(span);
         Node {
             span,
@@ -351,7 +350,7 @@ impl Parser<'_> {
                 style: CollectionStyle::Flow,
                 items,
             }),
-            span_between(start, self.previous_token_end.max(start)),
+            Span::between_offsets_saturating(start, self.previous_token_end.max(start)),
         )
     }
 
@@ -422,7 +421,7 @@ impl Parser<'_> {
                 style: CollectionStyle::Flow,
                 entries,
             }),
-            span_between(start, self.previous_token_end.max(start)),
+            Span::between_offsets_saturating(start, self.previous_token_end.max(start)),
         )
     }
 }

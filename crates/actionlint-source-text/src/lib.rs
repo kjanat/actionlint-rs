@@ -28,6 +28,11 @@ impl ByteOffset {
         u32::try_from(offset).ok().map(Self)
     }
 
+    /// An offset above the largest byte offset, `u32::MAX`, becomes that largest offset.
+    pub fn from_usize_saturating(offset: usize) -> Self {
+        Self::from_usize(offset).unwrap_or(Self(u32::MAX))
+    }
+
     pub const fn to_u32(self) -> u32 {
         self.0
     }
@@ -46,6 +51,14 @@ pub struct Span {
 impl Span {
     pub fn new(start: ByteOffset, end: ByteOffset) -> Option<Self> {
         (start <= end).then_some(Self { start, end })
+    }
+
+    /// Each offset converts with [`ByteOffset::from_usize_saturating`].
+    /// An `end` before `start` gives an empty span at `start`.
+    pub fn between_offsets_saturating(start: usize, end: usize) -> Self {
+        let start = ByteOffset::from_usize_saturating(start);
+        let end = ByteOffset::from_usize_saturating(end);
+        Self::new(start, end).unwrap_or(Self::empty_at(start))
     }
 
     pub const fn empty_at(offset: ByteOffset) -> Self {
@@ -528,6 +541,36 @@ mod tests {
         similar_asserts::assert_eq!(actual: ByteOffset::new(12).to_usize(), expected: 12);
         similar_asserts::assert_eq!(actual: ByteOffset::new(12).to_u32(), expected: 12);
         assert!(ByteOffset::from_usize(u32::MAX as usize + 1).is_none());
+    }
+
+    #[test]
+    fn a_span_between_offsets_covers_the_range_and_is_empty_at_the_start_of_a_reversed_range() {
+        similar_asserts::assert_eq!(
+            actual: Span::between_offsets_saturating(2, 5),
+            expected: Span::new(ByteOffset::new(2), ByteOffset::new(5)).unwrap(),
+        );
+        similar_asserts::assert_eq!(
+            actual: Span::between_offsets_saturating(5, 2),
+            expected: Span::empty_at(ByteOffset::new(5)),
+        );
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn an_offset_above_the_largest_byte_offset_saturates_to_the_largest() {
+        let largest = ByteOffset::new(4_294_967_295);
+        similar_asserts::assert_eq!(
+            actual: [4_294_967_295, 4_294_967_296].map(ByteOffset::from_usize_saturating),
+            expected: [largest, largest],
+        );
+        similar_asserts::assert_eq!(
+            actual: Span::between_offsets_saturating(2, 4_294_967_296),
+            expected: Span::new(ByteOffset::new(2), largest).unwrap(),
+        );
+        similar_asserts::assert_eq!(
+            actual: Span::between_offsets_saturating(4_294_967_296, 2),
+            expected: Span::empty_at(largest),
+        );
     }
 
     #[test]

@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use actionlint_source_text::Span;
 
-use crate::positions::{empty_span_at, span_between};
+use crate::positions::empty_span_at;
 use crate::scalar_source_map::ScalarSourceMap;
 use crate::scanner::Scanner;
 use crate::syntax_problems::{
@@ -469,7 +469,7 @@ impl<'text> Parser<'text> {
         } else {
             self.skip_balanced_tokens();
         }
-        span_between(start, self.previous_token_end.max(start))
+        Span::between_offsets_saturating(start, self.previous_token_end.max(start))
     }
 
     fn skip_balanced_tokens(&mut self) {

@@ -13,14 +13,6 @@ use actionlint_yaml_syntax::{
     CoreSchemaScalarKind, ScalarNode, ScalarSourceMap, ScalarSourceSegmentOrigin,
 };
 
-fn byte_offset(offset: usize) -> ByteOffset {
-    ByteOffset::from_usize(offset).unwrap_or(ByteOffset::new(u32::MAX))
-}
-
-fn span_between(start: usize, end: usize) -> Span {
-    Span::empty_at(byte_offset(start)).cover(Span::empty_at(byte_offset(end)))
-}
-
 pub(crate) fn text_source_map_of_scalar(scalar: &ScalarNode) -> TextSourceMap {
     text_source_map(
         &scalar.source_map,
@@ -48,7 +40,7 @@ fn text_source_map(
             let source = match segment.origin() {
                 ScalarSourceSegmentOrigin::CopiedFromSource => {
                     let source_start = segment.source().start().to_usize();
-                    span_between(
+                    Span::between_offsets_saturating(
                         source_start + start.saturating_sub(range.start),
                         source_start + end.saturating_sub(range.start),
                     )
@@ -57,7 +49,7 @@ fn text_source_map(
                 | ScalarSourceSegmentOrigin::LineBreaks => segment.source(),
             };
             TextSourceSegment {
-                text_range: span_between(
+                text_range: Span::between_offsets_saturating(
                     start.saturating_sub(decoded.start),
                     end.saturating_sub(decoded.start),
                 ),
@@ -69,7 +61,7 @@ fn text_source_map(
     let source_end = scalar_source_map
         .source_offset_of_decoded_offset(decoded.end)
         .unwrap_or(fallback_source_end);
-    let text_length = byte_offset(decoded.len());
+    let text_length = ByteOffset::from_usize_saturating(decoded.len());
     TextSourceMap::new(segments, text_length, source_end)
 }
 
