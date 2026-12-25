@@ -2,7 +2,7 @@ use actionlint_builtin_rules::{
     BuiltinRuleInputs, JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement,
     RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes, builtin_rule_set_with_inputs,
 };
-use actionlint_diagnostic::{FixApplicability, IncompletenessNote};
+use actionlint_diagnostic::{FixApplicability, IncompletenessNote, Severity};
 use actionlint_glob_matching::parse_runner_label_pattern;
 use actionlint_project_model::{
     DocumentRole, Project, ProjectBuilder, ReferenceUnavailability, UnavailableReference,
@@ -908,6 +908,35 @@ fn missing_permissions_reports_each_location_that_require_at_lists() {
 }
 
 #[test]
+fn a_job_without_the_permissions_that_the_configuration_requires_is_an_error() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
+    );
+    let rules =
+        builtin_rule_set_with_inputs(permissions_required_at(PermissionRequirement::EveryJob))
+            .unwrap();
+    similar_asserts::assert_eq!(
+        actual: analyze(&fixture.build(), &rules)
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.rule().as_str() == "missing-permissions")
+            .map(|diagnostic| (diagnostic.code().to_string(), diagnostic.severity()))
+            .collect::<Vec<_>>(),
+        expected: [("job-without-permissions".to_owned(), Severity::Error)]
+    );
+}
+
+#[test]
 fn missing_permissions_names_the_location_the_configuration_requires() {
     let workflow = indoc! {r#"
         on: push
@@ -931,7 +960,7 @@ fn missing_permissions_names_the_location_the_configuration_requires() {
             ),
             (
                 "job \"build\" does not declare token permissions, which the configuration requires on every job",
-                Some("add permissions to this job, or use permissions: {} to grant none"),
+                Some("the job shows no use of the token, so add permissions: {} to this job"),
             ),
         ]
     );

@@ -1,0 +1,733 @@
+mod github_command_line_permissions;
+mod job_token_holders;
+mod published_action_permissions;
+mod script_token_use;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use actionlint_project_model::step_shells::{CustomShells, ShellDialect};
+use actionlint_project_model::{
+    ActionDeclaration, Project, ProjectDocument, StepPosition, StepSite, UsesResolution,
+    UsesSiteId, steps_of_sequence_owner,
+};
+use actionlint_run_script_reading::{
+    ScriptReaderChoice, ScriptReaderLanguage, read_shell_commands, script_reader_choice,
+};
+use actionlint_workflow_documents::model::{
+    ActionExecution, ActionHost, ActionManifest, CalledWorkflowSecrets, Container, Job, JobKind,
+    PermissionGrant, PermissionScope, Permissions, ReusableWorkflowCallJob, RunScriptStep,
+    ScalarValue, Step, StepExecution, StepInputs, StepRunningJob, StepSequenceItems,
+    StepSequenceOwner, Templated, TemplatedMappingEntry, TriggerEvent, TriggerEventName,
+    UsesActionStep, UsesReference, UsesSpecification, Workflow,
+};
+use actionlint_workflow_documents::model_queries::{
+    RunnerPlatform, StaticCondition, runner_knowledge_of_job, static_condition,
+};
+
+use crate::permission_levels::{AccessRank, access_of, all_permission_scopes};
+use crate::token_permissions_a_job_needs::job_token_holders::JobTokenHolders;
+use crate::token_permissions_a_job_needs::published_action_permissions::{
+    PermissionCondition, PublishedActionPermissions, published_permissions_of,
+    uses_the_token_only_for_public_downloads_or_never,
+};
+use crate::token_permissions_a_job_needs::script_token_use::{CommandsOfAScript, ScriptTokenUse};
+
+/// Something in a job that gets the job token, or can get it, and whose permissions no source
+/// tells.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum TokenUseWithoutAKnownNeed {
+    Action(String),
+    CalledWorkflow(String),
+    Command(String),
+    ScriptInShell(String),
+}
+
+/// The permissions that the steps of a job show, and what the job holds besides them.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct TokenPermissionsAJobNeeds {
+    access: BTreeMap<PermissionScope, AccessRank>,
+    uses_without_a_known_need: BTreeSet<TokenUseWithoutAKnownNeed>,
+    /// A script file of the repository can run `git push` with the credentials that
+    /// `actions/checkout` leaves.
+    runs_a_repository_script_with_git_credentials: bool,
+}
+
+impl TokenPermissionsAJobNeeds {
+    /// Whether the job holds nothing that can need more than [`access`](Self::access).
+    pub(crate) fn are_certain(&self) -> bool {
+        self.uses_without_a_known_need.is_empty()
+            && !self.runs_a_repository_script_with_git_credentials
+    }
+
+    pub(crate) fn access(&self) -> &BTreeMap<PermissionScope, AccessRank> {
+        &self.access
+    }
+
+    pub(crate) fn uses_without_a_known_need(&self) -> &BTreeSet<TokenUseWithoutAKnownNeed> {
+        &self.uses_without_a_known_need
+    }
+
+    fn add(&mut self, scope: PermissionScope, access: AccessRank) {
+        let known = self.access.entry(scope).or_insert(access);
+        *known = access.max(*known);
+    }
+
+    fn add_unknown(&mut self, token_use: TokenUseWithoutAKnownNeed) {
+        self.uses_without_a_known_need.insert(token_use);
+    }
+}
+
+/// The credentials that a step leaves for the steps after it.
+#[derive(Debug, Clone, Default)]
+struct CredentialsOfAJob {
+    git_credentials_hold_the_job_token: bool,
+    github_command_line_is_logged_in: bool,
+    /// A script wrote the job token to the file that `GITHUB_ENV` names.
+    runner_environment_file_holds_the_job_token: bool,
+    container_registry_login: ContainerRegistryLogin,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+enum ContainerRegistryLogin {
+    #[default]
+    NotLoggedIn,
+    LoggedInWithTheJobToken {
+        login: TokenUseWithoutAKnownNeed,
+    },
+    LoggedInAndUsed,
+}
+
+impl CredentialsOfAJob {
+    fn log_in_to_the_container_registry(&mut self, login: TokenUseWithoutAKnownNeed) {
+        self.container_registry_login = ContainerRegistryLogin::LoggedInWithTheJobToken { login };
+    }
+
+    fn explain_the_container_registry_login(&mut self) {
+        if self.container_registry_login != ContainerRegistryLogin::NotLoggedIn {
+            self.container_registry_login = ContainerRegistryLogin::LoggedInAndUsed;
+        }
+    }
+
+    fn push_images(&mut self, needs: &mut TokenPermissionsAJobNeeds) {
+        if self.container_registry_login != ContainerRegistryLogin::NotLoggedIn {
+            needs.add(PermissionScope::Packages, AccessRank::Write);
+        }
+        self.explain_the_container_registry_login();
+    }
+}
+
+pub(crate) fn token_permissions_a_job_needs(
+    project: &Project,
+    document: &ProjectDocument,
+    workflow: &Workflow,
+    job: &Job,
+) -> TokenPermissionsAJobNeeds {
+    let mut reading = JobReading {
+        project,
+        workflow_runs_on_pull_requests: runs_on_pull_requests(workflow),
+        platform: runner_knowledge_of_job(job).platform,
+        credentials: CredentialsOfAJob::default(),
+        documents_around: Vec::new(),
+        needs: TokenPermissionsAJobNeeds::default(),
+    };
+    reading.read_job(document, workflow, job, &JobTokenHolders::default());
+    reading.needs
+}
+
+fn runs_on_pull_requests(workflow: &Workflow) -> bool {
+    workflow
+        .triggers
+        .iter()
+        .flat_map(|triggers| &triggers.triggers)
+        .any(|trigger| {
+            matches!(
+                trigger.event.value,
+                TriggerEventName::Known(
+                    TriggerEvent::PullRequest
+                        | TriggerEvent::PullRequestReview
+                        | TriggerEvent::PullRequestReviewComment
+                        | TriggerEvent::PullRequestTarget
+                )
+            )
+        })
+}
+
+struct JobReading<'project> {
+    project: &'project Project,
+    workflow_runs_on_pull_requests: bool,
+    platform: RunnerPlatform,
+    credentials: CredentialsOfAJob,
+    /// The called workflows and composite actions around the current step, outermost first.
+    documents_around: Vec<&'project ProjectDocument>,
+    needs: TokenPermissionsAJobNeeds,
+}
+
+impl<'project> JobReading<'project> {
+    fn read_job(
+        &mut self,
+        document: &'project ProjectDocument,
+        workflow: &'project Workflow,
+        job: &'project Job,
+        holders: &JobTokenHolders,
+    ) {
+        match &job.kind {
+            JobKind::StepRunning(step_running) => {
+                let holders = holders
+                    .with_environment(workflow.environment_variables.as_ref())
+                    .with_environment(step_running.environment_variables.as_ref());
+                self.credentials = CredentialsOfAJob::default();
+                self.platform = runner_knowledge_of_job(job).platform;
+                self.read_container_credentials(step_running, &holders);
+                self.read_steps(document, StepSequenceOwner::Job { workflow, job }, &holders);
+                if let ContainerRegistryLogin::LoggedInWithTheJobToken { login } =
+                    std::mem::take(&mut self.credentials.container_registry_login)
+                {
+                    self.needs.add_unknown(login);
+                }
+            }
+            JobKind::ReusableWorkflowCall(call) => {
+                self.read_reusable_workflow_call(document, call, holders);
+            }
+        }
+    }
+
+    /// GitHub fails the run at startup when a job of the called workflow declares more access than
+    /// the caller grants.
+    fn read_reusable_workflow_call(
+        &mut self,
+        document: &'project ProjectDocument,
+        call: &'project ReusableWorkflowCallJob,
+        holders: &JobTokenHolders,
+    ) {
+        let Some(uses) = &call.uses else {
+            return;
+        };
+        let unknown = TokenUseWithoutAKnownNeed::CalledWorkflow(uses.text.value.clone());
+        let resolution = self
+            .project
+            .uses_resolution(UsesSiteId::job(document.id(), uses));
+        let callee = match resolution {
+            Some(UsesResolution::ReusableWorkflow(callee)) => self.project.document(callee),
+            Some(
+                UsesResolution::Action(_)
+                | UsesResolution::LocalWorkflowFileMissing
+                | UsesResolution::DependsOnCallerCheckout,
+            )
+            | None => None,
+        };
+        let Some((callee, workflow)) = callee.and_then(|callee| Some((callee, callee.workflow()?)))
+        else {
+            self.needs.add_unknown(unknown);
+            return;
+        };
+        if self.is_inside(callee) {
+            return;
+        }
+        let holders =
+            JobTokenHolders::of_called_workflow(secrets_with_the_job_token(call, holders));
+        self.documents_around.push(callee);
+        for job in workflow.jobs.iter().flat_map(|jobs| &jobs.jobs) {
+            match job.permissions.as_ref().or(workflow.permissions.as_ref()) {
+                Some(permissions) => self.read_declared_permissions(permissions, &unknown),
+                None => self.read_job(callee, workflow, job, &holders),
+            }
+        }
+        self.documents_around.pop();
+    }
+
+    fn read_declared_permissions(
+        &mut self,
+        permissions: &Permissions,
+        unknown: &TokenUseWithoutAKnownNeed,
+    ) {
+        match &permissions.grant {
+            PermissionGrant::ReadAll | PermissionGrant::WriteAll => {
+                self.needs.add_unknown(unknown.clone());
+            }
+            PermissionGrant::PerScope(_) => {
+                for (scope, _) in all_permission_scopes() {
+                    let access = access_of(permissions, scope);
+                    if access != AccessRank::NoAccess {
+                        self.needs.add(scope, access);
+                    }
+                }
+            }
+        }
+    }
+
+    fn is_inside(&self, document: &ProjectDocument) -> bool {
+        self.documents_around
+            .iter()
+            .any(|around| around.id() == document.id())
+    }
+
+    /// The job token opens the container registry of GitHub, `ghcr.io`.
+    ///
+    /// - [Working with the Container registry][container-registry]
+    ///
+    /// [container-registry]: https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-in-a-github-actions-workflow
+    fn read_container_credentials(&mut self, job: &StepRunningJob, holders: &JobTokenHolders) {
+        let services = job
+            .services
+            .as_ref()
+            .and_then(Templated::literal)
+            .into_iter()
+            .flat_map(|services| &services.entries)
+            .filter_map(|entry| match entry {
+                TemplatedMappingEntry::Named { value, .. }
+                | TemplatedMappingEntry::ComputedName { value, .. } => Some(value),
+                TemplatedMappingEntry::Inserted { .. } => None,
+            });
+        for container in job.container.iter().chain(services) {
+            let Some(Container::Configured(configuration)) = container.literal() else {
+                continue;
+            };
+            let pulls_with_the_job_token = configuration
+                .credentials
+                .as_ref()
+                .and_then(Templated::literal)
+                .and_then(|credentials| credentials.password.as_ref())
+                .is_some_and(|password| holders.reaches_text(password));
+            if pulls_with_the_job_token {
+                self.needs.add(PermissionScope::Packages, AccessRank::Read);
+            }
+        }
+    }
+
+    fn read_steps(
+        &mut self,
+        document: &'project ProjectDocument,
+        owner: StepSequenceOwner<'project>,
+        holders: &JobTokenHolders,
+    ) {
+        for step in steps_of_sequence_owner(owner) {
+            let mut holders = holders.with_environment(step.environment_variables());
+            if self.credentials.runner_environment_file_holds_the_job_token {
+                holders.add_variable_from_an_earlier_step();
+            }
+            match &step.execution {
+                StepExecution::RunScript(run) => {
+                    if static_condition(run.condition.as_ref()) != StaticCondition::ConstantFalse {
+                        self.read_run_step(document, owner, step, run, holders);
+                    }
+                }
+                StepExecution::UsesAction(uses_step) => {
+                    if static_condition(uses_step.condition.as_ref())
+                        != StaticCondition::ConstantFalse
+                    {
+                        self.read_uses_step(document, uses_step, &holders);
+                    }
+                }
+                StepExecution::WaitForBackgroundSteps(_)
+                | StepExecution::WaitForAllBackgroundSteps(_)
+                | StepExecution::CancelBackgroundStep(_)
+                | StepExecution::Ambiguous(_)
+                | StepExecution::Undetermined => {}
+            }
+        }
+    }
+
+    fn read_run_step(
+        &mut self,
+        document: &'project ProjectDocument,
+        owner: StepSequenceOwner<'project>,
+        step: &'project Step,
+        run: &'project RunScriptStep,
+        holders: JobTokenHolders,
+    ) {
+        let Some(script) = &run.script_text else {
+            return;
+        };
+        let shell = StepSite {
+            document,
+            owner,
+            step,
+            position: StepPosition::Sequential {
+                earlier: StepSequenceItems::StepsOnly(&[]),
+            },
+        }
+        .effective_shell();
+        let commands = match script_reader_choice(shell, self.platform, &CustomShells::default()) {
+            ScriptReaderChoice::ShellStopsBeforeTheScript => return,
+            ScriptReaderChoice::ReadsTheScriptAs(ScriptReaderLanguage::PosixShell(dialect)) => {
+                shell_commands_of(&script.text, dialect)
+            }
+            ScriptReaderChoice::ReadsTheScriptAs(ScriptReaderLanguage::Python) => {
+                CommandsOfAScript::Unread {
+                    shell: "python".to_owned(),
+                }
+            }
+            ScriptReaderChoice::ReadsTheScriptAs(ScriptReaderLanguage::JavaScript) => {
+                CommandsOfAScript::Unread {
+                    shell: "node".to_owned(),
+                }
+            }
+            ScriptReaderChoice::ReadsTheScriptAs(ScriptReaderLanguage::Rust) => {
+                CommandsOfAScript::Unread {
+                    shell: "rust".to_owned(),
+                }
+            }
+            ScriptReaderChoice::LanguageWithoutReader { command, .. } => {
+                CommandsOfAScript::Unread { shell: command }
+            }
+            // The runner picks bash or pwsh, and most scripts of such a job run in both.
+            ScriptReaderChoice::Unread(_) => shell_commands_of(&script.text, ShellDialect::Bash),
+        };
+        ScriptTokenUse::new(
+            &script.text,
+            holders,
+            &mut self.credentials,
+            &mut self.needs,
+        )
+        .read(commands);
+    }
+
+    fn read_uses_step(
+        &mut self,
+        document: &'project ProjectDocument,
+        uses_step: &'project UsesActionStep,
+        holders: &JobTokenHolders,
+    ) {
+        let Some(uses) = &uses_step.uses else {
+            return;
+        };
+        let inputs = GivenInputs {
+            inputs: uses_step.inputs.as_ref(),
+            holders,
+        };
+        let action = name_of_repository_action(uses);
+        match action.as_deref() {
+            Some("actions/checkout") => self.read_checkout(&inputs),
+            Some("docker/login-action") => self.read_container_registry_login(uses, &inputs),
+            Some("docker/build-push-action" | "docker/bake-action") => {
+                let pushes = inputs.may_be_true("push")
+                    || ["outputs", "set"].iter().any(|input| {
+                        inputs.literal_text(input).is_some_and(|text| {
+                            text.contains("push=true") || text.contains("type=registry")
+                        })
+                    });
+                if pushes {
+                    self.credentials.push_images(&mut self.needs);
+                } else {
+                    self.credentials.explain_the_container_registry_login();
+                }
+            }
+            Some(action) if uses_the_token_only_for_public_downloads_or_never(action) => {}
+            Some(action) => match published_permissions_of(action) {
+                Some(published) => self.read_published_permissions(published, uses, &inputs),
+                None => self.read_action_without_published_permissions(document, uses, &inputs),
+            },
+            None => self.read_action_without_published_permissions(document, uses, &inputs),
+        }
+    }
+
+    /// - the permission: [`README.md`, lines 379 to 384][recommended-permissions]
+    /// - the credentials that stay for `git`: [`README.md`, line 33][persisted-credentials]
+    ///
+    /// [recommended-permissions]: https://github.com/actions/checkout/blob/f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a/README.md#L379-L384
+    /// [persisted-credentials]: https://github.com/actions/checkout/blob/f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a/README.md#L33
+    fn read_checkout(&mut self, inputs: &GivenInputs<'_>) {
+        let other_repository = inputs.literal_text("repository").is_some();
+        if other_repository || !inputs.authenticate_with_the_job_token("token") {
+            return;
+        }
+        self.needs.add(PermissionScope::Contents, AccessRank::Read);
+        let keeps_credentials = inputs
+            .literal_text("persist-credentials")
+            .is_none_or(|text| !text.eq_ignore_ascii_case("false"));
+        self.credentials.git_credentials_hold_the_job_token =
+            keeps_credentials && !inputs.is_given("ssh-key");
+    }
+
+    /// - the job token as the password of `ghcr.io`: [`README.md`, lines 95 to 115][login]
+    ///
+    /// [login]: https://github.com/docker/login-action/blob/be95718e9f639f05753fc571b0211d34cd48e08b/README.md#L95-L115
+    fn read_container_registry_login(
+        &mut self,
+        uses: &UsesSpecification,
+        inputs: &GivenInputs<'_>,
+    ) {
+        if inputs.is_given("password") && inputs.authenticate_with_the_job_token("password") {
+            self.needs.add(PermissionScope::Packages, AccessRank::Read);
+            self.credentials
+                .log_in_to_the_container_registry(TokenUseWithoutAKnownNeed::Action(
+                    uses.text.value.clone(),
+                ));
+        }
+    }
+
+    fn read_published_permissions(
+        &mut self,
+        published: &PublishedActionPermissions,
+        uses: &UsesSpecification,
+        inputs: &GivenInputs<'_>,
+    ) {
+        let asks_for_repository_access = published
+            .permissions
+            .iter()
+            .any(|permission| permission.scope != PermissionScope::IdToken);
+        let another_token_in_the_environment = asks_for_repository_access
+            && inputs.holders.variable_holds_the_job_token("GITHUB_TOKEN") == Some(false)
+            && published
+                .token_input
+                .is_none_or(|input| !inputs.is_given(input));
+        if another_token_in_the_environment {
+            self.needs
+                .add_unknown(TokenUseWithoutAKnownNeed::Action(uses.text.value.clone()));
+            return;
+        }
+        let authenticates_with_the_job_token = published
+            .token_input
+            .is_none_or(|input| inputs.authenticate_with_the_job_token(input));
+        for permission in published.permissions {
+            let asks_for_an_open_id_connect_token = permission.scope == PermissionScope::IdToken;
+            if (authenticates_with_the_job_token || asks_for_an_open_id_connect_token)
+                && self.condition_holds(permission.condition, inputs)
+            {
+                self.needs.add(permission.scope, permission.access);
+            }
+        }
+    }
+
+    fn condition_holds(&self, condition: PermissionCondition, inputs: &GivenInputs<'_>) -> bool {
+        match condition {
+            PermissionCondition::EveryUse => true,
+            PermissionCondition::InputMayBeTrue(input) => inputs.may_be_true(input),
+            PermissionCondition::InputIsGiven(input) => inputs.is_given(input),
+            PermissionCondition::InputIsMissing(input) => !inputs.is_given(input),
+            PermissionCondition::InputHoldsAnotherValueThan(input, value) => {
+                inputs.is_given(input) && inputs.literal_text(input) != Some(value)
+            }
+            PermissionCondition::FirstInputIsGivenAndSecondIsMissing(first, second) => {
+                inputs.is_given(first) && !inputs.is_given(second)
+            }
+            PermissionCondition::WorkflowRunsOnPullRequests => self.workflow_runs_on_pull_requests,
+            PermissionCondition::GitCredentialsHoldTheJobToken => {
+                self.credentials.git_credentials_hold_the_job_token
+            }
+        }
+    }
+
+    /// A job without `permissions` gets no OpenID Connect token, so an action that asks for one
+    /// fails there with every proposal and without one.
+    ///
+    /// - [OpenID Connect reference][required-permission]
+    ///
+    /// [required-permission]: https://docs.github.com/en/actions/reference/security/oidc#required-permission
+    fn read_action_without_published_permissions(
+        &mut self,
+        document: &'project ProjectDocument,
+        uses: &'project UsesSpecification,
+        inputs: &GivenInputs<'_>,
+    ) {
+        let unknown = TokenUseWithoutAKnownNeed::Action(uses.text.value.clone());
+        let gets_the_job_token = inputs.hold_the_job_token()
+            || inputs
+                .holders
+                .variables_with_the_job_token()
+                .next()
+                .is_some();
+        if let UsesReference::ContainerImage { .. } = uses.reference {
+            if gets_the_job_token {
+                self.needs.add_unknown(unknown);
+            }
+            return;
+        }
+        let resolution = self
+            .project
+            .uses_resolution(UsesSiteId::step(document.id(), uses));
+        let action = match resolution {
+            Some(UsesResolution::Action(action)) => self.project.action(action),
+            Some(
+                UsesResolution::ReusableWorkflow(_)
+                | UsesResolution::LocalWorkflowFileMissing
+                | UsesResolution::DependsOnCallerCheckout,
+            )
+            | None => None,
+        };
+        let action_document = match action.map(|action| &action.declaration) {
+            Some(ActionDeclaration::ManifestFile { manifest }) => self.project.document(*manifest),
+            Some(
+                ActionDeclaration::DockerfileWithoutManifest { .. }
+                | ActionDeclaration::ContainerImageInUses { .. },
+            ) => {
+                if gets_the_job_token {
+                    self.needs.add_unknown(unknown);
+                }
+                return;
+            }
+            None => None,
+        };
+        let Some((action_document, manifest)) =
+            action_document.and_then(|document| Some((document, document.action_manifest()?)))
+        else {
+            self.needs.add_unknown(unknown);
+            return;
+        };
+        let inputs_with_the_job_token = inputs.names_with_the_job_token_in(manifest);
+        match manifest.runs.as_ref().map(|runs| &runs.execution) {
+            Some(ActionExecution::Composite(_)) => {
+                if self.is_inside(action_document) {
+                    return;
+                }
+                let holders = inputs
+                    .holders
+                    .inside_composite_action(inputs_with_the_job_token);
+                self.documents_around.push(action_document);
+                self.read_steps(
+                    action_document,
+                    StepSequenceOwner::CompositeAction { manifest },
+                    &holders,
+                );
+                self.documents_around.pop();
+            }
+            Some(ActionExecution::JavaScript(_) | ActionExecution::Container(_)) => {
+                if gets_the_job_token || !inputs_with_the_job_token.is_empty() {
+                    self.needs.add_unknown(unknown);
+                }
+            }
+            Some(ActionExecution::Plugin(_) | ActionExecution::Undetermined) | None => {
+                self.needs.add_unknown(unknown);
+            }
+        }
+    }
+}
+
+fn shell_commands_of(script: &str, dialect: ShellDialect) -> CommandsOfAScript {
+    match read_shell_commands(script, dialect) {
+        Ok(commands) => CommandsOfAScript::Read(commands),
+        Err(_) => CommandsOfAScript::Unread {
+            shell: match dialect {
+                ShellDialect::Bash => "bash".to_owned(),
+                ShellDialect::Sh => "sh".to_owned(),
+            },
+        },
+    }
+}
+
+/// `owner/repository/path` in lower case, for an action of github.com.
+fn name_of_repository_action(uses: &UsesSpecification) -> Option<String> {
+    let UsesReference::Repository(reference) = &uses.reference else {
+        return None;
+    };
+    if !matches!(
+        reference.host,
+        ActionHost::DefaultHost | ActionHost::SelfHost
+    ) {
+        return None;
+    }
+    let subpath = reference
+        .subpath
+        .as_deref()
+        .map(|path| format!("/{}", path.trim_matches('/')))
+        .unwrap_or_default();
+    Some(format!("{}/{}{subpath}", reference.owner, reference.repository).to_ascii_lowercase())
+}
+
+fn secrets_with_the_job_token(
+    call: &ReusableWorkflowCallJob,
+    holders: &JobTokenHolders,
+) -> BTreeSet<String> {
+    let Some(CalledWorkflowSecrets::Passed(secrets)) = &call.secrets else {
+        return BTreeSet::new();
+    };
+    secrets
+        .entries
+        .iter()
+        .filter_map(|entry| match entry {
+            TemplatedMappingEntry::Named { name, value } => holders
+                .reaches_text::<ScalarValue>(value)
+                .then(|| name.value.to_ascii_lowercase()),
+            TemplatedMappingEntry::ComputedName { .. } | TemplatedMappingEntry::Inserted { .. } => {
+                None
+            }
+        })
+        .collect()
+}
+
+/// The `with` of a step, read with the places that hold the job token.
+struct GivenInputs<'step> {
+    inputs: Option<&'step Templated<StepInputs>>,
+    holders: &'step JobTokenHolders,
+}
+
+impl<'step> GivenInputs<'step> {
+    fn named(&self) -> impl Iterator<Item = (&'step str, &'step Templated<String>)> {
+        self.inputs
+            .and_then(Templated::literal)
+            .into_iter()
+            .flat_map(|inputs| &inputs.entries)
+            .filter_map(|entry| match entry {
+                TemplatedMappingEntry::Named { name, value } => Some((name.value.as_str(), value)),
+                TemplatedMappingEntry::ComputedName { .. }
+                | TemplatedMappingEntry::Inserted { .. } => None,
+            })
+    }
+
+    fn value_of(&self, input: &str) -> Option<&'step Templated<String>> {
+        self.named()
+            .find(|(name, _)| name.eq_ignore_ascii_case(input))
+            .map(|(_, value)| value)
+    }
+
+    /// The text of an input that is written without an expression and holds more than white space.
+    fn literal_text(&self, input: &str) -> Option<&'step str> {
+        self.value_of(input)?
+            .literal()
+            .map(|text| text.trim())
+            .filter(|text| !text.is_empty())
+    }
+
+    fn is_given(&self, input: &str) -> bool {
+        self.value_of(input)
+            .is_some_and(|value| value.literal().is_none_or(|text| !text.trim().is_empty()))
+    }
+
+    fn may_be_true(&self, input: &str) -> bool {
+        self.is_given(input)
+            && self
+                .literal_text(input)
+                .is_none_or(|text| text.eq_ignore_ascii_case("true"))
+    }
+
+    /// Whether the action uses the job token, which it does without the input.
+    fn authenticate_with_the_job_token(&self, token_input: &str) -> bool {
+        !self.is_given(token_input)
+            || self
+                .value_of(token_input)
+                .is_some_and(|value| self.holders.reaches_text(value))
+    }
+
+    fn hold_the_job_token(&self) -> bool {
+        match self.inputs {
+            None => false,
+            Some(Templated::Literal(_)) => self
+                .named()
+                .any(|(_, value)| self.holders.reaches_text(value)),
+            Some(whole @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
+                self.holders.reaches_text(whole)
+            }
+        }
+    }
+
+    fn names_with_the_job_token_in(&self, manifest: &ActionManifest) -> BTreeSet<String> {
+        let inside_the_manifest = JobTokenHolders::default();
+        let declared_defaults = manifest
+            .inputs
+            .iter()
+            .flat_map(|section| &section.declarations)
+            .filter(|input| self.value_of(&input.id.value).is_none())
+            .filter(|input| {
+                input
+                    .default
+                    .as_ref()
+                    .is_some_and(|default| inside_the_manifest.reaches_text(default))
+            })
+            .map(|input| input.id.value.to_ascii_lowercase());
+        let given = self
+            .named()
+            .filter(|(_, value)| self.holders.reaches_text(*value))
+            .map(|(name, _)| name.to_ascii_lowercase());
+        declared_defaults.chain(given).collect()
+    }
+}

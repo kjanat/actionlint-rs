@@ -43,7 +43,7 @@ and `actionlint-plugin-host` has the one that loads plugins.
 | A function, a context, a type or the taint of an expression               | `actionlint-github-actions-expressions`                                        |
 | The payload of an event                                                   | `github_event_payloads` of `actionlint-project-model`                          |
 | A `shell:` command: its language, interpreter and options                 | `step_shells` of `actionlint-project-model`                                    |
-| What a script reads, prints or writes                                     | `actionlint-run-script-reading`                                                |
+| What a script reads, runs, prints or writes                               | `actionlint-run-script-reading`                                                |
 | A configuration key                                                       | `actionlint::configuration`                                                    |
 | A report format                                                           | `actionlint::report_rendering`                                                 |
 | A key in the JSON of a finding                                            | `actionlint_diagnostic::serialized_findings`                                   |
@@ -95,7 +95,7 @@ A package of `crates/` lies in the directory with its name.
 | `actionlint-workflow-documents`                             | `portable`         | `read_document`: one workflow or action manifest as a typed model, with queries on that model            | used alone             |
 | `actionlint-project-model`                                  | `portable`         | host traits, loading, the resolved `Project`, call graph, step shells, typed expressions, runner support | used alone             |
 | `actionlint-rule-analysis`                                  | `portable`         | `Rule`, subjects, `analyze`, external rule providers, rule enablement, suppression                       | used alone             |
-| `actionlint-run-script-reading`                             | `portable`         | variables, output and runner file writes of bash, sh, Python, JavaScript, TypeScript and Rust scripts    | dependency             |
+| `actionlint-run-script-reading`                             | `portable`         | variables, output and runner file writes of scripts in six languages, commands of bash and sh scripts    | dependency             |
 | `actionlint-builtin-rules`                                  | `portable`         | the rules, their Go names, workflow command lines, runner file records                                   | used alone             |
 | `actionlint`                                                | `portable`         | the check pipeline, settings, configuration file and its edits, report formats, rule listing             | used alone             |
 | `actionlint-language-server`                                | `portable`         | the session over JSON-RPC messages, the caller-driven server, editor features                            | used alone, dependency |

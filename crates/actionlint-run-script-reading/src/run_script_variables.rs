@@ -15,6 +15,7 @@ use shuck_semantic::{
     build_with_observer_with_options,
 };
 
+use crate::shell_commands::{ShellCommand, shell_command_of};
 use crate::shell_variable_name::ShellVariableName;
 use crate::template_places::{DataArgumentWord, data_argument_words};
 
@@ -213,7 +214,7 @@ pub(crate) const TEMPLATE_BYTE_STAND_IN: u8 = b'.';
 const LINE_CONTINUATION: &str = "\\\n";
 
 /// A bash or sh run script parsed once, with the variables it reads and sets and the names of
-/// the functions it declares.
+/// the functions it declares and the commands it runs.
 pub(crate) struct ParsedShellScript {
     pub(crate) source: String,
     pub(crate) template_ranges: Vec<Range<usize>>,
@@ -221,6 +222,7 @@ pub(crate) struct ParsedShellScript {
     pub(crate) variables: RunScriptVariables,
     pub(crate) function_names: BTreeSet<String>,
     pub(crate) data_arguments: Vec<DataArgumentWord>,
+    pub(crate) commands: Vec<ShellCommand>,
 }
 
 pub fn read_run_script_variables(
@@ -285,6 +287,7 @@ fn parse_masked_script(
         found: RunScriptVariables::default(),
         here_documents_without_their_closing_line: Vec::new(),
         data_arguments: Vec::new(),
+        commands: Vec::new(),
     };
     let model = build_with_observer_with_options(
         &parsed.file,
@@ -295,6 +298,7 @@ fn parse_masked_script(
     );
     let unclosed = commands.here_documents_without_their_closing_line;
     let data_arguments = commands.data_arguments;
+    let commands_of_the_script = commands.commands;
     if delimiter_continuations == DelimiterContinuations::JoinOnce
         && let Some(joined) = source_with_delimiter_continuations_joined(&source, &unclosed)
     {
@@ -361,6 +365,7 @@ fn parse_masked_script(
         variables: found,
         function_names,
         data_arguments,
+        commands: commands_of_the_script,
     })
 }
 
@@ -659,6 +664,7 @@ struct CommandReader<'source> {
     found: RunScriptVariables,
     here_documents_without_their_closing_line: Vec<HereDocumentWithoutItsClosingLine>,
     data_arguments: Vec<DataArgumentWord>,
+    commands: Vec<ShellCommand>,
 }
 
 struct HereDocumentWithoutItsClosingLine {
@@ -692,6 +698,7 @@ impl<'a> TraversalObserver<'a> for CommandReader<'_> {
 
     fn enter_command(&mut self, command: &Command, _scope: ScopeId, _flow: FlowContext) {
         self.read_words_of(command);
+        self.commands.extend(shell_command_of(command, self.source));
         if let Command::Simple(simple) = command {
             self.data_arguments
                 .extend(data_argument_words(simple, self.source));
