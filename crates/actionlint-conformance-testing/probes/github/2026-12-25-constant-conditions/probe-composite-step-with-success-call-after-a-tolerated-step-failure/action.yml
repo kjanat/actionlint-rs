@@ -1,0 +1,13 @@
+name: probe-composite-step-with-success-call-after-a-tolerated-step-failure
+description: Composite step with the condition success() after a step failure that continue-on-error tolerates
+runs:
+  using: composite
+  steps:
+    - run: exit 1
+      shell: bash
+      continue-on-error: true
+    - if: success()
+      run: echo "the composite step with success() ran"
+      shell: bash
+    - run: echo "the composite step without a condition ran"
+      shell: bash

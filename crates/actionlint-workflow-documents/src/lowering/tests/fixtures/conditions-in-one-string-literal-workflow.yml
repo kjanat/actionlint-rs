@@ -1,0 +1,12 @@
+on: push
+jobs:
+  a:
+    runs-on: x
+    if: ${{ 'false' }}
+    steps:
+      - run: a
+        if: ${{ 'always()' }}
+      - run: b
+        if: "${{ '' }}"
+      - run: c
+        if: ${{ ' ' }}

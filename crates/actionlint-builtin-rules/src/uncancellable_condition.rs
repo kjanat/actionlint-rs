@@ -6,9 +6,7 @@ use actionlint_rule_analysis::rule_interface::{
     ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_rule_analysis::subjects::Condition;
-use actionlint_workflow_documents::model::{
-    Condition as ConditionValue, EmbeddedExpression, Templated,
-};
+use actionlint_workflow_documents::model::{Condition as ConditionValue, EmbeddedExpression};
 
 /// The Go implementation ships this rule disabled.
 ///
@@ -85,11 +83,10 @@ impl Rule for UncancellableCondition {
         }
         let (embedded, wrapper) = match subject.condition {
             ConditionValue::Implicit(expression) => (expression.as_ref(), Wrapper::Bare),
-            ConditionValue::Templated(Templated::SingleExpression(expression)) => {
+            ConditionValue::SingleExpression(expression) => {
                 (expression.as_ref(), Wrapper::Delimited)
             }
-            ConditionValue::Templated(Templated::Literal(_) | Templated::Interpolated(_))
-            | ConditionValue::Empty { .. } => return,
+            ConditionValue::Interpolated(_) | ConditionValue::Empty { .. } => return,
         };
         if !embedded.syntax_errors.is_empty() || !ignores_cancellation(&embedded.expression) {
             return;

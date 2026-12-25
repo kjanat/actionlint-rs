@@ -1,0 +1,9 @@
+name: n
+description: d
+runs:
+  using: node24
+  main: main.js
+  pre: pre.js
+  pre-if: "${{ false }} "
+  post: post.js
+  post-if: " ${{ false }}"

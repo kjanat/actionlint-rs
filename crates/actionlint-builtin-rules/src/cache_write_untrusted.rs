@@ -5,7 +5,7 @@ use actionlint_rule_analysis::rule_interface::{
 use actionlint_rule_analysis::subjects::{BlockSite, BlockView, CacheModeDeclaration};
 use actionlint_workflow_documents::model::{CacheMode, Job, Spanned, Workflow};
 
-use crate::trigger_trust::low_trust_event_names;
+use crate::trigger_trust::{condition_restricts_the_job, low_trust_event_names};
 
 pub struct CacheWriteUntrusted;
 
@@ -40,10 +40,9 @@ impl Rule for CacheWriteUntrusted {
             }
         };
         let reaches_unguarded_job = match subject.site {
-            BlockSite::Job { job } => job.condition.is_none(),
-            BlockSite::Workflow => {
-                jobs(workflow).any(|job| job.condition.is_none() && job.cache_mode.is_none())
-            }
+            BlockSite::Job { job } => !condition_restricts_the_job(job),
+            BlockSite::Workflow => jobs(workflow)
+                .any(|job| !condition_restricts_the_job(job) && job.cache_mode.is_none()),
         };
         if !reaches_unguarded_job {
             return;

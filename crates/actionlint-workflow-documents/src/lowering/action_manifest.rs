@@ -1,7 +1,7 @@
 use crate::file_dialects::{ACTION_MANIFEST_DIALECT, check_anchors_and_aliases};
 use crate::lowering::alias_use_sites::alias_uses_of;
 use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
-use crate::lowering::lowerer::{Emptiness, Expressions, Fields, Lowerer};
+use crate::lowering::lowerer::{ConditionPlace, Emptiness, Expressions, Fields, Lowerer};
 use crate::lowering::problems::{Lowered, LoweringProblemKind, ValueDomain};
 use crate::model::{
     ActionExecution, ActionInput, ActionManifest, ActionOutput, ActionOutputValue, ActionRuns,
@@ -265,7 +265,7 @@ impl Lowerer {
     ) -> Option<crate::model::Condition> {
         fields
             .value(key)
-            .and_then(|value| self.condition(value, Expressions::Forbidden))
+            .and_then(|value| self.condition(value, ConditionPlace::ActionPreOrPostStage))
     }
 
     fn container_execution(&mut self, fields: &Fields<'_, '_>) -> ContainerExecution {

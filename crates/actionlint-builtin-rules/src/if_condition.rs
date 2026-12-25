@@ -1,16 +1,14 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
+use actionlint_github_actions_expressions::constant_condition_truth::{
+    ConditionTruth, constant_condition_truth,
 };
-use actionlint_github_actions_expressions::runner_values::is_truthy;
 use actionlint_project_model::typed_expressions::ConditionOccurrence;
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_rule_analysis::subjects::Condition;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
-    Condition as ConditionValue, EmbeddedExpression, InterpolatedSegment, Templated,
+    Condition as ConditionValue, EmbeddedExpression, InterpolatedSegment,
 };
 
 pub struct IfCondition;
@@ -44,7 +42,7 @@ impl Rule for IfCondition {
         report: &mut Reporter,
     ) {
         match subject.condition {
-            ConditionValue::Templated(Templated::Interpolated(text)) => {
+            ConditionValue::Interpolated(text) => {
                 let has_text_outside = text.segments.iter().any(|segment| match segment {
                     InterpolatedSegment::Text(text) => !text.value.is_empty(),
                     InterpolatedSegment::Expression(_) => false,
@@ -60,12 +58,8 @@ impl Rule for IfCondition {
                     );
                 }
             }
-            ConditionValue::Templated(Templated::SingleExpression(expression))
-            | ConditionValue::Implicit(expression) => {
+            ConditionValue::SingleExpression(expression) | ConditionValue::Implicit(expression) => {
                 report_constant(expression, report);
-            }
-            ConditionValue::Templated(Templated::Literal(text)) => {
-                report_constant_value(!text.value.is_empty(), text.span, report);
             }
             ConditionValue::Empty { .. } => {}
         }
@@ -76,25 +70,19 @@ fn report_constant(expression: &EmbeddedExpression, report: &mut Reporter) {
     if !expression.syntax_errors.is_empty() {
         return;
     }
-    if let ConstantValue::Known(value) = evaluate_constant(&expression.expression) {
-        report_constant_value(is_truthy(&value), expression.delimited_span, report);
-    }
-}
-
-fn report_constant_value(truthy: bool, span: Span, report: &mut Reporter) {
-    if truthy {
-        report.report(
+    match constant_condition_truth(&expression.expression) {
+        ConditionTruth::AlwaysTrue => report.report(
             &CONSTANT_TRUE_CONDITION,
-            span,
+            expression.delimited_span,
             DiagnosticWording::stating("the condition is always true").with_help("remove it"),
-        );
-    } else {
-        report.report(
+        ),
+        ConditionTruth::AlwaysFalse => report.report(
             &CONSTANT_FALSE_CONDITION,
-            span,
+            expression.delimited_span,
             DiagnosticWording::stating(
                 "the condition is always false, so what it guards never runs",
             ),
-        );
+        ),
+        ConditionTruth::DecidedAtRuntime => {}
     }
 }

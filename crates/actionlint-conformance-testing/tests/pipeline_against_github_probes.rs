@@ -28,6 +28,11 @@ enum GithubVerdict {
     RunCancelledWhileItsJobNeverStarted,
     /// `if: ${{ false }}` skipped the only job, and the run ended as skipped.
     LoadedAndSkippedItsOnlyJob,
+    /// `if: ${{ false }}` skipped the first job, GitHub skipped the jobs that need it, and the run
+    /// ended as skipped.
+    LoadedAndSkippedEveryJob,
+    /// A step of the probe runs `exit 1` to fail.
+    StepFailedOnItsOwnExitCommand,
     Ran,
     /// The run succeeded because `if: ${{ false }}` skipped the job or step that fails.
     RanAndSkippedTheFailingStepOrJob,
@@ -421,6 +426,8 @@ fn run_verdict_of_github(verdict: GithubVerdict) -> RunVerdict {
         | GithubVerdict::RunCancelledWhileItsJobWaitedForARunner
         | GithubVerdict::RunCancelledWhileItsJobNeverStarted
         | GithubVerdict::LoadedAndSkippedItsOnlyJob
+        | GithubVerdict::LoadedAndSkippedEveryJob
+        | GithubVerdict::StepFailedOnItsOwnExitCommand
         | GithubVerdict::Ran
         | GithubVerdict::JobFailedOnARunnerGroupTheProbeRepositoryLacks
         | GithubVerdict::LoadedWithoutARun
@@ -3213,6 +3220,372 @@ const STRING_LITERAL_CONDITIONS: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
+/// GitHub reads a blank condition as an absent one, and the text in a condition of one string
+/// literal as the condition. `success()` ran or skipped a step or job together with one without a
+/// condition. Text around an expression makes a condition true.
+///
+/// ```yaml
+/// if: ''                # run 51732406193 ran the step
+/// if: ${{ '' }}         # runs 51732406270 and 51732406325 ran the job and the composite step
+/// if: false             # run 51732406276 skipped the step
+/// if: 0                 # run 51732406379 skipped the step
+/// if: ${{ false }}      # run 51732406238 skipped the step
+/// if: ${{ 'false' }}    # runs 51732406224 and 51732406146 skipped the job and the composite step
+/// if: ${{ '0' }}        # run 51732406119 skipped the step
+/// if: ${{ 'text' }}     # run 51732396033: "Unrecognized named-value: 'text'" at load, and run
+///                       # 51732406305 failed the step that uses the composite action
+/// if: x ${{ false }}    # runs 51732406286, 51732406278 and 51732406232 ran the step, the job and
+///                       # the composite step
+/// if: "${{ false }} "   # run 51732406199 skipped the step
+/// if: success()         # ran in the first step, run 51732406240
+///                       # ran after a tolerated step failure, runs 51732406258 and 51732406317
+///                       # ran in a job without needs, run 51732406410
+///                       # ran after a need that continue-on-error tolerates, run 51732406235
+///                       # ran in an action after a failed step of the job, run 51732406406
+///                       # skipped after a failed step, run 51732406228
+///                       # skipped after a failed need, run 51732406065
+///                       # skipped after a skipped need, run 51732406241
+/// ```
+const CONSTANT_CONDITIONS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-25-constant-conditions",
+    &[
+        ProbeFile::new(
+            "probe-control-empty-quoted-step-condition.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-empty-string-literal-job-condition.yml",
+            GithubVerdict::Ran,
+        )
+        .with_findings_github_contradicts(&[(
+            Severity::Warning,
+            "if-cond/constant-false-condition",
+        )]),
+        ProbeFile::new(
+            "probe-action-composite-step-with-empty-string-literal-condition.yml",
+            GithubVerdict::Ran,
+        )
+        .with_findings_github_contradicts(&[(
+            Severity::Warning,
+            "if-cond/constant-false-condition",
+        )]),
+        ProbeFile::new(
+            "probe-control-plain-false-step-condition.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(Severity::Warning, "if-cond/constant-false-condition")]),
+        ProbeFile::new("probe-plain-zero-step-condition.yml", GithubVerdict::Ran)
+            .with_required_findings(&[(Severity::Warning, "if-cond/constant-false-condition")]),
+        ProbeFile::new(
+            "probe-false-in-a-string-literal-job-condition.yml",
+            GithubVerdict::LoadedAndSkippedItsOnlyJob,
+        )
+        .with_required_findings(&[(Severity::Warning, "if-cond/constant-false-condition")])
+        .with_findings_github_contradicts(&[(
+            Severity::Warning,
+            "if-cond/constant-true-condition",
+        )]),
+        ProbeFile::new(
+            "probe-action-composite-step-with-false-in-a-string-literal-condition.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(Severity::Warning, "if-cond/constant-false-condition")])
+        .with_findings_github_contradicts(&[(
+            Severity::Warning,
+            "if-cond/constant-true-condition",
+        )]),
+        ProbeFile::new(
+            "probe-zero-in-a-string-literal-step-condition.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(Severity::Warning, "if-cond/constant-false-condition")])
+        .with_findings_github_contradicts(&[(
+            Severity::Warning,
+            "if-cond/constant-true-condition",
+        )]),
+        ProbeFile::new(
+            "probe-word-in-a-string-literal-step-condition.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "expression-reference/unknown-variable")])
+        .with_findings_github_contradicts(&[(
+            Severity::Warning,
+            "if-cond/constant-true-condition",
+        )]),
+        ProbeFile::new(
+            "probe-action-composite-step-with-word-in-a-string-literal-condition.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[(Severity::Error, "expression-reference/unknown-variable")])
+        .with_findings_github_contradicts(&[(
+            Severity::Warning,
+            "if-cond/constant-true-condition",
+        )]),
+        ProbeFile::new(
+            "probe-control-success-call-in-the-first-step.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-success-call-after-a-step-failure-that-continue-on-error-tolerates.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-success-call-after-a-failed-step.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "missing-local-action/local-action-before-checkout",
+        )]),
+        ProbeFile::new(
+            "probe-success-call-in-a-job-without-needs.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-success-call-in-a-job-after-a-failed-need.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "missing-local-action/local-action-before-checkout",
+        )]),
+        ProbeFile::new(
+            "probe-success-call-in-a-job-after-a-skipped-need.yml",
+            GithubVerdict::LoadedAndSkippedEveryJob,
+        ),
+        ProbeFile::new(
+            "probe-success-call-in-a-job-after-a-failed-need-with-continue-on-error.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-action-composite-first-step-with-success-call-after-a-failed-job-step.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "missing-local-action/local-action-not-found",
+        )]),
+        ProbeFile::new(
+            "probe-action-composite-step-with-success-call-after-a-tolerated-step-failure.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-control-false-expression-step-condition.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(Severity::Warning, "if-cond/constant-false-condition")]),
+        ProbeFile::new(
+            "probe-text-before-a-false-expression-in-a-step-condition.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(Severity::Error, "if-cond/text-around-expression")]),
+        ProbeFile::new(
+            "probe-text-before-a-false-expression-in-a-job-condition.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(Severity::Error, "if-cond/text-around-expression")]),
+        ProbeFile::new(
+            "probe-action-composite-step-with-text-before-a-false-expression-in-its-condition.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(Severity::Error, "if-cond/text-around-expression")]),
+        ProbeFile::new(
+            "probe-space-after-a-false-expression-in-a-step-condition.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(Severity::Warning, "if-cond/constant-false-condition")])
+        .with_findings_github_contradicts(&[(Severity::Error, "if-cond/text-around-expression")]),
+    ],
+)
+.with_files_outside_the_workflows_directory(&[
+    (
+        "probe-composite-first-step-with-success-call/action.yml",
+        ".github/actions/probe-composite-first-step-with-success-call/action.yml",
+    ),
+    (
+        "probe-composite-step-with-empty-string-literal-condition/action.yml",
+        ".github/actions/probe-composite-step-with-empty-string-literal-condition/action.yml",
+    ),
+    (
+        "probe-composite-step-with-false-in-a-string-literal-condition/action.yml",
+        ".github/actions/probe-composite-step-with-false-in-a-string-literal-condition/action.yml",
+    ),
+    (
+        "probe-composite-step-with-success-call-after-a-tolerated-step-failure/action.yml",
+        concat!(
+            ".github/actions/",
+            "probe-composite-step-with-success-call-after-a-tolerated-step-failure/action.yml"
+        ),
+    ),
+    (
+        "probe-composite-step-with-text-before-a-false-expression-in-its-condition/action.yml",
+        concat!(
+            ".github/actions/",
+            "probe-composite-step-with-text-before-a-false-expression-in-its-condition/action.yml"
+        ),
+    ),
+    (
+        "probe-composite-step-with-word-in-a-string-literal-condition/action.yml",
+        ".github/actions/probe-composite-step-with-word-in-a-string-literal-condition/action.yml",
+    ),
+]);
+
+/// GitHub ignores whitespace at the two ends of a condition of a workflow job or step. In a
+/// composite step the same whitespace is text.
+///
+/// ```yaml
+/// env: { PROBED: "${{ false }} " }  # run 51735185001 printed "[false ]"
+/// if: "${{ true }} "               # run 51735185473 ran the step
+/// if: " ${{ false }}"              # run 51735185057 skipped the step
+/// if: |                            # run 51735185138 skipped the step
+///   ${{ false }}
+/// if: "${{ false }} "              # run 51735184960 skipped the job, and run 51735185167 ran the
+///                                  # composite step
+/// if: "${{ false }} ${{ false }}"  # run 51735185095 ran the step
+/// if: x ${{ false }}               # run 51735185097 skipped the step after a failed step
+/// if: x ${{ always() }}            # run 51735184941 ran the step after a failed step
+/// if: ${{ ' ' }}                   # run 51735184886 ran the step
+/// if: ${{ 'null' }}                # run 51735184994 skipped the step
+/// if: ${{ 'always' }}              # run 51735180355: "Unrecognized named-value: 'always'" at load
+/// if: ${{ 'text' }}                # run 51735183167: "Unrecognized named-value: 'text'" at load,
+///                                  # on a job
+/// if: success()                    # run 51735184820 skipped the composite step after a failed
+///                                  # one, together with one without a condition
+/// if: always()                     # run 51735184820 ran the composite step after a failed one,
+///                                  # and run 51735185269 ran the job after a failed need
+/// ```
+///
+/// Runs 51735185167 and 51735184820 fetched the commit with a `git fetch` step where the files
+/// here use `actions/checkout`.
+const CONDITION_FOLLOW_UPS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-25-condition-follow-ups",
+    &[
+        ProbeFile::new(
+            "probe-control-space-after-a-false-expression-in-an-env-value.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-control-space-after-a-true-expression-in-a-step-condition.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(Severity::Warning, "if-cond/constant-true-condition")])
+        .with_findings_github_contradicts(&[(Severity::Error, "if-cond/text-around-expression")]),
+        ProbeFile::new(
+            "probe-space-before-a-false-expression-in-a-step-condition.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(Severity::Warning, "if-cond/constant-false-condition")])
+        .with_findings_github_contradicts(&[(Severity::Error, "if-cond/text-around-expression")]),
+        ProbeFile::new(
+            "probe-line-break-after-a-false-expression-in-a-step-condition.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(Severity::Warning, "if-cond/constant-false-condition")])
+        .with_findings_github_contradicts(&[(Severity::Error, "if-cond/text-around-expression")]),
+        ProbeFile::new(
+            "probe-space-after-a-false-expression-in-a-job-condition.yml",
+            GithubVerdict::LoadedAndSkippedItsOnlyJob,
+        )
+        .with_required_findings(&[(Severity::Warning, "if-cond/constant-false-condition")])
+        .with_findings_github_contradicts(&[(Severity::Error, "if-cond/text-around-expression")]),
+        ProbeFile::new(
+            "probe-action-composite-step-with-space-after-a-false-expression-in-its-condition.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(Severity::Error, "if-cond/text-around-expression")]),
+        ProbeFile::new(
+            "probe-space-between-two-false-expressions-in-a-step-condition.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(Severity::Error, "if-cond/text-around-expression")]),
+        ProbeFile::new(
+            "probe-text-before-a-false-expression-in-a-step-condition-after-a-failed-step.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[
+            (
+                Severity::Error,
+                "missing-local-action/local-action-before-checkout",
+            ),
+            (Severity::Error, "if-cond/text-around-expression"),
+        ]),
+        ProbeFile::new(
+            "probe-text-before-an-always-call-in-a-step-condition-after-a-failed-step.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[
+            (
+                Severity::Error,
+                "missing-local-action/local-action-before-checkout",
+            ),
+            (Severity::Error, "if-cond/text-around-expression"),
+        ]),
+        ProbeFile::new(
+            "probe-blank-string-literal-step-condition.yml",
+            GithubVerdict::Ran,
+        )
+        .with_findings_github_contradicts(&[(
+            Severity::Warning,
+            "if-cond/constant-true-condition",
+        )]),
+        ProbeFile::new(
+            "probe-null-in-a-string-literal-step-condition.yml",
+            GithubVerdict::Ran,
+        )
+        .with_required_findings(&[(Severity::Warning, "if-cond/constant-false-condition")])
+        .with_findings_github_contradicts(&[(
+            Severity::Warning,
+            "if-cond/constant-true-condition",
+        )]),
+        ProbeFile::new(
+            "probe-always-word-in-a-string-literal-step-condition.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "expression-call/missing-call")])
+        .with_findings_github_contradicts(&[(
+            Severity::Warning,
+            "if-cond/constant-true-condition",
+        )]),
+        ProbeFile::new(
+            "probe-word-in-a-string-literal-job-condition.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "expression-reference/unknown-variable")])
+        .with_findings_github_contradicts(&[(
+            Severity::Warning,
+            "if-cond/constant-true-condition",
+        )]),
+        ProbeFile::new(
+            "probe-action-composite-step-with-success-call-after-a-failed-composite-step.yml",
+            GithubVerdict::StepFailedOnItsOwnExitCommand,
+        ),
+        ProbeFile::new(
+            "probe-always-call-in-a-job-after-a-failed-need.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[(
+            Severity::Error,
+            "missing-local-action/local-action-before-checkout",
+        )]),
+    ],
+)
+.with_files_outside_the_workflows_directory(&[
+    (
+        "probe-composite-step-with-space-after-a-false-expression-in-its-condition/action.yml",
+        concat!(
+            ".github/actions/",
+            "probe-composite-step-with-space-after-a-false-expression-in-its-condition/action.yml"
+        ),
+    ),
+    (
+        "probe-composite-step-with-success-call-after-a-failed-composite-step/action.yml",
+        concat!(
+            ".github/actions/",
+            "probe-composite-step-with-success-call-after-a-failed-composite-step/action.yml"
+        ),
+    ),
+]);
+
 const GO_DIFFERENCES_PROBE_DIRECTORY: &str = "2026-12-15-go-differences";
 
 const GO_DIFFERENCES_FILES_OUTSIDE_THE_WORKFLOWS_DIRECTORY: &[(&str, &str)] = &[
@@ -4271,7 +4644,9 @@ const MATRIX_EXCLUDE_MATCHING: ProbeDirectory = ProbeDirectory::new(
 const EXCLUDE_THAT_TAKES_NOTHING_OUT: &[(Severity, &str)] =
     &[(Severity::Warning, "matrix/exclude-matches-no-combination")];
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 96] = [
+const PROBE_DIRECTORIES: [&ProbeDirectory; 98] = [
+    &CONSTANT_CONDITIONS,
+    &CONDITION_FOLLOW_UPS,
     &MATRIX_EXCLUDE_MATCHING,
     &ANCHORS_AND_EVENTS,
     &EVENT_KEYS_AND_CACHE_MODE,
@@ -4877,6 +5252,16 @@ fn the_pipeline_loads_and_rejects_the_yaml_document_structures_github_did() {
 #[test]
 fn the_pipeline_runs_the_string_literal_conditions_github_ran() {
     assert_the_pipeline_agrees_with_github(&STRING_LITERAL_CONDITIONS);
+}
+
+#[test]
+fn the_pipeline_reads_constant_conditions_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&CONSTANT_CONDITIONS);
+}
+
+#[test]
+fn the_pipeline_reads_whitespace_text_and_status_calls_in_a_condition_as_github_did() {
+    assert_the_pipeline_agrees_with_github(&CONDITION_FOLLOW_UPS);
 }
 
 #[test]

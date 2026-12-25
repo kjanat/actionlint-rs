@@ -71,9 +71,19 @@ fn swapped_starts_with_ends_with_arguments_follows_the_go_cases() {
         "startsWith('x', null)",
         "contains('push pull_request', github.event_name)",
         "false && startsWith('windows-', matrix.os)",
+        "1 == 2 && startsWith('windows-', matrix.os)",
+        "contains('ab', 'a') || startsWith('windows-', matrix.os)",
     ] {
         similar_asserts::assert_eq!(actual: expression_findings(quiet, rule), expected: [], "{quiet}");
     }
+    let evaluated_after_a_runtime_status = "success() || startsWith('windows-', matrix.os)";
+    similar_asserts::assert_eq!(
+        actual: expression_findings(evaluated_after_a_runtime_status, rule)
+            .into_iter()
+            .map(|(text, _, _)| text)
+            .collect::<Vec<_>>(),
+        expected: ["startsWith('windows-', matrix.os)"]
+    );
 }
 
 #[test]
@@ -133,6 +143,9 @@ fn unsound_ternary_reports_an_always_falsy_middle_operand() {
             "matrix.os && ('' && matrix.task) || 'x'",
             Some("('' && matrix.task)"),
         ),
+        ("matrix.os && 1 == 2 || 'x'", Some("1 == 2")),
+        ("matrix.os && 1 == 1 || 'x'", None),
+        ("matrix.os && matrix.task == 'a' || 'x'", None),
         ("matrix.os && 'yes' || 'no'", None),
         ("matrix.os && matrix.task || 'no'", None),
         ("matrix.os || '' || 'no'", None),

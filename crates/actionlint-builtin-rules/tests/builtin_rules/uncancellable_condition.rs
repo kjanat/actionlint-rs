@@ -173,3 +173,15 @@ fn a_standalone_always_call_is_replaced_by_a_cancellation_guard_after_review() {
     );
     similar_asserts::assert_eq!(actual: fixed("${{ always() || !cancelled() }}"), expected: None);
 }
+
+/// GitHub parses the text of a job condition in one string literal: run 51735183167.
+#[test]
+fn an_always_call_in_a_string_literal_is_replaced_together_with_the_literal() {
+    similar_asserts::assert_eq!(
+        actual: fixed("${{ 'always()' }}"),
+        expected: Some((
+            workflow("${{ !cancelled() }}", ""),
+            FixApplicability::NeedsReview
+        ))
+    );
+}

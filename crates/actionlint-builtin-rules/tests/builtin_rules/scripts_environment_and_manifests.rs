@@ -436,6 +436,12 @@ fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
                 cache-mode: write-only
                 steps:
                   - run: echo
+              with-blank-condition:
+                if: ${{ '' }}
+                runs-on: ubuntu-latest
+                cache-mode: write
+                steps:
+                  - run: echo
               guarded:
                 if: github.event_name == 'push'
                 runs-on: ubuntu-latest
@@ -454,6 +460,7 @@ fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
                 "cache-writes-on-low-trust-trigger",
                 "write-only"
             ),
+            ("workflow.yml", "cache-writes-on-low-trust-trigger", "write"),
         ]
     );
     similar_asserts::assert_eq!(
@@ -478,6 +485,27 @@ fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
             "cache-write-untrusted"
         ),
         expected: []
+    );
+}
+
+#[test]
+fn a_workflow_cache_mode_is_reported_only_when_a_job_without_a_guard_uses_it() {
+    let reported_under = |condition: &str| -> Vec<String> {
+        workflow_findings(
+            &include_str!(
+                "fixtures/workflow-cache-mode-with-one-job-under-a-condition-workflow.yml"
+            )
+            .replace("CONDITION", condition),
+            "cache-write-untrusted",
+        )
+        .into_iter()
+        .map(|finding| finding.text)
+        .collect()
+    };
+    similar_asserts::assert_eq!(actual: reported_under("always()"), expected: ["write"]);
+    similar_asserts::assert_eq!(
+        actual: reported_under("github.event_name == 'push'"),
+        expected: Vec::<String>::new()
     );
 }
 

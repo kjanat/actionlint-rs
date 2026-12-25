@@ -168,7 +168,10 @@ fn a_job_with_uses_calls_a_reusable_workflow() {
         Some(CalledWorkflowSecrets::Inherit { .. })
     ));
     similar_asserts::assert_eq!(actual: jobs[0].needs.as_ref().unwrap().job_ids[0].value, expected: "build");
-    assert!(matches!(jobs[0].condition, Some(Condition::Templated(_))));
+    assert!(matches!(
+        jobs[0].condition,
+        Some(Condition::SingleExpression(_))
+    ));
     assert!(matches!(jobs[0].concurrency, Some(Concurrency::Group(_))));
     let local = reusable_call(&jobs[1]);
     similar_asserts::assert_eq!(
