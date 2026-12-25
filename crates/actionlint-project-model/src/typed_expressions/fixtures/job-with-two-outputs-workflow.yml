@@ -1,0 +1,9 @@
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: "1"
+      digest: abc
+    steps:
+      - run: echo

@@ -21,6 +21,7 @@ use crate::typed_expressions::context_typing::{
     StepSequenceContextTypes, job_context_types, job_context_types_without_steps,
     manifest_context_types, manifest_context_types_without_steps, workflow_context_types,
 };
+use crate::typed_expressions::types_of_outputs::TypesOfOutputs;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ExpressionOwner<'project> {
@@ -172,19 +173,20 @@ pub(crate) fn collect_expressions<'project>(
     step_sites: &[StepSite<'project>],
 ) -> CollectedExpressions<'project> {
     let mut collected = CollectedExpressions::default();
+    let outputs = TypesOfOutputs::new(project);
     let mut workflow_contexts = BTreeMap::new();
     for document in project.documents() {
         match document.model() {
             Some(Document::WorkflowFile(workflow)) => {
-                let contexts = workflow_context_types(project, document, workflow);
-                collect_workflow(project, document, workflow, &contexts, &mut collected);
+                let contexts = workflow_context_types(&outputs, document, workflow);
+                collect_workflow(&outputs, document, workflow, &contexts, &mut collected);
                 workflow_contexts.insert(document.id(), contexts);
             }
             Some(Document::ActionManifestFile(manifest)) => {
                 let mut collector = Collector {
                     document,
                     owner: ExpressionOwner::ActionManifest { manifest },
-                    context_types: manifest_context_types(project, document, manifest),
+                    context_types: manifest_context_types(&outputs, document, manifest),
                     collected: &mut collected,
                 };
                 collector.manifest(manifest);
@@ -192,7 +194,7 @@ pub(crate) fn collect_expressions<'project>(
             None => {}
         }
     }
-    let mut sequences: HashMap<(DocumentId, Option<Span>), StepSequenceContextTypes<'project>> =
+    let mut sequences: HashMap<(DocumentId, Option<Span>), StepSequenceContextTypes<'_>> =
         HashMap::new();
     for site in step_sites {
         let job_id = match site.owner {
@@ -208,17 +210,18 @@ pub(crate) fn collect_expressions<'project>(
                         let contexts = match workflow_contexts.get(&site.document.id()) {
                             Some(contexts) => contexts,
                             None => {
-                                computed = workflow_context_types(project, site.document, workflow);
+                                computed =
+                                    workflow_context_types(&outputs, site.document, workflow);
                                 &computed
                             }
                         };
-                        job_context_types_without_steps(project, site.document, contexts, job)
+                        job_context_types_without_steps(&outputs, site.document, contexts, job)
                     }
                     StepSequenceOwner::CompositeAction { manifest } => {
                         manifest_context_types_without_steps(manifest)
                     }
                 };
-                StepSequenceContextTypes::new(project, site.document, owner_contexts)
+                StepSequenceContextTypes::new(&outputs, site.document, owner_contexts)
             });
         let sites = match site.owner {
             StepSequenceOwner::Job { .. } => JOB_STEP_SITES,
@@ -236,7 +239,7 @@ pub(crate) fn collect_expressions<'project>(
 }
 
 fn collect_workflow<'project>(
-    project: &'project Project,
+    outputs: &TypesOfOutputs<'_>,
     document: &'project ProjectDocument,
     workflow: &'project Workflow,
     workflow_contexts: &ContextTypes,
@@ -253,7 +256,7 @@ fn collect_workflow<'project>(
         let mut collector = Collector {
             document,
             owner: ExpressionOwner::Job { workflow, job },
-            context_types: job_context_types(project, document, workflow_contexts, job),
+            context_types: job_context_types(outputs, document, workflow_contexts, job),
             collected,
         };
         collector.job(job);

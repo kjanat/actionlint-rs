@@ -1,4 +1,7 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity, single_close_spelling};
+use actionlint_diagnostic::{
+    CloseSpelling, DiagnosticWording, GithubRejection, NamesGroupedByStart, Severity,
+    single_close_spelling_of_grouped_names,
+};
 use actionlint_github_actions_expressions::builtin_functions::BuiltinFunction;
 use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_problems::{
@@ -8,7 +11,7 @@ use actionlint_github_actions_expressions::known_references::reference_path;
 use actionlint_github_actions_expressions::syntax::{
     Expression as SyntaxExpression, ExpressionKind,
 };
-use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
+use actionlint_github_actions_expressions::value_types::{ObjectProperties, ObjectType, ValueType};
 use actionlint_project_model::github_event_payloads::{
     EventPayloadCoverage, UntypedEventPayload, declared_event_names, event_payload_coverage,
 };
@@ -24,7 +27,7 @@ use actionlint_workflow_documents::model::{ExpressionDelimiters, TriggerEvent, a
 use actionlint_yaml_syntax::{ScalarStyle, YamlStream};
 
 use crate::expression_rule_support::{
-    analyzed_problems, character_name, owning_job, owning_workflow, quoted_list,
+    add_quoted_list, analyzed_problems, character_name, owning_job, owning_workflow, quoted_list,
     receiver_of_property_at, source_span,
 };
 use crate::repository_name_references::{
@@ -32,7 +35,8 @@ use crate::repository_name_references::{
     unlisted_repository_names,
 };
 use crate::source_text_edits::{
-    close_spelling_rename, editable_source_text, report_with_fix_when_available,
+    close_spelling_rename, editable_source_text, rename_to_close_spelling,
+    report_with_fix_when_available,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -128,7 +132,7 @@ impl Rule for ExpressionReference {
                             subject.expression.delimiters,
                             span,
                             property,
-                            &known_property_names(object),
+                            object,
                         ),
                         ValueType::Any
                         | ValueType::Null
@@ -477,16 +481,16 @@ fn unknown_property_message(property: &str, receiver: &ValueType) -> DiagnosticW
     let ValueType::Object(object) = receiver else {
         return statement;
     };
-    let known = quoted_list(
-        object
-            .properties()
-            .map(|property| property.spelling.as_str()),
-    );
-    if known.is_empty() {
-        statement.with_help("this object has no properties")
-    } else {
-        statement.with_help(format!("the properties are {known}"))
+    let mut known = object
+        .properties()
+        .map(|property| property.spelling.as_str())
+        .peekable();
+    if known.peek().is_none() {
+        return statement.with_help("this object has no properties");
     }
+    let mut help = "the properties are ".to_owned();
+    add_quoted_list(&mut help, known);
+    statement.with_help(help)
 }
 
 fn is_expression_identifier(name: &str) -> bool {
@@ -500,22 +504,46 @@ fn is_expression_identifier_character(character: char) -> bool {
     character.is_ascii_alphanumeric() || matches!(character, '_' | '-')
 }
 
+struct PropertyNames<'object>(ObjectProperties<'object>);
+
+impl<'object> Iterator for PropertyNames<'object> {
+    type Item = &'object str;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.0.next().map(|property| property.spelling.as_str())
+    }
+}
+
+/// An object reads names in any Unicode case, so a skip can leave out a name with a character
+/// outside ASCII that has another spelling. No such name is an expression identifier.
+impl NamesGroupedByStart for PropertyNames<'_> {
+    fn skip_names_with_the_same_first_characters(&mut self, character_count: usize) {
+        self.0
+            .skip_names_with_the_same_first_characters(character_count);
+    }
+}
+
+/// The one property that is a close spelling of `written` and holds only letters, digits, `-` and
+/// `_`.
+fn property_spelled_like<'object>(
+    names: impl NamesGroupedByStart<Item = &'object str>,
+    written: &str,
+) -> Option<CloseSpelling<'object>> {
+    single_close_spelling_of_grouped_names(written, names, |name| {
+        !name.is_empty() && name.chars().all(is_expression_identifier_character)
+    })
+}
+
 fn property_rename(
     context: &RuleContext<'_, Expression>,
     delimiters: ExpressionDelimiters,
     span: Span,
     written: &str,
-    known_properties: &[String],
+    object: &ObjectType,
 ) -> Option<ProposedFix> {
-    let candidates = known_properties
-        .iter()
-        .map(String::as_str)
-        .filter(|candidate| {
-            !candidate.is_empty() && candidate.chars().all(is_expression_identifier_character)
-        });
-    let close = single_close_spelling(written, candidates.clone())?;
+    let close = property_spelled_like(PropertyNames(object.properties()), written)?;
     if is_expression_identifier(close.candidate) {
-        return close_spelling_rename(context, span, written, candidates);
+        return rename_to_close_spelling(context, span, written, close);
     }
     let dot_and_property = Span::new(
         ByteOffset::new(span.start().to_u32().checked_sub(1)?),
@@ -555,16 +583,78 @@ fn bracket_access_fits_the_scalar_around(yaml_stream: &YamlStream, span: Span) -
     }
 }
 
-fn known_property_names(object: &ObjectType) -> Vec<String> {
-    object
-        .properties()
-        .map(|property| property.spelling.clone())
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use super::*;
+
+    struct CountedNames<'object, 'count> {
+        names: PropertyNames<'object>,
+        read_count: &'count Cell<usize>,
+    }
+
+    impl<'object> Iterator for CountedNames<'object, '_> {
+        type Item = &'object str;
+
+        fn next(&mut self) -> Option<Self::Item> {
+            self.read_count.set(self.read_count.get() + 1);
+            self.names.next()
+        }
+    }
+
+    impl NamesGroupedByStart for CountedNames<'_, '_> {
+        fn skip_names_with_the_same_first_characters(&mut self, character_count: usize) {
+            self.names
+                .skip_names_with_the_same_first_characters(character_count);
+        }
+    }
+
+    fn object_with_properties(names: impl IntoIterator<Item = String>) -> ObjectType {
+        names
+            .into_iter()
+            .fold(ObjectType::strict(), |object, name| {
+                object.with_property(&name, ValueType::Any)
+            })
+    }
+
+    /// A thousand names of each kind already have every start that is close to the written one.
+    #[test]
+    fn a_misspelled_property_is_compared_with_no_more_names_when_the_object_has_ten_times_as_many()
+    {
+        let read_names = [1000, 10_000].map(|count| {
+            let object = object_with_properties(
+                (0..count).flat_map(|number| [format!("Step{number}"), format!("a step {number}")]),
+            );
+            let read_count = Cell::new(0);
+            let names = CountedNames {
+                names: PropertyNames(object.properties()),
+                read_count: &read_count,
+            };
+            let close = property_spelled_like(names, "stp7");
+            (
+                close.map(|close| close.candidate.to_owned()),
+                read_count.get(),
+            )
+        });
+        similar_asserts::assert_eq!(actual: read_names[1], expected: read_names[0]);
+        similar_asserts::assert_eq!(actual: read_names[0].0.as_deref(), expected: Some("Step7"));
+    }
+
+    #[test]
+    fn a_misspelled_property_is_compared_only_with_names_of_identifier_characters() {
+        let object = object_with_properties(
+            ["build.it", "Build_it", "3-builds", "", "b\u{fc}ild-it"].map(str::to_owned),
+        );
+        let spelled_like = |written| {
+            property_spelled_like(PropertyNames(object.properties()), written)
+                .map(|close| close.candidate)
+        };
+        similar_asserts::assert_eq!(
+            actual: ["buildit", "build-it", "3-build", "deploy"].map(spelled_like),
+            expected: [Some("Build_it"), Some("Build_it"), Some("3-builds"), None]
+        );
+    }
 
     fn supports_activity_types_created_and_ready(_event: TriggerEvent) -> &'static [&'static str] {
         &["created", "ready"]

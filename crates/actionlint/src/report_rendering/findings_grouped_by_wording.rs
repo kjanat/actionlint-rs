@@ -68,7 +68,8 @@ pub(crate) fn findings_grouped_by_wording<'report>(
     checked: &ProjectAnalysis<'report>,
 ) -> Vec<FindingsWithTheSameWording<'report>> {
     let mut groups: Vec<FindingsWithTheSameWording<'report>> = Vec::new();
-    let mut first_group_of: HashMap<WhatFindingsOfOneGroupShare<'report>, usize> = HashMap::new();
+    let mut first_group_of: HashMap<WhatFindingsOfOneGroupShare<'report>, usize> =
+        HashMap::with_capacity(checked.analysis.diagnostics.len());
     let mut lines_of_groups: HashSet<(usize, u32)> = HashSet::new();
     for diagnostic in &checked.analysis.diagnostics {
         let line = line_of(checked.project, diagnostic);

@@ -12,8 +12,9 @@ pub mod serialized_findings;
 mod text_edit_application;
 
 pub use crate::close_spelling::{
-    CloseSpelling, MOST_EDITS_TO_A_CLOSE_SPELLING, SpellingCandidates, SpellingDifference,
-    closest_spelling_counting_every_edit, single_close_spelling,
+    CloseSpelling, MOST_EDITS_TO_A_CLOSE_SPELLING, NamesGroupedByStart, SpellingCandidates,
+    SpellingDifference, closest_spelling_counting_every_edit, single_close_spelling,
+    single_close_spelling_of_grouped_names,
 };
 pub use crate::completeness::{
     Completeness, IncompleteRuleAnalysis, IncompletenessNote, UnevaluatedPlace, UnevaluatedReason,

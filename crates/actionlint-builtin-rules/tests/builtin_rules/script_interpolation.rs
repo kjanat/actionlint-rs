@@ -908,23 +908,9 @@ fn every_output_of_a_composite_step_with_a_thousand_outputs_is_judged_by_its_own
     let reads: String = (0..OUTPUT_COUNT)
         .map(|number| format!("        run ${{{{ steps.write.outputs.o{number} }}}}\n"))
         .collect();
-    let manifest = formatdoc!(
-        r#"
-            name: n
-            description: d
-            inputs:
-              name:
-                description: d
-            runs:
-              using: composite
-              steps:
-                - id: write
-                  shell: bash
-                  run: |
-            {writes}    - shell: bash
-                  run: |
-            {reads}"#
-    );
+    let manifest = include_str!("fixtures/composite-step-outputs-to-fill-action.yml")
+        .replace("        WRITES\n", &writes)
+        .replace("        READS\n", &reads);
     let reported: Vec<String> = manifest_findings(&manifest, RULE)
         .into_iter()
         .map(|finding| finding.text)

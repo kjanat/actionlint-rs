@@ -82,15 +82,25 @@ pub(crate) fn analyzed_problems<'occurrence>(
 
 pub(crate) fn quoted_list<'item>(items: impl IntoIterator<Item = &'item str>) -> String {
     let mut list = String::new();
-    for item in items {
-        if !list.is_empty() {
-            list.push_str(", ");
-        }
-        list.push('"');
-        list.push_str(item);
-        list.push('"');
-    }
+    add_quoted_list(&mut list, items);
     list
+}
+
+pub(crate) fn add_quoted_list<'item>(
+    text: &mut String,
+    items: impl IntoIterator<Item = &'item str>,
+) {
+    let mut items = items.into_iter();
+    let Some(first) = items.next() else {
+        return;
+    };
+    text.push('"');
+    text.push_str(first);
+    items.for_each(|item| {
+        text.push_str("\", \"");
+        text.push_str(item);
+    });
+    text.push('"');
 }
 
 pub(crate) fn context_list(contexts: &[ContextName]) -> String {

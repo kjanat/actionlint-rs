@@ -131,18 +131,96 @@ impl<Value> SharedSortedMap<Value> {
         self.root.is_none()
     }
 
-    pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, &Value)> {
-        let mut unread = Vec::new();
-        let mut below = self.root.as_deref();
-        std::iter::from_fn(move || {
-            while let Some(node) = below {
-                unread.push(node);
-                below = node.left.as_deref();
-            }
-            let node: &Node<Value> = unread.pop()?;
-            below = node.right.as_deref();
-            Some((node.entry.0.as_str(), &node.entry.1))
-        })
+    pub(crate) fn iter(&self) -> Entries<'_, Value> {
+        Entries {
+            last_key: "",
+            unread_parents: Vec::new(),
+            unread_below: self.root.as_deref(),
+        }
+    }
+}
+
+/// The entries of a map in the order of their keys.
+pub(crate) struct Entries<'map, Value> {
+    last_key: &'map str,
+    /// The nodes whose left side is read, each after the ones that it stands below.
+    unread_parents: Vec<&'map Node<Value>>,
+    /// The nodes between the last entry and the last of the unread parents.
+    unread_below: Option<&'map Node<Value>>,
+}
+
+impl<'map, Value> Iterator for Entries<'map, Value> {
+    type Item = (&'map str, &'map Value);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        while let Some(node) = self.unread_below {
+            self.unread_parents.push(node);
+            self.unread_below = node.left.as_deref();
+        }
+        let node = self.unread_parents.pop()?;
+        self.unread_below = node.right.as_deref();
+        self.last_key = &node.entry.0;
+        Some((self.last_key, &node.entry.1))
+    }
+
+    /// Reads the rest of the entries without a list of the nodes above each of them.
+    fn fold<Folded, Add>(self, start: Folded, mut add: Add) -> Folded
+    where
+        Add: FnMut(Folded, Self::Item) -> Folded,
+    {
+        let between_the_last_entry_and_the_parents = fold_below(self.unread_below, start, &mut add);
+        self.unread_parents.into_iter().rev().fold(
+            between_the_last_entry_and_the_parents,
+            |folded, parent| {
+                let folded = add(folded, (parent.entry.0.as_str(), &parent.entry.1));
+                fold_below(parent.right.as_deref(), folded, &mut add)
+            },
+        )
+    }
+}
+
+fn fold_below<'map, Value, Folded>(
+    place: Option<&'map Node<Value>>,
+    start: Folded,
+    add: &mut impl FnMut(Folded, (&'map str, &'map Value)) -> Folded,
+) -> Folded {
+    let Some(node) = place else {
+        return start;
+    };
+    let folded = fold_below(node.left.as_deref(), start, add);
+    let folded = add(folded, (node.entry.0.as_str(), &node.entry.1));
+    fold_below(node.right.as_deref(), folded, add)
+}
+
+impl<Value> Entries<'_, Value> {
+    /// Skips the entries that come next and whose key has the same first characters as the last
+    /// one. The result is the number of nodes that it read.
+    pub(crate) fn skip_keys_with_the_same_first_characters(
+        &mut self,
+        character_count: usize,
+    ) -> usize {
+        let start = self
+            .last_key
+            .char_indices()
+            .nth(character_count)
+            .map_or(self.last_key, |(end, _)| &self.last_key[..end]);
+        let mut nodes = 0;
+        let mut is_skipped = |node: &Node<Value>| {
+            nodes += 1;
+            node.entry.0.starts_with(start)
+        };
+        while let Some(parent) = self.unread_parents.pop_if(|parent| is_skipped(parent)) {
+            self.unread_below = parent.right.as_deref();
+        }
+        while let Some(node) = self.unread_below {
+            self.unread_below = if is_skipped(node) {
+                node.right.as_deref()
+            } else {
+                self.unread_parents.push(node);
+                node.left.as_deref()
+            };
+        }
+        nodes
     }
 }
 
@@ -205,6 +283,70 @@ mod tests {
         similar_asserts::assert_eq!(actual: ascending == descending, expected: true);
         descending.insert(key(0), 1);
         similar_asserts::assert_eq!(actual: ascending == descending, expected: false);
+    }
+
+    #[test]
+    fn the_entries_after_a_skip_are_those_whose_key_starts_with_other_characters() {
+        let keys: Vec<String> = (0..300).map(key).chain(["a".into(), "z".into()]).collect();
+        let mut map = SharedSortedMap::default();
+        for key in &keys {
+            map.insert(key.clone(), ());
+        }
+        let sorted: Vec<&str> = map.iter().map(|(key, ())| key).collect();
+        for (last, key) in sorted.iter().enumerate() {
+            for character_count in 0..=key.len() {
+                let mut entries = map.iter();
+                similar_asserts::assert_eq!(actual: entries.nth(last), expected: Some((*key, &())));
+                entries.skip_keys_with_the_same_first_characters(character_count);
+                similar_asserts::assert_eq!(
+                    actual: entries.map(|(key, ())| key).collect::<Vec<_>>(),
+                    expected: sorted[last + 1..]
+                        .iter()
+                        .copied()
+                        .skip_while(|later| later.starts_with(&key[..character_count]))
+                        .collect::<Vec<_>>(),
+                    "{character_count} characters of {key}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_fold_reads_the_entries_that_one_after_the_other_would_give() {
+        let mut map = SharedSortedMap::default();
+        for number in 0..60 {
+            map.insert(key(number), number);
+        }
+        for already_read in 0..=60 {
+            let rest = || {
+                let mut entries = map.iter();
+                entries.by_ref().take(already_read).for_each(drop);
+                entries
+            };
+            let mut one_after_the_other = Vec::new();
+            for (_, number) in rest() {
+                one_after_the_other.push(*number);
+            }
+            let folded = rest().fold(Vec::new(), |mut numbers, (_, number)| {
+                numbers.push(*number);
+                numbers
+            });
+            similar_asserts::assert_eq!(actual: folded, expected: one_after_the_other);
+        }
+    }
+
+    #[test]
+    fn a_skip_over_ten_thousand_entries_reads_few_nodes() {
+        let mut map = SharedSortedMap::default();
+        for number in 0..10_000 {
+            map.insert(key(number), number);
+        }
+        map.insert("z".to_owned(), 0);
+        let mut entries = map.iter();
+        entries.next();
+        let nodes = entries.skip_keys_with_the_same_first_characters("step".len());
+        similar_asserts::assert_eq!(actual: entries.next(), expected: Some(("z", &0)));
+        assert!(nodes < 50, "{nodes}");
     }
 
     #[test]

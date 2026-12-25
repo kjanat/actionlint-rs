@@ -1,0 +1,10 @@
+on:
+  workflow_call:
+    outputs:
+      address:
+        value: a
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo

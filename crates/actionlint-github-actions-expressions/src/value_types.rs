@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::runner_values::{RunnerExpressionValue, ordinal_ignore_case_key};
-use crate::shared_sorted_map::SharedSortedMap;
+use crate::shared_sorted_map::{Entries, SharedSortedMap};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ValueType {
@@ -43,6 +43,36 @@ pub struct ObjectProperty {
 pub struct ObjectType {
     properties: SharedSortedMap<ObjectProperty>,
     other_properties: OtherProperties,
+}
+
+/// The properties of an object, with the names that start the same next to each other.
+pub struct ObjectProperties<'object> {
+    by_name: Entries<'object, ObjectProperty>,
+}
+
+impl<'object> Iterator for ObjectProperties<'object> {
+    type Item = &'object ObjectProperty;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.by_name.next().map(|(_, property)| property)
+    }
+
+    fn fold<Folded, Add>(self, start: Folded, mut add: Add) -> Folded
+    where
+        Add: FnMut(Folded, Self::Item) -> Folded,
+    {
+        self.by_name
+            .fold(start, |folded, (_, property)| add(folded, property))
+    }
+}
+
+impl ObjectProperties<'_> {
+    /// Skips the properties that come next and whose name has the same first characters as the
+    /// one before them in any case, without a look at each of them.
+    pub fn skip_names_with_the_same_first_characters(&mut self, character_count: usize) {
+        self.by_name
+            .skip_keys_with_the_same_first_characters(character_count);
+    }
 }
 
 impl ArrayType {
@@ -114,8 +144,10 @@ impl ObjectType {
         self.properties.get(&ordinal_ignore_case_key(spelling))
     }
 
-    pub fn properties(&self) -> impl Iterator<Item = &ObjectProperty> {
-        self.properties.iter().map(|(_, property)| property)
+    pub fn properties(&self) -> ObjectProperties<'_> {
+        ObjectProperties {
+            by_name: self.properties.iter(),
+        }
     }
 
     pub fn other_properties(&self) -> &OtherProperties {

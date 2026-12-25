@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::hash::{Hash, Hasher};
 
 use actionlint_source_text::{SourceId, Span};
 
@@ -52,11 +53,32 @@ pub struct Location {
 /// cause then says what is wrong at the first place in that file.
 ///
 /// A report shows the parts apart, so a rule writes each part as its own text.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DiagnosticWording {
     statement: String,
     cause: Option<String>,
     help: Option<String>,
+}
+
+const HASHED_BYTES_AT_EACH_END_OF_A_HELP_TEXT: usize = 256;
+
+/// Reads the length and both ends of the help text. A help text can list every name of a large
+/// file, and each finding of that file has its own list.
+impl Hash for DiagnosticWording {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.statement.hash(state);
+        self.cause.hash(state);
+        let help = self.help.as_ref().map(|help| {
+            let bytes = help.as_bytes();
+            let end_length = bytes.len().min(HASHED_BYTES_AT_EACH_END_OF_A_HELP_TEXT);
+            (
+                bytes.len(),
+                &bytes[..end_length],
+                &bytes[bytes.len() - end_length..],
+            )
+        });
+        help.hash(state);
+    }
 }
 
 impl DiagnosticWording {
@@ -356,6 +378,31 @@ mod tests {
     use super::*;
     use crate::FixApplicability;
     use crate::locations_and_edits_for_tests::{edit, location};
+
+    #[derive(Default)]
+    struct CountedBytes(usize);
+
+    impl Hasher for CountedBytes {
+        fn finish(&self) -> u64 {
+            0
+        }
+
+        fn write(&mut self, bytes: &[u8]) {
+            self.0 += bytes.len();
+        }
+    }
+
+    #[test]
+    fn the_hash_of_a_wording_reads_no_more_of_a_help_text_that_is_a_hundred_times_as_long() {
+        let hashed_bytes = [1000, 100_000].map(|length| {
+            let mut counted = CountedBytes::default();
+            DiagnosticWording::stating("statement")
+                .with_help("a".repeat(length))
+                .hash(&mut counted);
+            counted.0
+        });
+        similar_asserts::assert_eq!(actual: hashed_bytes[1], expected: hashed_bytes[0]);
+    }
 
     #[test]
     fn severity_orders_from_information_to_error() {
