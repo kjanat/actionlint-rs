@@ -31,11 +31,10 @@ struct StartedStepSequence {
     environment: EnvironmentAroundSteps,
 }
 
-/// What the workspace holds before each item of the step sequences of a project. Each item is
-/// read once for each start of its sequence.
+/// What the workspace holds before each item of the step sequences of a project.
 #[derive(Debug, Default)]
 pub(crate) struct WorkspacesBeforeSteps {
-    before_each_item: RefCell<HashMap<StartedStepSequence, Vec<WorkspaceCheckout>>>,
+    after_each_item: RefCell<HashMap<StartedStepSequence, Vec<WorkspaceCheckout>>>,
 }
 
 impl WorkspacesBeforeSteps {
@@ -61,22 +60,20 @@ impl WorkspacesBeforeSteps {
             workspace_at_start: invocation.workspace_at_start,
             environment,
         };
-        let mut before_each_item = self.before_each_item.borrow_mut();
-        let known = before_each_item
-            .entry(started)
-            .or_insert_with(|| vec![invocation.workspace_at_start]);
         let earlier_items = match earlier {
             StepSequenceItems::StepsOnly(steps) => steps.len(),
             StepSequenceItems::WithParallelGroups(items) => items.len(),
         };
-        if let Some(known) = known.get(earlier_items) {
-            return *known;
+        let Some(last_earlier_item) = earlier_items.checked_sub(1) else {
+            return started.workspace_at_start;
+        };
+        let mut after_each_item = self.after_each_item.borrow_mut();
+        let known = after_each_item.entry(started).or_default();
+        if let Some(workspace) = known.get(last_earlier_item) {
+            return *workspace;
         }
-        let mut workspace = known
-            .last()
-            .copied()
-            .unwrap_or(invocation.workspace_at_start);
-        for item in known.len() - 1..earlier_items {
+        let mut workspace = known.last().copied().unwrap_or(started.workspace_at_start);
+        for item in known.len()..earlier_items {
             workspace = match earlier {
                 StepSequenceItems::StepsOnly(steps) => {
                     workspace_after(&steps[item], workspace, environment)

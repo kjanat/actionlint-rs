@@ -595,6 +595,71 @@ fn jobs_that_share_their_steps_through_an_alias_each_start_from_their_own_worksp
     );
 }
 
+#[test]
+fn jobs_with_their_own_steps_each_keep_their_own_workspace() {
+    let project = workflow_project(indoc! {r#"
+            on: push
+            jobs:
+              checks-out:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v6
+                  - run: a
+              runs-a-script:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: b
+                  - run: c
+        "#});
+    let call_graph = ProjectCallGraph::new(&project);
+    similar_asserts::assert_eq!(
+        actual: workspace_before_each_step(&call_graph, sites(&call_graph)),
+        expected: [
+            ("checks-out", WorkspaceCheckout::NothingCheckedOut),
+            ("checks-out", WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository),
+            ("runs-a-script", WorkspaceCheckout::NothingCheckedOut),
+            ("runs-a-script", WorkspaceCheckout::Undetermined),
+        ]
+    );
+}
+
+#[test]
+fn jobs_at_the_same_place_of_two_workflows_each_keep_their_own_workspace() {
+    let mut builder = ProjectBuilder::new();
+    for (name, first_step) in [
+        ("checks-out.yml", "uses: actions/checkout@v6"),
+        ("runs-a-script.yml", "run: b"),
+    ] {
+        builder
+            .add_document(
+                name,
+                formatdoc! {r#"
+                    on: push
+                    jobs:
+                      test:
+                        runs-on: ubuntu-latest
+                        steps:
+                          - {first_step}
+                          - run: a
+                "#},
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+    }
+    let project = builder.build();
+    let call_graph = ProjectCallGraph::new(&project);
+    similar_asserts::assert_eq!(
+        actual: workspace_before_each_step(&call_graph, sites(&call_graph)),
+        expected: [
+            ("test", WorkspaceCheckout::NothingCheckedOut),
+            ("test", WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository),
+            ("test", WorkspaceCheckout::NothingCheckedOut),
+            ("test", WorkspaceCheckout::Undetermined),
+        ]
+    );
+}
+
 fn workspace_before_each_step<'project>(
     call_graph: &ProjectCallGraph<'project>,
     sites: Vec<StepSite<'project>>,

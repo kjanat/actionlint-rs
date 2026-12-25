@@ -6,7 +6,7 @@ use actionlint_rule_analysis::rule_runner::RuleSet;
 use actionlint_rule_analysis::subjects::{
     Expression, StepEnvironmentVariable, StepsBeforeAnExpression,
 };
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 
 use crate::common::{OBSERVED, add_action_manifest, add_workflow, observed_findings};
 
@@ -160,6 +160,36 @@ fn an_action_input_and_a_possible_export_count_only_after_their_step() {
             ("${{ 6 }}", "none, none, action input"),
             ("${{ fromJSON('7') }}", "none, none, action input"),
             ("${{ 8 }}", "none, none, action input, unlisted variables"),
+        ])
+    );
+}
+
+#[test]
+fn jobs_at_the_same_place_of_two_workflows_each_have_their_own_earlier_steps() {
+    let observed = observed_at_each_expression(|builder| {
+        for (file, variable) in [("first.yml", "name: one"), ("second.yml", "other: two")] {
+            add_workflow(
+                builder,
+                file,
+                &formatdoc! {r#"
+                    on: push
+                    jobs:
+                      build:
+                        runs-on: ubuntu-latest
+                        steps:
+                          - run: echo
+                            env:
+                              {variable}
+                          - run: echo ${{{{ 1 }}}}
+                "#},
+            );
+        }
+    });
+    similar_asserts::assert_eq!(
+        actual: observed,
+        expected: pairs(&[
+            ("${{ 1 }}", "name: one, name: one"),
+            ("${{ 1 }}", "none, none"),
         ])
     );
 }
