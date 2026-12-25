@@ -612,6 +612,138 @@ fn a_workflow_default_shell_in_another_case_is_renamed_to_a_shell_of_linux() {
     );
 }
 
+/// GitHub runs a value of a matrix shell like the same text written as the shell, and a Linux
+/// runner failed a step under `BASH`.
+///
+/// - a shell from a matrix: [run 51732678376][from-matrix]
+/// - `BASH` on a Linux runner: [run 51735185031][uppercase-bash]
+///
+/// [from-matrix]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678376
+/// [uppercase-bash]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185031
+#[test]
+fn a_shell_name_in_another_case_from_the_matrix_is_unknown_on_a_linux_runner() {
+    let workflow_with = |runner: &str, matrix: &str, shell: &str| {
+        formatdoc! {r#"
+            on: push
+            jobs:
+              test:
+                strategy: {{matrix: {matrix}}}
+                runs-on: {runner}
+                defaults:
+                  run:
+                    shell: {shell}
+                steps:
+                  - run: echo
+        "#}
+    };
+    let reported =
+        |runner: &str, matrix: &str, shell: &str| -> Vec<(String, String, Option<String>)> {
+            workflow_findings(&workflow_with(runner, matrix, shell), RULE)
+                .into_iter()
+                .map(|finding| (finding.text, finding.message, finding.help))
+                .collect()
+        };
+    let without_a_program = |shell: &str, program: &str, help: &str| {
+        (
+            shell.to_owned(),
+            format!(
+                "for a matrix combination, a Linux runner finds no program \"{program}\" and fails the step"
+            ),
+            Some(help.to_owned()),
+        )
+    };
+    let from_matrix = "${{ matrix.shell }}";
+    let before_arguments = "${{ matrix.shell }} ${{ matrix.flags }} {0}";
+    similar_asserts::assert_eq!(
+        actual: [
+            reported("ubuntu-latest", "{shell: [BASH]}", from_matrix),
+            reported("ubuntu-latest", "{shell: [bash, 'BASH -e {0}', BASH, Cmd]}", from_matrix),
+            reported("ubuntu-latest", "{shell: [Bash], flags: ['-e', '-x']}", before_arguments),
+        ],
+        expected: [
+            vec![without_a_program(from_matrix, "BASH", "write bash in the matrix")],
+            vec![
+                without_a_program(from_matrix, "BASH", "write bash in the matrix"),
+                without_a_program(
+                    from_matrix,
+                    "Cmd",
+                    "use one of \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path",
+                ),
+            ],
+            vec![without_a_program(before_arguments, "Bash", "write bash in the matrix")],
+        ]
+    );
+    for (runner, matrix, shell) in [
+        ("ubuntu-latest", "{shell: [bash, sh]}", from_matrix),
+        (
+            "ubuntu-latest",
+            "{shell: [bash, BASH], exclude: [{shell: BASH}]}",
+            from_matrix,
+        ),
+        ("windows-latest", "{shell: [BASH]}", from_matrix),
+        (
+            "${{ matrix.os }}",
+            "{os: [ubuntu-latest, windows-latest], shell: [PowerShell]}",
+            from_matrix,
+        ),
+        (
+            "ubuntu-latest",
+            "{debug: [true]}",
+            "${{ inputs.debug && 'BASH' || 'bash' }}",
+        ),
+        (
+            "ubuntu-latest",
+            "{flags: ['-e']}",
+            "${{ inputs.debug && 'BASH' || 'bash' }} ${{ matrix.flags }} {0}",
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: reported(runner, matrix, shell),
+            expected: Vec::new(),
+            "{shell} with {matrix} on {runner}"
+        );
+    }
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(
+            &workflow_with("ubuntu-latest", "{shell: [BASH]}", from_matrix),
+            RULE
+        ),
+        expected: []
+    );
+}
+
+/// The Windows branch of such a shell never runs on the Linux runner of the caller.
+#[test]
+fn a_composite_shell_that_picks_a_windows_name_at_run_time_is_unreported_on_linux() {
+    let mut fixture = ProjectFixture::new();
+    let workflow = fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./local
+        "#},
+    );
+    let caller = fixture.caller_steps(workflow, "./local")[0];
+    fixture.manifest_called_by(
+        "local/action.yml",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: echo
+                  shell: ${{ runner.os == 'Windows' && 'PowerShell' || 'bash' }}
+        "#},
+        caller,
+    );
+    similar_asserts::assert_eq!(actual: findings(&fixture.build(), RULE), expected: []);
+}
+
 #[test]
 fn composite_steps_take_the_platform_of_their_caller() {
     let mut fixture = ProjectFixture::new();

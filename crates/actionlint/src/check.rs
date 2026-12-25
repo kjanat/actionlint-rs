@@ -152,7 +152,7 @@ impl NotesHiddenByAnError {
         let completeness = self
             .unchecked_scripts
             .into_iter()
-            .filter(|script| !errors().any(|error| error.origin() == script.location))
+            .filter(|script| !errors().any(|error| stands_at_the_shell_of(error, script)))
             .fold(completeness, |completeness, script| {
                 completeness.combined_with(Completeness::incomplete_for_rules_at(
                     script.reason.to_string(),
@@ -169,8 +169,20 @@ impl NotesHiddenByAnError {
 
 fn shows_an_error_of_its_plugin_there(note: &UnevaluatedPlace, error: &Diagnostic) -> bool {
     plugin_name_of_rule(error.rule()) == plugin_name_of_rule(&note.rule)
-        && error.origin().source == note.location.source
-        && note.location.span.contains_span(error.origin().span)
+        && lies_within(error.origin(), note.location)
+}
+
+fn stands_at_the_shell_of(error: &Diagnostic, script: &UncheckedScript) -> bool {
+    let has_a_written_shell = script.location != script.step_location;
+    if has_a_written_shell {
+        lies_within(error.origin(), script.location)
+    } else {
+        error.origin() == script.location
+    }
+}
+
+fn lies_within(inner: Location, outer: Location) -> bool {
+    inner.source == outer.source && outer.span.contains_span(inner.span)
 }
 
 fn is_shown_as_an_error(diagnostic: &Diagnostic, enablement: &RuleEnablement) -> bool {
@@ -232,7 +244,8 @@ fn run_check_plugins(
         }
         noted_shells.push(noted);
         let an_error_stands_there = diagnostics.iter().any(|diagnostic| {
-            is_shown_as_an_error(diagnostic, enablement) && diagnostic.origin() == script.location
+            is_shown_as_an_error(diagnostic, enablement)
+                && stands_at_the_shell_of(diagnostic, &script)
         });
         if an_error_stands_there {
             hidden.unchecked_scripts.push(script);

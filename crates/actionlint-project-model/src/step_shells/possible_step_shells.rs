@@ -296,16 +296,49 @@ fn possible_default_shells(
 pub fn default_shell_that_the_matrix_of_the_job_leaves_empty(
     job: &Job,
 ) -> Option<&Templated<String>> {
+    let shell = default_shell_from_the_matrix_of_the_job(job)?;
+    shell
+        .command_lines
+        .iter()
+        .any(String::is_empty)
+        .then_some(shell.selection)
+}
+
+/// A `defaults.run.shell` with a matrix key in it, and the text it has in each combination.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DefaultShellFromTheMatrix<'project> {
+    pub selection: &'project Templated<String>,
+    pub command_lines: Vec<String>,
+}
+
+/// The shell that the matrix of a job gives to its `defaults.run.shell`.
+///
+/// `None` for a shell with an expression whose value the matrix leaves open, such as
+/// `${{ inputs.debug && 'BASH' || 'bash' }}`. A run may never use one of its two texts.
+pub fn default_shell_from_the_matrix_of_the_job(
+    job: &Job,
+) -> Option<DefaultShellFromTheMatrix<'_>> {
     let JobKind::StepRunning(step_running) = &job.kind else {
         return None;
     };
     let run = step_running.defaults.as_ref()?.run.as_ref()?.literal()?;
     let selection = run.shell.as_ref()?;
-    let empty_in_a_combination = !matrix_keys_in(selection).is_empty()
-        && possible_command_lines(selection, Some(job))?
-            .iter()
-            .any(String::is_empty);
-    empty_in_a_combination.then_some(selection)
+    let expressions = expressions_in(selection);
+    let holds_a_matrix_key = expressions
+        .iter()
+        .any(|expression| matrix_key_name(&expression.expression).is_some());
+    let the_matrix_decides_its_text = expressions.iter().all(|expression| {
+        matrix_key_name(&expression.expression).is_some()
+            || template_string_alternatives(&expression.text)
+                .is_some_and(|alternatives| alternatives.len() == 1)
+    });
+    if !(holds_a_matrix_key && the_matrix_decides_its_text) {
+        return None;
+    }
+    Some(DefaultShellFromTheMatrix {
+        selection,
+        command_lines: possible_command_lines(selection, Some(job))?,
+    })
 }
 
 pub fn shell_argument_platform(platform: RunnerPlatform) -> ShellArgumentPlatform {
@@ -426,8 +459,8 @@ fn command_lines_with(
     Some(command_lines)
 }
 
-fn matrix_keys_in(selection: &Templated<String>) -> Vec<String> {
-    let expressions: Vec<&EmbeddedExpression> = match selection {
+fn expressions_in(selection: &Templated<String>) -> Vec<&EmbeddedExpression> {
+    match selection {
         Templated::Literal(_) => Vec::new(),
         Templated::SingleExpression(expression) => vec![expression],
         Templated::Interpolated(interpolated) => interpolated
@@ -438,9 +471,12 @@ fn matrix_keys_in(selection: &Templated<String>) -> Vec<String> {
                 InterpolatedSegment::Expression(expression) => Some(expression),
             })
             .collect(),
-    };
+    }
+}
+
+fn matrix_keys_in(selection: &Templated<String>) -> Vec<String> {
     let mut keys: Vec<String> = Vec::new();
-    for key in expressions
+    for key in expressions_in(selection)
         .into_iter()
         .filter_map(|expression| matrix_key_name(&expression.expression))
     {
