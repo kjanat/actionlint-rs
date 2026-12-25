@@ -363,6 +363,45 @@ fn the_rust_check_runs_offline_on_the_input_with_the_configuration_of_the_fixtur
     );
 }
 
+#[test]
+fn one_rust_finding_for_every_job_compares_as_a_finding_on_each_job() {
+    let texts = InputTexts {
+        source: indoc! {"
+            on: push
+            jobs:
+              first:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+              second:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "}
+        .to_owned(),
+        configuration: None,
+    };
+    let findings: Vec<CodedFindingPosition> = observe_rust_findings(
+        &input("bounded/workflow.yml"),
+        &texts,
+        &GoTestProject::InputAlone,
+        &RustCheckInputs::default(),
+    )
+    .unwrap()
+    .into_iter()
+    .filter(|finding| finding.position.rule == "missing-permissions")
+    .map(|finding| coded(finding.position, &finding.code))
+    .collect();
+    let go = [3, 7].map(|line| FindingPosition {
+        column: 3,
+        ..position(line, "missing-permissions")
+    });
+    similar_asserts::assert_eq!(
+        actual: finding_differences(&go, &findings),
+        expected: FindingDifferences::default()
+    );
+}
+
 fn report_with(
     diagnostics: Vec<SerializedDiagnostic>,
     rule_defects: Vec<JsonRuleDefect>,

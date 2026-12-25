@@ -15,7 +15,8 @@ use actionlint_yaml_syntax::{CollectionStyle, NodePathSegment};
 use crate::permission_levels::AccessRank;
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 use crate::token_permissions_a_job_needs::{
-    TokenPermissionsAJobNeeds, TokenUseWithoutAKnownNeed, token_permissions_a_job_needs,
+    PossibleContentsAccess, TokenPermissionsAJobNeeds, TokenUseWithoutAKnownNeed,
+    token_permissions_a_job_needs,
 };
 
 pub struct MissingPermissions {
@@ -75,10 +76,10 @@ impl Rule for MissingPermissions {
     /// follow the CodeQL query `actions/missing-workflow-permissions`. A workflow that only another
     /// workflow calls inherits the permissions of its caller, and the finding stands there.
     ///
-    /// - [`MissingActionsPermissions.ql`, lines 34 to 58][codeql-query]
+    /// - [`MissingActionsPermissions.ql`, lines 29 to 50][codeql-query]
     ///
     /// [permissions]: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions
-    /// [codeql-query]: https://github.com/github/codeql/blob/6afd16cfdb1dc09ad37c1da20e5490c6b6b08f2b/actions/ql/src/Security/CWE-275/MissingActionsPermissions.ql#L34-L58
+    /// [codeql-query]: https://github.com/github/codeql/blob/6afd16cfdb1dc09ad37c1da20e5490c6b6b08f2b/actions/ql/src/Security/CWE-275/MissingActionsPermissions.ql#L29-L50
     fn check<'project>(
         &self,
         subject: &&'project Workflow,
@@ -169,18 +170,31 @@ fn report_jobs_with_the_repository_default(
         && let Some(jobs_key) = key_of_the_jobs_mapping(workflow, context)
     {
         let proposal = PermissionProposal::for_every_job(jobs);
-        report_with_fix_when_available(
-            report,
-            &JOB_WITHOUT_PERMISSIONS,
-            jobs_key,
-            DiagnosticWording::stating(
-                "no job declares token permissions, so the token of each job gets the repository default",
-            )
-            .with_help(proposal.help(jobs)),
-            proposal.fix(context, jobs_key, jobs),
+        report.report_as_one_finding(
+            |report| report_each_job_with_the_repository_default(jobs, context, report),
+            |report| {
+                report_with_fix_when_available(
+                    report,
+                    &JOB_WITHOUT_PERMISSIONS,
+                    jobs_key,
+                    DiagnosticWording::stating(
+                        "no job declares token permissions, so the token of each job gets the repository default",
+                    )
+                    .with_help(proposal.help(jobs)),
+                    proposal.fix(context, jobs_key, jobs),
+                );
+            },
         );
         return;
     }
+    report_each_job_with_the_repository_default(jobs, context, report);
+}
+
+fn report_each_job_with_the_repository_default(
+    jobs: &[JobWithoutPermissions<'_>],
+    context: &RuleContext<'_, WorkflowFile>,
+    report: &mut Reporter,
+) {
     for job in jobs {
         let consequence = match job.job.kind {
             JobKind::StepRunning(_) => "so the token gets the repository default",
@@ -217,6 +231,8 @@ fn key_of_the_jobs_mapping(
 
 type AccessPerScope = BTreeMap<PermissionScope, AccessRank>;
 
+static NO_ACCESS: AccessPerScope = BTreeMap::new();
+
 /// The permissions for the top level of a workflow, and those of the jobs that need others.
 struct PermissionProposal<'needs> {
     workflow: &'needs AccessPerScope,
@@ -225,7 +241,8 @@ struct PermissionProposal<'needs> {
 }
 
 impl<'needs> PermissionProposal<'needs> {
-    /// The workflow gets the permissions that most jobs need, and the smallest set of a tie.
+    /// The workflow gets the permissions that every job needs, or the most common set without write
+    /// access, and the smaller set of a tie. Every job of a later change gets that default.
     fn for_every_job(jobs: &'needs [JobWithoutPermissions<'_>]) -> Self {
         let mut jobs_per_access: Vec<(&AccessPerScope, Vec<usize>)> = Vec::new();
         for (index, job) in jobs.iter().enumerate() {
@@ -238,18 +255,19 @@ impl<'needs> PermissionProposal<'needs> {
                 None => jobs_per_access.push((access, vec![index])),
             }
         }
-        let most_common = jobs_per_access
+        let every_job_needs_the_same = jobs_per_access.len() == 1;
+        let default_of_the_workflow = jobs_per_access
             .iter()
             .enumerate()
-            .min_by_key(|(_, (access, sharing))| {
-                let written_scopes = access
-                    .values()
-                    .filter(|rank| **rank == AccessRank::Write)
-                    .count();
-                (Reverse(sharing.len()), written_scopes, access.len())
+            .filter(|(_, (access, _))| {
+                every_job_needs_the_same || access.values().all(|rank| *rank != AccessRank::Write)
             })
-            .map_or(0, |(index, _)| index);
-        let (workflow, _) = jobs_per_access.remove(most_common);
+            .min_by_key(|(_, (access, sharing))| (Reverse(sharing.len()), access.len()))
+            .map(|(index, _)| index);
+        let workflow = match default_of_the_workflow {
+            Some(index) => jobs_per_access.remove(index).0,
+            None => &NO_ACCESS,
+        };
         Self {
             workflow,
             jobs_with_other_permissions: jobs_per_access,
@@ -274,32 +292,36 @@ impl<'needs> PermissionProposal<'needs> {
                 }),
         )
         .collect();
-        let mut jobs_per_unknown_use: BTreeMap<&TokenUseWithoutAKnownNeed, Vec<&Job>> =
-            BTreeMap::new();
-        for job in jobs {
-            for token_use in job.needs.uses_without_a_known_need() {
-                jobs_per_unknown_use
-                    .entry(token_use)
-                    .or_default()
-                    .push(job.job);
-            }
-        }
-        let unknown: Vec<String> = jobs_per_unknown_use
-            .iter()
-            .map(|(token_use, holding)| {
-                let name = name_of_token_use(token_use);
-                if holding.len() == jobs.len() {
-                    name
-                } else {
-                    format!("{name} in {}", listed_jobs(holding))
+        let named = |jobs_per_name: BTreeMap<String, Vec<&Job>>| -> Vec<String> {
+            jobs_per_name
+                .into_iter()
+                .map(|(name, holding)| {
+                    if holding.len() == jobs.len() {
+                        name
+                    } else {
+                        format!("{name} in {}", listed_jobs(&holding))
+                    }
+                })
+                .collect()
+        };
+        let jobs_per_name = |names: fn(&TokenPermissionsAJobNeeds) -> Vec<String>| {
+            let mut found: BTreeMap<String, Vec<&Job>> = BTreeMap::new();
+            for job in jobs {
+                for name in names(&job.needs) {
+                    found.entry(name).or_default().push(job.job);
                 }
-            })
-            .collect();
+            }
+            named(found)
+        };
         let add = format!("add {}", listed(additions));
-        if unknown.is_empty() {
-            add
-        } else {
-            format!("{add}, plus {}", access_of_unknown_uses(unknown))
+        let open = open_needs(OpenNeedNames {
+            uses_without_a_known_need: jobs_per_name(names_of_uses_without_a_known_need),
+            possible_pushes: jobs_per_name(names_of_possible_pushes),
+            conditions_on_the_repository: jobs_per_name(conditions_on_the_name_of_the_repository),
+        });
+        match open {
+            Some(open) => format!("{add}, plus {open}"),
+            None => add,
         }
     }
 
@@ -336,26 +358,95 @@ impl<'needs> PermissionProposal<'needs> {
 }
 
 fn help_for_one_job(needs: &TokenPermissionsAJobNeeds, place: &str) -> String {
-    let unknown: Vec<String> = needs
+    let open = open_needs(OpenNeedNames {
+        uses_without_a_known_need: names_of_uses_without_a_known_need(needs),
+        possible_pushes: names_of_possible_pushes(needs),
+        conditions_on_the_repository: conditions_on_the_name_of_the_repository(needs),
+    });
+    match (needs.access().is_empty(), open) {
+        (true, None) => {
+            format!("the job shows no use of the token, so add permissions: {{}} {place}")
+        }
+        (true, Some(open)) => format!("add permissions {place} with {open}"),
+        (false, None) => format!("add {} {place}", written_on_one_line(needs.access())),
+        (false, Some(open)) => format!(
+            "add {} {place}, plus {open}",
+            written_on_one_line(needs.access())
+        ),
+    }
+}
+
+fn names_of_uses_without_a_known_need(needs: &TokenPermissionsAJobNeeds) -> Vec<String> {
+    needs
         .uses_without_a_known_need()
         .iter()
         .map(name_of_token_use)
-        .collect();
-    match (needs.access().is_empty(), unknown.is_empty()) {
-        (true, true) => {
-            format!("the job shows no use of the token, so add permissions: {{}} {place}")
-        }
-        (true, false) => format!(
-            "add permissions {place} with {}",
-            access_of_unknown_uses(unknown)
-        ),
-        (false, true) => format!("add {} {place}", written_on_one_line(needs.access())),
-        (false, false) => format!(
-            "add {} {place}, plus {}",
-            written_on_one_line(needs.access()),
-            access_of_unknown_uses(unknown)
-        ),
+        .collect()
+}
+
+fn names_of_possible_pushes(needs: &TokenPermissionsAJobNeeds) -> Vec<String> {
+    needs
+        .possible_contents_access()
+        .iter()
+        .filter_map(|possible| match possible {
+            PossibleContentsAccess::WriteWhenItRunsGitPush(pushing) => {
+                Some(name_of_token_use(pushing))
+            }
+            PossibleContentsAccess::ReadWhenThisRepositoryIs(_)
+            | PossibleContentsAccess::WriteWhenThisRepositoryIs(_) => None,
+        })
+        .collect()
+}
+
+fn conditions_on_the_name_of_the_repository(needs: &TokenPermissionsAJobNeeds) -> Vec<String> {
+    needs
+        .possible_contents_access()
+        .iter()
+        .filter_map(|possible| {
+            let (access, repository) = match possible {
+                PossibleContentsAccess::ReadWhenThisRepositoryIs(name) => (AccessRank::Read, name),
+                PossibleContentsAccess::WriteWhenThisRepositoryIs(name) => {
+                    (AccessRank::Write, name)
+                }
+                PossibleContentsAccess::WriteWhenItRunsGitPush(_) => return None,
+            };
+            Some(format!(
+                "contents: {} if this repository is \"{repository}\"",
+                access.name()
+            ))
+        })
+        .collect()
+}
+
+/// What a job can need besides the permissions that the file shows.
+struct OpenNeedNames {
+    uses_without_a_known_need: Vec<String>,
+    possible_pushes: Vec<String>,
+    conditions_on_the_repository: Vec<String>,
+}
+
+fn open_needs(names: OpenNeedNames) -> Option<String> {
+    let mut needs = Vec::new();
+    if !names.uses_without_a_known_need.is_empty() {
+        needs.push(access_of_unknown_uses(names.uses_without_a_known_need));
     }
+    if !names.possible_pushes.is_empty() {
+        let one_of = if names.possible_pushes.len() == 1 {
+            ""
+        } else {
+            "one of "
+        };
+        needs.push(format!(
+            "contents: write if {one_of}{} runs git push",
+            listed_with_a_count_of_the_rest(names.possible_pushes)
+        ));
+    }
+    if !names.conditions_on_the_repository.is_empty() {
+        needs.push(listed_with_a_count_of_the_rest(
+            names.conditions_on_the_repository,
+        ));
+    }
+    (!needs.is_empty()).then(|| listed(needs))
 }
 
 fn listed(mut items: Vec<String>) -> String {
@@ -383,14 +474,21 @@ fn name_of_token_use(token_use: &TokenUseWithoutAKnownNeed) -> String {
 
 const USES_NAMED_IN_A_HELP_TEXT: usize = 3;
 
-fn access_of_unknown_uses(mut names: Vec<String>) -> String {
+fn access_of_unknown_uses(names: Vec<String>) -> String {
     let verb = if names.len() == 1 { "needs" } else { "need" };
+    format!(
+        "the access that {} {verb}",
+        listed_with_a_count_of_the_rest(names)
+    )
+}
+
+fn listed_with_a_count_of_the_rest(mut names: Vec<String>) -> String {
     let unnamed = names.len().saturating_sub(USES_NAMED_IN_A_HELP_TEXT);
     names.truncate(USES_NAMED_IN_A_HELP_TEXT);
     if unnamed > 0 {
         names.push(format!("{unnamed} more"));
     }
-    format!("the access that {} {verb}", listed(names))
+    listed(names)
 }
 
 fn written_on_one_line(access: &AccessPerScope) -> String {

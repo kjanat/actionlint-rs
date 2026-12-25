@@ -1,10 +1,12 @@
 use actionlint_project_model::step_shells::ShellDialect;
-use actionlint_run_script_reading::{ShellCommand, read_shell_commands};
+use actionlint_run_script_reading::{
+    RunScriptReadingFailure, ShellCommand, ShellCommands, read_shell_commands,
+};
 use indoc::indoc;
 
 /// The static text of each word, or its source text between `<` and `>`, and the names that the
 /// command assigns.
-fn commands_of(script: &str) -> Vec<(Vec<String>, Vec<String>)> {
+fn commands_of(script: &str, read: &ShellCommands) -> Vec<(Vec<String>, Vec<String>)> {
     let words = |command: &ShellCommand| {
         command
             .words
@@ -23,9 +25,7 @@ fn commands_of(script: &str) -> Vec<(Vec<String>, Vec<String>)> {
             .map(|assignment| assignment.name.clone())
             .collect()
     };
-    read_shell_commands(script, ShellDialect::Bash)
-        .unwrap()
-        .commands
+    read.commands
         .iter()
         .map(|command| (words(command), assigned_names(command)))
         .collect()
@@ -38,8 +38,7 @@ fn command(words: &[&str], assigned_names: &[&str]) -> (Vec<String>, Vec<String>
 
 #[test]
 fn commands_come_in_source_order_with_their_static_words_and_assignments() {
-    similar_asserts::assert_eq!(
-        actual: commands_of(indoc! {r#"
+    let script = indoc! {r#"
             export GH_TOKEN="$TOKEN"
             VERSION=1
             GH_TOKEN=x gh pr "view" "$NUMBER" --repo ${{ github.repository }}
@@ -48,7 +47,10 @@ fn commands_come_in_source_order_with_their_static_words_and_assignments() {
             fi
             exec sudo npm publish
             $PROGRAM --flag
-        "#}),
+        "#};
+    let read = read_shell_commands(script, ShellDialect::Bash).unwrap();
+    similar_asserts::assert_eq!(
+        actual: commands_of(script, &read),
         expected: vec![
             command(&["export"], &["GH_TOKEN"]),
             command(&[], &["VERSION"]),
@@ -68,25 +70,31 @@ fn commands_come_in_source_order_with_their_static_words_and_assignments() {
 
 #[test]
 fn the_functions_of_a_script_have_names_and_their_commands_are_listed() {
-    let read = read_shell_commands(
-        indoc! {r#"
-            release() { git push; }
-            release
-        "#},
-        ShellDialect::Bash,
-    )
-    .unwrap();
+    let script = indoc! {r#"
+        release() { git push; }
+        release
+    "#};
+    let read = read_shell_commands(script, ShellDialect::Bash).unwrap();
+    similar_asserts::assert_eq!(
+        actual: commands_of(script, &read),
+        expected: vec![command(&["git", "push"], &[]), command(&["release"], &[])]
+    );
     similar_asserts::assert_eq!(
         actual: read.function_names.into_iter().collect::<Vec<_>>(),
         expected: ["release"]
     );
-    similar_asserts::assert_eq!(actual: read.commands.len(), expected: 2);
 }
 
 #[test]
 fn a_script_that_fails_to_parse_has_no_commands() {
+    let script = "if true; then\n";
     similar_asserts::assert_eq!(
-        actual: read_shell_commands("if true; then\n", ShellDialect::Bash).is_err(),
-        expected: true
+        actual: read_shell_commands(script, ShellDialect::Bash).map_err(|failure| match failure {
+            RunScriptReadingFailure::ShellSyntaxError { byte_range, .. }
+            | RunScriptReadingFailure::UnclosedOpeningBracesPastTheLimit { byte_range } => {
+                &script[byte_range]
+            }
+        }),
+        expected: Err("\n")
     );
 }

@@ -206,7 +206,9 @@ locations of the calls it was reported through. An incomplete analysis is a
 
 Suppression is evaluated at the origin, and then at each call the finding was
 reported through. A directive or configured ignore at a call removes that call
-from the finding, and the finding is suppressed when no call is left.
+from the finding, and the finding is suppressed when no call is left. A finding
+that stands for one at each of several places splits when a suppression covers
+one of those places.
 
 A finding in a remote file blocks the check when its code fails the run and the
 calls that reach it establish the failure. `actionlint-project-model` computes

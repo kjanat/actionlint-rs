@@ -73,11 +73,13 @@ impl JobTokenHolders {
             .insert(name.to_owned(), holds_the_job_token);
     }
 
-    /// The name of the variable is that of the most common token variable, unless an `env` sets it.
+    /// The variable counts as the most common token variable, unless an `env` sets that, and as one
+    /// without a known name.
     pub(crate) fn add_variable_from_an_earlier_step(&mut self) {
         self.environment_variables
             .entry("GITHUB_TOKEN".to_owned())
             .or_insert(true);
+        self.add_unnamed_variable(true);
     }
 
     fn add_unnamed_variable(&mut self, holds_the_job_token: bool) {
@@ -91,6 +93,21 @@ impl JobTokenHolders {
             .iter()
             .filter(|(_, holds_the_job_token)| **holds_the_job_token)
             .map(|(name, _)| name.as_str())
+    }
+
+    /// Whether an argument such as `--env GITHUB_TOKEN` or `--secret id=token,env=GITHUB_TOKEN`
+    /// can name a variable with the job token.
+    pub(crate) fn an_argument_names_a_variable_with_the_job_token(&self, argument: &str) -> bool {
+        let words: Vec<&str> = argument
+            .split(|character: char| character != '_' && !character.is_ascii_alphanumeric())
+            .collect();
+        self.variables_with_the_job_token().any(|name| {
+            if name == VARIABLE_WITHOUT_A_WRITTEN_NAME {
+                argument.starts_with("-e") || argument.starts_with("--env")
+            } else {
+                words.contains(&name)
+            }
+        })
     }
 
     /// Whether the variable holds the job token, or `None` when no `env` sets it.

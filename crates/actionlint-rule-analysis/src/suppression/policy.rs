@@ -330,7 +330,7 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
         .filter(is_decided)
         .filter_map(|withheld| without_what_a_constant_false_condition_skips(project, withheld))
     {
-        decide(
+        decide_with_the_finding_of_each_place(
             project,
             withheld,
             policy,
@@ -346,33 +346,35 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
         else {
             continue;
         };
-        match decide(
+        for decision in decide_with_the_finding_of_each_place(
             project,
             diagnostic,
             policy,
             &mut directives,
             &mut configured_matches,
         ) {
-            Decision::Keep(diagnostic) => {
-                if policy.remote_findings == RemoteFindingVisibility::OnlyFindingsThatFailTheRun
-                    && remote_origin(project, &diagnostic).is_some()
-                    && diagnostic.github_rejection().is_none()
-                    && diagnostic.rule().namespace().is_none()
-                {
-                    outcome.hidden_remote_findings += 1;
-                } else {
-                    outcome
-                        .diagnostics
-                        .push(with_dependency_blocking(project, diagnostic));
+            match decision {
+                Decision::Keep(diagnostic) => {
+                    if policy.remote_findings == RemoteFindingVisibility::OnlyFindingsThatFailTheRun
+                        && remote_origin(project, &diagnostic).is_some()
+                        && diagnostic.github_rejection().is_none()
+                        && diagnostic.rule().namespace().is_none()
+                    {
+                        outcome.hidden_remote_findings += 1;
+                    } else {
+                        outcome
+                            .diagnostics
+                            .push(with_dependency_blocking(project, diagnostic));
+                    }
                 }
+                Decision::Suppress {
+                    diagnostic,
+                    suppression,
+                } => outcome.suppressed.push(SuppressedDiagnostic {
+                    diagnostic,
+                    suppression,
+                }),
             }
-            Decision::Suppress {
-                diagnostic,
-                suppression,
-            } => outcome.suppressed.push(SuppressedDiagnostic {
-                diagnostic,
-                suppression,
-            }),
         }
     }
     for directive_use in directives
@@ -420,6 +422,30 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
         .collect();
     sort_diagnostics(&mut outcome.diagnostics);
     Ok(outcome)
+}
+
+/// A finding that stands for one at each of several places splits when a suppression covers one of
+/// those places. A suppression of the finding itself covers every place.
+fn decide_with_the_finding_of_each_place(
+    project: &Project,
+    diagnostic: Diagnostic,
+    policy: &SuppressionPolicy,
+    directives: &mut [DirectiveUse<'_>],
+    configured_matches: &mut [usize],
+) -> Vec<Decision> {
+    let places = diagnostic.finding_of_each_place().to_vec();
+    let decision = decide(project, diagnostic, policy, directives, configured_matches);
+    let decision_of_each_place: Vec<Decision> = places
+        .into_iter()
+        .map(|place| decide(project, place, policy, directives, configured_matches))
+        .collect();
+    let a_place_is_suppressed = decision_of_each_place
+        .iter()
+        .any(|decision| matches!(decision, Decision::Suppress { .. }));
+    match decision {
+        Decision::Keep(_) if a_place_is_suppressed => decision_of_each_place,
+        Decision::Keep(_) | Decision::Suppress { .. } => vec![decision],
+    }
 }
 
 fn decide(

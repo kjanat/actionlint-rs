@@ -281,7 +281,8 @@ pub fn merged_by_origin(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
             earlier.wording().clone(),
         )
         .with_github_rejection(earlier.github_rejection())
-        .with_reported_text(earlier.reported_text());
+        .with_reported_text(earlier.reported_text())
+        .standing_for(earlier.finding_of_each_place().to_vec());
         let mut fixes: Vec<Fix> = earlier.fixes().to_vec();
         for fix in diagnostic.fixes() {
             if !fixes.contains(fix) {

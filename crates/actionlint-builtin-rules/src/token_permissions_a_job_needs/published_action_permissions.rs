@@ -397,8 +397,10 @@ const ATTESTATION: &[PublishedPermission] = &[
         .when(PermissionCondition::InputMayBeTrue("push-to-registry")),
 ];
 
-const CODE_SCANNING: &[PublishedPermission] =
-    &[PublishedPermission::write(PermissionScope::SecurityEvents)];
+const CODE_SCANNING: &[PublishedPermission] = &[
+    PublishedPermission::read(PermissionScope::Contents),
+    PublishedPermission::write(PermissionScope::SecurityEvents),
+];
 
 const CONTENTS_AND_PULL_REQUESTS: &[PublishedPermission] = &[
     PublishedPermission::write(PermissionScope::Contents),

@@ -4,7 +4,7 @@ use actionlint_rule_analysis::project_analysis::analyze;
 use indoc::{formatdoc, indoc};
 
 use crate::common::{
-    ProjectFixture, applied_fix, applied_workflow_fixes, findings, workflow_findings,
+    Finding, ProjectFixture, applied_fix, applied_workflow_fixes, findings, workflow_findings,
 };
 
 const RULE: &str = "missing-permissions";
@@ -16,10 +16,17 @@ fn texts_and_messages(workflow: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-fn only_help(workflow: &str) -> String {
-    let findings = workflow_findings(workflow, RULE);
-    similar_asserts::assert_eq!(actual: findings.len(), expected: 1, "{workflow}");
-    findings.into_iter().next().unwrap().help.unwrap()
+/// The help text of every finding, one per line.
+fn help_of(findings: Vec<Finding>) -> String {
+    findings
+        .into_iter()
+        .map(|finding| finding.help.unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn help_texts(workflow: &str) -> String {
+    help_of(workflow_findings(workflow, RULE))
 }
 
 fn workflow_with_one_job(steps: &str) -> String {
@@ -36,7 +43,7 @@ fn workflow_with_one_job(steps: &str) -> String {
 
 /// The help text without the words around the permissions and the uses without a known need.
 fn proposal_for_steps(steps: &str) -> String {
-    only_help(&workflow_with_one_job(steps))
+    help_texts(&workflow_with_one_job(steps))
         .replace(" to this job or the workflow", "")
         .replace("the job shows no use of the token, so ", "")
 }
@@ -49,16 +56,22 @@ fn proposal_for_steps(steps: &str) -> String {
 #[test]
 fn a_declaration_on_the_job_or_the_workflow_covers_the_job() {
     let reported_jobs = |trigger: &str, workflow_permissions: &str, job_permissions: &str| {
-        texts_and_messages(&formatdoc! {"
+        let workflow = formatdoc! {"
             on: {trigger}
             {workflow_permissions}
             jobs:
-              build:
+              steps:
                 {job_permissions}
                 runs-on: ubuntu-latest
                 steps: [{{run: echo ok}}]
-        "})
-        .len()
+              call:
+                {job_permissions}
+                uses: example/repository/.github/workflows/build.yml@main
+        "};
+        workflow_findings(&workflow, RULE)
+            .into_iter()
+            .map(|finding| finding.text)
+            .collect::<Vec<_>>()
     };
     for permissions in [
         "permissions: {}",
@@ -66,17 +79,17 @@ fn a_declaration_on_the_job_or_the_workflow_covers_the_job() {
         "permissions: write-all",
         "permissions: {contents: read}",
     ] {
-        similar_asserts::assert_eq!(actual: reported_jobs("push", permissions, ""), expected: 0);
-        similar_asserts::assert_eq!(actual: reported_jobs("push", "", permissions), expected: 0);
+        similar_asserts::assert_eq!(actual: reported_jobs("push", permissions, ""), expected: [""; 0]);
+        similar_asserts::assert_eq!(actual: reported_jobs("push", "", permissions), expected: [""; 0]);
     }
     for (trigger, reported) in [
-        ("push", 1),
-        ("workflow_dispatch", 1),
-        ("[workflow_call, push]", 1),
-        ("workflow_call", 0),
-        ("{workflow_call: {}}", 0),
-        ("{}", 0),
-        ("", 0),
+        ("push", &["jobs"][..]),
+        ("workflow_dispatch", &["jobs"]),
+        ("[workflow_call, push]", &["jobs"]),
+        ("workflow_call", &[]),
+        ("{workflow_call: {}}", &[]),
+        ("{}", &[]),
+        ("", &[]),
     ] {
         similar_asserts::assert_eq!(
             actual: reported_jobs(trigger, "", ""),
@@ -162,7 +175,7 @@ fn a_workflow_without_any_declaration_gets_one_finding_with_the_permissions_of_e
         )]
     );
     similar_asserts::assert_eq!(
-        actual: only_help(workflow),
+        actual: help_texts(workflow),
         expected: "add permissions: {} to the workflow, permissions: {contents: read} to jobs \"test\" and \"lint\" and permissions: {id-token: write, pages: write} to job \"pages\", plus the access that \"curl\" in job \"last\" needs"
     );
 }
@@ -188,7 +201,15 @@ fn a_job_without_a_token_use_needs_no_permission_and_a_checkout_needs_to_read_co
                 - uses: actions/checkout@v7
                   with: {repository: other/repository}
             "#},
-            "add permissions: {}",
+            "add permissions with contents: read if this repository is \"other/repository\"",
+        ),
+        (
+            indoc! {r#"
+                - uses: actions/checkout@v7
+                - uses: actions/checkout@v7
+                  with: {repository: other/repository, path: other}
+            "#},
+            "add permissions: {contents: read}",
         ),
         (
             indoc! {r#"
@@ -235,7 +256,7 @@ fn a_published_action_needs_the_permissions_of_its_documentation() {
         ),
         (
             "- uses: github/codeql-action/upload-sarif@v4",
-            "security-events: write",
+            "contents: read, security-events: write",
         ),
         ("- uses: actions/configure-pages@v6", "pages: read"),
         ("- uses: dorny/paths-filter@v4", "pull-requests: read"),
@@ -320,7 +341,7 @@ fn a_published_action_needs_the_permissions_of_its_documentation() {
 #[test]
 fn a_pull_request_permission_needs_a_pull_request_trigger() {
     similar_asserts::assert_eq!(
-        actual: only_help(indoc! {"
+        actual: help_texts(indoc! {"
             on: push
             jobs:
               changes:
@@ -364,6 +385,16 @@ fn a_github_command_with_the_job_token_needs_the_permission_of_its_endpoint() {
             "gh pr merge --auto",
             "contents: write, pull-requests: write",
         ),
+        (
+            "gh pr update-branch 1",
+            "contents: write, pull-requests: write",
+        ),
+        ("gh pr close 1", "pull-requests: write"),
+        (
+            "gh pr close 1 --delete-branch",
+            "contents: write, pull-requests: write",
+        ),
+        ("gh pr close 1 -d", "contents: write, pull-requests: write"),
         ("gh pr list", "pull-requests: read"),
         ("gh issue list", "issues: read"),
         ("gh issue create", "issues: write"),
@@ -373,6 +404,15 @@ fn a_github_command_with_the_job_token_needs_the_permission_of_its_endpoint() {
         (
             "gh release create v1 --repo $GITHUB_REPOSITORY",
             "contents: write",
+        ),
+        (
+            "gh release create v1 --discussion-category=General",
+            "contents: write, discussions: write",
+        ),
+        ("gh workflow view ci.yml", "actions: read"),
+        (
+            "gh workflow view ci.yml --yaml",
+            "actions: read, contents: read",
         ),
         ("gh run list", "actions: read"),
         ("gh run rerun 1", "actions: write"),
@@ -590,6 +630,397 @@ fn git_push_needs_to_write_contents_with_the_credentials_of_the_job_token() {
     );
 }
 
+/// The proposal and the titles of the fixes.
+fn proposal_and_fixes_for_steps(steps: &str) -> (String, Vec<String>) {
+    let fixes = applied_workflow_fixes(&workflow_with_one_job(steps), RULE)
+        .into_iter()
+        .map(|fix| fix.title)
+        .collect();
+    (proposal_for_steps(steps), fixes)
+}
+
+#[test]
+fn a_program_that_can_push_with_the_credentials_of_the_checkout_leaves_the_list_open() {
+    let after_checkout = |run: &str| {
+        proposal_and_fixes_for_steps(&formatdoc! {"
+            - uses: actions/checkout@v7
+            - {run}
+        "})
+    };
+    for (run, pushing) in [
+        ("run: ./release.sh", "\"./release.sh\""),
+        ("run: ./test", "\"./test\""),
+        ("run: bash scripts/build.sh", "\"bash scripts/build.sh\""),
+        ("run: source ./release.sh", "\"source ./release.sh\""),
+        ("run: . ./release.sh", "\". ./release.sh\""),
+        ("run: eval \"git push\"", "\"eval\""),
+        ("run: bash -c \"git push\"", "\"bash -c\""),
+        ("run: python -m build", "\"python -m build\""),
+        ("run: trap 'git push' EXIT", "\"trap\""),
+        ("run: command $PROGRAM", "\"command\""),
+        ("run: $PROGRAM push", "\"$PROGRAM\""),
+        (
+            "run: ${{ matrix.devScript }} layout",
+            "\"${{ matrix.devScript }}\"",
+        ),
+        ("run: make release", "\"make release\""),
+        ("run: just release", "\"just release\""),
+        ("run: cargo xtask release", "\"cargo xtask\""),
+        ("run: npm run deploy", "\"npm run deploy\""),
+        ("run: npm test", "\"npm test\""),
+        ("run: yarn deploy", "\"yarn deploy\""),
+        ("run: npx gh-pages -d dist", "\"npx gh-pages\""),
+        ("run: mkdocs gh-deploy --force", "\"mkdocs gh-deploy\""),
+        ("run: git $COMMAND", "\"git\""),
+        (
+            "run: git submodule foreach 'git push'",
+            "\"git submodule foreach\"",
+        ),
+        (
+            "run: docker run --volume $PWD:/work alpine",
+            "\"docker run\"",
+        ),
+        ("run: docker compose up", "\"docker compose\""),
+        ("{run: ./release.ps1, shell: pwsh}", "a \"pwsh\" script"),
+        (
+            "{run: make release, shell: 'run-fish {0}'}",
+            "a \"run-fish {0}\" script",
+        ),
+        (
+            "{run: make release, shell: 'nix develop --command bash {0}'}",
+            "\"make release\"",
+        ),
+        ("uses: docker://alpine:3", "\"docker://alpine:3\""),
+        ("run: make a && make b", "one of \"make a\" and \"make b\""),
+        (
+            "run: make a && make b && make c && make d",
+            "one of \"make a\", \"make b\", \"make c\" and 1 more",
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: after_checkout(run),
+            expected: (
+                format!("add permissions: {{contents: read}}, plus contents: write if {pushing} runs git push"),
+                vec![],
+            ),
+            "{run}"
+        );
+    }
+    for run in [
+        "run: cargo +nightly test --locked",
+        "run: npm ci",
+        "run: yarn --frozen-lockfile",
+        "run: go build ./...",
+        "run: make --version",
+        "run: command -v make",
+        "run: trap 'rm file; -' EXIT",
+        "run: trap cleanup EXIT; cleanup() { rm file; }",
+        "run: find . -name '*.md'",
+        "run: /usr/bin/grep x file",
+        "run: docker run alpine",
+        "run: docker compose --file compose.yml down",
+    ] {
+        similar_asserts::assert_eq!(
+            actual: after_checkout(run),
+            expected: (
+                "add permissions: {contents: read}".to_owned(),
+                vec!["Add permissions: {contents: read}".to_owned()],
+            ),
+            "{run}"
+        );
+    }
+    similar_asserts::assert_eq!(
+        actual: proposal_for_steps(indoc! {r#"
+            - uses: actions/checkout@v7
+            - run: ./release.sh
+            - run: git push
+        "#}),
+        expected: "add permissions: {contents: write}"
+    );
+}
+
+#[test]
+fn a_script_in_a_shell_without_a_reader_pushes_with_the_words_git_and_push_in_one_command() {
+    let after_checkout = |shell: &str, script: &str| {
+        proposal_for_steps(&formatdoc! {"
+            - uses: actions/checkout@v7
+            - run: {script}
+              shell: {shell}
+        "})
+    };
+    for (shell, script) in [
+        ("pwsh", "git add . ; git push"),
+        ("pwsh", "git -C docs push origin"),
+        ("cmd", "git commit -m x && git.exe push"),
+        ("python", "'subprocess.run([\"git\", \"push\"])'"),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: after_checkout(shell, script),
+            expected: "add permissions: {contents: write}",
+            "{shell} {script}"
+        );
+    }
+    for script in ["'# git push'", "git commit push", "push git"] {
+        similar_asserts::assert_eq!(
+            actual: after_checkout("pwsh", script),
+            expected: "add permissions: {contents: read}, plus contents: write if a \"pwsh\" script runs git push",
+            "{script}"
+        );
+    }
+}
+
+#[test]
+fn a_checkout_of_a_repository_by_its_name_needs_access_when_that_is_this_repository() {
+    let named = indoc! {"
+        - uses: actions/checkout@v7
+          with: {repository: example/own}
+    "};
+    for (steps, proposal) in [
+        (
+            format!("{named}- run: git push"),
+            "add permissions with contents: write if this repository is \"example/own\"",
+        ),
+        (
+            format!("{named}- uses: stefanzweifel/git-auto-commit-action@v7"),
+            "add permissions with contents: write if this repository is \"example/own\"",
+        ),
+        (
+            formatdoc! {"
+                {named}- uses: actions/checkout@v7
+                - run: git push
+            "},
+            "add permissions: {contents: write}",
+        ),
+        (
+            formatdoc! {"
+                - uses: actions/checkout@v7
+                - uses: actions/checkout@v7
+                  with: {{repository: example/own, path: own}}
+                - run: git push
+            "},
+            "add permissions: {contents: write}",
+        ),
+        (
+            formatdoc! {"
+                - uses: actions/checkout@v7
+                - uses: actions/checkout@v7
+                  with: {{path: own, persist-credentials: false}}
+                - run: git push
+            "},
+            "add permissions: {contents: write}",
+        ),
+        (
+            formatdoc! {"
+                - uses: actions/checkout@v7
+                - uses: actions/checkout@v7
+                  with: {{token: '${{{{ secrets.OTHER }}}}'}}
+                - run: git push
+            "},
+            "add permissions: {contents: read}",
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: proposal_for_steps(&steps),
+            expected: proposal,
+            "{steps}"
+        );
+    }
+}
+
+#[test]
+fn a_docker_command_that_passes_the_variable_with_the_token_on_has_no_known_need() {
+    let with_the_token = |command: &str| {
+        proposal_for_steps(&formatdoc! {"
+            - run: {command}
+              env: {{GITHUB_TOKEN: '${{{{ github.token }}}}'}}
+        "})
+    };
+    for (command, name) in [
+        ("docker run -e GITHUB_TOKEN alpine", "docker run"),
+        ("docker run --env=GITHUB_TOKEN alpine", "docker run"),
+        ("docker run --env GITHUB_TOKEN=x alpine", "docker run"),
+        ("docker run --env-file .env alpine", "docker run"),
+        ("docker run $OPTIONS alpine", "docker run"),
+        ("docker run \"${OPTIONS[@]}\" alpine", "docker run"),
+        ("docker exec -e GITHUB_TOKEN x sh", "docker exec"),
+        ("docker create -e GITHUB_TOKEN alpine", "docker create"),
+        (
+            "docker build --secret id=token,env=GITHUB_TOKEN .",
+            "docker build",
+        ),
+        ("docker build --build-arg GITHUB_TOKEN .", "docker build"),
+        ("docker buildx bake", "docker buildx"),
+        ("docker compose up", "docker compose"),
+        ("docker stack deploy app", "docker stack"),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: with_the_token(command),
+            expected: format!("add permissions with the access that \"{name}\" needs"),
+            "{command}"
+        );
+    }
+    for command in [
+        "docker run alpine",
+        "docker run --rm $IMAGE",
+        "docker run -e MY_GITHUB_TOKEN alpine",
+        "docker compose down",
+    ] {
+        similar_asserts::assert_eq!(
+            actual: with_the_token(command),
+            expected: "add permissions: {}",
+            "{command}"
+        );
+    }
+    similar_asserts::assert_eq!(
+        actual: proposal_for_steps("- run: X=${{ github.token }} docker run -e X alpine"),
+        expected: "add permissions with the access that \"docker run\" needs"
+    );
+    similar_asserts::assert_eq!(
+        actual: proposal_for_steps(indoc! {r#"
+            - run: echo X=${{ github.token }} >> $GITHUB_ENV
+            - run: docker run -e X alpine
+        "#}),
+        expected: "add permissions with the access that \"docker run\" needs"
+    );
+}
+
+#[test]
+fn a_docker_build_from_the_git_context_reads_contents_with_the_job_token() {
+    for (step, permissions) in [
+        ("- uses: docker/build-push-action@v7", "contents: read"),
+        (
+            indoc! {r#"
+                - uses: docker/build-push-action@v7
+                  with: {context: .}
+            "#},
+            "",
+        ),
+        (
+            indoc! {r#"
+                - uses: docker/build-push-action@v7
+                  with: {context: '{{defaultContext}}:image'}
+            "#},
+            "contents: read",
+        ),
+        (
+            indoc! {r#"
+                - uses: docker/build-push-action@v7
+                  with: {context: '{{defaultContext}}:${{ matrix.image }}'}
+            "#},
+            "contents: read",
+        ),
+        (
+            indoc! {r#"
+                - uses: docker/build-push-action@v7
+                  with: {context: '${{ matrix.image }}'}
+            "#},
+            "",
+        ),
+        (
+            indoc! {r#"
+                - uses: docker/build-push-action@v7
+                  with: {github-token: '${{ secrets.OTHER }}'}
+            "#},
+            "",
+        ),
+        ("- uses: docker/bake-action@v7", "contents: read"),
+        (
+            indoc! {r#"
+                - uses: docker/bake-action@v7
+                  with: {source: .}
+            "#},
+            "",
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: proposal_for_steps(step),
+            expected: format!("add permissions: {{{permissions}}}"),
+            "{step}"
+        );
+    }
+}
+
+/// [Run 45208798784][run] of a workflow with `permissions: contents: read` installed its packages
+/// from `npm.pkg.github.com` with this step and succeeded.
+///
+/// - [`buildtest.yml`, lines 1 to 31][workflow]
+///
+/// [run]: https://github.com/actions/languageservices/actions/runs/45208798784
+/// [workflow]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/.github/workflows/buildtest.yml#L1-L31
+#[test]
+fn an_install_from_the_package_registry_names_no_permission_for_certain() {
+    similar_asserts::assert_eq!(
+        actual: proposal_and_fixes_for_steps(indoc! {"
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with: {registry-url: 'https://npm.pkg.github.com'}
+            - run: npm ci --engine-strict
+              env: {NODE_AUTH_TOKEN: '${{ secrets.GITHUB_TOKEN }}'}
+        "}),
+        expected: (
+            "add permissions: {contents: read}, plus the access that \"npm ci\" needs".to_owned(),
+            vec![],
+        )
+    );
+}
+
+#[test]
+fn an_open_need_is_named_with_its_jobs_in_the_finding_for_the_workflow() {
+    similar_asserts::assert_eq!(
+        actual: help_texts(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v7
+                  - run: npm test
+              script:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v7
+                  - run: ./release.sh
+              lint:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v7
+                    with: {repository: example/own}
+        "#}),
+        expected: "add permissions: {contents: read} to the workflow and permissions: {} to job \"lint\", plus contents: write if one of \"./release.sh\" in job \"script\" and \"npm test\" in job \"test\" runs git push and contents: read if this repository is \"example/own\" in job \"lint\""
+    );
+}
+
+#[test]
+fn write_access_stands_on_the_job_unless_every_job_needs_it() {
+    let help = |first: &str, second: &str| {
+        help_texts(&formatdoc! {"
+            on: push
+            jobs:
+              first:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: {first}
+              second:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: {second}
+        "})
+    };
+    let release = "softprops/action-gh-release@v3";
+    similar_asserts::assert_eq!(
+        actual: help(release, release),
+        expected: "add permissions: {contents: write} to the workflow"
+    );
+    similar_asserts::assert_eq!(
+        actual: help(release, "actions/checkout@v7"),
+        expected: "add permissions: {contents: read} to the workflow and permissions: {contents: write} to job \"first\""
+    );
+    similar_asserts::assert_eq!(
+        actual: help(release, "actions/labeler@v6"),
+        expected: "add permissions: {} to the workflow, permissions: {contents: write} to job \"first\" and permissions: {contents: read, pull-requests: write} to job \"second\""
+    );
+}
+
 #[test]
 fn a_login_to_the_container_registry_with_the_job_token_needs_packages() {
     let login = indoc! {"
@@ -600,7 +1031,7 @@ fn a_login_to_the_container_registry_with_the_job_token_needs_packages() {
         (
             indoc! {r#"
                 - uses: docker/build-push-action@v7
-                  with: {push: "${{ github.event_name == 'push' }}"}
+                  with: {context: ., push: "${{ github.event_name == 'push' }}"}
             "#},
             "add permissions: {packages: write}",
         ),
@@ -609,12 +1040,12 @@ fn a_login_to_the_container_registry_with_the_job_token_needs_packages() {
                 - uses: docker/build-push-action@v7
                   with: {outputs: 'type=image,push=true'}
             "#},
-            "add permissions: {packages: write}",
+            "add permissions: {contents: read, packages: write}",
         ),
         (
             indoc! {r#"
                 - uses: docker/build-push-action@v7
-                  with: {push: false}
+                  with: {context: ., push: false}
             "#},
             "add permissions: {packages: read}",
         ),
@@ -665,14 +1096,14 @@ fn a_login_to_the_container_registry_with_the_job_token_needs_packages() {
         ),
         (
             "- run: docker build --build-arg token=${{ github.token }} .",
-            "add permissions with the access that \"docker\" needs",
+            "add permissions with the access that \"docker build\" needs",
         ),
         (
             indoc! {r#"
                 - uses: docker/login-action@v4
                   with: {username: x, password: '${{ secrets.OTHER }}'}
                 - uses: docker/build-push-action@v7
-                  with: {push: true}
+                  with: {context: ., push: true}
             "#},
             "add permissions: {}",
         ),
@@ -702,7 +1133,7 @@ fn the_package_registry_token_of_node_needs_packages() {
         (
             "npm ci",
             "NODE_AUTH_TOKEN",
-            "add permissions: {packages: read}",
+            "add permissions with the access that \"npm ci\" needs",
         ),
         (
             "npm publish --provenance",
@@ -712,12 +1143,12 @@ fn the_package_registry_token_of_node_needs_packages() {
         (
             "npm run release",
             "NODE_AUTH_TOKEN",
-            "add permissions with the access that \"npm\" needs",
+            "add permissions with the access that \"npm run release\" needs",
         ),
         (
             "npm ci",
             "GITHUB_TOKEN",
-            "add permissions with the access that \"npm\" needs",
+            "add permissions with the access that \"npm ci\" needs",
         ),
     ] {
         similar_asserts::assert_eq!(
@@ -731,7 +1162,7 @@ fn the_package_registry_token_of_node_needs_packages() {
 #[test]
 fn a_container_that_the_job_token_pulls_needs_to_read_packages() {
     similar_asserts::assert_eq!(
-        actual: only_help(indoc! {"
+        actual: help_texts(indoc! {"
             on: push
             jobs:
               build:
@@ -750,7 +1181,7 @@ fn a_container_that_the_job_token_pulls_needs_to_read_packages() {
 #[test]
 fn a_token_in_the_environment_of_the_job_reaches_every_step() {
     similar_asserts::assert_eq!(
-        actual: only_help(indoc! {"
+        actual: help_texts(indoc! {"
             on: push
             env:
               GH_TOKEN: ${{ github.token }}
@@ -789,7 +1220,7 @@ fn help_with_an_action(step: &str, manifest: &str) -> String {
     fixture.workflow("workflow.yml", &workflow_with_one_job(step));
     let manifest = fixture.manifest("tool/action.yml", manifest);
     fixture.resolve_all_to_manifest("example/tool@v1", manifest, "tool");
-    findings(&fixture.build(), RULE).remove(0).help.unwrap()
+    help_of(findings(&fixture.build(), RULE))
 }
 
 #[test]
@@ -811,6 +1242,14 @@ fn an_action_without_published_permissions_is_unknown_only_when_it_gets_the_toke
         "the job shows no use of the token, so add permissions: {} to this job or the workflow";
     for (step, manifest, expected) in [
         ("- uses: example/tool@v1", without_an_input, no_use),
+        (
+            indoc! {r#"
+                - uses: actions/checkout@v7
+                - uses: example/tool@v1
+            "#},
+            without_an_input,
+            "add permissions: {contents: read} to this job or the workflow, plus contents: write if \"example/tool@v1\" runs git push",
+        ),
         (
             indoc! {r#"
                 - uses: example/tool@v1
@@ -840,7 +1279,7 @@ fn an_action_without_published_permissions_is_unknown_only_when_it_gets_the_toke
         );
     }
     similar_asserts::assert_eq!(
-        actual: only_help(&workflow_with_one_job("- uses: example/tool@v1")),
+        actual: help_texts(&workflow_with_one_job("- uses: example/tool@v1")),
         expected: unknown
     );
 }
@@ -887,7 +1326,7 @@ fn a_call_needs_the_permissions_that_the_jobs_of_the_called_workflow_need() {
         );
         let called = fixture.workflow("called.yml", called);
         fixture.resolve_jobs_to_workflow("./.github/workflows/called.yml", called);
-        findings(&fixture.build(), RULE).remove(0).help.unwrap()
+        help_of(findings(&fixture.build(), RULE))
     };
     similar_asserts::assert_eq!(
         actual: help(indoc! {"
@@ -930,7 +1369,7 @@ fn a_call_needs_the_permissions_that_the_jobs_of_the_called_workflow_need() {
         expected: "add permissions to this job or the workflow with the access that \"./.github/workflows/called.yml\" needs"
     );
     similar_asserts::assert_eq!(
-        actual: only_help(indoc! {"
+        actual: help_texts(indoc! {"
             on: push
             jobs:
               call:
@@ -1047,6 +1486,10 @@ fn no_fix_is_offered_without_certain_permissions_or_a_place_for_a_new_line() {
             - uses: actions/checkout@v7
             - run: bash scripts/build.sh
         "#}),
+        workflow_with_one_job(indoc! {r#"
+            - uses: actions/checkout@v7
+              with: {repository: example/repository}
+        "#}),
         indoc! {r#"
             on: push
             jobs: {build: {runs-on: ubuntu-latest, steps: [{run: echo ok}]}}
@@ -1078,8 +1521,8 @@ fn no_fix_is_offered_without_certain_permissions_or_a_place_for_a_new_line() {
         .to_owned(),
     ] {
         similar_asserts::assert_eq!(
-            actual: applied_workflow_fixes(&workflow, RULE).len(),
-            expected: 0,
+            actual: applied_workflow_fixes(&workflow, RULE),
+            expected: [],
             "{workflow}"
         );
     }

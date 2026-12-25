@@ -100,6 +100,7 @@ pub struct Diagnostic {
     github_rejection: Option<GithubRejection>,
     reported_text: Option<ReportedText>,
     lifecycle: Option<Box<LifecycleReport>>,
+    finding_of_each_place: Vec<Diagnostic>,
 }
 
 impl Diagnostic {
@@ -123,7 +124,19 @@ impl Diagnostic {
             github_rejection: None,
             reported_text: None,
             lifecycle: None,
+            finding_of_each_place: Vec::new(),
         }
+    }
+
+    /// Makes this finding stand for one finding at each of several places. A suppression of one of
+    /// those splits this finding.
+    pub fn standing_for(mut self, finding_of_each_place: Vec<Self>) -> Self {
+        self.finding_of_each_place = finding_of_each_place;
+        self
+    }
+
+    pub fn finding_of_each_place(&self) -> &[Self] {
+        &self.finding_of_each_place
     }
 
     pub fn with_github_rejection(mut self, github_rejection: Option<GithubRejection>) -> Self {
@@ -165,6 +178,11 @@ impl Diagnostic {
 
     pub fn with_reported_through(mut self, location: Location) -> Self {
         self.reported_through.push(location);
+        self.finding_of_each_place = self
+            .finding_of_each_place
+            .into_iter()
+            .map(|finding| finding.with_reported_through(location))
+            .collect();
         self
     }
 

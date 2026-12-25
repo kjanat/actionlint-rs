@@ -5,7 +5,7 @@ mod script_token_use;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use actionlint_project_model::step_shells::{CustomShells, ShellDialect};
+use actionlint_project_model::step_shells::{CustomShells, ShellDialect, UncheckedScriptShell};
 use actionlint_project_model::{
     ActionDeclaration, Project, ProjectDocument, StepPosition, StepSite, UsesResolution,
     UsesSiteId, steps_of_sequence_owner,
@@ -14,11 +14,11 @@ use actionlint_run_script_reading::{
     ScriptReaderChoice, ScriptReaderLanguage, read_shell_commands, script_reader_choice,
 };
 use actionlint_workflow_documents::model::{
-    ActionExecution, ActionHost, ActionManifest, CalledWorkflowSecrets, Container, Job, JobKind,
-    PermissionGrant, PermissionScope, Permissions, ReusableWorkflowCallJob, RunScriptStep,
-    ScalarValue, Step, StepExecution, StepInputs, StepRunningJob, StepSequenceItems,
-    StepSequenceOwner, Templated, TemplatedMappingEntry, TriggerEvent, TriggerEventName,
-    UsesActionStep, UsesReference, UsesSpecification, Workflow,
+    ActionExecution, ActionHost, ActionManifest, CalledWorkflowSecrets, Container,
+    InterpolatedSegment, Job, JobKind, PermissionGrant, PermissionScope, Permissions,
+    ReusableWorkflowCallJob, RunScriptStep, ScalarValue, Step, StepExecution, StepInputs,
+    StepRunningJob, StepSequenceItems, StepSequenceOwner, Templated, TemplatedMappingEntry,
+    TriggerEvent, TriggerEventName, UsesActionStep, UsesReference, UsesSpecification, Workflow,
 };
 use actionlint_workflow_documents::model_queries::{
     RunnerPlatform, StaticCondition, runner_knowledge_of_job, static_condition,
@@ -42,21 +42,40 @@ pub(crate) enum TokenUseWithoutAKnownNeed {
     ScriptInShell(String),
 }
 
+/// Access to `contents` that a job needs only under a condition that the file leaves open.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum PossibleContentsAccess {
+    /// The job checks out a repository by its name.
+    ReadWhenThisRepositoryIs(String),
+    /// The job pushes to a repository that it checks out by its name.
+    WriteWhenThisRepositoryIs(String),
+    /// `git` holds the job token while this runs code of the repository or of another author.
+    WriteWhenItRunsGitPush(TokenUseWithoutAKnownNeed),
+}
+
+impl PossibleContentsAccess {
+    fn access(&self) -> AccessRank {
+        match self {
+            Self::ReadWhenThisRepositoryIs(_) => AccessRank::Read,
+            Self::WriteWhenThisRepositoryIs(_) | Self::WriteWhenItRunsGitPush(_) => {
+                AccessRank::Write
+            }
+        }
+    }
+}
+
 /// The permissions that the steps of a job show, and what the job holds besides them.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct TokenPermissionsAJobNeeds {
     access: BTreeMap<PermissionScope, AccessRank>,
     uses_without_a_known_need: BTreeSet<TokenUseWithoutAKnownNeed>,
-    /// A script file of the repository can run `git push` with the credentials that
-    /// `actions/checkout` leaves.
-    runs_a_repository_script_with_git_credentials: bool,
+    possible_contents_access: BTreeSet<PossibleContentsAccess>,
 }
 
 impl TokenPermissionsAJobNeeds {
     /// Whether the job holds nothing that can need more than [`access`](Self::access).
     pub(crate) fn are_certain(&self) -> bool {
-        self.uses_without_a_known_need.is_empty()
-            && !self.runs_a_repository_script_with_git_credentials
+        self.uses_without_a_known_need.is_empty() && self.possible_contents_access.is_empty()
     }
 
     pub(crate) fn access(&self) -> &BTreeMap<PermissionScope, AccessRank> {
@@ -67,6 +86,32 @@ impl TokenPermissionsAJobNeeds {
         &self.uses_without_a_known_need
     }
 
+    pub(crate) fn possible_contents_access(&self) -> &BTreeSet<PossibleContentsAccess> {
+        &self.possible_contents_access
+    }
+
+    fn without_possible_access_that_the_job_has_anyway(mut self) -> Self {
+        let certain = self.access.get(&PermissionScope::Contents).copied();
+        let possible_writes: BTreeSet<String> = self
+            .possible_contents_access
+            .iter()
+            .filter_map(|possible| match possible {
+                PossibleContentsAccess::WriteWhenThisRepositoryIs(name) => Some(name.clone()),
+                PossibleContentsAccess::ReadWhenThisRepositoryIs(_)
+                | PossibleContentsAccess::WriteWhenItRunsGitPush(_) => None,
+            })
+            .collect();
+        self.possible_contents_access.retain(|possible| {
+            let is_part_of_a_possible_write = matches!(
+                possible,
+                PossibleContentsAccess::ReadWhenThisRepositoryIs(name) if possible_writes.contains(name)
+            );
+            certain.is_none_or(|certain| possible.access() > certain)
+                && !is_part_of_a_possible_write
+        });
+        self
+    }
+
     fn add(&mut self, scope: PermissionScope, access: AccessRank) {
         let known = self.access.entry(scope).or_insert(access);
         *known = access.max(*known);
@@ -75,12 +120,26 @@ impl TokenPermissionsAJobNeeds {
     fn add_unknown(&mut self, token_use: TokenUseWithoutAKnownNeed) {
         self.uses_without_a_known_need.insert(token_use);
     }
+
+    fn add_possible_contents_access(&mut self, possible: PossibleContentsAccess) {
+        self.possible_contents_access.insert(possible);
+    }
+}
+
+/// What `git` in the workspace uses to reach the remote repository.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+enum GitCredentials {
+    #[default]
+    WithoutTheJobToken,
+    JobTokenForTheOwnRepository,
+    /// The name stands in the file, and the repository of the workflow can have that name.
+    JobTokenForTheRepositoryNamed(String),
 }
 
 /// The credentials that a step leaves for the steps after it.
 #[derive(Debug, Clone, Default)]
 struct CredentialsOfAJob {
-    git_credentials_hold_the_job_token: bool,
+    git: GitCredentials,
     github_command_line_is_logged_in: bool,
     /// A script wrote the job token to the file that `GITHUB_ENV` names.
     runner_environment_file_holds_the_job_token: bool,
@@ -98,6 +157,32 @@ enum ContainerRegistryLogin {
 }
 
 impl CredentialsOfAJob {
+    fn note_a_possible_git_push(
+        &self,
+        needs: &mut TokenPermissionsAJobNeeds,
+        pushing: TokenUseWithoutAKnownNeed,
+    ) {
+        if self.git != GitCredentials::WithoutTheJobToken {
+            needs.add_possible_contents_access(PossibleContentsAccess::WriteWhenItRunsGitPush(
+                pushing,
+            ));
+        }
+    }
+
+    fn push_with_git(&self, needs: &mut TokenPermissionsAJobNeeds) {
+        match &self.git {
+            GitCredentials::WithoutTheJobToken => {}
+            GitCredentials::JobTokenForTheOwnRepository => {
+                needs.add(PermissionScope::Contents, AccessRank::Write);
+            }
+            GitCredentials::JobTokenForTheRepositoryNamed(name) => {
+                needs.add_possible_contents_access(
+                    PossibleContentsAccess::WriteWhenThisRepositoryIs(name.clone()),
+                );
+            }
+        }
+    }
+
     fn log_in_to_the_container_registry(&mut self, login: TokenUseWithoutAKnownNeed) {
         self.container_registry_login = ContainerRegistryLogin::LoggedInWithTheJobToken { login };
     }
@@ -131,7 +216,9 @@ pub(crate) fn token_permissions_a_job_needs(
         needs: TokenPermissionsAJobNeeds::default(),
     };
     reading.read_job(document, workflow, job, &JobTokenHolders::default());
-    reading.needs
+    reading
+        .needs
+        .without_possible_access_that_the_job_has_anyway()
 }
 
 fn runs_on_pull_requests(workflow: &Workflow) -> bool {
@@ -370,8 +457,28 @@ impl<'project> JobReading<'project> {
             ScriptReaderChoice::LanguageWithoutReader { command, .. } => {
                 CommandsOfAScript::Unread { shell: command }
             }
-            // The runner picks bash or pwsh, and most scripts of such a job run in both.
-            ScriptReaderChoice::Unread(_) => shell_commands_of(&script.text, ShellDialect::Bash),
+            ScriptReaderChoice::Unread(UncheckedScriptShell::UnsupportedInvocation {
+                command,
+                ..
+            }) if !command
+                .split_whitespace()
+                .any(|word| matches!(word, "bash" | "sh")) =>
+            {
+                CommandsOfAScript::Unread { shell: command }
+            }
+            ScriptReaderChoice::Unread(UncheckedScriptShell::RunnerDefaultOnWindows) => {
+                CommandsOfAScript::Unread {
+                    shell: "pwsh".to_owned(),
+                }
+            }
+            // A wrapper such as `nix develop --command bash {0}` runs bash. Without a shell the
+            // runner picks bash or pwsh, and most scripts of such a job run in both.
+            ScriptReaderChoice::Unread(
+                UncheckedScriptShell::UnsupportedInvocation { .. }
+                | UncheckedScriptShell::SelectedByExpression
+                | UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform(_)
+                | UncheckedScriptShell::Undetermined(_),
+            ) => shell_commands_of(&script.text, ShellDialect::Bash),
         };
         ScriptTokenUse::new(
             &script.text,
@@ -399,7 +506,8 @@ impl<'project> JobReading<'project> {
         match action.as_deref() {
             Some("actions/checkout") => self.read_checkout(&inputs),
             Some("docker/login-action") => self.read_container_registry_login(uses, &inputs),
-            Some("docker/build-push-action" | "docker/bake-action") => {
+            Some(action @ ("docker/build-push-action" | "docker/bake-action")) => {
+                self.read_git_context_of_a_docker_build(action, &inputs);
                 let pushes = inputs.may_be_true("push")
                     || ["outputs", "set"].iter().any(|input| {
                         inputs.literal_text(input).is_some_and(|text| {
@@ -427,16 +535,58 @@ impl<'project> JobReading<'project> {
     /// [recommended-permissions]: https://github.com/actions/checkout/blob/f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a/README.md#L379-L384
     /// [persisted-credentials]: https://github.com/actions/checkout/blob/f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a/README.md#L33
     fn read_checkout(&mut self, inputs: &GivenInputs<'_>) {
-        let other_repository = inputs.literal_text("repository").is_some();
-        if other_repository || !inputs.authenticate_with_the_job_token("token") {
-            return;
+        let uses_the_job_token = inputs.authenticate_with_the_job_token("token");
+        let named_repository = inputs.literal_text("repository");
+        if uses_the_job_token {
+            match named_repository {
+                Some(name) => self.needs.add_possible_contents_access(
+                    PossibleContentsAccess::ReadWhenThisRepositoryIs(name.to_owned()),
+                ),
+                None => self.needs.add(PermissionScope::Contents, AccessRank::Read),
+            }
         }
-        self.needs.add(PermissionScope::Contents, AccessRank::Read);
         let keeps_credentials = inputs
             .literal_text("persist-credentials")
             .is_none_or(|text| !text.eq_ignore_ascii_case("false"));
-        self.credentials.git_credentials_hold_the_job_token =
-            keeps_credentials && !inputs.is_given("ssh-key");
+        let credentials = if !uses_the_job_token || !keeps_credentials || inputs.is_given("ssh-key")
+        {
+            GitCredentials::WithoutTheJobToken
+        } else {
+            match named_repository {
+                Some(name) => GitCredentials::JobTokenForTheRepositoryNamed(name.to_owned()),
+                None => GitCredentials::JobTokenForTheOwnRepository,
+            }
+        };
+        let leaves_an_earlier_checkout_in_place = inputs.is_given("path");
+        if !leaves_an_earlier_checkout_in_place
+            || self.credentials.git == GitCredentials::WithoutTheJobToken
+            || credentials == GitCredentials::JobTokenForTheOwnRepository
+        {
+            self.credentials.git = credentials;
+        }
+    }
+
+    /// Both actions let BuildKit fetch the repository with `github-token`, which defaults to the
+    /// job token.
+    ///
+    /// - `docker/build-push-action`: [`README.md`, lines 46 to 48][build] and
+    ///   [line 104][build-token]
+    /// - `docker/bake-action` since v6: [`README.md`, lines 34 to 38][bake]
+    ///
+    /// [build]: https://github.com/docker/build-push-action/blob/c3c9e263c25d99ce0380d002d59b67737d91b0dc/README.md#L46-L48
+    /// [build-token]: https://github.com/docker/build-push-action/blob/c3c9e263c25d99ce0380d002d59b67737d91b0dc/README.md#L104
+    /// [bake]: https://github.com/docker/bake-action/blob/59cb1203cd42bcefd40a1b6d73b589e48c86040e/README.md#L34-L38
+    fn read_git_context_of_a_docker_build(&mut self, action: &str, inputs: &GivenInputs<'_>) {
+        let context_input = if action == "docker/bake-action" {
+            "source"
+        } else {
+            "context"
+        };
+        let builds_from_the_git_context = !inputs.is_given(context_input)
+            || inputs.written_text_contains(context_input, "defaultContext");
+        if builds_from_the_git_context && inputs.authenticate_with_the_job_token("github-token") {
+            self.needs.add(PermissionScope::Contents, AccessRank::Read);
+        }
     }
 
     /// - the job token as the password of `ghcr.io`: [`README.md`, lines 95 to 115][login]
@@ -480,6 +630,10 @@ impl<'project> JobReading<'project> {
             .token_input
             .is_none_or(|input| inputs.authenticate_with_the_job_token(input));
         for permission in published.permissions {
+            if permission.condition == PermissionCondition::GitCredentialsHoldTheJobToken {
+                self.credentials.push_with_git(&mut self.needs);
+                continue;
+            }
             let asks_for_an_open_id_connect_token = permission.scope == PermissionScope::IdToken;
             if (authenticates_with_the_job_token || asks_for_an_open_id_connect_token)
                 && self.condition_holds(permission.condition, inputs)
@@ -503,7 +657,7 @@ impl<'project> JobReading<'project> {
             }
             PermissionCondition::WorkflowRunsOnPullRequests => self.workflow_runs_on_pull_requests,
             PermissionCondition::GitCredentialsHoldTheJobToken => {
-                self.credentials.git_credentials_hold_the_job_token
+                self.credentials.git != GitCredentials::WithoutTheJobToken
             }
         }
     }
@@ -528,9 +682,7 @@ impl<'project> JobReading<'project> {
                 .next()
                 .is_some();
         if let UsesReference::ContainerImage { .. } = uses.reference {
-            if gets_the_job_token {
-                self.needs.add_unknown(unknown);
-            }
+            self.read_action_with_code_of_its_own(unknown, gets_the_job_token);
             return;
         }
         let resolution = self
@@ -551,9 +703,7 @@ impl<'project> JobReading<'project> {
                 ActionDeclaration::DockerfileWithoutManifest { .. }
                 | ActionDeclaration::ContainerImageInUses { .. },
             ) => {
-                if gets_the_job_token {
-                    self.needs.add_unknown(unknown);
-                }
+                self.read_action_with_code_of_its_own(unknown, gets_the_job_token);
                 return;
             }
             None => None,
@@ -582,13 +732,28 @@ impl<'project> JobReading<'project> {
                 self.documents_around.pop();
             }
             Some(ActionExecution::JavaScript(_) | ActionExecution::Container(_)) => {
-                if gets_the_job_token || !inputs_with_the_job_token.is_empty() {
-                    self.needs.add_unknown(unknown);
-                }
+                self.read_action_with_code_of_its_own(
+                    unknown,
+                    gets_the_job_token || !inputs_with_the_job_token.is_empty(),
+                );
             }
             Some(ActionExecution::Plugin(_) | ActionExecution::Undetermined) | None => {
                 self.needs.add_unknown(unknown);
             }
+        }
+    }
+
+    /// The action finds the workspace of the job, with the credentials of `git` in it.
+    fn read_action_with_code_of_its_own(
+        &mut self,
+        action: TokenUseWithoutAKnownNeed,
+        gets_the_job_token: bool,
+    ) {
+        if gets_the_job_token {
+            self.needs.add_unknown(action);
+        } else {
+            self.credentials
+                .note_a_possible_git_push(&mut self.needs, action);
         }
     }
 }
@@ -676,6 +841,19 @@ impl<'step> GivenInputs<'step> {
             .literal()
             .map(|text| text.trim())
             .filter(|text| !text.is_empty())
+    }
+
+    fn written_text_contains(&self, input: &str, searched: &str) -> bool {
+        match self.value_of(input) {
+            None | Some(Templated::SingleExpression(_)) => false,
+            Some(Templated::Literal(text)) => text.value.contains(searched),
+            Some(Templated::Interpolated(interpolated)) => {
+                interpolated.segments.iter().any(|segment| match segment {
+                    InterpolatedSegment::Text(text) => text.value.contains(searched),
+                    InterpolatedSegment::Expression(_) => false,
+                })
+            }
+        }
     }
 
     fn is_given(&self, input: &str) -> bool {

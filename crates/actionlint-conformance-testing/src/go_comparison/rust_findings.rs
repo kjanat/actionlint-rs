@@ -6,6 +6,7 @@ use actionlint::{
     CheckEnvironment, CheckError, CheckSettings, CheckedProject, ConfigurationChoice,
     RunnerHostInputs, RunnerProviderChoice, RunnerTarget, check_paths_with_configuration,
 };
+use actionlint_diagnostic::Diagnostic;
 use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
 use actionlint_project_model::RepositoryFileScope;
 use actionlint_project_model::host_ports::{
@@ -524,7 +525,7 @@ pub fn observe_rust_findings(
         enforced_lifecycle_policy_files,
         ..CheckSettings::default()
     };
-    let checked = check_paths_with_configuration(
+    let mut checked = check_paths_with_configuration(
         &environment,
         &[PathBuf::from(&input_file_name)],
         &check_settings,
@@ -533,6 +534,10 @@ pub fn observe_rust_findings(
         input: input.clone(),
         error,
     })?;
+    for project in &mut checked {
+        project.analysis.diagnostics =
+            with_the_finding_of_each_place(std::mem::take(&mut project.analysis.diagnostics));
+    }
     let analyses: Vec<ProjectAnalysis<'_>> = checked.iter().map(CheckedProject::view).collect();
     let mut findings = rust_findings_of_report(
         input,
@@ -546,6 +551,22 @@ pub fn observe_rust_findings(
     )?;
     findings.retain(|finding| finding.position.rule != SHELLCHECK_RULE_OF_RSHELLCHECK);
     Ok(findings)
+}
+
+/// Go reports a job without `permissions` on the job, also when every job of the workflow lacks
+/// them.
+///
+/// - [`missing-permissions.go`, lines 40 to 76][go-rule]
+///
+/// [go-rule]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/checking/rules/security/missing-permissions.go#L40-L76
+fn with_the_finding_of_each_place(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    diagnostics
+        .into_iter()
+        .flat_map(|diagnostic| match diagnostic.finding_of_each_place() {
+            [] => vec![diagnostic],
+            places => places.to_vec(),
+        })
+        .collect()
 }
 
 pub fn rust_findings_of_report(
