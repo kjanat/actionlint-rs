@@ -1,7 +1,8 @@
-use actionlint_diagnostic::{GithubRejection, Severity};
+use actionlint_diagnostic::{FixApplicability, GithubRejection, Severity};
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_rule_analysis::rule_interface::{
-    GithubReading, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, SubjectView,
+    GithubReading, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
+    SubjectView,
 };
 use actionlint_rule_analysis::rule_runner::RuleSet;
 use actionlint_rule_analysis::subjects::{
@@ -69,7 +70,8 @@ impl Rule for JobIdCheck {
 
 const GROUPED_JOB: RuleCode = RuleCode::new("grouped-job", Severity::Warning);
 
-/// Reports the jobs whose ID starts with `grouped` as one finding on the triggers.
+/// Reports the jobs whose ID starts with `grouped` as one finding on the triggers. In a workflow
+/// with the name `invalid fix` that finding has a fix without an edit.
 struct GroupedJobCheck;
 
 impl Rule for GroupedJobCheck {
@@ -93,13 +95,28 @@ impl Rule for GroupedJobCheck {
         let Some(triggers) = subject.triggers.as_ref().filter(|_| !grouped.is_empty()) else {
             return;
         };
+        let has_an_invalid_fix = subject
+            .name
+            .as_ref()
+            .is_some_and(|name| name.value == "invalid fix");
         report.report_as_one_finding(
             |report| {
                 for job in &grouped {
                     report.report(&GROUPED_JOB, job.id.span, "grouped job");
                 }
             },
-            |report| report.report(&GROUPED_JOB, triggers.span, "grouped jobs"),
+            |report| {
+                if has_an_invalid_fix {
+                    let fix = ProposedFix {
+                        title: "Change nothing".to_owned(),
+                        applicability: FixApplicability::Safe,
+                        edits: Vec::new(),
+                    };
+                    report.report_with_fix(&GROUPED_JOB, triggers.span, "grouped jobs", fix);
+                } else {
+                    report.report(&GROUPED_JOB, triggers.span, "grouped jobs");
+                }
+            },
         );
     }
 }

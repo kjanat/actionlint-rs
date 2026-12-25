@@ -378,8 +378,22 @@ fn a_github_command_with_the_job_token_needs_the_permission_of_its_endpoint() {
         ("gh pr comment 1 --body text", "pull-requests: write"),
         (
             "gh pr checks",
-            "checks: read, pull-requests: read, statuses: read",
+            "actions: read, checks: read, pull-requests: read, statuses: read",
         ),
+        (
+            "gh pr view 1",
+            "actions: read, checks: read, pull-requests: read, statuses: read",
+        ),
+        (
+            "gh pr view 1 --json title,statusCheckRollup --jq .title",
+            "actions: read, checks: read, pull-requests: read, statuses: read",
+        ),
+        (
+            "gh pr list --json=statusCheckRollup",
+            "actions: read, checks: read, pull-requests: read, statuses: read",
+        ),
+        ("gh pr view 1 --json title", "pull-requests: read"),
+        ("gh pr view 1 --web", "pull-requests: read"),
         ("gh pr checkout 1", "contents: read, pull-requests: read"),
         (
             "gh pr merge --auto",
@@ -436,12 +450,548 @@ fn a_github_command_with_the_job_token_needs_the_permission_of_its_endpoint() {
         ("gh release view v1 --repo cli/cli", "gh release view"),
         ("gh release view v1 -R cli/cli", "gh release view"),
         ("gh release view v1 --repo=cli/cli", "gh release view"),
+        (
+            "gh release view v1 --repo $GITHUB_REPOSITORY_OWNER/other",
+            "gh release view",
+        ),
+        ("GH_REPO=cli/cli gh release view v1", "gh release view"),
+        (
+            "export GH_REPO=cli/cli; gh release view v1",
+            "gh release view",
+        ),
     ] {
         similar_asserts::assert_eq!(
             actual: proposal_for_steps(&step(command)),
             expected: format!("add permissions with the access that \"{name}\" needs"),
             "{command}"
         );
+    }
+    similar_asserts::assert_eq!(
+        actual: proposal_for_steps(&step("gh pr view 1 --json \"$FIELDS\"")),
+        expected: "add permissions: {pull-requests: read}, plus the access that \"gh pr view\" needs"
+    );
+}
+
+#[test]
+fn the_github_command_line_works_on_the_repository_in_its_variable() {
+    let step = |repository: &str, command: &str| {
+        proposal_for_steps(&formatdoc! {"
+            - run: {command}
+              env: {{GH_TOKEN: '${{{{ github.token }}}}', GH_REPO: '{repository}'}}
+        "})
+    };
+    for (repository, command, proposal) in [
+        (
+            "cli/cli",
+            "gh release list",
+            "add permissions with the access that \"gh release list\" needs",
+        ),
+        (
+            "${{ github.repository_owner }}/other",
+            "gh release list",
+            "add permissions with the access that \"gh release list\" needs",
+        ),
+        (
+            "${{ github.repository }}",
+            "gh release list",
+            "add permissions: {contents: read}",
+        ),
+        (
+            "cli/cli",
+            "gh release list --repo ${{ github.repository }}",
+            "add permissions: {contents: read}",
+        ),
+        (
+            "cli/cli",
+            "GH_REPO=$GITHUB_REPOSITORY gh release list",
+            "add permissions: {contents: read}",
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: step(repository, command),
+            expected: proposal,
+            "{repository} {command}"
+        );
+    }
+}
+
+#[test]
+fn a_token_in_the_standard_input_of_a_program_counts_as_its_use() {
+    for (script, proposal) in [
+        (
+            indoc! {r#"
+                echo ${{ github.token }} | oras login ghcr.io --username x --password-stdin
+                oras push ghcr.io/x/y:1 file
+            "#},
+            "add permissions: {packages: write}",
+        ),
+        (
+            indoc! {r#"
+                echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+                helm push chart.tgz oci://ghcr.io/example
+            "#},
+            "add permissions: {packages: write}",
+        ),
+        (
+            indoc! {r#"
+                podman login ghcr.io --username x --password-stdin <<< "${{ github.token }}"
+                podman push ghcr.io/x/y
+            "#},
+            "add permissions: {packages: write}",
+        ),
+        (
+            indoc! {r#"
+                printf '%s' "${{ github.token }}" | base64 | skopeo login ghcr.io --username x --password-stdin
+                skopeo inspect docker://ghcr.io/x/y
+            "#},
+            "add permissions: {packages: read}",
+        ),
+        (
+            "crane auth login ghcr.io -u x -p ${{ github.token }}",
+            "add permissions: {packages: read}, plus the access that \"crane auth login\" needs",
+        ),
+        (
+            "echo ${{ github.token }} | oras login registry.example.com --username x --password-stdin",
+            "add permissions with the access that \"oras login\" needs",
+        ),
+        (
+            "echo ${{ github.token }} | docker login registry.example.com --username x --password-stdin",
+            "add permissions with the access that \"docker login\" needs",
+        ),
+        (
+            "helm push chart.tgz oci://registry.example.com/example",
+            "add permissions: {}",
+        ),
+        (
+            "echo ${{ github.token }} | ./release.sh",
+            "add permissions with the access that \"./release.sh\" needs",
+        ),
+        (
+            "echo ${{ github.token }} | $PROGRAM",
+            "add permissions with the access that \"$PROGRAM\" needs",
+        ),
+        (
+            "./release.sh <<< \"${{ github.token }}\"",
+            "add permissions with the access that \"./release.sh\" needs",
+        ),
+        (
+            indoc! {r#"
+                curl --config - https://example.com <<'EOF'
+                user = "x:${{ github.token }}"
+                EOF
+            "#},
+            "add permissions with the access that \"curl\" needs",
+        ),
+        (
+            indoc! {r#"
+                login() { ./login.sh; }
+                echo ${{ github.token }} | login
+            "#},
+            "add permissions with the access that \"login\" needs",
+        ),
+        (
+            indoc! {r#"
+                call() { curl --header "$1" https://example.com; }
+                call "Bearer ${{ github.token }}"
+            "#},
+            "add permissions with the access that \"call\" needs",
+        ),
+        (
+            indoc! {r#"
+                read -r value <<< "${{ github.token }}"
+                curl --user "x:$value" https://example.com
+            "#},
+            "add permissions with the access that \"curl\" needs",
+        ),
+        (
+            indoc! {r#"
+                for value in ${{ github.token }}; do
+                  curl --user "x:$value" https://example.com
+                done
+            "#},
+            "add permissions with the access that \"curl\" needs",
+        ),
+        (
+            "echo ${{ github.token }} | npm config set token -",
+            "add permissions with the access that \"npm config\" needs",
+        ),
+        (
+            indoc! {r#"
+                echo "https://x:${{ github.token }}@github.com" | git credential approve
+                git push
+            "#},
+            "add permissions: {contents: write}",
+        ),
+        (
+            indoc! {r#"
+                docker login "$REGISTRY" --username x --password-stdin < <(echo ${{ github.token }})
+                docker pull "$REGISTRY/x/y"
+            "#},
+            "add permissions: {packages: read}",
+        ),
+        ("echo ${{ github.token }} | wc -c", "add permissions: {}"),
+        (
+            "echo ${{ github.token }} | wc -c | ./report.sh",
+            "add permissions: {}",
+        ),
+        (
+            "test -n \"${{ github.token }}\" | ./report.sh",
+            "add permissions: {}",
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: proposal_for_steps(&run_step(script, "")),
+            expected: proposal,
+            "{script}"
+        );
+    }
+    for (script, proposal) in [
+        (
+            "printenv TOKEN | oras login ghcr.io --username x --password-stdin; oras pull ghcr.io/x/y",
+            "add permissions: {packages: read}",
+        ),
+        (
+            "env | sort | curl --data @- https://example.com",
+            "add permissions with the access that \"curl\" and \"env\" need",
+        ),
+        (
+            "helm install app oci://ghcr.io/x/y",
+            "add permissions with the access that \"helm install\" needs",
+        ),
+        (
+            "echo $(curl --user \"x:$TOKEN\" https://example.com) | cat | wget --input-file - ",
+            "add permissions with the access that \"curl\" needs",
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: proposal_for_steps(&run_step(script, "env: {TOKEN: '${{ github.token }}'}")),
+            expected: proposal,
+            "{script}"
+        );
+    }
+    similar_asserts::assert_eq!(
+        actual: proposal_for_steps(indoc! {r#"
+            - run: gh issue create
+              env: {GH_TOKEN: '${{ github.token }}'}
+            - run: |
+                gh auth login --with-token <<< "${{ github.token }}"
+                curl --header "Bearer $(gh auth token)" https://example.com
+        "#}),
+        expected: "add permissions: {issues: write}, plus the access that \"curl\" needs"
+    );
+}
+
+/// A step with a script in a block scalar and the other keys of the step.
+fn run_step(script: &str, other_keys: &str) -> String {
+    let lines: Vec<String> = script
+        .trim_end()
+        .lines()
+        .map(|line| format!("    {line}"))
+        .collect();
+    let keys = if other_keys.is_empty() {
+        String::new()
+    } else {
+        format!("\n  {other_keys}")
+    };
+    format!("- run: |\n{}{keys}", lines.join("\n"))
+}
+
+#[test]
+fn a_file_with_the_job_token_counts_for_the_command_that_reads_it() {
+    let checkout = indoc! {"
+        - uses: actions/checkout@v7
+          with: {persist-credentials: false}
+    "};
+    for (steps, proposal) in [
+        (
+            [
+                run_step(
+                    r#"echo "//npm.pkg.github.com/:_authToken=${{ secrets.GITHUB_TOKEN }}" > ~/.npmrc"#,
+                    "",
+                ),
+                run_step("npm publish", ""),
+            ],
+            "add permissions: {packages: write}",
+        ),
+        (
+            [
+                run_step(
+                    r#"echo "//npm.pkg.github.com/:_authToken=$TOKEN" >> .npmrc"#,
+                    "env: {TOKEN: '${{ github.token }}'}",
+                ),
+                run_step("npm ci", ""),
+            ],
+            "add permissions with the access that \"npm ci\" needs",
+        ),
+        (
+            [
+                run_step(
+                    r#"echo "https://x:${{ github.token }}@github.com" > ~/.git-credentials"#,
+                    "",
+                ),
+                run_step("git push", ""),
+            ],
+            "add permissions: {contents: write}",
+        ),
+        (
+            [
+                run_step(
+                    indoc! {r#"
+                        cat <<EOF > ~/.netrc
+                        machine github.com login x password ${{ github.token }}
+                        EOF
+                    "#},
+                    "",
+                ),
+                run_step("git fetch origin", ""),
+            ],
+            "add permissions: {contents: read}",
+        ),
+        (
+            [
+                run_step(
+                    indoc! {r#"
+                        cat <<EOF > settings.xml
+                        <password>${{ github.token }}</password>
+                        EOF
+                    "#},
+                    "",
+                ),
+                run_step("mvn --settings settings.xml deploy", ""),
+            ],
+            "add permissions with the access that \"mvn\" and the reader of \"settings.xml\" need",
+        ),
+        (
+            [
+                run_step(r#"echo "${{ github.token }}" > token.txt"#, ""),
+                run_step(
+                    "gh auth login --with-token < token.txt; gh issue create",
+                    "",
+                ),
+            ],
+            "add permissions: {issues: write}",
+        ),
+        (
+            [
+                run_step(r#"echo "${{ github.token }}" > "$HOME/token.txt""#, ""),
+                run_step(
+                    "gh auth login --with-token < \"$HOME/token.txt\"; gh issue create",
+                    "",
+                ),
+            ],
+            "add permissions: {issues: write}",
+        ),
+        (
+            [
+                run_step(r#"echo "${{ github.token }}" > token.txt"#, ""),
+                run_step(
+                    "cat token.txt | gh auth login --with-token; ./release.sh",
+                    "",
+                ),
+            ],
+            "add permissions with the access that \"./release.sh\" needs",
+        ),
+        (
+            [
+                run_step(r#"echo "${{ github.token }}" | tee token.txt"#, ""),
+                run_step(
+                    "curl --header \"Bearer $(<token.txt)\" https://example.com",
+                    "",
+                ),
+            ],
+            "add permissions with the access that \"curl\" and the reader of \"token.txt\" need",
+        ),
+        (
+            [
+                run_step(r#"sed -i "s/TOKEN/${{ github.token }}/" config.json"#, ""),
+                run_step("echo ok", ""),
+            ],
+            "add permissions with the access that the reader of \"config.json\" needs",
+        ),
+        (
+            [
+                run_step(
+                    indoc! {r#"
+                        { echo first; echo "${{ github.token }}"; } > token.txt
+                    "#},
+                    "",
+                ),
+                run_step("echo ok", ""),
+            ],
+            "add permissions with the access that the reader of \"token.txt\" needs",
+        ),
+        (
+            [
+                run_step(
+                    indoc! {r#"
+                        echo "${{ github.token }}" > /dev/null
+                        echo "${{ github.token }}" >> "$GITHUB_STEP_SUMMARY"
+                        cat <<'EOF' > script.sh
+                        echo "$TOKEN"
+                        EOF
+                    "#},
+                    "env: {TOKEN: '${{ github.token }}'}",
+                ),
+                run_step("echo ok", ""),
+            ],
+            "add permissions: {}",
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: proposal_for_steps(&steps.join("\n")),
+            expected: proposal,
+            "{steps:?}"
+        );
+    }
+    similar_asserts::assert_eq!(
+        actual: proposal_and_fixes_for_steps(&format!(
+            "{checkout}{}",
+            run_step(
+                indoc! {r#"
+                    echo "//npm.pkg.github.com/:_authToken=${{ secrets.GITHUB_TOKEN }}" > ~/.npmrc
+                    npm ci
+                    npm publish
+                "#},
+                ""
+            )
+        )),
+        expected: (
+            "add permissions: {contents: read, packages: write}, plus the access that \"npm ci\" needs".to_owned(),
+            vec![],
+        )
+    );
+}
+
+#[test]
+fn a_step_output_with_the_job_token_holds_it_for_later_steps() {
+    let later_step = |script: &str, output: &str| {
+        proposal_for_steps(&format!(
+            "{}\n{}",
+            run_step(script, "id: Token"),
+            run_step(
+                "gh pr comment 1",
+                &format!("env: {{GH_TOKEN: \"${{{{ {output} }}}}\"}}")
+            )
+        ))
+    };
+    let writes_the_value =
+        r#"echo "value=${{ secrets.BOT_TOKEN || github.token }}" >> "$GITHUB_OUTPUT""#;
+    let writes_a_group = indoc! {r#"
+        {
+          echo "number=1"
+          printf 'value=%s\nother=x\n' "${{ github.token }}"
+        } >> "$GITHUB_OUTPUT"
+    "#};
+    for (script, output, proposal) in [
+        (
+            writes_the_value,
+            "steps.token.outputs.value",
+            "add permissions: {pull-requests: write}",
+        ),
+        (
+            writes_the_value,
+            "steps.token.outputs['value']",
+            "add permissions: {pull-requests: write}",
+        ),
+        (
+            writes_the_value,
+            "toJSON(steps.token.outputs)",
+            "add permissions: {pull-requests: write}",
+        ),
+        (
+            writes_the_value,
+            "toJSON(steps)",
+            "add permissions: {pull-requests: write}",
+        ),
+        (
+            "echo -n \"value=${{ github.token }}\" >> $GITHUB_OUTPUT",
+            "steps.token.outputs.other",
+            "add permissions: {}",
+        ),
+        (
+            writes_the_value,
+            "steps.token.outputs.other",
+            "add permissions: {}",
+        ),
+        (
+            writes_a_group,
+            "steps.token.outputs.value",
+            "add permissions: {pull-requests: write}",
+        ),
+        (
+            "echo value=1 >> $GITHUB_OUTPUT",
+            "steps.token.outputs.value",
+            "add permissions: {}",
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: later_step(script, output),
+            expected: proposal,
+            "{script} {output}"
+        );
+    }
+    similar_asserts::assert_eq!(
+        actual: proposal_for_steps(indoc! {r#"
+            - id: token
+              shell: pwsh
+              run: |
+                "value=${{ github.token }}" >> $env:GITHUB_OUTPUT
+                "GH_TOKEN=${{ github.token }}" >> $env:GITHUB_ENV
+            - run: gh issue create
+            - run: gh pr comment 1
+              env: {GH_TOKEN: '${{ steps.token.outputs.value }}'}
+        "#}),
+        expected: "add permissions: {issues: write, pull-requests: write}, plus the access that a \"pwsh\" script needs"
+    );
+    similar_asserts::assert_eq!(
+        actual: help_with_an_action(
+            indoc! {r#"
+                - uses: example/tool@v1
+                  id: tool
+                - run: gh pr comment 1
+                  env: {GH_TOKEN: '${{ steps.tool.outputs.token }}'}
+            "#},
+            indoc! {r#"
+                name: tool
+                description: tool
+                outputs:
+                  token: {description: token, value: '${{ steps.inner.outputs.value }}'}
+                runs:
+                  using: composite
+                  steps:
+                    - id: inner
+                      run: echo "value=${{ github.token }}" >> "$GITHUB_OUTPUT"
+                      shell: bash
+            "#}
+        ),
+        expected: "add permissions: {pull-requests: write} to this job or the workflow"
+    );
+}
+
+#[test]
+fn a_variable_for_later_steps_holds_the_token_under_its_name() {
+    let later_step = |script: &str| {
+        proposal_for_steps(&format!(
+            "{}\n{}",
+            run_step(script, "env: {TOKEN: '${{ github.token }}'}"),
+            run_step("gh pr comment 1", "")
+        ))
+    };
+    for (script, proposal) in [
+        (
+            "echo \"GH_TOKEN=$TOKEN\" >> \"$GITHUB_ENV\"",
+            "add permissions: {pull-requests: write}",
+        ),
+        (
+            "echo \"OTHER=$TOKEN\" >> \"$GITHUB_ENV\"",
+            "add permissions: {}",
+        ),
+        (
+            "cat <<< \"GH_TOKEN=$TOKEN\" >> \"$GITHUB_ENV\"",
+            "add permissions: {pull-requests: write}",
+        ),
+    ] {
+        similar_asserts::assert_eq!(actual: later_step(script), expected: proposal, "{script}");
     }
 }
 
@@ -458,6 +1008,19 @@ fn the_variable_that_a_program_reads_decides_which_token_it_gets() {
         ),
         (
             "- run: GH_TOKEN=${{ github.token }} gh pr comment 1",
+            "add permissions: {pull-requests: write}",
+        ),
+        (
+            "- run: env GH_TOKEN=${{ github.token }} timeout 60 gh pr comment 1",
+            "add permissions: {pull-requests: write}",
+        ),
+        (
+            indoc! {r#"
+                - run: |
+                    GH_TOKEN=${{ secrets.GITHUB_TOKEN }}
+                    export GH_TOKEN
+                    gh pr comment 1
+            "#},
             "add permissions: {pull-requests: write}",
         ),
         (
@@ -545,6 +1108,20 @@ fn the_variable_that_a_program_reads_decides_which_token_it_gets() {
             "add permissions with the access that a \"bash\" script needs",
         ),
         (
+            indoc! {r#"
+                - run: ./dump.sh
+                  env: {CONTEXT: '${{ toJSON(github) }}'}
+            "#},
+            "add permissions with the access that \"./dump.sh\" needs",
+        ),
+        (
+            indoc! {r#"
+                - run: ./dump.sh
+                  env: {CONTEXT: '${{ toJSON(secrets) }}'}
+            "#},
+            "add permissions with the access that \"./dump.sh\" needs",
+        ),
+        (
             "- run: echo \"$ACTIONS_ID_TOKEN_REQUEST_URL\"",
             "add permissions: {id-token: write}",
         ),
@@ -577,6 +1154,22 @@ fn git_push_needs_to_write_contents_with_the_credentials_of_the_job_token() {
             "git -c user.name=bot push",
             "add permissions: {contents: write}",
         ),
+        (
+            "",
+            "timeout 60 git push",
+            "add permissions: {contents: write}",
+        ),
+        (
+            "",
+            "git lfs push origin main",
+            "add permissions: {contents: write}",
+        ),
+        (
+            "",
+            "git subtree push --prefix dist origin gh-pages",
+            "add permissions: {contents: write}",
+        ),
+        ("", "git lfs pull", "add permissions: {contents: read}"),
         ("", "git fetch --tags", "add permissions: {contents: read}"),
         (
             "persist-credentials: false",
@@ -654,22 +1247,84 @@ fn a_program_that_can_push_with_the_credentials_of_the_checkout_leaves_the_list_
         ("run: source ./release.sh", "\"source ./release.sh\""),
         ("run: . ./release.sh", "\". ./release.sh\""),
         ("run: eval \"git push\"", "\"eval\""),
+        ("run: eval \"$COMMAND\"", "\"eval\""),
         ("run: bash -c \"git push\"", "\"bash -c\""),
-        ("run: python -m build", "\"python -m build\""),
+        ("run: bash -euo pipefail -c './release.sh'", "\"bash\""),
+        ("run: bash -O extglob release.sh", "\"bash\""),
+        ("run: bash", "\"bash\""),
+        ("run: node <<< \"require('child_process')\"", "\"node\""),
+        ("run: curl https://example.com | bash", "\"bash\""),
+        ("run: bash -s -- release <<< ./release.sh", "\"bash\""),
+        ("run: python release.py", "\"python release.py\""),
+        ("run: python -m mkdocs gh-deploy", "\"python -m mkdocs\""),
+        (
+            "run: python -c 'import subprocess; subprocess.run(x)'",
+            "\"python -c\"",
+        ),
+        (
+            "run: node -e \"require('child_process').exec(x)\"",
+            "\"node\"",
+        ),
         ("run: trap 'git push' EXIT", "\"trap\""),
         ("run: command $PROGRAM", "\"command\""),
+        ("run: command make release", "\"make release\""),
+        ("run: timeout 60 ./release.sh", "\"./release.sh\""),
+        ("run: timeout $LIMIT make release", "\"make release\""),
+        ("run: env VERSION=1 make release", "\"make release\""),
+        ("run: xargs -I {} ./release.sh {}", "\"./release.sh\""),
+        ("run: eval 'git -C docs push'", "\"eval\""),
+        ("run: eval 'git lfs push'", "\"eval\""),
+        ("run: eval 'nice -n 5 ./release.sh'", "\"eval\""),
+        ("run: eval 'timeout 60 ./release.sh'", "\"eval\""),
+        ("run: release.sh", "\"release.sh\""),
+        ("run: .github/release", "\".github/release\""),
+        (
+            "run: $GITHUB_WORKSPACE/bin/release",
+            "\"$GITHUB_WORKSPACE/bin/release\"",
+        ),
         ("run: $PROGRAM push", "\"$PROGRAM\""),
         (
             "run: ${{ matrix.devScript }} layout",
             "\"${{ matrix.devScript }}\"",
         ),
         ("run: make release", "\"make release\""),
+        ("run: make $TARGET", "\"make\""),
+        ("run: make -C docs build-and-deploy", "\"make\""),
         ("run: just release", "\"just release\""),
+        ("run: turbo run release", "\"turbo run release\""),
+        ("run: mise run release", "\"mise run release\""),
+        ("run: mise exec -- ./release.sh", "\"mise exec\""),
+        ("run: ./gradlew release", "\"./gradlew release\""),
+        ("run: mvn release:prepare", "\"mvn release:prepare\""),
         ("run: cargo xtask release", "\"cargo xtask\""),
+        ("run: cargo xtask", "\"cargo xtask\""),
+        ("run: cargo make deploy", "\"cargo make\""),
+        ("run: cargo run --bin release", "\"cargo run\""),
+        ("run: go run ./cmd/release", "\"go run ./cmd/release\""),
+        ("run: dotnet run --project build", "\"dotnet run\""),
+        ("run: deno run -A release.ts", "\"deno run\""),
+        ("run: deno task release", "\"deno task\""),
         ("run: npm run deploy", "\"npm run deploy\""),
-        ("run: npm test", "\"npm test\""),
+        ("run: npm start", "\"npm start\""),
+        ("run: npm exec gh-pages", "\"npm exec gh-pages\""),
+        (
+            "run: bun run scripts/test.ts",
+            "\"bun run scripts/test.ts\"",
+        ),
+        ("run: bun release.ts", "\"bun release.ts\""),
         ("run: yarn deploy", "\"yarn deploy\""),
+        ("run: yarn workspace site deploy", "\"yarn workspace\""),
+        (
+            "run: yarn workspaces foreach run deploy",
+            "\"yarn workspaces\"",
+        ),
+        ("run: uv run release.py", "\"uv run release.py\""),
         ("run: npx gh-pages -d dist", "\"npx gh-pages\""),
+        (
+            "run: node_modules/.bin/release-it",
+            "\"node_modules/.bin/release-it\"",
+        ),
+        ("run: lerna publish", "\"lerna publish\""),
         ("run: mkdocs gh-deploy --force", "\"mkdocs gh-deploy\""),
         ("run: git $COMMAND", "\"git\""),
         (
@@ -682,6 +1337,21 @@ fn a_program_that_can_push_with_the_credentials_of_the_checkout_leaves_the_list_
         ),
         ("run: docker compose up", "\"docker compose\""),
         ("{run: ./release.ps1, shell: pwsh}", "a \"pwsh\" script"),
+        ("{run: '& $tool release', shell: pwsh}", "a \"pwsh\" script"),
+        (
+            "{run: '$result = ./release.ps1', shell: pwsh}",
+            "a \"pwsh\" script",
+        ),
+        (
+            "{run: 'if (Test-Path x) { ./release.ps1 }', shell: pwsh}",
+            "a \"pwsh\" script",
+        ),
+        ("{run: call release.bat, shell: cmd}", "a \"cmd\" script"),
+        ("{run: iex $script, shell: pwsh}", "a \"pwsh\" script"),
+        (
+            "{run: 'os.system(command)', shell: python}",
+            "a \"python\" script",
+        ),
         (
             "{run: make release, shell: 'run-fish {0}'}",
             "a \"run-fish {0}\" script",
@@ -707,12 +1377,79 @@ fn a_program_that_can_push_with_the_credentials_of_the_checkout_leaves_the_list_
         );
     }
     for run in [
+        "run: whoami",
+        "run: node -v",
+        "run: env | sort",
+        "run: tsc --noEmit",
+        "run: eslint .",
+        "run: ruff check .",
+        "run: shellcheck scripts/*.sh",
+        "run: terraform fmt -check",
+        "run: pytest",
+        "run: python -m pip install -e .",
+        "run: python -m build",
+        "run: python3 -m pytest tests",
+        "run: python --version",
+        "run: python -c 'print(1)'",
+        "run: node -p \"require('./package.json').version\"",
+        "run: node --test",
+        "run: perl -pi -e 's/a/b/' file",
+        "run: bash --version",
+        "run: bash -c 'npm test'",
+        "run: bash -euo pipefail -c 'npm test'",
+        "run: python <<< 'print(1)'",
+        "run: uvx ruff check",
+        "run: timeout 60 git fetch",
+        "run: eval \"$(ssh-agent -s)\"",
+        "run: source .venv/bin/activate",
+        "run: dotnet restore && dotnet build && dotnet test",
+        "run: npm test",
+        "run: npm run build",
+        "run: npm run test:unit -- --watch=false",
+        "run: npm --prefix site run lint",
+        "run: npm exec eslint .",
+        "run: pnpm test",
+        "run: pnpm --filter site lint",
+        "run: yarn build",
+        "run: yarn eslint .",
+        "run: yarn workspace site build",
+        "run: yarn workspaces foreach run build",
+        "run: bun test",
+        "run: bun",
+        "run: npx eslint .",
+        "run: node_modules/.bin/eslint .",
+        "run: $(go env GOPATH)/bin/staticcheck ./...",
+        "{run: '\"$HOME/.local/bin/tool\" check'}",
+        "run: bundle install && bundle exec rspec",
+        "run: uv sync && uv run pytest",
+        "run: mise install && mise run test && mise exec -- pytest",
+        "run: go get && go generate ./... && go vet ./...",
+        "run: go run github.com/example/tool@v1.0.0",
+        "run: cargo xtask check",
+        "run: cargo make build",
+        "run: cargo clippy",
+        "run: deno task test && deno lint",
+        "run: ./gradlew build",
+        "run: ./mvnw --batch-mode verify",
+        "run: ./configure && make && make install",
+        "run: make -C docs test VERSION=1",
+        "run: just test",
+        "run: just",
+        "run: timeout 60 npm test",
+        "run: nohup",
+        "run: command -v make",
+        "run: command npm test",
+        "run: git submodule foreach 'git checkout main'",
+        "{run: npm test, shell: pwsh}",
+        "{run: '$version = Get-Content version.txt', shell: pwsh}",
+        "{run: '$json | ConvertTo-Json', shell: pwsh}",
+        "{run: 'REM release.bat', shell: cmd}",
+        "{run: 'print(1)', shell: python}",
         "run: cargo +nightly test --locked",
         "run: npm ci",
         "run: yarn --frozen-lockfile",
         "run: go build ./...",
         "run: make --version",
-        "run: command -v make",
         "run: trap 'rm file; -' EXIT",
         "run: trap cleanup EXIT; cleanup() { rm file; }",
         "run: find . -name '*.md'",
@@ -763,7 +1500,7 @@ fn a_script_in_a_shell_without_a_reader_pushes_with_the_words_git_and_push_in_on
     for script in ["'# git push'", "git commit push", "push git"] {
         similar_asserts::assert_eq!(
             actual: after_checkout("pwsh", script),
-            expected: "add permissions: {contents: read}, plus contents: write if a \"pwsh\" script runs git push",
+            expected: "add permissions: {contents: read}",
             "{script}"
         );
     }
@@ -775,6 +1512,33 @@ fn a_checkout_of_a_repository_by_its_name_needs_access_when_that_is_this_reposit
         - uses: actions/checkout@v7
           with: {repository: example/own}
     "};
+    for (repository, proposal) in [
+        (
+            "${{ github.repository }}",
+            "add permissions: {contents: read}",
+        ),
+        (
+            "${{ github.event.pull_request.head.repo.full_name || github.repository }}",
+            "add permissions: {contents: read}",
+        ),
+        (
+            "${{ matrix.repository }}",
+            "add permissions with contents: read if this repository is \"${{ matrix.repository }}\"",
+        ),
+        (
+            "${{ github.repository_owner }}/docs",
+            "add permissions with contents: read if this repository is \"${{ github.repository_owner }}/docs\"",
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: proposal_for_steps(&formatdoc! {"
+                - uses: actions/checkout@v7
+                  with: {{repository: '{repository}'}}
+            "}),
+            expected: proposal,
+            "{repository}"
+        );
+    }
     for (steps, proposal) in [
         (
             format!("{named}- run: git push"),
@@ -974,7 +1738,7 @@ fn an_open_need_is_named_with_its_jobs_in_the_finding_for_the_workflow() {
                 runs-on: ubuntu-latest
                 steps:
                   - uses: actions/checkout@v7
-                  - run: npm test
+                  - run: npm run deploy
               script:
                 runs-on: ubuntu-latest
                 steps:
@@ -986,7 +1750,7 @@ fn an_open_need_is_named_with_its_jobs_in_the_finding_for_the_workflow() {
                   - uses: actions/checkout@v7
                     with: {repository: example/own}
         "#}),
-        expected: "add permissions: {contents: read} to the workflow and permissions: {} to job \"lint\", plus contents: write if one of \"./release.sh\" in job \"script\" and \"npm test\" in job \"test\" runs git push and contents: read if this repository is \"example/own\" in job \"lint\""
+        expected: "add permissions: {contents: read} to the workflow and permissions: {} to job \"lint\", plus contents: write if one of \"./release.sh\" in job \"script\" and \"npm run deploy\" in job \"test\" runs git push and contents: read if this repository is \"example/own\" in job \"lint\""
     );
 }
 
@@ -1215,6 +1979,56 @@ fn a_help_text_names_three_uses_without_a_known_need_and_counts_the_others() {
     );
 }
 
+#[test]
+fn a_script_is_read_under_each_shell_that_can_run_it() {
+    let help = |runs_on: &str, matrix: &str, shell: &str, script: &str| {
+        help_texts(&formatdoc! {"
+            on: push
+            jobs:
+              build:
+                runs-on: {runs_on}
+                strategy: {{matrix: {matrix}}}
+                steps:
+                  - uses: actions/checkout@v7
+                  - run: {script}
+                    {shell}
+        "})
+        .replace(" to this job or the workflow", "")
+    };
+    let pwsh = "add permissions: {contents: read}, plus contents: write if a \"pwsh\" script runs git push";
+    for (runs_on, matrix, shell, script, expected) in [
+        (
+            "windows-latest",
+            "{}",
+            "",
+            "npm test",
+            "add permissions: {contents: read}",
+        ),
+        ("windows-latest", "{}", "", "./release.ps1", pwsh),
+        ("[self-hosted, windows]", "{}", "", "./release.ps1", pwsh),
+        (
+            "${{ matrix.os }}",
+            "{os: [ubuntu-latest, windows-latest]}",
+            "",
+            "./release",
+            "add permissions: {contents: read}, plus contents: write if \"./release\" runs git push",
+        ),
+        (
+            "ubuntu-latest",
+            "{shell: [bash, pwsh]}",
+            "shell: '${{ matrix.shell }}'",
+            "./release",
+            "add permissions: {contents: read}, plus contents: write if one of \"./release\" and a \"pwsh\" script runs git push",
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: help(runs_on, matrix, shell, script),
+            expected: expected,
+            "{runs_on} {matrix} {script}"
+        );
+    }
+}
+
 fn help_with_an_action(step: &str, manifest: &str) -> String {
     let mut fixture = ProjectFixture::new();
     fixture.workflow("workflow.yml", &workflow_with_one_job(step));
@@ -1282,6 +2096,32 @@ fn an_action_without_published_permissions_is_unknown_only_when_it_gets_the_toke
         actual: help_texts(&workflow_with_one_job("- uses: example/tool@v1")),
         expected: unknown
     );
+    for (step, expected) in [
+        ("- uses: example/tool@v1", no_use),
+        (
+            indoc! {r#"
+                - uses: example/tool@v1
+                  env: {GITHUB_TOKEN: '${{ github.token }}'}
+            "#},
+            unknown,
+        ),
+        (
+            indoc! {r#"
+                - uses: actions/checkout@v7
+                - uses: example/tool@v1
+            "#},
+            "add permissions: {contents: read} to this job or the workflow, plus contents: write if \"example/tool@v1\" runs git push",
+        ),
+    ] {
+        let mut fixture = ProjectFixture::new();
+        fixture.workflow("workflow.yml", &workflow_with_one_job(step));
+        fixture.resolve_all_to_dockerfile("example/tool@v1", "tool");
+        similar_asserts::assert_eq!(
+            actual: help_of(findings(&fixture.build(), RULE)),
+            expected: expected,
+            "{step}"
+        );
+    }
 }
 
 #[test]
@@ -1450,6 +2290,77 @@ fn a_fix_adds_the_certain_permissions_for_review() {
             "},
             &[]
         )]
+    );
+}
+
+/// The first input is the job of the [starter workflow `blank.yml`][blank] of GitHub.
+///
+/// [blank]: https://github.com/actions/starter-workflows/blob/e3c451d60f119b71caebf13c98ac45da6e15b4b7/ci/blank.yml
+#[test]
+fn a_fix_stands_above_the_comment_of_the_key_after_it() {
+    let fixed_texts = |workflow: &str| {
+        applied_workflow_fixes(workflow, RULE)
+            .into_iter()
+            .map(|fix| fix.fixed_text)
+            .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: fixed_texts(indoc! {"
+            on: push
+
+            jobs:
+              # This workflow contains a single job called \"build\"
+              build:
+                # The type of runner that the job will run on
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v4
+        "}),
+        expected: [indoc! {"
+            on: push
+
+            jobs:
+              # This workflow contains a single job called \"build\"
+              build:
+                permissions:
+                  contents: read
+                # The type of runner that the job will run on
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v4
+        "}]
+    );
+    similar_asserts::assert_eq!(
+        actual: fixed_texts(indoc! {"
+            on: push
+            # A remark about the trigger.
+
+            # The jobs of this workflow.
+            # They print a word.
+            jobs:
+              first:
+                runs-on: ubuntu-latest
+                steps: [{run: echo ok}]
+              second:
+                runs-on: ubuntu-latest
+                steps: [{run: echo ok}]
+        "}),
+        expected: [indoc! {"
+            on: push
+            # A remark about the trigger.
+
+            permissions: {}
+
+            # The jobs of this workflow.
+            # They print a word.
+            jobs:
+              first:
+                runs-on: ubuntu-latest
+                steps: [{run: echo ok}]
+              second:
+                runs-on: ubuntu-latest
+                steps: [{run: echo ok}]
+        "}]
     );
 }
 

@@ -286,6 +286,23 @@ fn a_finding_that_stands_for_several_places_splits_when_one_of_them_is_suppresse
 }
 
 #[test]
+fn each_place_is_reported_when_the_finding_for_all_of_them_has_an_invalid_fix() {
+    let project = workflow_project(&formatdoc! {"
+        name: invalid fix
+        on: push
+        jobs:
+          grouped-first:
+        {CLEAN_JOB}  grouped-second:
+        {CLEAN_JOB}"});
+    let outcome = outcome(&project, &SuppressionPolicy::default());
+    let grouped = |text: &str| triple("grouped-job-check", "grouped-job", text);
+    similar_asserts::assert_eq!(
+        actual: reported(&project, &outcome, &["grouped-job-check"]),
+        expected: [grouped("grouped-first"), grouped("grouped-second")]
+    );
+}
+
+#[test]
 fn a_directive_on_a_block_scalar_header_covers_its_body() {
     let project = workflow_project(indoc! {r#"
             on: push

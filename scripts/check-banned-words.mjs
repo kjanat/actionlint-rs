@@ -79,6 +79,11 @@ export const linesThatKeepAnExternalName = [
 		reason: 'the permalink names a file of the Go implementation at a pinned commit',
 	},
 	{
+		path: 'crates/actionlint-builtin-rules/src/token_permissions_a_job_needs/commands_that_can_run_git_push.rs',
+		line: `    ("${wordForWhatSomethingMeans}-release", &[]),`,
+		reason: 'the line names a package of npm',
+	},
+	{
 		path: 'crates/actionlint-builtin-rules/tests/builtin_rules/repository_configuration_inputs.rs',
 		line: `/// - [\`repository_${wordForThingsKnownToBeTrue}_test.go\`, line 139][go-test]`,
 		reason: 'the link text names a test file of the Go implementation',

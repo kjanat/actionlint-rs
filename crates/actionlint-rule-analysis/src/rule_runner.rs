@@ -494,6 +494,33 @@ mod tests {
     }
 
     #[test]
+    fn the_finding_of_each_place_names_the_aliases_to_that_place() {
+        let at = |origin: Location| {
+            Diagnostic::new(
+                RuleId::new("sample-rule").unwrap(),
+                DiagnosticCode::new("sample-code").unwrap(),
+                Severity::Error,
+                origin,
+                "sample",
+            )
+        };
+        let (first, second, alias) = (location(5, 6), location(7, 8), location(20, 22));
+        let alias_uses = [AliasUseSite {
+            alias: alias.span,
+            anchored_node: second.span,
+        }];
+        let merged = merged_with_alias_uses(
+            &alias_uses,
+            vec![at(location(0, 1)).standing_for(vec![at(first), at(second)])],
+        );
+        similar_asserts::assert_eq!(
+            actual: merged,
+            expected: [at(location(0, 1))
+                .standing_for(vec![at(first), at(second).with_reported_through(alias)])]
+        );
+    }
+
+    #[test]
     fn a_report_at_an_origin_behind_an_alias_is_reported_through_another_place() {
         let alias_of = |anchored_node: Location| AliasUseSite {
             alias: location(20, 22).span,

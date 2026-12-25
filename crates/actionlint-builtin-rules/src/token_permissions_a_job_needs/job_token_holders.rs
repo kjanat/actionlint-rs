@@ -8,10 +8,25 @@ use actionlint_workflow_documents::model::{
     TemplatedMappingEntry,
 };
 
-use crate::expression_rule_support::reference_path;
+use crate::expression_rule_support::receiver_and_span_of_a_named_property;
 
 /// The variables that an `env` from an expression sets have no name in the file.
 const VARIABLE_WITHOUT_A_WRITTEN_NAME: &str = "";
+
+/// `gh` works on the repository in this variable when no option names one.
+///
+/// - [`gh help environment`][gh-environment]
+///
+/// [gh-environment]: https://cli.github.com/manual/gh_help_environment
+pub(crate) const REPOSITORY_VARIABLE_OF_THE_GITHUB_COMMAND_LINE: &str = "GH_REPO";
+
+/// An output of a step that holds the job token.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum OutputWithTheJobToken {
+    /// In lower case, as an expression reads it without case.
+    Named(String),
+    WithoutAKnownName,
+}
 
 /// Where a step finds the job token, besides `github.token` and `secrets.GITHUB_TOKEN`.
 #[derive(Debug, Clone, Default)]
@@ -22,6 +37,9 @@ pub(crate) struct JobTokenHolders {
     action_inputs: BTreeSet<String>,
     /// The secrets that the caller of the workflow passes, in lower case.
     workflow_secrets: BTreeSet<String>,
+    /// The outputs of each earlier step, under its ID in lower case.
+    step_outputs: BTreeMap<String, BTreeSet<OutputWithTheJobToken>>,
+    names_another_repository_for_the_github_command_line: bool,
 }
 
 impl JobTokenHolders {
@@ -35,8 +53,29 @@ impl JobTokenHolders {
     pub(crate) fn inside_composite_action(&self, action_inputs: BTreeSet<String>) -> Self {
         Self {
             action_inputs,
+            step_outputs: BTreeMap::new(),
             ..self.clone()
         }
+    }
+
+    pub(crate) fn add_step_outputs(
+        &mut self,
+        step_id: &str,
+        outputs: BTreeSet<OutputWithTheJobToken>,
+    ) {
+        if !outputs.is_empty() {
+            self.step_outputs
+                .insert(step_id.to_ascii_lowercase(), outputs);
+        }
+    }
+
+    /// The repository of the workflow is the default of `gh`.
+    pub(crate) fn set_repository_of_the_github_command_line(&mut self, is_the_own: bool) {
+        self.names_another_repository_for_the_github_command_line = !is_the_own;
+    }
+
+    pub(crate) fn github_command_line_works_on_the_own_repository(&self) -> bool {
+        !self.names_another_repository_for_the_github_command_line
     }
 
     pub(crate) fn with_environment(
@@ -51,6 +90,11 @@ impl JobTokenHolders {
                     match entry {
                         TemplatedMappingEntry::Named { name, value } => {
                             holders.set_variable(&name.value, self.reaches_text(value));
+                            if name.value == REPOSITORY_VARIABLE_OF_THE_GITHUB_COMMAND_LINE {
+                                holders.set_repository_of_the_github_command_line(
+                                    is_the_repository_of_the_workflow(value),
+                                );
+                            }
                         }
                         TemplatedMappingEntry::ComputedName { value, .. } => {
                             holders.add_unnamed_variable(self.reaches_text(value));
@@ -170,23 +214,82 @@ impl JobTokenHolders {
     }
 
     fn reference_holds_the_job_token(&self, path: &[String]) -> bool {
-        let [context, name] = path else {
-            return false;
-        };
-        match context.as_str() {
-            "inputs" => self.action_inputs.contains(name),
-            "env" => self
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        match path.as_slice() {
+            ["inputs", name] => self.action_inputs.contains(*name),
+            ["env", name] => self
                 .variables_with_the_job_token()
                 .any(|variable| variable.eq_ignore_ascii_case(name)),
+            ["steps"] => !self.step_outputs.is_empty(),
+            ["steps", step] | ["steps", step, "outputs"] => self.step_outputs.contains_key(*step),
+            ["steps", step, "outputs", name] => {
+                self.step_outputs.get(*step).is_some_and(|outputs| {
+                    outputs.contains(&OutputWithTheJobToken::WithoutAKnownName)
+                        || outputs.contains(&OutputWithTheJobToken::Named((*name).to_owned()))
+                })
+            }
             _ => false,
         }
     }
 }
 
+/// Whether the value is one expression that gives the name of the repository of the workflow, or
+/// that of the pull request or the run that started it.
+pub(crate) fn is_the_repository_of_the_workflow<Value>(value: &Templated<Value>) -> bool {
+    let Templated::SingleExpression(expression) = value else {
+        return false;
+    };
+    references_reaching_result(&expression.expression)
+        .iter()
+        .any(|path| {
+            let path: Vec<&str> = path.iter().map(String::as_str).collect();
+            matches!(
+                path.as_slice(),
+                ["github", "repository"]
+                    | ["github", "event", "repository", "full_name"]
+                    | [
+                        "github",
+                        "event",
+                        "pull_request",
+                        "head" | "base",
+                        "repo",
+                        "full_name"
+                    ]
+                    | [
+                        "github",
+                        "event",
+                        "workflow_run",
+                        "head_repository",
+                        "full_name"
+                    ]
+            )
+        })
+}
+
+/// The lower-case names of a value such as `steps.build.outputs['version']`.
+fn path_of_a_named_value(expression: &Expression) -> Option<Vec<String>> {
+    if let ExpressionKind::ContextAccess(context) = &expression.kind {
+        return Some(vec![context.case_insensitive_name()]);
+    }
+    let (receiver, _) = receiver_and_span_of_a_named_property(expression)?;
+    let name = if let ExpressionKind::PropertyDereference { property, .. } = &expression.kind {
+        property.case_insensitive_name()
+    } else if let ExpressionKind::IndexAccess { index, .. } = &expression.kind
+        && let ExpressionKind::StringLiteral(name) = &index.kind
+    {
+        name.to_lowercase()
+    } else {
+        return None;
+    };
+    let mut path = path_of_a_named_value(receiver)?;
+    path.push(name);
+    Some(path)
+}
+
 /// The runner returns the first truthy operand of `||` and the first falsy operand of `&&`, so
 /// only the last operand of `&&` gives a value with text.
 fn references_reaching_result(expression: &Expression) -> Vec<Vec<String>> {
-    if let Some(path) = reference_path(expression) {
+    if let Some(path) = path_of_a_named_value(expression) {
         return vec![path];
     }
     let operands: Vec<&Expression> = match &expression.kind {

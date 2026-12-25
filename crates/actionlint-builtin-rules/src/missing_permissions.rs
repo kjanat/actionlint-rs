@@ -469,6 +469,7 @@ fn name_of_token_use(token_use: &TokenUseWithoutAKnownNeed) -> String {
         | TokenUseWithoutAKnownNeed::CalledWorkflow(name)
         | TokenUseWithoutAKnownNeed::Command(name) => format!("\"{name}\""),
         TokenUseWithoutAKnownNeed::ScriptInShell(shell) => format!("a \"{shell}\" script"),
+        TokenUseWithoutAKnownNeed::ReaderOfAFile(file) => format!("the reader of \"{file}\""),
     }
 }
 
@@ -530,6 +531,22 @@ fn permissions_in_the_job(
     permissions_before_the_key(context, mapping.entries.first()?.key.span, access)
 }
 
+/// The comment lines directly above a key belong to it, so the permissions stand above them.
+fn without_the_comment_lines_at_the_end<'text>(lines: &'text str, indentation: &str) -> &'text str {
+    let mut remaining = lines;
+    while let Some(earlier) = remaining.strip_suffix('\n') {
+        let start_of_the_last_line = earlier.rfind('\n').map_or(0, |line_break| line_break + 1);
+        let is_a_comment_of_the_key = earlier[start_of_the_last_line..]
+            .strip_prefix(indentation)
+            .is_some_and(|text| text.starts_with('#'));
+        if !is_a_comment_of_the_key {
+            break;
+        }
+        remaining = &remaining[..start_of_the_last_line];
+    }
+    remaining
+}
+
 /// The key has to be the first text of its line, behind spaces only.
 fn permissions_before_the_key(
     context: &RuleContext<'_, WorkflowFile>,
@@ -548,7 +565,11 @@ fn permissions_before_the_key(
     if !indentation.bytes().all(|byte| byte == b' ') {
         return None;
     }
-    let earlier_lines = &before_the_key[..before_the_key.len() - indentation.len()];
+    let earlier_lines = without_the_comment_lines_at_the_end(
+        &before_the_key[..before_the_key.len() - indentation.len()],
+        indentation,
+    );
+    let place = ByteOffset::from_usize(earlier_lines.len() + indentation.len())?;
     let line_end = if earlier_lines.ends_with("\r\n") {
         "\r\n"
     } else {
@@ -575,7 +596,7 @@ fn permissions_before_the_key(
     }
     replacement.push_str(indentation);
     Some(ProposedEdit {
-        span: Span::empty_at(key.start()),
+        span: Span::empty_at(place),
         replacement,
     })
 }

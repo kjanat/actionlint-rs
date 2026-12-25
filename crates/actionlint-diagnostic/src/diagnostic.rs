@@ -419,6 +419,36 @@ mod tests {
     }
 
     #[test]
+    fn the_finding_of_each_place_is_merged_with_the_other_report_of_that_place() {
+        let at = |start: u32| {
+            Diagnostic::new(
+                RuleId::new("sample-rule").unwrap(),
+                DiagnosticCode::new("sample-code").unwrap(),
+                Severity::Error,
+                location(1, start, start + 1),
+                "sample",
+            )
+        };
+        let report_through = |call: Location, places: &[u32]| {
+            at(0)
+                .standing_for(places.iter().copied().map(at).collect())
+                .with_reported_through(call)
+        };
+        let (first_call, second_call) = (location(2, 5, 6), location(2, 7, 8));
+        let merged =
+            report_through(first_call, &[10, 20]).merged_with(&report_through(second_call, &[20]));
+        similar_asserts::assert_eq!(
+            actual: merged.finding_of_each_place(),
+            expected: [
+                at(10).with_reported_through(first_call),
+                at(20)
+                    .with_reported_through(first_call)
+                    .with_reported_through(second_call),
+            ]
+        );
+    }
+
+    #[test]
     fn only_an_error_that_blocks_the_check_fails_it() {
         let error = Diagnostic::new(
             RuleId::new("sample-rule").unwrap(),

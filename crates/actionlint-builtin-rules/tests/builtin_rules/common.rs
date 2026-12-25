@@ -107,13 +107,29 @@ impl ProjectFixture {
     }
 
     pub fn resolve_all_to_manifest(&mut self, uses: &str, manifest: DocumentId, path: &str) {
+        self.resolve_all_to_action(uses, path, ActionDeclaration::ManifestFile { manifest });
+    }
+
+    pub fn resolve_all_to_dockerfile(&mut self, uses: &str, path: &str) {
+        let dockerfile = self
+            .builder
+            .add_source(format!("{path}/Dockerfile"), "FROM alpine\n")
+            .unwrap();
+        self.resolve_all_to_action(
+            uses,
+            path,
+            ActionDeclaration::DockerfileWithoutManifest { dockerfile },
+        );
+    }
+
+    fn resolve_all_to_action(&mut self, uses: &str, path: &str, declaration: ActionDeclaration) {
         let action = self
             .builder
             .add_action(Action {
                 identity: ActionIdentity::DirectoryInProject {
                     path: path.to_owned(),
                 },
-                declaration: ActionDeclaration::ManifestFile { manifest },
+                declaration,
             })
             .unwrap();
         let locations: Vec<_> = self
