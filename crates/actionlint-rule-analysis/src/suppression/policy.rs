@@ -581,8 +581,7 @@ fn matching_directives(
     comments
 }
 
-/// One place of a file, with the job and the step around it. The file is searched for them once,
-/// when the first configured ignore asks.
+/// One place of a file, with the job and the step around it.
 struct PlaceInDocument<'project> {
     document: &'project ProjectDocument,
     span: Span,

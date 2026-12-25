@@ -28,8 +28,6 @@ pub struct StepEnvironmentVariable<'project> {
 }
 
 /// The variables and the action inputs that the steps before one step of a job name.
-///
-/// All steps of a job share one reading of its steps, and the first question starts it.
 #[derive(Clone)]
 pub struct EarlierStepEnvironments<'project> {
     job_steps: Rc<JobStepEnvironments<'project>>,

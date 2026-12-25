@@ -60,8 +60,7 @@ impl PatternElement {
     }
 }
 
-/// Whether the elements together match the whole text. The work grows with the number of elements
-/// times the length of the text.
+/// Whether the elements together match the whole text.
 pub(crate) fn elements_match_text(elements: &[PatternElement], text: &str) -> bool {
     let characters: Vec<char> = text.chars().collect();
     let mut reachable = vec![false; characters.len() + 1];
