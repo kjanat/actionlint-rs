@@ -6,7 +6,7 @@ use crate::rule_interface::context::Scope;
 pub trait Subject: 'static {
     type View<'project>;
     type Inherited<'project>;
-    type Preceding<'project>: Copy;
+    type Preceding<'project>: Clone;
     type Callee<'project>: Copy + CalleeAvailability;
 
     const NAME: &'static str;
