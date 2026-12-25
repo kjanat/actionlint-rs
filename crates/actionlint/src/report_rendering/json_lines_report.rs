@@ -1,19 +1,19 @@
+use actionlint_diagnostic::serialized_findings::{
+    SerializedColumnUnit, SerializedDiagnostic, SerializedIncompletenessNote,
+};
 use serde::Serialize;
 
 use crate::report_rendering::ProjectAnalysis;
-use crate::report_rendering::json_report::{
-    JsonColumnUnit, JsonDiagnostic, JsonIncompletenessNote, JsonRuleDefect, json_diagnostic,
-    json_report, json_rule_defect,
-};
+use crate::report_rendering::json_report::{JsonRuleDefect, json_diagnostic, json_report};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 enum JsonLinesRecord {
-    Diagnostic(JsonDiagnostic),
+    Diagnostic(SerializedDiagnostic),
     Summary {
-        column_unit: JsonColumnUnit,
+        column_unit: SerializedColumnUnit,
         complete: bool,
-        reasons_for_incompleteness: Vec<JsonIncompletenessNote>,
+        reasons_for_incompleteness: Vec<SerializedIncompletenessNote>,
         rule_defects: Vec<JsonRuleDefect>,
         checked_files: usize,
         hidden_remote_findings: usize,
@@ -45,7 +45,13 @@ pub(crate) fn render_json_lines_report(
         reasons_for_incompleteness: report.reasons_for_incompleteness,
         rule_defects: projects
             .iter()
-            .flat_map(|checked| checked.analysis.rule_defects.iter().map(json_rule_defect))
+            .flat_map(|checked| {
+                checked
+                    .analysis
+                    .rule_defects
+                    .iter()
+                    .map(JsonRuleDefect::from)
+            })
             .collect(),
         checked_files: report.checked_files,
         hidden_remote_findings: report.hidden_remote_findings,

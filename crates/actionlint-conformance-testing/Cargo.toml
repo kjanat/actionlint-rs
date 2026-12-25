@@ -32,6 +32,7 @@ toml_edit                     = { workspace = true }
 yaml-rust2                    = { workspace = true }
 
 [dev-dependencies]
+actionlint-diagnostic                 = { workspace = true }
 actionlint-github-actions-expressions = { workspace = true }
 libtest-mimic                         = { workspace = true }
 similar-asserts.workspace             = true

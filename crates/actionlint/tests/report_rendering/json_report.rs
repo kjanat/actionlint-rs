@@ -1,6 +1,6 @@
-use actionlint::report_rendering::{
-    JsonByteSpan, JsonColumnUnit, JsonLocation, JsonPosition, JsonReport, ProjectAnalysis,
-    ReportFormat, json_report,
+use actionlint::report_rendering::{JsonReport, ProjectAnalysis, ReportFormat, json_report};
+use actionlint_diagnostic::serialized_findings::{
+    SerializedByteSpan, SerializedColumnUnit, SerializedLocation, SerializedPosition,
 };
 use actionlint_diagnostic::{
     Blocking, Completeness, Diagnostic, DiagnosticWording, Fix, FixApplicability, InvalidFix,
@@ -90,7 +90,7 @@ fn the_json_report_of_nothing_is_complete_and_empty() {
     similar_asserts::assert_eq!(
         actual: json_report(&[], 0),
         expected: JsonReport {
-            column_unit: JsonColumnUnit::UnicodeScalarValues,
+            column_unit: SerializedColumnUnit::UnicodeScalarValues,
             complete: true,
             reasons_for_incompleteness: Vec::new(),
             diagnostics: Vec::new(),
@@ -121,13 +121,15 @@ fn a_json_location_states_the_bytes_of_a_span_and_both_ends_in_unicode_scalar_va
         }],
         0,
     );
-    let position = |line, column| Some(JsonPosition { line, column });
+    let position = |line, column| Some(SerializedPosition { line, column });
     let in_the_notes =
-        |start, end, first: Option<JsonPosition>, last: Option<JsonPosition>| JsonLocation {
-            file: Some("notes.txt".to_owned()),
-            byte_span: JsonByteSpan { start, end },
-            start: first,
-            end: last,
+        |start, end, first: Option<SerializedPosition>, last: Option<SerializedPosition>| {
+            SerializedLocation {
+                file: Some("notes.txt".to_owned()),
+                byte_span: SerializedByteSpan { start, end },
+                start: first,
+                end: last,
+            }
         };
     similar_asserts::assert_eq!(
         actual: report
@@ -140,9 +142,9 @@ fn a_json_location_states_the_bytes_of_a_span_and_both_ends_in_unicode_scalar_va
             in_the_notes(10, 19, position(1, 6), position(2, 3)),
             in_the_notes(21, 21, position(2, 5), position(2, 5)),
             in_the_notes(1, 2, None, None),
-            JsonLocation {
+            SerializedLocation {
                 file: None,
-                byte_span: JsonByteSpan { start: 0, end: 1 },
+                byte_span: SerializedByteSpan { start: 0, end: 1 },
                 start: None,
                 end: None,
             },

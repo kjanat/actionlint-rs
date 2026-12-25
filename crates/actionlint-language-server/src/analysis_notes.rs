@@ -1,12 +1,15 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use actionlint::CheckedProject;
-use actionlint::diagnostic::{IncompletenessNote, Location};
-use actionlint::project_model::Project;
+use actionlint::diagnostic::serialized_findings::{
+    SerializedIncompletenessNote, SerializedLocation,
+};
 use lsp_types::Uri;
 use serde::Serialize;
 
-use crate::position_conversion::lsp_range;
+use crate::position_conversion::{
+    LANGUAGE_SERVER_COLUMN_UNIT, lsp_position_of_serialized_position,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -57,40 +60,42 @@ impl AnalysisNote {
 }
 
 fn placed(
-    project: &Project,
-    locations: &[Location],
+    locations: Vec<SerializedLocation>,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
 ) -> Vec<lsp_types::Location> {
     locations
-        .iter()
+        .into_iter()
         .filter_map(|location| {
-            let source = project.source(location.source)?;
             Some(lsp_types::Location {
-                uri: uri_of(&PathBuf::from(source.name()))?,
-                range: lsp_range(source, location.span)?,
+                uri: uri_of(Path::new(&location.file?))?,
+                range: lsp_types::Range {
+                    start: lsp_position_of_serialized_position(location.start?),
+                    end: lsp_position_of_serialized_position(location.end?),
+                },
             })
         })
         .collect()
 }
 
 fn note_of_the_analysis(
-    project: &Project,
-    note: IncompletenessNote<'_>,
+    note: SerializedIncompletenessNote,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
 ) -> AnalysisNote {
     match note {
-        IncompletenessNote::Reason { reason, locations } => AnalysisNote::AnalysisIncomplete {
-            reason: reason.to_owned(),
-            locations: placed(project, locations, uri_of),
-        },
-        IncompletenessNote::Unevaluated {
+        SerializedIncompletenessNote::Reason { reason, locations } => {
+            AnalysisNote::AnalysisIncomplete {
+                reason,
+                locations: placed(locations, uri_of),
+            }
+        }
+        SerializedIncompletenessNote::Unevaluated {
             rules,
             reason,
             locations,
         } => AnalysisNote::Unevaluated {
-            rules: rules.iter().map(ToString::to_string).collect(),
-            reason: reason.to_string(),
-            locations: placed(project, locations, uri_of),
+            rules,
+            reason,
+            locations: placed(locations, uri_of),
         },
     }
 }
@@ -108,7 +113,14 @@ pub fn analysis_notes(
                 .completeness
                 .notes()
                 .into_iter()
-                .map(|note| note_of_the_analysis(&checked.project, note, uri_of))
+                .map(|note| {
+                    let serialized = SerializedIncompletenessNote::new(
+                        note,
+                        LANGUAGE_SERVER_COLUMN_UNIT,
+                        |source| checked.project.source(source),
+                    );
+                    note_of_the_analysis(serialized, uri_of)
+                })
                 .collect::<Vec<_>>()
         })
         .chain(notes_of_the_host.iter().cloned())
@@ -128,7 +140,7 @@ mod tests {
     use std::str::FromStr;
 
     use super::*;
-    use actionlint::diagnostic::{Completeness, RuleId, UnevaluatedPlace};
+    use actionlint::diagnostic::{Completeness, Location, RuleId, UnevaluatedPlace};
     use actionlint::source_text::{SourceId, Span};
     use serde_json::json;
 

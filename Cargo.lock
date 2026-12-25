@@ -74,6 +74,7 @@ version = "0.0.0"
 dependencies = [
  "actionlint",
  "actionlint-builtin-rules",
+ "actionlint-diagnostic",
  "actionlint-github-actions-expressions",
  "actionlint-plugin-host",
  "actionlint-project-model",
@@ -96,6 +97,9 @@ name = "actionlint-diagnostic"
 version = "0.0.0"
 dependencies = [
  "actionlint-source-text",
+ "indoc",
+ "serde",
+ "serde_json",
  "similar-asserts",
  "strsim",
 ]

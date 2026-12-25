@@ -1,0 +1,177 @@
+use std::collections::BTreeMap;
+
+use actionlint_diagnostic::serialized_findings::{
+    SerializedColumnUnit, SerializedDiagnostic, SerializedFix, SerializedFixApplicability,
+    SerializedLocation, SerializedSeverity,
+};
+use actionlint_diagnostic::{
+    Diagnostic, DiagnosticCode, DiagnosticWording, Fix, FixApplicability, FixSelection, Location,
+    RuleId, Severity, SourceEditability, TextEdit, apply_text_edits, plan_fixes,
+};
+use actionlint_source_text::{ByteOffset, ColumnUnit, SourceId, SourceText, Span};
+use indoc::indoc;
+use serde::Deserialize;
+
+const REPORT: &str = include_str!("fixtures/report_of_two_files_with_fixes.json");
+
+const WORKFLOW: &str = indoc! {"
+    on: push
+    permissions: {}
+    jobs:
+      test:
+        name: Größe 🦀
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo deploy
+            if: startsWith('refs/tags/', github.ref)
+"};
+
+const ACTION: &str = indoc! {"
+    name: Greet
+    description: Greets 🦀
+    runs:
+      using: node16
+      main: index.js
+"};
+
+#[derive(Deserialize)]
+struct Report {
+    column_unit: SerializedColumnUnit,
+    diagnostics: Vec<SerializedDiagnostic>,
+}
+
+struct FilesOfTheReport(Vec<SourceText>);
+
+impl FilesOfTheReport {
+    fn new() -> Self {
+        let file = |index, name, text| SourceText::new(SourceId::new(index), name, text).unwrap();
+        Self(vec![
+            file(0, ".github/workflows/ci.yml", WORKFLOW),
+            file(1, "greet/action.yml", ACTION),
+        ])
+    }
+
+    fn location(&self, serialized: &SerializedLocation) -> Location {
+        let source = self
+            .0
+            .iter()
+            .find(|source| Some(source.name()) == serialized.file.as_deref())
+            .unwrap();
+        Location {
+            source: source.id(),
+            span: Span::new(
+                ByteOffset::new(serialized.byte_span.start),
+                ByteOffset::new(serialized.byte_span.end),
+            )
+            .unwrap(),
+        }
+    }
+
+    fn fix(&self, serialized: &SerializedFix) -> Fix {
+        let applicability = match serialized.applicability {
+            SerializedFixApplicability::Safe => FixApplicability::Safe,
+            SerializedFixApplicability::NeedsReview => FixApplicability::NeedsReview,
+        };
+        let edits = serialized
+            .edits
+            .iter()
+            .map(|edit| TextEdit {
+                location: self.location(&edit.location),
+                replacement: edit.replacement.clone(),
+            })
+            .collect();
+        Fix::new(&serialized.title, applicability, edits).unwrap()
+    }
+
+    fn diagnostic(&self, serialized: &SerializedDiagnostic) -> Diagnostic {
+        let severity = match serialized.severity {
+            SerializedSeverity::Information => Severity::Information,
+            SerializedSeverity::Warning => Severity::Warning,
+            SerializedSeverity::Error => Severity::Error,
+        };
+        let statement = DiagnosticWording::stating(&serialized.message);
+        let wording = match &serialized.help {
+            Some(help) => statement.with_help(help),
+            None => statement,
+        };
+        let diagnostic = Diagnostic::new(
+            RuleId::new(&serialized.rule).unwrap(),
+            DiagnosticCode::new(&serialized.code).unwrap(),
+            severity,
+            self.location(&serialized.location),
+            wording,
+        );
+        serialized
+            .fixes
+            .iter()
+            .map(|fix| self.fix(fix))
+            .fold(diagnostic, Diagnostic::with_fix)
+    }
+
+    fn changed_texts(
+        &self,
+        diagnostics: &[Diagnostic],
+        selection: FixSelection,
+    ) -> BTreeMap<&str, String> {
+        plan_fixes(diagnostics, selection, |_| SourceEditability::Editable)
+            .edited_sources()
+            .map(|(id, edits)| {
+                let source = self.0.iter().find(|source| source.id() == id).unwrap();
+                (
+                    source.name(),
+                    apply_text_edits(source.text(), edits).unwrap(),
+                )
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn the_fixes_of_a_json_report_apply_to_the_files_the_report_names() {
+    let report: Report = serde_json::from_str(REPORT).unwrap();
+    similar_asserts::assert_eq!(
+        actual: report.column_unit,
+        expected: SerializedColumnUnit::UnicodeScalarValues
+    );
+    let files = FilesOfTheReport::new();
+    let diagnostics: Vec<Diagnostic> = report
+        .diagnostics
+        .iter()
+        .map(|serialized| files.diagnostic(serialized))
+        .collect();
+
+    let fixed_action = ACTION.replace("node16", "node24");
+    let fixed_workflow = WORKFLOW.replace("'refs/tags/', github.ref", "github.ref, 'refs/tags/'");
+    similar_asserts::assert_eq!(
+        actual: files.changed_texts(&diagnostics, FixSelection::SafeFixes),
+        expected: BTreeMap::from([("greet/action.yml", fixed_action.clone())])
+    );
+    similar_asserts::assert_eq!(
+        actual: files.changed_texts(
+            &diagnostics,
+            FixSelection::SafeFixesAndFixesThatNeedReview
+        ),
+        expected: BTreeMap::from([
+            (".github/workflows/ci.yml", fixed_workflow),
+            ("greet/action.yml", fixed_action),
+        ])
+    );
+}
+
+#[test]
+fn the_diagnostics_read_from_a_json_report_serialize_as_the_report_states_them() {
+    let report: Report = serde_json::from_str(REPORT).unwrap();
+    let files = FilesOfTheReport::new();
+    let rebuilt: Vec<SerializedDiagnostic> = report
+        .diagnostics
+        .iter()
+        .map(|serialized| {
+            SerializedDiagnostic::new(
+                &files.diagnostic(serialized),
+                ColumnUnit::UnicodeScalarValues,
+                |id| files.0.iter().find(|source| source.id() == id),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(actual: rebuilt, expected: report.diagnostics);
+}

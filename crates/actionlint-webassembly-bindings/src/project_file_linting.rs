@@ -5,7 +5,6 @@ use std::fmt;
 use std::path::Path;
 use std::rc::Rc;
 
-use actionlint::diagnostic::IncompletenessNote as CompletenessNote;
 use actionlint::{
     CalendarDate, CheckedProject, CommitId, CommittedFileLocation, InMemoryCheckError,
     InMemoryFile, RemoteFileCachePolicy, RemoteFileContent, RemoteRepositoryFiles,
@@ -14,8 +13,8 @@ use actionlint::{
 
 use crate::lint_result::{
     ColumnUnitName, IncompletenessNote, LintResult, ProjectFile, RemoteRequest,
-    RetrievedCommitOfRevision, RetrievedRemoteData, RetrievedTextOfFile, lint_diagnostic,
-    rule_defect_report, source_location,
+    RetrievedCommitOfRevision, RetrievedRemoteData, RetrievedTextOfFile, incompleteness_note,
+    lint_diagnostic, rule_defect_report,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,29 +152,7 @@ fn lint_result(
                 .completeness
                 .notes()
                 .into_iter()
-                .map(|note| match note {
-                    CompletenessNote::Reason { reason, locations } => {
-                        IncompletenessNote::AnalysisIncomplete {
-                            reason: reason.to_owned(),
-                            locations: locations
-                                .iter()
-                                .map(|location| source_location(&checked.project, *location))
-                                .collect(),
-                        }
-                    }
-                    CompletenessNote::Unevaluated {
-                        rules,
-                        reason,
-                        locations,
-                    } => IncompletenessNote::Unevaluated {
-                        rules: rules.iter().map(ToString::to_string).collect(),
-                        reason: reason.to_string(),
-                        locations: locations
-                            .iter()
-                            .map(|location| source_location(&checked.project, *location))
-                            .collect(),
-                    },
-                })
+                .map(|note| incompleteness_note(&checked.project, note))
                 .collect::<Vec<_>>()
         })
         .collect();

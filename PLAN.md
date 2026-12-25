@@ -478,7 +478,7 @@ that `actionlint-webassembly-bindings` depends on.
 | Layer | Crate                                    | Holds                                                                  |
 | ----- | ---------------------------------------- | ---------------------------------------------------------------------- |
 | 1     | `actionlint-source-text`                 | source ids, spans, line index, column conversions                      |
-| 1     | `actionlint-diagnostic`                  | `Diagnostic`, `RuleId`, `Completeness`, `Fix`, fix plans, text edits   |
+| 1     | `actionlint-diagnostic`                  | `Diagnostic`, `Completeness`, their JSON form, fix plans, text edits   |
 | 1     | `actionlint-yaml-syntax`                 | lossless YAML tree with anchors, aliases and tags                      |
 | 1     | `actionlint-github-actions-expressions`  | expression parser, .NET value rules, types, constants, taint tracing   |
 | 1     | `actionlint-glob-matching`               | syntax and matching of filter patterns and runner label patterns       |
@@ -532,8 +532,11 @@ Each step ends when its exit condition holds in CI.
 - **Rule ids:** a rule keeps the id it has in the Go implementation when it
   performs the same check. A rule split out of a larger one gets its own id.
 - **Messages:** written for this implementation.
-- **JSON report:** its schema derives from the `Diagnostic` type. SARIF follows
-  the standard.
+- **JSON report:** `actionlint_diagnostic::serialized_findings` defines the JSON
+  of a finding, a location, a fix and an incompleteness note, and reads it back.
+  The caller chooses the column unit. The JSON report, the analysis notes of the
+  language server and the browser package convert from these types.
+  SARIF follows the standard.
 - **Plugin registry:** the protocol and the index path are designed in step 8.
 - **Ruff:** runs as a WebAssembly component or an external command.
 - **YAML:** `actionlint-yaml-syntax` contains its own scanner and parser.

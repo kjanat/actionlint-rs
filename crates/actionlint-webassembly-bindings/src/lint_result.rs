@@ -1,6 +1,12 @@
-use actionlint::diagnostic::{Diagnostic, Fix, FixApplicability, Location, Severity};
+use actionlint::diagnostic::serialized_findings::{
+    SerializedByteSpan, SerializedDiagnostic, SerializedFix, SerializedFixApplicability,
+    SerializedIncompletenessNote, SerializedLocation, SerializedPosition, SerializedSeverity,
+    SerializedTextEdit,
+};
+use actionlint::diagnostic::{Diagnostic, IncompletenessNote as CompletenessNote};
 use actionlint::project_model::Project;
-use actionlint::source_text::{ColumnUnit, LineColumn};
+use actionlint::report_rendering::JsonRuleDefect;
+use actionlint::source_text::ColumnUnit;
 use actionlint_rule_analysis::rule_defects::RuleDefect;
 use serde::{Deserialize, Serialize};
 use tsify::Tsify;
@@ -234,102 +240,154 @@ pub struct LintResult {
     pub unanswered_remote_requests: Vec<RemoteRequest>,
 }
 
-fn source_position(position: LineColumn) -> SourcePosition {
-    SourcePosition {
-        line: position.one_based_line,
-        column: position.one_based_column,
+impl From<SerializedPosition> for SourcePosition {
+    fn from(position: SerializedPosition) -> Self {
+        Self {
+            line: position.line,
+            column: position.column,
+        }
     }
 }
 
-pub fn source_location(project: &Project, location: Location) -> SourceLocation {
-    let source = project.source(location.source);
-    let position = |offset| {
-        source
-            .and_then(|source| source.line_column(offset, LINT_RESULT_COLUMN_UNIT))
-            .map(source_position)
-    };
-    SourceLocation {
-        file: source.map(|source| source.name().to_owned()),
-        byte_span: ByteSpan {
-            start: location.span.start().to_u32(),
-            end: location.span.end().to_u32(),
-        },
-        start: position(location.span.start()),
-        end: position(location.span.end()),
+impl From<SerializedByteSpan> for ByteSpan {
+    fn from(byte_span: SerializedByteSpan) -> Self {
+        Self {
+            start: byte_span.start,
+            end: byte_span.end,
+        }
     }
 }
 
-fn diagnostic_severity(severity: Severity) -> DiagnosticSeverity {
-    match severity {
-        Severity::Information => DiagnosticSeverity::Information,
-        Severity::Warning => DiagnosticSeverity::Warning,
-        Severity::Error => DiagnosticSeverity::Error,
+impl From<SerializedLocation> for SourceLocation {
+    fn from(location: SerializedLocation) -> Self {
+        Self {
+            file: location.file,
+            byte_span: location.byte_span.into(),
+            start: location.start.map(Into::into),
+            end: location.end.map(Into::into),
+        }
     }
 }
 
-fn lint_fix(project: &Project, fix: &Fix) -> LintFix {
-    LintFix {
-        title: fix.title().to_owned(),
-        applicability: match fix.applicability() {
-            FixApplicability::Safe => FixSafety::Safe,
-            FixApplicability::NeedsReview => FixSafety::NeedsReview,
-        },
-        edits: fix
-            .edits()
-            .iter()
-            .map(|edit| TextReplacement {
-                location: source_location(project, edit.location),
-                replacement: edit.replacement.clone(),
-            })
-            .collect(),
+impl From<SerializedSeverity> for DiagnosticSeverity {
+    fn from(severity: SerializedSeverity) -> Self {
+        match severity {
+            SerializedSeverity::Information => Self::Information,
+            SerializedSeverity::Warning => Self::Warning,
+            SerializedSeverity::Error => Self::Error,
+        }
+    }
+}
+
+impl From<SerializedFixApplicability> for FixSafety {
+    fn from(applicability: SerializedFixApplicability) -> Self {
+        match applicability {
+            SerializedFixApplicability::Safe => Self::Safe,
+            SerializedFixApplicability::NeedsReview => Self::NeedsReview,
+        }
+    }
+}
+
+impl From<SerializedTextEdit> for TextReplacement {
+    fn from(edit: SerializedTextEdit) -> Self {
+        Self {
+            location: edit.location.into(),
+            replacement: edit.replacement,
+        }
+    }
+}
+
+impl From<SerializedFix> for LintFix {
+    fn from(fix: SerializedFix) -> Self {
+        Self {
+            title: fix.title,
+            applicability: fix.applicability.into(),
+            edits: fix.edits.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<SerializedDiagnostic> for LintDiagnostic {
+    fn from(diagnostic: SerializedDiagnostic) -> Self {
+        Self {
+            rule: diagnostic.rule,
+            code: diagnostic.code,
+            severity: diagnostic.severity.into(),
+            message: diagnostic.message,
+            help: diagnostic.help,
+            location: diagnostic.location.into(),
+            reported_through: diagnostic
+                .reported_through
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            fixes: diagnostic.fixes.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<SerializedIncompletenessNote> for IncompletenessNote {
+    fn from(note: SerializedIncompletenessNote) -> Self {
+        match note {
+            SerializedIncompletenessNote::Reason { reason, locations } => {
+                Self::AnalysisIncomplete {
+                    reason,
+                    locations: locations.into_iter().map(Into::into).collect(),
+                }
+            }
+            SerializedIncompletenessNote::Unevaluated {
+                rules,
+                reason,
+                locations,
+            } => Self::Unevaluated {
+                rules,
+                reason,
+                locations: locations.into_iter().map(Into::into).collect(),
+            },
+        }
+    }
+}
+
+impl From<JsonRuleDefect> for RuleDefectReport {
+    fn from(defect: JsonRuleDefect) -> Self {
+        match defect {
+            JsonRuleDefect::UndeclaredCode { rule, code } => Self::UndeclaredCode { rule, code },
+            JsonRuleDefect::InvalidFix { rule, defect } => Self::InvalidFix { rule, defect },
+            JsonRuleDefect::Panicked { rule, message } => Self::Panicked { rule, message },
+        }
     }
 }
 
 pub fn lint_diagnostic(project: &Project, diagnostic: &Diagnostic) -> LintDiagnostic {
-    LintDiagnostic {
-        rule: diagnostic.rule().to_string(),
-        code: diagnostic.code().to_string(),
-        severity: diagnostic_severity(diagnostic.severity()),
-        message: diagnostic.message().to_owned(),
-        help: diagnostic.help().map(str::to_owned),
-        location: source_location(project, diagnostic.origin()),
-        reported_through: diagnostic
-            .reported_through()
-            .iter()
-            .map(|location| source_location(project, *location))
-            .collect(),
-        fixes: diagnostic
-            .fixes()
-            .iter()
-            .map(|fix| lint_fix(project, fix))
-            .collect(),
-    }
+    SerializedDiagnostic::new(diagnostic, LINT_RESULT_COLUMN_UNIT, |source| {
+        project.source(source)
+    })
+    .into()
+}
+
+pub fn incompleteness_note(project: &Project, note: CompletenessNote<'_>) -> IncompletenessNote {
+    SerializedIncompletenessNote::new(note, LINT_RESULT_COLUMN_UNIT, |source| {
+        project.source(source)
+    })
+    .into()
 }
 
 pub fn rule_defect_report(defect: &RuleDefect) -> RuleDefectReport {
-    match defect {
-        RuleDefect::UndeclaredCode { rule, code } => RuleDefectReport::UndeclaredCode {
-            rule: rule.to_string(),
-            code: code.clone(),
-        },
-        RuleDefect::InvalidFix { rule, defect } => RuleDefectReport::InvalidFix {
-            rule: rule.to_string(),
-            defect: defect.to_string(),
-        },
-        RuleDefect::Panicked { rule, payload } => RuleDefectReport::Panicked {
-            rule: rule.to_string(),
-            message: payload.text().map(str::to_owned),
-        },
-    }
+    JsonRuleDefect::from(defect).into()
 }
 
 #[cfg(test)]
 mod tests {
-    use actionlint::diagnostic::{DiagnosticCode, DiagnosticWording, InvalidFix, RuleId, TextEdit};
+    use actionlint::diagnostic::serialized_findings::SerializedColumnUnit;
+    use actionlint::diagnostic::{
+        Blocking, DiagnosticCode, DiagnosticWording, Fix, FixApplicability, InvalidFix,
+        LifecycleReport, Location, RuleId, Severity, TextEdit,
+    };
     use actionlint::project_model::ProjectBuilder;
     use actionlint::source_text::{ByteOffset, SourceId, Span};
     use actionlint_rule_analysis::rule_defects::PanicPayload;
     use indoc::indoc;
+    use serde_json::{Map, Value, json};
 
     use super::*;
 
@@ -354,6 +412,20 @@ mod tests {
             source,
             span: Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap(),
         }
+    }
+
+    fn source_location(project: &Project, location: Location) -> SourceLocation {
+        SerializedLocation::new(location, LINT_RESULT_COLUMN_UNIT, |source| {
+            project.source(source)
+        })
+        .into()
+    }
+
+    fn lint_fix(project: &Project, fix: &Fix) -> LintFix {
+        SerializedFix::new(fix, LINT_RESULT_COLUMN_UNIT, |source| {
+            project.source(source)
+        })
+        .into()
     }
 
     fn place_in_ci_yml(
@@ -586,5 +658,189 @@ mod tests {
                 },
             ]
         );
+    }
+
+    fn in_camel_case(key: &str) -> String {
+        let mut words = key.split('_');
+        let first = words.next().unwrap_or_default().to_owned();
+        words.fold(first, |joined, word| {
+            let (initial, rest) = word.split_at(1);
+            format!("{joined}{}{rest}", initial.to_ascii_uppercase())
+        })
+    }
+
+    fn with_keys_in_camel_case(value: Value) -> Value {
+        match value {
+            Value::Object(object) => object
+                .into_iter()
+                .map(|(key, value)| (in_camel_case(&key), with_keys_in_camel_case(value)))
+                .collect::<Map<_, _>>()
+                .into(),
+            Value::Array(values) => values
+                .into_iter()
+                .map(with_keys_in_camel_case)
+                .collect::<Vec<_>>()
+                .into(),
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => value,
+        }
+    }
+
+    fn json_of_the_mirror_and_of_its_model<Model, Mirror>(model: Model) -> (Value, Value)
+    where
+        Model: Serialize,
+        Mirror: Serialize + From<Model>,
+    {
+        let of_the_model = with_keys_in_camel_case(serde_json::to_value(&model).unwrap());
+        let of_the_mirror = serde_json::to_value(Mirror::from(model)).unwrap();
+        (of_the_mirror, of_the_model)
+    }
+
+    fn assert_the_mirror_writes_the_json_of_its_model<Model, Mirror>(model: Model)
+    where
+        Model: Serialize,
+        Mirror: Serialize + From<Model>,
+    {
+        let (mirror, model) = json_of_the_mirror_and_of_its_model::<Model, Mirror>(model);
+        similar_asserts::assert_eq!(actual: mirror, expected: model);
+    }
+
+    fn serialized_location(project: &Project, location: Location) -> SerializedLocation {
+        SerializedLocation::new(location, LINT_RESULT_COLUMN_UNIT, |source| {
+            project.source(source)
+        })
+    }
+
+    #[test]
+    fn a_mirror_writes_the_json_of_its_model_with_keys_in_camel_case() {
+        let (project, source) = project_with_one_source();
+        let place = serialized_location(&project, located(source, 8, 9));
+        let unknown_place = serialized_location(&project, located(SourceId::new(9), 8, 9));
+        assert_the_mirror_writes_the_json_of_its_model::<_, SourcePosition>(place.start.unwrap());
+        assert_the_mirror_writes_the_json_of_its_model::<_, ByteSpan>(place.byte_span);
+        assert_the_mirror_writes_the_json_of_its_model::<_, SourceLocation>(place.clone());
+        assert_the_mirror_writes_the_json_of_its_model::<_, SourceLocation>(unknown_place);
+        for severity in [
+            SerializedSeverity::Information,
+            SerializedSeverity::Warning,
+            SerializedSeverity::Error,
+        ] {
+            assert_the_mirror_writes_the_json_of_its_model::<_, DiagnosticSeverity>(severity);
+        }
+        for applicability in [
+            SerializedFixApplicability::Safe,
+            SerializedFixApplicability::NeedsReview,
+        ] {
+            assert_the_mirror_writes_the_json_of_its_model::<_, FixSafety>(applicability);
+        }
+        assert_the_mirror_writes_the_json_of_its_model::<_, TextReplacement>(SerializedTextEdit {
+            location: place.clone(),
+            replacement: "e".to_owned(),
+        });
+        assert_the_mirror_writes_the_json_of_its_model::<_, LintFix>(SerializedFix::new(
+            &fix_with_two_edits(source, FixApplicability::NeedsReview),
+            LINT_RESULT_COLUMN_UNIT,
+            |source| project.source(source),
+        ));
+        assert_the_mirror_writes_the_json_of_its_model::<_, IncompletenessNote>(
+            SerializedIncompletenessNote::Unevaluated {
+                rules: vec!["sample-rule".to_owned()],
+                reason: "cannot check the script".to_owned(),
+                locations: vec![place],
+            },
+        );
+        let rule = "sample-rule".to_owned();
+        for defect in [
+            JsonRuleDefect::UndeclaredCode {
+                rule: rule.clone(),
+                code: "mystery-code".to_owned(),
+            },
+            JsonRuleDefect::InvalidFix {
+                rule: rule.clone(),
+                defect: "a fix needs at least one edit".to_owned(),
+            },
+            JsonRuleDefect::Panicked {
+                rule: rule.clone(),
+                message: Some("index out of bounds".to_owned()),
+            },
+            JsonRuleDefect::Panicked {
+                rule,
+                message: None,
+            },
+        ] {
+            assert_the_mirror_writes_the_json_of_its_model::<_, RuleDefectReport>(defect);
+        }
+        similar_asserts::assert_eq!(
+            actual: serde_json::to_value(ColumnUnitName::Utf16CodeUnits).unwrap(),
+            expected: serde_json::to_value(SerializedColumnUnit::from(LINT_RESULT_COLUMN_UNIT))
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn the_mirror_of_a_note_with_a_reason_has_its_own_kind_and_the_json_of_its_model() {
+        let (project, source) = project_with_one_source();
+        let (mirror, mut model) = json_of_the_mirror_and_of_its_model::<_, IncompletenessNote>(
+            SerializedIncompletenessNote::Reason {
+                reason: "the plugin timed out".to_owned(),
+                locations: vec![serialized_location(&project, located(source, 8, 9))],
+            },
+        );
+        similar_asserts::assert_eq!(actual: &model["kind"], expected: &json!("reason"));
+        model["kind"] = json!("analysis-incomplete");
+        similar_asserts::assert_eq!(actual: mirror, expected: model);
+    }
+
+    #[test]
+    fn the_mirror_of_a_diagnostic_always_has_a_help_and_leaves_out_blocking_and_lifecycle() {
+        let (project, source) = project_with_one_source();
+        let serialized = |diagnostic: Diagnostic| {
+            SerializedDiagnostic::new(&diagnostic, LINT_RESULT_COLUMN_UNIT, |source| {
+                project.source(source)
+            })
+        };
+        let without_optional_parts = serialized(sample_diagnostic(
+            Severity::Warning,
+            located(source, 8, 9),
+            DiagnosticWording::stating("statement"),
+        ));
+        let (mirror, mut model) =
+            json_of_the_mirror_and_of_its_model::<_, LintDiagnostic>(without_optional_parts);
+        similar_asserts::assert_eq!(actual: model.get("help"), expected: None);
+        model["help"] = Value::Null;
+        similar_asserts::assert_eq!(actual: mirror, expected: model);
+
+        let with_every_part = serialized(
+            sample_diagnostic(
+                Severity::Warning,
+                located(source, 8, 9),
+                DiagnosticWording::stating("statement").with_help("help text"),
+            )
+            .with_reported_through(located(source, 22, 23))
+            .with_fix(fix_with_two_edits(source, FixApplicability::Safe))
+            .with_blocking(Blocking::ReportedWithoutBlocking)
+            .with_lifecycle(LifecycleReport {
+                subject: "runner".to_owned(),
+                name: "ubuntu-20.04".to_owned(),
+                event: "retired".to_owned(),
+                source: "https://example.com/".to_owned(),
+                announced_on: None,
+                effective_on: None,
+                as_of: "2026-02-01".to_owned(),
+                policies: Vec::new(),
+            }),
+        );
+        let (mirror, model) =
+            json_of_the_mirror_and_of_its_model::<_, LintDiagnostic>(with_every_part);
+        let (only_in_the_model, shared): (Map<_, _>, Map<_, _>) = model
+            .as_object()
+            .unwrap()
+            .clone()
+            .into_iter()
+            .partition(|(key, _)| !mirror.as_object().unwrap().contains_key(key));
+        similar_asserts::assert_eq!(
+            actual: only_in_the_model.keys().map(String::as_str).collect::<Vec<_>>(),
+            expected: ["blocking", "lifecycle"]
+        );
+        similar_asserts::assert_eq!(actual: mirror, expected: Value::Object(shared));
     }
 }

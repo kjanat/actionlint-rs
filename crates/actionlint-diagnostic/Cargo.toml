@@ -2,7 +2,7 @@
 name        = "actionlint-diagnostic"
 version     = { workspace = true }
 edition     = { workspace = true }
-description = "Diagnostic, severity, rule id, fix and completeness types, fix planning and text edit application"
+description = "Diagnostic, severity, rule id, fix and completeness types, their serialised form, fix planning and text edit application"
 repository  = { workspace = true }
 license     = { workspace = true }
 publish     = { workspace = true }
@@ -13,9 +13,12 @@ compile-target = "portable"
 
 [dependencies]
 actionlint-source-text = { workspace = true }
+serde                  = { workspace = true }
 strsim                 = { workspace = true }
 
 [dev-dependencies]
+indoc                     = { workspace = true }
+serde_json                = { workspace = true }
 similar-asserts.workspace = true
 
 [lints]

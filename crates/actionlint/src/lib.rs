@@ -52,8 +52,8 @@ pub use crate::enforced_lifecycle_policies::{
     EnforcedLifecyclePolicyProblem, PolicyNetworkAccess, acquire_enforced_lifecycle_policies,
 };
 pub use crate::report_rendering::{
-    JsonIncompletenessNote, JsonReport, ProjectAnalysis, TerminalColors, json_report,
-    render_check_summary, render_json_report, render_pretty_report,
+    JsonReport, ProjectAnalysis, TerminalColors, json_report, render_check_summary,
+    render_json_report, render_pretty_report,
 };
 pub use actionlint_project_model::RepositoryFileScope;
 pub use actionlint_project_model::cancellation::{

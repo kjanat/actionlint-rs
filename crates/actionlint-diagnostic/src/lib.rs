@@ -5,6 +5,7 @@ use actionlint_source_text::{SourceId, Span};
 
 mod close_spelling;
 mod fix_planning;
+pub mod serialized_findings;
 mod text_edit_application;
 
 pub use crate::close_spelling::{

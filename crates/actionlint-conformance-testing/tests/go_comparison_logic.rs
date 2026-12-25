@@ -1,10 +1,7 @@
 use indoc::indoc;
 use std::collections::BTreeSet;
 
-use actionlint::report_rendering::{
-    JsonBlocking, JsonByteSpan, JsonColumnUnit, JsonDiagnostic, JsonLocation, JsonPosition,
-    JsonReport, JsonRuleDefect, JsonSeverity,
-};
+use actionlint::report_rendering::{JsonReport, JsonRuleDefect};
 use actionlint::{
     CalendarDate, RunnerHostInputs, RunnerProviderChoice, RunnerTarget, WorkflowService,
     WorkflowServiceProblem,
@@ -20,6 +17,10 @@ use actionlint_conformance_testing::go_comparison::{
     is_reference_corpus_workflow, observe_rust_findings, pinned_upstream_actionlint_commit,
     read_input_texts, read_recorded_go_findings, recorded_go_check_flags, rust_configuration_text,
     rust_findings_of_report, sha256_hexadecimal,
+};
+use actionlint_diagnostic::serialized_findings::{
+    SerializedBlocking, SerializedByteSpan, SerializedColumnUnit, SerializedDiagnostic,
+    SerializedLocation, SerializedPosition, SerializedSeverity,
 };
 use actionlint_plugin_host::compiled_plugins_for_tests::rshellcheck_plugin_component;
 
@@ -362,9 +363,12 @@ fn the_rust_check_runs_offline_on_the_input_with_the_configuration_of_the_fixtur
     );
 }
 
-fn report_with(diagnostics: Vec<JsonDiagnostic>, rule_defects: Vec<JsonRuleDefect>) -> JsonReport {
+fn report_with(
+    diagnostics: Vec<SerializedDiagnostic>,
+    rule_defects: Vec<JsonRuleDefect>,
+) -> JsonReport {
     JsonReport {
-        column_unit: JsonColumnUnit::UnicodeScalarValues,
+        column_unit: SerializedColumnUnit::UnicodeScalarValues,
         complete: true,
         reasons_for_incompleteness: Vec::new(),
         diagnostics,
@@ -374,22 +378,22 @@ fn report_with(diagnostics: Vec<JsonDiagnostic>, rule_defects: Vec<JsonRuleDefec
     }
 }
 
-fn diagnostic_at(file: Option<&str>, start: Option<JsonPosition>) -> JsonDiagnostic {
-    JsonDiagnostic {
+fn diagnostic_at(file: Option<&str>, start: Option<SerializedPosition>) -> SerializedDiagnostic {
+    SerializedDiagnostic {
         rule: "events".to_owned(),
         code: "code".to_owned(),
-        severity: JsonSeverity::Error,
+        severity: SerializedSeverity::Error,
         message: "text".to_owned(),
         help: None,
-        location: JsonLocation {
+        location: SerializedLocation {
             file: file.map(str::to_owned),
-            byte_span: JsonByteSpan { start: 0, end: 0 },
+            byte_span: SerializedByteSpan { start: 0, end: 0 },
             start,
             end: start,
         },
         reported_through: Vec::new(),
         fixes: Vec::new(),
-        blocking: JsonBlocking::BlocksTheCheck,
+        blocking: SerializedBlocking::BlocksTheCheck,
         lifecycle: None,
     }
 }
@@ -397,7 +401,7 @@ fn diagnostic_at(file: Option<&str>, start: Option<JsonPosition>) -> JsonDiagnos
 #[test]
 fn a_report_becomes_findings_unless_it_has_rule_defects_or_unplaced_diagnostics() {
     let identifier = input("bounded/workflow.yml");
-    let position = Some(JsonPosition { line: 2, column: 3 });
+    let position = Some(SerializedPosition { line: 2, column: 3 });
     let findings = rust_findings_of_report(
         &identifier,
         report_with(

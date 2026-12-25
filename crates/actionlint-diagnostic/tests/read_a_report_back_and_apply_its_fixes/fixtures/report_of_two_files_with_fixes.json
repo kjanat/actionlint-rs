@@ -1,0 +1,81 @@
+{
+	"column_unit": "unicode-scalar-values",
+	"complete": true,
+	"reasons_for_incompleteness": [],
+	"diagnostics": [
+		{
+			"rule": "swapped-startswith-endswith-arguments",
+			"code": "literal-searched-for-computed-affix",
+			"severity": "warning",
+			"message": "startsWith() tests whether the string literal \"refs/tags/\" starts with the second argument",
+			"help": "to test the second argument for the prefix \"refs/tags/\", swap the arguments",
+			"location": {
+				"file": ".github/workflows/ci.yml",
+				"byte_span": { "start": 137, "end": 173 },
+				"start": { "line": 9, "column": 13 },
+				"end": { "line": 9, "column": 49 }
+			},
+			"reported_through": [],
+			"fixes": [
+				{
+					"title": "Swap the arguments of startsWith()",
+					"applicability": "needs-review",
+					"edits": [
+						{
+							"location": {
+								"file": ".github/workflows/ci.yml",
+								"byte_span": { "start": 148, "end": 160 },
+								"start": { "line": 9, "column": 24 },
+								"end": { "line": 9, "column": 36 }
+							},
+							"replacement": "github.ref"
+						},
+						{
+							"location": {
+								"file": ".github/workflows/ci.yml",
+								"byte_span": { "start": 162, "end": 172 },
+								"start": { "line": 9, "column": 38 },
+								"end": { "line": 9, "column": 48 }
+							},
+							"replacement": "'refs/tags/'"
+						}
+					]
+				}
+			]
+		},
+		{
+			"rule": "action-runtime",
+			"code": "runtime-replaced-by-node24",
+			"severity": "warning",
+			"message": "runs.using \"node16\" is no longer a runner runtime, and the runner runs the action with node24",
+			"help": "set runs.using to node24",
+			"location": {
+				"file": "greet/action.yml",
+				"byte_span": { "start": 52, "end": 58 },
+				"start": { "line": 4, "column": 10 },
+				"end": { "line": 4, "column": 16 }
+			},
+			"reported_through": [],
+			"fixes": [
+				{
+					"title": "Replace \"node16\" with \"node24\"",
+					"applicability": "safe",
+					"edits": [
+						{
+							"location": {
+								"file": "greet/action.yml",
+								"byte_span": { "start": 52, "end": 58 },
+								"start": { "line": 4, "column": 10 },
+								"end": { "line": 4, "column": 16 }
+							},
+							"replacement": "node24"
+						}
+					]
+				}
+			]
+		}
+	],
+	"rule_defects": [],
+	"checked_files": 2,
+	"hidden_remote_findings": 0
+}

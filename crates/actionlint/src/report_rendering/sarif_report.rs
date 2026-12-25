@@ -1,12 +1,12 @@
 use std::collections::BTreeSet;
 
+use actionlint_diagnostic::serialized_findings::SerializedLifecycle;
 use actionlint_diagnostic::{Blocking, Diagnostic, Fix, IncompletenessNote, Location, Severity};
 use actionlint_project_model::Project;
 use actionlint_rule_analysis::rule_defects::RuleDefect;
 use serde_json::{Value, json};
 
 use crate::report_rendering::ProjectAnalysis;
-use crate::report_rendering::json_report::json_lifecycle;
 use crate::report_rendering::located_text::locate;
 
 const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
@@ -101,7 +101,10 @@ fn properties(diagnostic: &Diagnostic) -> Value {
         object.insert("help".to_owned(), Value::String(help.to_owned()));
     }
     if let (Some(object), Some(lifecycle)) = (properties.as_object_mut(), diagnostic.lifecycle()) {
-        object.insert("lifecycle".to_owned(), json!(json_lifecycle(lifecycle)));
+        object.insert(
+            "lifecycle".to_owned(),
+            json!(SerializedLifecycle::from(lifecycle)),
+        );
     }
     properties
 }

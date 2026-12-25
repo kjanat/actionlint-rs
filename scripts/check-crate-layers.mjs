@@ -40,7 +40,7 @@ export const portablePackageTakesSourceFromANamedFile = 'path attribute or inclu
 export const externalDependenciesAllowedInAPortablePackage = {
 	'actionlint': ['actions-rs', 'indoc', 'jsonc-parser', 'serde', 'serde_json', 'toml_edit', 'unicode-width', 'url'],
 	'actionlint-builtin-rules': ['jiff-tzdb', 'unicode-width'],
-	'actionlint-diagnostic': ['strsim'],
+	'actionlint-diagnostic': ['serde', 'strsim'],
 	'actionlint-language-server': ['indoc', 'lsp-types', 'serde', 'serde_json'],
 	'actionlint-run-script-reading': [
 		'oxc_allocator',

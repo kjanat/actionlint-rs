@@ -1,14 +1,20 @@
+use actionlint::diagnostic::serialized_findings::SerializedPosition;
 use actionlint::source_text::{ByteOffset, ColumnUnit, LineColumn, SourceText, Span};
 use lsp_types::{Position, Range};
 
 pub const LANGUAGE_SERVER_COLUMN_UNIT: ColumnUnit = ColumnUnit::Utf16CodeUnits;
 
+/// A serialised position counts from one. LSP 3.17 "Position" counts from zero.
+pub(crate) fn lsp_position_of_serialized_position(position: SerializedPosition) -> Position {
+    Position {
+        line: position.line - 1,
+        character: position.column - 1,
+    }
+}
+
 pub fn lsp_position(source: &SourceText, offset: ByteOffset) -> Option<Position> {
     let position = source.line_column(offset, LANGUAGE_SERVER_COLUMN_UNIT)?;
-    Some(Position {
-        line: position.one_based_line - 1,
-        character: position.one_based_column - 1,
-    })
+    Some(lsp_position_of_serialized_position(position.into()))
 }
 
 pub fn lsp_range(source: &SourceText, span: Span) -> Option<Range> {
