@@ -1,22 +1,21 @@
 use std::error::Error;
 use std::fmt;
 use std::iter;
-use std::path::PathBuf;
+use std::path::{MAIN_SEPARATOR, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
-use actionlint::{CalendarDate, CheckEnvironment, CheckError, CheckSettings, ConfigurationChoice};
+use actionlint::{CalendarDate, CheckEnvironment, CheckSettings, ConfigurationChoice};
+use actionlint_language_server::{
+    AnalysisSnapshot, ClientMessageOutcome, CompletedAnalysis, JsonRpcMessage,
+    LanguageServerSession, LanguageServerSessionError, PathConvention, ServerExit,
+    analyze_snapshot,
+};
 use lsp_server::{Connection, Message, ProtocolError};
 
-use crate::json_rpc_message::JsonRpcMessage;
-use crate::language_server_session::{
-    ClientMessageOutcome, LanguageServerSession, LanguageServerSessionError, ServerExit,
-};
+use crate::check_error_help::check_error_help;
 use crate::remote_document_files_in_directory::RemoteDocumentFilesBelowTheProjectCache;
-use crate::snapshot_analysis::{AnalysisSnapshot, CompletedAnalysis, analyze_snapshot};
-
-const MOST_ANALYSES_RUNNING_AT_ONCE: usize = 4;
 
 #[derive(Debug)]
 pub enum LanguageServerError {
@@ -81,28 +80,11 @@ impl Drop for AnalysisThreadPanicNotice {
     }
 }
 
-#[derive(Default)]
-struct RunningAnalyses {
-    running: usize,
-    waiting: Option<AnalysisSnapshot>,
-}
-
-impl RunningAnalyses {
-    fn admit(&mut self, snapshot: AnalysisSnapshot) -> Option<AnalysisSnapshot> {
-        if self.running < MOST_ANALYSES_RUNNING_AT_ONCE {
-            self.running += 1;
-            Some(snapshot)
-        } else {
-            self.waiting = Some(snapshot);
-            None
-        }
-    }
-
-    fn finish_one(&mut self) -> Option<AnalysisSnapshot> {
-        self.running = self.running.saturating_sub(1);
-        let waiting = self.waiting.take()?;
-        self.running += 1;
-        Some(waiting)
+fn path_convention_of_this_platform() -> PathConvention {
+    if MAIN_SEPARATOR == '\\' {
+        PathConvention::Windows
+    } else {
+        PathConvention::Posix
     }
 }
 
@@ -143,7 +125,6 @@ struct LanguageServer<'server> {
     connection: &'server Connection,
     session: LanguageServerSession,
     start_analysis: Box<dyn Fn(AnalysisSnapshot) + 'server>,
-    running_analyses: RunningAnalyses,
 }
 
 impl LanguageServer<'_> {
@@ -159,9 +140,7 @@ impl LanguageServer<'_> {
 
     fn start_scheduled_analyses(&mut self) {
         for snapshot in self.session.take_analyses_to_start() {
-            if let Some(admitted) = self.running_analyses.admit(snapshot) {
-                (self.start_analysis)(admitted);
-            }
+            (self.start_analysis)(snapshot);
         }
     }
 
@@ -181,10 +160,8 @@ impl LanguageServer<'_> {
         &mut self,
         completed: CompletedAnalysis,
     ) -> Result<(), LanguageServerError> {
-        if let Some(waiting) = self.running_analyses.finish_one() {
-            (self.start_analysis)(waiting);
-        }
         self.session.complete_analysis(completed)?;
+        self.start_scheduled_analyses();
         self.send_outgoing_messages()
     }
 
@@ -218,10 +195,6 @@ pub trait LanguageServerHost: Send + Sync + 'static {
     /// The date of the host clock, which each analysis takes as its assessment date unless the
     /// settings name one.
     fn today(&self) -> CalendarDate;
-
-    /// What the user of this host does about a check that failed. The editor shows it under the
-    /// message of the error.
-    fn help_for_check_error(error: &CheckError) -> Option<&'static str>;
 }
 
 fn start_analysis_thread<Host: LanguageServerHost>(
@@ -260,8 +233,11 @@ pub fn serve<Host: LanguageServerHost>(
     let (initialize_id, initialize_parameters) = connection
         .initialize_start()
         .map_err(LanguageServerError::Protocol)?;
-    let mut session = LanguageServerSession::new(configuration_file_of(settings))
-        .with_help_for_check_errors(Host::help_for_check_error);
+    let mut session = LanguageServerSession::new(
+        configuration_file_of(settings),
+        path_convention_of_this_platform(),
+    )
+    .with_help_for_check_errors(check_error_help);
     let result = session.initialize(initialize_parameters)?;
     connection
         .initialize_finish(initialize_id, result)
@@ -281,7 +257,6 @@ pub fn serve<Host: LanguageServerHost>(
                 analysis_events.clone(),
             );
         }),
-        running_analyses: RunningAnalyses::default(),
     };
     server.send_outgoing_messages()?;
     forward_client_messages(connection, events);
@@ -291,56 +266,14 @@ pub fn serve<Host: LanguageServerHost>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint::AnalysisCancelled;
-    use std::cell::RefCell;
-    use std::rc::Rc;
+    use actionlint_language_server::{file_uri_of_path, path_of_file_uri};
 
     #[test]
-    fn a_change_beyond_the_running_limit_starts_when_a_running_analysis_completes() {
-        let (server_connection, _client_connection) = Connection::memory();
-        let started: Rc<RefCell<Vec<AnalysisSnapshot>>> = Rc::default();
-        let recorded = Rc::clone(&started);
-        let mut session = LanguageServerSession::new(None);
-        session
-            .initialize(serde_json::json!({ "capabilities": {} }))
-            .unwrap();
-        let mut server = LanguageServer {
-            connection: &server_connection,
-            session,
-            start_analysis: Box::new(move |snapshot| recorded.borrow_mut().push(snapshot)),
-            running_analyses: RunningAnalyses::default(),
-        };
-        let opened = |version: i32| {
-            Message::Notification(lsp_server::Notification {
-                method: "textDocument/didOpen".to_owned(),
-                params: serde_json::json!({ "textDocument": {
-                    "uri": "file:///repository/a.yml",
-                    "languageId": "yaml",
-                    "version": version,
-                    "text": "on: push\n"
-                } }),
-            })
-        };
-        for version in 0..6 {
-            server.client_message(opened(version)).unwrap();
-        }
-        similar_asserts::assert_eq!(actual: started.borrow().len(), expected: MOST_ANALYSES_RUNNING_AT_ONCE);
-        let completed = || CompletedAnalysis {
-            generation: crate::snapshot_analysis::AnalysisGeneration(1),
-            outcome: Err(CheckError::Cancelled(AnalysisCancelled)),
-        };
-        server.analysis_completed(completed()).unwrap();
-        let newest = started.borrow_mut().pop().unwrap();
-        similar_asserts::assert_eq!(
-            actual: newest.generation,
-            expected: crate::snapshot_analysis::AnalysisGeneration(6)
-        );
-        assert!(!newest.cancellation.is_requested());
-        similar_asserts::assert_eq!(actual: started.borrow().len(), expected: MOST_ANALYSES_RUNNING_AT_ONCE);
-        server.analysis_completed(completed()).unwrap();
-        similar_asserts::assert_eq!(actual: started.borrow().len(), expected: MOST_ANALYSES_RUNNING_AT_ONCE);
-        server.client_message(opened(7)).unwrap();
-        similar_asserts::assert_eq!(actual: started.borrow().len(), expected: MOST_ANALYSES_RUNNING_AT_ONCE + 1);
+    fn an_absolute_path_of_this_platform_and_its_file_uri_convert_both_ways() {
+        let directory = std::env::current_dir().unwrap();
+        let convention = path_convention_of_this_platform();
+        let uri = file_uri_of_path(&directory, convention).unwrap();
+        similar_asserts::assert_eq!(actual: path_of_file_uri(&uri, convention), expected: Ok(directory));
     }
 
     #[test]

@@ -17,18 +17,11 @@ pub enum FileUriProblem {
     PathIsNotAbsolute,
 }
 
+/// How the host of the server writes the absolute path of a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum PathConvention {
+pub enum PathConvention {
     Posix,
     Windows,
-}
-
-impl PathConvention {
-    pub(crate) const OF_THIS_PLATFORM: Self = if cfg!(windows) {
-        Self::Windows
-    } else {
-        Self::Posix
-    };
 }
 
 fn hexadecimal_value(digit: u8) -> Option<u8> {
@@ -92,10 +85,7 @@ fn windows_path_text(host: &str, decoded_path: &str) -> Result<String, FileUriPr
     ))
 }
 
-pub(crate) fn path_text_of_file_uri(
-    uri: &str,
-    convention: PathConvention,
-) -> Result<String, FileUriProblem> {
+fn path_text_of_file_uri(uri: &str, convention: PathConvention) -> Result<String, FileUriProblem> {
     let after_scheme = uri
         .strip_prefix(FILE_URI_PREFIX)
         .ok_or(FileUriProblem::NotAFileUri)?;
@@ -115,8 +105,8 @@ pub(crate) fn path_text_of_file_uri(
     }
 }
 
-pub fn path_of_file_uri(uri: &Uri) -> Result<PathBuf, FileUriProblem> {
-    path_text_of_file_uri(uri.as_str(), PathConvention::OF_THIS_PLATFORM).map(PathBuf::from)
+pub fn path_of_file_uri(uri: &Uri, convention: PathConvention) -> Result<PathBuf, FileUriProblem> {
+    path_text_of_file_uri(uri.as_str(), convention).map(PathBuf::from)
 }
 
 fn is_unreserved_or_separator(byte: u8) -> bool {
@@ -155,7 +145,7 @@ fn windows_file_uri_text(path: &str) -> Option<String> {
     Some(uri)
 }
 
-pub(crate) fn file_uri_text_of_path(path: &str, convention: PathConvention) -> Option<String> {
+fn file_uri_text_of_path(path: &str, convention: PathConvention) -> Option<String> {
     match convention {
         PathConvention::Posix => path.starts_with('/').then(|| {
             let mut uri = String::from(FILE_URI_PREFIX);
@@ -166,8 +156,8 @@ pub(crate) fn file_uri_text_of_path(path: &str, convention: PathConvention) -> O
     }
 }
 
-pub fn file_uri_of_path(path: &Path) -> Option<Uri> {
-    let text = file_uri_text_of_path(path.to_str()?, PathConvention::OF_THIS_PLATFORM)?;
+pub fn file_uri_of_path(path: &Path, convention: PathConvention) -> Option<Uri> {
+    let text = file_uri_text_of_path(path.to_str()?, convention)?;
     Uri::from_str(&text).ok()
 }
 
@@ -331,17 +321,20 @@ mod tests {
     }
 
     #[test]
-    fn the_platform_functions_use_the_convention_of_this_platform() {
-        let path = if cfg!(windows) {
-            r"C:\a b.yml"
-        } else {
-            "/a b.yml"
-        };
-        let encoded = file_uri_of_path(Path::new(path)).unwrap();
-        similar_asserts::assert_eq!(actual: path_of_file_uri(&encoded), expected: Ok(PathBuf::from(path)));
-        similar_asserts::assert_eq!(
-            actual: path_of_file_uri(&uri("untitled:Untitled-1")),
-            expected: Err(FileUriProblem::NotAFileUri)
-        );
+    fn a_path_and_its_uri_convert_in_the_convention_of_the_caller() {
+        for (path, convention) in [
+            ("/a b.yml", PathConvention::Posix),
+            (r"C:\a b.yml", PathConvention::Windows),
+        ] {
+            let encoded = file_uri_of_path(Path::new(path), convention).unwrap();
+            similar_asserts::assert_eq!(
+                actual: path_of_file_uri(&encoded, convention),
+                expected: Ok(PathBuf::from(path))
+            );
+            similar_asserts::assert_eq!(
+                actual: path_of_file_uri(&uri("untitled:Untitled-1"), convention),
+                expected: Err(FileUriProblem::NotAFileUri)
+            );
+        }
     }
 }

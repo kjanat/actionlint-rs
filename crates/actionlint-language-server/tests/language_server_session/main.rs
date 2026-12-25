@@ -19,7 +19,7 @@ use actionlint::{
 };
 use actionlint_language_server::{
     AnalysisNote, AnalysisSnapshot, ClientMessageOutcome, JsonRpcMessage, LanguageServerSession,
-    RemoteDocumentFiles, ServerExit, WithoutRemoteDocumentFiles, analyze_snapshot,
+    PathConvention, RemoteDocumentFiles, ServerExit, WithoutRemoteDocumentFiles, analyze_snapshot,
 };
 use actionlint_project_model::host_ports::{FileSystem, GitRepository};
 use actionlint_project_model::hosts_without_effects::NoGitRepository;
@@ -181,7 +181,7 @@ pub(crate) fn text_with_edits_applied(text: &str, edits: &Value) -> String {
 impl Editor {
     pub(crate) fn before_initialize() -> Self {
         Self {
-            session: LanguageServerSession::new(None),
+            session: LanguageServerSession::new(None, PathConvention::Posix),
             disk: InMemoryFileSystem::new(),
             git: Box::new(NoGitRepository),
             settings: CheckSettings::default(),

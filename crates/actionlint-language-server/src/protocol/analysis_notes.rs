@@ -7,7 +7,7 @@ use actionlint::diagnostic::serialized_findings::{
 use lsp_types::Uri;
 use serde::Serialize;
 
-use crate::position_conversion::{
+use crate::protocol::position_conversion::{
     LANGUAGE_SERVER_COLUMN_UNIT, lsp_position_of_serialized_position,
 };
 

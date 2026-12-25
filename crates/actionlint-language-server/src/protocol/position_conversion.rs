@@ -12,7 +12,7 @@ pub(crate) fn lsp_position_of_serialized_position(position: SerializedPosition) 
     }
 }
 
-pub fn lsp_position(source: &SourceText, offset: ByteOffset) -> Option<Position> {
+fn lsp_position(source: &SourceText, offset: ByteOffset) -> Option<Position> {
     let position = source.line_column(offset, LANGUAGE_SERVER_COLUMN_UNIT)?;
     Some(lsp_position_of_serialized_position(position.into()))
 }

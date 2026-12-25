@@ -1,7 +1,14 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::remote_document_files::RemoteDocumentFiles;
+use actionlint_language_server::RemoteDocumentFiles;
+use actionlint_native_host_implementations::atomic_file_write::{
+    AtomicFileWriteOptions, TemporaryFileNaming, write_file_atomically,
+};
+
+const DOCUMENT_WRITE_OPTIONS: AtomicFileWriteOptions<'static> = AtomicFileWriteOptions {
+    unix_mode_of_new_directories: 0o777,
+    temporary_file_naming: TemporaryFileNaming::InPlaceOfTheExtension,
+};
 
 fn is_a_plain_segment(segment: &str) -> bool {
     !segment.is_empty() && segment != "." && segment != ".." && !segment.contains(['\\', ':', '\0'])
@@ -15,7 +22,7 @@ fn encoded_ref(git_ref: &str) -> String {
         .replace(':', "%3A")
 }
 
-pub(crate) fn relative_path_of(name: &str) -> Option<PathBuf> {
+fn relative_path_of(name: &str) -> Option<PathBuf> {
     let (location, git_ref) = name.rsplit_once('@')?;
     let segments: Vec<&str> = location.split('/').collect();
     let [host, owner, repository, path @ ..] = segments.as_slice() else {
@@ -33,8 +40,6 @@ pub(crate) fn relative_path_of(name: &str) -> Option<PathBuf> {
     .then(|| all_segments.iter().collect())
 }
 
-static TEMPORARY_FILES_WRITTEN: AtomicU64 = AtomicU64::new(0);
-
 pub struct RemoteDocumentFilesInDirectory {
     directory: PathBuf,
 }
@@ -49,11 +54,7 @@ impl RemoteDocumentFiles for RemoteDocumentFilesInDirectory {
     fn file_of(&self, _cache_directory: Option<&Path>, name: &str, text: &str) -> Option<PathBuf> {
         let path = self.directory.join(relative_path_of(name)?);
         if std::fs::read_to_string(&path).ok().as_deref() != Some(text) {
-            std::fs::create_dir_all(path.parent()?).ok()?;
-            let written = TEMPORARY_FILES_WRITTEN.fetch_add(1, Ordering::Relaxed);
-            let temporary = path.with_extension(format!("{}.{written}.tmp", std::process::id()));
-            std::fs::write(&temporary, text).ok()?;
-            std::fs::rename(&temporary, &path).ok()?;
+            write_file_atomically(&path, text, DOCUMENT_WRITE_OPTIONS).ok()?;
         }
         Some(path)
     }
@@ -104,6 +105,59 @@ mod tests {
             .count();
         std::fs::remove_dir_all(&directory).unwrap();
         similar_asserts::assert_eq!(actual: failed, expected: 0);
+    }
+
+    fn directory_for_this_test(name: &str) -> PathBuf {
+        let directory =
+            std::env::temp_dir().join(format!("actionlint-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&directory).ok();
+        directory
+    }
+
+    #[test]
+    fn a_document_is_written_when_its_file_is_missing_or_holds_another_text() {
+        let directory = directory_for_this_test("remote-document-with-another-text");
+        let files = RemoteDocumentFilesInDirectory::new(directory.clone());
+        let text = "name: Setup\n";
+        let write = || files.file_of(None, "github.com/octo/setup/action.yml@v1", text);
+        let file = directory.join("github.com/octo/setup/v1/action.yml");
+        let written_text = || std::fs::read_to_string(&file).ok();
+        let written_at = || {
+            std::fs::metadata(&file)
+                .and_then(|metadata| metadata.modified())
+                .ok()
+        };
+        similar_asserts::assert_eq!(actual: write(), expected: Some(file.clone()));
+        similar_asserts::assert_eq!(actual: written_text(), expected: Some(text.to_owned()));
+        let first_written_at = written_at();
+        write();
+        similar_asserts::assert_eq!(actual: written_at(), expected: first_written_at);
+        std::fs::write(&file, "changed").unwrap();
+        write();
+        similar_asserts::assert_eq!(actual: written_text(), expected: Some(text.to_owned()));
+        std::fs::remove_dir_all(&directory).ok();
+    }
+
+    #[test]
+    fn a_document_of_a_project_is_written_below_its_cache_directory_and_nowhere_without_one() {
+        let cache = directory_for_this_test("remote-document-below-the-project-cache");
+        let file_in = |cache_directory: Option<&Path>| {
+            RemoteDocumentFilesBelowTheProjectCache.file_of(
+                cache_directory,
+                "github.com/octo/setup/action.yml@v1",
+                "name: Setup\n",
+            )
+        };
+        let file = cache.join("remote-documents/github.com/octo/setup/v1/action.yml");
+        similar_asserts::assert_eq!(
+            actual: [file_in(Some(&cache)), file_in(None)],
+            expected: [Some(file.clone()), None]
+        );
+        similar_asserts::assert_eq!(
+            actual: std::fs::read_to_string(&file).ok(),
+            expected: Some("name: Setup\n".to_owned())
+        );
+        std::fs::remove_dir_all(&cache).ok();
     }
 
     #[test]

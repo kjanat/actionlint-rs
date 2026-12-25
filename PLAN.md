@@ -491,8 +491,8 @@ that `actionlint-webassembly-bindings` depends on.
 | 3     | `actionlint-plugin-host`                 | wasmtime host, plugin interface versions, compiled plugins for tests   |
 | 3     | `actionlint-plugin-sdk`                  | the WIT package, guest bindings for plugin authors                     |
 | 4     | `actionlint`                             | check pipeline, settings, configuration file and edits, report formats |
-| 4     | `actionlint-language-server`             | LSP                                                                    |
-| 4     | `actionlint-command-line`                | commands, terminal output, policy cache on disk, `actionlint` binary   |
+| 4     | `actionlint-language-server`             | the server as a session over JSON-RPC messages, editor features        |
+| 4     | `actionlint-command-line`                | commands, stdio language server, disk adapters, `actionlint` binary    |
 | 4     | `actionlint-webassembly-bindings`        | the browser package                                                    |
 | 5     | `actionlint-conformance-testing`         | differential runs against `upstream/actionlint` and GitHub test data   |
 
@@ -567,14 +567,17 @@ Each step ends when its exit condition holds in CI.
   native code, and a configured cache directory can sit inside the checked
   repository. A host that cannot create the directory compiles in memory.
 - **Language server:** analysis runs on a worker over a snapshot with a
-  generation number. The server drops a result of an older generation and every
-  result after `shutdown`. A newer generation and `shutdown` cancel the running
-  analysis, and discovery, resolution and the rule engine stop before their next
-  document, `uses:` site or subject. A published finding and its fixes stay in
-  use while a recheck runs. An edit moves their ranges when the text under them
-  is unchanged. An edit withholds them until the recheck when it touches their
-  text, a file their document reaches through a call, a caller they are reported
-  through, the configuration, or another file a fix modifies.
+  generation number. The session hands out at most four snapshots at once, and
+  of the later ones the newest waits. The host passes the session its path
+  convention. `actionlint lsp` runs the workers and writes the remote documents
+  that an editor opens. The server drops a result of an older generation and
+  every result after `shutdown`. A newer generation and `shutdown` cancel the
+  running analysis, and discovery, resolution and the rule engine stop before
+  their next document, `uses:` site or subject. A published finding and its
+  fixes stay in use while a recheck runs. An edit moves their ranges when the
+  text under them is unchanged. An edit withholds them until the recheck when it
+  touches their text, a file their document reaches through a call, a caller
+  they are reported through, the configuration, or another file a fix modifies.
 - **Plugin rule ids:** `<plugin name>:<rule id>`, and the plugin name alone for
   a rule named like its plugin. A plugin failure makes the analysis incomplete
   and exits 2.

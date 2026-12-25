@@ -7,11 +7,11 @@ use actionlint::{
 };
 use lsp_types::Uri;
 
-use crate::analysis_notes::{AnalysisNote, analysis_notes};
-use crate::file_uri::file_uri_of_path;
-use crate::open_document_overlay::{OpenDocumentGitOverlay, OpenDocumentOverlay};
-use crate::published_diagnostics::{PublishedAnalysis, published_analysis};
-use crate::remote_document_files::RemoteDocumentFiles;
+use crate::protocol::analysis_notes::{AnalysisNote, analysis_notes};
+use crate::protocol::file_uri::{PathConvention, file_uri_of_path};
+use crate::protocol::open_document_overlay::{OpenDocumentGitOverlay, OpenDocumentOverlay};
+use crate::protocol::published_diagnostics::{PublishedAnalysis, published_analysis};
+use crate::protocol::remote_document_files::RemoteDocumentFiles;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct AnalysisGeneration(pub(crate) u64);
@@ -31,6 +31,7 @@ pub(crate) struct OpenDocument {
 
 pub struct AnalysisSnapshot {
     pub(crate) generation: AnalysisGeneration,
+    pub(crate) path_convention: PathConvention,
     pub(crate) paths: Vec<PathBuf>,
     pub(crate) open_documents: BTreeMap<PathBuf, OpenDocument>,
     pub(crate) cancellation: AnalysisCancellation,
@@ -41,10 +42,10 @@ pub struct CompletedAnalysis {
     pub(crate) outcome: Result<PublishedAnalysis, CheckError>,
 }
 
-fn uri_of(open_documents: &BTreeMap<PathBuf, OpenDocument>, path: &Path) -> Option<Uri> {
-    match open_documents.get(path) {
+fn uri_of(snapshot: &AnalysisSnapshot, path: &Path) -> Option<Uri> {
+    match snapshot.open_documents.get(path) {
         Some(document) => Some(document.uri.clone()),
-        None => file_uri_of_path(path),
+        None => file_uri_of_path(path, snapshot.path_convention),
     }
 }
 
@@ -86,10 +87,15 @@ pub fn analyze_snapshot(
             &snapshot.cancellation,
         )
         .map(|projects| {
-            let uri_of = |path: &Path| uri_of(&snapshot.open_documents, path);
+            let uri_of = |path: &Path| uri_of(snapshot, path);
             PublishedAnalysis {
                 notes: analysis_notes(&projects, notes_of_the_host, &uri_of),
-                ..published_analysis(&projects, &uri_of, remote_document_files)
+                ..published_analysis(
+                    &projects,
+                    &uri_of,
+                    remote_document_files,
+                    snapshot.path_convention,
+                )
             }
         })
     };

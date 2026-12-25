@@ -31,7 +31,7 @@ use actionlint_workflow_documents::model_queries::{
 
 use indoc::formatdoc;
 
-use crate::position_conversion::LANGUAGE_SERVER_COLUMN_UNIT;
+use crate::protocol::position_conversion::LANGUAGE_SERVER_COLUMN_UNIT;
 
 /// The runner sets variables with these prefixes for the steps and actions it runs.
 ///

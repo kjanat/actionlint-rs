@@ -143,7 +143,6 @@ dependencies = [
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
- "lsp-server",
  "lsp-types",
  "serde",
  "serde_json",

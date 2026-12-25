@@ -11,7 +11,7 @@ use actionlint_workflow_documents::model::{
     steps_in_sequence,
 };
 
-use crate::hover_content::{HoverBlock, HoverInline, paragraph, text};
+use crate::editor_features::hover_content::{HoverBlock, HoverInline, paragraph, text};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DescribedInput {
@@ -584,7 +584,7 @@ mod tests {
     use indoc::indoc;
 
     use super::*;
-    use crate::hover_content::{HoverTextFormat, rendered_hover};
+    use crate::editor_features::hover_content::{HoverTextFormat, rendered_hover};
 
     #[test]
     fn a_deprecated_input_without_a_default_shows_its_deprecation_before_its_description() {

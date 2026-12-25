@@ -1,13 +1,14 @@
 use std::path::PathBuf;
 
-use actionlint::{CalendarDate, CheckEnvironment, CheckError, CheckSettings, ConfigurationChoice};
-use actionlint_language_server::{LanguageServerHost, ServerExit, serve};
+use actionlint::{CalendarDate, CheckEnvironment, CheckSettings, ConfigurationChoice};
+use actionlint_language_server::ServerExit;
 use actionlint_native_host_implementations::clock::{SystemClock, today_in_utc};
 use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
 use fujo::{Command, Flag, Required};
 use lsp_server::Connection;
 
-use crate::check_error_help::{check_error_help, enforced_policy_error_message};
+use crate::check_error_help::enforced_policy_error_message;
+use crate::language_server_over_standard_streams::{LanguageServerHost, serve};
 use crate::operational_failure::operational_failure;
 use crate::project_input_flags::{
     NativeCheckHost, configuration_choice_from_environment, enforce_policy_flag,
@@ -40,10 +41,6 @@ impl LanguageServerHost for NativeCheckHost {
 
     fn today(&self) -> CalendarDate {
         today_in_utc(&SystemClock)
-    }
-
-    fn help_for_check_error(error: &CheckError) -> Option<&'static str> {
-        check_error_help(error)
     }
 }
 

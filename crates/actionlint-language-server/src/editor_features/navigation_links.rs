@@ -22,8 +22,8 @@ use actionlint_workflow_documents::model_queries::{
     RunnerPlatform, UndeterminedRunnerPlatform, runner_knowledge_of_job,
 };
 
-use crate::callee_hover::with_keys_of_the_caller;
-use crate::environment_variable_rename::environment_variable_links;
+use crate::editor_features::callee_hover::with_keys_of_the_caller;
+use crate::editor_features::environment_variable_rename::environment_variable_links;
 
 /// A `with` key finds its declaration through the `uses` value of its step, which the link names
 /// as one of its bindings. A change to the text of any binding withholds the link.

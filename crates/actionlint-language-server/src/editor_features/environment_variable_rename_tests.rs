@@ -4,7 +4,9 @@ use actionlint::source_text::ByteOffset;
 use actionlint::{InMemoryFile, InMemoryRemoteRepositoryFiles, check_in_memory_files};
 use indoc::{formatdoc, indoc};
 
-use crate::environment_variable_rename::{environment_variable_rename, refusal_message};
+use crate::editor_features::environment_variable_rename::{
+    environment_variable_rename, refusal_message,
+};
 
 const WORKFLOW_PATH: &str = "/repository/.github/workflows/rename.yml";
 const ACTION_PATH: &str = "/repository/actions/setup/action.yml";

@@ -6,12 +6,12 @@ use actionlint::source_text::{ByteOffset, SourceId, SourceText, Span};
 use actionlint_yaml_syntax::parse_yaml;
 use lsp_types::Range;
 
-use crate::finding_syntax_context::ParsedYamlText;
-use crate::position_conversion::{byte_span_of, lsp_range};
-use crate::published_diagnostics::{
+use crate::editor_features::finding_syntax_context::ParsedYamlText;
+use crate::editor_features::text_change_mapping::{span_after_change, text_change_between};
+use crate::protocol::position_conversion::{byte_span_of, lsp_range};
+use crate::protocol::published_diagnostics::{
     PublishedAnalysis, PublishedDiagnostic, PublishedValidity, TrackedTextEdit,
 };
-use crate::text_change_mapping::{span_after_change, text_change_between};
 
 fn source_text(text: &str) -> Option<SourceText> {
     SourceText::new(SourceId::new(0), "", text).ok()
@@ -299,8 +299,10 @@ mod tests {
     use lsp_types::{CodeActionKind, Position, TextEdit, Uri};
 
     use super::*;
-    use crate::finding_syntax_context::FindingSyntaxContext;
-    use crate::published_diagnostics::{FileEdits, FixPreference, PublishedFile, PublishedFix};
+    use crate::editor_features::finding_syntax_context::FindingSyntaxContext;
+    use crate::protocol::published_diagnostics::{
+        FileEdits, FixPreference, PublishedFile, PublishedFix,
+    };
 
     const TEXT: &str = indoc! {r#"
         on: push
@@ -374,7 +376,7 @@ mod tests {
                     statement: "bad".to_owned(),
                     help: None,
                     reported_text: None,
-                    github_verdict: crate::published_diagnostics::FindingGithubVerdict {
+                    github_verdict: crate::protocol::published_diagnostics::FindingGithubVerdict {
                         evaluation_point: None,
                         blocking: actionlint::diagnostic::Blocking::BlocksTheCheck,
                     },

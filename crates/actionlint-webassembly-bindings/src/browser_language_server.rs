@@ -12,8 +12,8 @@ use actionlint::{
 };
 use actionlint_language_server::{
     AnalysisNote, AnalysisSnapshot, ClientMessageOutcome, JsonRpcMessage, JsonRpcNotification,
-    JsonRpcRequest, JsonRpcResponse, LanguageServerSession, LanguageServerSessionError, RequestId,
-    ResponseOutcome, WithoutRemoteDocumentFiles, analyze_snapshot,
+    JsonRpcRequest, JsonRpcResponse, LanguageServerSession, LanguageServerSessionError,
+    PathConvention, RequestId, ResponseOutcome, WithoutRemoteDocumentFiles, analyze_snapshot,
 };
 use actionlint_project_model::host_ports::{
     DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure,
@@ -176,7 +176,7 @@ pub struct BrowserLanguageServer {
 impl BrowserLanguageServer {
     pub fn new() -> Result<Self, BrowserLanguageServerError> {
         Ok(Self {
-            session: LanguageServerSession::new(None),
+            session: LanguageServerSession::new(None, PathConvention::Posix),
             notes_of_the_host: Vec::new(),
             scheduled_analysis: None,
             retrieved: Rc::default(),
@@ -206,16 +206,31 @@ impl BrowserLanguageServer {
                 if let ClientMessageOutcome::Exit(_) =
                     self.session.handle_client_message(message)?
                 {
-                    self.scheduled_analysis = None;
+                    self.replace_the_scheduled_analysis(None);
                 }
-                if let Some(newest) = self.session.take_analyses_to_start().pop() {
+                if let Some(newest) = self.newest_analysis_to_start() {
                     Rc::make_mut(&mut self.retrieved).retain(|_, data| !retrieval_failed(data));
                     self.asked.clear();
-                    self.scheduled_analysis = Some(newest);
+                    self.replace_the_scheduled_analysis(Some(newest));
                 }
             }
         }
         self.outgoing_texts()
+    }
+
+    fn newest_analysis_to_start(&mut self) -> Option<AnalysisSnapshot> {
+        let mut snapshots = self.session.take_analyses_to_start();
+        let newest = snapshots.pop();
+        for superseded in snapshots {
+            self.session.discard_snapshot(superseded);
+        }
+        newest
+    }
+
+    fn replace_the_scheduled_analysis(&mut self, next: Option<AnalysisSnapshot>) {
+        if let Some(superseded) = std::mem::replace(&mut self.scheduled_analysis, next) {
+            self.session.discard_snapshot(superseded);
+        }
     }
 
     pub fn run_scheduled_analysis(
@@ -308,8 +323,8 @@ impl BrowserLanguageServer {
                         .map(|data| (data.request(), data)),
                 );
                 self.session.schedule_recheck_of_unchanged_documents();
-                if let Some(newest) = self.session.take_analyses_to_start().pop() {
-                    self.scheduled_analysis = Some(newest);
+                if let Some(newest) = self.newest_analysis_to_start() {
+                    self.replace_the_scheduled_analysis(Some(newest));
                 }
             }
             Err(message) => {
@@ -517,6 +532,30 @@ mod tests {
             expected: Vec::<Value>::new()
         );
         similar_asserts::assert_eq!(actual: analyzed(&mut server), expected: Vec::<Value>::new());
+    }
+
+    #[test]
+    fn the_newest_of_many_changes_without_an_analysis_between_them_is_analysed() {
+        let mut server = server_with_the_workflow_open();
+        for version in 2..=9 {
+            handled(
+                &mut server,
+                &json!({
+                    "jsonrpc": "2.0",
+                    "method": "textDocument/didChange",
+                    "params": {
+                        "textDocument": { "uri": WORKFLOW_URI, "version": version },
+                        "contentChanges": [{ "text": WORKFLOW_WITHOUT_JOBS }]
+                    }
+                }),
+            );
+        }
+        let published_versions: Vec<Value> =
+            with_method(&analyzed(&mut server), "textDocument/publishDiagnostics")
+                .into_iter()
+                .map(|publication| publication["params"]["version"].clone())
+                .collect();
+        similar_asserts::assert_eq!(actual: published_versions, expected: [json!(9)]);
     }
 
     #[test]

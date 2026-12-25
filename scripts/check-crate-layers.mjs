@@ -35,6 +35,7 @@ export const portablePackageUsesStandardLibraryEffect = 'standard library effect
 export const portablePackageUsesCfgPredicate =
 	'cfg predicate of a portable package other than test and target_pointer_width';
 export const portablePackageTakesSourceFromANamedFile = 'path attribute or include! of a portable package';
+export const directoryNamesACrateKeptOutOfIt = 'crate kept out of this directory';
 
 /** The normal dependencies from outside the workspace that each portable package may have. */
 export const externalDependenciesAllowedInAPortablePackage = {
@@ -66,22 +67,15 @@ export const externalDependenciesAllowedInAPortablePackage = {
  * or source file. An entry leaves this list when its code moves to a native package. The check
  * fails on an entry that matches no violation.
  */
-export const violationsThatExistToday = {
-	[portablePackageHasTargetSpecificDependency]: {
-		'actionlint-language-server': ['lsp-server'],
-	},
-	[portablePackageHasExternalDependencyOutsideItsAllowList]: {
-		'actionlint-language-server': ['lsp-server'],
-	},
-	[portablePackageUsesStandardLibraryEffect]: {
-		'crates/actionlint-language-server/src/language_server.rs': ['std::thread', 'std::env'],
-		'crates/actionlint-language-server/src/remote_document_files_in_directory.rs': ['std::fs', 'std::process'],
-	},
-	[portablePackageUsesCfgPredicate]: {
-		'crates/actionlint-language-server/src/file_uri.rs': ['windows'],
-		'crates/actionlint-language-server/src/language_server_session.rs': ['windows'],
-		'crates/actionlint-language-server/src/lib.rs': ['not(target_arch = "wasm32")'],
-	},
+export const violationsThatExistToday = {};
+
+/**
+ * The crates that no file of a directory names, tests included. The editor features of the
+ * language server compute with spans and paths. Its `protocol` directory converts their results to
+ * the types of the Language Server Protocol.
+ */
+export const cratesKeptOutOfADirectory = {
+	'crates/actionlint-language-server/src/editor_features': ['lsp_types'],
 };
 
 const standardLibraryModulesWithEffects = ['fs', 'process', 'thread', 'env', 'net'];
@@ -456,6 +450,33 @@ export function findCompileTargetViolationsInSources(rustFiles) {
 	return violations;
 }
 
+/** `rustFiles` holds every file under `src/` of the portable packages. */
+export function findCratesNamedInADirectoryTheyAreKeptOutOf(rustFiles, keptOut = cratesKeptOutOfADirectory) {
+	const violations = [];
+	for (const [directory, crateNames] of Object.entries(keptOut)) {
+		for (const { path, text } of rustFiles.filter((rustFile) => rustFile.path.startsWith(`${directory}/`))) {
+			const code = codeWithoutCommentsAndStringContents(text);
+			for (const use of code.matchAll(new RegExp(`\\b(?:${crateNames.join('|')})\\b`, 'g'))) {
+				violations.push({
+					rule: directoryNamesACrateKeptOutOfIt,
+					place: path,
+					line: lineOf(code, use.index),
+					subject: use[0],
+				});
+			}
+		}
+	}
+	return violations;
+}
+
+export function directoriesWithKeptOutCratesAndNoRustFile(rustFiles, keptOut = cratesKeptOutOfADirectory) {
+	return Object.keys(keptOut)
+		.filter((directory) => !rustFiles.some((rustFile) => rustFile.path.startsWith(`${directory}/`)))
+		.map((directory) =>
+			`${directory}: the list of crates kept out of a directory names a directory without Rust files`
+		);
+}
+
 function isTolerated(tolerated, violation) {
 	return tolerated[violation.rule]?.[violation.place]?.includes(violation.subject) ?? false;
 }
@@ -510,11 +531,13 @@ export function describeEveryViolation(
 	rustFiles,
 	allowedExternalDependencies = externalDependenciesAllowedInAPortablePackage,
 	tolerated = violationsThatExistToday,
+	keptOut = cratesKeptOutOfADirectory,
 ) {
 	const { reported, toleratedEntriesWithoutAViolation } = applyTolerance(
 		[
 			...findCompileTargetViolationsInManifests(workspacePackages, allowedExternalDependencies),
 			...findCompileTargetViolationsInSources(rustFiles),
+			...findCratesNamedInADirectoryTheyAreKeptOutOf(rustFiles, keptOut),
 		],
 		tolerated,
 	);
@@ -524,6 +547,9 @@ export function describeEveryViolation(
 		...reported.map(describeViolation),
 		...allowListEntriesWithoutADependency(workspacePackages, allowedExternalDependencies).map((problem) =>
 			`${problem}; delete the entry in ${thisScript}`
+		),
+		...directoriesWithKeptOutCratesAndNoRustFile(rustFiles, keptOut).map((problem) =>
+			`${problem}; correct the entry in ${thisScript}`
 		),
 		...toleratedEntriesWithoutAViolation.map((entry) =>
 			`${describeViolation(entry)}: the violation is gone; delete its entry in ${thisScript}`

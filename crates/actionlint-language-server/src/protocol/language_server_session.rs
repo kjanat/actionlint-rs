@@ -37,30 +37,32 @@ use lsp_types::{
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::analysis_notes::AnalysisNote;
-use crate::callee_hover::hover_target_blocks;
-use crate::environment_variable_rename::{
+use crate::editor_features::callee_hover::hover_target_blocks;
+use crate::editor_features::environment_variable_rename::{
     EnvironmentVariableRename, RenameRefusal, environment_variable_rename, refusal_message,
 };
-use crate::file_uri::{FileUriProblem, file_uri_of_path, path_of_file_uri};
-use crate::finding_hover::finding_hover_blocks;
-use crate::hover_content::{HoverBlock, HoverTextFormat, rendered_hover};
-use crate::json_rpc_message::{
+use crate::editor_features::hover_content::{HoverBlock, HoverTextFormat, rendered_hover};
+use crate::protocol::analysis_notes::AnalysisNote;
+use crate::protocol::file_uri::{
+    FileUriProblem, PathConvention, file_uri_of_path, path_of_file_uri,
+};
+use crate::protocol::finding_hover::finding_hover_blocks;
+use crate::protocol::json_rpc_message::{
     JsonRpcErrorCode, JsonRpcMessage, JsonRpcNotification, JsonRpcRequest, JsonRpcResponse,
     RequestId, ResponseError, ResponseOutcome,
 };
-use crate::position_conversion::{byte_offset_at, byte_span_of, lsp_range};
-use crate::published_diagnostics::{
+use crate::protocol::position_conversion::{byte_offset_at, byte_span_of, lsp_range};
+use crate::protocol::published_diagnostics::{
     FileEdits, FixPreference, NEEDS_REVIEW_FIX_KIND, PlacedText, PublishedAnalysis,
     PublishedDiagnostic, PublishedFile, PublishedFix, PublishedValidity, TrackedTextEdit,
     UnplacedDiagnostic, UnplacedLocationReason,
 };
-use crate::snapshot_analysis::{
+use crate::protocol::snapshot_analysis::{
     AnalysisGeneration, AnalysisSnapshot, CompletedAnalysis, OpenDocument,
 };
 
-pub const SERVER_NAME: &str = "actionlint";
-pub const WATCHED_FILES_REGISTRATION_ID: &str = "actionlint-watched-files";
+const SERVER_NAME: &str = "actionlint";
+const WATCHED_FILES_REGISTRATION_ID: &str = "actionlint-watched-files";
 
 pub const ANALYSIS_NOTES_METHOD: &str = "actionlint/analysisNotes";
 pub const FIX_ALL_KIND: &str = "source.fixAll.actionlint";
@@ -71,7 +73,7 @@ pub const FIX_ALL_TITLE: &str = "Fix all safe problems in this file";
 /// - [`docs/config.md`, lines 22 to 24][configuration-file-candidates]
 ///
 /// [configuration-file-candidates]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L22-L24
-pub const WATCHED_FILE_GLOBS: [&str; 4] = [
+const WATCHED_FILE_GLOBS: [&str; 4] = [
     "**/.github/actionlint.{yaml,yml,json,jsonc,toml}",
     "**/.github/workflows/*.{yml,yaml}",
     "**/action.{yml,yaml}",
@@ -172,9 +174,12 @@ struct AnalysisNotesParams<'notes> {
     notes: &'notes [AnalysisNote],
 }
 
+const MOST_ANALYSES_RUNNING_AT_ONCE: usize = 4;
+
 type HelpForCheckError = fn(&CheckError) -> Option<&'static str>;
 
 pub struct LanguageServerSession {
+    path_convention: PathConvention,
     workspace_roots: Vec<PathBuf>,
     workspace_edit_form: WorkspaceEditForm,
     analysis_notes_delivery: AnalysisNotesDelivery,
@@ -196,6 +201,7 @@ pub struct LanguageServerSession {
     shown_notes: BTreeSet<String>,
     outgoing_messages: Vec<JsonRpcMessage>,
     analyses_to_start: Vec<AnalysisSnapshot>,
+    running_analyses: usize,
 }
 
 fn server_capabilities() -> ServerCapabilities {
@@ -230,12 +236,12 @@ fn server_capabilities() -> ServerCapabilities {
     }
 }
 
-fn workspace_roots(parameters: &InitializeParams) -> Vec<PathBuf> {
+fn workspace_roots(parameters: &InitializeParams, path_convention: PathConvention) -> Vec<PathBuf> {
     parameters
         .workspace_folders
         .iter()
         .flatten()
-        .filter_map(|folder| path_of_file_uri(&folder.uri).ok())
+        .filter_map(|folder| path_of_file_uri(&folder.uri, path_convention).ok())
         .collect()
 }
 
@@ -263,8 +269,8 @@ fn watched_file_pattern_form(parameters: &InitializeParams) -> WatchedFilePatter
     }
 }
 
-fn watcher_of_one_file(path: &Path) -> Option<FileSystemWatcher> {
-    let directory = file_uri_of_path(path.parent()?)?;
+fn watcher_of_one_file(path: &Path, path_convention: PathConvention) -> Option<FileSystemWatcher> {
+    let directory = file_uri_of_path(path.parent()?, path_convention)?;
     let file_name = path.file_name()?.to_str()?.to_owned();
     Some(FileSystemWatcher {
         glob_pattern: GlobPattern::Relative(RelativePattern {
@@ -525,8 +531,9 @@ fn applied_change(
 }
 
 impl LanguageServerSession {
-    pub fn new(configuration_file: Option<PathBuf>) -> Self {
+    pub fn new(configuration_file: Option<PathBuf>, path_convention: PathConvention) -> Self {
         Self {
+            path_convention,
             workspace_roots: Vec::new(),
             workspace_edit_form: WorkspaceEditForm::UnversionedChanges,
             analysis_notes_delivery: AnalysisNotesDelivery::ClientIgnoresAnalysisNotes,
@@ -549,6 +556,7 @@ impl LanguageServerSession {
             shown_notes: BTreeSet::new(),
             outgoing_messages: Vec::new(),
             analyses_to_start: Vec::new(),
+            running_analyses: 0,
         }
     }
 
@@ -573,7 +581,7 @@ impl LanguageServerSession {
             }),
         })
         .map_err(LanguageServerSessionError::MessageSerialization)?;
-        self.workspace_roots = workspace_roots(&parameters);
+        self.workspace_roots = workspace_roots(&parameters, self.path_convention);
         self.workspace_edit_form = workspace_edit_form(&parameters);
         self.analysis_notes_delivery = analysis_notes_delivery(&parameters);
         self.diagnostic_data_delivery = diagnostic_data_delivery(&parameters);
@@ -596,8 +604,30 @@ impl LanguageServerSession {
         std::mem::take(&mut self.outgoing_messages)
     }
 
+    /// Hands out the snapshots that the host analyses now. At most four analyses run at once. Of
+    /// the snapshots beyond that limit the newest waits, and a later call hands it out after an
+    /// analysis ended.
+    ///
+    /// An analysis runs until the host passes its result to [`Self::complete_analysis`] or its
+    /// snapshot to [`Self::discard_snapshot`].
     pub fn take_analyses_to_start(&mut self) -> Vec<AnalysisSnapshot> {
-        std::mem::take(&mut self.analyses_to_start)
+        let free_places = MOST_ANALYSES_RUNNING_AT_ONCE.saturating_sub(self.running_analyses);
+        let mut started = std::mem::take(&mut self.analyses_to_start);
+        let beyond_the_limit = started.split_off(free_places.min(started.len()));
+        self.analyses_to_start
+            .extend(beyond_the_limit.into_iter().last());
+        self.running_analyses += started.len();
+        started
+    }
+
+    /// Takes back a snapshot that the host will not analyse.
+    pub fn discard_snapshot(&mut self, snapshot: AnalysisSnapshot) {
+        drop(snapshot);
+        self.one_analysis_ended();
+    }
+
+    fn one_analysis_ended(&mut self) {
+        self.running_analyses = self.running_analyses.saturating_sub(1);
     }
 
     pub fn handle_client_message(
@@ -634,6 +664,7 @@ impl LanguageServerSession {
         &mut self,
         completed: CompletedAnalysis,
     ) -> Result<(), LanguageServerSessionError> {
+        self.one_analysis_ended();
         if matches!(completed.outcome, Err(CheckError::Cancelled(_)))
             || completed.generation != self.scheduled_generation
             || self.phase == ServerPhase::ShutdownRequested
@@ -798,7 +829,7 @@ impl LanguageServerSession {
             WatchedFilePatternForm::ClientMatchesRelativePatterns => self
                 .configuration_file
                 .as_deref()
-                .and_then(watcher_of_one_file),
+                .and_then(|path| watcher_of_one_file(path, self.path_convention)),
             WatchedFilePatternForm::ClientMatchesTextPatternsOnly => None,
         };
         let options = DidChangeWatchedFilesRegistrationOptions {
@@ -880,6 +911,7 @@ impl LanguageServerSession {
         };
         self.analyses_to_start.push(AnalysisSnapshot {
             generation: self.scheduled_generation,
+            path_convention: self.path_convention,
             paths,
             open_documents: self.open_documents.clone(),
             cancellation: self.scheduled_analysis_cancellation.cancellation(),
@@ -907,7 +939,7 @@ impl LanguageServerSession {
     }
 
     fn document_path(&mut self, uri: &Uri) -> Result<Option<PathBuf>, LanguageServerSessionError> {
-        match path_of_file_uri(uri) {
+        match path_of_file_uri(uri, self.path_convention) {
             Ok(path) => Ok(Some(path)),
             Err(problem) => {
                 self.log(
@@ -1021,7 +1053,7 @@ impl LanguageServerSession {
     fn files_changed_on_disk(&mut self, uris: &[&Uri]) {
         let paths: Vec<PathBuf> = uris
             .iter()
-            .filter_map(|uri| path_of_file_uri(uri).ok())
+            .filter_map(|uri| path_of_file_uri(uri, self.path_convention).ok())
             .collect();
         if paths.is_empty() {
             return;
@@ -1049,7 +1081,7 @@ impl LanguageServerSession {
 
     fn hover(&self, parameters: &HoverParams) -> Option<Hover> {
         let position = &parameters.text_document_position_params;
-        let path = path_of_file_uri(&position.text_document.uri).ok()?;
+        let path = path_of_file_uri(&position.text_document.uri, self.path_convention).ok()?;
         let findings = self
             .published
             .files
@@ -1097,7 +1129,7 @@ impl LanguageServerSession {
     }
 
     fn declarations_at(&self, position: &TextDocumentPositionParams) -> Vec<&PlacedText> {
-        let Ok(path) = path_of_file_uri(&position.text_document.uri) else {
+        let Ok(path) = path_of_file_uri(&position.text_document.uri, self.path_convention) else {
             return Vec::new();
         };
         let valid_links = || {
@@ -1178,9 +1210,10 @@ impl LanguageServerSession {
     }
 
     fn document_highlights(&self, parameters: &DocumentHighlightParams) -> Vec<DocumentHighlight> {
-        let Ok(path) =
-            path_of_file_uri(&parameters.text_document_position_params.text_document.uri)
-        else {
+        let Ok(path) = path_of_file_uri(
+            &parameters.text_document_position_params.text_document.uri,
+            self.path_convention,
+        ) else {
             return Vec::new();
         };
         self.occurrences_of_the_symbol_at(&parameters.text_document_position_params)
@@ -1229,7 +1262,7 @@ impl LanguageServerSession {
         &self,
         parameters: &CodeActionParams,
     ) -> Result<Vec<CodeActionOrCommand>, LanguageServerSessionError> {
-        let Ok(path) = path_of_file_uri(&parameters.text_document.uri) else {
+        let Ok(path) = path_of_file_uri(&parameters.text_document.uri, self.path_convention) else {
             return Ok(Vec::new());
         };
         let file = self.published.files.iter().find(|file| file.path == path);
@@ -1314,9 +1347,10 @@ impl LanguageServerSession {
         position: &TextDocumentPositionParams,
         new_name: Option<&str>,
     ) -> Result<Option<(SourceText, &OpenDocument, EnvironmentVariableRename)>, RenameRefusal> {
-        let Some((path, document)) = path_of_file_uri(&position.text_document.uri)
-            .ok()
-            .and_then(|path| self.open_documents.get_key_value(&path))
+        let Some((path, document)) =
+            path_of_file_uri(&position.text_document.uri, self.path_convention)
+                .ok()
+                .and_then(|path| self.open_documents.get_key_value(&path))
         else {
             return Ok(None);
         };
@@ -1611,12 +1645,12 @@ mod tests {
     use std::str::FromStr;
 
     use super::*;
-    use crate::published_diagnostics::{PublishedFile, TrackedTextEdit};
+    use crate::protocol::published_diagnostics::{PublishedFile, TrackedTextEdit};
     use actionlint::AnalysisCancelled;
     use serde_json::json;
 
     fn initialized_session() -> LanguageServerSession {
-        let mut session = LanguageServerSession::new(None);
+        let mut session = LanguageServerSession::new(None, PathConvention::Posix);
         session.initialize(json!({ "capabilities": {} })).unwrap();
         session
     }
@@ -1634,6 +1668,18 @@ mod tests {
             method: method.to_owned(),
             params,
         })
+    }
+
+    fn opened_in_version(version: i32) -> JsonRpcMessage {
+        notification(
+            DidOpenTextDocument::METHOD,
+            json!({ "textDocument": {
+                "uri": "file:///repository/a.yml",
+                "languageId": "yaml",
+                "version": version,
+                "text": "on: push\n"
+            } }),
+        )
     }
 
     fn opened(uri: &str, text: &str) -> JsonRpcMessage {
@@ -1693,6 +1739,56 @@ mod tests {
         assert!(session.take_outgoing_messages().is_empty());
     }
 
+    #[test]
+    fn a_change_beyond_the_running_limit_starts_when_a_running_analysis_completes() {
+        let mut session = initialized_session();
+        let mut started: Vec<AnalysisSnapshot> = Vec::new();
+        for version in 0..6 {
+            handle(&mut session, opened_in_version(version));
+            started.extend(session.take_analyses_to_start());
+        }
+        similar_asserts::assert_eq!(actual: started.len(), expected: MOST_ANALYSES_RUNNING_AT_ONCE);
+        let completed = || CompletedAnalysis {
+            generation: AnalysisGeneration(1),
+            outcome: Err(CheckError::Cancelled(AnalysisCancelled)),
+        };
+        session.complete_analysis(completed()).unwrap();
+        started.extend(session.take_analyses_to_start());
+        let newest = started.pop().unwrap();
+        similar_asserts::assert_eq!(actual: newest.generation, expected: AnalysisGeneration(6));
+        assert!(!newest.cancellation.is_requested());
+        similar_asserts::assert_eq!(actual: started.len(), expected: MOST_ANALYSES_RUNNING_AT_ONCE);
+        session.complete_analysis(completed()).unwrap();
+        started.extend(session.take_analyses_to_start());
+        similar_asserts::assert_eq!(actual: started.len(), expected: MOST_ANALYSES_RUNNING_AT_ONCE);
+        handle(&mut session, opened_in_version(7));
+        started.extend(session.take_analyses_to_start());
+        similar_asserts::assert_eq!(
+            actual: started.len(),
+            expected: MOST_ANALYSES_RUNNING_AT_ONCE + 1
+        );
+    }
+
+    #[test]
+    fn a_discarded_snapshot_frees_its_place_for_the_waiting_one() {
+        let mut session = initialized_session();
+        for version in 0..=MOST_ANALYSES_RUNNING_AT_ONCE {
+            handle(
+                &mut session,
+                opened_in_version(i32::try_from(version).unwrap()),
+            );
+        }
+        let superseded = session.take_analyses_to_start().remove(0);
+        assert!(session.take_analyses_to_start().is_empty());
+        session.discard_snapshot(superseded);
+        let generations: Vec<AnalysisGeneration> = session
+            .take_analyses_to_start()
+            .iter()
+            .map(|snapshot| snapshot.generation)
+            .collect();
+        similar_asserts::assert_eq!(actual: generations, expected: [AnalysisGeneration(5)]);
+    }
+
     fn offered_fix_titles(session: &mut LanguageServerSession) -> Vec<serde_json::Value> {
         handle(
             session,
@@ -1747,7 +1843,7 @@ mod tests {
             statement: "rename".to_owned(),
             help: None,
             reported_text: None,
-            github_verdict: crate::published_diagnostics::FindingGithubVerdict {
+            github_verdict: crate::protocol::published_diagnostics::FindingGithubVerdict {
                 evaluation_point: None,
                 blocking: actionlint::diagnostic::Blocking::BlocksTheCheck,
             },
@@ -1761,7 +1857,7 @@ mod tests {
             fixes,
             origin_text: "name: a".to_owned(),
             syntax_context:
-                crate::finding_syntax_context::FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
+                crate::editor_features::finding_syntax_context::FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
             depends_on: BTreeSet::new(),
             validity: PublishedValidity::MatchesTheCurrentText,
         }
@@ -1963,7 +2059,7 @@ mod tests {
 
     #[test]
     fn before_the_initialize_request_requests_are_refused_and_notifications_dropped() {
-        let mut session = LanguageServerSession::new(None);
+        let mut session = LanguageServerSession::new(None, PathConvention::Posix);
         handle(
             &mut session,
             opened("file:///repository/a.yml", "on: push\n"),
@@ -2008,7 +2104,7 @@ mod tests {
 
     #[test]
     fn the_initialize_response_precedes_the_watched_file_registration() {
-        let mut session = LanguageServerSession::new(None);
+        let mut session = LanguageServerSession::new(None, PathConvention::Posix);
         handle(&mut session, request(1, HoverRequest::METHOD, json!({})));
         handle(
             &mut session,
@@ -2030,7 +2126,7 @@ mod tests {
         configuration_file: Option<PathBuf>,
         watched_files_capability: serde_json::Value,
     ) -> Vec<serde_json::Value> {
-        let mut session = LanguageServerSession::new(configuration_file);
+        let mut session = LanguageServerSession::new(configuration_file, PathConvention::Posix);
         session
             .initialize(json!({
                 "capabilities": { "workspace": { "didChangeWatchedFiles": watched_files_capability } }
@@ -2088,15 +2184,10 @@ mod tests {
 
     #[test]
     fn an_explicit_configuration_file_is_watched_through_a_relative_pattern_the_client_supports() {
-        let configuration_file = if cfg!(windows) {
-            r"C:\settings\lint.yaml"
-        } else {
-            "/settings/lint.yaml"
-        };
-        let directory = file_uri_of_path(Path::new(configuration_file).parent().unwrap()).unwrap();
+        let configuration_file = "/settings/lint.yaml";
         let mut with_the_file = watchers_of_the_globs();
         with_the_file.push(json!({
-            "globPattern": { "baseUri": directory.as_str(), "pattern": "lint.yaml" }
+            "globPattern": { "baseUri": "file:///settings", "pattern": "lint.yaml" }
         }));
         similar_asserts::assert_eq!(
             actual: watchers_registered_by(
@@ -2116,7 +2207,10 @@ mod tests {
 
     #[test]
     fn a_save_of_the_explicit_configuration_file_withholds_the_findings_and_schedules_a_recheck() {
-        let mut session = LanguageServerSession::new(Some(PathBuf::from("/settings/lint.yaml")));
+        let mut session = LanguageServerSession::new(
+            Some(PathBuf::from("/settings/lint.yaml")),
+            PathConvention::Posix,
+        );
         session.initialize(json!({ "capabilities": {} })).unwrap();
         handle(
             &mut session,

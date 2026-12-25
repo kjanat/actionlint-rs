@@ -7,10 +7,12 @@ import {
 	crateNamesThatBuildForWebAssembly,
 	describeEveryViolation,
 	describeViolation,
+	directoryNamesACrateKeptOutOfIt,
 	filesOfModulesDeclaredForTestsOnly,
 	findCompileTargetViolationsInManifests,
 	findCompileTargetViolationsInSources,
 	findCrateLayerViolations,
+	findCratesNamedInADirectoryTheyAreKeptOutOf,
 	guestPackageDependsOnPackageOfAnotherClass,
 	packagesWithoutACompileTarget,
 	portablePackageDependsOnGuestBrowserOrDevelopmentPackage,
@@ -817,6 +819,37 @@ test('an effect in a test file is accepted, and a cfg predicate there is reporte
 	]);
 });
 
+test('a crate that is kept out of a directory is reported in each file below it, tests included', () => {
+	const keptOut = { 'crates/server/src/editor_features': ['lsp_types'] };
+	const rustFiles = [
+		{
+			path: 'crates/server/src/editor_features/hover.rs',
+			text: rustSource(
+				'/// `lsp_types::Hover` stays in the protocol modules.',
+				'use crate::protocol::lsp_types_of_a_hover;',
+				'#[cfg(test)]',
+				'mod tests { use lsp_types::Hover; }',
+			),
+		},
+		{ path: 'crates/server/src/editor_features/rename/edits.rs', text: 'fn edit() -> ::lsp_types::TextEdit {}' },
+		{ path: 'crates/server/src/protocol/hover.rs', text: 'use lsp_types::Hover;' },
+	];
+	assert.deepEqual(findCratesNamedInADirectoryTheyAreKeptOutOf(rustFiles, keptOut), [
+		{
+			rule: directoryNamesACrateKeptOutOfIt,
+			place: 'crates/server/src/editor_features/hover.rs',
+			line: 4,
+			subject: 'lsp_types',
+		},
+		{
+			rule: directoryNamesACrateKeptOutOfIt,
+			place: 'crates/server/src/editor_features/rename/edits.rs',
+			line: 1,
+			subject: 'lsp_types',
+		},
+	]);
+});
+
 test('a tolerated violation is left out, and a tolerated entry without a violation is listed', () => {
 	const violations = [
 		{ rule: portablePackageUsesStandardLibraryEffect, place: 'crates/cache/src/lib.rs', line: 1, subject: 'std::fs' },
@@ -866,12 +899,15 @@ test('the check prints the violations of every rule, then the entries to delete'
 	];
 	const allowed = { syntax: ['strsim', 'serde'] };
 	const tolerated = { [portablePackageUsesCfgPredicate]: { 'crates/syntax/src/lib.rs': ['unix', 'windows'] } };
-	assert.deepEqual(describeEveryViolation(workspacePackages, rustFiles, allowed, tolerated), [
+	const keptOut = { 'crates/syntax/src': ['mode'], 'crates/syntax/src/moved': ['mode'] };
+	assert.deepEqual(describeEveryViolation(workspacePackages, rustFiles, allowed, tolerated, keptOut), [
 		'syntax (layer 1) depends on host (layer 3)',
 		'unlabelled: [package.metadata.actionlint] compile-target is missing or is none of portable, native, wasip2-guest, browser-artefact, development',
 		'syntax: normal dependency of a portable package on a native package: host',
 		'crates/syntax/src/lib.rs:1: standard library effect of a portable package outside tests: std::fs',
+		'crates/syntax/src/lib.rs:3: crate kept out of this directory: mode',
 		'syntax: the allow-list of external dependencies names serde, a normal dependency that the manifest lacks; delete the entry in scripts/check-crate-layers.mjs',
+		'crates/syntax/src/moved: the list of crates kept out of a directory names a directory without Rust files; correct the entry in scripts/check-crate-layers.mjs',
 		'crates/syntax/src/lib.rs: cfg predicate of a portable package other than test and target_pointer_width: windows: the violation is gone; delete its entry in scripts/check-crate-layers.mjs',
 	]);
 });
@@ -882,5 +918,5 @@ test('a workspace that keeps every rule prints nothing', () => {
 		packageOfLayerAndClass('host', 3, 'native', [dependsOn('syntax'), dependsOn('ureq')]),
 	];
 	const rustFiles = [{ path: 'crates/syntax/src/lib.rs', text: 'pub fn parse() {}' }];
-	assert.deepEqual(describeEveryViolation(workspacePackages, rustFiles, { syntax: ['strsim'] }, {}), []);
+	assert.deepEqual(describeEveryViolation(workspacePackages, rustFiles, { syntax: ['strsim'] }, {}, {}), []);
 });

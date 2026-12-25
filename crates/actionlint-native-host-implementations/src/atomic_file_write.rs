@@ -85,6 +85,8 @@ impl Drop for StagedFile {
 pub enum TemporaryFileNaming<'prefix> {
     /// `<target file name>.<process id>.<number>.tmp`
     AfterTheTarget,
+    /// `<target file name without its extension>.<process id>.<number>.tmp`
+    InPlaceOfTheExtension,
     /// `<prefix><process id>-<number>`
     WithPrefix(&'prefix str),
 }
@@ -94,6 +96,11 @@ impl TemporaryFileNaming<'_> {
         match self {
             Self::AfterTheTarget => {
                 let mut name = target.file_name().unwrap_or_default().to_owned();
+                name.push(format!(".{process_id}.{number}.tmp"));
+                name
+            }
+            Self::InPlaceOfTheExtension => {
+                let mut name = target.file_stem().unwrap_or_default().to_owned();
                 name.push(format!(".{process_id}.{number}.tmp"));
                 name
             }
@@ -147,9 +154,10 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: [
                 TemporaryFileNaming::AfterTheTarget.file_name(target, 41, 7),
+                TemporaryFileNaming::InPlaceOfTheExtension.file_name(target, 41, 7),
                 TemporaryFileNaming::WithPrefix(".config-").file_name(target, 41, 7),
             ],
-            expected: ["entry.json.41.7.tmp", ".config-41-7"].map(OsString::from),
+            expected: ["entry.json.41.7.tmp", "entry.41.7.tmp", ".config-41-7"].map(OsString::from),
         );
     }
 }

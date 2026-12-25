@@ -1,2 +1,2 @@
 network:
-  cache-directory: CACHE_DIRECTORY
+  cache-directory: /configured-cache

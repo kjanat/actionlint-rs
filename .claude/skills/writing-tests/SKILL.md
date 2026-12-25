@@ -21,8 +21,9 @@ is fine.
 A crate whose logic is a native implementation tests it on the real thing:
 `actionlint-native-host-implementations` runs `NativeFileSystem` and `git` on a
 directory the test makes and writes the files of the remote file cache,
-`actionlint-command-line` writes the downloaded policy documents and the fixed
-files, and `actionlint-plugin-host` compiles a real component.
+`actionlint-command-line` writes the downloaded policy documents, the remote
+documents that an editor opens and the fixed files, and `actionlint-plugin-host`
+compiles a real component.
 
 **An integration test** covers what only exists when parts meet. It asserts
 that meeting point and nothing below it. Examples:
@@ -108,9 +109,10 @@ that meeting point and nothing below it. Examples:
 9. **The language server session is tested without a driver.**
    `LanguageServerSession` takes messages and returns messages and snapshots.
    A session test calls `analyze_snapshot` with an `InMemoryFileSystem` in the
-   `CheckEnvironment`. The threaded driver (`serve` over `Connection::memory()`)
-   and the WebAssembly export keep the tests of what they add: threads,
-   shutdown, a panic in the worker, and that messages pass through.
+   `CheckEnvironment`. The threaded driver (`serve` of
+   `actionlint-command-line` over `Connection::memory()`) and the WebAssembly
+   export keep the tests of what they add: threads, shutdown, a panic in the
+   worker, and that messages pass through.
 10. **An equality assertion names its sides.**
     `similar_asserts::assert_eq!(actual: …, expected: …)` prints both texts
     as lines with a diff. In Node.js:

@@ -189,9 +189,8 @@ A `portable` crate is one source for `wasm32-unknown-unknown` and for the host.
 - a dependency under a `[target.…]` table
 - an external dependency outside the list that `scripts/check-crate-layers.mjs` keeps for that crate
 
-It fails on a `wasip2-guest` crate with a normal dependency on a crate of another class.
-`scripts/check-crate-layers.mjs` lists the places that break these rules today.
-Delete an entry when its code moves. `mise run lint` fails on an entry whose violation is gone.
+It fails on a `wasip2-guest` crate with a normal dependency on a crate of another class,
+and on `lsp_types` in `crates/actionlint-language-server/src/editor_features`.
 Put new native HTTP, Git, file system and plugin code in a `native` crate,
 behind a trait that the `portable` crate declares.
 

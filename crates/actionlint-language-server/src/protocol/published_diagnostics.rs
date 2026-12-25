@@ -16,17 +16,17 @@ use lsp_types::{
     TextEdit, Uri,
 };
 
-use crate::analysis_notes::AnalysisNote;
-use crate::callee_hover::{HoverTargetContent, described_uses_locations};
-use crate::file_uri::file_uri_of_path;
-use crate::finding_syntax_context::{FindingSyntaxContext, ParsedYamlText};
-use crate::navigation_links::navigation_links;
-use crate::position_conversion::lsp_range;
-use crate::remote_document_files::RemoteDocumentFiles;
-use crate::uses_rewrites::{DescribedRewrite, uses_rewrites};
+use crate::editor_features::callee_hover::{HoverTargetContent, described_uses_locations};
+use crate::editor_features::finding_syntax_context::{FindingSyntaxContext, ParsedYamlText};
+use crate::editor_features::navigation_links::navigation_links;
+use crate::editor_features::uses_rewrites::{DescribedRewrite, uses_rewrites};
+use crate::protocol::analysis_notes::AnalysisNote;
+use crate::protocol::file_uri::{PathConvention, file_uri_of_path};
+use crate::protocol::position_conversion::lsp_range;
+use crate::protocol::remote_document_files::RemoteDocumentFiles;
 
-pub const DIAGNOSTIC_SOURCE: &str = "actionlint";
-pub const REPORTED_THROUGH_MESSAGE: &str = "the finding is reported through this location";
+const DIAGNOSTIC_SOURCE: &str = "actionlint";
+const REPORTED_THROUGH_MESSAGE: &str = "the finding is reported through this location";
 pub const RELATED_LOCATION_MESSAGE: &str = "the finding refers to this location";
 pub const NEEDS_REVIEW_FIX_KIND: &str = "quickfix.needs-review";
 
@@ -392,6 +392,7 @@ fn placed_text(
     location: Location,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
     remote_document_files: &dyn RemoteDocumentFiles,
+    path_convention: PathConvention,
 ) -> Option<PlacedText> {
     let project = &checked.project;
     match place(project, location, uri_of) {
@@ -409,7 +410,7 @@ fn placed_text(
                 source.text(),
             )?;
             Some(PlacedText {
-                uri: file_uri_of_path(&path)?,
+                uri: file_uri_of_path(&path, path_convention)?,
                 path,
                 range: lsp_range(source, location.span)?,
                 text: source.slice(location.span)?.to_owned(),
@@ -558,7 +559,17 @@ pub fn published_analysis(
     projects: &[CheckedProject],
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
     remote_document_files: &dyn RemoteDocumentFiles,
+    path_convention: PathConvention,
 ) -> PublishedAnalysis {
+    let placed_text_at = |checked: &CheckedProject, location: Location| {
+        placed_text(
+            checked,
+            location,
+            uri_of,
+            remote_document_files,
+            path_convention,
+        )
+    };
     let mut files: BTreeMap<PathBuf, PublishedFile> = BTreeMap::new();
     let mut hover_targets = Vec::new();
     let mut rewrites: Vec<PublishedRewrite> = Vec::new();
@@ -600,15 +611,15 @@ pub fn published_analysis(
         }
         for link in navigation_links(&checked.project) {
             let (Some(reference), Some(declaration)) = (
-                placed_text(checked, link.reference, uri_of, remote_document_files),
-                placed_text(checked, link.declaration, uri_of, remote_document_files),
+                placed_text_at(checked, link.reference),
+                placed_text_at(checked, link.declaration),
             ) else {
                 continue;
             };
             let Some(bindings) = link
                 .bindings
                 .iter()
-                .map(|binding| placed_text(checked, *binding, uri_of, remote_document_files))
+                .map(|binding| placed_text_at(checked, *binding))
                 .collect::<Option<Vec<PlacedText>>>()
             else {
                 continue;
@@ -671,7 +682,7 @@ mod tests {
     use std::str::FromStr;
 
     use super::*;
-    use crate::remote_document_files::WithoutRemoteDocumentFiles;
+    use crate::protocol::remote_document_files::WithoutRemoteDocumentFiles;
     use actionlint::AnalysisReport;
     use actionlint::diagnostic::{
         Completeness, DiagnosticCode, DiagnosticWording, RuleId, TextEdit as FixEdit,
@@ -751,6 +762,7 @@ mod tests {
             std::slice::from_ref(&checked),
             &|path| Uri::from_str(&format!("file://{}", path.display())).ok(),
             &WithoutRemoteDocumentFiles,
+            PathConvention::Posix,
         );
         let range = |start: u32, end: u32| Range {
             start: lsp_types::Position {
@@ -773,7 +785,7 @@ mod tests {
                     statement: "job id is invalid".to_owned(),
                     help: None,
                     reported_text: None,
-                    github_verdict: crate::published_diagnostics::FindingGithubVerdict {
+                    github_verdict: crate::protocol::published_diagnostics::FindingGithubVerdict {
                         evaluation_point: None,
                         blocking: actionlint::diagnostic::Blocking::BlocksTheCheck,
                     },
@@ -841,7 +853,12 @@ mod tests {
                 unplaced(UnplacedLocationReason::SourceIsMissing),
             ]
         );
-        let without_uris = published_analysis(&[checked], &|_| None, &WithoutRemoteDocumentFiles);
+        let without_uris = published_analysis(
+            &[checked],
+            &|_| None,
+            &WithoutRemoteDocumentFiles,
+            PathConvention::Posix,
+        );
         assert!(without_uris.files.is_empty());
         similar_asserts::assert_eq!(
             actual: without_uris.unplaced[0],
@@ -885,6 +902,7 @@ mod tests {
             &[checked],
             &|path| Uri::from_str(&format!("file://{}", path.display())).ok(),
             &WithoutRemoteDocumentFiles,
+            PathConvention::Posix,
         );
         similar_asserts::assert_eq!(
             actual: published.files[0].diagnostics[0].diagnostic.message,

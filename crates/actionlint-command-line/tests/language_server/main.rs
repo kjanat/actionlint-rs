@@ -6,11 +6,14 @@ use std::thread;
 use std::time::Duration;
 
 use actionlint::{
-    CalendarDate, CheckEnvironment, CheckError, CheckSettings, ConfigurationChoice,
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, RemoteFileCachePolicy,
-    RemoteRepositoryFiles, RepositoryFileScope, RunnerHostInputs, WorkflowService,
+    CalendarDate, CheckEnvironment, CheckSettings, ConfigurationChoice, InMemoryFileSystem,
+    InMemoryRemoteRepositoryFiles, RemoteFileCachePolicy, RemoteRepositoryFiles,
+    RepositoryFileScope, RunnerHostInputs, WorkflowService,
 };
-use actionlint_language_server::{LanguageServerError, LanguageServerHost, ServerExit, serve};
+use actionlint_command_line::language_server_over_standard_streams::{
+    LanguageServerError, LanguageServerHost, serve,
+};
+use actionlint_language_server::ServerExit;
 use actionlint_project_model::host_ports::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
 };
@@ -325,10 +328,6 @@ impl LanguageServerHost for TestHost {
     fn today(&self) -> CalendarDate {
         CalendarDate::parse("2026-12-08").unwrap()
     }
-
-    fn help_for_check_error(_error: &CheckError) -> Option<&'static str> {
-        None
-    }
 }
 
 const WORKFLOW_WITH_A_RETIRED_RUNNER_AND_NODE_RELEASE: &str = indoc! {r#"
@@ -623,6 +622,42 @@ fn requests_are_answered_during_analyses_and_only_the_latest_change_publishes() 
             similar_asserts::assert_eq!(
                 actual: gate.started.try_recv(),
                 expected: Err(mpsc::TryRecvError::Empty)
+            );
+            client.shut_down();
+        },
+    );
+    similar_asserts::assert_eq!(
+        actual: exit.unwrap(),
+        expected: ServerExit::ExitAfterShutdownRequest
+    );
+}
+
+#[test]
+fn a_fifth_analysis_starts_when_one_of_four_running_analyses_completes() {
+    let (git, gate) = gated_git_repository();
+    let exit = run_server(
+        TestHost::with_git_repository(git),
+        &CheckSettings::default(),
+        move |client| {
+            client.initialize(workspace_parameters());
+            for version in 1..=4 {
+                client.open(WORKFLOW_URI, version, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
+                gate.wait_until_an_analysis_starts();
+            }
+            client.open(WORKFLOW_URI, 5, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
+            client.hover_at_the_start(WORKFLOW_URI);
+            similar_asserts::assert_eq!(
+                actual: gate.started.try_recv(),
+                expected: Err(mpsc::TryRecvError::Empty)
+            );
+            gate.release_the_analysis();
+            gate.wait_until_an_analysis_starts();
+            for _ in 1..=4 {
+                gate.release_the_analysis();
+            }
+            similar_asserts::assert_eq!(
+                actual: client.received_publication(),
+                expected: publication(5, &[SWAPPED_ARGUMENTS])
             );
             client.shut_down();
         },

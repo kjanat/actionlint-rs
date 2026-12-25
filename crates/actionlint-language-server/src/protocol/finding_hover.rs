@@ -2,8 +2,8 @@ use actionlint::diagnostic::Blocking;
 use actionlint::project_model::EvaluationPoint;
 use lsp_types::DiagnosticSeverity;
 
-use crate::hover_content::{HoverBlock, HoverInline, paragraph, text};
-use crate::published_diagnostics::{
+use crate::editor_features::hover_content::{HoverBlock, HoverInline, paragraph, text};
+use crate::protocol::published_diagnostics::{
     FindingGithubVerdict, FixPreference, PublishedDiagnostic, PublishedValidity,
 };
 
@@ -82,7 +82,7 @@ pub fn finding_hover_blocks(published: &PublishedDiagnostic) -> Vec<HoverBlock> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hover_content::{HoverTextFormat, rendered_hover};
+    use crate::editor_features::hover_content::{HoverTextFormat, rendered_hover};
 
     #[test]
     fn the_github_verdict_states_where_github_fails_on_the_finding() {
