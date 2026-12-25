@@ -5,9 +5,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+#[cfg(unix)]
+use actionlint_host_interfaces::GitError;
 use actionlint_host_interfaces::{
     DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
-    FileSystemFailure, GitError, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode,
+    FileSystemFailure, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode,
     GitRepository, GitWorkingTreeListing,
 };
 use actionlint_native_host_implementations::clock::{Clock, SystemClock};
@@ -15,6 +17,7 @@ use actionlint_native_host_implementations::git_command_line::GitCommandLine;
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
 use std::collections::BTreeSet;
 
+#[cfg(unix)]
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
@@ -148,11 +151,11 @@ fn the_native_file_system_resolves_symbolic_links_and_knows_its_working_director
     let directory = emptied_directory("resolved-links");
     std::fs::write(directory.join("target.txt"), "").unwrap();
     let file_system = NativeFileSystem;
-    let resolved_directory = file_system
-        .path_with_symbolic_links_resolved(&directory)
-        .unwrap();
     #[cfg(unix)]
     {
+        let resolved_directory = file_system
+            .path_with_symbolic_links_resolved(&directory)
+            .unwrap();
         std::os::unix::fs::symlink("target.txt", directory.join("link.txt")).unwrap();
         similar_asserts::assert_eq!(
             actual: file_system.path_with_symbolic_links_resolved(&directory.join("link.txt")),
