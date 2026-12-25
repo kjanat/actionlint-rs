@@ -1,0 +1,10 @@
+name: probe-composite-step-with-word-in-a-string-literal-condition
+description: Composite step whose condition is a string literal that holds a word
+runs:
+  using: composite
+  steps:
+    - if: ${{ 'text' }}
+      run: echo "the probed composite step ran"
+      shell: bash
+    - run: echo "the next composite step ran"
+      shell: bash

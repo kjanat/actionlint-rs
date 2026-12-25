@@ -1,0 +1,21 @@
+on: push
+jobs:
+  a:
+    runs-on: x
+    if: "${{ false }} "
+    steps:
+      - run: a
+        if: " ${{ false }}"
+      - run: b
+        if: |
+          ${{ false }}
+      - run: c
+        if: "  ${{ false }}\t"
+      - run: d
+        if: " ${{ 'false' }} "
+      - run: e
+        if: "${{ false }} ${{ false }}"
+      - run: f
+        if: " ${{ false }} ${{ false }} "
+      - run: g
+        if: x ${{ false }}

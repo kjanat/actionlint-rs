@@ -3,6 +3,7 @@ use actionlint_diagnostic::{
 };
 use actionlint_rule_analysis::external_rule_providers::PluginProtocolViolation;
 use actionlint_rule_analysis::rule_declarations::{CodeDeclaration, RuleDeclaration};
+use actionlint_rule_analysis::rule_runner::ReportedFinding;
 use actionlint_source_text::{ByteOffset, SourceText, Span};
 use actionlint_workflow_documents::model::AliasUseSite;
 
@@ -69,12 +70,12 @@ pub(crate) fn unevaluated_places_from(
         .collect()
 }
 
-pub(crate) fn diagnostics_from_reports(
+pub(crate) fn findings_from_reports<'scope>(
     rule: &RuleDeclaration,
     source: &SourceText,
-    alias_uses: &[AliasUseSite],
+    alias_uses: &'scope [AliasUseSite],
     reports: Vec<Report>,
-) -> Result<Vec<Diagnostic>, PluginProtocolViolation> {
+) -> Result<Vec<ReportedFinding<'scope>>, PluginProtocolViolation> {
     let location = |span| Location {
         source: source.id(),
         span,
@@ -102,19 +103,11 @@ pub(crate) fn diagnostics_from_reports(
                 }
             };
             let origin = span_in(source, report.origin)?;
-            let mut through = report
+            let use_sites = report
                 .reported_through
                 .into_iter()
                 .map(|span| span_in(source, span))
                 .collect::<Result<Vec<_>, _>>()?;
-            through.extend(
-                alias_uses
-                    .iter()
-                    .filter(|site| site.anchored_node.contains_span(origin))
-                    .map(|site| site.alias),
-            );
-            through.sort_unstable();
-            through.dedup();
             let fixes = report
                 .fixes
                 .into_iter()
@@ -131,10 +124,11 @@ pub(crate) fn diagnostics_from_reports(
                     None => wording,
                 },
             );
-            let diagnostic = through.into_iter().fold(diagnostic, |diagnostic, span| {
-                diagnostic.with_reported_through(location(span))
-            });
-            Ok(fixes.into_iter().fold(diagnostic, Diagnostic::with_fix))
+            Ok(ReportedFinding {
+                diagnostic: fixes.into_iter().fold(diagnostic, Diagnostic::with_fix),
+                use_sites,
+                alias_uses,
+            })
         })
         .collect()
 }
@@ -143,6 +137,7 @@ pub(crate) fn diagnostics_from_reports(
 mod tests {
     use actionlint_diagnostic::{DiagnosticCode, InvalidFix, RuleId, RuleNamespace, Severity};
     use actionlint_rule_analysis::rule_declarations::{DeclaredCode, DeclaredCodeFamily};
+    use actionlint_rule_analysis::rule_runner::MergedFindings;
     use actionlint_source_text::SourceId;
 
     use super::*;
@@ -223,13 +218,17 @@ mod tests {
                 replacement: "!".to_owned(),
             }],
         }];
-        let diagnostics = diagnostics_from_reports(
+        let mut merged = MergedFindings::default();
+        findings_from_reports(
             &declaration(),
             &source,
             &alias_uses,
             vec![with_everything, safe],
         )
-        .unwrap();
+        .unwrap()
+        .into_iter()
+        .for_each(|finding| merged.add(finding));
+        let diagnostics = merged.into_diagnostics();
         let first = &diagnostics[0];
         similar_asserts::assert_eq!(actual: first.rule().as_str(), expected: "example:rule");
         similar_asserts::assert_eq!(actual: first.code().as_str(), expected: "declared");
@@ -264,9 +263,10 @@ mod tests {
         let mut family_code = report("PYI044", plugin_span(0, 2));
         family_code.severity = Some(types::Severity::Error);
         let diagnostics =
-            diagnostics_from_reports(&declaration(), &source, &[], vec![family_code]).unwrap();
+            findings_from_reports(&declaration(), &source, &[], vec![family_code]).unwrap();
         let codes_and_severities: Vec<(&str, Severity)> = diagnostics
             .iter()
+            .map(|finding| &finding.diagnostic)
             .map(|diagnostic| (diagnostic.code().as_str(), diagnostic.severity()))
             .collect();
         similar_asserts::assert_eq!(
@@ -322,7 +322,7 @@ mod tests {
     #[test]
     fn a_report_that_breaks_the_plugin_protocol_is_a_typed_violation() {
         let source = source();
-        let convert = |report| diagnostics_from_reports(&declaration(), &source, &[], vec![report]);
+        let convert = |report| findings_from_reports(&declaration(), &source, &[], vec![report]);
         similar_asserts::assert_eq!(
             actual: convert(report("other", plugin_span(0, 1))),
             expected: Err(PluginProtocolViolation::UndeclaredCode {

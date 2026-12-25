@@ -1,6 +1,6 @@
 use crate::lowering::alias_use_sites::alias_uses_of;
 use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
-use crate::lowering::lowerer::{Emptiness, Expressions, Fields, Lowerer};
+use crate::lowering::lowerer::{ConditionPlace, Emptiness, Expressions, Fields, Lowerer};
 use crate::lowering::problems::{ExpectedShape, LoweringProblemKind, ValueDomain};
 use crate::lowering::uses_references::UsesOwner;
 use crate::model::{
@@ -53,7 +53,7 @@ impl Lowerer {
             }),
             condition: fields
                 .value("if")
-                .and_then(|value| self.condition(value, allowed)),
+                .and_then(|value| self.condition(value, ConditionPlace::JobOrStep)),
             permissions: fields
                 .value("permissions")
                 .and_then(|value| self.permissions(value)),

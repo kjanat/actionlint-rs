@@ -16,7 +16,9 @@ use actionlint_rule_analysis::rule_interface::{
 };
 use actionlint_rule_analysis::subjects::Expression;
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{Job, TriggerEvent, activity_types_of};
+use actionlint_workflow_documents::model::{
+    ExpressionDelimiters, Job, TriggerEvent, activity_types_of,
+};
 use actionlint_yaml_syntax::{ScalarStyle, YamlStream};
 
 use crate::expression_rule_support::{
@@ -116,6 +118,7 @@ impl Rule for ExpressionReference {
                     match receiver {
                         ValueType::Object(object) => property_rename(
                             context,
+                            subject.expression.delimiters,
                             span,
                             property,
                             &known_property_names(object),
@@ -451,6 +454,7 @@ fn is_expression_identifier_character(character: char) -> bool {
 
 fn property_rename(
     context: &RuleContext<'_, Expression>,
+    delimiters: ExpressionDelimiters,
     span: Span,
     written: &str,
     known_properties: &[String],
@@ -470,7 +474,8 @@ fn property_rename(
         span.end(),
     )?;
     let yaml_stream = &context.scope().document.layout().yaml_stream;
-    if editable_source_text(context, dot_and_property)? != format!(".{written}")
+    if delimiters == ExpressionDelimiters::StringLiteralInDollarDoubleBraces
+        || editable_source_text(context, dot_and_property)? != format!(".{written}")
         || !bracket_access_fits_the_scalar_around(yaml_stream, span)
     {
         return None;

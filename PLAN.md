@@ -293,6 +293,10 @@ built-in rules. A check in the browser runs no plugin and uses
   exact spans and the file dialects depend on it.
 - **Aliases:** a finding behind a YAML alias is reported once at the anchor,
   with each alias use as a reported-through location.
+- **Alias budget:** a reader that replaces aliases by their anchored nodes
+  stops when they add more nodes or source bytes than the maximums of
+  `measure_alias_expansion`. A workflow or an action manifest past them has no
+  model and an incomplete analysis, and a configuration gets one error.
 - **Project root:** the root of an input path is the nearest directory, the
   input included, that holds `.git` or `.github`. All inputs of a root share one
   project and one configuration.
@@ -306,7 +310,9 @@ built-in rules. A check in the browser runs no plugin and uses
   inside the checked repository, so only the platform chooses the directory.
 - **Language server:** the session hands out immutable snapshots, at most four
   at once, and drops the result of an older generation. The host runs the
-  workers and passes its path convention.
+  workers and passes its path convention. A diagnostic carries at most 100
+  related locations, the diagnostics of one document carry at most 2000, and a
+  diagnostic names the number of the locations it leaves out.
 
 ## Without code
 

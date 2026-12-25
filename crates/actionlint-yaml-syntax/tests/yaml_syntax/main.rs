@@ -1,3 +1,4 @@
+mod alias_expansion;
 mod common;
 mod core_schema;
 mod expression_keys;

@@ -1,0 +1,8 @@
+name: composite
+description: test
+runs:
+  using: composite
+  steps:
+    - run: echo
+      shell: bash
+      if: "${{ false }} "

@@ -1,7 +1,8 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_actions_expressions::syntax::{
-    Expression as ExpressionNode, ExpressionKind, LogicalOperator,
+use actionlint_github_actions_expressions::constant_condition_truth::{
+    ConditionTruth, constant_condition_truth,
 };
+use actionlint_github_actions_expressions::syntax::{ExpressionKind, LogicalOperator};
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -13,19 +14,6 @@ use crate::expression_rule_support::{source_span, subexpressions};
 pub struct UnsoundTernary;
 
 pub const FALSY_MIDDLE_OPERAND: RuleCode = RuleCode::new("falsy-middle-operand", Severity::Error);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Truthiness {
-    Truthy,
-    Falsy,
-    Unknown,
-}
-
-impl Truthiness {
-    fn of_bool(truthy: bool) -> Self {
-        if truthy { Self::Truthy } else { Self::Falsy }
-    }
-}
 
 impl Rule for UnsoundTernary {
     type Subject = Expression;
@@ -69,7 +57,9 @@ impl Rule for UnsoundTernary {
             let Some(middle) = conjunction.last() else {
                 continue;
             };
-            if conjunction.len() >= 2 && truthiness(middle) == Truthiness::Falsy {
+            if conjunction.len() >= 2
+                && constant_condition_truth(middle) == ConditionTruth::AlwaysFalse
+            {
                 report.report(
                     &FALSY_MIDDLE_OPERAND,
                     source_span(subject.expression, middle.span),
@@ -80,50 +70,5 @@ impl Rule for UnsoundTernary {
                 );
             }
         }
-    }
-}
-
-fn truthiness(expression: &ExpressionNode) -> Truthiness {
-    match &expression.kind {
-        ExpressionKind::NullLiteral => Truthiness::Falsy,
-        ExpressionKind::BooleanLiteral(value) => Truthiness::of_bool(*value),
-        ExpressionKind::IntegerLiteral(value) => Truthiness::of_bool(*value != 0),
-        ExpressionKind::FloatLiteral(value) => {
-            Truthiness::of_bool(*value != 0.0 && !value.is_nan())
-        }
-        ExpressionKind::StringLiteral(text) => Truthiness::of_bool(!text.is_empty()),
-        ExpressionKind::Grouping { inner } => truthiness(inner),
-        ExpressionKind::LogicalNot { operand } => match truthiness(operand) {
-            Truthiness::Truthy => Truthiness::Falsy,
-            Truthiness::Falsy => Truthiness::Truthy,
-            Truthiness::Unknown => Truthiness::Unknown,
-        },
-        ExpressionKind::LogicalChain { operator, operands } => {
-            let short_circuit = match operator {
-                LogicalOperator::And => Truthiness::Falsy,
-                LogicalOperator::Or => Truthiness::Truthy,
-            };
-            let mut all_known = true;
-            let mut last = Truthiness::Unknown;
-            for operand in operands {
-                last = truthiness(operand);
-                if last == short_circuit {
-                    return if all_known {
-                        short_circuit
-                    } else {
-                        Truthiness::Unknown
-                    };
-                }
-                all_known &= last != Truthiness::Unknown;
-            }
-            if all_known { last } else { Truthiness::Unknown }
-        }
-        ExpressionKind::ContextAccess(_)
-        | ExpressionKind::PropertyDereference { .. }
-        | ExpressionKind::IndexAccess { .. }
-        | ExpressionKind::ObjectFilter { .. }
-        | ExpressionKind::FunctionCall { .. }
-        | ExpressionKind::Comparison { .. }
-        | ExpressionKind::MissingAfterSyntaxError => Truthiness::Unknown,
     }
 }

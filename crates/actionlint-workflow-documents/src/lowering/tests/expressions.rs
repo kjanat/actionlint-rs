@@ -3,15 +3,16 @@ use crate::lowering::{
     LoweringProblemKind,
 };
 use crate::model::{
-    ComputedKey, Condition, DocumentKind, ExpressionDelimiters, InterpolatedSegment, MappingKey,
-    RawValueKind, StepExecution, Templated, TemplatedMappingEntry,
+    ActionExecution, ComputedKey, Condition, DocumentKind, ExpressionDelimiters,
+    InterpolatedSegment, MappingKey, RawValueKind, Snapshot, Step, StepExecution, Templated,
+    TemplatedMappingEntry,
 };
 use actionlint_source_text::{ByteOffset, Span};
 use indoc::indoc;
 
 use crate::lowering::tests::common::{
-    Fixture, implicit_condition, literal, problem_texts, single_expression, steps,
-    workflow_without_problems,
+    Fixture, first_job, implicit_condition, literal, manifest_without_problems, problem_texts,
+    single_expression, step_running, steps, workflow_without_problems,
 };
 
 fn span_in(text: &str, part: &str) -> Span {
@@ -350,8 +351,6 @@ fn conditions_are_implicit_expressions_or_templates() {
                     if: ''
                   - run: d
                     if: ${{ always() }}
-                  - run: e
-                    if: ${{ 'literal' }}
         "#});
     let conditions: Vec<&Condition> = steps(&workflow)
         .iter()
@@ -374,14 +373,233 @@ fn conditions_are_implicit_expressions_or_templates() {
     similar_asserts::assert_eq!(actual: fixture.slice(quoted), expected: "\\x27push\\x27");
     similar_asserts::assert_eq!(actual: implicit_condition(conditions[1]).text, expected: "true");
     assert!(matches!(conditions[2], Condition::Empty { .. }));
-    assert!(matches!(
-        conditions[3],
-        Condition::Templated(Templated::SingleExpression(_))
+    assert!(matches!(conditions[3], Condition::SingleExpression(_)));
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum LoweredCondition<'source> {
+    Implicit {
+        text: &'source str,
+        source: &'source str,
+    },
+    SingleExpression {
+        source: &'source str,
+    },
+    Interpolated {
+        source: &'source str,
+        segments: usize,
+    },
+    Empty {
+        source: &'source str,
+    },
+}
+
+fn lowered_condition<'source>(
+    fixture: &'source Fixture,
+    condition: &'source Condition,
+) -> LoweredCondition<'source> {
+    let source = fixture.slice(condition.span());
+    match condition {
+        Condition::Implicit(expression) => LoweredCondition::Implicit {
+            text: &expression.text,
+            source,
+        },
+        Condition::SingleExpression(_) => LoweredCondition::SingleExpression { source },
+        Condition::Interpolated(text) => LoweredCondition::Interpolated {
+            source,
+            segments: text.segments.len(),
+        },
+        Condition::Empty { .. } => LoweredCondition::Empty { source },
+    }
+}
+
+fn condition_of_step(step: &Step) -> &Condition {
+    match &step.execution {
+        StepExecution::RunScript(run) => run.condition.as_ref().unwrap(),
+        other @ StepExecution::UsesAction(_)
+        | other @ StepExecution::WaitForBackgroundSteps(_)
+        | other @ StepExecution::WaitForAllBackgroundSteps(_)
+        | other @ StepExecution::CancelBackgroundStep(_)
+        | other @ StepExecution::Ambiguous(_)
+        | other @ StepExecution::Undetermined => panic!("{other:?}"),
+    }
+}
+
+/// GitHub reads the text of the literal as the condition. Runs 51732406224 and 51732406146 skipped
+/// a job and a composite step under `${{ 'false' }}`, and runs 51732406270 and 51735184886 ran a
+/// job under `${{ '' }}` and a step under `${{ ' ' }}`.
+#[test]
+fn a_condition_in_one_string_literal_is_the_text_of_the_literal() {
+    let (fixture, workflow) = workflow_without_problems(include_str!(
+        "fixtures/conditions-in-one-string-literal-workflow.yml"
     ));
-    let Condition::Templated(literal_condition) = conditions[4] else {
-        panic!()
+    let job_condition = workflow.jobs.as_ref().unwrap().jobs[0].condition.as_ref();
+    similar_asserts::assert_eq!(
+        actual: job_condition
+            .into_iter()
+            .chain(steps(&workflow).into_iter().map(condition_of_step))
+            .map(|condition| lowered_condition(&fixture, condition))
+            .collect::<Vec<_>>(),
+        expected: [
+            LoweredCondition::Implicit { text: "false", source: "${{ 'false' }}" },
+            LoweredCondition::Implicit { text: "always()", source: "${{ 'always()' }}" },
+            LoweredCondition::Empty { source: "${{ '' }}" },
+            LoweredCondition::Empty { source: "${{ ' ' }}" },
+        ]
+    );
+}
+
+#[test]
+fn a_span_in_a_condition_from_a_string_literal_maps_through_doubled_quotes_and_yaml_escapes() {
+    let (fixture, workflow) = workflow_without_problems(include_str!(
+        "fixtures/string-literal-conditions-with-doubled-quotes-and-yaml-escapes-workflow.yml"
+    ));
+    let source_texts: Vec<Vec<&str>> = steps(&workflow)
+        .into_iter()
+        .map(|step| {
+            let expression = implicit_condition(condition_of_step(step));
+            similar_asserts::assert_eq!(
+                actual: expression.text,
+                expected: "github.ref == 'main' && env.A"
+            );
+            ["github.ref", "'main'", "main", "env.A", &expression.text]
+                .into_iter()
+                .map(|part| {
+                    let span = expression
+                        .source_span_of(span_in(&expression.text, part))
+                        .unwrap();
+                    fixture.slice(span)
+                })
+                .chain([fixture.slice(expression.inner_span)])
+                .collect()
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: source_texts,
+        expected: [
+            [
+                "github.ref",
+                "''main''",
+                "main",
+                "env.A",
+                "github.ref == ''main'' && env.A",
+                "github.ref == ''main'' && env.A",
+            ],
+            [
+                "github.ref",
+                "''''main''''",
+                "main",
+                "env.A",
+                "github.ref == ''''main'''' && env.A",
+                "github.ref == ''''main'''' && env.A",
+            ],
+            [
+                r"github\x2eref",
+                "''main''",
+                "main",
+                "env.A",
+                r"github\x2eref == ''main'' && env.A",
+                r"github\x2eref == ''main'' && env.A",
+            ],
+        ]
+    );
+}
+
+/// Runs 51732406199, 51735185057, 51735185138 and 51735184960 skipped a step or job under
+/// `${{ false }}` with whitespace at an end, and run 51735185095 ran a step under two of them with
+/// a space between.
+///
+/// No run measured two spaces, a tab, whitespace around a string literal or whitespace around two
+/// expressions. The language service says that GitHub trims `if`, and the template reader of the
+/// runner reads `" ${{ 'false' }} "` as a true string.
+#[test]
+fn a_workflow_condition_loses_whitespace_at_its_ends_and_keeps_every_other_text() {
+    let (fixture, workflow) = workflow_without_problems(include_str!(
+        "fixtures/conditions-with-whitespace-and-text-around-expressions-workflow.yml"
+    ));
+    let job_condition = workflow.jobs.as_ref().unwrap().jobs[0].condition.as_ref();
+    similar_asserts::assert_eq!(
+        actual: job_condition
+            .into_iter()
+            .chain(steps(&workflow).into_iter().map(condition_of_step))
+            .map(|condition| lowered_condition(&fixture, condition))
+            .collect::<Vec<_>>(),
+        expected: [
+            LoweredCondition::SingleExpression { source: "${{ false }}" },
+            LoweredCondition::SingleExpression { source: "${{ false }}" },
+            LoweredCondition::SingleExpression { source: "${{ false }}" },
+            LoweredCondition::SingleExpression { source: "${{ false }}" },
+            LoweredCondition::Implicit { text: "false", source: "${{ 'false' }}" },
+            LoweredCondition::Interpolated {
+                source: r#""${{ false }} ${{ false }}""#,
+                segments: 3
+            },
+            LoweredCondition::Interpolated {
+                source: r#"" ${{ false }} ${{ false }} ""#,
+                segments: 3
+            },
+            LoweredCondition::Interpolated { source: "x ${{ false }}", segments: 2 },
+        ]
+    );
+}
+
+/// Run 51735185167 ran a composite step under `"${{ false }} "`. No run measured the `if` of a
+/// snapshot.
+#[test]
+fn a_composite_step_and_a_snapshot_keep_whitespace_at_the_ends_of_their_condition() {
+    let (manifest_fixture, manifest) = manifest_without_problems(include_str!(
+        "fixtures/composite-step-condition-with-a-space-at-its-end-action.yml"
+    ));
+    let ActionExecution::Composite(composite) = &manifest.runs.as_ref().unwrap().execution else {
+        panic!("{:?}", manifest.runs)
     };
-    similar_asserts::assert_eq!(actual: literal(literal_condition), expected: "literal");
+    let composite_step = &composite.steps.as_ref().unwrap().value[0];
+    similar_asserts::assert_eq!(
+        actual: lowered_condition(&manifest_fixture, condition_of_step(composite_step)),
+        expected: LoweredCondition::Interpolated {
+            source: r#""${{ false }} ""#,
+            segments: 2
+        }
+    );
+    let (workflow_fixture, workflow) = workflow_without_problems(include_str!(
+        "fixtures/snapshot-condition-with-a-space-at-its-end-workflow.yml"
+    ));
+    let Some(Snapshot::Configured { condition, .. }) = &step_running(first_job(&workflow)).snapshot
+    else {
+        panic!("{workflow:?}")
+    };
+    similar_asserts::assert_eq!(
+        actual: lowered_condition(&workflow_fixture, condition.as_ref().unwrap()),
+        expected: LoweredCondition::Interpolated {
+            source: r#""${{ false }} ""#,
+            segments: 2
+        }
+    );
+}
+
+#[test]
+fn pre_if_and_post_if_keep_whitespace_at_the_ends_of_their_condition() {
+    let fixture = Fixture::new(include_str!(
+        "fixtures/pre-if-and-post-if-with-a-space-at-one-end-action.yml"
+    ));
+    let manifest = fixture.manifest().value.unwrap();
+    let ActionExecution::JavaScript(javascript) = &manifest.runs.as_ref().unwrap().execution else {
+        panic!("{:?}", manifest.runs)
+    };
+    similar_asserts::assert_eq!(
+        actual: [&javascript.pre_condition, &javascript.post_condition]
+            .map(|condition| lowered_condition(&fixture, condition.as_ref().unwrap())),
+        expected: [
+            LoweredCondition::Interpolated {
+                source: r#""${{ false }} ""#,
+                segments: 2
+            },
+            LoweredCondition::Interpolated {
+                source: r#"" ${{ false }}""#,
+                segments: 2
+            },
+        ]
+    );
 }
 
 #[test]

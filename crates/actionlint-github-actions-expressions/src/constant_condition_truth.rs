@@ -10,8 +10,9 @@ pub enum ConditionTruth {
     DecidedAtRuntime,
 }
 
-/// A constant condition reads as true or false like any value. The runtime decides every other
-/// condition, `success()` included.
+/// The truth of the value of an expression, also as an operand or an argument of a larger one. A
+/// constant value reads as true or false. The runtime decides every other value, that of
+/// `success()` included.
 pub fn constant_condition_truth(expression: &Expression) -> ConditionTruth {
     match evaluate_constant(expression) {
         ConstantValue::Known(value) if is_truthy(&value) => ConditionTruth::AlwaysTrue,
@@ -20,22 +21,27 @@ pub fn constant_condition_truth(expression: &Expression) -> ConditionTruth {
     }
 }
 
-/// A constant condition reads as true or false like any value, and `success()` gates the step
-/// as an absent condition does.
-pub fn constant_condition_truth_with_success_as_true(expression: &Expression) -> ConditionTruth {
+/// Whether an expression that is the whole `if` lets a step or job run wherever one without `if`
+/// runs.
+///
+/// GitHub ran or skipped a step or job under `success()` together with one without `if` in ten
+/// settings, among them runs 51732406228, 51732406065 and 51735184820. `always()` ran after a
+/// failed step, a failed need and a failed composite step: runs 51732406406, 51735185269 and
+/// 51735184820.
+pub fn constant_truth_of_a_whole_condition(expression: &Expression) -> ConditionTruth {
     match constant_condition_truth(expression) {
         ConditionTruth::AlwaysTrue => ConditionTruth::AlwaysTrue,
         ConditionTruth::AlwaysFalse => ConditionTruth::AlwaysFalse,
         ConditionTruth::DecidedAtRuntime => match &expression.kind {
-            ExpressionKind::Grouping { inner } => {
-                constant_condition_truth_with_success_as_true(inner)
-            }
+            ExpressionKind::Grouping { inner } => constant_truth_of_a_whole_condition(inner),
             ExpressionKind::FunctionCall {
                 function,
                 arguments,
             } if arguments.is_empty()
-                && BuiltinFunction::from_spelling(&function.spelling)
-                    == Some(BuiltinFunction::Success) =>
+                && matches!(
+                    BuiltinFunction::from_spelling(&function.spelling),
+                    Some(BuiltinFunction::Success | BuiltinFunction::Always)
+                ) =>
             {
                 ConditionTruth::AlwaysTrue
             }

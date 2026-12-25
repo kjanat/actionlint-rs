@@ -1,0 +1,10 @@
+name: probe-composite-first-step-with-success-call
+description: Composite action whose first step has the condition success()
+runs:
+  using: composite
+  steps:
+    - if: success()
+      run: echo "the composite step with success() ran"
+      shell: bash
+    - run: echo "the composite step without a condition ran"
+      shell: bash

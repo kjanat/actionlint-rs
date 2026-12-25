@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use actionlint_diagnostic::{Diagnostic, GithubRejection, Location};
+use actionlint_diagnostic::{GithubRejection, Location};
 use actionlint_project_model::{Project, ProjectDocument, UnavailableReference, UsesLocation};
 use actionlint_source_text::SourceId;
 use actionlint_workflow_documents::model::{
@@ -12,6 +12,7 @@ use actionlint_workflow_documents::model::{
 use crate::rule_interface::subject::{
     Callee, CalleeAvailability, EffectiveSettings, Occurrence, Preceding, Subject,
 };
+use crate::rule_runner::ReportedFinding;
 use crate::subjects::ReusableWorkflowCall;
 
 #[derive(Debug, Default)]
@@ -20,14 +21,13 @@ pub(crate) struct LoadRejectionsReportedByRules {
 }
 
 impl LoadRejectionsReportedByRules {
-    pub(crate) fn of_findings(findings: &[Diagnostic]) -> Self {
-        let mut first_rejection_by_source: BTreeMap<SourceId, Location> = BTreeMap::new();
-        for finding in findings.iter().filter(|finding| {
-            finding.github_rejection() == Some(GithubRejection::WhenGithubLoadsTheFile)
-                && finding.reported_through().is_empty()
-        }) {
-            let origin = finding.origin();
-            first_rejection_by_source
+    pub(crate) fn add(&mut self, finding: &ReportedFinding<'_>) {
+        let diagnostic = &finding.diagnostic;
+        if diagnostic.github_rejection() == Some(GithubRejection::WhenGithubLoadsTheFile)
+            && !finding.is_reported_through_another_place()
+        {
+            let origin = diagnostic.origin();
+            self.first_rejection_by_source
                 .entry(origin.source)
                 .and_modify(|first| {
                     if origin.span.start() < first.span.start() {
@@ -35,9 +35,6 @@ impl LoadRejectionsReportedByRules {
                     }
                 })
                 .or_insert(origin);
-        }
-        Self {
-            first_rejection_by_source,
         }
     }
 }

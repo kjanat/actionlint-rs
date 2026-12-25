@@ -6,7 +6,9 @@ use actionlint_diagnostic::{Completeness, Location};
 use actionlint_source_text::{ByteOffset, SourceId, SourceText, SourceTextTooLarge, Span};
 use actionlint_workflow_documents::document_reading::read_document;
 use actionlint_workflow_documents::model::{ActionManifest, DocumentKind};
-use actionlint_yaml_syntax::OmissionReason;
+use actionlint_yaml_syntax::{
+    MAXIMUM_NODES_ADDED_BY_ALIASES, MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES, OmissionReason,
+};
 
 use crate::actions::{Action, ActionDeclaration, ActionId};
 use crate::documents::{
@@ -546,6 +548,17 @@ fn project_document_read_from(
                     },
                 )
             })
+            .chain(reading.first_alias_past_the_expansion_budget.map(|alias| {
+                Completeness::incomplete_at(
+                    format!(
+                        "the YAML aliases add more than {MAXIMUM_NODES_ADDED_BY_ALIASES} nodes or {MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES} source bytes"
+                    ),
+                    Location {
+                        source: source.id(),
+                        span: alias,
+                    },
+                )
+            }))
             .fold(Completeness::complete(), Completeness::combined_with),
     };
     let layout = DocumentLayout {

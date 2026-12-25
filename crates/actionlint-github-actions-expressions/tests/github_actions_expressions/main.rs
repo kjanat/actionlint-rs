@@ -4,7 +4,7 @@ use actionlint_github_actions_expressions::builtin_functions::{
     ArgumentCountRange, BuiltinFunction, ParameterType,
 };
 use actionlint_github_actions_expressions::constant_condition_truth::{
-    ConditionTruth, constant_condition_truth, constant_condition_truth_with_success_as_true,
+    ConditionTruth, constant_condition_truth, constant_truth_of_a_whole_condition,
 };
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
@@ -957,8 +957,57 @@ fn an_index_folds_with_the_runner_index_conversion() {
 }
 
 #[test]
-fn a_constant_condition_has_the_truth_of_its_value_and_success_is_true_on_request() {
-    for (text, truth, truth_with_success_as_true) in [
+fn every_kind_of_expression_has_the_truth_of_its_constant_value_or_one_decided_at_runtime() {
+    for (text, expected) in [
+        ("null", ConditionTruth::AlwaysFalse),
+        ("false", ConditionTruth::AlwaysFalse),
+        ("true", ConditionTruth::AlwaysTrue),
+        ("0", ConditionTruth::AlwaysFalse),
+        ("-1", ConditionTruth::AlwaysTrue),
+        ("0.0", ConditionTruth::AlwaysFalse),
+        ("0.5", ConditionTruth::AlwaysTrue),
+        ("NaN", ConditionTruth::AlwaysFalse),
+        ("''", ConditionTruth::AlwaysFalse),
+        ("'0'", ConditionTruth::AlwaysTrue),
+        ("github", ConditionTruth::DecidedAtRuntime),
+        ("github.ref", ConditionTruth::DecidedAtRuntime),
+        ("fromJSON('[0]')[0]", ConditionTruth::AlwaysFalse),
+        ("github['ref']", ConditionTruth::DecidedAtRuntime),
+        ("github.*", ConditionTruth::DecidedAtRuntime),
+        ("contains('ab', 'c')", ConditionTruth::AlwaysFalse),
+        ("startsWith('ab', 'a')", ConditionTruth::AlwaysTrue),
+        ("endsWith('ab', 'a')", ConditionTruth::AlwaysFalse),
+        ("format('{0}', '')", ConditionTruth::AlwaysFalse),
+        ("join(fromJSON('[]'))", ConditionTruth::AlwaysFalse),
+        ("fromJSON('{}')", ConditionTruth::AlwaysTrue),
+        ("fromJSON('false')", ConditionTruth::AlwaysFalse),
+        (
+            "contains(github.ref, 'a')",
+            ConditionTruth::DecidedAtRuntime,
+        ),
+        ("always()", ConditionTruth::DecidedAtRuntime),
+        ("!''", ConditionTruth::AlwaysTrue),
+        ("!github.ref", ConditionTruth::DecidedAtRuntime),
+        ("1 == 2", ConditionTruth::AlwaysFalse),
+        ("'A' == 'a'", ConditionTruth::AlwaysTrue),
+        ("github.ref == 'a'", ConditionTruth::DecidedAtRuntime),
+        ("false && github.ref", ConditionTruth::AlwaysFalse),
+        ("1 == 1 && 'a'", ConditionTruth::AlwaysTrue),
+        ("github.ref && false", ConditionTruth::DecidedAtRuntime),
+        ("(1 == 2)", ConditionTruth::AlwaysFalse),
+        ("(", ConditionTruth::DecidedAtRuntime),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: constant_condition_truth(&parse_expression(text).expression),
+            expected: expected,
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_status_call_has_a_constant_truth_as_the_whole_condition_and_a_constant_has_one_everywhere() {
+    for (text, truth, truth_of_the_whole_condition) in [
         (
             "true",
             ConditionTruth::AlwaysTrue,
@@ -1017,6 +1066,26 @@ fn a_constant_condition_has_the_truth_of_its_value_and_success_is_true_on_reques
         (
             "always()",
             ConditionTruth::DecidedAtRuntime,
+            ConditionTruth::AlwaysTrue,
+        ),
+        (
+            "(Always())",
+            ConditionTruth::DecidedAtRuntime,
+            ConditionTruth::AlwaysTrue,
+        ),
+        (
+            "always() && github.ref",
+            ConditionTruth::DecidedAtRuntime,
+            ConditionTruth::DecidedAtRuntime,
+        ),
+        (
+            "failure()",
+            ConditionTruth::DecidedAtRuntime,
+            ConditionTruth::DecidedAtRuntime,
+        ),
+        (
+            "cancelled()",
+            ConditionTruth::DecidedAtRuntime,
             ConditionTruth::DecidedAtRuntime,
         ),
         (
@@ -1029,9 +1098,9 @@ fn a_constant_condition_has_the_truth_of_its_value_and_success_is_true_on_reques
         similar_asserts::assert_eq!(
             actual: (
                 constant_condition_truth(&expression),
-                constant_condition_truth_with_success_as_true(&expression),
+                constant_truth_of_a_whole_condition(&expression),
             ),
-            expected: (truth, truth_with_success_as_true),
+            expected: (truth, truth_of_the_whole_condition),
             "{text}"
         );
     }

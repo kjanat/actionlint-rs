@@ -1,0 +1,11 @@
+on: push
+jobs:
+  a:
+    runs-on: x
+    steps:
+      - run: a
+        if: ${{ 'github.ref == ''main'' && env.A' }}
+      - run: b
+        if: '${{ ''github.ref == ''''main'''' && env.A'' }}'
+      - run: c
+        if: "${{ 'github\x2eref == ''main'' && env.A' }}"

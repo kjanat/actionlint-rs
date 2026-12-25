@@ -246,6 +246,65 @@ fn a_finding_that_a_started_notification_decides_carries_its_lifecycle_report() 
 }
 
 #[test]
+fn an_enforced_policy_decides_a_finding_in_an_action_that_one_job_or_two_jobs_call() {
+    let setup_action = include_str!("fixtures/node-version-past-its-end-action.yml");
+    let called_from_one_job =
+        include_str!("fixtures/setup-action-called-from-one-job-workflow.yml");
+    let called_from_two_jobs =
+        include_str!("fixtures/setup-action-called-from-two-jobs-workflow.yml");
+    let deciding_policies = |workflow: &str| {
+        let mut fixture = ProjectFixture::new();
+        fixture.workflow("workflow.yml", workflow);
+        let setup = fixture.manifest("actions/setup/action.yml", setup_action);
+        fixture.resolve_all_to_manifest("./actions/setup", setup, "actions/setup");
+        fixture.assessment_date("2026-12-08");
+        let inputs = BuiltinRuleInputs {
+            enforced_lifecycle_policies: vec![LifecyclePolicy::new(
+                "organisation-node-policy",
+                "Node.js releases past their end fail the check.",
+                "enforced-policy.yaml",
+                vec![LifecycleSubject::LanguageRuntimes],
+                vec![LifecycleEventKind::SupportEnds],
+                vec![LifecycleNotification {
+                    start: NotificationStart::OnTheEffectiveDate,
+                    severity: NotificationSeverity::Error,
+                }],
+            )],
+            ..BuiltinRuleInputs::default()
+        };
+        analyze(
+            &fixture.build(),
+            &builtin_rule_set_with_inputs(inputs).unwrap(),
+        )
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == "runtime-lifecycle")
+        .map(|diagnostic| {
+            let lifecycle = diagnostic.lifecycle().into_iter();
+            (
+                lifecycle
+                    .flat_map(|lifecycle| &lifecycle.policies)
+                    .map(|policy| policy.id.clone())
+                    .collect::<Vec<_>>(),
+                diagnostic.is_decided_by_an_enforced_policy(),
+            )
+        })
+        .collect::<Vec<_>>()
+    };
+    let decided_by_the_enforced_policy = vec![(vec!["organisation-node-policy".to_owned()], true)];
+    similar_asserts::assert_eq!(
+        actual: [
+            deciding_policies(called_from_one_job),
+            deciding_policies(called_from_two_jobs),
+        ],
+        expected: [
+            decided_by_the_enforced_policy.clone(),
+            decided_by_the_enforced_policy,
+        ]
+    );
+}
+
+#[test]
 fn the_configured_level_fixes_the_severity_of_a_policy_finding_and_an_enforced_policy_raises_it() {
     let notice = |severity| {
         vec![LifecyclePolicy::new(

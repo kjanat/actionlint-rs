@@ -1,10 +1,12 @@
+use std::io;
+
 use actionlint_diagnostic::serialized_findings::{
     SerializedColumnUnit, SerializedDiagnostic, SerializedIncompletenessNote,
 };
 use actionlint_diagnostic::{Diagnostic, IncompletenessNote};
 use actionlint_project_model::Project;
 use actionlint_rule_analysis::rule_defects::RuleDefect;
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 use crate::report_rendering::ProjectAnalysis;
 use crate::report_rendering::located_text::REPORT_COLUMN_UNIT;
@@ -46,11 +48,11 @@ impl From<&RuleDefect> for JsonRuleDefect {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct JsonReport {
+pub struct JsonReport<Diagnostics = Vec<SerializedDiagnostic>> {
     pub column_unit: SerializedColumnUnit,
     pub complete: bool,
     pub reasons_for_incompleteness: Vec<SerializedIncompletenessNote>,
-    pub diagnostics: Vec<SerializedDiagnostic>,
+    pub diagnostics: Diagnostics,
     pub rule_defects: Vec<JsonRuleDefect>,
     pub checked_files: usize,
     pub hidden_remote_findings: usize,
@@ -70,13 +72,45 @@ fn json_incompleteness_note(
     SerializedIncompletenessNote::new(note, REPORT_COLUMN_UNIT, |source| project.source(source))
 }
 
-pub(crate) fn json_diagnostic(project: &Project, diagnostic: &Diagnostic) -> SerializedDiagnostic {
+fn json_diagnostic(project: &Project, diagnostic: &Diagnostic) -> SerializedDiagnostic {
     SerializedDiagnostic::new(diagnostic, REPORT_COLUMN_UNIT, |source| {
         project.source(source)
     })
 }
 
+pub(crate) fn json_diagnostics(
+    projects: &[ProjectAnalysis<'_>],
+) -> impl Iterator<Item = SerializedDiagnostic> {
+    projects.iter().flat_map(|checked| {
+        checked
+            .analysis
+            .diagnostics
+            .iter()
+            .map(|diagnostic| json_diagnostic(checked.project, diagnostic))
+    })
+}
+
+struct DiagnosticsConvertedWhileWritten<'report>(&'report [ProjectAnalysis<'report>]);
+
+impl Serialize for DiagnosticsConvertedWhileWritten<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(json_diagnostics(self.0))
+    }
+}
+
 pub fn json_report(projects: &[ProjectAnalysis<'_>], hidden_remote_findings: usize) -> JsonReport {
+    json_report_around(
+        json_diagnostics(projects).collect(),
+        projects,
+        hidden_remote_findings,
+    )
+}
+
+pub(crate) fn json_report_around<Diagnostics>(
+    diagnostics: Diagnostics,
+    projects: &[ProjectAnalysis<'_>],
+    hidden_remote_findings: usize,
+) -> JsonReport<Diagnostics> {
     let reasons_for_incompleteness: Vec<SerializedIncompletenessNote> = projects
         .iter()
         .flat_map(|checked| {
@@ -92,16 +126,7 @@ pub fn json_report(projects: &[ProjectAnalysis<'_>], hidden_remote_findings: usi
         column_unit: REPORT_COLUMN_UNIT.into(),
         complete: reasons_for_incompleteness.is_empty(),
         reasons_for_incompleteness,
-        diagnostics: projects
-            .iter()
-            .flat_map(|checked| {
-                checked
-                    .analysis
-                    .diagnostics
-                    .iter()
-                    .map(|diagnostic| json_diagnostic(checked.project, diagnostic))
-            })
-            .collect(),
+        diagnostics,
         rule_defects: projects
             .iter()
             .flat_map(|checked| {
@@ -117,11 +142,16 @@ pub fn json_report(projects: &[ProjectAnalysis<'_>], hidden_remote_findings: usi
     }
 }
 
-pub fn render_json_report(
+pub(crate) fn write_json_report(
     projects: &[ProjectAnalysis<'_>],
     hidden_remote_findings: usize,
-) -> Result<String, serde_json::Error> {
-    let mut text = serde_json::to_string(&json_report(projects, hidden_remote_findings))?;
-    text.push('\n');
-    Ok(text)
+    output: &mut dyn io::Write,
+) -> io::Result<()> {
+    let report = json_report_around(
+        DiagnosticsConvertedWhileWritten(projects),
+        projects,
+        hidden_remote_findings,
+    );
+    serde_json::to_writer(&mut *output, &report)?;
+    output.write_all(b"\n")
 }

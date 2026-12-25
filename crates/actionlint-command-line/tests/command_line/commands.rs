@@ -1,5 +1,6 @@
 use indoc::indoc;
 use std::fs;
+use std::io;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -313,6 +314,35 @@ fn a_report_that_cannot_be_written_is_an_operational_failure() {
             output.status.code(),
         ),
         expected: ("", Some("missing/report.json"), Some(2)),
+    );
+}
+
+#[test]
+fn a_closed_standard_output_fails_the_check_after_the_report_files_and_the_summary_are_written() {
+    let tree = repository_with_a_deprecated_command("commands-closed-standard-output");
+    let check_writing_standard_output_to = |standard_output: io::PipeWriter, report_file: &str| {
+        actionlint_in(tree.root())
+            .args(["check", "--offline", "--cache-directory"])
+            .arg(tree.cache_directory())
+            .args(["-o", "github,oneline", "-o", &format!("json={report_file}")])
+            .stdout(standard_output)
+            .output()
+            .unwrap()
+    };
+    let (open_reader, open_writer) = io::pipe().unwrap();
+    let with_a_reader = check_writing_standard_output_to(open_writer, "with-a-reader.json");
+    drop(open_reader);
+    let (closed_reader, closed_writer) = io::pipe().unwrap();
+    drop(closed_reader);
+    let without_a_reader = check_writing_standard_output_to(closed_writer, "without-a-reader.json");
+    let failure = text(&without_a_reader.stderr).strip_prefix(text(&with_a_reader.stderr));
+    similar_asserts::assert_eq!(
+        actual: (
+            failure.map(str::is_empty),
+            without_a_reader.status.code(),
+            tree.read("without-a-reader.json"),
+        ),
+        expected: (Some(false), Some(1), tree.read("with-a-reader.json")),
     );
 }
 

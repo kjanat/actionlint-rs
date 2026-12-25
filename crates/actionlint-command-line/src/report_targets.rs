@@ -1,11 +1,12 @@
 use std::fmt;
-use std::fs;
+use std::fs::File;
+use std::io::{self, BufWriter, Write};
 use std::path::PathBuf;
 use std::str::FromStr;
 
 use actionlint::report_rendering::{
-    ProjectAnalysis, ReportFormat, ReportOptions, TerminalColors, render_incompleteness_note_lines,
-    render_report, render_rule_defect_lines,
+    ProjectAnalysis, ReportFormat, ReportOptions, TerminalColors, render_check_summary,
+    render_incompleteness_note_lines, render_rule_defect_lines, write_report,
 };
 use fujo::{CliError, Output};
 
@@ -185,51 +186,39 @@ pub fn ensure_report_files_may_be_written(
     Ok(())
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RenderedReport {
-    pub destination: ReportDestination,
-    pub text: String,
-}
-
 #[derive(Debug, Clone, Copy)]
 pub struct ReportedAnalyses<'report> {
     pub everything: &'report [ProjectAnalysis<'report>],
     pub shown_to_a_person: &'report [ProjectAnalysis<'report>],
 }
 
-pub fn rendered_reports(
-    targets: &[ReportTarget],
+fn write_report_of_target(
+    target: &ReportTarget,
     analyses: ReportedAnalyses<'_>,
     standard_output_colors: TerminalColors,
     hidden_remote_findings: usize,
-) -> Result<Vec<RenderedReport>, CliError> {
-    targets
-        .iter()
-        .map(|target| {
-            let colors = match target.destination {
-                ReportDestination::StandardOutput => standard_output_colors,
-                ReportDestination::File(_) => TerminalColors::Disabled,
-            };
-            render_report(
-                target.format,
-                if target.format.is_structured() {
-                    analyses.everything
-                } else {
-                    analyses.shown_to_a_person
-                },
-                ReportOptions {
-                    colors,
-                    tool_version: env!("CARGO_PKG_VERSION"),
-                    hidden_remote_findings,
-                },
-            )
-            .map(|text| RenderedReport {
-                destination: target.destination.clone(),
-                text,
-            })
-            .map_err(|error| operational_failure("REPORT_FAILED", error))
-        })
-        .collect()
+    destination: impl Write,
+) -> io::Result<()> {
+    let colors = match target.destination {
+        ReportDestination::StandardOutput => standard_output_colors,
+        ReportDestination::File(_) => TerminalColors::Disabled,
+    };
+    let mut destination = BufWriter::new(destination);
+    write_report(
+        target.format,
+        if target.format.is_structured() {
+            analyses.everything
+        } else {
+            analyses.shown_to_a_person
+        },
+        ReportOptions {
+            colors,
+            tool_version: env!("CARGO_PKG_VERSION"),
+            hidden_remote_findings,
+        },
+        &mut destination,
+    )?;
+    destination.flush()
 }
 
 fn states_rule_defects_and_incompleteness_notes(format: ReportFormat) -> bool {
@@ -262,35 +251,49 @@ pub fn rule_defects_and_notes_for_standard_error(
     text
 }
 
-pub fn write_reports(
+/// Standard output takes the reports directly, since `Output` keeps a copy of all text it writes.
+///
+/// A closed standard output stops only the report on it. The other reports and the lines on
+/// standard error follow, and the failure ends the command.
+pub fn write_reports_and_check_summary(
     output: &Output,
     targets: &[ReportTarget],
     analyses: ReportedAnalyses<'_>,
     standard_output_colors: TerminalColors,
     hidden_remote_findings: usize,
 ) -> Result<(), CliError> {
-    let reports = rendered_reports(
-        targets,
-        analyses,
-        standard_output_colors,
-        hidden_remote_findings,
-    )?;
-    for report in reports {
-        match &report.destination {
-            ReportDestination::StandardOutput => output.raw_stdout(&report.text),
-            ReportDestination::File(path) => fs::write(path, report.text).map_err(|error| {
-                operational_failure(
-                    "REPORT_WRITE_FAILED",
-                    format!("{}: {error}", path.display()),
-                )
-            })?,
+    let mut written_to_standard_output = Ok(());
+    for target in targets {
+        let write_to = |destination: &mut dyn Write| {
+            write_report_of_target(
+                target,
+                analyses,
+                standard_output_colors,
+                hidden_remote_findings,
+                destination,
+            )
+        };
+        match &target.destination {
+            ReportDestination::StandardOutput => {
+                written_to_standard_output =
+                    written_to_standard_output.and_then(|()| write_to(&mut io::stdout().lock()));
+            }
+            ReportDestination::File(path) => File::create(path)
+                .and_then(|mut file| write_to(&mut file))
+                .map_err(|error| {
+                    operational_failure(
+                        "REPORT_WRITE_FAILED",
+                        format!("{}: {error}", path.display()),
+                    )
+                })?,
         }
     }
     output.raw_stderr(&rule_defects_and_notes_for_standard_error(
         targets,
         analyses.shown_to_a_person,
     ));
-    Ok(())
+    output.raw_stderr(&render_check_summary(analyses.shown_to_a_person));
+    Ok(written_to_standard_output?)
 }
 
 #[cfg(test)]
@@ -409,6 +412,7 @@ mod tests {
         );
     }
 
+    use actionlint::report_rendering::render_report;
     use actionlint_diagnostic::{
         Completeness, Diagnostic, DiagnosticCode, Location, RuleId, Severity,
     };
@@ -449,6 +453,16 @@ mod tests {
             }])
     }
 
+    fn text_written_to(
+        target: &ReportTarget,
+        analyses: ReportedAnalyses<'_>,
+        standard_output_colors: TerminalColors,
+    ) -> String {
+        let mut written = Vec::new();
+        write_report_of_target(target, analyses, standard_output_colors, 0, &mut written).unwrap();
+        String::from_utf8(written).unwrap()
+    }
+
     fn rendered(
         format: ReportFormat,
         analyses: &[ProjectAnalysis<'_>],
@@ -481,29 +495,15 @@ mod tests {
         let colored = rendered(ReportFormat::Pretty, &analyses, TerminalColors::Enabled);
         let plain = rendered(ReportFormat::Pretty, &analyses, TerminalColors::Disabled);
         assert_ne!(colored, plain);
-        let targets = [
-            stdout(ReportFormat::Pretty),
-            file(ReportFormat::Pretty, "report.txt"),
-        ];
+        let on_standard_output = stdout(ReportFormat::Pretty);
+        let in_a_file = file(ReportFormat::Pretty, "report.txt");
         similar_asserts::assert_eq!(
-            actual: rendered_reports(&targets, reported, TerminalColors::Enabled, 0).unwrap(),
-            expected: vec![
-                RenderedReport {
-                    destination: ReportDestination::StandardOutput,
-                    text: colored,
-                },
-                RenderedReport {
-                    destination: ReportDestination::File(PathBuf::from("report.txt")),
-                    text: plain.clone(),
-                },
+            actual: [
+                text_written_to(&on_standard_output, reported, TerminalColors::Enabled),
+                text_written_to(&on_standard_output, reported, TerminalColors::Disabled),
+                text_written_to(&in_a_file, reported, TerminalColors::Enabled),
             ],
-        );
-        similar_asserts::assert_eq!(
-            actual: rendered_reports(&targets[..1], reported, TerminalColors::Disabled, 0).unwrap(),
-            expected: vec![RenderedReport {
-                destination: ReportDestination::StandardOutput,
-                text: plain,
-            }],
+            expected: [colored, plain.clone(), plain],
         );
     }
 
@@ -522,20 +522,15 @@ mod tests {
                 rendered(format, &[], TerminalColors::Disabled)
             };
             similar_asserts::assert_eq!(
-                actual: rendered_reports(
-                    &[stdout(format)],
+                actual: text_written_to(
+                    &stdout(format),
                     ReportedAnalyses {
                         everything: &everything,
                         shown_to_a_person: &[],
                     },
                     TerminalColors::Disabled,
-                    0,
-                )
-                .unwrap(),
-                expected: vec![RenderedReport {
-                    destination: ReportDestination::StandardOutput,
-                    text: expected,
-                }],
+                ),
+                expected: expected,
                 "{format}",
             );
         }

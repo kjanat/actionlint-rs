@@ -1,7 +1,7 @@
 use actionlint_glob_matching::FilterPatternKind;
 
 use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
-use crate::lowering::lowerer::{Emptiness, Expressions, Lowerer};
+use crate::lowering::lowerer::{ConditionPlace, Emptiness, Expressions, Lowerer};
 use crate::lowering::mapping_reading::OrderedEntry;
 use crate::lowering::problems::{ExpectedShape, LoweringProblemKind, ValueDomain};
 use crate::lowering::triggers::filter_pattern_with_source_spans;
@@ -477,7 +477,7 @@ impl Lowerer {
             }),
             condition: fields
                 .value("if")
-                .and_then(|value| self.condition(value, Expressions::Allowed)),
+                .and_then(|value| self.condition(value, ConditionPlace::JobSnapshot)),
             version: fields.value("version").and_then(|value| {
                 let text = self.plain_text(value, Emptiness::Forbidden)?;
                 let pattern = filter_pattern_with_source_spans(

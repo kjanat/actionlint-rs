@@ -1857,8 +1857,9 @@ mod tests {
             },
             fixes,
             origin_text: "name: a".to_owned(),
-            syntax_context:
+            syntax_context: std::sync::Arc::new(
                 crate::editor_features::finding_syntax_context::FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
+            ),
             depends_on: BTreeSet::new(),
             validity: PublishedValidity::MatchesTheCurrentText,
         }

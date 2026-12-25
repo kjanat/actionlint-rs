@@ -1,8 +1,6 @@
 use std::path::PathBuf;
 
-use actionlint::report_rendering::{
-    ProjectAnalysis, ReportFormat, TerminalColors, render_check_summary,
-};
+use actionlint::report_rendering::{ProjectAnalysis, ReportFormat, TerminalColors};
 use actionlint::{
     CheckSettings, CheckVerdict, CheckedProject, check_paths_with_configuration, check_verdict,
 };
@@ -20,7 +18,7 @@ use crate::project_input_flags::{
 };
 use crate::report_targets::{
     ExistingReportFiles, ReportDestination, ReportTarget, ReportedAnalyses,
-    ensure_report_files_may_be_written, report_targets, write_reports,
+    ensure_report_files_may_be_written, report_targets, write_reports_and_check_summary,
 };
 use crate::runner_input_flags::{
     RunnerInputFlags, RunnerInputValues, read_runner_snapshot, runner_host_inputs,
@@ -179,7 +177,7 @@ pub fn check_command() -> Command {
                 .iter()
                 .map(|checked| checked.hidden_remote_findings)
                 .sum();
-            write_reports(
+            write_reports_and_check_summary(
                 context.out,
                 &targets,
                 ReportedAnalyses {
@@ -189,9 +187,6 @@ pub fn check_command() -> Command {
                 terminal_colors_for(context.out.options().color),
                 hidden_remote_findings,
             )?;
-            context
-                .out
-                .raw_stderr(&render_check_summary(&shown_to_a_person));
             context
                 .out
                 .set_exit_code(exit_status_of(check_verdict(&checked)));

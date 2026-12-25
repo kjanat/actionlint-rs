@@ -3,10 +3,11 @@ use std::fmt::Write;
 
 use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
 use actionlint_conformance_testing::go_comparison::{
-    ComparisonInputIdentifier, ComparisonPlugins, FindingPosition, GoComparisonError,
-    ObservedInput, PluginComponentFile, RECORDED_GO_FINDINGS_FILE, RecordedGoFindings,
-    RecordedGoInput, comparison_input_identifiers, conformance_crate_directory,
-    observe_go_comparison_input, read_recorded_go_findings, repository_root,
+    CodedFindingPosition, ComparisonInputIdentifier, ComparisonPlugins, FindingDifferences,
+    FindingPosition, GoComparisonError, ObservedInput, PluginComponentFile,
+    RECORDED_GO_FINDINGS_FILE, RecordedGoFindings, RecordedGoInput, comparison_input_identifiers,
+    conformance_crate_directory, observe_go_comparison_input, read_recorded_go_findings,
+    repository_root,
 };
 use actionlint_conformance_testing::upstream_checkouts::PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION;
 use indoc::formatdoc;
@@ -83,12 +84,61 @@ fn described_differences(observed: &ObservedInput) -> String {
     description
 }
 
-fn go_and_rust_agree_on(assessment_date: &str, input: &RecordedGoInput) -> Result<(), Failed> {
+fn if_condition_position(line: u32, column: u32) -> FindingPosition {
+    FindingPosition {
+        file: None,
+        line,
+        column,
+        rule: "if-cond".to_owned(),
+    }
+}
+
+/// The differences where a run on GitHub contradicts Go.
+///
+/// Go says that whitespace at an end of a workflow `if` makes the condition true. GitHub skipped a
+/// step under `${{ false }}` with such whitespace in runs 51732406199, 51735185057 and
+/// 51735185138.
+fn differences_that_github_decided(input: &ComparisonInputIdentifier) -> FindingDifferences {
+    const WHITESPACE_AROUND_A_FALSE_EXPRESSION: &str = "internal/development/tests/integration/workflow/testdata/err/if_cond_edge_cases_trailing_leading_chars.yaml";
+    const WHITESPACE_AFTER_A_RUNTIME_EXPRESSION: &str = "internal/development/tests/integration/workflow/testdata/examples/if_cond_always_true.yaml";
+    match input.as_str() {
+        WHITESPACE_AROUND_A_FALSE_EXPRESSION => FindingDifferences {
+            only_go: [(8, 13), (11, 13), (13, 13)]
+                .map(|(line, column)| if_condition_position(line, column))
+                .to_vec(),
+            only_rust: [(9, 11), (11, 14), (13, 15)]
+                .map(|(line, column)| CodedFindingPosition {
+                    position: if_condition_position(line, column),
+                    code: "constant-false-condition".to_owned(),
+                })
+                .to_vec(),
+        },
+        WHITESPACE_AFTER_A_RUNTIME_EXPRESSION => FindingDifferences {
+            only_go: [(19, 13), (23, 13)]
+                .map(|(line, column)| if_condition_position(line, column))
+                .to_vec(),
+            only_rust: Vec::new(),
+        },
+        _ => FindingDifferences::default(),
+    }
+}
+
+fn go_and_rust_differ_only_where_github_decided(
+    assessment_date: &str,
+    input: &RecordedGoInput,
+) -> Result<(), Failed> {
     let observed = observed_input(assessment_date, input)?;
-    if observed.differences.is_empty() {
+    let decided = differences_that_github_decided(&input.id);
+    if observed.differences == decided {
         Ok(())
-    } else {
+    } else if decided.is_empty() {
         Err(described_differences(&observed).into())
+    } else {
+        Err(formatdoc! {"
+            {}
+            differences that GitHub decided: {decided:#?}
+        ", described_differences(&observed)}
+        .into())
     }
 }
 
@@ -129,7 +179,7 @@ fn main() {
             trials.extend(recorded.inputs.into_iter().map(|input| {
                 let assessment_date = assessment_date.clone();
                 Trial::test(input.id.as_str().to_owned(), move || {
-                    go_and_rust_agree_on(&assessment_date, &input)
+                    go_and_rust_differ_only_where_github_decided(&assessment_date, &input)
                 })
                 .with_ignored_flag(true)
             }));
