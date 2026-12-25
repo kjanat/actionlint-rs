@@ -342,6 +342,7 @@ dependencies = [
  "actionlint-analysis-engine",
  "actionlint-builtin-rules",
  "actionlint-diagnostic",
+ "actionlint-github-actions-expressions",
  "actionlint-glob-matching",
  "actionlint-project-model",
  "actionlint-rule-api",

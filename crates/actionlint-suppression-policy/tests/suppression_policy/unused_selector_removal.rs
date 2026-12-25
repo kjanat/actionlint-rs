@@ -9,15 +9,15 @@ const WORKFLOW: &str = indoc! {r#"
     on: push
     permissions: {}
     jobs:
-      __job: # ignore[job-id/reserved-job-id-prefix, step-id]
+      __job: # ignore[job-id-check/reserved-job-id, step-id-check]
         runs-on: ubuntu-latest
         steps:
           - run: echo
-      .job: # actionlint-ignore step-id job-id
+      .job: # actionlint-ignore step-id-check job-id-check
         runs-on: ubuntu-latest
         steps:
           - run: echo
-      clean: # ignore step-id
+      clean: # ignore step-id-check
         runs-on: ubuntu-latest
         steps:
           - run: echo
@@ -93,18 +93,18 @@ fn an_unused_selector_beside_a_used_one_is_removed_alone_and_a_wholly_unused_com
         actual: each_unused_suppression_fix_applied(WORKFLOW),
         expected: [
             applied(
-                r#"Remove "step-id" from the suppression comment"#,
-                "# ignore[job-id/reserved-job-id-prefix, step-id]",
-                "# ignore[job-id/reserved-job-id-prefix]",
+                r#"Remove "step-id-check" from the suppression comment"#,
+                "# ignore[job-id-check/reserved-job-id, step-id-check]",
+                "# ignore[job-id-check/reserved-job-id]",
             ),
             applied(
-                r#"Remove "step-id" from the suppression comment"#,
-                "# actionlint-ignore step-id job-id",
-                "# actionlint-ignore job-id",
+                r#"Remove "step-id-check" from the suppression comment"#,
+                "# actionlint-ignore step-id-check job-id-check",
+                "# actionlint-ignore job-id-check",
             ),
             applied(
                 "Remove the suppression comment",
-                "clean: # ignore step-id",
+                "clean: # ignore step-id-check",
                 "clean:",
             ),
         ]

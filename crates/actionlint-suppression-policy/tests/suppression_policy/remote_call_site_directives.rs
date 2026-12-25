@@ -1,5 +1,4 @@
 use actionlint_analysis_engine::analyze;
-use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_diagnostic::{Blocking, Location};
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, Project, ProjectBuilder,
@@ -10,6 +9,8 @@ use actionlint_suppression_policy::{
 };
 use actionlint_workflow_documents::model::{ActionHost, RepositoryReference};
 use indoc::{formatdoc, indoc};
+
+use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
 
 const REMOTE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -31,7 +32,7 @@ fn resolve_each_uses_that_names(
 }
 
 fn policy_outcome(project: &Project) -> PolicyOutcome {
-    let rules = builtin_rule_set().unwrap();
+    let rules = rules_declared_for_these_tests();
     let analysis = analyze(project, &rules);
     apply_policy(
         project,
@@ -174,8 +175,8 @@ fn two_windows_jobs_that_call_a_remote_action_with_a_container_step(
 
 #[test]
 fn a_directive_on_one_call_of_a_remote_action_removes_that_call_from_the_remote_finding() {
-    let rule = "container-action-runner";
-    let code = "container-action-on-runner-without-linux";
+    let rule = "action-call-check";
+    let code = "container-image";
     let call_by_tag = "octo-org/shared@v1".to_owned();
     let call_by_commit = format!("octo-org/shared@{REMOTE_COMMIT}");
     let container_step_reported_through = |calls: &[&String]| ReportedFinding {
@@ -195,18 +196,18 @@ fn a_directive_on_one_call_of_a_remote_action_removes_that_call_from_the_remote_
             Vec::new(),
         ),
         (
-            " # ignore[container-action-runner]",
+            " # ignore[action-call-check]",
             "",
             vec![container_step_reported_through(&[&call_by_commit])],
             Vec::new(),
         ),
         (
-            " # ignore[container-action-runner]",
-            " # actionlint-ignore container-action-runner -- tracked upstream",
+            " # ignore[action-call-check]",
+            " # actionlint-ignore action-call-check -- tracked upstream",
             Vec::new(),
             vec![SuppressedFinding {
                 code: code.to_owned(),
-                suppressing_comment: "# ignore[container-action-runner]".to_owned(),
+                suppressing_comment: "# ignore[action-call-check]".to_owned(),
             }],
         ),
     ] {
@@ -308,8 +309,8 @@ fn two_jobs_that_call_a_remote_workflow_with_a_wrong_input_type(
 
 #[test]
 fn a_directive_on_one_call_of_a_remote_workflow_leaves_the_other_call_blocking() {
-    let rule = "workflow-call";
-    let code = "input-value-does-not-match-input-type";
+    let rule = "workflow-call-check";
+    let code = "text-input-value";
     let call_by_tag = "octo-org/shared/.github/workflows/caller.yml@v1".to_owned();
     let call_by_commit = format!("octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}");
     let wrong_input_type_reported_through = |calls: &[&String]| ReportedFinding {
@@ -329,18 +330,18 @@ fn a_directive_on_one_call_of_a_remote_workflow_leaves_the_other_call_blocking()
             Vec::new(),
         ),
         (
-            " # ignore[workflow-call]",
+            " # ignore[workflow-call-check]",
             "",
             vec![wrong_input_type_reported_through(&[&call_by_commit])],
             Vec::new(),
         ),
         (
-            " # ignore[workflow-call]",
-            " # ignore[workflow-call/input-value-does-not-match-input-type]",
+            " # ignore[workflow-call-check]",
+            " # ignore[workflow-call-check/text-input-value]",
             Vec::new(),
             vec![SuppressedFinding {
                 code: code.to_owned(),
-                suppressing_comment: "# ignore[workflow-call]".to_owned(),
+                suppressing_comment: "# ignore[workflow-call-check]".to_owned(),
             }],
         ),
     ] {

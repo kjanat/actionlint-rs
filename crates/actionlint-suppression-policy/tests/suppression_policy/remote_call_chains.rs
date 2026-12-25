@@ -10,6 +10,8 @@ use actionlint_source_text::{ByteOffset, Span};
 use actionlint_suppression_policy::{RemoteFindingVisibility, SuppressionPolicy, apply_policy};
 use indoc::indoc;
 
+use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
+
 const CALLING_WORKFLOW: &str = indoc! {r#"
     on: push
     permissions: {}
@@ -885,7 +887,7 @@ fn a_docker_action_on_a_runner_without_a_daemon_fails_the_job_past_step_toleranc
         .resolve_uses(site, UsesResolution::ReusableWorkflow(called))
         .unwrap();
     let project = builder.build();
-    let rules = actionlint_builtin_rules::builtin_rule_set().unwrap();
+    let rules = rules_declared_for_these_tests();
     let analysis = actionlint_analysis_engine::analyze(&project, &rules);
     let blocking: Vec<(String, Blocking)> = apply_policy(
         &project,
@@ -900,13 +902,13 @@ fn a_docker_action_on_a_runner_without_a_daemon_fails_the_job_past_step_toleranc
     .unwrap()
     .diagnostics
     .iter()
-    .filter(|diagnostic| diagnostic.rule().as_str() == "container-action-runner")
+    .filter(|diagnostic| diagnostic.rule().as_str() == "action-call-check")
     .map(|diagnostic| (diagnostic.code().to_string(), diagnostic.blocking()))
     .collect();
     similar_asserts::assert_eq!(
         actual: blocking,
         expected: [(
-            "container-action-on-runner-without-docker-daemon".to_owned(),
+            "container-image".to_owned(),
             Blocking::BlocksTheCheck
         )]
     );

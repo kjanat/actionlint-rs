@@ -1,5 +1,4 @@
 use actionlint_analysis_engine::analyze;
-use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, ProjectBuilder, UsesResolution, UsesSiteId,
 };
@@ -9,6 +8,7 @@ use actionlint_suppression_policy::{
 };
 use indoc::indoc;
 
+use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
 use crate::{ignore, reported, suppressed, triple, whole};
 
 const CALLER: &str = indoc! {r#"
@@ -56,7 +56,7 @@ fn outcome_of_the_check_of_the_caller(
     project: &Project,
     policy: &SuppressionPolicy,
 ) -> PolicyOutcome {
-    let rules = builtin_rule_set().unwrap();
+    let rules = rules_declared_for_these_tests();
     let analysis = analyze(project, &rules);
     apply_policy_counting_findings_withheld_from_the_report(
         project,
@@ -69,7 +69,7 @@ fn outcome_of_the_check_of_the_caller(
     .unwrap()
 }
 
-const RULES: [&str; 2] = ["expression-reference", "unused-suppression"];
+const RULES: [&str; 2] = ["expression-check", "unused-suppression"];
 
 #[test]
 fn a_directive_in_a_workflow_reached_only_through_a_call_that_its_own_check_uses_is_not_reported() {
@@ -80,7 +80,7 @@ fn a_directive_in_a_workflow_reached_only_through_a_call_that_its_own_check_uses
           build:
             runs-on: ubuntu-latest
             steps:
-              - run: echo ${{ github.nope }} # actionlint-ignore expression-reference -- test
+              - run: echo ${{ github.nope }} # actionlint-ignore expression-check -- test
     "#});
     let outcome = outcome_of_the_check_of_the_caller(&project, &SuppressionPolicy::default());
     similar_asserts::assert_eq!(actual: reported(&project, &outcome, &RULES), expected: []);
@@ -97,7 +97,7 @@ fn an_unused_directive_in_a_workflow_reached_only_through_a_call_is_left_to_the_
           build:
             runs-on: ubuntu-latest
             steps:
-              - run: echo # actionlint-ignore expression-reference -- test
+              - run: echo # actionlint-ignore expression-check -- test
     "#});
     let outcome = outcome_of_the_check_of_the_caller(&project, &SuppressionPolicy::default());
     similar_asserts::assert_eq!(actual: reported(&project, &outcome, &RULES), expected: []);
@@ -116,11 +116,11 @@ fn a_configured_ignore_that_selects_only_a_withheld_finding_of_a_called_workflow
     "#});
     let policy = SuppressionPolicy {
         configured_ignores: vec![ignore(
-            whole("expression-reference"),
+            whole("expression-check"),
             IgnoreLocation::new(Some(".github/workflows/called.yml"), None, None, None).unwrap(),
         )],
         enablement: RuleEnablement::defaults_declared_by(
-            &builtin_rule_set().unwrap().declarations(),
+            &rules_declared_for_these_tests().declarations(),
         ),
         ..SuppressionPolicy::default()
     };
@@ -142,11 +142,11 @@ fn an_unused_configured_ignore_beside_a_called_workflow_is_still_reported() {
     "#});
     let policy = SuppressionPolicy {
         configured_ignores: vec![ignore(
-            whole("expression-reference"),
+            whole("expression-check"),
             IgnoreLocation::new(Some(".github/workflows/called.yml"), None, None, None).unwrap(),
         )],
         enablement: RuleEnablement::defaults_declared_by(
-            &builtin_rule_set().unwrap().declarations(),
+            &rules_declared_for_these_tests().declarations(),
         ),
         ..SuppressionPolicy::default()
     };

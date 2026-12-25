@@ -1,5 +1,4 @@
 use actionlint_analysis_engine::analyze;
-use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_diagnostic::{
     Completeness, Diagnostic, DiagnosticCode, GithubRejection, Location, RuleId, Severity,
 };
@@ -10,6 +9,8 @@ use actionlint_rule_api::{DeclaredCode, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_suppression_policy::{SuppressionPolicy, apply_policy};
 use indoc::indoc;
+
+use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
 
 const CALLER: &str = indoc! {r#"
     on: push
@@ -87,7 +88,7 @@ fn codes_and_texts(project: &Project, diagnostics: &[Diagnostic]) -> Vec<(String
     diagnostics
         .iter()
         .filter(|diagnostic| {
-            ["missing-local-action", "workflow-call"].contains(&diagnostic.rule().as_str())
+            ["action-call-check", "workflow-call-check"].contains(&diagnostic.rule().as_str())
         })
         .map(|diagnostic| {
             (
@@ -109,7 +110,7 @@ fn codes_and_texts(project: &Project, diagnostics: &[Diagnostic]) -> Vec<(String
 #[test]
 fn a_finding_of_a_skipped_step_or_job_is_dropped_and_one_at_startup_stays() {
     let project = project();
-    let rules = builtin_rule_set().unwrap();
+    let rules = rules_declared_for_these_tests();
     let analysis = analyze(&project, &rules);
     let outcome = apply_policy(
         &project,
@@ -123,11 +124,11 @@ fn a_finding_of_a_skipped_step_or_job_is_dropped_and_one_at_startup_stays() {
         actual: codes_and_texts(&project, &outcome.diagnostics),
         expected: [
             (
-                "missing-local-action/local-action-before-checkout".to_owned(),
+                "action-call-check/local-action".to_owned(),
                 "./running".to_owned()
             ),
             (
-                "workflow-call/input-value-does-not-match-input-type".to_owned(),
+                "workflow-call-check/text-input-value".to_owned(),
                 "many".to_owned()
             ),
         ]

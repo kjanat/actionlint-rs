@@ -1,5 +1,4 @@
 use actionlint_analysis_engine::analyze;
-use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_diagnostic::Severity;
 use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, ProjectBuilder, ReferenceUnavailability,
@@ -10,6 +9,8 @@ use actionlint_rule_api::{
 };
 use actionlint_suppression_policy::{SuppressionPolicy, apply_policy};
 use indoc::indoc;
+
+use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct UnusedSuppression {
@@ -156,9 +157,9 @@ fn a_suppression_of_an_expression_rule_stays_unreported_where_the_expression_rea
                     steps:
                       - id: checkout
                         uses: actions/checkout@v4
-                      - name: ${{ steps.checkout.outputs.missing }} # actionlint:ignore expression-reference
+                      - name: ${{ steps.checkout.outputs.missing }} # actionlint:ignore expression-check
                         run: echo
-                      - name: ${{ github.sha }} # actionlint:ignore expression-reference
+                      - name: ${{ github.sha }} # actionlint:ignore expression-check
                         run: echo
             "#},
             DocumentKind::Workflow,
@@ -181,11 +182,11 @@ fn a_suppression_of_an_expression_rule_stays_unreported_where_the_expression_rea
     }
     let project = builder.build();
     similar_asserts::assert_eq!(
-        actual: unused_suppressions(&project, &builtin_rule_set().unwrap()),
+        actual: unused_suppressions(&project, &rules_declared_for_these_tests()),
         expected: [UnusedSuppression {
             code: "unused-suppression-selector".to_owned(),
             text_before_on_the_line: "- name: ${{ github.sha }} ".to_owned(),
-            comment: "# actionlint:ignore expression-reference".to_owned(),
+            comment: "# actionlint:ignore expression-check".to_owned(),
         }]
     );
 }
