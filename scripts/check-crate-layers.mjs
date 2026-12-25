@@ -23,6 +23,8 @@ const thisScript = 'scripts/check-crate-layers.mjs';
 export const compileTargetClasses = ['portable', 'native', 'wasip2-guest', 'browser-artefact', 'development'];
 
 export const portablePackageDependsOnNativePackage = 'normal dependency of a portable package on a native package';
+export const portablePackageDependsOnGuestBrowserOrDevelopmentPackage =
+	'normal dependency of a portable package on a wasip2-guest, browser-artefact or development package';
 export const guestPackageDependsOnPackageOfAnotherClass =
 	'normal dependency of a wasip2-guest package on a package of another class';
 export const portablePackageHasTargetSpecificDependency = 'target-specific dependency of a portable package';
@@ -31,6 +33,7 @@ export const portablePackageHasExternalDependencyOutsideItsAllowList =
 export const portablePackageUsesStandardLibraryEffect = 'standard library effect of a portable package outside tests';
 export const portablePackageUsesCfgPredicate =
 	'cfg predicate of a portable package other than test and target_pointer_width';
+export const portablePackageTakesSourceFromANamedFile = 'path attribute or include! of a portable package';
 
 /** The normal dependencies from outside the workspace that each portable package may have. */
 export const externalDependenciesAllowedInAPortablePackage = {
@@ -97,6 +100,19 @@ export const violationsThatExistToday = {
 
 const standardLibraryModulesWithEffects = ['fs', 'process', 'thread', 'env', 'net'];
 const typesThatReadAClock = ['SystemTime', 'Instant'];
+const pathMethodsThatReadTheFileSystem = [
+	'exists',
+	'try_exists',
+	'is_file',
+	'is_dir',
+	'is_symlink',
+	'canonicalize',
+	'read_dir',
+	'metadata',
+	'symlink_metadata',
+	'read_link',
+];
+const standardLibraryUnderAnotherName = 'std under another name';
 const cfgNamesOfAPortablePackage = ['test', 'target_pointer_width'];
 
 export function layerOf(workspacePackage) {
@@ -164,8 +180,15 @@ export function findCompileTargetViolationsInManifests(
 		if (compileTarget === 'portable') {
 			const allowed = allowedExternalDependencies[place] ?? [];
 			for (const dependency of normalDependencies) {
-				if (compileTargetByPackageName.get(dependency.name) === 'native') {
+				const dependencyCompileTarget = compileTargetByPackageName.get(dependency.name);
+				if (dependencyCompileTarget === 'native') {
 					violations.push({ rule: portablePackageDependsOnNativePackage, place, subject: dependency.name });
+				} else if (dependencyCompileTarget !== undefined && dependencyCompileTarget !== 'portable') {
+					violations.push({
+						rule: portablePackageDependsOnGuestBrowserOrDevelopmentPackage,
+						place,
+						subject: dependency.name,
+					});
 				}
 				if (!compileTargetByPackageName.has(dependency.name) && !allowed.includes(dependency.name)) {
 					violations.push({
@@ -241,8 +264,8 @@ function isInsideOneOf(ranges, position) {
 
 /**
  * The places where product code names `std::fs`, `std::process`, `std::thread`, `std::env` or
- * `std::net`, alone or in a `use std::{…}` group, and where it calls `SystemTime::now` or
- * `Instant::now`.
+ * `std::net`, alone or in a `use std::{…}` group, where it reads a clock, where it calls a method
+ * of `Path` that reads the file system, and where it gives `std` or a clock type another name.
  */
 export function standardLibraryEffectsOutsideTestsIn(rustSource) {
 	const code = codeWithoutCommentsAndStringContents(rustSource);
@@ -260,26 +283,89 @@ export function standardLibraryEffectsOutsideTestsIn(rustSource) {
 		for (const entry of topLevelEntriesBetween(code, openingBrace + 1, closingBraceOf(code, openingBrace))) {
 			const module = new RegExp(`^(\\s*)(${modules})\\b`).exec(entry.text);
 			if (module !== null) record(entry.start + module[1].length, `std::${module[2]}`);
+			const wholeLibrary = /^(\s*)(?:\*|self\s+as\b)/.exec(entry.text);
+			if (wholeLibrary !== null) record(entry.start + wholeLibrary[1].length, standardLibraryUnderAnotherName);
 		}
 	}
 	for (const call of code.matchAll(new RegExp(`\\b(${typesThatReadAClock.join('|')})::now\\b`, 'g'))) {
 		record(call.index, `${call[1]}::now`);
+	}
+	for (const use of code.matchAll(/\buse\s+(?:::)?std\s+as\b|\bstd::\*/g)) {
+		record(use.index, standardLibraryUnderAnotherName);
+	}
+	for (const use of code.matchAll(new RegExp(`\\b(${typesThatReadAClock.join('|')})\\s+as\\b`, 'g'))) {
+		record(use.index, `clock read through ${use[1]} under another name`);
+	}
+	for (const call of code.matchAll(/\.\s*elapsed\s*\(\s*\)/g)) {
+		record(call.index, 'clock read through elapsed()');
+	}
+	const pathMethods = pathMethodsThatReadTheFileSystem.join('|');
+	for (const call of code.matchAll(new RegExp(`\\.\\s*(?:${pathMethods})\\s*\\(\\s*\\)`, 'g'))) {
+		record(call.index, 'std::fs through Path');
 	}
 	return effects
 		.sort((left, right) => left.position - right.position)
 		.map(({ line, effect }) => ({ line, effect }));
 }
 
-function closingParenthesisOf(code, openingParenthesis) {
+function closingBracketOf(code, openingBracket) {
 	let depth = 0;
-	for (let index = openingParenthesis; index < code.length; index++) {
-		if (code[index] === '(') depth++;
-		else if (code[index] === ')') {
+	for (let index = openingBracket; index < code.length; index++) {
+		if ('([{'.includes(code[index])) depth++;
+		else if (')]}'.includes(code[index])) {
 			depth--;
 			if (depth === 0) return index;
 		}
 	}
 	return code.length;
+}
+
+/** The source between two offsets on one line, without its comments. */
+function sourceOnOneLine(rustSource, code, start, end) {
+	let text = '';
+	for (let index = start; index < end; index++) text += code[index] === ' ' ? ' ' : rustSource[index];
+	return text.trim().replace(/\s+/g, ' ');
+}
+
+/**
+ * The `#[path = "…"]` attributes and the `include!` calls. They bring in a file that can lie
+ * outside `src/`, where the checks of the source read nothing. The output of a build script is
+ * accepted.
+ */
+export function sourceFilesNamedIn(rustSource) {
+	const code = codeWithoutCommentsAndStringContents(rustSource);
+	const namedFiles = [];
+	for (const use of code.matchAll(/#\[\s*path\b|\binclude\s*!\s*[([{]/g)) {
+		const isAnAttribute = use[0].startsWith('#');
+		const openingBracket = isAnAttribute ? use.index + 1 : use.index + use[0].length - 1;
+		const closingBracket = closingBracketOf(code, openingBracket);
+		const argument = sourceOnOneLine(rustSource, code, openingBracket + 1, closingBracket);
+		if (!isAnAttribute && /^concat!\(\s*env!\(\s*"OUT_DIR"\s*\)\s*,/.test(argument)) continue;
+		namedFiles.push({
+			line: lineOf(code, use.index),
+			source: isAnAttribute ? `#[${argument}]` : `include!(${argument})`,
+		});
+	}
+	return namedFiles;
+}
+
+/** The range of the predicate of each `cfg_select!` arm. The arm `_` has none. */
+function predicateRangesOfCfgSelectArms(code, start, end) {
+	const ranges = [];
+	let position = start;
+	while (position < end) {
+		const arrow = code.indexOf('=>', position);
+		if (arrow === -1 || arrow >= end) break;
+		const predicateStart = position + /^\s*/.exec(code.slice(position, arrow))[0].length;
+		if (code.slice(predicateStart, arrow).trim() !== '_') ranges.push({ start: predicateStart, end: arrow });
+		position = arrow + '=>'.length;
+		position += /^\s*/.exec(code.slice(position, end))[0].length;
+		position = code[position] === '{'
+			? closingBracketOf(code, position) + 1
+			: position + topLevelEntriesBetween(code, position, end)[0].text.length;
+		position += /^\s*,?/.exec(code.slice(position, end))[0].length;
+	}
+	return ranges;
 }
 
 /** Whether every name of a `cfg` predicate is `test` or `target_pointer_width`. */
@@ -296,21 +382,37 @@ export function cfgPredicateHoldsOnEveryCompileTarget(predicate) {
 	return cfgNamesOfAPortablePackage.includes(name);
 }
 
-/** The predicates of `#[cfg(…)]`, `#[cfg_attr(…, …)]` and `cfg!(…)` that name a target or a feature. */
+/**
+ * The predicates of `#[cfg(…)]`, `#[cfg_attr(…, …)]`, `cfg!(…)` and the arms of `cfg_select!` that
+ * name a target or a feature.
+ */
 export function cfgPredicatesOfOneCompileTargetIn(rustSource) {
 	const code = codeWithoutCommentsAndStringContents(rustSource);
 	const predicates = [];
-	for (const use of code.matchAll(/\bcfg(_attr)?\s*!?\s*\(/g)) {
-		const openingParenthesis = use.index + use[0].length - 1;
-		const closingParenthesis = closingParenthesisOf(code, openingParenthesis);
-		const whole = { start: openingParenthesis + 1, end: closingParenthesis };
-		const first = topLevelEntriesBetween(code, whole.start, whole.end)[0];
-		const range = use[1] === undefined ? whole : { start: first.start, end: first.start + first.text.length };
-		const predicate = rustSource.slice(range.start, range.end).trim().replace(/\s+/g, ' ');
-		if (cfgPredicateHoldsOnEveryCompileTarget(predicate)) continue;
-		predicates.push({ line: lineOf(code, use.index), predicate });
+	const record = (position, start, end) => {
+		const predicate = sourceOnOneLine(rustSource, code, start, end);
+		if (cfgPredicateHoldsOnEveryCompileTarget(predicate)) return;
+		predicates.push({ position, line: lineOf(code, position), predicate });
+	};
+	for (const use of code.matchAll(/\bcfg(?:(_attr)\s*\(|\s*\(|\s*!\s*[([{])/g)) {
+		const start = use.index + use[0].length;
+		const end = closingBracketOf(code, start - 1);
+		const isAnAttributeWithArguments = use[1] !== undefined;
+		record(
+			use.index,
+			start,
+			isAnAttributeWithArguments ? start + topLevelEntriesBetween(code, start, end)[0].text.length : end,
+		);
 	}
-	return predicates;
+	for (const use of code.matchAll(/\bcfg_select\s*!\s*[([{]/g)) {
+		const start = use.index + use[0].length;
+		for (const arm of predicateRangesOfCfgSelectArms(code, start, closingBracketOf(code, start - 1))) {
+			record(arm.start, arm.start, arm.end);
+		}
+	}
+	return predicates
+		.sort((left, right) => left.position - right.position)
+		.map(({ line, predicate }) => ({ line, predicate }));
 }
 
 /** The files of the modules that a file declares as `#[cfg(test)] mod name;`, with their submodules. */
@@ -349,6 +451,9 @@ export function findCompileTargetViolationsInSources(rustFiles) {
 		}
 		for (const { line, predicate } of cfgPredicatesOfOneCompileTargetIn(text)) {
 			violations.push({ rule: portablePackageUsesCfgPredicate, place: path, line, subject: predicate });
+		}
+		for (const { line, source } of sourceFilesNamedIn(text)) {
+			violations.push({ rule: portablePackageTakesSourceFromANamedFile, place: path, line, subject: source });
 		}
 	}
 	return violations;

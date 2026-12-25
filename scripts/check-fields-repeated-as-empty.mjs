@@ -106,17 +106,37 @@ function predicateRequiresTest(predicate) {
 	return topLevelEntriesBetween(all[1], 0, all[1].length).some((entry) => predicateRequiresTest(entry.text));
 }
 
+/** A field, a variant, a match arm or an argument starts with none of these, and a comma ends it. */
+const startOfAnItemOrStatement =
+	/^\s*(?:#!?\[[^\]]*\]\s*)*(?:pub\b\s*(?:\([^)]*\)\s*)?)?(?:(?:fn|impl|struct|enum|union|mod|trait|const|static|use|type|let|async|unsafe|extern|macro_rules)\b|\w+(?:::\w+)*!)/;
+
+/** The formatter puts spaces around a `<` that compares, and none before one that opens arguments. */
+function withoutOperatorsAndGenericArguments(code) {
+	let text = code.replace(/->|=>|==|<=|>=|!=|\s<\s/g, '');
+	for (let shorter = text.replace(/<[^<>]*>/g, ''); shorter !== text; shorter = text.replace(/<[^<>]*>/g, '')) {
+		text = shorter;
+	}
+	return text;
+}
+
 function endOfItem(code, start) {
+	const endsAtAComma = !startOfAnItemOrStatement.test(code.slice(start));
 	let depth = 0;
 	for (let index = start; index < code.length; index++) {
 		const character = code[index];
 		if (character === '{' && depth === 0) {
 			const before = code.slice(start, index).replace(/#!?\[[^\]]*\]/g, '');
-			if (!/=/.test(before.replace(/=>|==|<=|>=|!=/g, ''))) return closingBraceOf(code, index);
+			if (!withoutOperatorsAndGenericArguments(before).includes('=')) return closingBraceOf(code, index);
 		}
 		if ('([{'.includes(character)) depth++;
-		else if (')]}'.includes(character)) depth--;
-		else if (character === ';' && depth === 0) return index;
+		else if (')]}'.includes(character)) {
+			depth--;
+			if (depth < 0) return index - 1;
+		} else if (character === ';' && depth === 0) return index;
+		else if (
+			character === ',' && depth === 0 && endsAtAComma
+			&& !withoutOperatorsAndGenericArguments(code.slice(start, index)).includes('<')
+		) return index;
 	}
 	return code.length;
 }
@@ -351,13 +371,14 @@ export function fieldsRepeatedAsEmpty(rustFiles) {
 		.sort((left, right) => right.count - left.count || left.typeName.localeCompare(right.typeName));
 }
 
-export function rustSourceFilesBelow(directory) {
+/** A module below `src` may have the name of a directory that holds no source of ours elsewhere. */
+export function rustSourceFilesBelow(directory, isInsideSrc = basename(directory) === 'src') {
 	const files = [];
 	for (const entry of readdirSync(directory, { withFileTypes: true })) {
 		const path = join(directory, entry.name);
 		if (entry.isDirectory()) {
-			if (directoriesThatHoldNoSourceOfOurs.has(entry.name)) continue;
-			files.push(...rustSourceFilesBelow(path));
+			if (!isInsideSrc && directoriesThatHoldNoSourceOfOurs.has(entry.name)) continue;
+			files.push(...rustSourceFilesBelow(path, isInsideSrc || entry.name === 'src'));
 		} else if (entry.name.endsWith('.rs')) {
 			files.push(path);
 		}

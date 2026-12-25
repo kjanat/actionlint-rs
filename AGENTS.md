@@ -180,8 +180,11 @@ A `portable` crate is one source for `wasm32-unknown-unknown` and for the host.
 `mise run lint` fails on an upward dependency, and on a `portable` crate with one of these:
 
 - a Clippy warning or a build failure for WebAssembly
-- a normal dependency on a `native` crate
+- a normal dependency on a crate of another class
 - `std::fs`, `std::process`, `std::thread`, `std::env`, `std::net`, `SystemTime::now` or `Instant::now` outside tests
+- a `Path` method that reads the file system, such as `exists()`, or `elapsed()` outside tests
+- `std` or a clock type under another name outside tests
+- a `#[path]` attribute, or an `include!` of a file other than the output of a build script
 - a `cfg` predicate with a name other than `test` and `target_pointer_width`
 - a dependency under a `[target.…]` table
 - an external dependency outside the list that `scripts/check-crate-layers.mjs` keeps for that crate

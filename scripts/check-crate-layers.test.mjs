@@ -13,11 +13,14 @@ import {
 	findCrateLayerViolations,
 	guestPackageDependsOnPackageOfAnotherClass,
 	packagesWithoutACompileTarget,
+	portablePackageDependsOnGuestBrowserOrDevelopmentPackage,
 	portablePackageDependsOnNativePackage,
 	portablePackageHasExternalDependencyOutsideItsAllowList,
 	portablePackageHasTargetSpecificDependency,
+	portablePackageTakesSourceFromANamedFile,
 	portablePackageUsesCfgPredicate,
 	portablePackageUsesStandardLibraryEffect,
+	sourceFilesNamedIn,
 	standardLibraryEffectsOutsideTestsIn,
 } from './check-crate-layers.mjs';
 
@@ -111,6 +114,25 @@ test('a normal dependency of a portable package on a native package is reported'
 	];
 	assert.deepEqual(findCompileTargetViolationsInManifests(workspacePackages, {}), [
 		{ rule: portablePackageDependsOnNativePackage, place: 'pipeline', subject: 'host' },
+	]);
+});
+
+test('a normal dependency of a portable package on a guest, browser or development package is reported', () => {
+	const workspacePackages = [
+		packageOfClass('plugin-sdk', 'wasip2-guest'),
+		packageOfClass('bindings', 'browser-artefact'),
+		packageOfClass('conformance', 'development'),
+		packageOfClass('pipeline', 'portable', [
+			dependsOn('plugin-sdk'),
+			dependsOn('bindings'),
+			dependsOn('conformance'),
+			dependsOn('conformance', 'dev'),
+		]),
+	];
+	assert.deepEqual(findCompileTargetViolationsInManifests(workspacePackages, {}), [
+		{ rule: portablePackageDependsOnGuestBrowserOrDevelopmentPackage, place: 'pipeline', subject: 'plugin-sdk' },
+		{ rule: portablePackageDependsOnGuestBrowserOrDevelopmentPackage, place: 'pipeline', subject: 'bindings' },
+		{ rule: portablePackageDependsOnGuestBrowserOrDevelopmentPackage, place: 'pipeline', subject: 'conformance' },
 	]);
 });
 
@@ -274,6 +296,207 @@ test('an effect in a test item, a comment or a string is accepted', () => {
 	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), []);
 });
 
+const productFunctionThatReadsAFile = 'fn product() { std::fs::read("x"); }';
+const testItemsBeforeAProductFunction = {
+	'the last field of a struct': ['struct Probe {', '    #[cfg(test)]', '    runs: u8,', '}'],
+	'the last field of a struct without a comma': ['struct Probe {', '    #[cfg(test)]', '    runs: u8', '}'],
+	'a unit variant of an enum': ['enum Probe {', '    #[cfg(test)]', '    Fixture,', '}'],
+	'a function with an associated type in a parameter': [
+		'#[cfg(test)]',
+		'fn count(bytes: impl Iterator<Item = u8>) { std::fs::read("fixture"); }',
+	],
+	'a function with an associated type in its return type': [
+		'#[cfg(test)]',
+		'fn bytes() -> impl Iterator<Item = u8> { std::fs::read("fixture") }',
+	],
+	'a function with an associated type in a where clause': [
+		'#[cfg(test)]',
+		'fn count<Bytes>(bytes: Bytes) where Bytes: Iterator<Item = Vec<u8>> { std::fs::read("fixture"); }',
+	],
+	'a struct with a default for a constant parameter': [
+		'#[cfg(test)]',
+		'struct Probe<const RUNS: usize = 3> { file: std::fs::File }',
+	],
+	'a constant whose type holds a comma': ['#[cfg(test)]', 'const FILES: Option<(u8, std::fs::File)> = None;'],
+	'a macro call with a comma': ['#[cfg(test)]', 'declare_probe!(first, std::fs::File);'],
+};
+for (const [item, lines] of Object.entries(testItemsBeforeAProductFunction)) {
+	test(`an effect in product code is reported after ${item} for tests only`, () => {
+		assert.deepEqual(standardLibraryEffectsOutsideTestsIn(rustSource(...lines, productFunctionThatReadsAFile)), [
+			{ line: lines.length + 1, effect: 'std::fs' },
+		]);
+	});
+}
+
+test('an effect in the product field after a field for tests only is reported', () => {
+	const source = rustSource(
+		'struct Probe {',
+		'    #[cfg(test)]',
+		'    pub(crate) runs: u8,',
+		'    file: std::fs::File,',
+		'}',
+		productFunctionThatReadsAFile,
+	);
+	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [
+		{ line: 4, effect: 'std::fs' },
+		{ line: 6, effect: 'std::fs' },
+	]);
+});
+
+test('a field for tests only ends after the comma inside its generic arguments', () => {
+	const source = rustSource(
+		'struct Probe {',
+		'    #[cfg(test)]',
+		'    files: BTreeMap<String, std::fs::File>,',
+		'    process: std::process::Child,',
+		'}',
+		productFunctionThatReadsAFile,
+	);
+	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [
+		{ line: 4, effect: 'std::process' },
+		{ line: 6, effect: 'std::fs' },
+	]);
+});
+
+test('an argument and a match arm for tests only end before the product code beside them', () => {
+	const source = rustSource(
+		'fn first(#[cfg(test)] runs: u8) { std::fs::read("x"); }',
+		'fn second(runs: u8) {',
+		'    match runs {',
+		'        #[cfg(test)]',
+		'        count if count < 3 => std::env::vars(),',
+		'        _ => std::thread::yield_now(),',
+		'    }',
+		'}',
+	);
+	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [
+		{ line: 1, effect: 'std::fs' },
+		{ line: 6, effect: 'std::thread' },
+	]);
+});
+
+test('std under another name is reported', () => {
+	const source = rustSource(
+		'use std as standard;',
+		'use ::std as absolute;',
+		'use std::{self as grouped, collections::BTreeMap};',
+		'#[cfg(test)]',
+		'use std as standard_of_tests;',
+	);
+	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [
+		{ line: 1, effect: 'std under another name' },
+		{ line: 2, effect: 'std under another name' },
+		{ line: 3, effect: 'std under another name' },
+	]);
+});
+
+test('a glob import of std is reported, and a glob import of one of its modules is accepted', () => {
+	const source = rustSource('use std::*;', 'use std::{*};', 'use std::collections::*;');
+	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [
+		{ line: 1, effect: 'std under another name' },
+		{ line: 2, effect: 'std under another name' },
+	]);
+});
+
+test('a clock type under another name is reported', () => {
+	const source = rustSource('use std::time::Instant as Clock;', 'use std::time::{Duration, SystemTime as Now};');
+	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [
+		{ line: 1, effect: 'clock read through Instant under another name' },
+		{ line: 2, effect: 'clock read through SystemTime under another name' },
+	]);
+});
+
+test('a call of elapsed is reported, and a field with that name is accepted', () => {
+	const source = rustSource(
+		'fn age(report: &Report) -> Duration {',
+		'    let _ = report.elapsed;',
+		'    SystemTime::UNIX_EPOCH.elapsed().unwrap()',
+		'}',
+	);
+	assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [
+		{ line: 3, effect: 'clock read through elapsed()' },
+	]);
+});
+
+for (
+	const method of [
+		'exists',
+		'try_exists',
+		'is_file',
+		'is_dir',
+		'is_symlink',
+		'canonicalize',
+		'read_dir',
+		'metadata',
+		'symlink_metadata',
+		'read_link',
+	]
+) {
+	test(`a call of the Path method ${method} is reported`, () => {
+		const source = rustSource('fn probe(path: &Path) {', `    path.${method}();`, `    path.${method}(CONTEXT);`, '}');
+		assert.deepEqual(standardLibraryEffectsOutsideTestsIn(source), [{ line: 2, effect: 'std::fs through Path' }]);
+	});
+}
+
+test('every path attribute is reported, one for tests only included', () => {
+	const source = rustSource(
+		'#[path = "../native/files.rs"]',
+		'mod files;',
+		'#[cfg(test)]',
+		'#[path = "../tests/files.rs"]',
+		'mod files_of_tests;',
+	);
+	assert.deepEqual(sourceFilesNamedIn(source), [
+		{ line: 1, source: '#[path = "../native/files.rs"]' },
+		{ line: 4, source: '#[path = "../tests/files.rs"]' },
+	]);
+});
+
+test('every include! is reported, and include_str! and include_bytes! are accepted', () => {
+	const source = rustSource(
+		'include!("../native/more.rs");',
+		'std::include!["../native/most.rs"];',
+		'include!(concat!(env!("CARGO_MANIFEST_DIR"), "/native/rest.rs"));',
+		'const TEXT: &str = include_str!("text.txt");',
+		'const BYTES: &[u8] = include_bytes!("bytes.bin");',
+	);
+	assert.deepEqual(sourceFilesNamedIn(source), [
+		{ line: 1, source: 'include!("../native/more.rs")' },
+		{ line: 2, source: 'include!("../native/most.rs")' },
+		{ line: 3, source: 'include!(concat!(env!("CARGO_MANIFEST_DIR"), "/native/rest.rs"))' },
+	]);
+});
+
+test('an include! of the output of a build script is accepted', () => {
+	const source = rustSource(
+		'include!(concat!(env!("OUT_DIR"), "/table.rs"));',
+		'include!(concat!(',
+		'    env!("OUT_DIR"),',
+		'    "/other_table.rs",',
+		'));',
+	);
+	assert.deepEqual(sourceFilesNamedIn(source), []);
+});
+
+test('a path attribute and an include! of a portable package are violations', () => {
+	const path = 'crates/cache/src/lib.rs';
+	const text = rustSource('#[path = "../native/files.rs"]', 'mod files;', 'include!("../native/more.rs");');
+	assert.deepEqual(findCompileTargetViolationsInSources([{ path, text }]), [
+		{
+			rule: portablePackageTakesSourceFromANamedFile,
+			place: path,
+			line: 1,
+			subject: '#[path = "../native/files.rs"]',
+		},
+		{
+			rule: portablePackageTakesSourceFromANamedFile,
+			place: path,
+			line: 3,
+			subject: 'include!("../native/more.rs")',
+		},
+	]);
+});
+
 test('a cfg predicate that names a target or a feature is reported with its line', () => {
 	const source = rustSource(
 		'#[cfg(not(target_arch = "wasm32"))]',
@@ -288,6 +511,13 @@ test('a cfg predicate that names a target or a feature is reported with its line
 		'    target_os = "macos",',
 		'))]',
 		'fn cache_directory() {}',
+		'cfg_select! {',
+		'    // The host names its root.',
+		'    unix => { fn root() {} }',
+		'    all(windows, target_os = "windows") => drive(first, second),',
+		'    _ => {}',
+		'}',
+		'fn separators() { cfg![windows]; cfg!{unix}; }',
 	);
 	assert.deepEqual(cfgPredicatesOfOneCompileTargetIn(source), [
 		{ line: 1, predicate: 'not(target_arch = "wasm32")' },
@@ -295,6 +525,10 @@ test('a cfg predicate that names a target or a feature is reported with its line
 		{ line: 5, predicate: 'feature = "serde"' },
 		{ line: 7, predicate: 'windows' },
 		{ line: 8, predicate: 'any( target_os = "linux", target_os = "macos", )' },
+		{ line: 15, predicate: 'unix' },
+		{ line: 16, predicate: 'all(windows, target_os = "windows")' },
+		{ line: 19, predicate: 'windows' },
+		{ line: 19, predicate: 'unix' },
 	]);
 });
 
@@ -309,6 +543,12 @@ test('a cfg predicate of test and target_pointer_width is accepted', () => {
 		'#[cfg_attr(test, derive(PartialEq))]',
 		'struct Finding;',
 		'const IN_A_TEST: bool = cfg!(test);',
+		'cfg_select! {',
+		'    // A test counts its calls.',
+		'    test => { const CALLS: u8 = 1; }',
+		'    target_pointer_width = "64" => first(second, third),',
+		'    _ => {}',
+		'}',
 		'/// `#[cfg(windows)]` stays out of this crate.',
 		'fn configure(cfg: Settings) {}',
 	);
