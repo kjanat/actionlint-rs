@@ -143,8 +143,6 @@ fn yaml_syntax_problems_that_github_reads(
         .collect()
 }
 
-/// YamlDotNet defines an anchor when its node ends, so an alias inside that node names an anchor
-/// that does not exist yet, and the reader stops there with its first error.
 /// GitHub rejects a file whose YAML events pass the runner limit and reads nothing past it.
 fn runner_yaml_event_limit_problem(problems: &[TemplateProblem]) -> Option<&TemplateProblem> {
     problems.iter().find(|problem| {
@@ -155,6 +153,8 @@ fn runner_yaml_event_limit_problem(problems: &[TemplateProblem]) -> Option<&Temp
     })
 }
 
+/// YamlDotNet defines an anchor when its node ends, so an alias inside that node names an anchor
+/// that does not exist yet, and the reader stops there with its first error.
 fn first_recursive_alias(problems: &[TemplateProblem]) -> Option<&TemplateProblem> {
     problems
         .iter()

@@ -1,8 +1,14 @@
 use actionlint_source_text::{SourceId, SourceText};
-use actionlint_workflow_documents::document_reading::TemplateProblemKind;
-use actionlint_workflow_documents::document_reading::{DocumentReading, read_document};
+use actionlint_workflow_documents::document_reading::{
+    DocumentReading, TemplateProblemKind, first_yaml_syntax_problem_that_github_rejects,
+    read_document,
+};
+use actionlint_workflow_documents::file_dialects::AdditionalYamlDocuments;
+use actionlint_workflow_documents::lowering::LoweringProblemKind;
 use actionlint_workflow_documents::model::{Document, DocumentKind};
-use actionlint_yaml_syntax::{OmissionReason, YamlSyntaxProblemKind};
+use actionlint_yaml_syntax::{
+    OmissionReason, ParseLimits, YamlSyntaxProblemKind, parse_yaml_with_limits,
+};
 use indoc::{formatdoc, indoc};
 
 fn model_kind(model: &Document) -> &'static str {
@@ -143,6 +149,140 @@ fn a_workflow_with_a_recursive_alias_keeps_the_first_such_alias_and_no_model() {
     );
 }
 
+#[test]
+fn an_action_manifest_with_recursive_aliases_keeps_every_such_alias_and_its_model() {
+    let manifest = indoc! {r#"
+        name: n
+        description: d
+        author: &loop [*loop, *loop]
+        runs:
+          using: composite
+          steps: []
+    "#};
+    let (source, reading) = source_and_reading_of(DocumentKind::ActionManifest, manifest);
+    let recursive_aliases: Vec<_> = reading
+        .template_problems
+        .iter()
+        .map(|problem| {
+            (
+                source.slice(problem.span).unwrap_or_default(),
+                matches!(problem.kind, TemplateProblemKind::RecursiveAlias { .. }),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: (recursive_aliases, reading.model.as_ref().map(model_kind)),
+        expected: (
+            vec![("*loop", true), ("*loop", true)],
+            Some("action manifest file")
+        )
+    );
+}
+
+/// The runner fails above 50000 YAML events.
+///
+/// - [`YamlObjectReader.cs`, lines 420 to 425][event-limit]
+///
+/// [event-limit]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs#L420-L425
+#[test]
+fn a_workflow_beyond_the_yaml_event_limit_of_the_runner_keeps_only_that_problem_and_no_model() {
+    let runner_yaml_event_limit = 50_000;
+    let workflow = formatdoc!(
+        r#"
+            on: push
+            unused: &unused 1
+            env: [{}]
+        "#,
+        vec!["x"; runner_yaml_event_limit].join(",")
+    );
+    let (_, reading) = source_and_reading_of(DocumentKind::Workflow, &workflow);
+    let template_problems: Vec<_> = reading
+        .template_problems
+        .into_iter()
+        .map(|problem| problem.kind)
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: (
+            reading.yaml_syntax_problems,
+            template_problems,
+            reading.lowering_problems,
+            reading.model.as_ref().map(model_kind),
+        ),
+        expected: (
+            vec![],
+            vec![TemplateProblemKind::RunnerYamlEventLimitExceeded {
+                limit: runner_yaml_event_limit
+            }],
+            vec![],
+            None
+        )
+    );
+}
+
+#[test]
+fn a_reading_keeps_the_comments_and_the_scalars_over_several_lines() {
+    let workflow = indoc! {r#"
+        on: push # trigger
+        env:
+          ONE_LINE: a
+          TWO_LINES: |
+            first
+            second
+    "#};
+    let (source, reading) = source_and_reading_of(DocumentKind::Workflow, workflow);
+    let text_under = |span| source.slice(span).unwrap_or_default();
+    let comments: Vec<_> = reading
+        .yaml_stream
+        .comments
+        .iter()
+        .map(|comment| text_under(comment.span))
+        .collect();
+    let multi_line_scalars: Vec<_> = reading
+        .multi_line_scalars
+        .iter()
+        .map(|span| text_under(*span))
+        .collect();
+    let block_scalar = indoc! {r#"
+        |
+            first
+            second"#};
+    similar_asserts::assert_eq!(
+        actual: (comments, multi_line_scalars),
+        expected: (vec!["# trigger"], vec![block_scalar])
+    );
+}
+
+#[test]
+fn a_second_yaml_document_is_a_lowering_problem_with_the_handling_of_the_document_kind() {
+    let two_documents = indoc! {r#"
+        on: push
+        jobs: {}
+        ---
+        a: 1
+    "#};
+    let handlings_of = |kind| {
+        source_and_reading_of(kind, two_documents)
+            .1
+            .lowering_problems
+            .into_iter()
+            .filter_map(|problem| {
+                if let LoweringProblemKind::AdditionalYamlDocument { handling } = problem.kind {
+                    Some(handling)
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: [DocumentKind::Workflow, DocumentKind::ActionManifest].map(handlings_of),
+        expected: [
+            vec![AdditionalYamlDocuments::IgnoredAfterTheFirst],
+            vec![AdditionalYamlDocuments::RejectTheFile],
+        ]
+    );
+}
+
 /// GitHub reads the first document of a workflow file and ignores the later ones: probe
 /// `2026-12-16-yaml-error-in-a-later-document`.
 #[test]
@@ -242,6 +382,32 @@ fn a_document_beyond_a_limit_of_this_linter_names_the_limit_as_its_reason_for_in
                 .reasons_for_incompleteness,
         ],
         expected: [vec![OmissionReason::NestingDepthLimitExceeded], vec![]]
+    );
+}
+
+#[test]
+fn the_node_count_limit_of_this_linter_is_no_problem_that_github_rejects() {
+    let text = indoc! {r#"
+        on: push
+        env: 1
+    "#};
+    let source = SourceText::new(SourceId::new(0), "file.yml", text).unwrap();
+    let limits = ParseLimits {
+        maximum_node_count: 2,
+        ..ParseLimits::default()
+    };
+    let problems = parse_yaml_with_limits(&source, limits).syntax_problems;
+    similar_asserts::assert_eq!(
+        actual: problems
+            .iter()
+            .map(|problem| problem.kind.clone())
+            .collect::<Vec<_>>(),
+        expected: [YamlSyntaxProblemKind::NodeCountLimitExceeded { limit: 2 }]
+    );
+    similar_asserts::assert_eq!(
+        actual: [DocumentKind::Workflow, DocumentKind::ActionManifest]
+            .map(|kind| first_yaml_syntax_problem_that_github_rejects(&problems, kind)),
+        expected: [None, None]
     );
 }
 
