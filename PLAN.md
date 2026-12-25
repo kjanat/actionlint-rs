@@ -330,7 +330,8 @@ What a rule reads beyond its subject lives with the data it is computed from:
   on its own: the job graph, matrix domains, the runner of a job and constant
   conditions.
 - `actionlint-github-actions-expressions` types an expression, evaluates
-  constants and traces untrusted inputs.
+  constants, decides the truth of a constant condition and traces untrusted
+  inputs.
 - `actionlint-project-model` holds `ProjectCallGraph`, the calls between the
   files of a project, and the shell, working directory, environment and
   checkout of each step.

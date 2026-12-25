@@ -1,10 +1,13 @@
 use std::collections::BTreeSet;
 
 use actionlint_diagnostic::Location;
+use actionlint_github_actions_expressions::constant_condition_truth::{
+    ConditionTruth, constant_condition_truth,
+};
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
-use actionlint_github_actions_expressions::runner_values::{LooseJsonValue, is_truthy};
+use actionlint_github_actions_expressions::runner_values::LooseJsonValue;
 use actionlint_project_model::{
     ActionDeclaration, DocumentId, EvaluationPoint, Project, UsesCaller, UsesResolution, UsesSite,
 };
@@ -121,22 +124,11 @@ fn called_document(project: &Project, site: &UsesSite<'_>) -> Option<DocumentId>
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ConditionTruth {
-    AlwaysTrue,
-    AlwaysFalse,
-    DecidedAtRuntime,
-}
-
 fn expression_truth(expression: &EmbeddedExpression) -> ConditionTruth {
     if !expression.syntax_errors.is_empty() {
         return ConditionTruth::DecidedAtRuntime;
     }
-    match evaluate_constant(&expression.expression) {
-        ConstantValue::Known(value) if is_truthy(&value) => ConditionTruth::AlwaysTrue,
-        ConstantValue::Known(_) => ConditionTruth::AlwaysFalse,
-        ConstantValue::DependsOnRuntime => ConditionTruth::DecidedAtRuntime,
-    }
+    constant_condition_truth(&expression.expression)
 }
 
 fn condition_truth(condition: Option<&Condition>) -> ConditionTruth {

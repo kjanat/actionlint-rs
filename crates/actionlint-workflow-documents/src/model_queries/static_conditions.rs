@@ -1,9 +1,7 @@
-use actionlint_github_actions_expressions::builtin_functions::BuiltinFunction;
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
+use actionlint_github_actions_expressions::constant_condition_truth::{
+    ConditionTruth, constant_condition_truth_with_success_as_true,
 };
-use actionlint_github_actions_expressions::runner_values::is_truthy;
-use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, parse_expression};
+use actionlint_github_actions_expressions::syntax::{Expression, parse_expression};
 
 use crate::model::{Condition, Templated};
 
@@ -39,37 +37,10 @@ pub fn static_condition(condition: Option<&Condition>) -> StaticCondition {
     }
 }
 
-/// A constant condition reads as true or false like any value, and `success()` gates the step
-/// as an absent condition does.
 fn constant_of(expression: &Expression) -> StaticCondition {
-    match evaluate_constant(expression) {
-        ConstantValue::Known(value) if is_truthy(&value) => StaticCondition::ConstantTrue,
-        ConstantValue::Known(_) => StaticCondition::ConstantFalse,
-        ConstantValue::DependsOnRuntime => match &expression.kind {
-            ExpressionKind::Grouping { inner } => constant_of(inner),
-            ExpressionKind::FunctionCall {
-                function,
-                arguments,
-            } if arguments.is_empty()
-                && BuiltinFunction::from_spelling(&function.spelling)
-                    == Some(BuiltinFunction::Success) =>
-            {
-                StaticCondition::ConstantTrue
-            }
-            ExpressionKind::NullLiteral
-            | ExpressionKind::BooleanLiteral(_)
-            | ExpressionKind::IntegerLiteral(_)
-            | ExpressionKind::FloatLiteral(_)
-            | ExpressionKind::StringLiteral(_)
-            | ExpressionKind::ContextAccess(_)
-            | ExpressionKind::PropertyDereference { .. }
-            | ExpressionKind::IndexAccess { .. }
-            | ExpressionKind::ObjectFilter { .. }
-            | ExpressionKind::FunctionCall { .. }
-            | ExpressionKind::LogicalNot { .. }
-            | ExpressionKind::Comparison { .. }
-            | ExpressionKind::LogicalChain { .. }
-            | ExpressionKind::MissingAfterSyntaxError => StaticCondition::DependsOnRuntime,
-        },
+    match constant_condition_truth_with_success_as_true(expression) {
+        ConditionTruth::AlwaysTrue => StaticCondition::ConstantTrue,
+        ConditionTruth::AlwaysFalse => StaticCondition::ConstantFalse,
+        ConditionTruth::DecidedAtRuntime => StaticCondition::DependsOnRuntime,
     }
 }

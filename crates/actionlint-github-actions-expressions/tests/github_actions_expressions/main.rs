@@ -3,6 +3,9 @@ mod taint;
 use actionlint_github_actions_expressions::builtin_functions::{
     ArgumentCountRange, BuiltinFunction, ParameterType,
 };
+use actionlint_github_actions_expressions::constant_condition_truth::{
+    ConditionTruth, constant_condition_truth, constant_condition_truth_with_success_as_true,
+};
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
@@ -915,6 +918,87 @@ fn an_index_folds_with_the_runner_index_conversion() {
         similar_asserts::assert_eq!(
             actual: evaluate_constant(&parse_expression(text).expression),
             expected: ConstantValue::DependsOnRuntime,
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_constant_condition_has_the_truth_of_its_value_and_success_is_true_on_request() {
+    for (text, truth, truth_with_success_as_true) in [
+        (
+            "true",
+            ConditionTruth::AlwaysTrue,
+            ConditionTruth::AlwaysTrue,
+        ),
+        (
+            "(1)",
+            ConditionTruth::AlwaysTrue,
+            ConditionTruth::AlwaysTrue,
+        ),
+        (
+            "'false'",
+            ConditionTruth::AlwaysTrue,
+            ConditionTruth::AlwaysTrue,
+        ),
+        (
+            "''",
+            ConditionTruth::AlwaysFalse,
+            ConditionTruth::AlwaysFalse,
+        ),
+        (
+            "null",
+            ConditionTruth::AlwaysFalse,
+            ConditionTruth::AlwaysFalse,
+        ),
+        (
+            "!true",
+            ConditionTruth::AlwaysFalse,
+            ConditionTruth::AlwaysFalse,
+        ),
+        (
+            "success()",
+            ConditionTruth::DecidedAtRuntime,
+            ConditionTruth::AlwaysTrue,
+        ),
+        (
+            "((SUCCESS()))",
+            ConditionTruth::DecidedAtRuntime,
+            ConditionTruth::AlwaysTrue,
+        ),
+        (
+            "success('build')",
+            ConditionTruth::DecidedAtRuntime,
+            ConditionTruth::DecidedAtRuntime,
+        ),
+        (
+            "!success()",
+            ConditionTruth::DecidedAtRuntime,
+            ConditionTruth::DecidedAtRuntime,
+        ),
+        (
+            "success() && true",
+            ConditionTruth::DecidedAtRuntime,
+            ConditionTruth::DecidedAtRuntime,
+        ),
+        (
+            "always()",
+            ConditionTruth::DecidedAtRuntime,
+            ConditionTruth::DecidedAtRuntime,
+        ),
+        (
+            "(github.ref)",
+            ConditionTruth::DecidedAtRuntime,
+            ConditionTruth::DecidedAtRuntime,
+        ),
+    ] {
+        let expression = parse_expression(text).expression;
+        similar_asserts::assert_eq!(
+            actual: (
+                constant_condition_truth(&expression),
+                constant_condition_truth_with_success_as_true(&expression),
+            ),
+            expected: (truth, truth_with_success_as_true),
             "{text}"
         );
     }
