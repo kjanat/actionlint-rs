@@ -1,7 +1,9 @@
 mod action_inputs;
 mod action_lifecycle_condition;
+mod action_replaceable_by_runner_tool;
 mod action_runtime;
 mod cache_operation;
+mod calls_through_an_alias;
 mod common;
 mod composite_action_callers;
 mod cron_schedule;
@@ -45,6 +47,7 @@ mod triggers_and_calls;
 mod uncancellable_condition;
 mod unknown_input;
 mod unpinned_reference;
+mod unpinned_reference_inside_called_file;
 mod unreadable_local_file;
 mod untrusted_action_input;
 mod uses_reference;

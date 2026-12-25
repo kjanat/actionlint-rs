@@ -20,7 +20,9 @@ pub use crate::protocol::open_document_overlay::OpenDocumentOverlay;
 pub use crate::protocol::position_conversion::{
     LANGUAGE_SERVER_COLUMN_UNIT, byte_offset_at, byte_span_of, lsp_range,
 };
-pub use crate::protocol::published_diagnostics::{NEEDS_REVIEW_FIX_KIND, RELATED_LOCATION_MESSAGE};
+pub use crate::protocol::published_diagnostics::{
+    NEEDS_REVIEW_FIX_KIND, PLACE_FOUND_INSIDE_MESSAGE, RELATED_LOCATION_MESSAGE,
+};
 pub use crate::protocol::remote_document_files::{RemoteDocumentFiles, WithoutRemoteDocumentFiles};
 pub use crate::protocol::snapshot_analysis::{
     AnalysisSnapshot, CompletedAnalysis, analyze_snapshot,

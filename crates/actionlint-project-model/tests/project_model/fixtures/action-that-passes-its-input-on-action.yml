@@ -1,0 +1,11 @@
+name: Outer
+description: d
+inputs:
+  mode:
+    default: quick
+runs:
+  using: composite
+  steps:
+    - uses: octo/inner@v1
+      with:
+        level: ${{ inputs.mode }}

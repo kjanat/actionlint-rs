@@ -1,11 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
 use actionlint_diagnostic::SpellingCandidates;
 use actionlint_github_actions_expressions::runner_values::ordinal_ignore_case_key;
 use actionlint_source_text::{RangeLookup, Span};
 use actionlint_workflow_documents::model::{
-    Document, Job, Step, StepSequenceItem, StepSequenceItems, StepSequenceOwner, step_sequences_of,
+    AliasUseSite, Document, Job, Step, StepSequenceItem, StepSequenceItems, StepSequenceOwner, step_sequences_of,
 };
 
 use crate::documents::ProjectDocument;
@@ -38,15 +38,48 @@ enum UsesPath {
 pub(crate) struct StepAndJobLookup {
     steps: Vec<StepPath>,
     steps_by_span: RangeLookup,
+    steps_by_anchored_node: AnchoredNodes,
     steps_by_id: HashMap<String, Vec<usize>>,
     jobs_by_span: RangeLookup,
     jobs_by_span_of_id: RangeLookup,
+    jobs_by_anchored_node: AnchoredNodes,
     jobs_by_id: HashMap<String, Vec<usize>>,
     job_ids_by_spelling: SpellingCandidates<String>,
     /// The positions of the jobs that each job needs.
     needed_jobs: Vec<Vec<usize>>,
     uses_by_site: HashMap<UsesSiteId, UsesPath>,
-    uses_by_text_span: HashMap<Span, UsesPath>,
+    /// The calls that stand at each place, those of steps before those of jobs.
+    uses_by_place: HashMap<Span, Vec<UsesPath>>,
+}
+
+/// The nodes that YAML aliases inside steps or inside jobs repeat.
+#[derive(Debug, Clone, PartialEq, Default)]
+struct AnchoredNodes {
+    nodes: RangeLookup,
+    /// The number of the step or job that repeats each node, and the alias that does.
+    repeated_by: Vec<(usize, Span)>,
+}
+
+impl AnchoredNodes {
+    fn of<'model>(alias_uses: impl IntoIterator<Item = (usize, &'model AliasUseSite)>) -> Self {
+        let mut anchored = Vec::new();
+        let mut repeated_by = Vec::new();
+        for (number, alias_use) in alias_uses {
+            anchored.push(alias_use.anchored_node);
+            repeated_by.push((number, alias_use.alias));
+        }
+        Self {
+            nodes: RangeLookup::of_spans(anchored),
+            repeated_by,
+        }
+    }
+
+    /// The number of each step or job that repeats `place`, with the alias that does.
+    fn that_repeat(&self, place: Span) -> impl Iterator<Item = (usize, Span)> {
+        self.nodes
+            .containing(place)
+            .filter_map(|number| self.repeated_by.get(number).copied())
+    }
 }
 
 fn jobs_of(model: &Document) -> &[Job] {
@@ -131,7 +164,13 @@ impl StepAndJobLookup {
                     .collect()
             })
             .collect();
+        lookup.jobs_by_anchored_node = AnchoredNodes::of(
+            jobs.iter()
+                .enumerate()
+                .flat_map(|(position, job)| job.alias_uses.iter().map(move |site| (position, site))),
+        );
         let mut step_spans = Vec::new();
+        let mut alias_uses_of_steps: Vec<(usize, AliasUseSite)> = Vec::new();
         for sequence in step_sequences_of(model) {
             let job = match sequence.owner {
                 StepSequenceOwner::Job { job, .. } => lookup.position_of_job(job),
@@ -141,6 +180,7 @@ impl StepAndJobLookup {
                 let number = lookup.steps.len();
                 lookup.steps.push(path);
                 step_spans.push(step.span);
+                alias_uses_of_steps.extend(step.alias_uses.iter().map(|site| (number, *site)));
                 if let Some(id) = &step.id {
                     lookup
                         .steps_by_id
@@ -155,6 +195,8 @@ impl StepAndJobLookup {
             });
         }
         lookup.steps_by_span = RangeLookup::of_spans(step_spans);
+        lookup.steps_by_anchored_node =
+            AnchoredNodes::of(alias_uses_of_steps.iter().map(|(number, site)| (*number, site)));
         for (position, job) in jobs.iter().enumerate() {
             lookup.add_uses(
                 uses_site_of_job(document.id(), job),
@@ -167,9 +209,10 @@ impl StepAndJobLookup {
     fn add_uses(&mut self, site: Option<UsesSite<'_>>, path: UsesPath) {
         if let Some(site) = site {
             self.uses_by_site.entry(site.id).or_insert(path);
-            self.uses_by_text_span
-                .entry(site.location.span)
-                .or_insert(path);
+            self.uses_by_place
+                .entry(site.specification.occurrence_span())
+                .or_default()
+                .push(path);
         }
     }
 
@@ -283,6 +326,55 @@ impl ProjectDocument {
             .and_then(|number| self.step_site_numbered(number))
     }
 
+    /// Every step whose text holds `span`, or that repeats it through a YAML alias.
+    pub(crate) fn step_sites_that_hold(&self, span: Span) -> Vec<StepSite<'_>> {
+        let lookup = self.step_and_job_lookup();
+        let numbers: BTreeSet<usize> = lookup
+            .steps_by_span
+            .containing(span)
+            .chain(
+                lookup
+                    .steps_by_anchored_node
+                    .that_repeat(span)
+                    .map(|(number, _)| number),
+            )
+            .collect();
+        numbers
+            .into_iter()
+            .filter_map(|number| self.step_site_numbered(number))
+            .collect()
+    }
+
+    /// Every job whose value holds `span` outside the steps of that job, or that repeats it there
+    /// through a YAML alias.
+    pub(crate) fn jobs_that_hold_outside_their_steps(&self, span: Span) -> Vec<&Job> {
+        let lookup = self.step_and_job_lookup();
+        let jobs_with_a_step_around = |place: Span| -> HashSet<usize> {
+            lookup
+                .steps_by_span
+                .containing(place)
+                .filter_map(|number| lookup.steps.get(number)?.job)
+                .collect()
+        };
+        let in_a_step = jobs_with_a_step_around(span);
+        let holding_or_repeating: BTreeSet<usize> = lookup
+            .jobs_by_span
+            .containing(span)
+            .chain(
+                lookup
+                    .jobs_by_anchored_node
+                    .that_repeat(span)
+                    .filter(|(position, alias)| !jobs_with_a_step_around(*alias).contains(position))
+                    .map(|(position, _)| position),
+            )
+            .collect();
+        holding_or_repeating
+            .into_iter()
+            .filter(|position| !in_a_step.contains(position))
+            .filter_map(|position| self.job_at_position(position))
+            .collect()
+    }
+
     pub(crate) fn first_step_at(&self, step_span: Span) -> Option<StepSite<'_>> {
         self.step_and_job_lookup()
             .steps_by_span
@@ -307,14 +399,6 @@ impl ProjectDocument {
             .filter_map(|jobs| jobs.first_containing(span))
             .min()
             .and_then(|position| self.job_at_position(position))
-    }
-
-    pub(crate) fn first_job_at(&self, job_span: Span) -> Option<&Job> {
-        self.job_at_position(
-            self.step_and_job_lookup()
-                .jobs_by_span
-                .first_equal_to(job_span)?,
-        )
     }
 
     fn job_at_position(&self, position: usize) -> Option<&Job> {
@@ -419,14 +503,29 @@ impl ProjectDocument {
         self.uses_site_at_path(*self.step_and_job_lookup().uses_by_site.get(&id)?)
     }
 
-    /// The first `uses:` value that is written at `text_span`.
-    pub fn first_uses_site_written_at(&self, text_span: Span) -> Option<UsesSite<'_>> {
-        self.uses_site_at_path(
-            *self
-                .step_and_job_lookup()
-                .uses_by_text_span
-                .get(&text_span)?,
-        )
+    /// The calls that stand at `place`, as [`calls_at`][crate::calls_at] gives them.
+    pub(crate) fn uses_sites_standing_at(&self, place: Span) -> Vec<UsesSite<'_>> {
+        self.step_and_job_lookup()
+            .uses_by_place
+            .get(&place)
+            .into_iter()
+            .flatten()
+            .filter_map(|path| self.uses_site_at_path(*path))
+            .collect()
+    }
+
+    pub(crate) fn calling_step(&self, call: UsesSiteId) -> Option<StepSite<'_>> {
+        match self.step_and_job_lookup().uses_by_site.get(&call)? {
+            UsesPath::Step { number } => self.step_site_numbered(*number),
+            UsesPath::Job { .. } => None,
+        }
+    }
+
+    pub(crate) fn calling_job(&self, call: UsesSiteId) -> Option<&Job> {
+        match self.step_and_job_lookup().uses_by_site.get(&call)? {
+            UsesPath::Job { position } => self.job_at_position(*position),
+            UsesPath::Step { .. } => None,
+        }
     }
 
     fn uses_site_at_path(&self, path: UsesPath) -> Option<UsesSite<'_>> {

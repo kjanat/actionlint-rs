@@ -1,0 +1,11 @@
+on: push
+permissions: {}
+jobs:
+  first:
+    uses: &Release ./.github/workflows/release.yml
+    with:
+      version: "1.0"
+    secrets:
+      password: ${{ secrets.PASSWORD }}
+  second:
+    uses: *Release

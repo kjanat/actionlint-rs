@@ -42,8 +42,9 @@ pub use positions::{
 };
 pub use source_values::{
     ComputedKey, Condition, DeclarationSection, EmbeddedExpression, ExpressionDelimiters,
-    InterpolatedSegment, InterpolatedText, MappingKey, RawMappingEntry, RawValue, RawValueKind,
-    ScalarValue, Spanned, Templated, TemplatedMapping, TemplatedMappingEntry,
+    InterpolatedSegment, InterpolatedText, LiteralActionInput, MappingKey, RawMappingEntry,
+    RawValue, RawValueKind, ScalarValue, Spanned, Templated, TemplatedMapping,
+    TemplatedMappingEntry,
 };
 pub use step_sequences::{step_sequences_of, steps_in_sequence};
 pub use steps::{

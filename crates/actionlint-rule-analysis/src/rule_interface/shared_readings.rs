@@ -4,21 +4,33 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::rc::Rc;
 
-use actionlint_project_model::DocumentId;
+use actionlint_project_model::{CallChains, DocumentId, Project};
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model_queries::{MatrixDomains, matrix_domains_of};
 
 /// What a rule read for one occurrence and needs again for others, for as long as the rule runs
 /// over one project.
-#[derive(Default)]
 pub(crate) struct SharedReadings<'project> {
+    call_chains: CallChains<'project>,
     matrix_domains: RefCell<HashMap<(DocumentId, Span), Rc<MatrixDomains<'project>>>>,
     /// A `RefCell<HashMap<Key, Rc<Reading>>>` for each pair of types.
     by_types: RefCell<HashMap<TypeId, Rc<dyn Any>>>,
 }
 
 impl<'project> SharedReadings<'project> {
+    pub(crate) fn new(project: &'project Project) -> Self {
+        Self {
+            call_chains: CallChains::new(project),
+            matrix_domains: RefCell::default(),
+            by_types: RefCell::default(),
+        }
+    }
+
+    pub(crate) fn call_chains(&self) -> &CallChains<'project> {
+        &self.call_chains
+    }
+
     pub(crate) fn matrix_domains_of(
         &self,
         document: DocumentId,
@@ -63,7 +75,8 @@ mod tests {
 
     #[test]
     fn each_key_of_each_type_is_read_once() {
-        let readings = SharedReadings::default();
+        let project = Project::default();
+        let readings = SharedReadings::new(&project);
         let read_count = Cell::new(0);
         let length_of = |text: &'static str| {
             *readings.get_or_read(text, || {
@@ -84,7 +97,8 @@ mod tests {
 
     #[test]
     fn a_reading_may_ask_for_another_reading_of_the_same_type() {
-        let readings = SharedReadings::default();
+        let project = Project::default();
+        let readings = SharedReadings::new(&project);
         let outer = readings.get_or_read(1, || *readings.get_or_read(2, || 20) + 1);
         similar_asserts::assert_eq!(actual: *outer, expected: 21);
     }

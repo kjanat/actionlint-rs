@@ -1,0 +1,11 @@
+on: workflow_call
+permissions: {}
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: octo-org/shared@on-windows-in-the-remote-workflow
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo-org/shared@on-linux-in-the-remote-workflow

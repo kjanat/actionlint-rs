@@ -1,0 +1,17 @@
+name: Inner
+description: d
+inputs:
+  level:
+    required: true
+runs:
+  using: composite
+  steps:
+    - if: inputs.level == 'full'
+      run: echo
+      shell: bash
+    - if: inputs.level == 'quick'
+      uses: octo/quick@v1
+    - if: inputs.level == 'full'
+      uses: octo/full@v1
+    - if: github.ref
+      uses: octo/sometimes@v1

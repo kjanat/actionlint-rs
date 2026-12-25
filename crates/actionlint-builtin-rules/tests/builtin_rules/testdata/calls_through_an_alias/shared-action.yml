@@ -1,0 +1,10 @@
+name: Shared
+description: Restore a cache
+inputs:
+  token:
+    description: The token
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4

@@ -1,98 +1,15 @@
-use actionlint_diagnostic::Location;
+use crate::file_on_github;
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, CallChainOutcome, DocumentId, DocumentRole,
-    EvaluationPoint, Project, ProjectBuilder, UsesResolution, call_chain_outcome,
+    Action, ActionDeclaration, ActionIdentity, CallChainOutcome, CallChains, DocumentId, DocumentRole,
+    EvaluationPoint, Project, ProjectBuilder, UsesResolution, UsesSite, UsesSiteId,
     caller_establishes_the_failure,
 };
 use actionlint_workflow_documents::model::DocumentKind;
-use indoc::indoc;
 
-const CALLING_WORKFLOW: &str = indoc! {r#"
-    on: push
-    permissions: {}
-    jobs:
-      ordinary:
-        runs-on: windows-latest
-        steps:
-          - uses: octo/inner@v1
-      skipped-job:
-        if: ${{ false }}
-        runs-on: windows-latest
-        steps:
-          - uses: octo/inner@v1
-      skipped-step:
-        runs-on: windows-latest
-        steps:
-          - if: false
-            uses: octo/inner@v1
-      empty-string-condition:
-        runs-on: windows-latest
-        steps:
-          - if: ${{ '' }}
-            uses: octo/inner@v1
-      text-condition:
-        runs-on: windows-latest
-        steps:
-          - if: ${{ 'always' }}
-            uses: octo/inner@v1
-      tolerated-step:
-        runs-on: windows-latest
-        steps:
-          - continue-on-error: true
-            uses: octo/inner@v1
-      tolerated-step-by-expression:
-        runs-on: windows-latest
-        steps:
-          - continue-on-error: ${{ true }}
-            uses: octo/inner@v1
-      untolerated-step:
-        runs-on: windows-latest
-        steps:
-          - continue-on-error: false
-            uses: octo/inner@v1
-      tolerated-job:
-        runs-on: windows-latest
-        continue-on-error: true
-        steps:
-          - uses: octo/inner@v1
-      runtime-condition:
-        if: github.event_name == 'push'
-        runs-on: windows-latest
-        steps:
-          - uses: octo/inner@v1
-      interpolated-condition:
-        runs-on: windows-latest
-        steps:
-          - if: event ${{ github.event_name }}
-            uses: octo/inner@v1
-      condition-with-syntax-error:
-        runs-on: windows-latest
-        steps:
-          - if: ${{ ( }}
-            uses: octo/inner@v1
-      runtime-continue-on-error:
-        runs-on: windows-latest
-        steps:
-          - continue-on-error: ${{ github.event_name == 'push' }}
-            uses: octo/inner@v1
-      through-outer:
-        runs-on: windows-latest
-        steps:
-          - uses: octo/outer@v1
-      through-skipping-outer:
-        runs-on: windows-latest
-        steps:
-          - uses: octo/skipping-outer@v1
-      unresolved:
-        runs-on: windows-latest
-        steps:
-          - uses: octo/unresolved@v1
-      skipped-reusable-workflow-call:
-        if: ${{ false }}
-        uses: octo/flows/.github/workflows/called.yml@v1
-"#};
+const CALLING_WORKFLOW: &str =
+    include_str!("fixtures/calls-under-each-kind-of-condition-workflow.yml");
 
-const EXPECTED_OUTCOMES: [(&str, Option<CallChainOutcome>); 17] = [
+const EXPECTED_OUTCOMES: [(&str, Option<CallChainOutcome>); 18] = [
     ("ordinary", Some(CallChainOutcome::EveryCallInTheChainRuns)),
     (
         "skipped-job",
@@ -121,6 +38,10 @@ const EXPECTED_OUTCOMES: [(&str, Option<CallChainOutcome>); 17] = [
     (
         "untolerated-step",
         Some(CallChainOutcome::EveryCallInTheChainRuns),
+    ),
+    (
+        "tolerated-step-with-a-runtime-condition",
+        Some(CallChainOutcome::FailureToleratedByContinueOnErrorOfStep),
     ),
     (
         "tolerated-job",
@@ -157,49 +78,20 @@ const EXPECTED_OUTCOMES: [(&str, Option<CallChainOutcome>); 17] = [
     ),
 ];
 
-const INNER_ACTION: &str = indoc! {r#"
-    name: Inner
-    description: d
-    runs:
-      using: composite
-      steps:
-        - uses: docker://alpine:3
-"#};
+const INNER_ACTION: &str = include_str!("fixtures/action-with-one-container-step-action.yml");
 
-const OUTER_ACTION: &str = indoc! {r#"
-        name: Outer
-        description: d
-        runs:
-          using: composite
-          steps:
-            - uses: octo/inner@v1
-    "#};
+const OUTER_ACTION: &str = include_str!("fixtures/action-that-calls-the-inner-action-action.yml");
 
-const SKIPPING_OUTER_ACTION: &str = indoc! {r#"
-    name: Skipping outer
-    description: d
-    runs:
-      using: composite
-      steps:
-        - if: ${{ false }}
-          uses: octo/inner@v1
-"#};
+const SKIPPING_OUTER_ACTION: &str =
+    include_str!("fixtures/action-that-skips-its-call-of-the-inner-action-action.yml");
 
-const CALLED_WORKFLOW: &str = indoc! {r#"
-    on: workflow_call
-    permissions: {}
-    jobs:
-      build:
-        runs-on: ubuntu-latest
-        steps:
-          - run: echo
-"#};
+const CALLED_WORKFLOW: &str = include_str!("fixtures/called-workflow-with-one-script-workflow.yml");
 
 struct CallingProject {
     project: Project,
     inner: DocumentId,
     called_workflow: DocumentId,
-    calls: Vec<(String, Location)>,
+    calls: Vec<(String, UsesSiteId)>,
 }
 
 impl CallingProject {
@@ -212,8 +104,8 @@ impl CallingProject {
     }
 }
 
-fn job_of(call: Location) -> String {
-    CALLING_WORKFLOW[..call.span.start().to_usize()]
+fn job_of(call: &UsesSite<'_>) -> String {
+    CALLING_WORKFLOW[..call.location.span.start().to_usize()]
         .lines()
         .rev()
         .find(|line| line.starts_with("  ") && !line.starts_with("   "))
@@ -224,7 +116,7 @@ fn job_of(call: Location) -> String {
 fn action(builder: &mut ProjectBuilder, name: &str, text: &str) -> (DocumentId, Action) {
     let manifest = builder
         .add_remote_document(
-            format!("github.com/octo/{name}/action.yml@v1"),
+            &file_on_github(&format!("octo/{name}"), "action.yml", "v1"),
             text,
             DocumentKind::ActionManifest,
             DocumentRole::ActionReferencedByUses,
@@ -256,7 +148,7 @@ fn calling_project() -> CallingProject {
     let (_, skipping_outer_action) = action(&mut builder, "skipping-outer", SKIPPING_OUTER_ACTION);
     let called_workflow = builder
         .add_remote_document(
-            "github.com/octo/flows/.github/workflows/called.yml@v1",
+            &file_on_github("octo/flows", ".github/workflows/called.yml", "v1"),
             CALLED_WORKFLOW,
             DocumentKind::Workflow,
             DocumentRole::ReusableWorkflowReferencedByUses,
@@ -285,19 +177,10 @@ fn calling_project() -> CallingProject {
         builder.resolve_uses(site, resolution).unwrap();
     }
     let project = builder.build();
-    let mut calls: Vec<(String, Location)> = project
-        .uses_sites()
-        .iter()
-        .filter(|site| site.id.document == workflow)
-        .map(|site| {
-            let call = Location {
-                source: site.location.document.source(),
-                span: site.location.span,
-            };
-            (job_of(call), call)
-        })
-        .collect();
-    calls.sort_by_key(|(_, call)| call.span.start());
+    let mut sites = project.uses_sites();
+    sites.retain(|site| site.id.document == workflow);
+    sites.sort_by_key(|site| site.location.span.start());
+    let calls = sites.iter().map(|site| (job_of(site), site.id)).collect();
     CallingProject {
         project,
         inner,
@@ -309,15 +192,15 @@ fn calling_project() -> CallingProject {
 #[test]
 fn each_call_chain_has_the_outcome_its_conditions_give() {
     let calling = calling_project();
+    let call_chains = CallChains::new(&calling.project);
     let outcomes: Vec<(&str, Option<CallChainOutcome>)> = calling
         .calls
         .iter()
         .map(|(job, call)| {
             (
                 job.as_str(),
-                call_chain_outcome(
-                    &calling.project,
-                    *call,
+                call_chains.call_chain_outcome(
+                    &calling.project.uses_site(*call).unwrap(),
                     calling.origin_of(job),
                     EvaluationPoint::StepRun,
                 ),

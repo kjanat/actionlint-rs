@@ -1,0 +1,9 @@
+name: Many calls
+description: d
+inputs:
+  text:
+    description: d
+runs:
+  using: composite
+  steps:
+    - CALLS

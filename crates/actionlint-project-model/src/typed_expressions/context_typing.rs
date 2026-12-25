@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use actionlint_github_actions_expressions::builtin_context_types::{
     github_context_type, github_context_type_with_event, job_context_type, runner_context_type,
     secrets_context_type, strategy_context_type, string_map_type,
@@ -14,10 +16,13 @@ use actionlint_github_actions_expressions::type_inference::{
 use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
 use actionlint_workflow_documents::model::{
     ActionExecution, ActionManifest, Job, JobKind, Matrix, MatrixCombination, RawValue,
-    RawValueKind, ScalarValue, Step, StepExecution, StepSequenceItems, Strategy, Templated,
+    RawValueKind, ScalarValue, Step, StepExecution, StepSequenceItems, Templated,
     TemplatedMappingEntry, TriggerConfiguration, Workflow, WorkflowCallInputType,
     WorkflowDispatchInputDefinition, WorkflowDispatchInputType, WorkflowDispatchInputs,
     steps_in_sequence,
+};
+use actionlint_workflow_documents::model_queries::{
+    MatrixDomains, MatrixKeyValues, matrix_domains_of,
 };
 
 use crate::documents::ProjectDocument;
@@ -91,7 +96,7 @@ pub(crate) fn job_context_types_without_steps(
     let matrix = MatrixValueTyping {
         strategy_contexts: &strategy_contexts,
     }
-    .matrix_context_type(job.strategy.as_ref());
+    .matrix_context_type(job);
     strategy_contexts.with_context(ContextName::Matrix, matrix)
 }
 
@@ -399,8 +404,8 @@ struct MatrixValueTyping<'contexts> {
 }
 
 impl MatrixValueTyping<'_> {
-    fn matrix_context_type(&self, strategy: Option<&Templated<Strategy>>) -> ValueType {
-        let Some(strategy) = strategy else {
+    fn matrix_context_type(&self, job: &Job) -> ValueType {
+        let Some(strategy) = &job.strategy else {
             return ObjectType::strict().into_value_type();
         };
         let Templated::Literal(strategy) = strategy else {
@@ -408,14 +413,16 @@ impl MatrixValueTyping<'_> {
         };
         match &strategy.value.matrix {
             None => ObjectType::strict().into_value_type(),
-            Some(Templated::Literal(matrix)) => self.literal_matrix_type(&matrix.value),
+            Some(Templated::Literal(matrix)) => {
+                self.literal_matrix_type(&matrix.value, &ListedMatrixValues::of(job))
+            }
             Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
                 ObjectType::loose().into_value_type()
             }
         }
     }
 
-    fn literal_matrix_type(&self, matrix: &Matrix) -> ValueType {
+    fn literal_matrix_type(&self, matrix: &Matrix, listed: &ListedMatrixValues) -> ValueType {
         let mut object = ObjectType::strict();
         for axis in &matrix.axes {
             match axis {
@@ -455,7 +462,7 @@ impl MatrixValueTyping<'_> {
                     let Templated::Literal(combination) = combination else {
                         return ObjectType::loose().into_value_type();
                     };
-                    match self.add_combination(object, &combination.value) {
+                    match self.add_combination(object, &combination.value, listed) {
                         Some(extended) => object = extended,
                         None => return ObjectType::loose().into_value_type(),
                     }
@@ -472,12 +479,15 @@ impl MatrixValueTyping<'_> {
         &self,
         mut object: ObjectType,
         combination: &MatrixCombination,
+        listed: &ListedMatrixValues,
     ) -> Option<ObjectType> {
         for entry in combination {
             let TemplatedMappingEntry::Named { name, value } = entry else {
                 return None;
             };
-            object = add_merged_property(object, &name.value, self.raw_value_type(value));
+            if listed.hold(&name.value, value) {
+                object = add_merged_property(object, &name.value, self.raw_value_type(value));
+            }
         }
         Some(object)
     }
@@ -527,6 +537,45 @@ impl MatrixValueTyping<'_> {
             },
         )
         .value_type
+    }
+}
+
+/// The places of the values that the domain of each matrix key lists. A domain lists equal values
+/// once, and equal values have the same type.
+///
+/// GitHub keeps the original value of a combination that an entry extends.
+///
+/// ```yaml
+/// value: [1, 2]
+/// include: [{ value: '1', extra: added }]   # run 51800636743 kept the number 1
+/// ```
+struct ListedMatrixValues {
+    /// A key without an entry has values that an expression decides.
+    by_key: HashMap<String, HashSet<*const RawValue>>,
+}
+
+impl ListedMatrixValues {
+    fn of(job: &Job) -> Self {
+        let keys = match matrix_domains_of(job) {
+            MatrixDomains::Keys(keys) => keys,
+            MatrixDomains::NoMatrix | MatrixDomains::Undetermined => Vec::new(),
+        };
+        let places = keys.into_iter().filter_map(|domain| match domain.values {
+            MatrixKeyValues::Enumerated(values) => {
+                let places = values.into_iter().map(std::ptr::from_ref).collect();
+                Some((domain.name.to_ascii_lowercase(), places))
+            }
+            MatrixKeyValues::Undetermined => None,
+        });
+        Self {
+            by_key: places.collect(),
+        }
+    }
+
+    fn hold(&self, name: &str, value: &RawValue) -> bool {
+        self.by_key
+            .get(&name.to_ascii_lowercase())
+            .is_none_or(|places| places.contains(&std::ptr::from_ref(value)))
     }
 }
 

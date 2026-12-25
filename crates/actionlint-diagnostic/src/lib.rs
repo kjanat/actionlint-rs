@@ -19,7 +19,8 @@ pub use crate::completeness::{
     Completeness, IncompleteRuleAnalysis, IncompletenessNote, UnevaluatedPlace, UnevaluatedReason,
 };
 pub use crate::diagnostic::{
-    Blocking, Diagnostic, DiagnosticWording, GithubRejection, Location, ReportedText, Severity,
+    Blocking, Diagnostic, DiagnosticWording, GithubRejection, Location, MergedDiagnostic,
+    ReportedText, Severity,
 };
 pub use crate::distinct_values::DistinctValues;
 pub use crate::fix::{Fix, FixApplicability, InvalidFix, TextEdit};

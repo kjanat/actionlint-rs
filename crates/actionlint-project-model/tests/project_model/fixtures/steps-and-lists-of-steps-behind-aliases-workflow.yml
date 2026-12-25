@@ -1,0 +1,30 @@
+on: push
+permissions: {}
+jobs:
+  skipped:
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - &Step
+        uses: octo/setup@v1
+  runs-the-step-of-the-skipped-job:
+    runs-on: ubuntu-latest
+    steps:
+      - *Step
+  runs-the-step-on-a-tag:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - *Step
+  tolerates-its-steps:
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps: &Steps
+      - uses: octo/setup@v1
+  runs-the-steps-of-the-tolerant-job:
+    runs-on: ubuntu-latest
+    steps: *Steps
+  skips-the-steps-of-the-tolerant-job:
+    needs: skipped
+    runs-on: ubuntu-latest
+    steps: *Steps

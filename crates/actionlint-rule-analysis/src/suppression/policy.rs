@@ -9,13 +9,19 @@ use actionlint_diagnostic::{
 use actionlint_glob_matching::{
     FilterPattern, FilterPatternKind, FilterPatternProblems, parse_filter_pattern,
 };
-use actionlint_project_model::{DocumentId, DocumentOrigin, Project, ProjectDocument};
+use actionlint_project_model::{
+    CallChains, DocumentId, DocumentOrigin, Project, ProjectDocument, calls_at,
+};
 use actionlint_source_text::{ByteOffset, RangeLookup, SourceId, Span};
 use actionlint_workflow_documents::model::{JobKind, StepExecution, Templated};
 
 use crate::finding_completion::{
     RemoteFindingVisibility, document_of, remote_origin, with_dependency_blocking,
     without_what_a_constant_false_condition_skips,
+};
+use crate::findings_on_the_calling_line::{
+    calls_that_decide_the_suppression, finding_on_each_calling_line,
+    joined_with_findings_on_calling_lines,
 };
 use crate::legacy_rule_names::LegacyRuleNames;
 use crate::project_analysis::sort_diagnostics;
@@ -375,6 +381,7 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
     policy: &SuppressionPolicy,
 ) -> Result<PolicyOutcome, InvalidIdentifier> {
     let identifiers = PolicyIdentifiers::new()?;
+    let call_chains = CallChains::new(project);
     let mut outcome = PolicyOutcome::default();
     let mut directives = DirectiveUses::default();
     for document in project
@@ -408,7 +415,9 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
     for withheld in withheld_findings
         .into_iter()
         .filter(is_decided)
-        .filter_map(|withheld| without_what_a_constant_false_condition_skips(project, withheld))
+        .filter_map(|withheld| {
+            without_what_a_constant_false_condition_skips(&call_chains, withheld)
+        })
     {
         decide(
             project,
@@ -418,11 +427,13 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
             &mut configured_matches,
         );
     }
+    let mut on_calling_lines = Vec::new();
     for diagnostic in diagnostics {
         if !is_decided(&diagnostic) {
             continue;
         }
-        let Some(diagnostic) = without_what_a_constant_false_condition_skips(project, diagnostic)
+        let Some(diagnostic) =
+            without_what_a_constant_false_condition_skips(&call_chains, diagnostic)
         else {
             continue;
         };
@@ -434,7 +445,10 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
             &mut configured_matches,
         ) {
             Decision::Keep(diagnostic) => {
-                if policy.remote_findings == RemoteFindingVisibility::OnlyFindingsThatFailTheRun
+                if let Some(findings) = finding_on_each_calling_line(&call_chains, rules, &diagnostic) {
+                    on_calling_lines.extend(findings);
+                } else if policy.remote_findings
+                    == RemoteFindingVisibility::OnlyFindingsThatFailTheRun
                     && remote_origin(project, &diagnostic).is_some()
                     && diagnostic.github_rejection().is_none()
                     && diagnostic.rule().namespace().is_none()
@@ -443,7 +457,7 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
                 } else {
                     outcome
                         .diagnostics
-                        .push(with_dependency_blocking(project, diagnostic));
+                        .push(with_dependency_blocking(&call_chains, diagnostic));
                 }
             }
             Decision::Suppress {
@@ -455,6 +469,8 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
             }),
         }
     }
+    outcome.diagnostics =
+        joined_with_findings_on_calling_lines(project, outcome.diagnostics, on_calling_lines);
     let analyses_that_directives_ask_for = if directives.uses.is_empty() {
         &[]
     } else {
@@ -574,8 +590,8 @@ fn decide(
     let mut suppressed_calls = DistinctValues::default();
     let mut first_suppression = None;
     for call in diagnostic.reported_through() {
-        let caller = document_of(project, *call)
-            .filter(|caller| caller.first_uses_site_written_at(call.span).is_some());
+        let caller =
+            document_of(project, *call).filter(|_| !calls_at(project, *call).is_empty());
         let Some(caller) = caller else {
             continue;
         };
@@ -610,16 +626,16 @@ fn decide(
     }
     match first_suppression {
         Some(suppression) if suppressible => {
-            let kept = diagnostic
-                .clone()
-                .without_reported_through(suppressed_calls.as_slice());
-            if kept.reported_through().is_empty() {
+            if calls_that_decide_the_suppression(project, &diagnostic)
+                .iter()
+                .all(|call| suppressed_calls.contains(call))
+            {
                 Decision::Suppress {
                     diagnostic,
                     suppression,
                 }
             } else {
-                Decision::Keep(kept)
+                Decision::Keep(diagnostic.without_reported_through(suppressed_calls.as_slice()))
             }
         }
         Some(_) | None => Decision::Keep(diagnostic),

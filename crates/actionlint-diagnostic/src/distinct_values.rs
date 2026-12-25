@@ -38,12 +38,32 @@ impl<Value: Clone + Eq + Hash> DistinctValues<Value> {
         });
     }
 
+    pub fn contains(&self, value: &Value) -> bool {
+        self.known.contains(value)
+    }
+
     pub fn as_slice(&self) -> &[Value] {
         &self.in_order
     }
 
     pub fn into_vec(self) -> Vec<Value> {
         self.in_order
+    }
+}
+
+impl<Value: Clone + Eq + Hash> Extend<Value> for DistinctValues<Value> {
+    fn extend<Values: IntoIterator<Item = Value>>(&mut self, values: Values) {
+        for value in values {
+            self.add(value);
+        }
+    }
+}
+
+impl<Value: Clone + Eq + Hash> FromIterator<Value> for DistinctValues<Value> {
+    fn from_iter<Values: IntoIterator<Item = Value>>(values: Values) -> Self {
+        let mut distinct = Self::default();
+        distinct.extend(values);
+        distinct
     }
 }
 

@@ -4,8 +4,8 @@ use crate::lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblemKind,
 };
 use crate::model::{
-    MappingPosition, StepExecution, StepExecutionCandidate, StepSequenceItem, Templated,
-    TemplatedMappingEntry, WaitAllValue, recognised_keys,
+    LiteralActionInput, MappingPosition, StepExecution, StepExecutionCandidate, StepSequenceItem,
+    Templated, TemplatedMappingEntry, WaitAllValue, recognised_keys,
 };
 use indoc::indoc;
 
@@ -73,7 +73,7 @@ fn run_and_uses_steps_lower_every_key() {
     let TemplatedMappingEntry::Named { name, value } = &inputs.entries[0] else {
         panic!()
     };
-    similar_asserts::assert_eq!(actual: (name.value.as_str(), text(value)), expected: ("path", "~/.cache"));
+    similar_asserts::assert_eq!(actual: (name.value.as_str(), literal(value)), expected: ("path", &LiteralActionInput::Text("~/.cache".to_owned())));
     assert!(!uses.background.as_ref().unwrap().value);
     assert!(uses.condition.is_some());
     assert!(uses.timeout_minutes.is_some());

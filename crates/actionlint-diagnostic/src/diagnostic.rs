@@ -2,7 +2,9 @@ use std::collections::HashSet;
 
 use actionlint_source_text::{SourceId, Span};
 
-use crate::{DiagnosticCode, Fix, LifecyclePolicyEnforcement, LifecycleReport, RuleId};
+use crate::{
+    DiagnosticCode, DistinctValues, Fix, LifecyclePolicyEnforcement, LifecycleReport, RuleId,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Severity {
@@ -46,10 +48,14 @@ pub struct Location {
 /// The words of a finding: a statement of what is wrong, and an optional help text that says
 /// what to do about it or what is valid instead.
 ///
-/// A report shows the two parts apart, so a rule writes each part as its own text.
+/// The statement of a finding on a `uses:` line can say what the called file does to the run. The
+/// cause then says what is wrong at the first place in that file.
+///
+/// A report shows the parts apart, so a rule writes each part as its own text.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DiagnosticWording {
     statement: String,
+    cause: Option<String>,
     help: Option<String>,
 }
 
@@ -57,8 +63,15 @@ impl DiagnosticWording {
     pub fn stating(statement: impl Into<String>) -> Self {
         Self {
             statement: statement.into(),
+            cause: None,
             help: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_cause(mut self, cause: impl Into<String>) -> Self {
+        self.cause = Some(cause.into());
+        self
     }
 
     #[must_use]
@@ -69,6 +82,10 @@ impl DiagnosticWording {
 
     pub fn statement(&self) -> &str {
         &self.statement
+    }
+
+    pub fn cause(&self) -> Option<&str> {
+        self.cause.as_deref()
     }
 
     pub fn help(&self) -> Option<&str> {
@@ -95,6 +112,7 @@ pub struct Diagnostic {
     severity: Severity,
     wording: DiagnosticWording,
     origin: Location,
+    found_inside: Vec<Location>,
     reported_through: Vec<Location>,
     related_locations: Vec<Location>,
     fixes: Vec<Fix>,
@@ -118,6 +136,7 @@ impl Diagnostic {
             severity,
             wording: wording.into(),
             origin,
+            found_inside: Vec::new(),
             reported_through: Vec::new(),
             related_locations: Vec::new(),
             fixes: Vec::new(),
@@ -165,6 +184,18 @@ impl Diagnostic {
         })
     }
 
+    /// Adds a place of a problem that stands in a file which the origin calls.
+    pub fn with_place_found_inside(mut self, location: Location) -> Self {
+        self.found_inside.push(location);
+        self
+    }
+
+    /// The places of the problem in a called file, when the origin is the `uses:` line that calls
+    /// it. The wording is about the first one.
+    pub fn found_inside(&self) -> &[Location] {
+        &self.found_inside
+    }
+
     pub fn with_reported_through(mut self, location: Location) -> Self {
         self.reported_through.push(location);
         self
@@ -189,24 +220,6 @@ impl Diagnostic {
 
     pub fn with_fix(mut self, fix: Fix) -> Self {
         self.fixes.push(fix);
-        self
-    }
-
-    /// This finding with the locations and the fixes of another report of it.
-    pub fn merged_with(mut self, other: &Self) -> Self {
-        for (locations, of_the_other) in [
-            (&mut self.reported_through, &other.reported_through),
-            (&mut self.related_locations, &other.related_locations),
-        ] {
-            locations.extend(of_the_other);
-            locations.sort_unstable();
-            locations.dedup();
-        }
-        for fix in &other.fixes {
-            if !self.fixes.contains(fix) {
-                self.fixes.push(fix.clone());
-            }
-        }
         self
     }
 
@@ -248,6 +261,11 @@ impl Diagnostic {
         self.wording.statement()
     }
 
+    /// What is wrong at the first place of `found_inside`.
+    pub fn cause(&self) -> Option<&str> {
+        self.wording.cause()
+    }
+
     pub fn help(&self) -> Option<&str> {
         self.wording.help()
     }
@@ -266,6 +284,70 @@ impl Diagnostic {
 
     pub fn fixes(&self) -> &[Fix] {
         &self.fixes
+    }
+}
+
+/// One finding that many reports name, each with locations and fixes of its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MergedDiagnostic {
+    first_report: Diagnostic,
+    locations_of_every_report: Option<LocationsOfEveryReport>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LocationsOfEveryReport {
+    found_inside: DistinctValues<Location>,
+    reported_through: DistinctValues<Location>,
+    related_locations: DistinctValues<Location>,
+}
+
+impl MergedDiagnostic {
+    pub fn new(first_report: Diagnostic) -> Self {
+        Self {
+            first_report,
+            locations_of_every_report: None,
+        }
+    }
+
+    pub fn first_report(&self) -> &Diagnostic {
+        &self.first_report
+    }
+
+    pub fn add(&mut self, report: &Diagnostic) {
+        let first = &mut self.first_report;
+        let locations =
+            self.locations_of_every_report
+                .get_or_insert_with(|| LocationsOfEveryReport {
+                    found_inside: first.found_inside.iter().copied().collect(),
+                    reported_through: first.reported_through.iter().copied().collect(),
+                    related_locations: first.related_locations.iter().copied().collect(),
+                });
+        for (known, reported) in [
+            (&mut locations.found_inside, &report.found_inside),
+            (&mut locations.reported_through, &report.reported_through),
+            (&mut locations.related_locations, &report.related_locations),
+        ] {
+            known.extend(reported.iter().copied());
+        }
+        for fix in &report.fixes {
+            if !first.fixes.contains(fix) {
+                first.fixes.push(fix.clone());
+            }
+        }
+    }
+
+    /// The first report with the locations and the fixes of every report. A finding with more than
+    /// one report holds the calls and the related locations in ascending order.
+    pub fn into_diagnostic(self) -> Diagnostic {
+        let mut merged = self.first_report;
+        if let Some(locations) = self.locations_of_every_report {
+            merged.found_inside = locations.found_inside.into_vec();
+            merged.reported_through = locations.reported_through.into_vec();
+            merged.reported_through.sort_unstable();
+            merged.related_locations = locations.related_locations.into_vec();
+            merged.related_locations.sort_unstable();
+        }
+        merged
     }
 }
 
@@ -372,20 +454,27 @@ mod tests {
         );
         let first_report = finding
             .clone()
+            .with_place_found_inside(location(3, 8, 9))
             .with_reported_through(location(1, 7, 8))
             .with_related_location(location(2, 3, 5))
             .with_fix(titled("Pin it"));
         let second_report = finding
             .clone()
+            .with_place_found_inside(location(3, 0, 1))
+            .with_place_found_inside(location(3, 8, 9))
             .with_reported_through(location(1, 5, 6))
             .with_reported_through(location(1, 7, 8))
             .with_related_location(location(2, 3, 5))
             .with_related_location(location(2, 0, 2))
             .with_fix(titled("Remove it"))
             .with_fix(titled("Pin it"));
+        let mut merged = MergedDiagnostic::new(first_report);
+        merged.add(&second_report);
         similar_asserts::assert_eq!(
-            actual: first_report.merged_with(&second_report),
+            actual: merged.into_diagnostic(),
             expected: finding
+                .with_place_found_inside(location(3, 8, 9))
+                .with_place_found_inside(location(3, 0, 1))
                 .with_reported_through(location(1, 5, 6))
                 .with_reported_through(location(1, 7, 8))
                 .with_related_location(location(2, 0, 2))

@@ -1,0 +1,11 @@
+name: rustup toolchain install
+description: d
+inputs:
+  toolchain:
+    description: d
+    default: stable
+runs:
+  using: composite
+  steps:
+    - run: rustup toolchain install
+      shell: bash

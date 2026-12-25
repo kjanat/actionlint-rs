@@ -1,0 +1,10 @@
+name: Setup
+description: d
+inputs:
+  mode:
+    default: quick
+runs:
+  using: composite
+  steps:
+    - FIRST_STEP
+    - SECOND_STEP

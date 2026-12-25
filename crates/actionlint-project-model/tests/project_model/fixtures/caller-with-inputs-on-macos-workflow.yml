@@ -1,0 +1,7 @@
+on: push
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: octo/setup@v1
+        with: INPUTS

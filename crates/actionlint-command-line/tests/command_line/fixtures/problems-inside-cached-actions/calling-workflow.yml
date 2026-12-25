@@ -1,0 +1,14 @@
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: octo-org/fails@0123456789abcdef0123456789abcdef01234567
+      - uses: octo-org/fails-in-another-mode@0123456789abcdef0123456789abcdef01234567
+      - uses: octo-org/calls-a-tag@0123456789abcdef0123456789abcdef01234567
+      - uses: octo-org/calls-a-tag@v1
+      - uses: octo-org/misspells-a-key@0123456789abcdef0123456789abcdef01234567
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: octo-org/not-in-the-cache@0123456789abcdef0123456789abcdef01234567

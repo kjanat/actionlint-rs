@@ -327,9 +327,7 @@ impl Lowerer {
                             allowed,
                             Emptiness::Forbidden,
                             LooseMappingDefinition::StepWith,
-                            |lowerer, value| {
-                                lowerer.templated_text(value, allowed, Emptiness::Allowed)
-                            },
+                            |lowerer, value| lowerer.templated_action_input(value, allowed),
                         )
                     })
                 }),

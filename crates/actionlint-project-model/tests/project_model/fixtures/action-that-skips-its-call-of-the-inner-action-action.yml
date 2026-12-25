@@ -1,0 +1,7 @@
+name: Skipping outer
+description: d
+runs:
+  using: composite
+  steps:
+    - if: ${{ false }}
+      uses: octo/inner@v1

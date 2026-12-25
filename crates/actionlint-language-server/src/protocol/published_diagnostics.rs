@@ -10,7 +10,7 @@ use actionlint_project_model::{
     ActionDeclaration, DocumentOrigin, EvaluationPoint, Project, ProjectDocument, UsesResolution,
 };
 use actionlint_rule_analysis::finding_completion::evaluation_point_of;
-use actionlint_source_text::SourceId;
+use actionlint_source_text::{ColumnUnit, SourceId};
 use actionlint_workflow_documents::model::UsesReference;
 use indoc::formatdoc;
 use lsp_types::{
@@ -30,6 +30,7 @@ use crate::protocol::remote_document_files::RemoteDocumentFiles;
 const DIAGNOSTIC_SOURCE: &str = "actionlint";
 const REPORTED_THROUGH_MESSAGE: &str = "the finding is reported through this location";
 pub const RELATED_LOCATION_MESSAGE: &str = "the finding refers to this location";
+pub const PLACE_FOUND_INSIDE_MESSAGE: &str = "the problem stands here";
 /// A finding behind many aliases is reported through each of them, and an editor keeps every
 /// related location of every diagnostic.
 const MOST_RELATED_LOCATIONS_OF_ONE_DIAGNOSTIC: usize = 100;
@@ -298,8 +299,9 @@ fn files_the_finding_depends_on(
         project,
         diagnostic.origin(),
         diagnostic
-            .reported_through()
+            .found_inside()
             .iter()
+            .chain(diagnostic.reported_through())
             .chain(diagnostic.related_locations()),
         origin_path,
     )
@@ -342,15 +344,22 @@ fn lsp_severity(severity: Severity) -> DiagnosticSeverity {
     }
 }
 
+fn statement_with_its_cause(diagnostic: &Diagnostic) -> String {
+    match diagnostic.cause() {
+        Some(cause) => format!("{}: {cause}", diagnostic.message()),
+        None => diagnostic.message().to_owned(),
+    }
+}
+
 fn editor_message_of(diagnostic: &Diagnostic) -> String {
+    let statement = statement_with_its_cause(diagnostic);
     match diagnostic.help() {
         Some(help) => formatdoc! {r#"
             {statement}
 
-            help: {help}"#,
-            statement = diagnostic.message(),
+            help: {help}"#
         },
-        None => diagnostic.message().to_owned(),
+        None => statement,
     }
 }
 
@@ -494,6 +503,20 @@ fn syntax_context_of(project: &Project, origin: Location) -> FindingSyntaxContex
     ParsedYamlText::new(document.source(), &document.layout().yaml_stream).context_of(origin.span)
 }
 
+fn message_naming_a_place_without_uri(
+    project: &Project,
+    location: Location,
+    path: &Path,
+) -> String {
+    let line = project
+        .source(location.source)
+        .and_then(|source| source.line_column(location.span.start(), ColumnUnit::Utf8Bytes))
+        .map_or_else(String::new, |position| {
+            format!(":{}", position.one_based_line)
+        });
+    format!("the problem stands at {}{line}", path.display())
+}
+
 fn published_diagnostic(
     project: &Project,
     diagnostic: &Diagnostic,
@@ -508,10 +531,19 @@ fn published_diagnostic(
     let most_related_locations = MOST_RELATED_LOCATIONS_OF_ONE_DOCUMENT
         .saturating_sub(already_in_the_document)
         .min(MOST_RELATED_LOCATIONS_OF_ONE_DIAGNOSTIC);
+    let related_location_count = diagnostic.found_inside().len()
+        + diagnostic.reported_through().len()
+        + diagnostic.related_locations().len();
     let mut related_information = diagnostic
-        .reported_through()
+        .found_inside()
         .iter()
-        .map(|location| (location, REPORTED_THROUGH_MESSAGE))
+        .map(|location| (location, PLACE_FOUND_INSIDE_MESSAGE))
+        .chain(
+            diagnostic
+                .reported_through()
+                .iter()
+                .map(|location| (location, REPORTED_THROUGH_MESSAGE)),
+        )
         .chain(
             diagnostic
                 .related_locations()
@@ -519,19 +551,32 @@ fn published_diagnostic(
                 .map(|location| (location, RELATED_LOCATION_MESSAGE)),
         )
         .take(most_related_locations)
-        .map(|(location, message)| {
-            place(project, *location, uri_of).map(|placed| DiagnosticRelatedInformation {
-                location: lsp_types::Location {
-                    uri: placed.uri,
-                    range: placed.range,
-                },
-                message: message.to_owned(),
-            })
-        })
+        .map(
+            |(location, message)| match place(project, *location, uri_of) {
+                Ok(placed) => Ok(DiagnosticRelatedInformation {
+                    location: lsp_types::Location {
+                        uri: placed.uri,
+                        range: placed.range,
+                    },
+                    message: message.to_owned(),
+                }),
+                Err(UnplacedLocationReason::PathHasNoFileUri(path))
+                    if message == PLACE_FOUND_INSIDE_MESSAGE =>
+                {
+                    Ok(DiagnosticRelatedInformation {
+                        location: lsp_types::Location {
+                            uri: origin.uri.clone(),
+                            range: origin.range,
+                        },
+                        message: message_naming_a_place_without_uri(project, *location, &path),
+                    })
+                }
+                Err(reason) => Err(reason),
+            },
+        )
         .collect::<Result<Vec<_>, _>>()?;
     let published_related_locations = related_information.len();
-    let left_out = diagnostic.reported_through().len() + diagnostic.related_locations().len()
-        - published_related_locations;
+    let left_out = related_location_count - published_related_locations;
     if left_out > 0 {
         related_information.push(DiagnosticRelatedInformation {
             location: lsp_types::Location {
@@ -570,7 +615,7 @@ fn published_diagnostic(
         PublishedDiagnostic {
             rule,
             code,
-            statement: diagnostic.message().to_owned(),
+            statement: statement_with_its_cause(diagnostic),
             help: diagnostic.help().map(str::to_owned),
             reported_text: diagnostic.reported_text(),
             github_verdict: FindingGithubVerdict {
@@ -918,6 +963,69 @@ mod tests {
     }
 
     #[test]
+    fn a_place_in_a_called_file_is_related_information_there_or_a_message_that_names_it() {
+        const MANIFEST: &str = "github.com/octo/a/action.yml@v1";
+        let mut builder = ProjectBuilder::new();
+        let workflow = builder.add_source("/repository/a.yml", "uses\n").unwrap();
+        let manifest = builder
+            .add_source(MANIFEST, concat!("name\n", "runs\n"))
+            .unwrap();
+        let checked = CheckedProject {
+            project: builder.build(),
+            analysis: AnalysisReport::new(Completeness::complete()).with_diagnostics(vec![
+                diagnostic(location(workflow, 0, 4))
+                    .with_place_found_inside(location(manifest, 5, 9)),
+            ]),
+            plugin_failures: Vec::new(),
+            unavailable_plugins: Vec::new(),
+            hidden_remote_findings: 0,
+            cache_directory: None,
+        };
+        let related_information = |uri_of: &dyn Fn(&Path) -> Option<Uri>| {
+            let published = published_analysis(
+                std::slice::from_ref(&checked),
+                uri_of,
+                &WithoutRemoteDocumentFiles,
+                PathConvention::Posix,
+            );
+            published.files[0].diagnostics[0]
+                .diagnostic
+                .related_information
+                .as_ref()
+                .unwrap()
+                .iter()
+                .map(|related| {
+                    (
+                        related.location.uri.as_str().to_owned(),
+                        related.location.range.start.line,
+                        related.message.clone(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        similar_asserts::assert_eq!(
+            actual: [
+                related_information(&|path| Some(uri(&format!("file:///{}", path.display())))),
+                related_information(&|path| {
+                    (path != Path::new(MANIFEST)).then(|| uri("file:///repository/a.yml"))
+                }),
+            ],
+            expected: [
+                vec![(
+                    format!("file:///{MANIFEST}"),
+                    1,
+                    PLACE_FOUND_INSIDE_MESSAGE.to_owned()
+                )],
+                vec![(
+                    "file:///repository/a.yml".to_owned(),
+                    0,
+                    format!("the problem stands at {MANIFEST}:2")
+                )],
+            ]
+        );
+    }
+
+    #[test]
     fn a_finding_publishes_its_first_hundred_related_locations_and_the_number_of_the_others() {
         let mut builder = ProjectBuilder::new();
         let source = builder.add_source("/repository/a.yml", "aé\n").unwrap();
@@ -1069,7 +1177,7 @@ mod tests {
     }
 
     #[test]
-    fn the_editor_message_of_a_finding_with_help_holds_the_statement_a_blank_line_and_the_help() {
+    fn the_editor_message_holds_the_statement_with_its_cause_a_blank_line_and_the_help() {
         let mut builder = ProjectBuilder::new();
         let first = builder.add_source("/repository/a.yml", "aé\n").unwrap();
         let project = builder.build();
@@ -1080,11 +1188,12 @@ mod tests {
                 Severity::Information,
                 origin,
                 DiagnosticWording::stating("job id is invalid")
+                    .with_cause("it starts with a digit")
                     .with_help(r#"an id starts with an ASCII letter or "_""#),
             )
         };
         let editor_message = indoc! {r#"
-            job id is invalid
+            job id is invalid: it starts with a digit
 
             help: an id starts with an ASCII letter or "_""#};
         let checked = CheckedProject {

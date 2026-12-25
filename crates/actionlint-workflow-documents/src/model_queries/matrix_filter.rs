@@ -8,6 +8,25 @@ use actionlint_github_actions_expressions::syntax::ComparisonOperator;
 
 use crate::model::{RawValue, RawValueKind, ScalarValue};
 
+/// Whether a matrix value passes the filter that an `include` or `exclude` entry gives for its key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MatrixFilterResult {
+    Matches,
+    Differs,
+    /// An expression in the value or in the filter decides it when the workflow runs.
+    Undecidable,
+}
+
+impl MatrixFilterResult {
+    fn of_all_parts(results: impl Iterator<Item = Self>) -> Self {
+        results.fold(Self::Matches, |combined, result| match (combined, result) {
+            (Self::Differs, _) | (_, Self::Differs) => Self::Differs,
+            (Self::Undecidable, _) | (_, Self::Undecidable) => Self::Undecidable,
+            (Self::Matches, Self::Matches) => Self::Matches,
+        })
+    }
+}
+
 #[derive(Clone, Copy)]
 enum FilterTarget<'value> {
     Value(&'value RawValue),
@@ -15,24 +34,30 @@ enum FilterTarget<'value> {
     Undecidable,
 }
 
-/// Whether an `exclude` entry that gives `filter` for a matrix key takes `value` of that key out.
-/// A part of the value or of the filter that holds an expression counts as a match.
+/// Compares `value` of a matrix key with the `filter` that an `include` or `exclude` entry gives
+/// for that key.
 ///
-/// `MatrixFilter` in the runner compares each leaf of the filter with `matrix[path] == literal`,
-/// and GitHub started the jobs that this comparison keeps.
+/// `MatrixFilter` in the runner compares each leaf of the filter with `matrix[path] == literal`.
+/// GitHub takes a combination out when an `exclude` entry matches it, and gives it the extra keys
+/// of an `include` entry that matches it.
 ///
 /// ```yaml
-/// value: [One, two]                       # run 51783770274 started only "two"
-/// exclude: [{ value: one }]
+/// value: [One, two]
+/// exclude: [{ value: one }]                 # run 51783770274 started only "two"
+/// include: [{ value: one, extra: added }]   # run 51800636628 gave `extra` to "One"
 ///
-/// value: [1, 2]                           # run 51783770379 started only 2
-/// exclude: [{ value: '1' }]
+/// value: [1, 2]
+/// exclude: [{ value: '1' }]                 # run 51783770379 started only 2
+/// include: [{ value: '1', extra: added }]   # run 51800636743 gave `extra` to 1
 ///
-/// value: [{ Name: one }, two]             # run 51783770237 started only "two"
-/// exclude: [{ value: { name: one } }]
+/// value: [{ Name: one }, two]
+/// exclude: [{ value: { name: one } }]       # run 51783770237 started only "two"
+/// include:                                  # run 51800636616 gave `extra` to { Name: one }
+///   - { value: { name: one }, extra: added }
 ///
-/// value: [[one, two], [three, four]]      # run 51783770300 started only [three, four]
-/// exclude: [{ value: [one] }]
+/// value: [[one, two], [three, four]]
+/// exclude: [{ value: [one] }]               # run 51783770300 started only [three, four]
+/// include: [{ value: [one], extra: added }] # run 51800636491 gave `extra` to [one, two]
 /// ```
 ///
 /// - `MatrixFilter`: [`MatrixBuilder.cs`, line 513][matrix-filter]
@@ -40,8 +65,8 @@ enum FilterTarget<'value> {
 ///
 /// [matrix-filter]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs#L513
 /// [matrix-filter-comparison]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs#L609
-pub fn matrix_value_matches_exclude_filter(value: &RawValue, filter: &RawValue) -> bool {
-    matches_filter(FilterTarget::Value(value), filter)
+pub fn compare_matrix_value_with_filter(value: &RawValue, filter: &RawValue) -> MatrixFilterResult {
+    compare_with_filter(FilterTarget::Value(value), filter)
 }
 
 /// The values of a matrix key, arranged for the comparison of many filters with all of them.
@@ -90,13 +115,13 @@ impl<'project> ValuesOfAMatrixKey<'project> {
         of_the_key
     }
 
-    /// Whether [`matrix_value_matches_exclude_filter`] is true for one of the values.
-    pub fn one_matches_the_exclude_filter(&self, filter: &RawValue) -> bool {
+    /// Whether [`compare_matrix_value_with_filter`] finds a value that matches the filter, or one
+    /// where an expression decides it.
+    pub fn one_may_match(&self, filter: &RawValue) -> bool {
         let RawValueKind::Scalar(literal) = &filter.kind else {
-            return self
-                .values
-                .iter()
-                .any(|value| matrix_value_matches_exclude_filter(value, filter));
+            return self.values.iter().any(|value| {
+                compare_matrix_value_with_filter(value, filter) != MatrixFilterResult::Differs
+            });
         };
         let has = |numbers: &HashSet<u64>| {
             bits_of_number(coerce_to_number(&loose_json_scalar(literal)))
@@ -112,20 +137,23 @@ impl<'project> ValuesOfAMatrixKey<'project> {
     }
 }
 
-fn matches_filter(target: FilterTarget<'_>, filter: &RawValue) -> bool {
+fn compare_with_filter(target: FilterTarget<'_>, filter: &RawValue) -> MatrixFilterResult {
     match &filter.kind {
-        RawValueKind::Mapping(entries) => entries.iter().all(|entry| match entry.literal_key() {
-            Some(key) => matches_filter(member_by_key(target, key), &entry.value),
-            None => true,
-        }),
-        RawValueKind::Sequence(items) => items
-            .iter()
-            .enumerate()
-            .all(|(position, item)| matches_filter(member_by_position(target, position), item)),
-        RawValueKind::Scalar(literal) => leaf_equals(target, literal),
+        RawValueKind::Mapping(entries) => MatrixFilterResult::of_all_parts(entries.iter().map(
+            |entry| match entry.literal_key() {
+                Some(key) => compare_with_filter(member_by_key(target, key), &entry.value),
+                None => MatrixFilterResult::Undecidable,
+            },
+        )),
+        RawValueKind::Sequence(items) => {
+            MatrixFilterResult::of_all_parts(items.iter().enumerate().map(|(position, item)| {
+                compare_with_filter(member_by_position(target, position), item)
+            }))
+        }
+        RawValueKind::Scalar(literal) => compare_leaf(target, literal),
         RawValueKind::SingleExpression(_)
         | RawValueKind::Interpolated(_)
-        | RawValueKind::Unavailable => true,
+        | RawValueKind::Unavailable => MatrixFilterResult::Undecidable,
     }
 }
 
@@ -189,7 +217,7 @@ fn member_by_position(target: FilterTarget<'_>, position: usize) -> FilterTarget
     }
 }
 
-fn leaf_equals(target: FilterTarget<'_>, literal: &ScalarValue) -> bool {
+fn compare_leaf(target: FilterTarget<'_>, literal: &ScalarValue) -> MatrixFilterResult {
     let candidate = match target {
         FilterTarget::Missing => RunnerExpressionValue::Null,
         FilterTarget::Value(RawValue {
@@ -199,7 +227,7 @@ fn leaf_equals(target: FilterTarget<'_>, literal: &ScalarValue) -> bool {
         FilterTarget::Value(RawValue {
             kind: RawValueKind::Mapping(_) | RawValueKind::Sequence(_),
             ..
-        }) => return false,
+        }) => return MatrixFilterResult::Differs,
         FilterTarget::Value(RawValue {
             kind:
                 RawValueKind::SingleExpression(_)
@@ -207,16 +235,18 @@ fn leaf_equals(target: FilterTarget<'_>, literal: &ScalarValue) -> bool {
                 | RawValueKind::Unavailable,
             ..
         })
-        | FilterTarget::Undecidable => return true,
+        | FilterTarget::Undecidable => return MatrixFilterResult::Undecidable,
     };
-    matches!(
-        compare_condition_values(
-            ComparisonOperator::Equal,
-            &candidate,
-            &loose_json_scalar(literal)
-        ),
-        ConditionComparison::Decided(true)
-    )
+    match compare_condition_values(
+        ComparisonOperator::Equal,
+        &candidate,
+        &loose_json_scalar(literal),
+    ) {
+        ConditionComparison::Decided(true) => MatrixFilterResult::Matches,
+        ConditionComparison::Decided(false) | ConditionComparison::IdentityTrackingRequired => {
+            MatrixFilterResult::Differs
+        }
+    }
 }
 
 fn loose_json_scalar(scalar: &ScalarValue) -> RunnerExpressionValue {

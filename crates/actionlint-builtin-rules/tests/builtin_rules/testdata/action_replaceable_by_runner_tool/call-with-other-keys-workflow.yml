@@ -1,0 +1,8 @@
+on: push
+WORKFLOW_KEYS:
+jobs:
+  build:
+    JOB_KEYS:
+    steps:
+      - uses: dtolnay/rust-toolchain@stable
+        STEP_KEYS:

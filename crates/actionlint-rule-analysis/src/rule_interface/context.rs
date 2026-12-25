@@ -4,7 +4,9 @@ use std::hash::Hash;
 use std::rc::Rc;
 
 use actionlint_diagnostic::{GithubRejection, Location};
-use actionlint_project_model::{Project, ProjectDocument, UnavailableReference, UsesLocation};
+use actionlint_project_model::{
+    CallChains, Project, ProjectDocument, UnavailableReference, UsesLocation,
+};
 use actionlint_source_text::SourceId;
 use actionlint_workflow_documents::model::{
     ActionManifest, AliasUseSite, Job, StepSequenceOwner, Workflow,
@@ -128,6 +130,11 @@ impl<'project, S: Subject> RuleContext<'project, S> {
 
     pub fn project(&self) -> &'project Project {
         self.project
+    }
+
+    /// What the calls of the project lead to, which every occurrence shares.
+    pub fn call_chains(&self) -> &CallChains<'project> {
+        self.shared_readings.call_chains()
     }
 
     /// The matrix domains of a job in the document of the scope, which every occurrence shares.

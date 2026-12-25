@@ -1,4 +1,7 @@
-use actionlint_project_model::{DocumentRole, Project, ProjectBuilder, step_sites_of};
+use actionlint_diagnostic::Location;
+use actionlint_project_model::{
+    DocumentRole, Project, ProjectBuilder, calls_at, step_sites_of,
+};
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{DocumentKind, Job, Step};
 
@@ -152,9 +155,14 @@ fn a_uses_value_is_found_where_it_is_written() {
     let document = &project.documents()[0];
     let text = document.source().text();
     let found = |part: &str| {
-        document
-            .first_uses_site_written_at(span_of(text, part))
+        let place = Location {
+            source: document.id().source(),
+            span: span_of(text, part),
+        };
+        calls_at(&project, place)
+            .into_iter()
             .map(|site| site.specification.text.value.clone())
+            .collect::<Vec<_>>()
     };
     similar_asserts::assert_eq!(
         actual: [
@@ -163,9 +171,9 @@ fn a_uses_value_is_found_where_it_is_written() {
             found("called.yml"),
         ],
         expected: [
-            Some("./second".to_owned()),
-            Some("./.github/workflows/called.yml".to_owned()),
-            None,
+            vec!["./second".to_owned()],
+            vec!["./.github/workflows/called.yml".to_owned()],
+            vec![],
         ]
     );
 }

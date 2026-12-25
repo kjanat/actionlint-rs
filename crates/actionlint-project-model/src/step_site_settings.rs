@@ -7,9 +7,9 @@ use actionlint_github_actions_expressions::runner_values::{
     StringConversion, convert_to_predicate_string,
 };
 use actionlint_workflow_documents::model::{
-    ActionHost, Container, Defaults, Job, JobKind, RunDefaults, Step, StepExecution,
-    StepRunningJob, StepSequenceOwner, Templated, TemplatedMappingEntry, UsesActionStep,
-    UsesReference, Workflow,
+    ActionHost, Container, Defaults, Job, JobKind, LiteralActionInput, RunDefaults, Step,
+    StepExecution, StepRunningJob, StepSequenceOwner, Templated, TemplatedMappingEntry,
+    UsesActionStep, UsesReference, Workflow,
 };
 use actionlint_workflow_documents::model_queries::{
     RunnerHosting, RunnerKnowledge, runner_knowledge_of_job,
@@ -375,9 +375,9 @@ pub(crate) fn checks_out_project_repository_unmodified(uses_step: &UsesActionSte
 }
 
 /// An input value written as text, or as one expression with a constant result.
-fn constant_input_text(value: &Templated<String>) -> Option<String> {
+fn constant_input_text(value: &Templated<LiteralActionInput>) -> Option<String> {
     match value {
-        Templated::Literal(text) => Some(text.value.clone()),
+        Templated::Literal(input) => input.value.text_that_the_action_receives(),
         Templated::SingleExpression(expression) => {
             match evaluate_constant(&expression.expression) {
                 ConstantValue::Known(constant) => match convert_to_predicate_string(&constant) {

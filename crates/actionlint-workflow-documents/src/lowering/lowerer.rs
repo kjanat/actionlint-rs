@@ -13,7 +13,8 @@ use crate::lowering::problems::{
     ExpectedShape, ExpressionUsage, FoundShape, LoweringProblem, LoweringProblemKind,
 };
 use crate::model::{
-    Condition, RawValue, RawValueKind, Spanned, Templated, UnrecognizedContent, UsesOccurrenceIndex,
+    Condition, LiteralActionInput, RawValue, RawValueKind, ScalarValue, Spanned, Templated,
+    UnrecognizedContent, UsesOccurrenceIndex,
 };
 use crate::template_tree::{
     TemplateNode, TemplateNodeKind, TemplateScalar, without_whitespace_at_the_ends,
@@ -314,6 +315,26 @@ impl Lowerer {
     ) -> Option<Templated<String>> {
         self.templated(node, expressions, |lowerer, node| {
             lowerer.text(node, emptiness)
+        })
+    }
+
+    pub(crate) fn templated_action_input(
+        &mut self,
+        node: &TemplateNode<'_>,
+        expressions: Expressions,
+    ) -> Option<Templated<LiteralActionInput>> {
+        self.templated(node, expressions, |lowerer, node| {
+            if let TemplateNodeKind::Scalar(TemplateScalar::Literal(literal)) = &node.kind
+                && let ScalarValue::Number(value) = literal_scalar_value(literal)
+            {
+                return Some(LiteralActionInput::Number {
+                    text_in_the_file: literal.value.to_owned(),
+                    value,
+                });
+            }
+            lowerer
+                .text(node, Emptiness::Allowed)
+                .map(LiteralActionInput::Text)
         })
     }
 

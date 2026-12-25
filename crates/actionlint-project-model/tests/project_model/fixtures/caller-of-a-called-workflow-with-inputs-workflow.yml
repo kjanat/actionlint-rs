@@ -1,0 +1,5 @@
+on: push
+jobs:
+  call:
+    uses: octo/flows/.github/workflows/build.yml@v1
+    with: INPUTS

@@ -69,7 +69,7 @@ impl<'vectors, 'project> VectorsByName<'vectors, 'project> {
         self.positions.get(&ordinal_ignore_case_key(name)).copied()
     }
 
-    fn one_value_matches_the_filter(
+    fn one_value_may_match(
         &mut self,
         position: usize,
         values: &'project [RawValue],
@@ -78,7 +78,7 @@ impl<'vectors, 'project> VectorsByName<'vectors, 'project> {
         self.values
             .entry(position)
             .or_insert_with(|| ValuesOfAMatrixKey::new(values))
-            .one_matches_the_exclude_filter(filter)
+            .one_may_match(filter)
     }
 }
 
@@ -252,7 +252,7 @@ fn check_exclude_entry(
         if values.is_empty() {
             continue;
         }
-        if !vectors.one_value_matches_the_filter(position, values, value) {
+        if !vectors.one_value_may_match(position, values, value) {
             report.report(
                 &EXCLUDE_MATCHES_NO_COMBINATION,
                 value.span,

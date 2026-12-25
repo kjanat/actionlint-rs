@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use actionlint_diagnostic::{
     Diagnostic, DiagnosticCode, DiagnosticWording, DistinctValues, GithubRejection,
-    IncompleteRuleAnalysis, Location, ReportedText, RuleId, Severity,
+    IncompleteRuleAnalysis, Location, MergedDiagnostic, ReportedText, RuleId, Severity,
 };
 use actionlint_project_model::cancellation::{CancellationCheckpoint, UncancellableAnalysis};
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
@@ -65,7 +65,8 @@ impl<R: Rule> RegisteredRule for R {
         output: &mut OutputOfTheRules<'project>,
         stop_requested: &dyn Fn() -> bool,
     ) {
-        let shared_readings = Rc::new(SharedReadings::default());
+        let project = graph_and_expressions.call_graph().project();
+        let shared_readings = Rc::new(SharedReadings::new(project));
         for occurrence in R::Subject::occurrences(graph_and_expressions) {
             if stop_requested() {
                 return;
@@ -73,7 +74,7 @@ impl<R: Rule> RegisteredRule for R {
             let source = occurrence.scope.document.id().source();
             let alias_uses = occurrence.scope.alias_uses;
             let (view, context) = RuleContext::new(
-                graph_and_expressions.call_graph().project(),
+                project,
                 occurrence,
                 Rc::clone(load_rejections_reported_by_rules),
                 Rc::clone(&shared_readings),
@@ -87,12 +88,7 @@ impl<R: Rule> RegisteredRule for R {
             self.check(&view, &context, &mut reporter);
             if let Some(site) = context
                 .unavailable_callee_that_was_read()
-                .and_then(|unavailable| {
-                    graph_and_expressions
-                        .call_graph()
-                        .project()
-                        .uses_site(unavailable.site)
-                })
+                .and_then(|unavailable| project.uses_site(unavailable.site))
             {
                 output.incomplete_rule_analyses.add(IncompleteRuleAnalysis {
                     rule: rule.clone(),
@@ -321,7 +317,7 @@ impl ReportedFinding<'_> {
 
 struct MergedFinding<'scope> {
     /// Its reported-through locations are the calls of every report.
-    diagnostic: Diagnostic,
+    diagnostic: MergedDiagnostic,
     is_reported_more_than_once: bool,
     sites_in_the_document: BTreeSet<Span>,
     scopes_read: Vec<&'scope [AliasUseSite]>,
@@ -333,7 +329,7 @@ impl<'scope> MergedFinding<'scope> {
         let read_before = |read: &&[AliasUseSite]| ptr::eq(*read, alias_uses);
         if !alias_uses.is_empty() && !self.scopes_read.iter().rev().any(read_before) {
             self.scopes_read.push(alias_uses);
-            let origin = self.diagnostic.origin().span;
+            let origin = self.diagnostic.first_report().origin().span;
             self.sites_in_the_document
                 .extend(aliases_to(origin, alias_uses));
         }
@@ -359,12 +355,12 @@ impl<'scope> MergedFindings<'scope> {
         let hash = self.hasher.hash_one(&view);
         let positions = self.positions_by_hash.entry(hash).or_default();
         let earlier = positions.iter().copied().find(|position| {
-            ReaderViewOfAFinding::of(&self.findings[*position].diagnostic) == view
+            ReaderViewOfAFinding::of(self.findings[*position].diagnostic.first_report()) == view
         });
         let Some(earlier) = earlier.map(|position| &mut self.findings[position]) else {
             positions.push(self.findings.len());
             let mut first = MergedFinding {
-                diagnostic,
+                diagnostic: MergedDiagnostic::new(diagnostic),
                 is_reported_more_than_once: false,
                 sites_in_the_document: BTreeSet::new(),
                 scopes_read: Vec::new(),
@@ -375,25 +371,24 @@ impl<'scope> MergedFindings<'scope> {
         };
         earlier.add_sites(use_sites, alias_uses);
         earlier.is_reported_more_than_once = true;
-        earlier.diagnostic = earlier.diagnostic.clone().merged_with(&diagnostic);
+        earlier.diagnostic.add(&diagnostic);
     }
 
     pub fn into_diagnostics(self) -> Vec<Diagnostic> {
         self.findings
             .into_iter()
             .map(|finding| {
-                let source = finding.diagnostic.origin().source;
+                let diagnostic = finding.diagnostic.into_diagnostic();
+                let source = diagnostic.origin().source;
                 let sites = finding.sites_in_the_document.into_iter();
                 let mut through: Vec<Location> =
                     sites.map(|span| Location { source, span }).collect();
-                through.extend(finding.diagnostic.reported_through());
+                through.extend(diagnostic.reported_through());
                 if finding.is_reported_more_than_once {
                     through.sort_unstable();
                     through.dedup();
                 }
-                finding
-                    .diagnostic
-                    .with_reported_through_replaced_by(through)
+                diagnostic.with_reported_through_replaced_by(through)
             })
             .collect()
     }

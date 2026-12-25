@@ -24,6 +24,6 @@ pub use ordinal_ignore_case::{
 pub use runner_expression_value::RunnerExpressionValue;
 pub use string_conversion::{
     StringConversion, convert_to_function_string, convert_to_join_string,
-    convert_to_predicate_string,
+    convert_to_predicate_string, runner_text_of_yaml_number,
 };
 pub use value_comparison::{ConditionComparison, compare_condition_values, is_truthy};

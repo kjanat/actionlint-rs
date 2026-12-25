@@ -1,0 +1,17 @@
+on:
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+      retries:
+        type: number
+        default: 3
+      channel:
+        type: string
+jobs:
+  build:
+    if: CONDITION
+    runs-on: windows-latest
+    steps:
+      - if: runner.os == 'Windows'
+        run: echo

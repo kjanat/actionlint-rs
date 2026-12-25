@@ -1,8 +1,9 @@
 use indoc::{formatdoc, indoc};
 
 use crate::command_line_test_support::{
-    JsonCheckReport, ScratchTree, actionlint_in, file_at_commit, finding, findings_of_json_report,
-    github_repository, json_check_report_of, offline_json_check, parsed_json, text,
+    JsonCheckReport, ScratchTree, actionlint_in, file_at_commit, file_at_named_reference, finding,
+    findings_of_json_report, github_repository, json_check_report_of, offline_json_check,
+    parsed_json, text,
 };
 
 const REMOTE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -149,12 +150,12 @@ fn a_wrong_input_type_between_two_remote_workflows_blocks_the_check() {
     warm_cache_with_shared_file(&tree, ".github/workflows/called.yml", NUMBER_INPUT_WORKFLOW);
     let output = offline_json_check(tree.root(), &tree.cache_directory(), &["--no-config"]);
     let report = parsed_json(&output);
-    let files_reported_through: Vec<Vec<&str>> = report["diagnostics"]
+    let files_found_inside: Vec<Vec<&str>> = report["diagnostics"]
         .as_array()
         .unwrap()
         .iter()
         .map(|diagnostic| {
-            diagnostic["reported_through"]
+            diagnostic["found_inside"]
                 .as_array()
                 .unwrap()
                 .iter()
@@ -162,19 +163,105 @@ fn a_wrong_input_type_between_two_remote_workflows_blocks_the_check() {
                 .collect()
         })
         .collect();
+    let shared_workflow =
+        format!("github.com/octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}");
     similar_asserts::assert_eq!(
         actual: (
             findings_of_json_report(&report),
-            files_reported_through,
+            files_found_inside,
             output.status.code(),
         ),
         expected: (
             vec![finding(
-                &format!("github.com/octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}"),
+                ".github/workflows/ci.yml",
                 "workflow-call/input-value-does-not-match-input-type",
                 "error",
             )],
-            vec![vec![".github/workflows/ci.yml"]],
+            vec![vec![shared_workflow.as_str()]],
+            Some(1),
+        ),
+    );
+}
+
+#[test]
+fn a_problem_inside_a_cached_action_stands_offline_on_the_line_that_calls_it() {
+    let tree = ScratchTree::git_repository_in_target_directory("remote-findings-calling-line");
+    tree.write(
+        ".github/workflows/ci.yml",
+        include_str!("fixtures/problems-inside-cached-actions/calling-workflow.yml"),
+    );
+    let calls_a_tag =
+        include_str!("fixtures/problems-inside-cached-actions/calls-a-tag-action.yml");
+    for (repository, text) in [
+        (
+            "fails",
+            include_str!("fixtures/problems-inside-cached-actions/fails-action.yml"),
+        ),
+        (
+            "fails-in-another-mode",
+            include_str!(
+                "fixtures/problems-inside-cached-actions/fails-in-another-mode-action.yml"
+            ),
+        ),
+        ("calls-a-tag", calls_a_tag),
+        (
+            "misspells-a-key",
+            include_str!("fixtures/problems-inside-cached-actions/misspells-a-key-action.yml"),
+        ),
+    ] {
+        tree.warm_cache_with_file_at_commit(
+            &file_at_commit(
+                github_repository("octo-org", repository),
+                REMOTE_COMMIT,
+                "action.yml",
+            ),
+            text,
+        );
+    }
+    for (owner, repository, git_ref, text) in [
+        ("octo-org", "calls-a-tag", "v1", calls_a_tag),
+        (
+            "dtolnay",
+            "rust-toolchain",
+            "stable",
+            include_str!("fixtures/problems-inside-cached-actions/rust-toolchain-action.yml"),
+        ),
+    ] {
+        tree.warm_cache_with_file_at_named_reference(
+            &file_at_named_reference(github_repository(owner, repository), git_ref, "action.yml"),
+            text,
+        );
+    }
+    let report = json_check_report_of(&offline_json_check(
+        tree.root(),
+        &tree.cache_directory(),
+        &["--no-config"],
+    ));
+    let on_the_calling_line =
+        |rule_and_code, severity| finding(".github/workflows/ci.yml", rule_and_code, severity);
+    similar_asserts::assert_eq!(
+        actual: (report.findings, report.complete, report.exit_code),
+        expected: (
+            vec![
+                on_the_calling_line("syntax-check/missing-required-key", "error"),
+                on_the_calling_line(
+                    "unpinned-reference-inside-called-file/pinned-call-runs-unpinned-action",
+                    "warning",
+                ),
+                on_the_calling_line(
+                    "unpinned-reference-inside-called-file/unpinned-call-runs-unpinned-action",
+                    "information",
+                ),
+                on_the_calling_line(
+                    "misspelled-action-metadata-key/key-one-edit-from-documented-key",
+                    "error",
+                ),
+                on_the_calling_line(
+                    "action-replaceable-by-runner-tool/runner-tool-does-the-same",
+                    "information",
+                ),
+            ],
+            false,
             Some(1),
         ),
     );

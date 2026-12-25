@@ -1,0 +1,50 @@
+on: [push, pull_request]
+permissions: {}
+jobs:
+  every-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1 # every run
+      - if: github.event_name == 'push'
+        uses: octo/setup@v1 # one event
+      - if: ${{ !cancelled() }}
+        uses: octo/setup@v1 # status of the run
+      - continue-on-error: true
+        uses: octo/setup@v1 # tolerated
+  matrix:
+    strategy:
+      matrix:
+        system: [ubuntu-latest, windows-latest]
+        experimental: [true, false]
+    runs-on: ${{ matrix.system }}
+    continue-on-error: ${{ matrix.experimental }}
+    steps:
+      - uses: octo/setup@v1 # tolerated in one combination
+  one-combination:
+    strategy:
+      matrix:
+        system: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.system }}
+    steps:
+      - if: matrix.system == 'windows-latest'
+        uses: octo/setup@v1 # one combination
+  detect:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+  after-detect:
+    needs: detect
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1 # needed job on a condition
+  disabled:
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+  after-disabled:
+    needs: disabled
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1 # needed job is skipped

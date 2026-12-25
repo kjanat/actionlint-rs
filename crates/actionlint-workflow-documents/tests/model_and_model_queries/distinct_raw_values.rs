@@ -1,6 +1,6 @@
 use actionlint_workflow_documents::model::{RawValue, Templated, TemplatedMappingEntry, Workflow};
 use actionlint_workflow_documents::model_queries::{
-    DistinctRawValues, ValuesOfAMatrixKey, matrix_value_matches_exclude_filter,
+    DistinctRawValues, MatrixFilterResult, ValuesOfAMatrixKey, compare_matrix_value_with_filter,
 };
 
 use crate::lowered_workflow;
@@ -56,7 +56,7 @@ fn a_value_is_new_unless_it_equals_an_earlier_one() {
 }
 
 #[test]
-fn the_values_of_a_key_match_a_filter_when_one_of_them_does() {
+fn the_values_of_a_key_may_match_a_filter_unless_each_of_them_differs() {
     let text = include_str!("fixtures/distinct-raw-values-workflow.yml");
     let workflow = lowered_workflow(text);
     let values = values_of_the_only_matrix_key(&workflow);
@@ -70,8 +70,11 @@ fn the_values_of_a_key_match_a_filter_when_one_of_them_does() {
             for filter in values {
                 let expected = some_values
                     .iter()
-                    .any(|value| matrix_value_matches_exclude_filter(value, filter));
-                if of_the_key.one_matches_the_exclude_filter(filter) != expected {
+                    .any(|value| {
+                        compare_matrix_value_with_filter(value, filter)
+                            != MatrixFilterResult::Differs
+                    });
+                if of_the_key.one_may_match(filter) != expected {
                     wrong_answers.push((some_values, filter, expected));
                 }
             }

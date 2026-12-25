@@ -1,0 +1,7 @@
+on: push
+permissions: {}
+env:
+  CALLED: &Called octo/flows/.github/workflows/build.yml@v1
+jobs:
+  build:
+    uses: *Called
