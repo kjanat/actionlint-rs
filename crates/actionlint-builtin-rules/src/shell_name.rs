@@ -136,6 +136,12 @@ impl Rule for ShellName {
                 .program_lookup
                 .misses_the_program_of(command)
             {
+                let on_linux = SHELLS_ON_MAC_OS_OR_LINUX;
+                let help = if on_linux.contains(&name.as_str()) {
+                    format!("write {name}")
+                } else {
+                    shells_to_use_instead(on_linux)
+                };
                 report_with_fix_when_available(
                     report,
                     &UNKNOWN_SHELL_NAME,
@@ -143,8 +149,8 @@ impl Rule for ShellName {
                     DiagnosticWording::stating(format!(
                         "a Linux runner finds no program \"{command}\" and fails the step"
                     ))
-                    .with_help(format!("write {name}")),
-                    close_spelling_rename(context, selection.span, text, available.iter().copied()),
+                    .with_help(help),
+                    close_spelling_rename(context, selection.span, text, on_linux.iter().copied()),
                 );
             }
             return;
@@ -162,10 +168,7 @@ impl Rule for ShellName {
             DiagnosticWording::stating(format!(
                 "shell \"{text}\" is not a built-in shell{platform_clause}"
             ))
-            .with_help(format!(
-                "use one of {} or a command with {SCRIPT_PATH_PLACEHOLDER} for the script path",
-                quoted_list(available)
-            )),
+            .with_help(shells_to_use_instead(available)),
             fix,
         );
     }
@@ -314,6 +317,13 @@ fn source_span_of_command_bytes(
             )
         })
         .unwrap_or(selection.span)
+}
+
+fn shells_to_use_instead(available: &[&str]) -> String {
+    format!(
+        "use one of {} or a command with {SCRIPT_PATH_PLACEHOLDER} for the script path",
+        quoted_list(available)
+    )
 }
 
 fn quoted_list(names: &[&str]) -> String {

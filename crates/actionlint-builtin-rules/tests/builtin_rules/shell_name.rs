@@ -421,10 +421,118 @@ fn a_default_shell_in_another_case_is_unknown_on_the_linux_runner_of_its_job() {
             defaults: {run: {shell: Bash}}
             steps:
               - run: echo
+          without-a-step-under-it:
+            runs-on: ubuntu-latest
+            defaults: {run: {shell: Pwsh}}
+            steps:
+              - run: echo
+                shell: sh
+              - run: echo
+                if: false
+              - uses: actions/checkout@v6
     "#};
     similar_asserts::assert_eq!(
         actual: texts(&workflow_findings(workflow, RULE)),
         expected: [("workflow.yml", "unknown-shell-name", "BASH")]
+    );
+}
+
+/// A default shell of the workflow reaches the steps of a job without a `defaults.run` of its own,
+/// and a Linux runner fails a step under `BASH`.
+///
+/// - `sh` from the workflow in a job with `defaults: {}`: [run 51735184849][from-the-workflow]
+/// - `BASH` on a Linux runner: [run 51735185031][uppercase-bash]
+///
+/// [from-the-workflow]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184849
+/// [uppercase-bash]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185031
+#[test]
+fn a_workflow_default_shell_in_another_case_is_unknown_when_a_step_runs_under_it_on_linux() {
+    let reported_with_job = |job: &str| -> Vec<String> {
+        let workflow = formatdoc! {r#"
+            on: push
+            defaults: {{run: {{shell: BASH}}}}
+            jobs:
+              on-windows:
+                runs-on: windows-latest
+                steps: [{{run: echo}}]
+              test: {job}
+        "#};
+        texts(&workflow_findings(&workflow, RULE))
+            .into_iter()
+            .map(|(_, code, text)| format!("{code} at {text}"))
+            .collect()
+    };
+    let unknown = || vec!["unknown-shell-name at BASH".to_owned()];
+    similar_asserts::assert_eq!(
+        actual: [
+            "{runs-on: ubuntu-latest, steps: [{run: echo}]}",
+            "{runs-on: ubuntu-latest, defaults: {}, steps: [{run: echo}]}",
+            "{runs-on: ubuntu-latest, steps: [{run: echo, shell: sh}, {run: echo}]}",
+            "{runs-on: ubuntu-latest, defaults: {run: {shell: bash}}, steps: [{run: echo}]}",
+            "{runs-on: ubuntu-latest, defaults: {run: {working-directory: .}}, steps: [{run: echo}]}",
+            "{runs-on: ubuntu-latest, steps: [{run: echo, shell: sh}]}",
+            "{runs-on: ubuntu-latest, steps: [{uses: actions/checkout@v6}]}",
+            "{runs-on: ubuntu-latest, if: false, steps: [{run: echo}]}",
+            "{runs-on: ubuntu-latest, steps: [{run: echo, if: false}]}",
+            "{runs-on: ubuntu-latest, container: node:22, steps: [{run: echo}]}",
+            "{runs-on: macos-latest, steps: [{run: echo}]}",
+            "{runs-on: my-runner, steps: [{run: echo}]}",
+        ]
+        .map(reported_with_job),
+        expected: [
+            unknown(),
+            unknown(),
+            unknown(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        ]
+    );
+}
+
+#[test]
+fn a_workflow_default_shell_in_another_case_is_renamed_to_a_shell_of_linux() {
+    let workflow_with_default = |shell: &str| {
+        formatdoc! {r#"
+            on: push
+            defaults: {{run: {{shell: {shell}}}}}
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#}
+    };
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(&workflow_with_default("BASH"), RULE),
+        expected: [applied_fix(
+            "Rename \"BASH\" to \"bash\"",
+            FixApplicability::Safe,
+            &workflow_with_default("bash"),
+            &[],
+        )]
+    );
+    let with_windows_powershell = workflow_with_default("PowerShell");
+    let wordings: Vec<(String, Option<String>)> = workflow_findings(&with_windows_powershell, RULE)
+        .into_iter()
+        .map(|finding| (finding.message, finding.help))
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: wordings,
+        expected: [(
+            "a Linux runner finds no program \"PowerShell\" and fails the step".to_owned(),
+            Some("use one of \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path".to_owned()),
+        )]
+    );
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(&with_windows_powershell, RULE),
+        expected: []
     );
 }
 
