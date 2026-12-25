@@ -376,7 +376,6 @@ fn conditions_are_implicit_expressions_or_templates() {
     assert!(matches!(conditions[3], Condition::SingleExpression(_)));
 }
 
-/// The kind of a condition, with the source text under its span.
 #[derive(Debug, PartialEq, Eq)]
 enum LoweredCondition<'source> {
     Implicit {
@@ -530,6 +529,10 @@ fn a_span_in_a_condition_from_a_string_literal_maps_through_doubled_quotes_and_y
 /// Runs 51732406199, 51735185057, 51735185138 and 51735184960 skipped a step or job under
 /// `${{ false }}` with whitespace at an end, and run 51735185095 ran a step under two of them with
 /// a space between.
+///
+/// No run measured two spaces, a tab, whitespace around a string literal or whitespace around two
+/// expressions. The language service says that GitHub trims `if`, and the template reader of the
+/// runner reads `" ${{ 'false' }} "` as a true string.
 #[test]
 fn a_workflow_condition_loses_whitespace_at_its_ends_and_keeps_every_other_text() {
     let (fixture, workflow) = workflow_without_problems(indoc! {r#"

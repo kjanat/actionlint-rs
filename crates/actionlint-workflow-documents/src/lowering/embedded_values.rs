@@ -38,7 +38,6 @@ fn text_source_map(
     )
 }
 
-/// The segments of the decoded range, which stands at `text_start` in the text.
 fn text_source_segments(
     scalar_source_map: &ScalarSourceMap,
     decoded: Range<usize>,

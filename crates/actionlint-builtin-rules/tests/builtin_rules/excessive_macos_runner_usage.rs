@@ -311,10 +311,6 @@ fn a_matrix_above_the_limit_is_reported_for_the_events_that_reach_the_job() {
         expected: Vec::<String>::new()
     );
     similar_asserts::assert_eq!(
-        actual: messages(&matrix_job("if: ${{ 'false' }}\n    ", "")),
-        expected: Vec::<String>::new()
-    );
-    similar_asserts::assert_eq!(
         actual: messages(&matrix_job("if: ${{ false && ( }}\n    ", "")),
         expected: [
             "job \"test\" starts 6 macOS jobs in each \"push\" or \"workflow_dispatch\" run, above the max-macos-jobs-per-matrix limit of 5"

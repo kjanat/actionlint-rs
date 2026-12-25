@@ -212,7 +212,6 @@ fn template_of_segments(segments: Vec<InterpolationSegment<'_>>) -> TemplateScal
     }
 }
 
-/// The value without the text at its start and at its end that holds only whitespace.
 pub(crate) fn without_whitespace_at_the_ends<'yaml>(
     interpolated: &InterpolatedString<'yaml>,
 ) -> TemplateScalar<'yaml> {

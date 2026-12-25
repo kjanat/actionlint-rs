@@ -24,7 +24,6 @@ pub(crate) enum Expressions {
     Forbidden,
 }
 
-/// The key that holds a condition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ConditionPlace {
     WorkflowJob,
@@ -54,7 +53,16 @@ impl ConditionPlace {
     /// if: "${{ false }} "  # run 51735185167 ran the step of a composite action
     /// ```
     ///
-    /// No run measured the `if` of a snapshot, `pre-if` or `post-if`.
+    /// The published sources disagree. The language service says that GitHub trims `if`:
+    /// [`validate.ts`, line 789][trimmed-fields]. The template reader keeps the whitespace as text
+    /// and reads `" ${{ 'false' }} "` as a true string: [`TemplateReader.cs`, lines 582 to
+    /// 627][format-call]. The runs above agree with the language service.
+    ///
+    /// No run measured whitespace other than one space or one line feed, whitespace around one
+    /// string literal, or the `if` of a snapshot, `pre-if` or `post-if`.
+    ///
+    /// [trimmed-fields]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/languageservice/src/validate.ts#L789
+    /// [format-call]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L582-L627
     fn github_ignores_whitespace_at_the_ends(self) -> bool {
         match self {
             Self::WorkflowJob | Self::WorkflowStep => true,

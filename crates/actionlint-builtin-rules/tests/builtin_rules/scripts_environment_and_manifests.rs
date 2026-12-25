@@ -489,6 +489,33 @@ fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
 }
 
 #[test]
+fn a_workflow_cache_mode_is_reported_only_when_a_job_without_a_guard_uses_it() {
+    let reported_under = |condition: &str| -> Vec<String> {
+        workflow_findings(
+            &formatdoc! {r#"
+                on: pull_request_target
+                cache-mode: write
+                jobs:
+                  test:
+                    if: {condition}
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#},
+            "cache-write-untrusted",
+        )
+        .into_iter()
+        .map(|finding| finding.text)
+        .collect()
+    };
+    similar_asserts::assert_eq!(actual: reported_under("always()"), expected: ["write"]);
+    similar_asserts::assert_eq!(
+        actual: reported_under("github.event_name == 'push'"),
+        expected: Vec::<String>::new()
+    );
+}
+
+#[test]
 fn action_manifest_rules_report_manifest_parts() {
     let manifest = indoc! {r#"
         name: n

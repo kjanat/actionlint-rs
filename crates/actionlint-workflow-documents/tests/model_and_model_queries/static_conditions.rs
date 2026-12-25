@@ -18,7 +18,12 @@ fn static_condition_of_step(step: &Step) -> StaticCondition {
     }
 }
 
-fn static_condition_of_a_workflow_step(condition: &str) -> StaticCondition {
+fn condition_entry(condition: Option<&str>) -> String {
+    condition.map_or_else(String::new, |condition| format!("if: {condition}"))
+}
+
+fn static_condition_of_a_workflow_step(condition: Option<&str>) -> StaticCondition {
+    let condition_entry = condition_entry(condition);
     let workflow = lowered_workflow(&formatdoc! {r#"
         on: push
         jobs:
@@ -26,7 +31,7 @@ fn static_condition_of_a_workflow_step(condition: &str) -> StaticCondition {
             runs-on: ubuntu-latest
             steps:
               - run: a
-                if: {condition}
+                {condition_entry}
     "#});
     let JobKind::StepRunning(job) = &workflow.jobs.as_ref().unwrap().jobs[0].kind else {
         panic!("{:?}", workflow.jobs)
@@ -37,7 +42,8 @@ fn static_condition_of_a_workflow_step(condition: &str) -> StaticCondition {
     static_condition_of_step(step)
 }
 
-fn static_condition_of_a_composite_step(condition: &str) -> StaticCondition {
+fn static_condition_of_a_composite_step(condition: Option<&str>) -> StaticCondition {
+    let condition_entry = condition_entry(condition);
     let manifest = lowered_action_manifest(&formatdoc! {r#"
         name: n
         description: d
@@ -46,7 +52,7 @@ fn static_condition_of_a_composite_step(condition: &str) -> StaticCondition {
           steps:
             - run: a
               shell: bash
-              if: {condition}
+              {condition_entry}
     "#});
     let ActionExecution::Composite(composite) = &manifest.runs.as_ref().unwrap().execution else {
         panic!("{:?}", manifest.runs)
@@ -54,13 +60,14 @@ fn static_condition_of_a_composite_step(condition: &str) -> StaticCondition {
     static_condition_of_step(&composite.steps.as_ref().unwrap().value[0])
 }
 
-fn static_condition_of_a_job(condition: &str) -> StaticCondition {
+fn static_condition_of_a_job(condition: Option<&str>) -> StaticCondition {
+    let condition_entry = condition_entry(condition);
     let workflow = lowered_workflow(&formatdoc! {r#"
         on: push
         jobs:
           test:
             runs-on: ubuntu-latest
-            if: {condition}
+            {condition_entry}
             steps:
               - run: a
     "#});
@@ -74,6 +81,14 @@ fn static_condition_of_a_job(condition: &str) -> StaticCondition {
 /// run 51735185269.
 #[test]
 fn a_constant_an_absent_condition_and_a_status_call_that_equals_it_are_known_before_a_run() {
+    similar_asserts::assert_eq!(
+        actual: [
+            static_condition_of_a_workflow_step(None),
+            static_condition_of_a_job(None),
+            static_condition_of_a_composite_step(None),
+        ],
+        expected: [StaticCondition::Absent; 3]
+    );
     for (condition, expected) in [
         ("''", StaticCondition::Absent),
         ("true", StaticCondition::ConstantTrue),
@@ -108,9 +123,9 @@ fn a_constant_an_absent_condition_and_a_status_call_that_equals_it_are_known_bef
     ] {
         similar_asserts::assert_eq!(
             actual: [
-                static_condition_of_a_workflow_step(condition),
-                static_condition_of_a_job(condition),
-                static_condition_of_a_composite_step(condition),
+                static_condition_of_a_workflow_step(Some(condition)),
+                static_condition_of_a_job(Some(condition)),
+                static_condition_of_a_composite_step(Some(condition)),
             ],
             expected: [expected; 3],
             "{condition}"
@@ -141,9 +156,9 @@ fn a_condition_in_one_string_literal_has_the_truth_of_its_text() {
     ] {
         similar_asserts::assert_eq!(
             actual: [
-                static_condition_of_a_workflow_step(condition),
-                static_condition_of_a_job(condition),
-                static_condition_of_a_composite_step(condition),
+                static_condition_of_a_workflow_step(Some(condition)),
+                static_condition_of_a_job(Some(condition)),
+                static_condition_of_a_composite_step(Some(condition)),
             ],
             expected: [expected; 3],
             "{condition}"
@@ -179,9 +194,9 @@ fn text_around_an_expression_makes_the_condition_true_unless_a_status_call_can_c
     ] {
         similar_asserts::assert_eq!(
             actual: [
-                static_condition_of_a_workflow_step(condition),
-                static_condition_of_a_job(condition),
-                static_condition_of_a_composite_step(condition),
+                static_condition_of_a_workflow_step(Some(condition)),
+                static_condition_of_a_job(Some(condition)),
+                static_condition_of_a_composite_step(Some(condition)),
             ],
             expected: [expected; 3],
             "{condition}"
@@ -218,9 +233,9 @@ fn whitespace_at_the_ends_of_a_condition_counts_as_text_only_in_a_composite_step
     ] {
         similar_asserts::assert_eq!(
             actual: [
-                static_condition_of_a_workflow_step(condition),
-                static_condition_of_a_job(condition),
-                static_condition_of_a_composite_step(condition),
+                static_condition_of_a_workflow_step(Some(condition)),
+                static_condition_of_a_job(Some(condition)),
+                static_condition_of_a_composite_step(Some(condition)),
             ],
             expected: [in_a_workflow, in_a_workflow, in_a_composite_step],
             "{condition}"

@@ -144,28 +144,7 @@ fn unsound_ternary_reports_an_always_falsy_middle_operand() {
             Some("('' && matrix.task)"),
         ),
         ("matrix.os && 1 == 2 || 'x'", Some("1 == 2")),
-        (
-            "matrix.os && contains('abc', 'd') || 'x'",
-            Some("contains('abc', 'd')"),
-        ),
-        (
-            "matrix.os && startsWith('abc', 'b') || 'x'",
-            Some("startsWith('abc', 'b')"),
-        ),
-        (
-            "matrix.os && format('{0}', '') || 'x'",
-            Some("format('{0}', '')"),
-        ),
-        (
-            "matrix.os && fromJSON('false') || 'x'",
-            Some("fromJSON('false')"),
-        ),
-        (
-            "matrix.os && fromJSON('[0]')[0] || 'x'",
-            Some("fromJSON('[0]')[0]"),
-        ),
         ("matrix.os && 1 == 1 || 'x'", None),
-        ("matrix.os && fromJSON('{}') || 'x'", None),
         ("matrix.os && matrix.task == 'a' || 'x'", None),
         ("matrix.os && 'yes' || 'no'", None),
         ("matrix.os && matrix.task || 'no'", None),

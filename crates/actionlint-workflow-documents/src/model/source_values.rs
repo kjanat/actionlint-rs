@@ -169,8 +169,6 @@ pub struct DeclarationSection<T> {
     pub declarations: Vec<T>,
 }
 
-/// The value of an `if`.
-///
 /// GitHub reads `${{ 'text' }}` as `text`, so a condition in one string literal is `Implicit` or
 /// `Empty` like the same text without the literal.
 #[derive(Debug, Clone, PartialEq)]
