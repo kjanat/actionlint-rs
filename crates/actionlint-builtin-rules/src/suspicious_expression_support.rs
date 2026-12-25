@@ -8,55 +8,37 @@ use actionlint_github_actions_expressions::syntax::{
 use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
 use actionlint_github_actions_expressions::value_types::ValueType;
 
-pub(crate) fn ungrouped(expression: &Expression) -> &Expression {
-    match &expression.kind {
-        ExpressionKind::Grouping { inner } => ungrouped(inner),
-        ExpressionKind::NullLiteral
-        | ExpressionKind::BooleanLiteral(_)
-        | ExpressionKind::IntegerLiteral(_)
-        | ExpressionKind::FloatLiteral(_)
-        | ExpressionKind::StringLiteral(_)
-        | ExpressionKind::ContextAccess(_)
-        | ExpressionKind::PropertyDereference { .. }
-        | ExpressionKind::IndexAccess { .. }
-        | ExpressionKind::ObjectFilter { .. }
-        | ExpressionKind::FunctionCall { .. }
-        | ExpressionKind::LogicalNot { .. }
-        | ExpressionKind::Comparison { .. }
-        | ExpressionKind::LogicalChain { .. }
-        | ExpressionKind::MissingAfterSyntaxError => expression,
-    }
-}
-
 pub(crate) fn static_reference_path(expression: &Expression) -> Option<String> {
-    match &ungrouped(expression).kind {
+    match &expression.without_enclosing_parentheses().kind {
         ExpressionKind::ContextAccess(context) => Some(context.case_insensitive_name()),
         ExpressionKind::PropertyDereference { receiver, property } => Some(format!(
             "{}.{}",
             static_reference_path(receiver)?,
             property.case_insensitive_name()
         )),
-        ExpressionKind::IndexAccess { operand, index } => match &ungrouped(index).kind {
-            ExpressionKind::StringLiteral(key) => Some(format!(
-                "{}.{}",
-                static_reference_path(operand)?,
-                key.to_ascii_lowercase()
-            )),
-            ExpressionKind::NullLiteral
-            | ExpressionKind::BooleanLiteral(_)
-            | ExpressionKind::IntegerLiteral(_)
-            | ExpressionKind::FloatLiteral(_)
-            | ExpressionKind::ContextAccess(_)
-            | ExpressionKind::PropertyDereference { .. }
-            | ExpressionKind::IndexAccess { .. }
-            | ExpressionKind::ObjectFilter { .. }
-            | ExpressionKind::FunctionCall { .. }
-            | ExpressionKind::LogicalNot { .. }
-            | ExpressionKind::Comparison { .. }
-            | ExpressionKind::LogicalChain { .. }
-            | ExpressionKind::Grouping { .. }
-            | ExpressionKind::MissingAfterSyntaxError => None,
-        },
+        ExpressionKind::IndexAccess { operand, index } => {
+            match &index.without_enclosing_parentheses().kind {
+                ExpressionKind::StringLiteral(key) => Some(format!(
+                    "{}.{}",
+                    static_reference_path(operand)?,
+                    key.to_ascii_lowercase()
+                )),
+                ExpressionKind::NullLiteral
+                | ExpressionKind::BooleanLiteral(_)
+                | ExpressionKind::IntegerLiteral(_)
+                | ExpressionKind::FloatLiteral(_)
+                | ExpressionKind::ContextAccess(_)
+                | ExpressionKind::PropertyDereference { .. }
+                | ExpressionKind::IndexAccess { .. }
+                | ExpressionKind::ObjectFilter { .. }
+                | ExpressionKind::FunctionCall { .. }
+                | ExpressionKind::LogicalNot { .. }
+                | ExpressionKind::Comparison { .. }
+                | ExpressionKind::LogicalChain { .. }
+                | ExpressionKind::Grouping { .. }
+                | ExpressionKind::MissingAfterSyntaxError => None,
+            }
+        }
         ExpressionKind::NullLiteral
         | ExpressionKind::BooleanLiteral(_)
         | ExpressionKind::IntegerLiteral(_)

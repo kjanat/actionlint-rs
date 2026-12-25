@@ -534,7 +534,7 @@ fn unescape_string_literal(literal: &str) -> String {
 }
 
 fn runner_depth_error(root: &Expression) -> Option<SyntaxError> {
-    let mut pending = vec![(unwrap_grouping(root), 1)];
+    let mut pending = vec![(root.without_enclosing_parentheses(), 1)];
     while let Some((expression, depth)) = pending.pop() {
         if depth > RUNNER_EXPRESSION_DEPTH_LIMIT {
             return Some(SyntaxError {
@@ -545,7 +545,7 @@ fn runner_depth_error(root: &Expression) -> Option<SyntaxError> {
             });
         }
         for child in expression.children() {
-            let child = unwrap_grouping(child);
+            let child = child.without_enclosing_parentheses();
             let same_logical_operator = matches!(
                 (&expression.kind, &child.kind),
                 (
@@ -562,11 +562,4 @@ fn runner_depth_error(root: &Expression) -> Option<SyntaxError> {
         }
     }
     None
-}
-
-fn unwrap_grouping(mut expression: &Expression) -> &Expression {
-    while let ExpressionKind::Grouping { inner } = &expression.kind {
-        expression = inner;
-    }
-    expression
 }

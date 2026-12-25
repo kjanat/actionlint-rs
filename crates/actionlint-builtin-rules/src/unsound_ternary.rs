@@ -57,7 +57,9 @@ impl Rule for UnsoundTernary {
             let Some(ExpressionKind::LogicalChain {
                 operator: LogicalOperator::And,
                 operands: conjunction,
-            }) = operands.first().map(|first| &unwrapped(first).kind)
+            }) = operands
+                .first()
+                .map(|first| &first.without_enclosing_parentheses().kind)
             else {
                 continue;
             };
@@ -76,13 +78,6 @@ impl Rule for UnsoundTernary {
             }
         }
     }
-}
-
-fn unwrapped(mut expression: &ExpressionNode) -> &ExpressionNode {
-    while let ExpressionKind::Grouping { inner } = &expression.kind {
-        expression = inner;
-    }
-    expression
 }
 
 fn truthiness(expression: &ExpressionNode) -> Truthiness {

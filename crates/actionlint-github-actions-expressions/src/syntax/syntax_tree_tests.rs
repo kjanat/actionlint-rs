@@ -54,6 +54,26 @@ fn children_are_listed_in_source_order() {
 }
 
 #[test]
+fn enclosing_parentheses_are_stripped_down_to_the_first_expression_that_is_no_group() {
+    for (text, expected) in [
+        ("a", span(0, 1)),
+        ("(a)", span(1, 2)),
+        ("((a.b))", span(2, 5)),
+        ("(a) == b", span(0, 8)),
+        ("((a) == b)", span(1, 9)),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: parse_expression(text)
+                .expression
+                .without_enclosing_parentheses()
+                .span,
+            expected: expected,
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn leading_token_span_follows_go_first_token_rules() {
     for (text, expected) in [
         ("(a).b", span(1, 2)),

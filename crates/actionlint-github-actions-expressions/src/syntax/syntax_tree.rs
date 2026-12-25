@@ -102,6 +102,18 @@ impl Expression {
         }
     }
 
+    /// The expression inside all parentheses that enclose it.
+    ///
+    /// `((a))` gives `a`. An expression without enclosing parentheses, such as `(a) == b`, gives
+    /// itself.
+    pub fn without_enclosing_parentheses(&self) -> &Expression {
+        let mut expression = self;
+        while let ExpressionKind::Grouping { inner } = &expression.kind {
+            expression = inner;
+        }
+        expression
+    }
+
     pub fn leading_token_span(&self) -> Span {
         let mut expression = self;
         loop {

@@ -515,18 +515,11 @@ fn is_script_path_name(name: &str) -> bool {
         })
 }
 
-fn ungrouped(mut expression: &Expression) -> &Expression {
-    while let ExpressionKind::Grouping { inner } = &expression.kind {
-        expression = inner;
-    }
-    expression
-}
-
 fn function_name(expression: &Expression) -> Option<(String, &[Expression])> {
     let ExpressionKind::FunctionCall {
         function,
         arguments,
-    } = &ungrouped(expression).kind
+    } = &expression.without_enclosing_parentheses().kind
     else {
         return None;
     };
@@ -534,14 +527,15 @@ fn function_name(expression: &Expression) -> Option<(String, &[Expression])> {
 }
 
 fn string_literal(expression: &Expression) -> Option<&str> {
-    let ExpressionKind::StringLiteral(text) = &ungrouped(expression).kind else {
+    let ExpressionKind::StringLiteral(text) = &expression.without_enclosing_parentheses().kind
+    else {
         return None;
     };
     Some(text)
 }
 
 pub(crate) fn reference_path(expression: &Expression) -> Option<String> {
-    match &ungrouped(expression).kind {
+    match &expression.without_enclosing_parentheses().kind {
         ExpressionKind::ContextAccess(context) => Some(context.case_insensitive_name()),
         ExpressionKind::PropertyDereference { receiver, property } => Some(format!(
             "{}.{}",
@@ -569,7 +563,7 @@ pub(crate) fn reference_path(expression: &Expression) -> Option<String> {
 }
 
 fn selected_property(expression: &Expression) -> Option<(&Expression, &str)> {
-    match &ungrouped(expression).kind {
+    match &expression.without_enclosing_parentheses().kind {
         ExpressionKind::PropertyDereference { receiver, property } => {
             Some((receiver, property.spelling.as_str()))
         }
@@ -591,7 +585,8 @@ fn selected_property(expression: &Expression) -> Option<(&Expression, &str)> {
 }
 
 fn context_name(expression: &Expression) -> Option<String> {
-    let ExpressionKind::ContextAccess(context) = &ungrouped(expression).kind else {
+    let ExpressionKind::ContextAccess(context) = &expression.without_enclosing_parentheses().kind
+    else {
         return None;
     };
     Some(context.case_insensitive_name())
@@ -603,7 +598,7 @@ fn environment_variable_name(expression: &Expression) -> Option<&str> {
 }
 
 fn matrix_reference_path(expression: &Expression) -> Option<String> {
-    match &ungrouped(expression).kind {
+    match &expression.without_enclosing_parentheses().kind {
         ExpressionKind::ContextAccess(context) => {
             (context.case_insensitive_name() == "matrix").then(|| "matrix".to_owned())
         }
@@ -619,7 +614,9 @@ fn matrix_reference_path(expression: &Expression) -> Option<String> {
         }
         ExpressionKind::IndexAccess { operand, index } => {
             let base = matrix_reference_path(operand)?;
-            if let ExpressionKind::IntegerLiteral(position) = &ungrouped(index).kind {
+            if let ExpressionKind::IntegerLiteral(position) =
+                &index.without_enclosing_parentheses().kind
+            {
                 return Some(format!("{base}[{position}]"));
             }
             let key = string_literal(index).filter(|key| is_script_path_name(key))?;
@@ -651,7 +648,7 @@ enum Operand<'expression> {
 
 impl<'expression> Operand<'expression> {
     fn of(expression: &'expression Expression) -> Self {
-        let expression = ungrouped(expression);
+        let expression = expression.without_enclosing_parentheses();
         if let ExpressionKind::LogicalChain { operator, operands } = &expression.kind
             && operands.len() > 1
         {
@@ -809,7 +806,7 @@ impl Judge<'_> {
         if !self.in_data_argument() {
             return false;
         }
-        let selected_from = match &ungrouped(expression).kind {
+        let selected_from = match &expression.without_enclosing_parentheses().kind {
             ExpressionKind::IndexAccess { operand, .. } => operand,
             ExpressionKind::PropertyDereference { receiver, .. } => receiver,
             ExpressionKind::NullLiteral
@@ -971,7 +968,7 @@ impl Judge<'_> {
             return false;
         };
         let property = property.to_ascii_lowercase();
-        let (context, static_selector) = match &ungrouped(receiver).kind {
+        let (context, static_selector) = match &receiver.without_enclosing_parentheses().kind {
             ExpressionKind::PropertyDereference { receiver, .. } => (receiver, true),
             ExpressionKind::IndexAccess { operand, index } => {
                 (operand, string_literal(index).is_some())
