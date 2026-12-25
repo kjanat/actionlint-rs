@@ -74,7 +74,7 @@ pub struct PluginHost {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PluginRuleSubject {
+pub(crate) enum PluginRuleSubject {
     DocumentFile,
     Job,
     Step,
@@ -82,7 +82,7 @@ pub enum PluginRuleSubject {
 }
 
 impl PluginRuleSubject {
-    pub fn reads_script_language(&self, language: &ScriptLanguage) -> bool {
+    pub(crate) fn reads_script_language(&self, language: &ScriptLanguage) -> bool {
         match self {
             Self::RunScript { languages } => languages.contains(language),
             Self::DocumentFile | Self::Job | Self::Step => false,
@@ -93,7 +93,7 @@ impl PluginRuleSubject {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadedPluginRule {
     pub local_id: String,
-    pub subject: PluginRuleSubject,
+    pub(crate) subject: PluginRuleSubject,
     pub declaration: RuleDeclaration,
 }
 

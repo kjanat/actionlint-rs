@@ -15,7 +15,7 @@ mod wasmtime_rule_provider_loader;
 
 pub use crate::host::{
     CompiledComponentStorage, LoadedPlugin, LoadedPluginRule, PluginComponent, PluginHost,
-    PluginLimits, PluginRuleSubject,
+    PluginLimits,
 };
 pub use crate::wasmtime_rule_provider::run_plugin;
 pub use crate::wasmtime_rule_provider_loader::WasmtimeRuleProviderLoader;
