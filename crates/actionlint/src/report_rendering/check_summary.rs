@@ -13,6 +13,7 @@ fn counted(count: usize, singular: &str, plural: &str) -> String {
     }
 }
 
+#[derive(Default)]
 struct SeverityCounts {
     errors: usize,
     warnings: usize,
@@ -20,20 +21,11 @@ struct SeverityCounts {
 }
 
 impl SeverityCounts {
-    fn of(projects: &[ProjectAnalysis<'_>], blocking: Blocking) -> Self {
-        let count_of = |severity: Severity| {
-            projects
-                .iter()
-                .flat_map(findings_grouped_by_wording)
-                .filter(|group| {
-                    group.first.blocking() == blocking && group.first.severity() == severity
-                })
-                .count()
-        };
-        Self {
-            errors: count_of(Severity::Error),
-            warnings: count_of(Severity::Warning),
-            information: count_of(Severity::Information),
+    fn add(&mut self, severity: Severity) {
+        match severity {
+            Severity::Error => self.errors += 1,
+            Severity::Warning => self.warnings += 1,
+            Severity::Information => self.information += 1,
         }
     }
 
@@ -56,8 +48,15 @@ impl SeverityCounts {
 
 pub fn render_check_summary(projects: &[ProjectAnalysis<'_>]) -> String {
     let files = checked_file_count(projects);
-    let blocking = SeverityCounts::of(projects, Blocking::BlocksTheCheck);
-    let non_blocking = SeverityCounts::of(projects, Blocking::ReportedWithoutBlocking);
+    let mut blocking = SeverityCounts::default();
+    let mut non_blocking = SeverityCounts::default();
+    for group in projects.iter().flat_map(findings_grouped_by_wording) {
+        let counts = match group.first.blocking() {
+            Blocking::BlocksTheCheck => &mut blocking,
+            Blocking::ReportedWithoutBlocking => &mut non_blocking,
+        };
+        counts.add(group.first.severity());
+    }
     let mut lines = vec![format!(
         "Checked {}: {}",
         counted(files, "file", "files"),

@@ -2,7 +2,10 @@ use actionlint::report_rendering::{ProjectAnalysis, ReportFormat, render_check_s
 use actionlint_diagnostic::{Diagnostic, DiagnosticWording, Severity};
 use indoc::indoc;
 
-use crate::{ProjectWithOneSourceFile, complete_report_of, finding, rendered_findings};
+use crate::{
+    ProjectWithOneSourceFile, complete_report_of, finding, location_inside_the_first_character_of,
+    rendered_findings,
+};
 
 fn workflow() -> ProjectWithOneSourceFile {
     ProjectWithOneSourceFile::named(
@@ -80,6 +83,42 @@ fn findings_with_the_same_wording_are_one_finding_that_names_the_other_lines() {
             analysis: &analysis,
         }]),
         expected: "Checked 0 files: 2 errors, 0 warnings\n",
+    );
+}
+
+#[test]
+fn the_other_lines_keep_the_order_of_the_findings_and_name_each_line_once() {
+    let workflow = workflow();
+    similar_asserts::assert_eq!(
+        actual: rendered_findings(
+            ReportFormat::OneLine,
+            &workflow.project,
+            bad_values(&workflow, &["b: ", "d: ", "a: ", "d: ", "b: ", "a: bad "]),
+        ),
+        expected: "ci.yml:2:4: error: the value is bad (also lines 4, 1) [sample-rule/bad-value]\n",
+    );
+}
+
+#[test]
+fn a_finding_without_a_line_stands_apart_and_gathers_the_lines_of_later_findings() {
+    let notes = ProjectWithOneSourceFile::named("notes.txt", concat!("漢\n", "bad\n"));
+    let bad_value_at =
+        |location| finding(Severity::Error, "bad-value", location, "the value is bad");
+    let without_a_line = || bad_value_at(location_inside_the_first_character_of(notes.file.source));
+    similar_asserts::assert_eq!(
+        actual: rendered_findings(
+            ReportFormat::OneLine,
+            &notes.project,
+            vec![
+                without_a_line(),
+                without_a_line(),
+                bad_value_at(notes.location_of("", "bad")),
+            ],
+        ),
+        expected: indoc! {r#"
+            notes.txt: error: the value is bad (also line 2) [sample-rule/bad-value]
+            notes.txt: error: the value is bad [sample-rule/bad-value]
+        "#},
     );
 }
 
