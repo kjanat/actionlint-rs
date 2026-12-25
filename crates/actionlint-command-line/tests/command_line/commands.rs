@@ -620,16 +620,14 @@ fn fix_names_the_file_it_wrote_when_the_check_after_it_fails() {
         .stdin
         .take()
         .unwrap()
-        .write_all(
-            indoc! {br#"
+        .write_all(indoc! {br#"
                 {
                   "content": { "runners": [] },
                   "scope": "octo-org/example",
                   "freshness": "fresh",
                   "complete": true
                 }
-            "#},
-        )
+            "#})
         .unwrap();
     let output = started.wait_with_output().unwrap();
     similar_asserts::assert_eq!(

@@ -15,8 +15,8 @@ use actionlint_source_text::{ColumnUnit, SourceId};
 use fujo::{Arg, CliError, Command, Flag, Optional, Required, flag};
 
 use crate::check_command::{
-    analyses_shown_to_a_person, count_of_hidden_remote_findings, exit_status_of, paths_argument, projects_with_analyses, run_check,
-    terminal_colors_for,
+    analyses_shown_to_a_person, count_of_hidden_remote_findings, exit_status_of, paths_argument,
+    projects_with_analyses, run_check, terminal_colors_for,
 };
 use crate::fixed_file_replacement::{FixedFile, commit_replacements, stage_replacements};
 use crate::operational_failure::operational_failure;
