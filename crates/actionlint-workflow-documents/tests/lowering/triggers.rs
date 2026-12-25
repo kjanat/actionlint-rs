@@ -1,13 +1,13 @@
 use actionlint_glob_matching::FilterPatternProblemKind;
 use actionlint_workflow_documents::lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblemKind, ValueDomain,
-    activity_types_of, configuration_keys_of, recognised_keys,
 };
 use actionlint_workflow_documents::model::{
     ActivityType, MappingPosition, ParsedFilterPattern, ScalarValue, Templated, Trigger,
     TriggerConfiguration, TriggerEvent, TriggerEventName, TriggerFilterKind, TriggerForm, Triggers,
     WorkflowCallInputType, WorkflowDispatchInput, WorkflowDispatchInputDefinition,
     WorkflowDispatchInputProperties, WorkflowDispatchInputType, WorkflowDispatchInputs,
+    activity_types_of, configuration_keys_of, recognised_keys,
 };
 use indoc::{formatdoc, indoc};
 

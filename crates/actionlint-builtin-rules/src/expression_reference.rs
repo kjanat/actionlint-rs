@@ -15,8 +15,7 @@ use actionlint_rule_api::{
     Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::lowering::activity_types_of;
-use actionlint_workflow_documents::model::{Job, TriggerEvent};
+use actionlint_workflow_documents::model::{Job, TriggerEvent, activity_types_of};
 use actionlint_yaml_syntax::{ScalarStyle, YamlStream};
 
 use crate::expression_rule_support::{

@@ -1,10 +1,10 @@
 use actionlint_workflow_documents::lowering::{
-    ExpectedShape, FoundShape, GithubAcceptance, LoweringProblemKind, ValueDomain, recognised_keys,
+    ExpectedShape, FoundShape, GithubAcceptance, LoweringProblemKind, ValueDomain,
 };
 use actionlint_workflow_documents::model::{
     CalledWorkflowSecrets, Concurrency, Condition, Container, DeploymentEnvironment, JobKind,
     MappingPosition, RunsOn, ScalarValue, Snapshot, Templated, TemplatedMappingEntry,
-    UsesReference,
+    UsesReference, recognised_keys,
 };
 use indoc::indoc;
 

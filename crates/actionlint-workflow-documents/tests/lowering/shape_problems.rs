@@ -1,9 +1,10 @@
 use actionlint_workflow_documents::lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblem,
-    LoweringProblemKind, recognised_keys,
+    LoweringProblemKind,
 };
 use actionlint_workflow_documents::model::{
     ComputedKey, MappingKey, MappingPosition, RawValueKind, ScalarValue, TemplatedMappingEntry,
+    recognised_keys,
 };
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 use indoc::{formatdoc, indoc};

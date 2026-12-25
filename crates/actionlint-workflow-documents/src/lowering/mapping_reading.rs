@@ -3,7 +3,6 @@ use actionlint_yaml_syntax::{MappingKeyOrigin, ScalarStyle};
 
 use crate::file_dialects::DialectViolation;
 use crate::lowering::embedded_values::{delimited_expression, interpolated_text, literal_text};
-use crate::lowering::key_table::{recognised_keys, required_keys};
 use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
 use crate::lowering::loose_mappings::{Acceptance, loose_mapping_value};
 use crate::lowering::lowerer::{Emptiness, Expressions, Fields, Lowerer};
@@ -13,7 +12,7 @@ use crate::lowering::problems::{
 use crate::model::{
     ComputedKey, ComputedKeyEntry, MappingKey, MappingPosition, RawMappingEntry,
     ResemblanceToAnAbsentDocumentedKey, Spanned, TemplatedMapping, TemplatedMappingEntry,
-    UnknownKey,
+    UnknownKey, recognised_keys, required_keys,
 };
 use crate::template_tree::{
     ExpressionMappingKey, MappingKey as TemplateMappingKey, TemplateMapping, TemplateMappingEntry,

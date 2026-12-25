@@ -1,11 +1,11 @@
 use actionlint_workflow_documents::lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblemKind, ValueDomain,
-    container_image_source, recognised_keys,
+    container_image_source,
 };
 use actionlint_workflow_documents::model::{
     ActionExecution, ActionOutputValue, BrandingColor, BrandingColorName, Condition,
     ContainerImageSource, MappingPosition, NodeRuntime, ResemblanceToAnAbsentDocumentedKey,
-    Templated,
+    Templated, recognised_keys,
 };
 use indoc::{formatdoc, indoc};
 

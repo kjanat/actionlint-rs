@@ -3,15 +3,15 @@ use actionlint_source_text::Span;
 use crate::lowering::alias_use_sites::alias_uses_of;
 use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
 use crate::model::{
-    CancelBackgroundStep, MappingPosition, ParallelSteps, RunScriptStep, Step, StepExecution,
-    StepExecutionCandidate, StepList, StepSequenceItem, TextWithSourceMap, UsesActionStep,
-    WaitAllValue, WaitForAllBackgroundSteps, WaitForBackgroundSteps,
+    COMPOSITE_STEP_KIND_KEYS, CancelBackgroundStep, MappingPosition, ParallelSteps, RunScriptStep,
+    STEP_KIND_KEYS, Step, StepExecution, StepExecutionCandidate, StepList, StepSequenceItem,
+    TextWithSourceMap, UsesActionStep, WaitAllValue, WaitForAllBackgroundSteps,
+    WaitForBackgroundSteps,
 };
 use crate::template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
 use crate::lowering::embedded_values::text_source_map_of_scalar;
-use crate::lowering::key_table::{COMPOSITE_STEP_KIND_KEYS, STEP_KIND_KEYS};
 use crate::lowering::lowerer::{Emptiness, Expressions, Fields, Lowerer};
 use crate::lowering::mapping_reading::ClassifiedMapping;
 use crate::lowering::problems::{ExpectedShape, LoweringProblemKind};

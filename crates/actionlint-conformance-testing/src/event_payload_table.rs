@@ -5,8 +5,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use actionlint_workflow_documents::lowering::activity_types_of;
-use actionlint_workflow_documents::model::{TRIGGER_EVENT_NAMES, TriggerEvent};
+use actionlint_workflow_documents::model::{TRIGGER_EVENT_NAMES, TriggerEvent, activity_types_of};
 use serde_json::Value;
 
 use crate::upstream_checkouts;

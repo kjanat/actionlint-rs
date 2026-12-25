@@ -1,10 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, Trigger};
-use actionlint_workflow_documents::lowering::{activity_types_of, configuration_keys_of};
 use actionlint_workflow_documents::model::{
     TRIGGER_EVENT_NAMES, Trigger as TriggerDeclaration, TriggerConfiguration, TriggerEvent,
     TriggerEventName, TriggerFilter, TriggerFilterKind, WebhookTriggerConfiguration,
-    WorkflowDispatchInputs,
+    WorkflowDispatchInputs, activity_types_of, configuration_keys_of,
 };
 
 use crate::glob::filter_name;

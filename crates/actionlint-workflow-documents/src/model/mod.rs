@@ -1,7 +1,9 @@
 mod action_manifest;
 mod document;
 mod execution_settings;
+mod github_key_tables;
 mod jobs;
+mod permission_scopes;
 mod positions;
 mod source_values;
 mod step_sequences;
@@ -25,10 +27,15 @@ pub use execution_settings::{
     PermissionLevel, PermissionScope, Permissions, RunDefaults, RunsOn, ScopePermission, Services,
     Snapshot, SnapshotVersion, Strategy,
 };
+pub(crate) use github_key_tables::{COMPOSITE_STEP_KIND_KEYS, STEP_KIND_KEYS};
+pub use github_key_tables::{
+    activity_types_of, configuration_keys_of, recognised_keys, required_keys,
+};
 pub use jobs::{
     CalledWorkflowSecrets, Job, JobKind, JobNeeds, JobOutputs, Jobs, ReusableWorkflowCallJob,
     StepList, StepRunningJob,
 };
+pub use permission_scopes::{PERMISSION_SCOPES, permission_levels_of, permission_scope_name};
 pub use positions::{
     AliasUseSite, ComputedKeyEntry, MappingPosition, ResemblanceToAnAbsentDocumentedKey,
     UnknownKey, UnrecognizedContent,

@@ -1,11 +1,10 @@
 use actionlint_workflow_documents::lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, LoweringProblemKind, ValueDomain,
-    permission_levels_of,
 };
 use actionlint_workflow_documents::model::{
     Concurrency, ConcurrencyQueue, Container, DeploymentEnvironment, MappingPosition,
     PermissionGrant, PermissionLevel, PermissionScope, RawValueKind, ScalarValue, Snapshot,
-    Templated, TemplatedMappingEntry,
+    Templated, TemplatedMappingEntry, permission_levels_of,
 };
 use indoc::indoc;
 

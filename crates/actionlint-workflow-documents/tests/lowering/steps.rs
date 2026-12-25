@@ -1,10 +1,9 @@
 use actionlint_workflow_documents::lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblemKind,
-    recognised_keys,
 };
 use actionlint_workflow_documents::model::{
     MappingPosition, StepExecution, StepExecutionCandidate, StepSequenceItem, Templated,
-    TemplatedMappingEntry, WaitAllValue,
+    TemplatedMappingEntry, WaitAllValue, recognised_keys,
 };
 use indoc::indoc;
 

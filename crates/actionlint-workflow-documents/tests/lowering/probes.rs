@@ -1,9 +1,7 @@
-use actionlint_workflow_documents::lowering::{
-    GithubAcceptance, LoweringProblemKind, recognised_keys,
-};
+use actionlint_workflow_documents::lowering::{GithubAcceptance, LoweringProblemKind};
 use actionlint_workflow_documents::model::{
     ActionHost, MappingPosition, RawValueKind, RepositoryReferenceDefect, StepExecution, Templated,
-    TemplatedMappingEntry, UnresolvableRepositoryReference, UsesReference,
+    TemplatedMappingEntry, UnresolvableRepositoryReference, UsesReference, recognised_keys,
 };
 
 use crate::common::{Fixture, first_job, literal, problem_texts, step_running, steps};

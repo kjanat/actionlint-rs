@@ -39,58 +39,24 @@ impl RunnerKnowledge {
     }
 }
 
-/// The label tables follow `allGitHubHostedRunnerLabels` and `defaultRunnerOSCompats` in the Go
-/// implementation.
+/// The labels follow `defaultRunnerOSCompats` in the Go implementation.
 ///
-/// - `allGitHubHostedRunnerLabels`: [`labels.go`, line 48][hosted-labels]
-/// - `defaultRunnerOSCompats`: [`labels.go`, line 59][operating-system-compatibility]
+/// - [`labels.go`, line 59][operating-system-compatibility]
 ///
-/// [hosted-labels]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/runners/labels.go#L48
 /// [operating-system-compatibility]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/runners/labels.go#L59
-const GITHUB_HOSTED_RUNNER_LABELS: &[&str] = &[
-    "windows-latest",
-    "windows-latest-8-cores",
-    "windows-2025",
-    "windows-2025-vs2026",
-    "windows-2022",
-    "windows-11-arm",
-    "windows-11-vs2026-arm",
-    "ubuntu-slim",
-    "ubuntu-latest",
-    "ubuntu-latest-4-cores",
-    "ubuntu-latest-8-cores",
-    "ubuntu-latest-16-cores",
-    "ubuntu-26.04",
-    "ubuntu-26.04-arm",
-    "ubuntu-24.04",
-    "ubuntu-24.04-arm",
-    "ubuntu-22.04",
-    "ubuntu-22.04-arm",
-    "xcode-27",
-    "xcode-27-xlarge",
-    "macos-latest",
-    "macos-latest-xlarge",
-    "macos-latest-large",
-    "macos-26-intel",
-    "macos-26-xlarge",
-    "macos-26-large",
-    "macos-26",
-    "macos-15-intel",
-    "macos-15-xlarge",
-    "macos-15-large",
-    "macos-15",
-];
-
 const SELF_HOSTED_MAC_OS_OR_LINUX_LABELS: &[&str] = &["linux", "macos"];
 
 pub(crate) fn is_github_hosted_runner_label(label: &str) -> bool {
-    GITHUB_HOSTED_RUNNER_LABELS.contains(&label.to_ascii_lowercase().as_str())
+    github_hosted_runner_architecture(label).is_some()
 }
 
-/// The architectures follow `githubHostedArchitectures` in the Go implementation.
+/// The labels follow `allGitHubHostedRunnerLabels` and the architectures follow
+/// `githubHostedArchitectures` in the Go implementation.
 ///
-/// - [`provider.go`, lines 17 to 26][hosted-architectures]
+/// - `allGitHubHostedRunnerLabels`: [`labels.go`, line 48][hosted-labels]
+/// - `githubHostedArchitectures`: [`provider.go`, lines 17 to 26][hosted-architectures]
 ///
+/// [hosted-labels]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/runners/labels.go#L48
 /// [hosted-architectures]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/runners/provider.go#L17-L26
 pub fn github_hosted_runner_architecture(label: &str) -> Option<&'static str> {
     let architecture = match label.to_ascii_lowercase().as_str() {
@@ -190,9 +156,7 @@ fn runner_knowledge_of_labels(labels: &[Templated<String>], group: RunnerGroup) 
         RunnerPlatform::Undetermined(UndeterminedRunnerPlatform::RunsOnFromAnExpression)
     });
     let hosting = match (group, literal_labels.as_slice(), labels.len()) {
-        (RunnerGroup::Absent, [label], 1)
-            if GITHUB_HOSTED_RUNNER_LABELS.contains(&label.as_str()) =>
-        {
+        (RunnerGroup::Absent, [label], 1) if is_github_hosted_runner_label(label) => {
             RunnerHosting::GitHubHosted
         }
         _ => RunnerHosting::SelfHostedOrUndetermined,
@@ -204,7 +168,7 @@ fn platform_of_label(label: &str) -> Option<RunnerPlatform> {
     if label.split('-').any(|segment| segment == "windows") {
         Some(RunnerPlatform::Windows)
     } else if SELF_HOSTED_MAC_OS_OR_LINUX_LABELS.contains(&label)
-        || GITHUB_HOSTED_RUNNER_LABELS.contains(&label)
+        || is_github_hosted_runner_label(label)
     {
         Some(RunnerPlatform::MacOsOrLinux)
     } else {

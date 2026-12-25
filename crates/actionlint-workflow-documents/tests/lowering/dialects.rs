@@ -5,9 +5,9 @@ use actionlint_workflow_documents::file_dialects::{
 };
 use actionlint_workflow_documents::lowering::{
     ExpectedShape, FoundShape, GithubAcceptance, InsertedCollection, LooseMappingDefinition,
-    LoweringProblem, LoweringProblemKind, recognised_keys,
+    LoweringProblem, LoweringProblemKind,
 };
-use actionlint_workflow_documents::model::{DocumentKind, MappingPosition};
+use actionlint_workflow_documents::model::{DocumentKind, MappingPosition, recognised_keys};
 use actionlint_workflow_documents::template_tree::KeyComparison;
 use actionlint_yaml_syntax::GithubYamlVerdict;
 use indoc::indoc;

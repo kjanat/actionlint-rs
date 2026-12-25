@@ -1,4 +1,16 @@
-use crate::model::{MappingPosition, TriggerEvent};
+use crate::model::permission_scopes::PERMISSION_SCOPES;
+use crate::model::positions::MappingPosition;
+use crate::model::triggers::{TRIGGER_EVENT_NAMES, TriggerEvent};
+
+const fn names_of<T, const N: usize>(pairs: &[(T, &'static str); N]) -> [&'static str; N] {
+    let mut names = [""; N];
+    let mut index = 0;
+    while index < N {
+        names[index] = pairs[index].1;
+        index += 1;
+    }
+    names
+}
 
 const WORKFLOW_ROOT_KEYS: &[&str] = &[
     "on",
@@ -13,45 +25,7 @@ const WORKFLOW_ROOT_KEYS: &[&str] = &[
     "cache-mode",
 ];
 
-pub(crate) const TRIGGER_EVENT_KEYS: &[&str] = &[
-    "branch_protection_rule",
-    "check_run",
-    "check_suite",
-    "create",
-    "delete",
-    "deployment",
-    "deployment_status",
-    "discussion",
-    "discussion_comment",
-    "fork",
-    "gollum",
-    "image_version",
-    "issue_comment",
-    "issues",
-    "label",
-    "merge_group",
-    "milestone",
-    "page_build",
-    "project",
-    "project_card",
-    "project_column",
-    "public",
-    "pull_request",
-    "pull_request_comment",
-    "pull_request_review",
-    "pull_request_review_comment",
-    "pull_request_target",
-    "push",
-    "registry_package",
-    "release",
-    "repository_dispatch",
-    "schedule",
-    "status",
-    "watch",
-    "workflow_call",
-    "workflow_dispatch",
-    "workflow_run",
-];
+const TRIGGER_EVENT_KEYS: &[&str] = &names_of(&TRIGGER_EVENT_NAMES);
 
 const TYPES_ONLY_KEYS: &[&str] = &["types"];
 const EVENT_CONFIGURATION_KEYS: &[&str] = &[
@@ -86,28 +60,7 @@ const MERGE_GROUP_KEYS: &[&str] = &["types", "branches", "branches-ignore"];
 const WORKFLOW_RUN_KEYS: &[&str] = &["types", "workflows", "branches", "branches-ignore"];
 const IMAGE_VERSION_KEYS: &[&str] = &["types", "names", "versions"];
 
-const PERMISSION_SCOPE_KEYS: &[&str] = &[
-    "actions",
-    "artifact-metadata",
-    "attestations",
-    "checks",
-    "code-quality",
-    "contents",
-    "copilot-requests",
-    "deployments",
-    "discussions",
-    "drives",
-    "id-token",
-    "issues",
-    "models",
-    "packages",
-    "pages",
-    "pull-requests",
-    "repository-projects",
-    "security-events",
-    "statuses",
-    "vulnerability-alerts",
-];
+const PERMISSION_SCOPE_KEYS: &[&str] = &names_of(&PERMISSION_SCOPES);
 
 const STEP_RUNNING_JOB_KEYS: &[&str] = &[
     "needs",
