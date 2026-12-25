@@ -1,8 +1,6 @@
 use std::error::Error;
 use std::fmt;
 use std::path::PathBuf;
-#[cfg(not(target_arch = "wasm32"))]
-use std::sync::{Arc, OnceLock};
 
 use actionlint_project_model::cancellation::{AnalysisCancellation, AnalysisCancelled};
 
@@ -12,22 +10,11 @@ use crate::configuration_messages::{
 use crate::configured_check::ConfigurationLoadError;
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
-#[cfg(all(test, not(target_arch = "wasm32")))]
-use actionlint_configuration::NO_PLUGIN_OPTIONS;
 use actionlint_configuration::RunnerSnapshotProblem;
-use actionlint_diagnostic::{Completeness, Diagnostic, InvalidIdentifier};
-#[cfg(not(target_arch = "wasm32"))]
-use actionlint_diagnostic::{IncompleteRuleAnalysis, Location, RuleId, Severity, UnevaluatedPlace};
-#[cfg(not(target_arch = "wasm32"))]
-pub use actionlint_plugin_host::{CompiledComponentStorage, PluginFailure, PluginLimits};
-#[cfg(not(target_arch = "wasm32"))]
-use actionlint_plugin_host::{
-    LoadedPlugin, PluginComponent, PluginHost, PluginHostError, PluginLoadError, PluginRuleSubject,
-    UncheckedScript, run_plugins,
+use actionlint_diagnostic::{
+    Completeness, Diagnostic, IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId,
+    Severity, UnevaluatedPlace,
 };
-#[cfg(not(target_arch = "wasm32"))]
-use actionlint_plugin_registry::resolve_plugin;
-use actionlint_plugin_registry::{PluginReference, PluginResolutionError};
 use actionlint_project_model::host_ports::{
     FileSystem, GitRepository, RemoteRepositoryFiles, location_name,
 };
@@ -40,34 +27,20 @@ use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::{DocumentOrigin, Project, RepositoryFileScope};
 use actionlint_report_rendering::ProjectAnalysis;
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
+use actionlint_rule_analysis::external_rule_providers::{
+    ConfiguredPlugin, ConfiguredPluginComponent, ExternalRuleProvider, ExternalRuleProviderLoader,
+    PluginFailure, PluginLoadError, PluginReference, PluginResolutionError, PluginSupport,
+    UncheckedScript, resolve_plugin, run_external_rule_providers,
+};
 use actionlint_rule_analysis::finding_completion::RemoteFindingVisibility;
-use actionlint_rule_analysis::project_analysis::analyze_until_cancelled;
-#[cfg(not(target_arch = "wasm32"))]
-use actionlint_rule_analysis::project_analysis::sort_diagnostics;
+use actionlint_rule_analysis::project_analysis::{analyze_until_cancelled, sort_diagnostics};
 use actionlint_rule_analysis::rule_declarations::{InvalidRuleDeclaration, RuleDeclaration};
-use actionlint_rule_analysis::rule_enablement::RuleEnablement;
-#[cfg(not(target_arch = "wasm32"))]
-use actionlint_rule_analysis::rule_enablement::RuleState;
+use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
 use actionlint_rule_analysis::rule_runner::RuleSet;
 use actionlint_rule_analysis::suppression::{
     SuppressionPolicy, UnusedConfiguredIgnoreReporting,
     apply_policy_counting_findings_withheld_from_the_report,
 };
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ConfiguredPlugin {
-    pub reference: PluginReference,
-    pub options: String,
-}
-
-impl ConfiguredPlugin {
-    pub fn component(path: PathBuf, options: String) -> Self {
-        Self {
-            reference: PluginReference::LocalComponentFile { path },
-            options,
-        }
-    }
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedProject {
@@ -78,80 +51,6 @@ pub struct CheckedProject {
     pub hidden_remote_findings: usize,
     pub cache_directory: Option<PathBuf>,
 }
-
-#[derive(Clone)]
-pub enum PluginSupport {
-    #[cfg(not(target_arch = "wasm32"))]
-    RunComponents(PluginRuntime),
-    ReportConfiguredPluginsAsUnavailable,
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-const COMPILED_PLUGIN_COMPONENT_DIRECTORY: &str = "compiled-plugin-components";
-
-#[cfg(not(target_arch = "wasm32"))]
-fn compiled_component_storage(user_cache_directory: Option<PathBuf>) -> CompiledComponentStorage {
-    match user_cache_directory {
-        Some(directory) => CompiledComponentStorage::ProcessMemoryAndUserCacheDirectory {
-            directory: directory.join(COMPILED_PLUGIN_COMPONENT_DIRECTORY),
-        },
-        None => CompiledComponentStorage::ProcessMemory,
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-#[derive(Clone)]
-pub struct PluginRuntime {
-    shared: Arc<PluginRuntimeState>,
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-struct PluginRuntimeState {
-    limits: PluginLimits,
-    storage: CompiledComponentStorage,
-    host: OnceLock<Result<Arc<PluginHost>, PluginHostError>>,
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-impl PluginRuntime {
-    pub fn new(limits: PluginLimits, storage: CompiledComponentStorage) -> Self {
-        Self {
-            shared: Arc::new(PluginRuntimeState {
-                limits,
-                storage,
-                host: OnceLock::new(),
-            }),
-        }
-    }
-
-    pub fn in_user_cache_directory(
-        limits: PluginLimits,
-        user_cache_directory: Option<PathBuf>,
-    ) -> Self {
-        Self::new(limits, compiled_component_storage(user_cache_directory))
-    }
-
-    pub fn compilation_count(&self) -> usize {
-        self.shared
-            .host
-            .get()
-            .and_then(|host| host.as_ref().ok())
-            .map_or(0, |host| host.compilation_count())
-    }
-
-    fn host(&self) -> Result<Arc<PluginHost>, CheckError> {
-        let state = &*self.shared;
-        state
-            .host
-            .get_or_init(|| PluginHost::new(state.limits, state.storage.clone()).map(Arc::new))
-            .clone()
-            .map_err(CheckError::PluginRuntime)
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PluginFailure {}
 
 impl CheckedProject {
     pub fn view(&self) -> ProjectAnalysis<'_> {
@@ -168,16 +67,11 @@ pub enum CheckError {
     InvalidPolicyIdentifier(InvalidIdentifier),
     Discovery(DiscoveryError),
     Resolution(ResolutionError),
-    #[cfg(not(target_arch = "wasm32"))]
-    PluginRuntime(PluginHostError),
     PluginResolution(PluginResolutionError),
-    #[cfg(not(target_arch = "wasm32"))]
     PluginLoad(PluginLoadError),
     Configuration(ConfigurationLoadError),
     RunnerSnapshot(RunnerSnapshotProblem),
-    NoRunnerProviderForTarget {
-        target: String,
-    },
+    NoRunnerProviderForTarget { target: String },
     NoCacheDirectory,
     Cancelled(AnalysisCancelled),
 }
@@ -213,10 +107,9 @@ impl CheckError {
             | Self::Discovery(_)
             | Self::Resolution(_)
             | Self::PluginResolution(_)
+            | Self::PluginLoad(_)
             | Self::Configuration(_)
             | Self::Cancelled(_) => None,
-            #[cfg(not(target_arch = "wasm32"))]
-            Self::PluginRuntime(_) | Self::PluginLoad(_) => None,
         }
     }
 }
@@ -232,10 +125,7 @@ impl fmt::Display for CheckError {
             }
             Self::Discovery(error) => error.fmt(formatter),
             Self::Resolution(error) => error.fmt(formatter),
-            #[cfg(not(target_arch = "wasm32"))]
-            Self::PluginRuntime(error) => error.fmt(formatter),
             Self::PluginResolution(error) => error.fmt(formatter),
-            #[cfg(not(target_arch = "wasm32"))]
             Self::PluginLoad(error) => error.fmt(formatter),
             Self::Configuration(error) => error.fmt(formatter),
             Self::RunnerSnapshot(problem) => {
@@ -253,71 +143,11 @@ impl fmt::Display for CheckError {
 
 impl Error for CheckError {}
 
-#[cfg(not(target_arch = "wasm32"))]
 pub struct CheckPlugins {
-    host: Option<Arc<PluginHost>>,
-    loaded: Vec<LoadedPlugin>,
+    providers: Vec<Box<dyn ExternalRuleProvider>>,
     unavailable: Vec<PluginReference>,
 }
 
-#[cfg(target_arch = "wasm32")]
-pub struct CheckPlugins {
-    unavailable: Vec<PluginReference>,
-}
-
-#[cfg(target_arch = "wasm32")]
-impl CheckPlugins {
-    pub fn none() -> Self {
-        Self {
-            unavailable: Vec::new(),
-        }
-    }
-
-    pub fn names(&self) -> Vec<String> {
-        Vec::new()
-    }
-
-    pub fn declarations(&self) -> Vec<RuleDeclaration> {
-        Vec::new()
-    }
-
-    pub fn unavailable(references: &[PluginReference]) -> Self {
-        Self {
-            unavailable: references.to_vec(),
-        }
-    }
-
-    pub fn unavailable_references(&self) -> &[PluginReference] {
-        &self.unavailable
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-struct NotesHiddenByAnError;
-
-#[cfg(target_arch = "wasm32")]
-impl NotesHiddenByAnError {
-    fn added_where_no_error_stands(
-        self,
-        completeness: Completeness,
-        _diagnostics: &[Diagnostic],
-    ) -> Completeness {
-        completeness
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-fn run_check_plugins(
-    _plugins: &CheckPlugins,
-    _project: &Project,
-    _analysis: &mut AnalysisReport,
-    _shells: &CustomShells,
-    _enablement: &RuleEnablement,
-) -> (Vec<PluginFailure>, NotesHiddenByAnError) {
-    (Vec::new(), NotesHiddenByAnError)
-}
-
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct NotesHiddenByAnError {
     unchecked_scripts: Vec<UncheckedScript>,
@@ -325,7 +155,6 @@ struct NotesHiddenByAnError {
     skipped_rules: Vec<UnevaluatedPlace>,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl NotesHiddenByAnError {
     fn added_where_no_error_stands(
         self,
@@ -355,14 +184,12 @@ impl NotesHiddenByAnError {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn shows_an_error_of_its_plugin_there(note: &UnevaluatedPlace, error: &Diagnostic) -> bool {
     plugin_name_of_rule(error.rule()) == plugin_name_of_rule(&note.rule)
         && error.origin().source == note.location.source
         && note.location.span.contains_span(error.origin().span)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn is_shown_as_an_error(diagnostic: &Diagnostic, enablement: &RuleEnablement) -> bool {
     match enablement.state_of_code(diagnostic.rule(), diagnostic.code()) {
         RuleState::Enabled => diagnostic.severity() == Severity::Error,
@@ -371,12 +198,10 @@ fn is_shown_as_an_error(diagnostic: &Diagnostic, enablement: &RuleEnablement) ->
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn plugin_name_of_rule(rule: &RuleId) -> &str {
     rule.namespace().unwrap_or(rule.as_str())
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn run_check_plugins(
     plugins: &CheckPlugins,
     project: &Project,
@@ -384,10 +209,10 @@ fn run_check_plugins(
     shells: &CustomShells,
     enablement: &RuleEnablement,
 ) -> (Vec<PluginFailure>, NotesHiddenByAnError) {
-    let Some(host) = &plugins.host else {
+    if plugins.providers.is_empty() {
         return (Vec::new(), NotesHiddenByAnError::default());
-    };
-    let plugin_run = run_plugins(host, &plugins.loaded, project, shells);
+    }
+    let plugin_run = run_external_rule_providers(&plugins.providers, project, shells);
     let errors_of_plugin_rules: Vec<Diagnostic> = plugin_run
         .diagnostics
         .iter()
@@ -396,27 +221,24 @@ fn run_check_plugins(
         .collect();
     analysis.diagnostics.extend(plugin_run.diagnostics);
     sort_diagnostics(&mut analysis.diagnostics);
-    let script_rules: Vec<_> = plugins
-        .loaded
+    let script_rule_ids: Vec<RuleId> = plugins
+        .providers
         .iter()
-        .flat_map(LoadedPlugin::rules)
-        .filter(|rule| matches!(rule.subject, PluginRuleSubject::RunScript { .. }))
-        .map(|rule| rule.declaration.id())
+        .flat_map(|provider| provider.run_script_rule_ids())
         .collect();
     let script_rule_analyses: Vec<IncompleteRuleAnalysis> = plugin_run
         .unchecked_scripts
         .iter()
         .filter(|script| script.reason.leaves_the_script_language_unknown())
         .flat_map(|script| {
-            script_rules.iter().map(|rule| IncompleteRuleAnalysis {
-                rule: (*rule).clone(),
+            script_rule_ids.iter().map(|rule| IncompleteRuleAnalysis {
+                rule: rule.clone(),
                 unchecked_location: script.step_location,
             })
         })
         .collect();
     let diagnostics = &analysis.diagnostics;
     let mut hidden = NotesHiddenByAnError::default();
-    let script_rule_ids: Vec<RuleId> = script_rules.iter().map(|rule| (*rule).clone()).collect();
     hidden.script_rules.clone_from(&script_rule_ids);
     let mut unchecked_scripts = Vec::new();
     let mut noted_shells: Vec<(String, Location)> = Vec::new();
@@ -474,31 +296,29 @@ fn run_check_plugins(
     (plugin_run.failures, hidden)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl CheckPlugins {
     pub fn none() -> Self {
         Self::unavailable(&[])
     }
 
-    pub fn unavailable(references: &[PluginReference]) -> Self {
+    fn unavailable(references: &[PluginReference]) -> Self {
         Self {
-            host: None,
-            loaded: Vec::new(),
+            providers: Vec::new(),
             unavailable: references.to_vec(),
         }
     }
 
     pub fn names(&self) -> Vec<String> {
-        self.loaded
+        self.providers
             .iter()
-            .map(|plugin| plugin.name().to_string())
+            .map(|provider| provider.name().to_string())
             .collect()
     }
 
     pub fn declarations(&self) -> Vec<RuleDeclaration> {
-        self.loaded
+        self.providers
             .iter()
-            .flat_map(LoadedPlugin::declarations)
+            .flat_map(|provider| provider.declarations())
             .collect()
     }
 
@@ -507,54 +327,61 @@ impl CheckPlugins {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub fn load_plugins(
     configured: &[ConfiguredPlugin],
-    runtime: &PluginRuntime,
+    file_system: &dyn FileSystem,
+    loader: &dyn ExternalRuleProviderLoader,
 ) -> Result<CheckPlugins, CheckError> {
     if configured.is_empty() {
         return Ok(CheckPlugins::none());
     }
-    let host = runtime.host()?;
+    let load_component = match loader.start().map_err(CheckError::PluginLoad)? {
+        PluginSupport::LoadsComponents(load_component) => load_component,
+        PluginSupport::ReportsEachPluginAsUnavailable => {
+            let references: Vec<PluginReference> = configured
+                .iter()
+                .map(|plugin| plugin.reference.clone())
+                .collect();
+            return Ok(CheckPlugins::unavailable(&references));
+        }
+    };
     let builtin_rules = builtin_rule_set()
         .map_err(CheckError::InvalidBuiltinRules)?
         .declarations();
-    let mut loaded: Vec<LoadedPlugin> = Vec::with_capacity(configured.len());
+    let mut providers: Vec<Box<dyn ExternalRuleProvider>> = Vec::with_capacity(configured.len());
     for plugin in configured {
-        let resolved = resolve_plugin(&plugin.reference).map_err(CheckError::PluginResolution)?;
-        let display_name = resolved.reference.to_string();
-        let loaded_plugin = host
-            .load(PluginComponent {
-                display_name: &display_name,
-                bytes: &resolved.component_bytes,
-            })
-            .map_err(CheckError::PluginLoad)?
-            .with_options(plugin.options.clone());
-        if loaded
+        let resolved =
+            resolve_plugin(file_system, &plugin.reference).map_err(CheckError::PluginResolution)?;
+        let provider = load_component(ConfiguredPluginComponent {
+            display_name: &resolved.reference.to_string(),
+            bytes: &resolved.component_bytes,
+            options: &plugin.options,
+        })
+        .map_err(CheckError::PluginLoad)?;
+        if providers
             .iter()
-            .any(|earlier| earlier.name() == loaded_plugin.name())
+            .any(|earlier| earlier.name() == provider.name())
         {
             return Err(CheckError::PluginLoad(
                 PluginLoadError::DuplicatePluginName {
-                    plugin: loaded_plugin.name().clone(),
+                    plugin: provider.name().clone(),
                 },
             ));
         }
-        if let Some(rule) = loaded_plugin.rules().iter().find(|rule| {
+        if let Some(rule) = provider.declarations().iter().find(|rule| {
             builtin_rules
                 .iter()
-                .any(|builtin| builtin.id() == rule.declaration.id())
+                .any(|builtin| builtin.id() == rule.id())
         }) {
             return Err(CheckError::PluginLoad(PluginLoadError::BuiltinRuleId {
-                plugin: loaded_plugin.name().clone(),
-                rule: rule.declaration.id().clone(),
+                plugin: provider.name().clone(),
+                rule: rule.id().clone(),
             }));
         }
-        loaded.push(loaded_plugin);
+        providers.push(provider);
     }
     Ok(CheckPlugins {
-        host: Some(host),
-        loaded,
+        providers,
         unavailable: Vec::new(),
     })
 }
@@ -793,43 +620,48 @@ pub fn check_verdict(projects: &[CheckedProject]) -> CheckVerdict {
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
+    use actionlint_configuration::NO_PLUGIN_OPTIONS;
+    use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+
     use super::*;
 
-    #[test]
-    fn compiled_components_go_below_the_user_cache_directory_when_the_platform_has_one() {
-        similar_asserts::assert_eq!(
-            actual: compiled_component_storage(Some(PathBuf::from("/home/user/.cache/actionlint"))),
-            expected: CompiledComponentStorage::ProcessMemoryAndUserCacheDirectory {
-                directory: PathBuf::from("/home/user/.cache/actionlint/compiled-plugin-components"),
-            }
-        );
-        similar_asserts::assert_eq!(
-            actual: compiled_component_storage(None),
-            expected: CompiledComponentStorage::ProcessMemory
-        );
+    #[derive(Default)]
+    struct LoaderThatCountsItsStarts {
+        starts: Cell<usize>,
+    }
+
+    impl ExternalRuleProviderLoader for LoaderThatCountsItsStarts {
+        fn start(&self) -> Result<PluginSupport<'_>, PluginLoadError> {
+            self.starts.set(self.starts.get() + 1);
+            Ok(PluginSupport::LoadsComponents(Box::new(|component| {
+                Err(PluginLoadError::Compilation {
+                    component: component.display_name.to_owned(),
+                    detail: "this loader compiles nothing".to_owned(),
+                })
+            })))
+        }
     }
 
     #[test]
     fn a_runtime_starts_its_host_for_the_first_plugin() {
-        let runtime = PluginRuntime::new(
-            PluginLimits::default(),
-            CompiledComponentStorage::ProcessMemory,
-        );
-        let plugins = load_plugins(&[], &runtime).unwrap_or_else(|error| panic!("{error}"));
+        let loader = LoaderThatCountsItsStarts::default();
+        let file_system = InMemoryFileSystem::new();
+        let plugins =
+            load_plugins(&[], &file_system, &loader).unwrap_or_else(|error| panic!("{error}"));
         similar_asserts::assert_eq!(actual: plugins.names(), expected: Vec::<String>::new());
-        assert!(runtime.shared.host.get().is_none());
-        similar_asserts::assert_eq!(actual: runtime.compilation_count(), expected: 0);
+        similar_asserts::assert_eq!(actual: loader.starts.get(), expected: 0);
         let missing = ConfiguredPlugin::component(
             PathBuf::from("missing-plugin.wasm"),
             NO_PLUGIN_OPTIONS.to_owned(),
         );
         assert!(matches!(
-            load_plugins(&[missing], &runtime),
+            load_plugins(&[missing], &file_system, &loader),
             Err(CheckError::PluginResolution(_))
         ));
-        assert!(matches!(runtime.shared.host.get(), Some(Ok(_))));
-        similar_asserts::assert_eq!(actual: runtime.compilation_count(), expected: 0);
+        similar_asserts::assert_eq!(actual: loader.starts.get(), expected: 1);
     }
 }

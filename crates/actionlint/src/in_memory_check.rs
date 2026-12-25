@@ -7,8 +7,9 @@ use actionlint_diagnostic::Completeness;
 use actionlint_project_model::host_ports::{RemoteFileCachePolicy, RemoteRepositoryFiles};
 use actionlint_project_model::hosts_without_effects::{InMemoryFileSystem, NoGitRepository};
 use actionlint_project_model::{RepositoryFileScope, classify_discovered_file};
+use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 
-use crate::check::{CheckError, CheckedProject, PluginSupport};
+use crate::check::{CheckError, CheckedProject};
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 
 use crate::configured_check::{
@@ -146,7 +147,7 @@ pub fn check_in_memory_files_assessed_on(
         git: &NoGitRepository,
         platform_cache_directory: Some(PathBuf::from(IN_MEMORY_CACHE_DIRECTORY)),
         remote_files,
-        plugins: PluginSupport::ReportConfiguredPluginsAsUnavailable,
+        external_rule_provider_loader: &LoaderThatReportsEachPluginAsUnavailable,
         repository_file_scope: RepositoryFileScope::SuppliedFilesOnly,
     };
     let command_line = CommandLineSettings {

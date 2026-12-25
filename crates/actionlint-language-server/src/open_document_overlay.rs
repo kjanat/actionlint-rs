@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use actionlint_project_model::host_ports::{
@@ -71,6 +72,10 @@ impl FileSystem for OpenDocumentOverlay<'_> {
             Some(text) => Ok(text.clone()),
             None => self.base.read_text_file(path),
         }
+    }
+
+    fn read_file_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
+        self.base.read_file_bytes(path)
     }
 
     fn working_directory(&self) -> Option<PathBuf> {
@@ -194,6 +199,12 @@ mod tests {
         similar_asserts::assert_eq!(actual: read("/repository/new/action.yml"), expected: Ok("unsaved".to_owned()));
         assert!(read("/repository/missing.yml").unwrap_err().is_not_found());
         similar_asserts::assert_eq!(
+            actual: overlay
+                .read_file_bytes(Path::new("/repository/b.yml"))
+                .map_err(|error| error.kind()),
+            expected: Ok(b"unchanged".to_vec())
+        );
+        similar_asserts::assert_eq!(
             actual: overlay.read_directory(Path::new("/repository")),
             expected: Ok(vec![
                 entry("a.yml", DirectoryEntryKind::File),
@@ -255,6 +266,10 @@ mod tests {
             self.0.read_text_file(path)
         }
 
+        fn read_file_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
+            self.0.read_file_bytes(path)
+        }
+
         fn working_directory(&self) -> Option<PathBuf> {
             self.0.working_directory()
         }
@@ -267,7 +282,7 @@ mod tests {
                 Some(_) => self.0.path_with_symbolic_links_resolved(path),
                 None => Err(FileSystemError::new(
                     path,
-                    FileSystemFailure::Io(std::io::ErrorKind::NotFound),
+                    FileSystemFailure::Io(io::ErrorKind::NotFound),
                 )),
             }
         }

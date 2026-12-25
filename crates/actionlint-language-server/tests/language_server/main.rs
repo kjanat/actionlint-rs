@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use actionlint::{
     CalendarDate, CheckEnvironment, CommandLineSettings, ConfigurationChoice, InMemoryFileSystem,
-    InMemoryRemoteRepositoryFiles, PluginSupport, RemoteFileCachePolicy, RemoteRepositoryFiles,
+    InMemoryRemoteRepositoryFiles, RemoteFileCachePolicy, RemoteRepositoryFiles,
     RepositoryFileScope, RunnerHostInputs, WorkflowService,
 };
 use actionlint_language_server::{LanguageServerError, LanguageServerHost, ServerExit, serve};
@@ -15,6 +15,7 @@ use actionlint_project_model::host_ports::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
 };
 use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 use indoc::indoc;
 use lsp_server::{Connection, Message, Notification, Request, RequestId};
 use serde_json::{Value, json};
@@ -316,7 +317,7 @@ impl LanguageServerHost for TestHost {
             git: &*self.git,
             platform_cache_directory: Some(PathBuf::from("/cache")),
             remote_files: &*self.remote_files,
-            plugins: PluginSupport::ReportConfiguredPluginsAsUnavailable,
+            external_rule_provider_loader: &LoaderThatReportsEachPluginAsUnavailable,
             repository_file_scope: RepositoryFileScope::WholeRepository,
         }
     }

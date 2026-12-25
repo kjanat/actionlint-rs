@@ -6,14 +6,14 @@ use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UncheckedScriptReason {
-    NoPluginReadsLanguage { language: ScriptLanguage },
+    NoProviderReadsLanguage { language: ScriptLanguage },
     ScriptLanguageUnknown(UnknownScriptLanguageReason),
 }
 
 impl UncheckedScriptReason {
     pub fn leaves_the_script_language_unknown(&self) -> bool {
         match self {
-            Self::NoPluginReadsLanguage { .. } => false,
+            Self::NoProviderReadsLanguage { .. } => false,
             Self::ScriptLanguageUnknown(_) => true,
         }
     }
@@ -22,7 +22,7 @@ impl UncheckedScriptReason {
 impl fmt::Display for UncheckedScriptReason {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NoPluginReadsLanguage { language } => {
+            Self::NoProviderReadsLanguage { language } => {
                 write!(formatter, "\"{language}\": not checked (no plugin)")
             }
             Self::ScriptLanguageUnknown(reason) => {
@@ -103,7 +103,7 @@ mod tests {
 
     #[test]
     fn each_reason_reads_as_a_subject_with_its_verdict() {
-        let no_plugin = UncheckedScriptReason::NoPluginReadsLanguage {
+        let no_plugin = UncheckedScriptReason::NoProviderReadsLanguage {
             language: ScriptLanguage::new("pwsh").unwrap(),
         };
         let script_language_unknown = [

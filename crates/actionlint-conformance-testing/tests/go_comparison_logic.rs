@@ -13,12 +13,13 @@ use actionlint_conformance_testing::go_comparison::{
     BOUNDED_FIXTURE_MANIFEST, CodedFindingPosition, ComparisonInputIdentifier, ComparisonPlugins,
     EnforcedPolicyFixture, FindingDifferences, FindingPosition, FixtureGoArgumentError,
     GoTestProject, GoTestProjectFile, INPUT_CONFIGURATION_FILE_NAME, InputTexts,
-    REFERENCE_CHECKOUT_DIRECTORY, REFERENCE_CORPUS_DIRECTORY, RUST_CONFIGURATION_WITHOUT_SETTINGS,
-    RecordedGoCheckFlags, RecordedGoFinding, RecordedGoFindings, RecordedGoFindingsError,
-    RecordedGoInput, RustCheckInputs, RustFinding, RustFindingsError, comparison_input_identifiers,
-    finding_differences, go_test_project, is_reference_corpus_workflow, observe_rust_findings,
-    pinned_upstream_actionlint_commit, read_input_texts, read_recorded_go_findings,
-    recorded_go_check_flags, rust_configuration_text, rust_findings_of_report, sha256_hexadecimal,
+    PluginComponentFile, REFERENCE_CHECKOUT_DIRECTORY, REFERENCE_CORPUS_DIRECTORY,
+    RUST_CONFIGURATION_WITHOUT_SETTINGS, RecordedGoCheckFlags, RecordedGoFinding,
+    RecordedGoFindings, RecordedGoFindingsError, RecordedGoInput, RustCheckInputs, RustFinding,
+    RustFindingsError, comparison_input_identifiers, finding_differences, go_test_project,
+    is_reference_corpus_workflow, observe_rust_findings, pinned_upstream_actionlint_commit,
+    read_input_texts, read_recorded_go_findings, recorded_go_check_flags, rust_configuration_text,
+    rust_findings_of_report, sha256_hexadecimal,
 };
 use actionlint_plugin_host::compiled_plugins_for_tests::rshellcheck_plugin_component;
 
@@ -1093,7 +1094,10 @@ fn the_rust_check_of_an_input_takes_its_runner_inputs_and_runs_errexit_status_wi
         },
         enforced_lifecycle_policies: Vec::new(),
         plugins: Some(ComparisonPlugins::rshellcheck(
-            rshellcheck_plugin_component().path(),
+            PluginComponentFile {
+                path: rshellcheck_plugin_component().path(),
+                bytes: rshellcheck_plugin_component().bytes(),
+            },
         )),
     };
     let findings = observe_rust_findings(

@@ -377,6 +377,12 @@ impl FileSystem for FailingFileSystem {
         self.inner.read_text_file(path)
     }
 
+    fn read_file_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
+        self.read_text_file(path)
+            .map(String::into_bytes)
+            .map_err(io::Error::other)
+    }
+
     fn working_directory(&self) -> Option<PathBuf> {
         self.inner.working_directory()
     }
@@ -455,6 +461,10 @@ impl FileSystem for VanishingFileSystem {
             path,
             FileSystemFailure::Io(io::ErrorKind::NotFound),
         ))
+    }
+
+    fn read_file_bytes(&self, _path: &Path) -> io::Result<Vec<u8>> {
+        Err(io::ErrorKind::NotFound.into())
     }
 
     fn working_directory(&self) -> Option<PathBuf> {

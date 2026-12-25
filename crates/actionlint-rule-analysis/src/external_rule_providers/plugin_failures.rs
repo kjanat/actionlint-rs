@@ -4,9 +4,8 @@ use std::time::Duration;
 
 use actionlint_diagnostic::{InvalidFix, InvalidIdentifier, RuleId, RuleNamespace};
 use actionlint_project_model::step_shells::InvalidScriptLanguage;
-use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
 
-use crate::plugin_interface::{PLUGIN_INTERFACE_PACKAGE, PLUGIN_INTERFACE_VERSION};
+use crate::rule_declarations::InvalidRuleDeclaration;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginCallFailure {
@@ -131,8 +130,35 @@ impl fmt::Display for PluginFailure {
 
 impl Error for PluginFailure {}
 
+/// The plugin interface of the host that loads a component.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HostPluginInterface {
+    pub package_name: &'static str,
+    /// The version that the host instantiates a component with.
+    pub working_version: &'static str,
+    pub supported_versions: &'static [&'static str],
+    /// The version of `actionlint-plugin-sdk` that builds a plugin for this host.
+    pub plugin_sdk_version: &'static str,
+}
+
+impl HostPluginInterface {
+    fn package_versions<'version>(
+        &self,
+        versions: impl IntoIterator<Item = &'version str>,
+    ) -> String {
+        versions
+            .into_iter()
+            .map(|version| format!("{}@{version}", self.package_name))
+            .collect::<Vec<_>>()
+            .join(" and ")
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginLoadError {
+    RuntimeCannotStart {
+        detail: String,
+    },
     Compilation {
         component: String,
         detail: String,
@@ -140,9 +166,11 @@ pub enum PluginLoadError {
     UnsupportedInterfaceVersion {
         component: String,
         built_for_versions: Vec<String>,
+        host_interface: &'static HostPluginInterface,
     },
     Instantiation {
         component: String,
+        host_interface: &'static HostPluginInterface,
         detail: String,
     },
     Description {
@@ -179,6 +207,9 @@ pub enum PluginLoadError {
 impl fmt::Display for PluginLoadError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::RuntimeCannotStart { detail } => {
+                write!(formatter, "the plugin runtime cannot start: {detail}")
+            }
             Self::Compilation { component, detail } => {
                 write!(
                     formatter,
@@ -188,25 +219,26 @@ impl fmt::Display for PluginLoadError {
             Self::UnsupportedInterfaceVersion {
                 component,
                 built_for_versions,
-            } => {
-                let in_package = |version: &str| format!("{PLUGIN_INTERFACE_PACKAGE}@{version}");
-                let built_for = built_for_versions
-                    .iter()
-                    .map(|version| in_package(version))
-                    .collect::<Vec<_>>()
-                    .join(" and ");
-                let supported = in_package(PLUGIN_INTERFACE_VERSION);
-                write!(
-                    formatter,
-                    "plugin component {component} was built for the plugin interface {built_for}. \
-                     This actionlint supports {supported}. Rebuild the plugin with \
-                     actionlint-plugin-sdk {}.",
-                    env!("CARGO_PKG_VERSION"),
-                )
-            }
-            Self::Instantiation { component, detail } => write!(
+                host_interface,
+            } => write!(
                 formatter,
-                "plugin component {component} does not instantiate as a {PLUGIN_INTERFACE_PACKAGE}@{PLUGIN_INTERFACE_VERSION} plugin: {detail}"
+                "plugin component {component} was built for the plugin interface {built_for}. \
+                 This actionlint supports {supported}. Rebuild the plugin with \
+                 actionlint-plugin-sdk {plugin_sdk_version}.",
+                built_for =
+                    host_interface.package_versions(built_for_versions.iter().map(String::as_str)),
+                supported = host_interface
+                    .package_versions(host_interface.supported_versions.iter().copied()),
+                plugin_sdk_version = host_interface.plugin_sdk_version,
+            ),
+            Self::Instantiation {
+                component,
+                host_interface,
+                detail,
+            } => write!(
+                formatter,
+                "plugin component {component} does not instantiate as a {} plugin: {detail}",
+                host_interface.package_versions([host_interface.working_version]),
             ),
             Self::Description { component, failure } => write!(
                 formatter,
@@ -255,6 +287,13 @@ mod tests {
     use actionlint_diagnostic::InvalidFix;
 
     use super::*;
+
+    const HOST_INTERFACE: &HostPluginInterface = &HostPluginInterface {
+        package_name: "actionlint:plugin",
+        working_version: "0.0.0",
+        supported_versions: &["0.0.0"],
+        plugin_sdk_version: "0.0.7",
+    };
 
     fn namespace() -> RuleNamespace {
         RuleNamespace::new("example").unwrap()
@@ -353,6 +392,17 @@ mod tests {
     }
 
     #[test]
+    fn the_host_error_names_the_runtime() {
+        let error = PluginLoadError::RuntimeCannotStart {
+            detail: "no executable memory".to_owned(),
+        };
+        similar_asserts::assert_eq!(
+            actual: error.to_string(),
+            expected: "the plugin runtime cannot start: no executable memory"
+        );
+    }
+
+    #[test]
     fn a_load_error_names_the_component_or_plugin() {
         let cases = [
             (
@@ -366,23 +416,22 @@ mod tests {
                 PluginLoadError::UnsupportedInterfaceVersion {
                     component: "a.wasm".to_owned(),
                     built_for_versions: vec!["0.9.0".to_owned(), "1.0.0".to_owned()],
+                    host_interface: HOST_INTERFACE,
                 },
-                format!(
-                    "plugin component a.wasm was built for the plugin interface \
-                     actionlint:plugin@0.9.0 and actionlint:plugin@1.0.0. This actionlint \
-                     supports actionlint:plugin@0.0.0. Rebuild the plugin with \
-                     actionlint-plugin-sdk {}.",
-                    env!("CARGO_PKG_VERSION")
-                ),
+                "plugin component a.wasm was built for the plugin interface \
+                 actionlint:plugin@0.9.0 and actionlint:plugin@1.0.0. This actionlint \
+                 supports actionlint:plugin@0.0.0. Rebuild the plugin with \
+                 actionlint-plugin-sdk 0.0.7."
+                    .to_owned(),
             ),
             (
                 PluginLoadError::Instantiation {
                     component: "a.wasm".to_owned(),
+                    host_interface: HOST_INTERFACE,
                     detail: "missing export".to_owned(),
                 },
-                format!(
-                    "plugin component a.wasm does not instantiate as a {PLUGIN_INTERFACE_PACKAGE}@{PLUGIN_INTERFACE_VERSION} plugin: missing export"
-                ),
+                "plugin component a.wasm does not instantiate as a actionlint:plugin@0.0.0 plugin: missing export"
+                    .to_owned(),
             ),
             (
                 PluginLoadError::Description {

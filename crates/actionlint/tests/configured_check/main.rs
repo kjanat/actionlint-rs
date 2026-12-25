@@ -18,15 +18,15 @@ use actionlint::project_model::RunnerProvider;
 use actionlint::source_text::{ByteOffset, SourceId, Span};
 use actionlint::{
     AnalysisCancellationRequester, AnalysisCancelled, CONFIGURATION_VARIABLE, CheckEnvironment,
-    CheckError, CheckedProject, CommandLineSettings, CompiledComponentStorage, ConfigurationChoice,
-    ConfigurationLoadError, ConfiguredPlugin, EnforcedLifecyclePolicyProblem, InMemoryFileSystem,
-    InMemoryRemoteRepositoryFiles, NamedReferenceFreshness, NetworkAccess, PluginLimits,
-    PluginRuntime, PluginSupport, RemoteFileCachePolicy, RemoteFindingVisibility,
-    RemoteRepositoryFiles, RuleState, RunnerHostInputs, RunnerProviderChoice, RunnerTarget,
-    SettingOrigin, SettingValue, UncheckedScriptReason, builtin_rule_enablement, builtin_rule_set,
-    check_configuration_file, check_paths_with_configuration,
-    check_paths_with_configuration_until_cancelled, configuration_choice_with_variable,
-    effective_settings, load_configuration, resolved_lint_settings,
+    CheckError, CheckedProject, CommandLineSettings, ConfigurationChoice, ConfigurationLoadError,
+    ConfiguredPlugin, EnforcedLifecyclePolicyProblem, InMemoryFileSystem,
+    InMemoryRemoteRepositoryFiles, NamedReferenceFreshness, NetworkAccess, RemoteFileCachePolicy,
+    RemoteFindingVisibility, RemoteRepositoryFiles, RuleState, RunnerHostInputs,
+    RunnerProviderChoice, RunnerTarget, SettingOrigin, SettingValue, UncheckedScriptReason,
+    builtin_rule_enablement, builtin_rule_set, check_configuration_file,
+    check_paths_with_configuration, check_paths_with_configuration_until_cancelled,
+    configuration_choice_with_variable, effective_settings, load_configuration,
+    resolved_lint_settings,
 };
 use actionlint::{
     CachedDocument, DownloadedDocumentCache, DownloadedDocumentCacheFailure, PolicyNetworkAccess,
@@ -37,6 +37,7 @@ use actionlint_plugin_host::compiled_plugins_for_tests::{
     host_protocol_probe_plugin_component, rshellcheck_plugin_component,
     step_name_required_plugin_component,
 };
+use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
 use actionlint_project_model::host_ports::{
     HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody, RemoteFileLocation,
     RemoteRepository, RemoteRepositoryHost, RemoteRevision,
@@ -49,6 +50,7 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::{
 use actionlint_project_model::step_shells::{
     CustomShell, CustomShells, ScriptLanguage, UnknownScriptLanguageReason,
 };
+use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 use actionlint_rule_analysis::rule_enablement::RuleEnablement;
 use actionlint_rule_analysis::suppression::SuppressionPermission;
 
@@ -129,12 +131,29 @@ fn environment<'host>(
         git: &NoGitRepository,
         platform_cache_directory,
         remote_files,
-        plugins: PluginSupport::RunComponents(PluginRuntime::new(
-            PluginLimits::default(),
-            CompiledComponentStorage::ProcessMemory,
-        )),
+        external_rule_provider_loader: &LoaderThatReportsEachPluginAsUnavailable,
         repository_file_scope: RepositoryFileScope::WholeRepository,
     }
+}
+
+/// The files with the component of each plugin that the command line names.
+fn with_plugin_components(
+    file_system: &InMemoryFileSystem,
+    command_line: &CommandLineSettings,
+) -> InMemoryFileSystem {
+    command_line
+        .plugin_components
+        .iter()
+        .fold(file_system.clone(), |file_system, component| {
+            file_system.with_file_of_bytes(component, std::fs::read(component).unwrap())
+        })
+}
+
+fn plugins_compiled_in_memory() -> WasmtimeRuleProviderLoader {
+    WasmtimeRuleProviderLoader::new(
+        PluginLimits::default(),
+        CompiledComponentStorage::ProcessMemory,
+    )
 }
 
 fn check(
@@ -142,11 +161,14 @@ fn check(
     command_line: &CommandLineSettings,
 ) -> Result<Vec<CheckedProject>, CheckError> {
     check_paths_with_configuration(
-        &environment(
-            file_system,
-            &no_remote_files,
-            Some(PathBuf::from("platform-cache")),
-        ),
+        &CheckEnvironment {
+            external_rule_provider_loader: &plugins_compiled_in_memory(),
+            ..environment(
+                &with_plugin_components(file_system, command_line),
+                &no_remote_files,
+                Some(PathBuf::from("platform-cache")),
+            )
+        },
         &[PathBuf::from("repo")],
         command_line,
     )
@@ -1165,18 +1187,22 @@ fn every_remote_finding_with_plugins_notes_once_that_plugin_rules_skip_remote_do
         .with_file("repo/.git/HEAD", "")
         .with_file("repo/.github/workflows/ci.yml", REMOTE_ACTION_WORKFLOW);
     let reasons = |remote_findings: Option<RemoteFindingVisibility>| {
+        let command_line = CommandLineSettings {
+            plugin_components: vec![step_name_required_plugin_component().path()],
+            remote_findings,
+            ..CommandLineSettings::default()
+        };
         let checked = check_paths_with_configuration(
-            &environment(
-                &file_system,
-                &remote_action_files,
-                Some(PathBuf::from("platform-cache")),
-            ),
-            &[PathBuf::from("repo")],
-            &CommandLineSettings {
-                plugin_components: vec![step_name_required_plugin_component().path()],
-                remote_findings,
-                ..CommandLineSettings::default()
+            &CheckEnvironment {
+                external_rule_provider_loader: &plugins_compiled_in_memory(),
+                ..environment(
+                    &with_plugin_components(&file_system, &command_line),
+                    &remote_action_files,
+                    Some(PathBuf::from("platform-cache")),
+                )
             },
+            &[PathBuf::from("repo")],
+            &command_line,
         )
         .unwrap();
         checked[0]
@@ -1448,7 +1474,7 @@ fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_note
         actual: reasons_and_located_texts,
         expected: [
             (
-                UncheckedScriptReason::NoPluginReadsLanguage {
+                UncheckedScriptReason::NoProviderReadsLanguage {
                     language: ScriptLanguage::new("pwsh").unwrap(),
                 }
                 .to_string(),
@@ -1472,29 +1498,27 @@ fn checked_with_rshellcheck(workflow: &str, configuration: &str) -> CheckedProje
         .with_file("repo/.git/HEAD", "")
         .with_file("repo/.github/workflows/ci.yml", workflow)
         .with_file("repo/.github/actionlint.yaml", configuration);
+    let command_line = CommandLineSettings {
+        plugin_components: vec![rshellcheck_plugin_component().path()],
+        ..CommandLineSettings::default()
+    };
+    let file_system = with_plugin_components(&file_system, &command_line);
     let environment = CheckEnvironment {
-        plugins: PluginSupport::RunComponents(PluginRuntime::new(
+        external_rule_provider_loader: &WasmtimeRuleProviderLoader::new(
             PluginLimits::default(),
             CompiledComponentStorage::ProcessMemoryAndUserCacheDirectory {
                 directory: Path::new(env!("CARGO_TARGET_TMPDIR")).join("rshellcheck-compiled-code"),
             },
-        )),
+        ),
         ..environment(
             &file_system,
             &no_remote_files,
             Some(PathBuf::from("platform-cache")),
         )
     };
-    check_paths_with_configuration(
-        &environment,
-        &[PathBuf::from("repo")],
-        &CommandLineSettings {
-            plugin_components: vec![rshellcheck_plugin_component().path()],
-            ..CommandLineSettings::default()
-        },
-    )
-    .unwrap()
-    .remove(0)
+    check_paths_with_configuration(&environment, &[PathBuf::from("repo")], &command_line)
+        .unwrap()
+        .remove(0)
 }
 
 #[test]

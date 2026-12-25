@@ -83,6 +83,10 @@ pub trait FileSystem {
 
     fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError>;
 
+    /// The error keeps the text of the operating system, such as
+    /// `No such file or directory (os error 2)`.
+    fn read_file_bytes(&self, path: &Path) -> io::Result<Vec<u8>>;
+
     fn working_directory(&self) -> Option<PathBuf>;
 
     fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError>;

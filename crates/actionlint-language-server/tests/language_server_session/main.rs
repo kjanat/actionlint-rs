@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use actionlint::{
     CheckEnvironment, CommandLineSettings, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
-    PluginSupport, RemoteFileCachePolicy, RemoteRepositoryFiles, RepositoryFileScope,
+    RemoteFileCachePolicy, RemoteRepositoryFiles, RepositoryFileScope,
 };
 use actionlint_language_server::{
     AnalysisNote, AnalysisSnapshot, ClientMessageOutcome, JsonRpcMessage, LanguageServerSession,
@@ -23,6 +23,9 @@ use actionlint_language_server::{
 };
 use actionlint_project_model::host_ports::{FileSystem, GitRepository};
 use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_rule_analysis::external_rule_providers::{
+    ExternalRuleProviderLoader, LoaderThatReportsEachPluginAsUnavailable,
+};
 use serde_json::{Value, json};
 
 pub(crate) const WORKSPACE_URI: &str = "file:///workspace";
@@ -54,7 +57,7 @@ pub(crate) struct Editor {
     pub(crate) disk: InMemoryFileSystem,
     pub(crate) git: Box<dyn GitRepository>,
     pub(crate) settings: CommandLineSettings,
-    pub(crate) plugins: PluginSupport,
+    pub(crate) external_rule_provider_loader: Box<dyn ExternalRuleProviderLoader>,
     pub(crate) remote_files: RemoteFilesOfTheHost,
     pub(crate) notes_of_the_host: Vec<AnalysisNote>,
     pub(crate) remote_document_files: Box<dyn RemoteDocumentFiles>,
@@ -182,7 +185,7 @@ impl Editor {
             disk: InMemoryFileSystem::new(),
             git: Box::new(NoGitRepository),
             settings: CommandLineSettings::default(),
-            plugins: PluginSupport::ReportConfiguredPluginsAsUnavailable,
+            external_rule_provider_loader: Box::new(LoaderThatReportsEachPluginAsUnavailable),
             remote_files: Box::new(no_remote_files),
             notes_of_the_host: Vec::new(),
             remote_document_files: Box::new(WithoutRemoteDocumentFiles),
@@ -326,7 +329,7 @@ impl Editor {
             git: &*self.git,
             platform_cache_directory: Some(PathBuf::from("/cache")),
             remote_files: &*self.remote_files,
-            plugins: self.plugins.clone(),
+            external_rule_provider_loader: &*self.external_rule_provider_loader,
             repository_file_scope: RepositoryFileScope::WholeRepository,
         };
         let completed = analyze_snapshot(

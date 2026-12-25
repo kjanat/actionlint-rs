@@ -1,4 +1,5 @@
 pub mod analysis_report;
+pub mod external_rule_providers;
 pub mod finding_completion;
 pub mod legacy_rule_names;
 pub mod project_analysis;

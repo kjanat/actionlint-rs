@@ -4,13 +4,15 @@ use std::sync::OnceLock;
 use actionlint_diagnostic::{Completeness, IncompletenessNote, Severity};
 use actionlint_plugin_host::compiled_plugins_for_tests::rshellcheck_plugin_component;
 use actionlint_plugin_host::{
-    CompiledComponentStorage, PluginCallFailure, PluginComponent, PluginFailureCause, PluginHost,
-    PluginLimits, PluginRun, run_plugins,
+    CompiledComponentStorage, PluginComponent, PluginHost, PluginLimits, run_plugin,
 };
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
     ProjectBuilder, StepReference, UsesCaller, UsesResolution,
+};
+use actionlint_rule_analysis::external_rule_providers::{
+    ExternalRuleRun, PluginCallFailure, PluginFailureCause,
 };
 use actionlint_rule_analysis::rule_interface::RuleDefaultState;
 use indoc::{formatdoc, indoc};
@@ -34,7 +36,7 @@ fn shared_host() -> &'static PluginHost {
     })
 }
 
-fn run_with_options(options: &str, project: &Project) -> PluginRun {
+fn run_with_options(options: &str, project: &Project) -> ExternalRuleRun {
     let host = shared_host();
     let plugin = host
         .load(PluginComponent {
@@ -43,7 +45,7 @@ fn run_with_options(options: &str, project: &Project) -> PluginRun {
         })
         .unwrap()
         .with_options(options.to_owned());
-    run_plugins(host, &[plugin], project, &CustomShells::default())
+    run_plugin(host, &plugin, project, &CustomShells::default())
 }
 
 struct ProjectFixture {

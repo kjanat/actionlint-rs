@@ -8,12 +8,12 @@ use actionlint::configuration_editing::{
     ConfigurationEditError, PluginEntry, add_plugin, remove_plugin,
 };
 use actionlint::{
-    ConfigurationChoice, ConfiguredPlugin, PluginLimits, PluginRuntime, RuleCodeDetail,
-    RuleListing, load_configuration, load_plugins, project_root_of_the_working_directory,
-    render_rule_listing, rule_listings_of,
+    ConfigurationChoice, ConfiguredPlugin, RuleCodeDetail, RuleListing, load_configuration,
+    load_plugins, project_root_of_the_working_directory, render_rule_listing, rule_listings_of,
 };
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
 use actionlint_native_host_implementations::user_cache_directory::default_cache_directory;
+use actionlint_plugin_host::{PluginLimits, WasmtimeRuleProviderLoader};
 use actionlint_project_model::host_ports::display_path_from_working_directory;
 use fujo::{CliError, Command, arg, flag, group};
 use serde::Serialize;
@@ -115,7 +115,8 @@ fn install_command() -> Command {
                     component.clone(),
                     NO_PLUGIN_OPTIONS.to_owned(),
                 )],
-                &PluginRuntime::in_user_cache_directory(
+                &NativeFileSystem,
+                &WasmtimeRuleProviderLoader::in_user_cache_directory(
                     PluginLimits::default(),
                     default_cache_directory(),
                 ),
@@ -251,7 +252,11 @@ fn inspect_command() -> Command {
                     component.clone(),
                     NO_PLUGIN_OPTIONS.to_owned(),
                 )],
-                &PluginRuntime::in_user_cache_directory(PluginLimits::default(), default_cache_directory()),
+                &NativeFileSystem,
+                &WasmtimeRuleProviderLoader::in_user_cache_directory(
+                    PluginLimits::default(),
+                    default_cache_directory(),
+                ),
             )
             .map_err(|error| operational_failure("PLUGIN_FAILED", error))?;
             let Some(name) = plugins.names().into_iter().next() else {

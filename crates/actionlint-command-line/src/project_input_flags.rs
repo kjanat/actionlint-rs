@@ -4,15 +4,16 @@ use std::path::PathBuf;
 
 use actionlint::{
     CONFIGURATION_VARIABLE, CheckEnvironment, CommandLineSettings, ConfigurationChoice,
-    DownloadedDocumentCache, EnforcedLifecyclePolicyError, HttpClient, NetworkAccess, PluginLimits,
-    PluginRuntime, PluginSupport, PolicyNetworkAccess, REMOTE_FINDING_VISIBILITY_NAMES,
-    RemoteFileCachePolicy, RemoteFindingVisibility, RemoteRepositoryFiles,
-    acquire_enforced_lifecycle_policies, configuration_choice_with_variable,
+    DownloadedDocumentCache, EnforcedLifecyclePolicyError, HttpClient, NetworkAccess,
+    PolicyNetworkAccess, REMOTE_FINDING_VISIBILITY_NAMES, RemoteFileCachePolicy,
+    RemoteFindingVisibility, RemoteRepositoryFiles, acquire_enforced_lifecycle_policies,
+    configuration_choice_with_variable,
 };
 use actionlint_native_host_implementations::git_command_line::GitCommandLine;
 use actionlint_native_host_implementations::github_remote_files_with_disk_cache::github_remote_files_with_policy;
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
 use actionlint_native_host_implementations::user_cache_directory::default_cache_directory;
+use actionlint_plugin_host::{PluginLimits, WasmtimeRuleProviderLoader};
 use fujo::{Flag, Output, Required, flag, value};
 
 use crate::downloaded_policy_document_disk_cache::DownloadedPolicyDocumentDiskCache;
@@ -163,7 +164,7 @@ fn native_remote_files(
 pub struct NativeCheckHost {
     file_system: NativeFileSystem,
     git: GitCommandLine,
-    plugin_runtime: PluginRuntime,
+    external_rule_provider_loader: WasmtimeRuleProviderLoader,
 }
 
 impl NativeCheckHost {
@@ -171,7 +172,7 @@ impl NativeCheckHost {
         Self {
             file_system: NativeFileSystem,
             git: GitCommandLine::new(GIT_PROGRAM),
-            plugin_runtime: PluginRuntime::in_user_cache_directory(
+            external_rule_provider_loader: WasmtimeRuleProviderLoader::in_user_cache_directory(
                 PluginLimits::default(),
                 default_cache_directory(),
             ),
@@ -184,7 +185,7 @@ impl NativeCheckHost {
             git: &self.git,
             platform_cache_directory: default_cache_directory(),
             remote_files: &native_remote_files,
-            plugins: PluginSupport::RunComponents(self.plugin_runtime.clone()),
+            external_rule_provider_loader: &self.external_rule_provider_loader,
             repository_file_scope: RepositoryFileScope::WholeRepository,
         }
     }

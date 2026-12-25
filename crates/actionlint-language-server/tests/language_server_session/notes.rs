@@ -1,8 +1,7 @@
-use actionlint::{
-    CommandLineSettings, CompiledComponentStorage, PluginLimits, PluginRuntime, PluginSupport,
-};
+use actionlint::CommandLineSettings;
 use actionlint_language_server::AnalysisNote;
 use actionlint_plugin_host::compiled_plugins_for_tests::rshellcheck_plugin_component;
+use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
 use indoc::indoc;
 use serde_json::{Value, json};
 
@@ -71,13 +70,18 @@ fn notes_capability() -> Value {
 
 const RSHELLCHECK_RULES_ON_BY_DEFAULT: [&str; 1] = ["rshellcheck"];
 
-fn run_rshellcheck_plugin_in(editor: &mut Editor) {
-    editor.plugins = PluginSupport::RunComponents(PluginRuntime::new(
+pub(crate) fn run_rshellcheck_plugin_in(editor: &mut Editor) {
+    editor.external_rule_provider_loader = Box::new(WasmtimeRuleProviderLoader::new(
         PluginLimits::default(),
         CompiledComponentStorage::ProcessMemory,
     ));
+    let component = rshellcheck_plugin_component();
+    editor.disk = editor
+        .disk
+        .clone()
+        .with_file_of_bytes(component.path(), component.bytes());
     editor.settings = CommandLineSettings {
-        plugin_components: vec![rshellcheck_plugin_component().path()],
+        plugin_components: vec![component.path()],
         ..CommandLineSettings::default()
     };
 }
@@ -298,7 +302,6 @@ fn a_step_the_rshellcheck_rules_leave_unevaluated_gives_a_client_without_the_not
 #[test]
 fn the_scripts_of_disabled_rshellcheck_rules_give_neither_a_note_diagnostic_nor_a_message() {
     let mut editor = Editor::in_workspace();
-    run_rshellcheck_plugin_in(&mut editor);
     editor.disk = disk(&[
         (".git/HEAD", ""),
         (
@@ -310,6 +313,7 @@ fn the_scripts_of_disabled_rshellcheck_rules_give_neither_a_note_diagnostic_nor_
             "#},
         ),
     ]);
+    run_rshellcheck_plugin_in(&mut editor);
     let workflow = indoc! {r#"
         on: push
         permissions: {}

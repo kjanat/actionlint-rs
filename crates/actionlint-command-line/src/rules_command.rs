@@ -1,10 +1,11 @@
 use actionlint::{
-    CommandLineSettings, ConfigurationChoice, ConfiguredPlugin, PluginLimits, PluginRuntime,
-    RulesListing, effective_settings, load_plugins, project_root_of_the_working_directory,
-    render_rules_listing, rule_explanation, rule_listings_with_plugin_rules,
+    CommandLineSettings, ConfigurationChoice, ConfiguredPlugin, RulesListing, effective_settings,
+    load_plugins, project_root_of_the_working_directory, render_rules_listing, rule_explanation,
+    rule_listings_with_plugin_rules,
 };
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
 use actionlint_native_host_implementations::user_cache_directory::default_cache_directory;
+use actionlint_plugin_host::{PluginLimits, WasmtimeRuleProviderLoader};
 use fujo::{CliError, Command, arg, group};
 
 use crate::operational_failure::operational_failure;
@@ -32,7 +33,11 @@ fn listings() -> Result<RulesListing, CliError> {
         .collect();
     let plugins = load_plugins(
         &configured,
-        &PluginRuntime::in_user_cache_directory(PluginLimits::default(), default_cache_directory()),
+        &NativeFileSystem,
+        &WasmtimeRuleProviderLoader::in_user_cache_directory(
+            PluginLimits::default(),
+            default_cache_directory(),
+        ),
     )
     .map_err(|error| operational_failure("PLUGIN_FAILED", error))?;
     rule_listings_with_plugin_rules(&plugins.declarations())

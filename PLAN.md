@@ -391,7 +391,7 @@ suppression.
 
 ## Plugins
 
-Three kinds of provider sit behind the same traits:
+Three kinds of provider give rules:
 
 1. Rust crates compiled into the binary.
 2. WebAssembly components run by wasmtime. `actionlint-plugin-sdk` holds one
@@ -402,6 +402,15 @@ Three kinds of provider sit behind the same traits:
    clocks, and without files, network, environment variables and arguments.
    Script linters live in `plugins/`: `plugins/rshellcheck` runs ShellCheck.
 3. An external command that prints SARIF.
+
+The module `external_rule_providers` of `actionlint-rule-analysis` declares two
+traits for the providers outside the binary. An `ExternalRuleProvider` names
+itself, declares its rules and runs them on a `Project`. An
+`ExternalRuleProviderLoader` turns the component of each configured plugin into
+a provider, or answers that this host runs no plugin. `CheckEnvironment` carries
+the loader. `actionlint` reads each component file through the `FileSystem` of
+the check and joins the findings of the providers with those of the built-in
+rules. `actionlint-plugin-host` implements both traits with wasmtime.
 
 A plugin rule declares `code-families` next to its `codes`. A `report` of a
 family code carries the `severity` of the finding, and a `report` of a declared
@@ -439,9 +448,6 @@ new version and a host adapter for each released version. The host reads the
 version a component exports before it instantiates it, and an unknown version
 fails to load with the versions the host supports.
 
-`actionlint-plugin-registry` resolves, pins, verifies and caches plugin
-artifacts. It runs for a resolved plan that contains plugins.
-
 ## Command line
 
 `actionlint-command-line` declares the command tree with
@@ -478,14 +484,13 @@ that `actionlint-webassembly-bindings` depends on.
 | 1     | `actionlint-glob-matching`               | syntax and matching of filter patterns and runner label patterns       |
 | 1     | `actionlint-workflow-documents`          | `read_document`, template tree, model and queries, lowering, dialects  |
 | 2     | `actionlint-project-model`               | host traits, loading, `Project`, call graph, shells, typed expressions |
-| 2     | `actionlint-rule-analysis`               | `Rule`, `Subject`, `RuleSet`, `analyze`, rule enablement, suppression  |
+| 2     | `actionlint-rule-analysis`               | `Rule`, `analyze`, external rule providers, enablement, suppression    |
 | 2     | `actionlint-builtin-rules`               | the rules, their Go names, workflow command lines, runner file records |
 | 2     | `actionlint-run-script-reading`          | environment variables, output lines and runner file writes of a script |
 | 3     | `actionlint-native-host-implementations` | native file system, Git, HTTPS, the remote file cache on disk          |
 | 3     | `actionlint-configuration`               | settings types, layered loading, schema generation                     |
 | 3     | `actionlint-configuration-editing`       | lossless edits of TOML, YAML and JSONC                                 |
 | 3     | `actionlint-plugin-host`                 | wasmtime host, plugin interface versions, compiled plugins for tests   |
-| 3     | `actionlint-plugin-registry`             | resolve, pin, verify, cache                                            |
 | 3     | `actionlint-plugin-sdk`                  | the WIT package, guest bindings for plugin authors                     |
 | 4     | `actionlint-report-rendering`            | the report formats                                                     |
 | 4     | `actionlint`                             | the public library API, re-exported from the crates above              |
@@ -543,10 +548,11 @@ Each step ends when its exit condition holds in CI.
   `crates/actionlint-conformance-testing/probes/github/<date>-<topic>/` that
   varies one thing and triggers on `push` to `probe/**`. GitHub's verdict goes
   into `tests/pipeline_against_github_probes.rs`.
-- **Browser build:** the facade and the host traits of
-  `actionlint-project-model` build for `wasm32-unknown-unknown`. Native HTTP,
-  Git and file system code lives in `actionlint-native-host-implementations`.
-  Plugin hosting is native-only through `cfg(not(target_arch = "wasm32"))`.
+- **Browser build:** every `portable` crate builds for
+  `wasm32-unknown-unknown`. Native HTTP, Git and file system code lives in
+  `actionlint-native-host-implementations`, and plugin hosting in
+  `actionlint-plugin-host`. The browser package passes the loader that reports
+  each configured plugin as unavailable.
 - **Project root:** the root of an input path is the nearest directory, the
   input included, that holds `.git` or `.github`. The Go implementation looks
   for `.git` alone. Every input of that root shares one project and one

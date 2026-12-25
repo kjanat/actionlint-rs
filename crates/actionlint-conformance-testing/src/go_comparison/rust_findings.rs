@@ -4,16 +4,18 @@ use actionlint::configuration::{ConfigurationFormat, parse_enforced_lifecycle_po
 use actionlint::source_text::{SourceId, SourceText};
 use actionlint::{
     CalendarDate, CheckEnvironment, CheckError, CheckedProject, CommandLineSettings,
-    CompiledComponentStorage, ConfigurationChoice, InMemoryFileSystem, JsonReport, NetworkAccess,
-    PluginLimits, PluginRuntime, PluginSupport, ProjectAnalysis, RemoteFileCachePolicy,
-    RepositoryFileScope, RunnerHostInputs, RunnerProviderChoice, RunnerTarget, WorkflowService,
-    WorkflowServiceProblem, check_paths_with_configuration, json_report,
+    ConfigurationChoice, InMemoryFileSystem, JsonReport, NetworkAccess, ProjectAnalysis,
+    RemoteFileCachePolicy, RepositoryFileScope, RunnerHostInputs, RunnerProviderChoice,
+    RunnerTarget, WorkflowService, WorkflowServiceProblem, check_paths_with_configuration,
+    json_report,
 };
+use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
 use actionlint_project_model::host_ports::{
     CommittedFileLocation, RemoteFileContent, RemoteRepositoryFiles, RemoteRetrievalFailure,
     RemoteRevision, RevisionResolution,
 };
 use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 
 use super::finding_differences::FindingPosition;
 use super::recorded_go_findings::{
@@ -41,16 +43,22 @@ const ENFORCED_POLICY_DIRECTORY: &str = "enforced-policies";
 /// The Go recording runs with `--no-tools`, which turns its ShellCheck rule off.
 pub const SHELLCHECK_RULE_OF_RSHELLCHECK: &str = "rshellcheck";
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginComponentFile {
+    pub path: PathBuf,
+    pub bytes: Vec<u8>,
+}
+
 #[derive(Clone)]
 pub struct ComparisonPlugins {
-    pub runtime: PluginRuntime,
-    pub components: Vec<PathBuf>,
+    pub loader: WasmtimeRuleProviderLoader,
+    pub components: Vec<PluginComponentFile>,
 }
 
 impl ComparisonPlugins {
-    pub fn rshellcheck(component: PathBuf) -> Self {
+    pub fn rshellcheck(component: PluginComponentFile) -> Self {
         Self {
-            runtime: PluginRuntime::new(
+            loader: WasmtimeRuleProviderLoader::new(
                 PluginLimits::default(),
                 CompiledComponentStorage::ProcessMemory,
             ),
@@ -483,14 +491,21 @@ pub fn observe_rust_findings(
         let path = Path::new(ENFORCED_POLICY_DIRECTORY).join(&file.path);
         file_system = file_system.with_file(&path.to_string_lossy(), file.text.clone());
     }
+    let plugin_components = check_inputs
+        .plugins
+        .as_ref()
+        .map_or(&[][..], |plugins| &plugins.components);
+    for component in plugin_components {
+        file_system = file_system.with_file_of_bytes(&component.path, component.bytes.clone());
+    }
     let environment = CheckEnvironment {
         file_system: &file_system,
         git: &NoGitRepository,
         platform_cache_directory: Some(PathBuf::from(CACHE_DIRECTORY)),
         remote_files: &offline_with_empty_cache,
-        plugins: match &check_inputs.plugins {
-            Some(plugins) => PluginSupport::RunComponents(plugins.runtime.clone()),
-            None => PluginSupport::ReportConfiguredPluginsAsUnavailable,
+        external_rule_provider_loader: match &check_inputs.plugins {
+            Some(plugins) => &plugins.loader,
+            None => &LoaderThatReportsEachPluginAsUnavailable,
         },
         repository_file_scope,
     };
@@ -498,11 +513,10 @@ pub fn observe_rust_findings(
         configuration: ConfigurationChoice::UseFile(PathBuf::from(INPUT_CONFIGURATION_FILE_NAME)),
         network_access: Some(NetworkAccess::Offline),
         cache_directory: Some(PathBuf::from(CACHE_DIRECTORY)),
-        plugin_components: check_inputs
-            .plugins
-            .as_ref()
-            .map(|plugins| plugins.components.clone())
-            .unwrap_or_default(),
+        plugin_components: plugin_components
+            .iter()
+            .map(|component| component.path.clone())
+            .collect(),
         remote_findings: None,
         runner_host_inputs: check_inputs.runner_host_inputs.clone(),
         enforced_lifecycle_policy_files,

@@ -3,9 +3,9 @@ use std::fmt::Write;
 
 use actionlint_conformance_testing::go_comparison::{
     ComparisonInputIdentifier, ComparisonPlugins, FindingPosition, GoComparisonError,
-    ObservedInput, RECORDED_GO_FINDINGS_FILE, RecordedGoFindings, RecordedGoInput,
-    comparison_input_identifiers, conformance_crate_directory, observe_go_comparison_input,
-    read_recorded_go_findings, repository_root,
+    ObservedInput, PluginComponentFile, RECORDED_GO_FINDINGS_FILE, RecordedGoFindings,
+    RecordedGoInput, comparison_input_identifiers, conformance_crate_directory,
+    observe_go_comparison_input, read_recorded_go_findings, repository_root,
 };
 use actionlint_conformance_testing::upstream_checkouts::PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION;
 use actionlint_plugin_host::compiled_plugins_for_tests::rshellcheck_plugin_component;
@@ -27,7 +27,10 @@ fn recorded_go_findings() -> Result<RecordedGoFindings, Failed> {
 }
 
 fn comparison_plugins() -> ComparisonPlugins {
-    ComparisonPlugins::rshellcheck(rshellcheck_plugin_component().path())
+    ComparisonPlugins::rshellcheck(PluginComponentFile {
+        path: rshellcheck_plugin_component().path(),
+        bytes: rshellcheck_plugin_component().bytes(),
+    })
 }
 
 fn observed_input(assessment_date: &str, input: &RecordedGoInput) -> Result<ObservedInput, Failed> {

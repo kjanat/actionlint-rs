@@ -74,6 +74,10 @@ impl FileSystem for NativeFileSystem {
             .map_err(|_| FileSystemError::new(path, FileSystemFailure::TextIsNotUtf8))
     }
 
+    fn read_file_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
+        fs::read(path)
+    }
+
     fn working_directory(&self) -> Option<PathBuf> {
         std::env::current_dir().ok()
     }

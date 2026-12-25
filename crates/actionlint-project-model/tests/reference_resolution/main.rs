@@ -363,6 +363,12 @@ impl FileSystem for ReadsFailingBelow {
         }
     }
 
+    fn read_file_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
+        self.read_text_file(path)
+            .map(String::into_bytes)
+            .map_err(io::Error::other)
+    }
+
     fn working_directory(&self) -> Option<PathBuf> {
         self.files.working_directory()
     }
@@ -505,6 +511,10 @@ impl FileSystem for FileSystemIgnoringCase {
 
     fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
         self.0.read_text_file(&lowercase(path))
+    }
+
+    fn read_file_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
+        self.0.read_file_bytes(&lowercase(path))
     }
 
     fn working_directory(&self) -> Option<PathBuf> {

@@ -1,6 +1,4 @@
 use std::collections::{BTreeSet, HashMap};
-use std::error::Error;
-use std::fmt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -10,6 +8,7 @@ use std::time::Duration;
 
 use actionlint_diagnostic::{DiagnosticCode, RuleId, RuleNamespace, Severity};
 use actionlint_project_model::step_shells::ScriptLanguage;
+use actionlint_rule_analysis::external_rule_providers::{PluginCallFailure, PluginLoadError};
 use actionlint_rule_analysis::rule_declarations::{
     DeclaredCode, DeclaredCodeFamily, InvalidRuleDeclaration, RuleDeclaration,
 };
@@ -24,8 +23,9 @@ use crate::bindings::actionlint::plugin::types::{
     self, CheckResult, Document, Occurrence, PluginDescription, RuleSubject,
 };
 use crate::bindings::{Plugin, PluginPre};
-use crate::failures::{PluginCallFailure, PluginLoadError};
-use crate::plugin_interface::{ExportedPluginInterfaceVersion, plugin_interface_version_of};
+use crate::plugin_interface::{
+    ExportedPluginInterfaceVersion, HOST_PLUGIN_INTERFACE, plugin_interface_version_of,
+};
 
 const MEBIBYTE: usize = 1 << 20;
 
@@ -49,23 +49,6 @@ impl Default for PluginLimits {
         }
     }
 }
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PluginHostError {
-    detail: String,
-}
-
-impl fmt::Display for PluginHostError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "the plugin runtime cannot start: {}",
-            self.detail
-        )
-    }
-}
-
-impl Error for PluginHostError {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PluginComponent<'bytes> {
@@ -203,7 +186,7 @@ impl PluginHost {
     pub fn new(
         limits: PluginLimits,
         storage: CompiledComponentStorage,
-    ) -> Result<Self, PluginHostError> {
+    ) -> Result<Self, PluginLoadError> {
         let mut config = Config::new();
         config.epoch_interruption(true);
         config.wasm_backtrace_max_frames(None);
@@ -214,7 +197,7 @@ impl PluginHost {
             }
         };
         config.cache(compilation_cache_in_directory.clone());
-        let engine = Engine::new(&config).map_err(|error| PluginHostError {
+        let engine = Engine::new(&config).map_err(|error| PluginLoadError::RuntimeCannotStart {
             detail: error.to_string(),
         })?;
         Ok(Self {
@@ -281,11 +264,13 @@ impl PluginHost {
                 return Err(PluginLoadError::UnsupportedInterfaceVersion {
                     component: display_name,
                     built_for_versions,
+                    host_interface: HOST_PLUGIN_INTERFACE,
                 });
             }
         }
         let instantiation_failure = |error: wasmtime::Error| PluginLoadError::Instantiation {
             component: display_name.clone(),
+            host_interface: HOST_PLUGIN_INTERFACE,
             detail: error.to_string(),
         };
         let mut linker = Linker::new(&self.engine);
@@ -920,17 +905,6 @@ mod tests {
             !limiter
                 .table_growing(0, TABLE_ELEMENT_LIMIT + 1, None)
                 .unwrap()
-        );
-    }
-
-    #[test]
-    fn the_host_error_names_the_runtime() {
-        let error = PluginHostError {
-            detail: "no executable memory".to_owned(),
-        };
-        similar_asserts::assert_eq!(
-            actual: error.to_string(),
-            expected: "the plugin runtime cannot start: no executable memory"
         );
     }
 }

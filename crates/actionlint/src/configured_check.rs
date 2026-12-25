@@ -15,7 +15,6 @@ use actionlint_configuration::{
     parse_runner_snapshot, resolve_lint_settings,
 };
 use actionlint_diagnostic::{Completeness, Diagnostic, DiagnosticCode, Location, RuleId, Severity};
-use actionlint_plugin_registry::PluginReference;
 use actionlint_project_model::cancellation::AnalysisCancellation;
 use actionlint_project_model::host_ports::{
     CURRENT_DIRECTORY, DEFAULT_NAMED_REFERENCE_FRESHNESS, EntryKindAfterFollowingLinks, FileSystem,
@@ -33,6 +32,9 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::{
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::{Project, ProjectBuilder, RepositoryFileScope, RunnerProvider};
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
+use actionlint_rule_analysis::external_rule_providers::{
+    ConfiguredPlugin, ExternalRuleProviderLoader,
+};
 use actionlint_rule_analysis::finding_completion::RemoteFindingVisibility;
 use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
 use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
@@ -41,11 +43,9 @@ use actionlint_rule_analysis::suppression::{RepositoryRootInSourceNames, Suppres
 use actionlint_source_text::{ColumnUnit, SourceId, SourceText, Span};
 use actionlint_workflow_documents::model::JobKind;
 
-#[cfg(not(target_arch = "wasm32"))]
-use crate::check::load_plugins;
 use crate::check::{
-    AnalysisSettings, CheckError, CheckPlugins, CheckedProject, ConfiguredPlugin, PluginSupport,
-    ProjectHosts, analyze_discovered_project,
+    AnalysisSettings, CheckError, CheckedProject, ProjectHosts, analyze_discovered_project,
+    load_plugins,
 };
 use crate::configuration_messages::configuration_problem_wording;
 use crate::enforced_lifecycle_policies::{
@@ -630,7 +630,7 @@ pub struct CheckEnvironment<'host> {
     pub git: &'host dyn GitRepository,
     pub platform_cache_directory: Option<PathBuf>,
     pub remote_files: &'host dyn Fn(RemoteFileCachePolicy, &Path) -> Box<dyn RemoteRepositoryFiles>,
-    pub plugins: PluginSupport,
+    pub external_rule_provider_loader: &'host dyn ExternalRuleProviderLoader,
     pub repository_file_scope: RepositoryFileScope,
 }
 
@@ -803,22 +803,16 @@ pub fn check_paths_with_configuration_until_cancelled(
             .iter()
             .map(|plugin| plugin.value.clone())
             .collect();
-        let plugin_references: Vec<PluginReference> = configured_plugins
-            .iter()
-            .map(|plugin| plugin.reference.clone())
-            .collect();
         let cache_directory = settings
             .cache_directory
             .value
             .clone()
             .ok_or(CheckError::NoCacheDirectory)?;
-        let plugins = match &environment.plugins {
-            #[cfg(not(target_arch = "wasm32"))]
-            PluginSupport::RunComponents(runtime) => load_plugins(&configured_plugins, runtime)?,
-            PluginSupport::ReportConfiguredPluginsAsUnavailable => {
-                CheckPlugins::unavailable(&plugin_references)
-            }
-        };
+        let plugins = load_plugins(
+            &configured_plugins,
+            environment.file_system,
+            environment.external_rule_provider_loader,
+        )?;
         let mut declarations = builtin_declarations;
         declarations.extend(plugins.declarations());
         let source = configuration_source.unwrap_or(SourceId::new(0));

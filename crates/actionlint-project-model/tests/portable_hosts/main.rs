@@ -48,6 +48,53 @@ fn in_memory_files_imply_their_directories() {
 }
 
 #[test]
+fn an_in_memory_file_of_bytes_reads_as_bytes_and_as_text_only_when_it_is_utf8() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/action.yml", "name: a\n")
+        .with_file_of_bytes("repo/plugin.wasm", b"\0asm\xff");
+    let bytes = |path: &str| {
+        file_system
+            .read_file_bytes(Path::new(path))
+            .map_err(|error| error.kind())
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            bytes("repo/action.yml"),
+            bytes("./repo/plugin.wasm"),
+            bytes("repo/missing.wasm"),
+            bytes("repo"),
+        ],
+        expected: [
+            Ok(b"name: a\n".to_vec()),
+            Ok(b"\0asm\xff".to_vec()),
+            Err(io::ErrorKind::NotFound),
+            Err(io::ErrorKind::IsADirectory),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: file_system.read_text_file(Path::new("repo/plugin.wasm")),
+        expected: Err(FileSystemError::new(
+            Path::new("repo/plugin.wasm"),
+            FileSystemFailure::TextIsNotUtf8
+        ))
+    );
+}
+
+#[test]
+fn an_in_memory_file_at_an_absolute_path_lies_outside_every_relative_directory() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/action.yml", "name: a\n")
+        .with_file("/plugins/plugin.wasm", "");
+    similar_asserts::assert_eq!(
+        actual: ["", "/"].map(|directory| file_system.read_directory(Path::new(directory))),
+        expected: [
+            Ok(vec![entry("repo", DirectoryEntryKind::Directory)]),
+            Ok(vec![entry("plugins", DirectoryEntryKind::Directory)]),
+        ]
+    );
+}
+
+#[test]
 fn in_memory_reads_fail_like_the_operating_system() {
     let file_system = InMemoryFileSystem::new().with_file("repo/action.yml", "name: a\n");
     let missing = file_system

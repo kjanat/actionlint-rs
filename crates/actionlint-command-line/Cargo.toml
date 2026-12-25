@@ -21,6 +21,7 @@ actionlint                             = { workspace = true }
 actionlint-diagnostic                  = { workspace = true }
 actionlint-language-server             = { workspace = true }
 actionlint-native-host-implementations = { workspace = true }
+actionlint-plugin-host                 = { workspace = true }
 actionlint-project-model               = { workspace = true }
 actionlint-rule-analysis               = { workspace = true }
 fujo                                   = { workspace = true }
@@ -31,7 +32,6 @@ serde_json                             = { workspace = true }
 sha2                                   = { workspace = true }
 
 [dev-dependencies]
-actionlint-plugin-host    = { workspace = true }
 similar-asserts.workspace = true
 
 [lints]

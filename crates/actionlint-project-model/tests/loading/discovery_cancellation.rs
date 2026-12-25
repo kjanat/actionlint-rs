@@ -67,6 +67,12 @@ impl FileSystem for CancelsOnFirstRead {
         self.inner.read_text_file(path)
     }
 
+    fn read_file_bytes(&self, path: &Path) -> std::io::Result<Vec<u8>> {
+        self.read_text_file(path)
+            .map(String::into_bytes)
+            .map_err(std::io::Error::other)
+    }
+
     fn working_directory(&self) -> Option<PathBuf> {
         self.inner.working_directory()
     }

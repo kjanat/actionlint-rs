@@ -509,6 +509,10 @@ impl FileSystem for FileSystemThatCountsTextFileReads {
         self.files.read_text_file(path)
     }
 
+    fn read_file_bytes(&self, path: &Path) -> std::io::Result<Vec<u8>> {
+        self.files.read_file_bytes(path)
+    }
+
     fn working_directory(&self) -> Option<PathBuf> {
         self.files.working_directory()
     }

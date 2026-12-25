@@ -9,7 +9,7 @@ use crate::host_ports::{
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct InMemoryFileSystem {
-    files: BTreeMap<PathBuf, String>,
+    files: BTreeMap<PathBuf, Vec<u8>>,
 }
 
 impl InMemoryFileSystem {
@@ -17,14 +17,30 @@ impl InMemoryFileSystem {
         Self::default()
     }
 
-    pub fn with_file(mut self, path: &str, text: impl Into<String>) -> Self {
-        self.files.insert(normalized(Path::new(path)), text.into());
+    pub fn with_file(self, path: &str, text: impl Into<String>) -> Self {
+        self.with_file_of_bytes(path, text.into())
+    }
+
+    pub fn with_file_of_bytes(mut self, path: impl AsRef<Path>, bytes: impl Into<Vec<u8>>) -> Self {
+        self.files.insert(normalized(path.as_ref()), bytes.into());
         self
+    }
+
+    fn bytes_of(&self, path: &Path) -> Result<&[u8], io::ErrorKind> {
+        let path = normalized(path);
+        if let Some(bytes) = self.files.get(&path) {
+            Ok(bytes)
+        } else if self.children_of(&path).is_empty() {
+            Err(io::ErrorKind::NotFound)
+        } else {
+            Err(io::ErrorKind::IsADirectory)
+        }
     }
 
     fn children_of(&self, directory: &Path) -> BTreeSet<DirectoryEntry> {
         self.files
             .keys()
+            .filter(|file| file.has_root() == directory.has_root())
             .filter_map(|file| file.strip_prefix(directory).ok())
             .filter_map(|relative| {
                 let mut components = relative.components();
@@ -85,18 +101,15 @@ impl FileSystem for InMemoryFileSystem {
     }
 
     fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
-        let normalized_path = normalized(path);
-        if let Some(text) = self.files.get(&normalized_path) {
-            return Ok(text.clone());
-        }
-        if self.children_of(&normalized_path).is_empty() {
-            Err(not_found(path))
-        } else {
-            Err(FileSystemError::new(
-                path,
-                FileSystemFailure::Io(io::ErrorKind::IsADirectory),
-            ))
-        }
+        let bytes = self
+            .bytes_of(path)
+            .map_err(|kind| FileSystemError::new(path, FileSystemFailure::Io(kind)))?;
+        String::from_utf8(bytes.to_vec())
+            .map_err(|_| FileSystemError::new(path, FileSystemFailure::TextIsNotUtf8))
+    }
+
+    fn read_file_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
+        Ok(self.bytes_of(path)?.to_vec())
     }
 
     fn working_directory(&self) -> Option<PathBuf> {

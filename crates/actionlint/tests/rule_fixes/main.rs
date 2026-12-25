@@ -3,14 +3,15 @@ use indoc::indoc;
 use std::path::{Path, PathBuf};
 
 use actionlint::{
-    CheckEnvironment, CheckedProject, CommandLineSettings, CompiledComponentStorage,
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, PluginLimits, PluginRuntime, PluginSupport,
-    RemoteFileCachePolicy, RemoteRepositoryFiles, check_paths_with_configuration,
+    CheckEnvironment, CheckedProject, CommandLineSettings, InMemoryFileSystem,
+    InMemoryRemoteRepositoryFiles, RemoteFileCachePolicy, RemoteRepositoryFiles,
+    check_paths_with_configuration,
 };
 use actionlint_diagnostic::{
     FixApplicability, FixSelection, SourceEditability, apply_text_edits, plan_fixes,
 };
 use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 
 fn no_remote_files(
     _policy: RemoteFileCachePolicy,
@@ -37,10 +38,7 @@ fn check(path: &str, text: &str) -> CheckedProject {
             git: &NoGitRepository,
             platform_cache_directory: Some(PathBuf::from("cache")),
             remote_files: &no_remote_files,
-            plugins: PluginSupport::RunComponents(PluginRuntime::new(
-                PluginLimits::default(),
-                CompiledComponentStorage::ProcessMemory,
-            )),
+            external_rule_provider_loader: &LoaderThatReportsEachPluginAsUnavailable,
             repository_file_scope: RepositoryFileScope::WholeRepository,
         },
         &[PathBuf::from("repo")],

@@ -4,14 +4,14 @@ use std::path::{Path, PathBuf};
 
 use actionlint::diagnostic::{Blocking, RuleId, RuleNamespace};
 use actionlint::{
-    CheckError, CheckVerdict, CheckedProject, CompiledComponentStorage, ConfiguredPlugin,
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, PluginCallFailure, PluginFailure,
-    PluginFailureCause, PluginLimits, PluginRuntime, check_paths, check_paths_with_plugins,
-    check_verdict, load_plugins,
+    CheckError, CheckVerdict, CheckedProject, ConfiguredPlugin, InMemoryFileSystem,
+    InMemoryRemoteRepositoryFiles, PluginCallFailure, PluginFailure, PluginFailureCause,
+    check_paths, check_paths_with_plugins, check_verdict, load_plugins,
 };
 use actionlint_native_host_implementations::clock::SystemClock;
 use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
 use actionlint_plugin_host::compiled_plugins_for_tests::host_protocol_probe_plugin_component;
+use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
 use actionlint_project_model::host_ports::{
     CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS, DirectoryEntry,
     DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
@@ -208,6 +208,12 @@ impl FileSystem for FailingFileSystem {
     fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
         self.check(path)?;
         self.inner.read_text_file(path)
+    }
+
+    fn read_file_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
+        self.read_text_file(path)
+            .map(String::into_bytes)
+            .map_err(io::Error::other)
     }
 
     fn working_directory(&self) -> Option<PathBuf> {
@@ -685,6 +691,12 @@ impl FileSystem for WorkflowDirectoryWithSymbolicLinks {
                 .read_text_file(Path::new("repo/workflow-sources/target.yml"));
         }
         self.inner.read_text_file(path)
+    }
+
+    fn read_file_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
+        self.read_text_file(path)
+            .map(String::into_bytes)
+            .map_err(io::Error::other)
     }
 
     fn working_directory(&self) -> Option<PathBuf> {
@@ -1171,16 +1183,19 @@ fn a_trapping_plugin_gives_the_plugin_failures_verdict() {
                     run: echo named
         "#},
     );
-    let runtime = PluginRuntime::new(
+    let component = host_protocol_probe_plugin_component();
+    let file_system = file_system.with_file_of_bytes(component.path(), component.bytes());
+    let loader = WasmtimeRuleProviderLoader::new(
         PluginLimits::default(),
         CompiledComponentStorage::ProcessMemory,
     );
     let plugins = load_plugins(
         &[ConfiguredPlugin::component(
-            host_protocol_probe_plugin_component().path(),
+            component.path(),
             "{}".to_owned(),
         )],
-        &runtime,
+        &file_system,
+        &loader,
     )
     .unwrap_or_else(|error| panic!("{error}"));
     let checked = check_paths_with_plugins(

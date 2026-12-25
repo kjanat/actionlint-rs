@@ -3,9 +3,10 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use actionlint_conformance_testing::go_comparison::{
-    ComparisonInputIdentifier, ComparisonPlugins, RECORDED_GO_FINDINGS_FILE, RecordedGoFinding,
-    RecordedGoFindings, conformance_crate_directory, observe_go_comparison_input,
-    pinned_upstream_actionlint_commit, read_recorded_go_findings, repository_root,
+    ComparisonInputIdentifier, ComparisonPlugins, PluginComponentFile, RECORDED_GO_FINDINGS_FILE,
+    RecordedGoFinding, RecordedGoFindings, conformance_crate_directory,
+    observe_go_comparison_input, pinned_upstream_actionlint_commit, read_recorded_go_findings,
+    repository_root,
 };
 use actionlint_conformance_testing::go_diagnostic_inventory::{
     GoDiagnosticClassification, GoDiagnosticRow, GoSourceDiagnostics,
@@ -369,7 +370,10 @@ fn every_missing_row_with_a_fixture_is_a_finding_only_go_reports_on_that_fixture
                 &repository_root(),
                 &recorded_go_findings().assessment_date,
                 recorded,
-                &ComparisonPlugins::rshellcheck(rshellcheck_plugin_component().path()),
+                &ComparisonPlugins::rshellcheck(PluginComponentFile {
+                    path: rshellcheck_plugin_component().path(),
+                    bytes: rshellcheck_plugin_component().bytes(),
+                }),
             )
             .unwrap_or_else(|error| panic!("{fixture}: {error:?}"));
             (!observed

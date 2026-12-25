@@ -8,11 +8,9 @@ mod rule_listing;
 mod rule_listing_tests;
 
 pub use crate::check::{
-    CheckError, CheckPlugins, CheckVerdict, CheckedProject, ConfiguredPlugin, PluginFailure,
-    PluginSupport, builtin_rule_enablement, check_paths, check_paths_with_plugins, check_verdict,
+    CheckError, CheckPlugins, CheckVerdict, CheckedProject, builtin_rule_enablement, check_paths,
+    check_paths_with_plugins, check_verdict, load_plugins,
 };
-#[cfg(not(target_arch = "wasm32"))]
-pub use crate::check::{CompiledComponentStorage, PluginLimits, PluginRuntime, load_plugins};
 pub use crate::in_memory_check::{
     InMemoryCheckError, InMemoryFile, InMemoryFilePathProblem, check_in_memory_files,
     check_in_memory_files_assessed_on,
@@ -53,12 +51,6 @@ pub use crate::enforced_lifecycle_policies::{
     DownloadedDocumentCacheFailure, DownloadedPolicyDocuments, EnforcedLifecyclePolicyError,
     EnforcedLifecyclePolicyProblem, PolicyNetworkAccess, acquire_enforced_lifecycle_policies,
 };
-#[cfg(not(target_arch = "wasm32"))]
-pub use actionlint_plugin_host::{
-    PluginCallFailure, PluginFailureCause, PluginLoadError, PluginProtocolViolation,
-    UncheckedScriptReason,
-};
-pub use actionlint_plugin_registry::{PluginReference, PluginResolutionError};
 pub use actionlint_project_model::RepositoryFileScope;
 pub use actionlint_project_model::cancellation::{
     AnalysisCancellation, AnalysisCancellationRequester, AnalysisCancelled,
@@ -78,4 +70,8 @@ pub use actionlint_report_rendering::{
     render_check_summary, render_json_report, render_pretty_report,
 };
 pub use actionlint_rule_analysis::analysis_report::AnalysisReport;
+pub use actionlint_rule_analysis::external_rule_providers::{
+    ConfiguredPlugin, PluginCallFailure, PluginFailure, PluginFailureCause, PluginLoadError,
+    PluginProtocolViolation, PluginReference, PluginResolutionError, UncheckedScriptReason,
+};
 pub use actionlint_rule_analysis::project_analysis::{analyze, unavailability_reason};

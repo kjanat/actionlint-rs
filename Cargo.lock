@@ -13,7 +13,6 @@ dependencies = [
  "actionlint-glob-matching",
  "actionlint-native-host-implementations",
  "actionlint-plugin-host",
- "actionlint-plugin-registry",
  "actionlint-project-model",
  "actionlint-report-rendering",
  "actionlint-rule-analysis",
@@ -160,6 +159,7 @@ dependencies = [
  "actionlint-native-host-implementations",
  "actionlint-plugin-host",
  "actionlint-project-model",
+ "actionlint-rule-analysis",
  "actionlint-run-script-reading",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
@@ -208,13 +208,6 @@ name = "actionlint-plugin-host-protocol-probe-test-fixture-plugin"
 version = "0.0.0"
 dependencies = [
  "actionlint-plugin-sdk",
-]
-
-[[package]]
-name = "actionlint-plugin-registry"
-version = "0.0.0"
-dependencies = [
- "similar-asserts",
 ]
 
 [[package]]

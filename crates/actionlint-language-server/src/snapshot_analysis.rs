@@ -76,7 +76,7 @@ pub fn analyze_snapshot(
             git: &git,
             platform_cache_directory: environment.platform_cache_directory.clone(),
             remote_files: environment.remote_files,
-            plugins: environment.plugins.clone(),
+            external_rule_provider_loader: environment.external_rule_provider_loader,
             repository_file_scope: environment.repository_file_scope,
         };
         check_paths_with_configuration_until_cancelled(

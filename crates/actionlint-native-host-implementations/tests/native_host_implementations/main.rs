@@ -75,6 +75,26 @@ fn native_file_system_reads_kinds_directories_and_text() {
 }
 
 #[test]
+fn native_file_system_reads_bytes_and_keeps_the_text_of_the_operating_system_in_a_failure() {
+    let directory = emptied_directory("file-bytes");
+    let file = directory.join("plugin.wasm");
+    std::fs::write(&file, b"\0asm\xff").unwrap();
+    let missing = directory.join("missing.wasm");
+    similar_asserts::assert_eq!(
+        actual: [&file, &missing].map(|path| {
+            NativeFileSystem
+                .read_file_bytes(path)
+                .map_err(|error| error.to_string())
+        }),
+        expected: [
+            Ok(b"\0asm\xff".to_vec()),
+            Err(std::fs::read(&missing).unwrap_err().to_string()),
+        ]
+    );
+    std::fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
 fn native_file_system_reports_typed_failures() {
     let directory = emptied_directory("typed-failures");
     let latin1 = directory.join("latin1.txt");

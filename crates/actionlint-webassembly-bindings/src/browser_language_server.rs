@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use actionlint::{
-    CalendarDate, CheckEnvironment, CommandLineSettings, PluginSupport, RemoteFileCachePolicy,
+    CalendarDate, CheckEnvironment, CommandLineSettings, RemoteFileCachePolicy,
     RemoteRepositoryFiles, RepositoryFileScope, RunnerHostInputs,
 };
 use actionlint_language_server::{
@@ -19,6 +19,7 @@ use actionlint_project_model::host_ports::{
     DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure,
 };
 use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 use serde::{Deserialize, Serialize};
 
 use crate::lint_result::{
@@ -83,6 +84,14 @@ impl EmptyWorkspaceFolders<'_> {
     fn is_root(&self, path: &Path) -> bool {
         self.roots.iter().any(|root| root == path)
     }
+
+    fn failure_of_a_file_read(&self, path: &Path) -> io::ErrorKind {
+        if self.is_root(path) {
+            io::ErrorKind::IsADirectory
+        } else {
+            io::ErrorKind::NotFound
+        }
+    }
 }
 
 impl FileSystem for EmptyWorkspaceFolders<'_> {
@@ -107,12 +116,14 @@ impl FileSystem for EmptyWorkspaceFolders<'_> {
     }
 
     fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
-        let kind = if self.is_root(path) {
-            io::ErrorKind::IsADirectory
-        } else {
-            io::ErrorKind::NotFound
-        };
-        Err(FileSystemError::new(path, FileSystemFailure::Io(kind)))
+        Err(FileSystemError::new(
+            path,
+            FileSystemFailure::Io(self.failure_of_a_file_read(path)),
+        ))
+    }
+
+    fn read_file_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
+        Err(self.failure_of_a_file_read(path).into())
     }
 
     fn working_directory(&self) -> Option<PathBuf> {
@@ -232,7 +243,7 @@ impl BrowserLanguageServer {
             git: &NoGitRepository,
             platform_cache_directory: Some(PathBuf::from(IN_MEMORY_CACHE_DIRECTORY)),
             remote_files: &remote_files,
-            plugins: PluginSupport::ReportConfiguredPluginsAsUnavailable,
+            external_rule_provider_loader: &LoaderThatReportsEachPluginAsUnavailable,
             repository_file_scope: RepositoryFileScope::WholeRepository,
         };
         let completed = analyze_snapshot(

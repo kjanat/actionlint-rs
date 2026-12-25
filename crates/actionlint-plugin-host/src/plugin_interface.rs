@@ -1,3 +1,4 @@
+use actionlint_rule_analysis::external_rule_providers::HostPluginInterface;
 use wasmtime::Engine;
 use wasmtime::component::Component;
 
@@ -16,6 +17,13 @@ pub struct ReleasedPluginInterface {
 }
 
 pub const RELEASED_PLUGIN_INTERFACES: &[ReleasedPluginInterface] = &[];
+
+pub(crate) const HOST_PLUGIN_INTERFACE: &HostPluginInterface = &HostPluginInterface {
+    package_name: PLUGIN_INTERFACE_PACKAGE,
+    working_version: PLUGIN_INTERFACE_VERSION,
+    supported_versions: &[PLUGIN_INTERFACE_VERSION],
+    plugin_sdk_version: env!("CARGO_PKG_VERSION"),
+};
 
 const RULES_INTERFACE_NAME: &str = "rules";
 
