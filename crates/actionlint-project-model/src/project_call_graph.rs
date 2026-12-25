@@ -418,9 +418,7 @@ fn invocation_by_unknown_caller<'project>() -> StepSequenceInvocation<'project> 
     StepSequenceInvocation {
         runner,
         operating_system: RunnerOperatingSystem::Undetermined,
-        default_shell: DefaultShell::OfTheRunner {
-            platform: runner.platform,
-        },
+        default_shell: DefaultShell::OfTheRunner { runner },
         environment: InheritedEnvironment::IncludesUnknownCallerEnvironment { blocks: Vec::new() },
         workspace_at_start: WorkspaceCheckout::Undetermined,
         called_through: Vec::new(),

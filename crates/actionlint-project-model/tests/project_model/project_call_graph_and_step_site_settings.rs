@@ -234,7 +234,10 @@ fn job_containers_run_scripts_without_a_shell_through_sh_and_composite_steps_nee
         "#});
     let call_graph = ProjectCallGraph::new(&project);
     let host = EffectiveShell::Default(DefaultShell::OfTheRunner {
-        platform: RunnerPlatform::MacOsOrLinux,
+        runner: RunnerKnowledge {
+            platform: RunnerPlatform::MacOsOrLinux,
+            hosting: RunnerHosting::GitHubHosted,
+        },
     });
     let shells: Vec<EffectiveShell<'_>> = sites(&call_graph)
         .iter()
@@ -304,7 +307,10 @@ fn runner_defaults_and_workspace_directories_apply_without_settings() {
         })
         .collect();
     let runner_default = EffectiveShell::Default(DefaultShell::OfTheRunner {
-        platform: RunnerPlatform::MacOsOrLinux,
+        runner: RunnerKnowledge {
+            platform: RunnerPlatform::MacOsOrLinux,
+            hosting: RunnerHosting::GitHubHosted,
+        },
     });
     similar_asserts::assert_eq!(
         actual: described,

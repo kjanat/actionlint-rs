@@ -4266,6 +4266,16 @@ const STEP_SHELLS: ProbeDirectory = ProbeDirectory::new(
             "probe-default-shell-in-job-container-with-bash.yml",
             GithubVerdict::Ran,
         ),
+        ProbeFile::new("probe-default-shell-on-macos.yml", GithubVerdict::Ran),
+        ProbeFile::new("probe-default-shell-on-windows.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-default-shell-on-windows-without-pwsh.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-control-shell-pwsh-on-windows.yml",
+            GithubVerdict::Ran,
+        ),
         ProbeFile::new(
             "probe-step-shell-uppercase-bash-on-linux.yml",
             GithubVerdict::StepFailed,

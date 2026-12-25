@@ -189,6 +189,38 @@ fn the_language_and_shell_of_a_script_follow_its_command_origin_and_shell_option
     );
 }
 
+/// GitHub ran a step without a shell under pwsh on a hosted Windows image, and under Windows
+/// PowerShell after an earlier step renamed `pwsh.exe`.
+///
+/// - [run 51732678218][with-pwsh]
+/// - [run 51732678484][without-pwsh]
+///
+/// [with-pwsh]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678218
+/// [without-pwsh]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678484
+#[test]
+fn a_self_hosted_windows_runner_has_pwsh_or_windows_powershell_as_its_default_shell() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          hosted:
+            runs-on: windows-latest
+            steps:
+              - run: echo
+          self-hosted:
+            runs-on: [self-hosted, windows]
+            steps:
+              - run: echo
+    "#};
+    let default = |name: &str| command(name, name, StepShellOrigin::RunnerDefault, name, None);
+    similar_asserts::assert_eq!(
+        actual: shell_outcomes_of_workflow(workflow, &CustomShells::default()),
+        expected: [
+            vec![default("pwsh")],
+            vec![default("pwsh"), default("powershell")],
+        ]
+    );
+}
+
 #[test]
 fn the_shells_table_gives_a_custom_shell_its_language_and_shell_options() {
     let workflow = include_str!("fixtures/custom-shells-workflow.yml");

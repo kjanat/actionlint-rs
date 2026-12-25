@@ -4,9 +4,9 @@ use actionlint_workflow_documents::model::{
     Templated,
 };
 use actionlint_workflow_documents::model_queries::{
-    MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, RunnerOperatingSystem,
-    RunnerPlatform, UndeterminedRunnerPlatform, matrix_combinations_of, matrix_domains_of,
-    matrix_key_name,
+    MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, RunnerHosting,
+    RunnerOperatingSystem, RunnerPlatform, UndeterminedRunnerPlatform, matrix_combinations_of,
+    matrix_domains_of, matrix_key_name,
 };
 
 use crate::step_shells::script_languages::{
@@ -22,6 +22,7 @@ const MAXIMUM_COMMAND_LINES: usize = 32;
 
 const DEFAULT_SHELL_COMMAND_ON_LINUX_AND_MACOS: &str = "bash";
 const DEFAULT_SHELL_COMMAND_ON_WINDOWS: &str = "pwsh";
+const DEFAULT_SHELL_COMMAND_ON_WINDOWS_WITHOUT_PWSH: &str = "powershell";
 const DEFAULT_SHELL_COMMAND_IN_A_JOB_CONTAINER: &str = "sh";
 
 /// One shell under which GitHub can run the script of a step.
@@ -175,7 +176,7 @@ pub fn possible_step_shells(
     let (selection, origin) = match shell {
         EffectiveShell::Selected { selection, origin } => (selection, origin),
         EffectiveShell::Default(default_shell) => {
-            return vec![possible_default_shell(default_shell, program_lookup)];
+            return possible_default_shells(default_shell, program_lookup);
         }
         EffectiveShell::Undetermined(reason) => {
             return vec![PossibleStepShell::Unknown(UnknownStepShell::Undetermined(
@@ -194,78 +195,89 @@ pub fn possible_step_shells(
     };
     command_lines
         .into_iter()
-        .filter_map(|text| match (text.is_empty(), place, origin) {
+        .flat_map(|text| match (text.is_empty(), place, origin) {
             (true, StepShellPlace::CompositeActionStep { default_shell }, _) => {
-                Some(possible_default_shell(default_shell, program_lookup))
+                possible_default_shells(default_shell, program_lookup)
             }
-            (true, StepShellPlace::JobStep { .. }, SettingOrigin::JobDefaults) => None,
+            (true, StepShellPlace::JobStep { .. }, SettingOrigin::JobDefaults) => Vec::new(),
             (true, StepShellPlace::JobStep { .. }, _) | (false, _, _) => {
-                Some(PossibleStepShell::Command(StepShellCommandLine {
+                vec![PossibleStepShell::Command(StepShellCommandLine {
                     text,
                     origin: StepShellOrigin::Selected(origin),
                     argument_platform: shell_argument_platform(runner_platform),
                     program_lookup,
-                }))
+                })]
             }
         })
         .collect()
 }
 
-fn possible_default_shell(
+/// The runner runs a script without a shell through bash on Linux and macOS. On Windows it takes
+/// pwsh, and Windows PowerShell when it finds no pwsh. The GitHub-hosted image
+/// `windows-2025-vs2026` has pwsh.
+///
+/// - bash: [`ScriptHandler.cs`, line 201][default-shell]
+/// - pwsh, then Windows PowerShell: [`ScriptHandler.cs`, lines 190 to 197][windows-default-shell]
+/// - Linux: [run 51732678334][on-linux]
+/// - macOS: [run 51735185188][on-macos]
+/// - Windows: [run 51732678218][on-windows]
+/// - Windows after a step renamed `pwsh.exe`: [run 51732678484][on-windows-without-pwsh]
+///
+/// [default-shell]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandler.cs#L201
+/// [windows-default-shell]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/Handlers/ScriptHandler.cs#L190-L197
+/// [on-linux]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678334
+/// [on-macos]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185188
+/// [on-windows]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678218
+/// [on-windows-without-pwsh]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678484
+fn possible_default_shells(
     default_shell: DefaultShell,
     program_lookup: ShellProgramLookup,
-) -> PossibleStepShell {
-    let (text, origin, argument_platform) = match default_shell {
-        // The runner runs a script without a shell through bash on Linux and macOS.
-        //
-        // - [`ScriptHandler.cs`, line 201][default-shell]
-        // - Linux: [run 51732678334][on-linux]
-        //
-        // [default-shell]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandler.cs#L201
-        // [on-linux]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678334
-        DefaultShell::OfTheRunner {
-            platform: platform @ RunnerPlatform::MacOsOrLinux,
-        } => (
-            DEFAULT_SHELL_COMMAND_ON_LINUX_AND_MACOS,
-            StepShellOrigin::RunnerDefault,
-            shell_argument_platform(platform),
-        ),
-        // The runner runs a script without a shell through pwsh on Windows.
-        //
-        // - [`ScriptHandler.cs`, line 190][windows-default-shell]
-        //
-        // [windows-default-shell]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/Handlers/ScriptHandler.cs#L190
-        DefaultShell::OfTheRunner {
-            platform: platform @ RunnerPlatform::Windows,
-        } => (
-            DEFAULT_SHELL_COMMAND_ON_WINDOWS,
-            StepShellOrigin::RunnerDefault,
-            shell_argument_platform(platform),
-        ),
+) -> Vec<PossibleStepShell> {
+    let (command_lines, origin, argument_platform): (&[&str], _, _) = match default_shell {
+        DefaultShell::OfTheRunner { runner } => {
+            let command_lines: &[&str] = match (runner.platform, runner.hosting) {
+                (RunnerPlatform::MacOsOrLinux, _) => &[DEFAULT_SHELL_COMMAND_ON_LINUX_AND_MACOS],
+                (RunnerPlatform::Windows, RunnerHosting::GitHubHosted) => {
+                    &[DEFAULT_SHELL_COMMAND_ON_WINDOWS]
+                }
+                (RunnerPlatform::Windows, RunnerHosting::SelfHostedOrUndetermined) => &[
+                    DEFAULT_SHELL_COMMAND_ON_WINDOWS,
+                    DEFAULT_SHELL_COMMAND_ON_WINDOWS_WITHOUT_PWSH,
+                ],
+                (RunnerPlatform::Undetermined(reason), _) => {
+                    return vec![PossibleStepShell::Unknown(
+                        UnknownStepShell::RunnerDefaultOnUndeterminedPlatform(reason),
+                    )];
+                }
+            };
+            (
+                command_lines,
+                StepShellOrigin::RunnerDefault,
+                shell_argument_platform(runner.platform),
+            )
+        }
         DefaultShell::OfTheJobContainer => (
-            DEFAULT_SHELL_COMMAND_IN_A_JOB_CONTAINER,
+            &[DEFAULT_SHELL_COMMAND_IN_A_JOB_CONTAINER],
             StepShellOrigin::JobContainerDefault,
             ShellArgumentPlatform::Unix,
         ),
-        DefaultShell::OfTheRunner {
-            platform: RunnerPlatform::Undetermined(reason),
-        } => {
-            return PossibleStepShell::Unknown(
-                UnknownStepShell::RunnerDefaultOnUndeterminedPlatform(reason),
-            );
-        }
         DefaultShell::OfTheRunnerOrTheJobContainer => {
-            return PossibleStepShell::Unknown(
+            return vec![PossibleStepShell::Unknown(
                 UnknownStepShell::DefaultInAnUndeterminedJobContainer,
-            );
+            )];
         }
     };
-    PossibleStepShell::Command(StepShellCommandLine {
-        text: text.to_owned(),
-        origin,
-        argument_platform,
-        program_lookup,
-    })
+    command_lines
+        .iter()
+        .map(|text| {
+            PossibleStepShell::Command(StepShellCommandLine {
+                text: (*text).to_owned(),
+                origin,
+                argument_platform,
+                program_lookup,
+            })
+        })
+        .collect()
 }
 
 /// The `defaults.run.shell` of a job whose matrix gives it the empty text in a combination.

@@ -10,7 +10,7 @@ use actionlint_workflow_documents::model::{
     TemplatedMappingEntry, UsesActionStep, UsesReference, Workflow,
 };
 use actionlint_workflow_documents::model_queries::{
-    RunnerHosting, RunnerPlatform, StaticCondition, runner_knowledge_of_job, static_condition,
+    RunnerHosting, RunnerKnowledge, StaticCondition, runner_knowledge_of_job, static_condition,
 };
 
 use crate::inherited_environment::InheritedEnvironment;
@@ -38,7 +38,7 @@ pub enum EffectiveShell<'project> {
 /// The shell of a script for which the workflow and the action name none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DefaultShell {
-    OfTheRunner { platform: RunnerPlatform },
+    OfTheRunner { runner: RunnerKnowledge },
     OfTheJobContainer,
     OfTheRunnerOrTheJobContainer,
 }
@@ -307,7 +307,8 @@ pub(crate) fn initial_workspace_of_job(job: &Job) -> WorkspaceCheckout {
 /// - a job `defaults.run` without `working-directory`: [run 51735184956][without-directory]
 /// - a job `defaults.run: {}`: [run 51735185065][empty-run]
 /// - a job `defaults: {}`, which keeps the workflow defaults: [run 51735184849][empty-defaults]
-/// - the runner clears its run defaults for each `run` mapping: [`JobExtension.cs`, line 284][clear]
+/// - the runner clears its run defaults for each `run` mapping:
+///   [`JobExtension.cs`, line 284][clear]
 ///
 /// [without-shell]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678262
 /// [without-directory]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184956
@@ -349,7 +350,7 @@ fn run_default_of_job<'project>(
 pub(crate) fn default_shell_of_job(job: &Job) -> DefaultShell {
     match job_container_use(job) {
         JobContainerUse::RunsOnTheRunner => DefaultShell::OfTheRunner {
-            platform: runner_knowledge_of_job(job).platform,
+            runner: runner_knowledge_of_job(job),
         },
         JobContainerUse::RunsInAContainer => DefaultShell::OfTheJobContainer,
         JobContainerUse::Undetermined => DefaultShell::OfTheRunnerOrTheJobContainer,

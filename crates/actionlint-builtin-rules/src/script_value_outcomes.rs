@@ -21,7 +21,7 @@ use actionlint_workflow_documents::model::{
     ActionExecution, ActionManifest, EmbeddedExpression, InterpolatedSegment, Step, StepExecution,
     StepSequenceItems, Templated, TemplatedMappingEntry, steps_in_sequence,
 };
-use actionlint_workflow_documents::model_queries::{RunnerPlatform, UndeterminedRunnerPlatform};
+use actionlint_workflow_documents::model_queries::{RunnerKnowledge, UndeterminedRunnerPlatform};
 
 use crate::runner_file_records::runner_file_record_values;
 use crate::script_injection::GITHUB_SCRIPT_ACTION_PREFIX;
@@ -426,7 +426,7 @@ pub(crate) fn values_of_written_output<'step>(
     let StepExecution::RunScript(run) = &step.execution else {
         return None;
     };
-    let platform = RunnerPlatform::Undetermined(
+    let runner = RunnerKnowledge::undetermined(
         UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
     );
     let possible_shells = possible_step_shells(
@@ -434,10 +434,10 @@ pub(crate) fn values_of_written_output<'step>(
             selection: run.shell.as_ref()?,
             origin: SettingOrigin::Step,
         },
-        platform,
+        runner.platform,
         ShellProgramLookup::IgnoringCaseOrUnmeasured,
         StepShellPlace::CompositeActionStep {
-            default_shell: DefaultShell::OfTheRunner { platform },
+            default_shell: DefaultShell::OfTheRunner { runner },
         },
     );
     let (text, values) = marked_script_text(run.script.as_ref()?)?;
