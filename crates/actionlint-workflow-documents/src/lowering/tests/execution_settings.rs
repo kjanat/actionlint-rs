@@ -1,14 +1,14 @@
-use actionlint_workflow_documents::lowering::{
+use crate::lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, LoweringProblemKind, ValueDomain,
 };
-use actionlint_workflow_documents::model::{
+use crate::model::{
     Concurrency, ConcurrencyQueue, Container, DeploymentEnvironment, MappingPosition,
     PermissionGrant, PermissionLevel, PermissionScope, RawValueKind, ScalarValue, Snapshot,
     Templated, TemplatedMappingEntry, permission_levels_of,
 };
 use indoc::indoc;
 
-use crate::common::{
+use crate::lowering::tests::common::{
     Fixture, first_job, literal, problem_texts, step_running, text, workflow_without_problems,
 };
 

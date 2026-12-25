@@ -20,11 +20,11 @@ pub(crate) enum UsesOwner {
     Job,
 }
 
-pub fn lower_step_uses(text: &str) -> UsesReference {
+pub(crate) fn lower_step_uses(text: &str) -> UsesReference {
     classify(text, UsesOwner::Step)
 }
 
-pub fn lower_job_uses(text: &str) -> UsesReference {
+pub(crate) fn lower_job_uses(text: &str) -> UsesReference {
     match text.strip_prefix(WORKSPACE_PREFIX) {
         Some(path) => classify(&format!("{SELF_REPOSITORY_PREFIX}{path}"), UsesOwner::Job),
         None => classify(text, UsesOwner::Job),

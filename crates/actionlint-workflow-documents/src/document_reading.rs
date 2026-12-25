@@ -6,7 +6,9 @@ use actionlint_yaml_syntax::{
 use crate::file_dialects::{file_dialect, github_rejects_the_file_for_a_yaml_syntax_problem};
 use crate::lowering::{LoweringProblem, lower_action_manifest, lower_workflow};
 use crate::model::{Document, DocumentKind};
-use crate::template_tree::{TemplateProblem, TemplateProblemKind, read_template_tree};
+use crate::template_tree::read_template_tree;
+
+pub use crate::template_tree::{TemplateProblem, TemplateProblemKind};
 
 /// What GitHub reads in the text of one workflow file or action manifest.
 #[derive(Debug, Clone, PartialEq)]

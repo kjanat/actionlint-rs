@@ -9,17 +9,16 @@ mod lowerer;
 mod mapping_reading;
 mod problems;
 mod steps;
+#[cfg(test)]
+mod tests;
 mod triggers;
 mod uses_references;
 mod workflow;
 
-pub use action_manifest::{container_image_source, lower_action_manifest};
+pub(crate) use action_manifest::lower_action_manifest;
 pub use loose_mapping_definitions::LooseMappingDefinition;
-pub use loose_mappings::{Acceptance, LooseMappingValue, loose_mapping_value};
 pub use problems::{
-    ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, InsertedCollection, Lowered,
+    ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, InsertedCollection,
     LoweringProblem, LoweringProblemKind, ValueDomain,
 };
-pub use triggers::filter_pattern_kind;
-pub use uses_references::{lower_job_uses, lower_step_uses};
-pub use workflow::lower_workflow;
+pub(crate) use workflow::lower_workflow;

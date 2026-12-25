@@ -2,8 +2,8 @@ use actionlint_diagnostic::{GithubRejection, Severity};
 use actionlint_project_model::ProjectDocument;
 use actionlint_rule_api::{Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_source_text::Span;
+use actionlint_workflow_documents::document_reading::TemplateProblemKind;
 use actionlint_workflow_documents::model::{Job as JobDeclaration, JobKind};
-use actionlint_workflow_documents::template_tree::TemplateProblemKind;
 
 pub struct EmptyJob;
 

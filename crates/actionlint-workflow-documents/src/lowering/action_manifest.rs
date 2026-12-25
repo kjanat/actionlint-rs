@@ -22,7 +22,7 @@ const ACTION_RUNTIMES: &[&str] = &[
     "node24",
 ];
 
-pub fn lower_action_manifest(template: &TemplateDocument<'_>) -> Lowered<ActionManifest> {
+pub(crate) fn lower_action_manifest(template: &TemplateDocument<'_>) -> Lowered<ActionManifest> {
     let mut lowerer = Lowerer::new(&ACTION_MANIFEST_DIALECT);
     check_anchors_and_aliases(
         &ACTION_MANIFEST_DIALECT,
@@ -70,7 +70,7 @@ fn runtime_kind(using: &str) -> Option<RuntimeKind> {
 ///
 /// [dockerfile-image]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Container/DockerUtil.cs#L69
 /// [image-kinds]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L1457
-pub fn container_image_source(image: &str) -> ContainerImageSource {
+pub(crate) fn container_image_source(image: &str) -> ContainerImageSource {
     let registry_image = image
         .get(..CONTAINER_IMAGE_PREFIX.len())
         .filter(|prefix| prefix.eq_ignore_ascii_case(CONTAINER_IMAGE_PREFIX))

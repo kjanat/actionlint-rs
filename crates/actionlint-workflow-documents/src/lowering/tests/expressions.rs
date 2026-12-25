@@ -1,15 +1,15 @@
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::lowering::{
+use crate::lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, InsertedCollection, LooseMappingDefinition,
     LoweringProblemKind,
 };
-use actionlint_workflow_documents::model::{
+use crate::model::{
     ComputedKey, Condition, DocumentKind, ExpressionDelimiters, InterpolatedSegment, MappingKey,
     RawValueKind, StepExecution, Templated, TemplatedMappingEntry,
 };
+use actionlint_source_text::{ByteOffset, Span};
 use indoc::indoc;
 
-use crate::common::{
+use crate::lowering::tests::common::{
     Fixture, implicit_condition, literal, problem_texts, single_expression, steps,
     workflow_without_problems,
 };
@@ -196,7 +196,7 @@ fn computed_keys_in_fixed_mappings_suppress_required_keys() {
     similar_asserts::assert_eq!(actual: computed.len(), expected: 2);
     similar_asserts::assert_eq!(
         actual: computed[0].position,
-        expected: actionlint_workflow_documents::model::MappingPosition::JobContainer
+        expected: crate::model::MappingPosition::JobContainer
     );
     assert!(matches!(computed[1].key, MappingKey::Computed(_)));
 }
@@ -250,9 +250,7 @@ fn expression_spans_map_back_through_escapes() {
     assert!(expression.syntax_errors.is_empty());
 }
 
-fn first_run_script_segments(
-    workflow: &actionlint_workflow_documents::model::Workflow,
-) -> &[InterpolatedSegment] {
+fn first_run_script_segments(workflow: &crate::model::Workflow) -> &[InterpolatedSegment] {
     let StepExecution::RunScript(run) = &steps(workflow)[0].execution else {
         panic!()
     };

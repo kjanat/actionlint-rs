@@ -1,9 +1,7 @@
-use actionlint_workflow_documents::template_tree::{
-    MappingKey, TemplateNodeKind, TemplateProblemKind, TemplateScalar,
-};
+use crate::template_tree::{MappingKey, TemplateNodeKind, TemplateProblemKind, TemplateScalar};
 use indoc::indoc;
 
-use crate::common::{Fixture, value};
+use crate::template_tree::tests::common::{Fixture, value};
 
 #[test]
 fn env_mapping_keeps_two_insert_directives_in_source_order() {

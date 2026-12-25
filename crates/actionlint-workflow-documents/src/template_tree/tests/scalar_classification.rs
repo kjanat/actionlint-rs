@@ -1,11 +1,11 @@
-use actionlint_github_actions_expressions::syntax::{ExpressionKind, SyntaxErrorKind, TokenKind};
-use actionlint_workflow_documents::template_tree::{
+use crate::template_tree::{
     InterpolationSegment, LiteralScalar, TemplateProblemKind, TemplateScalar,
 };
+use actionlint_github_actions_expressions::syntax::{ExpressionKind, SyntaxErrorKind, TokenKind};
 use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
 use indoc::indoc;
 
-use crate::common::{Fixture, scalar, value};
+use crate::template_tree::tests::common::{Fixture, scalar, value};
 
 #[derive(Debug, PartialEq, Eq)]
 enum Shape {

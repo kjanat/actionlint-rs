@@ -1,4 +1,4 @@
-use crate::common::Fixture;
+use crate::template_tree::tests::common::Fixture;
 use indoc::indoc;
 
 #[test]

@@ -1,9 +1,7 @@
-use actionlint_workflow_documents::template_tree::{
-    ExpressionMappingKey, KeyComparison, MappingKey, TemplateProblemKind,
-};
+use crate::template_tree::{ExpressionMappingKey, KeyComparison, MappingKey, TemplateProblemKind};
 use indoc::indoc;
 
-use crate::common::{Fixture, value};
+use crate::template_tree::tests::common::{Fixture, value};
 
 #[test]
 fn expression_keys_are_kept_as_expressions() {

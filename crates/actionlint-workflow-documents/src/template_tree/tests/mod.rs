@@ -6,4 +6,5 @@ mod mapping_keys;
 mod scalar_classification;
 mod source_spans;
 mod tags;
+mod template_tree_queries;
 mod traversal;

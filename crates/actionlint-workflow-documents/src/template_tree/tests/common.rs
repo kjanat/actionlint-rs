@@ -1,8 +1,8 @@
-use actionlint_source_text::{SourceId, SourceText, Span};
-use actionlint_workflow_documents::template_tree::{
+use crate::template_tree::{
     KeyComparison, TemplateDocument, TemplateExpression, TemplateNode, TemplateScalar,
     read_template_tree,
 };
+use actionlint_source_text::{SourceId, SourceText, Span};
 use actionlint_yaml_syntax::{ParseLimits, YamlDocument, YamlStream, parse_yaml_with_limits};
 
 pub const NESTING_DEPTH_LIMIT: usize = 50;

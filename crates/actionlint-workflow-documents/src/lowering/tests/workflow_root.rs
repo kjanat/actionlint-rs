@@ -1,12 +1,14 @@
-use actionlint_workflow_documents::lowering::{
+use crate::lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, LoweringProblemKind, ValueDomain,
 };
-use actionlint_workflow_documents::model::{
+use crate::model::{
     CacheMode, Concurrency, MappingPosition, PermissionGrant, Templated, TemplatedMappingEntry,
 };
 use indoc::indoc;
 
-use crate::common::{Fixture, problem_texts, single_expression, text, workflow_without_problems};
+use crate::lowering::tests::common::{
+    Fixture, problem_texts, single_expression, text, workflow_without_problems,
+};
 
 #[test]
 fn every_workflow_root_key_is_lowered() {

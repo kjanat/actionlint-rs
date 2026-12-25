@@ -1,13 +1,14 @@
-use actionlint_workflow_documents::template_tree::{
-    LiteralScalar, MappingKey, RUNNER_YAML_EVENT_LIMIT, TemplateNode, TemplateNodeKind,
-    TemplateProblemKind, TemplateScalar, UnavailableReason,
+use crate::template_tree::template_nodes::UnavailableReason;
+use crate::template_tree::tree_reading::RUNNER_YAML_EVENT_LIMIT;
+use crate::template_tree::{
+    LiteralScalar, MappingKey, TemplateNode, TemplateNodeKind, TemplateProblemKind, TemplateScalar,
 };
 use actionlint_yaml_syntax::{
     CoreSchemaScalarKind, OmissionReason, ParseLimits, ScalarStyle, YamlSyntaxProblemKind,
 };
 use indoc::{formatdoc, indoc};
 
-use crate::common::{Fixture, NESTING_DEPTH_LIMIT, value};
+use crate::template_tree::tests::common::{Fixture, NESTING_DEPTH_LIMIT, value};
 
 fn flow_sequence_of(item_count: usize) -> String {
     format!("[{}]\n", vec!["x"; item_count].join(","))

@@ -1,10 +1,10 @@
-use actionlint_workflow_documents::lowering::{
+use crate::lowering::{
     ExpressionUsage, InsertedCollection, LooseMappingDefinition, LoweringProblemKind,
 };
-use actionlint_workflow_documents::model::DocumentKind;
+use crate::model::DocumentKind;
 use indoc::indoc;
 
-use crate::common::{Fixture, problem_texts};
+use crate::lowering::tests::common::{Fixture, problem_texts};
 
 fn inserted(
     definition: LooseMappingDefinition,

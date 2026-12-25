@@ -13,17 +13,6 @@ pub enum TemplateScalar<'yaml> {
     Interpolated(InterpolatedString<'yaml>),
 }
 
-impl<'yaml> TemplateScalar<'yaml> {
-    pub fn expressions(&self) -> Vec<&TemplateExpression<'yaml>> {
-        match self {
-            Self::Literal(_) | Self::InsertDirective(_) => Vec::new(),
-            Self::SingleExpression(expression) => vec![expression],
-            Self::ExpressionStringLiteral(literal) => vec![&literal.expression],
-            Self::Interpolated(interpolated) => interpolated.expressions().collect(),
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LiteralScalar<'yaml> {
     pub value: &'yaml str,
@@ -46,15 +35,6 @@ pub struct InsertDirective {
 #[derive(Debug, Clone, PartialEq)]
 pub struct InterpolatedString<'yaml> {
     pub segments: Vec<InterpolationSegment<'yaml>>,
-}
-
-impl<'yaml> InterpolatedString<'yaml> {
-    pub fn expressions(&self) -> impl Iterator<Item = &TemplateExpression<'yaml>> {
-        self.segments.iter().filter_map(|segment| match segment {
-            InterpolationSegment::Text(_) => None,
-            InterpolationSegment::Expression(expression) => Some(expression),
-        })
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -107,17 +87,6 @@ impl<'yaml> TemplateExpression<'yaml> {
 
     pub fn scalar_source_map(&self) -> &'yaml ScalarSourceMap {
         self.scalar_source_map
-    }
-
-    pub fn source_span_of(&self, span_in_expression: Span) -> Option<Span> {
-        let start = span_in_expression.start().to_usize();
-        let end = span_in_expression.end().to_usize();
-        if end > self.inner_text.len() {
-            return None;
-        }
-        let inner_start = self.inner_decoded_range.start;
-        self.scalar_source_map
-            .source_span_of_decoded_range(inner_start + start..inner_start + end)
     }
 }
 

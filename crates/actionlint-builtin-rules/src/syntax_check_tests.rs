@@ -1,6 +1,7 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection};
 use actionlint_rule_api::GithubReading;
 use actionlint_source_text::{ByteOffset, Span};
+use actionlint_workflow_documents::document_reading::{TemplateProblem, TemplateProblemKind};
 use actionlint_workflow_documents::file_dialects::{AdditionalYamlDocuments, DialectViolation};
 use actionlint_workflow_documents::lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, InsertedCollection,
@@ -9,7 +10,6 @@ use actionlint_workflow_documents::lowering::{
 use actionlint_workflow_documents::model::{
     DocumentKind, MappingPosition, PermissionScope, UnknownUsesReason,
 };
-use actionlint_workflow_documents::template_tree::{TemplateProblem, TemplateProblemKind};
 use actionlint_yaml_syntax::{
     BlockScalarChompingIndicator, BlockScalarHeader, CoreSchemaScalarKind, ScalarStyle,
 };

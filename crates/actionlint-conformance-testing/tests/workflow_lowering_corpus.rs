@@ -3,13 +3,9 @@ use std::path::{Path, PathBuf};
 
 use actionlint_conformance_testing::upstream_checkouts;
 use actionlint_source_text::{ByteOffset, SourceId, SourceText, Span};
-use actionlint_workflow_documents::file_dialects::file_dialect;
-use actionlint_workflow_documents::lowering::{
-    LoweringProblem, lower_action_manifest, lower_workflow,
-};
+use actionlint_workflow_documents::document_reading::read_document;
+use actionlint_workflow_documents::lowering::LoweringProblem;
 use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_workflow_documents::template_tree::read_template_tree;
-use actionlint_yaml_syntax::parse_yaml;
 
 fn is_yaml_file(path: &Path) -> bool {
     path.extension()
@@ -90,6 +86,7 @@ fn every_corpus_file_lowers_with_spans_inside_the_file() {
     );
     let mut files_with_a_value_and_no_span = Vec::new();
     let mut lowered_files = 0;
+    let mut files_without_a_model = 0;
     let mut files_without_problems = 0;
     let mut unreadable_files = 0;
     let mut manifests = 0;
@@ -106,36 +103,16 @@ fn every_corpus_file_lowers_with_spans_inside_the_file() {
         )
         .unwrap();
         let file_length = source.text().len();
-        let stream = parse_yaml(&source);
         let manifest = is_action_manifest(path);
         manifests += usize::from(manifest);
-        let mut problems = Vec::new();
-        let mut debug_output = String::new();
-        let mut lowered_to_a_value = false;
         let kind = if manifest {
             DocumentKind::ActionManifest
         } else {
             DocumentKind::Workflow
         };
-        for document in &stream.documents {
-            let template = read_template_tree(
-                document,
-                file_dialect(kind).template_nesting_depth_limit.value,
-            );
-            if manifest {
-                let lowered = lower_action_manifest(&template);
-                lowered_to_a_value |= lowered.value.is_some();
-                debug_output.push_str(&format!("{:?}", lowered.value));
-                problems.extend(lowered.problems);
-            } else {
-                let lowered = lower_workflow(&template, &stream.syntax_problems);
-                lowered_to_a_value |= lowered.value.is_some();
-                debug_output.push_str(&format!("{:?}", lowered.value));
-                problems.extend(lowered.problems);
-            }
-        }
-        let span_bounds = span_bounds_in_debug_output(&debug_output);
-        if lowered_to_a_value && span_bounds.is_empty() {
+        let reading = read_document(&source, kind);
+        let span_bounds = span_bounds_in_debug_output(&format!("{:?}", reading.model));
+        if reading.model.is_some() && span_bounds.is_empty() {
             files_with_a_value_and_no_span.push(path.clone());
         }
         for (start, end) in span_bounds {
@@ -145,7 +122,7 @@ fn every_corpus_file_lowers_with_spans_inside_the_file() {
                 path.display()
             );
         }
-        for problem in &problems {
+        for problem in &reading.lowering_problems {
             assert!(
                 problem.span.end().to_usize() <= file_length,
                 "{}: {problem:?}",
@@ -155,14 +132,18 @@ fn every_corpus_file_lowers_with_spans_inside_the_file() {
                 .entry(problem_kind_name(problem))
                 .or_default() += 1;
         }
-        lowered_files += 1;
-        files_without_problems += usize::from(problems.is_empty());
+        if reading.model.is_some() {
+            lowered_files += 1;
+            files_without_problems += usize::from(reading.lowering_problems.is_empty());
+        } else {
+            files_without_a_model += 1;
+        }
     }
     similar_asserts::assert_eq!(actual: files_with_a_value_and_no_span, expected: Vec::<PathBuf>::new());
     let mut ranked: Vec<_> = problem_counts.into_iter().collect();
     ranked.sort_by(|left, right| right.1.cmp(&left.1).then(left.0.cmp(&right.0)));
     println!(
-        "corpus: {} files, {lowered_files} lowered, {manifests} action manifests, {unreadable_files} unreadable, {files_without_problems} without problems",
+        "corpus: {} files, {lowered_files} lowered, {files_without_a_model} without a model, {manifests} action manifests, {unreadable_files} unreadable, {files_without_problems} lowered without problems",
         files.len()
     );
     for (kind, count) in ranked.iter().take(10) {

@@ -12,7 +12,7 @@ pub enum Support {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct KeyCaseRule {
+pub(crate) struct KeyCaseRule {
     pub property_names: KeyComparison,
     pub duplicate_detection: KeyComparison,
     pub action_input_metadata: KeyComparison,
@@ -44,7 +44,7 @@ pub struct FileDialect {
     pub document: DocumentKind,
     pub anchors_and_aliases: Observed<Support>,
     pub merge_keys: Observed<Support>,
-    pub key_case: Observed<KeyCaseRule>,
+    pub(crate) key_case: Observed<KeyCaseRule>,
     pub expression_in_keys: Observed<Support>,
     pub additional_yaml_documents: Observed<AdditionalYamlDocuments>,
     pub template_nesting_depth_limit: Observed<usize>,

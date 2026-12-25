@@ -1,17 +1,17 @@
-use actionlint_glob_matching::FilterPatternProblemKind;
-use actionlint_workflow_documents::lowering::{
+use crate::lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblemKind, ValueDomain,
 };
-use actionlint_workflow_documents::model::{
+use crate::model::{
     ActivityType, MappingPosition, ParsedFilterPattern, ScalarValue, Templated, Trigger,
     TriggerConfiguration, TriggerEvent, TriggerEventName, TriggerFilterKind, TriggerForm, Triggers,
     WorkflowCallInputType, WorkflowDispatchInput, WorkflowDispatchInputDefinition,
     WorkflowDispatchInputProperties, WorkflowDispatchInputType, WorkflowDispatchInputs,
     activity_types_of, configuration_keys_of, recognised_keys,
 };
+use actionlint_glob_matching::FilterPatternProblemKind;
 use indoc::{formatdoc, indoc};
 
-use crate::common::{
+use crate::lowering::tests::common::{
     Fixture, literal, problem_texts, single_expression, workflow_without_problems,
 };
 
@@ -43,9 +43,7 @@ fn known(events: &[TriggerEvent]) -> Vec<TriggerEventName> {
         .collect()
 }
 
-fn webhook(
-    trigger: &Trigger,
-) -> &actionlint_workflow_documents::model::WebhookTriggerConfiguration {
+fn webhook(trigger: &Trigger) -> &crate::model::WebhookTriggerConfiguration {
     let TriggerConfiguration::Webhook(configuration) = &trigger.configuration else {
         panic!("{trigger:?}")
     };
@@ -710,8 +708,8 @@ fn workflow_call_problems() {
 }
 
 fn declared_dispatch_inputs(
-    dispatch: &actionlint_workflow_documents::model::WorkflowDispatchConfiguration,
-) -> &actionlint_workflow_documents::model::DeclarationSection<WorkflowDispatchInput> {
+    dispatch: &crate::model::WorkflowDispatchConfiguration,
+) -> &crate::model::DeclarationSection<WorkflowDispatchInput> {
     let Some(WorkflowDispatchInputs::Declared(inputs)) =
         dispatch.inputs.as_ref().map(|entry| &entry.inputs)
     else {
@@ -727,9 +725,7 @@ fn dispatch_input_properties(input: &WorkflowDispatchInput) -> &WorkflowDispatch
     properties
 }
 
-fn dispatch_of(
-    triggers: &Triggers,
-) -> &actionlint_workflow_documents::model::WorkflowDispatchConfiguration {
+fn dispatch_of(triggers: &Triggers) -> &crate::model::WorkflowDispatchConfiguration {
     let TriggerConfiguration::WorkflowDispatch(dispatch) = &triggers.triggers[0].configuration
     else {
         panic!("{triggers:?}")

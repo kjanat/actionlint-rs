@@ -1,13 +1,12 @@
-use actionlint_source_text::{SourceId, SourceText, Span};
-use actionlint_workflow_documents::file_dialects::{ACTION_MANIFEST_DIALECT, WORKFLOW_DIALECT};
-use actionlint_workflow_documents::lowering::{
-    Lowered, LoweringProblemKind, lower_action_manifest, lower_workflow,
-};
-use actionlint_workflow_documents::model::{
+use crate::file_dialects::{ACTION_MANIFEST_DIALECT, WORKFLOW_DIALECT};
+use crate::lowering::problems::Lowered;
+use crate::lowering::{LoweringProblemKind, lower_action_manifest, lower_workflow};
+use crate::model::{
     ActionManifest, Condition, EmbeddedExpression, Job, JobKind, ReusableWorkflowCallJob, Step,
     StepRunningJob, StepSequenceItem, Templated, Workflow,
 };
-use actionlint_workflow_documents::template_tree::read_template_tree;
+use crate::template_tree::read_template_tree;
+use actionlint_source_text::{SourceId, SourceText, Span};
 use actionlint_yaml_syntax::{YamlStream, parse_yaml};
 
 pub struct Fixture {

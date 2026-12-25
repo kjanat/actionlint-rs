@@ -1,9 +1,8 @@
-use actionlint_workflow_documents::template_tree::{
-    TemplateNodeKind, TemplateProblemKind, UnavailableReason, read_template_tree,
-};
+use crate::template_tree::template_nodes::UnavailableReason;
+use crate::template_tree::{TemplateNodeKind, TemplateProblemKind, read_template_tree};
 use indoc::indoc;
 
-use crate::common::{Fixture, NESTING_DEPTH_LIMIT, only_expression, value};
+use crate::template_tree::tests::common::{Fixture, NESTING_DEPTH_LIMIT, only_expression, value};
 
 #[test]
 fn an_alias_reads_its_anchor_node_and_keeps_both_spans() {

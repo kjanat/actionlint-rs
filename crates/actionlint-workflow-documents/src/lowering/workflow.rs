@@ -8,7 +8,7 @@ use crate::lowering::problems::Lowered;
 use crate::model::{MappingPosition, Workflow};
 use crate::template_tree::TemplateDocument;
 
-pub fn lower_workflow(
+pub(crate) fn lower_workflow(
     template: &TemplateDocument<'_>,
     yaml_syntax_problems: &[YamlSyntaxProblem],
 ) -> Lowered<Workflow> {

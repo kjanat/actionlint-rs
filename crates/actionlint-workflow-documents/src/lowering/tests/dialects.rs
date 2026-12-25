@@ -1,18 +1,18 @@
-use actionlint_workflow_documents::file_dialects::{
+use crate::file_dialects::{
     ACTION_MANIFEST_DIALECT, AdditionalYamlDocuments, DialectViolation, FILE_DIALECTS,
     ObservationSource, Support, WORKFLOW_DIALECT, file_dialect,
     github_rejects_the_file_for_a_yaml_syntax_problem,
 };
-use actionlint_workflow_documents::lowering::{
+use crate::lowering::{
     ExpectedShape, FoundShape, GithubAcceptance, InsertedCollection, LooseMappingDefinition,
     LoweringProblem, LoweringProblemKind,
 };
-use actionlint_workflow_documents::model::{DocumentKind, MappingPosition, recognised_keys};
-use actionlint_workflow_documents::template_tree::KeyComparison;
+use crate::model::{DocumentKind, MappingPosition, recognised_keys};
+use crate::template_tree::KeyComparison;
 use actionlint_yaml_syntax::GithubYamlVerdict;
 use indoc::indoc;
 
-use crate::common::{Fixture, problem_texts, workflow_without_problems};
+use crate::lowering::tests::common::{Fixture, problem_texts, workflow_without_problems};
 
 #[test]
 fn the_dialect_table_records_what_each_document_kind_accepts() {
@@ -471,15 +471,14 @@ fn each_workflow_job_and_step_records_the_aliases_inside_it_with_their_anchored_
                   - run: &script echo
                   - run: *script
         "#});
-    let alias_and_anchored_node_texts =
-        |sites: &[actionlint_workflow_documents::model::AliasUseSite]| {
-            sites
-                .iter()
-                .map(|site| (fixture.slice(site.alias), fixture.slice(site.anchored_node)))
-                .collect::<Vec<_>>()
-        };
+    let alias_and_anchored_node_texts = |sites: &[crate::model::AliasUseSite]| {
+        sites
+            .iter()
+            .map(|site| (fixture.slice(site.alias), fixture.slice(site.anchored_node)))
+            .collect::<Vec<_>>()
+    };
     let job = &workflow.jobs.as_ref().unwrap().jobs[0];
-    let steps = crate::common::steps(&workflow);
+    let steps = crate::lowering::tests::common::steps(&workflow);
     similar_asserts::assert_eq!(
         actual: [
             alias_and_anchored_node_texts(&workflow.alias_uses),
@@ -514,7 +513,7 @@ fn a_lowering_problem_that_only_the_alias_position_causes_is_reported_at_the_ali
         expected: [(
             "*reference",
             LoweringProblemKind::InvalidUsesReference {
-                reason: actionlint_workflow_documents::model::UnknownUsesReason::MissingRef
+                reason: crate::model::UnknownUsesReason::MissingRef
             }
         )]
     );

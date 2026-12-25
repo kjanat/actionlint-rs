@@ -1,13 +1,12 @@
-use actionlint_workflow_documents::lowering::{
-    LoweringProblemKind, lower_job_uses, lower_step_uses,
-};
-use actionlint_workflow_documents::model::{
+use crate::lowering::LoweringProblemKind;
+use crate::lowering::uses_references::{lower_job_uses, lower_step_uses};
+use crate::model::{
     ActionHost, HostScheme, JobKind, RepositoryReference, RepositoryReferenceDefect, StepExecution,
     UnknownUsesReason, UnresolvableRepositoryReference, UsesReference,
 };
 use indoc::indoc;
 
-use crate::common::{
+use crate::lowering::tests::common::{
     Fixture, first_job, problem_texts, reusable_call, steps, workflow_without_problems,
 };
 
@@ -504,14 +503,14 @@ fn lowering_reports_invalid_and_expression_uses_values() {
             (
                 "${{ matrix.action }}",
                 LoweringProblemKind::ExpressionNotAllowed {
-                    usage: actionlint_workflow_documents::lowering::ExpressionUsage::Value
+                    usage: crate::lowering::ExpressionUsage::Value
                 }
             ),
             (
                 "[list]",
                 LoweringProblemKind::WrongValueShape {
-                    expected: &[actionlint_workflow_documents::lowering::ExpectedShape::String],
-                    found: actionlint_workflow_documents::lowering::FoundShape::Sequence
+                    expected: &[crate::lowering::ExpectedShape::String],
+                    found: crate::lowering::FoundShape::Sequence
                 }
             ),
             (

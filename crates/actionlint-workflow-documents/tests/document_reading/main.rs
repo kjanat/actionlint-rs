@@ -1,7 +1,7 @@
 use actionlint_source_text::{SourceId, SourceText};
+use actionlint_workflow_documents::document_reading::TemplateProblemKind;
 use actionlint_workflow_documents::document_reading::{DocumentReading, read_document};
 use actionlint_workflow_documents::model::{Document, DocumentKind};
-use actionlint_workflow_documents::template_tree::TemplateProblemKind;
 use actionlint_yaml_syntax::{OmissionReason, YamlSyntaxProblemKind};
 use indoc::{formatdoc, indoc};
 

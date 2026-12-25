@@ -1,15 +1,15 @@
-use actionlint_workflow_documents::lowering::{
+use crate::lowering::action_manifest::container_image_source;
+use crate::lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblemKind, ValueDomain,
-    container_image_source,
 };
-use actionlint_workflow_documents::model::{
+use crate::model::{
     ActionExecution, ActionOutputValue, BrandingColor, BrandingColorName, Condition,
     ContainerImageSource, MappingPosition, NodeRuntime, ResemblanceToAnAbsentDocumentedKey,
     Templated, recognised_keys,
 };
 use indoc::{formatdoc, indoc};
 
-use crate::common::{Fixture, manifest_without_problems, problem_texts, text};
+use crate::lowering::tests::common::{Fixture, manifest_without_problems, problem_texts, text};
 
 #[test]
 fn a_javascript_action_lowers_metadata_inputs_outputs_and_branding() {

@@ -1,14 +1,14 @@
-use actionlint_workflow_documents::lowering::{
+use crate::lowering::{
     ExpectedShape, FoundShape, GithubAcceptance, LoweringProblemKind, ValueDomain,
 };
-use actionlint_workflow_documents::model::{
+use crate::model::{
     CalledWorkflowSecrets, Concurrency, Condition, Container, DeploymentEnvironment, JobKind,
     MappingPosition, RunsOn, ScalarValue, Snapshot, Templated, TemplatedMappingEntry,
     UsesReference, recognised_keys,
 };
 use indoc::indoc;
 
-use crate::common::{
+use crate::lowering::tests::common::{
     Fixture, first_job, implicit_condition, literal, problem_texts, reusable_call, step_running,
     text, workflow_without_problems,
 };
@@ -236,7 +236,7 @@ fn job_problems() {
             (
                 "${{ insert }}",
                 LoweringProblemKind::ExpressionNotAllowed {
-                    usage: actionlint_workflow_documents::lowering::ExpressionUsage::InsertDirective
+                    usage: crate::lowering::ExpressionUsage::InsertDirective
                 }
             ),
             (

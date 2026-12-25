@@ -6,7 +6,7 @@ use crate::file_dialects::{AdditionalYamlDocuments, DialectViolation, file_diale
 use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Lowered<T> {
+pub(crate) struct Lowered<T> {
     pub value: Option<T>,
     pub problems: Vec<LoweringProblem>,
 }
@@ -24,14 +24,17 @@ impl LoweringProblem {
     /// - [`YamlObjectReader.cs`, lines 215 to 222][document-start]
     ///
     /// [document-start]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs#L215-L222
-    pub fn source_without_yaml_document() -> Self {
+    pub(crate) fn source_without_yaml_document() -> Self {
         Self {
             span: Span::empty_at(ByteOffset::ZERO),
             kind: LoweringProblemKind::NoYamlDocument,
         }
     }
 
-    pub fn additional_yaml_documents(stream: &YamlStream, document: DocumentKind) -> Vec<Self> {
+    pub(crate) fn additional_yaml_documents(
+        stream: &YamlStream,
+        document: DocumentKind,
+    ) -> Vec<Self> {
         let handling = file_dialect(document).additional_yaml_documents.value;
         stream
             .documents

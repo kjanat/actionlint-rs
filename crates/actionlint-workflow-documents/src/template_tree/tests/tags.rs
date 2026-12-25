@@ -1,8 +1,8 @@
-use actionlint_workflow_documents::template_tree::{TemplateProblemKind, TemplateScalar};
+use crate::template_tree::{TemplateProblemKind, TemplateScalar};
 use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
 use indoc::indoc;
 
-use crate::common::{Fixture, scalar, value};
+use crate::template_tree::tests::common::{Fixture, scalar, value};
 
 fn read(
     field: &str,

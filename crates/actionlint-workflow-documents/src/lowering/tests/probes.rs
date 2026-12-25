@@ -1,37 +1,39 @@
-use actionlint_workflow_documents::lowering::{GithubAcceptance, LoweringProblemKind};
-use actionlint_workflow_documents::model::{
+use crate::lowering::{GithubAcceptance, LoweringProblemKind};
+use crate::model::{
     ActionHost, MappingPosition, RawValueKind, RepositoryReferenceDefect, StepExecution, Templated,
     TemplatedMappingEntry, UnresolvableRepositoryReference, UsesReference, recognised_keys,
 };
 
-use crate::common::{Fixture, first_job, literal, problem_texts, step_running, steps};
+use crate::lowering::tests::common::{
+    Fixture, first_job, literal, problem_texts, step_running, steps,
+};
 
 const QUOTED_EXPRESSION_IN_FLOW_SEQUENCE: &str = include_str!(
-    "../../../actionlint-conformance-testing/probes/github/2026-12-08-yaml-expression-syntax/probe-flow-sequence-quoted-expression.yml"
+    "../../../../actionlint-conformance-testing/probes/github/2026-12-08-yaml-expression-syntax/probe-flow-sequence-quoted-expression.yml"
 );
 const REPEATED_INSERT_KEY: &str = include_str!(
-    "../../../actionlint-conformance-testing/probes/github/2026-12-08-yaml-expression-syntax/probe-repeated-insert-key.yml"
+    "../../../../actionlint-conformance-testing/probes/github/2026-12-08-yaml-expression-syntax/probe-repeated-insert-key.yml"
 );
 const UNKNOWN_KEY_UNDER_PUSH: &str = include_str!(
-    "../../../actionlint-conformance-testing/probes/github/2026-12-08-event-keys-and-cache-mode/probe-unknown-key-under-push.yml"
+    "../../../../actionlint-conformance-testing/probes/github/2026-12-08-event-keys-and-cache-mode/probe-unknown-key-under-push.yml"
 );
 const UNKNOWN_KEY_UNDER_WORKFLOW_DISPATCH: &str = include_str!(
-    "../../../actionlint-conformance-testing/probes/github/2026-12-08-event-keys-and-cache-mode/probe-unknown-key-under-workflow-dispatch.yml"
+    "../../../../actionlint-conformance-testing/probes/github/2026-12-08-event-keys-and-cache-mode/probe-unknown-key-under-workflow-dispatch.yml"
 );
 const NULL_WORKFLOW_DISPATCH_INPUTS: &str = include_str!(
-    "../../../actionlint-conformance-testing/probes/github/2026-12-08-event-keys-and-cache-mode/probe-null-workflow-dispatch-inputs.yml"
+    "../../../../actionlint-conformance-testing/probes/github/2026-12-08-event-keys-and-cache-mode/probe-null-workflow-dispatch-inputs.yml"
 );
 const CACHE_MODE_AT_WORKFLOW_ROOT: &str = include_str!(
-    "../../../actionlint-conformance-testing/probes/github/2026-12-08-event-keys-and-cache-mode/probe-cache-mode-at-workflow-root.yml"
+    "../../../../actionlint-conformance-testing/probes/github/2026-12-08-event-keys-and-cache-mode/probe-cache-mode-at-workflow-root.yml"
 );
 const CACHE_MODE_IN_JOB: &str = include_str!(
-    "../../../actionlint-conformance-testing/probes/github/2026-12-08-event-keys-and-cache-mode/probe-cache-mode-in-job.yml"
+    "../../../../actionlint-conformance-testing/probes/github/2026-12-08-event-keys-and-cache-mode/probe-cache-mode-in-job.yml"
 );
 const UNKNOWN_KEY_AT_WORKFLOW_ROOT: &str = include_str!(
-    "../../../actionlint-conformance-testing/probes/github/2026-12-08-yaml-service-parser/probe-unknown-key-at-workflow-root.yml"
+    "../../../../actionlint-conformance-testing/probes/github/2026-12-08-yaml-service-parser/probe-unknown-key-at-workflow-root.yml"
 );
 const USES_WITH_SPACES: &str = include_str!(
-    "../../../actionlint-conformance-testing/probes/github/2026-12-08-event-keys-and-cache-mode/probe-uses-with-spaces.yml"
+    "../../../../actionlint-conformance-testing/probes/github/2026-12-08-event-keys-and-cache-mode/probe-uses-with-spaces.yml"
 );
 
 #[test]

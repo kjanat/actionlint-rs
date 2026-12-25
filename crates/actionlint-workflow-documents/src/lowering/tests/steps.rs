@@ -1,13 +1,13 @@
-use actionlint_workflow_documents::lowering::{
+use crate::lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblemKind,
 };
-use actionlint_workflow_documents::model::{
+use crate::model::{
     MappingPosition, StepExecution, StepExecutionCandidate, StepSequenceItem, Templated,
     TemplatedMappingEntry, WaitAllValue, recognised_keys,
 };
 use indoc::indoc;
 
-use crate::common::{
+use crate::lowering::tests::common::{
     Fixture, first_job, implicit_condition, literal, manifest_without_problems, problem_texts,
     single_expression, step_running, steps, text, workflow_without_problems,
 };
@@ -451,7 +451,7 @@ fn composite_steps_allow_shell_expressions_and_only_run_or_uses() {
                   with:
                     fetch-depth: 0
         "#});
-    let actionlint_workflow_documents::model::ActionExecution::Composite(composite) =
+    let crate::model::ActionExecution::Composite(composite) =
         &manifest.runs.as_ref().unwrap().execution
     else {
         panic!()

@@ -2,13 +2,13 @@ use crate::lowering::loose_mapping_definitions::{LOOSE_MAPPING_VALUES, LooseMapp
 use crate::model::DocumentKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Acceptance {
+pub(crate) enum Acceptance {
     Accepted,
     NotExpected,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct LooseMappingValue {
+pub(crate) struct LooseMappingValue {
     pub mapping: Acceptance,
     pub sequence: Acceptance,
 }
@@ -24,7 +24,7 @@ pub struct LooseMappingValue {
 ///
 /// [all-loose]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L315-L323
 /// [well-known]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L196
-pub fn loose_mapping_value(
+pub(crate) fn loose_mapping_value(
     document: DocumentKind,
     definition: LooseMappingDefinition,
 ) -> Option<LooseMappingValue> {

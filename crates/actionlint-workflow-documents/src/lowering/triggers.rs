@@ -32,7 +32,7 @@ const FILTER_KINDS: [(TriggerFilterKind, &str); 9] = [
     (TriggerFilterKind::Workflows, "workflows"),
 ];
 
-pub fn filter_pattern_kind(filter: TriggerFilterKind) -> Option<FilterPatternKind> {
+pub(crate) fn filter_pattern_kind(filter: TriggerFilterKind) -> Option<FilterPatternKind> {
     match filter {
         TriggerFilterKind::Branches
         | TriggerFilterKind::BranchesIgnore

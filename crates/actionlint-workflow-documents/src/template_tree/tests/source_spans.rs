@@ -1,9 +1,11 @@
+use crate::template_tree::{InterpolationSegment, TemplateScalar};
 use actionlint_github_actions_expressions::syntax::SyntaxErrorKind;
-use actionlint_workflow_documents::template_tree::{InterpolationSegment, TemplateScalar};
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 use indoc::indoc;
 
-use crate::common::{Fixture, only_expression, scalar, source_of_expression_part, span_of, value};
+use crate::template_tree::tests::common::{
+    Fixture, only_expression, scalar, source_of_expression_part, span_of, value,
+};
 
 #[test]
 fn plain_scalar_expression_spans_slice_to_the_delimiters_and_inner_text() {

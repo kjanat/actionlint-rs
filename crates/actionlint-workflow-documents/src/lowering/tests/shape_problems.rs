@@ -1,15 +1,15 @@
-use actionlint_workflow_documents::lowering::{
+use crate::lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblem,
     LoweringProblemKind,
 };
-use actionlint_workflow_documents::model::{
+use crate::model::{
     ComputedKey, MappingKey, MappingPosition, RawValueKind, ScalarValue, TemplatedMappingEntry,
     recognised_keys,
 };
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 use indoc::{formatdoc, indoc};
 
-use crate::common::{Fixture, first_job, literal, problem_texts};
+use crate::lowering::tests::common::{Fixture, first_job, literal, problem_texts};
 
 fn wrong(expected: &'static [ExpectedShape], found: FoundShape) -> LoweringProblemKind {
     LoweringProblemKind::WrongValueShape { expected, found }

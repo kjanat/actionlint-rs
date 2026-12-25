@@ -13,7 +13,7 @@ use actionlint_project_model::{
     repository_path_in_action_directory,
 };
 use actionlint_source_text::{ByteOffset, SourceId, SourceText, Span};
-use actionlint_workflow_documents::lowering::LoweringProblem;
+use actionlint_workflow_documents::lowering::{LoweringProblem, LoweringProblemKind};
 use actionlint_workflow_documents::model::{Document, UsesOccurrenceIndex};
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 use indoc::{formatdoc, indoc};
@@ -428,7 +428,10 @@ fn a_source_without_a_yaml_document_has_no_model_and_one_lowering_problem() {
     );
     similar_asserts::assert_eq!(
         actual: document.problems().lowering_problems.clone(),
-        expected: [LoweringProblem::source_without_yaml_document()]
+        expected: [LoweringProblem {
+            span: Span::empty_at(ByteOffset::ZERO),
+            kind: LoweringProblemKind::NoYamlDocument,
+        }]
     );
 }
 
