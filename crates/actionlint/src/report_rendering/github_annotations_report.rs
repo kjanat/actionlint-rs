@@ -1,3 +1,5 @@
+use std::io;
+
 use actionlint_diagnostic::{Blocking, Diagnostic, Fix, Location, Severity};
 use actionlint_project_model::Project;
 use actionlint_source_text::{LineColumn, SourceText};
@@ -317,30 +319,34 @@ fn list_of_findings_without_an_annotation(
     )
 }
 
-fn command_lines_of_one_level(
+fn write_command_lines_of_one_level(
     level: AnnotationLevel,
     annotations: &[AnnotationOfFindings<'_>],
-) -> Vec<String> {
+    output: &mut dyn io::Write,
+) -> io::Result<()> {
     let of_this_level: Vec<&AnnotationOfFindings<'_>> = annotations
         .iter()
         .filter(|annotation| annotation.level() == level)
         .collect();
-    if of_this_level.len() <= MOST_ANNOTATIONS_OF_ONE_KIND_GITHUB_KEEPS_PER_STEP {
-        return of_this_level
-            .iter()
-            .map(|annotation| annotation.command_line())
-            .collect();
-    }
     let (shown, listed) =
-        of_this_level.split_at(MOST_ANNOTATIONS_OF_ONE_KIND_GITHUB_KEEPS_PER_STEP - 1);
-    shown
-        .iter()
-        .map(|annotation| annotation.command_line())
-        .chain([list_of_findings_without_an_annotation(level, listed)])
-        .collect()
+        if of_this_level.len() <= MOST_ANNOTATIONS_OF_ONE_KIND_GITHUB_KEEPS_PER_STEP {
+            of_this_level.split_at(of_this_level.len())
+        } else {
+            of_this_level.split_at(MOST_ANNOTATIONS_OF_ONE_KIND_GITHUB_KEEPS_PER_STEP - 1)
+        };
+    for annotation in shown {
+        output.write_all(annotation.command_line().as_bytes())?;
+    }
+    if !listed.is_empty() {
+        output.write_all(list_of_findings_without_an_annotation(level, listed).as_bytes())?;
+    }
+    Ok(())
 }
 
-pub(crate) fn render_github_annotations_report(projects: &[ProjectAnalysis<'_>]) -> String {
+pub(crate) fn write_github_annotations_report(
+    projects: &[ProjectAnalysis<'_>],
+    output: &mut dyn io::Write,
+) -> io::Result<()> {
     let findings: Vec<LocatedFinding<'_>> = projects
         .iter()
         .flat_map(|checked| {
@@ -352,8 +358,8 @@ pub(crate) fn render_github_annotations_report(projects: &[ProjectAnalysis<'_>])
         })
         .collect();
     let annotations = annotations_of_findings_under_one_line(findings);
-    ANNOTATION_LEVELS
-        .into_iter()
-        .flat_map(|level| command_lines_of_one_level(level, &annotations))
-        .collect()
+    for level in ANNOTATION_LEVELS {
+        write_command_lines_of_one_level(level, &annotations, output)?;
+    }
+    Ok(())
 }

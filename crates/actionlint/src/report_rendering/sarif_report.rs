@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::io;
 
 use actionlint_diagnostic::serialized_findings::SerializedLifecycle;
 use actionlint_diagnostic::{Blocking, Diagnostic, Fix, IncompletenessNote, Location, Severity};
@@ -211,10 +212,11 @@ struct SarifReport<'report> {
     version: &'static str,
 }
 
-pub(crate) fn render_sarif_report(
+pub(crate) fn write_sarif_report(
     projects: &[ProjectAnalysis<'_>],
     tool_version: &str,
-) -> Result<String, serde_json::Error> {
+    output: &mut dyn io::Write,
+) -> io::Result<()> {
     let rules: Vec<String> = projects
         .iter()
         .flat_map(|checked| &checked.analysis.diagnostics)
@@ -297,7 +299,6 @@ pub(crate) fn render_sarif_report(
         }],
         version: SARIF_VERSION,
     };
-    let mut text = serde_json::to_string(&report)?;
-    text.push('\n');
-    Ok(text)
+    serde_json::to_writer(&mut *output, &report)?;
+    output.write_all(b"\n")
 }
