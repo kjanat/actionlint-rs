@@ -89,6 +89,25 @@ pub(crate) fn receiver_and_span_of_a_named_property(
     }
 }
 
+/// The lower-case path of a value such as `steps.build.outputs['version']`, with a dot between its
+/// names.
+pub(crate) fn path_of_a_named_value(expression: &Expression) -> Option<String> {
+    if let ExpressionKind::ContextAccess(context) = &expression.kind {
+        return Some(context.case_insensitive_name());
+    }
+    let (receiver, _) = receiver_and_span_of_a_named_property(expression)?;
+    let name = if let ExpressionKind::PropertyDereference { property, .. } = &expression.kind {
+        property.case_insensitive_name()
+    } else if let ExpressionKind::IndexAccess { index, .. } = &expression.kind
+        && let ExpressionKind::StringLiteral(name) = &index.kind
+    {
+        name.to_lowercase()
+    } else {
+        return None;
+    };
+    Some(format!("{}.{name}", path_of_a_named_value(receiver)?))
+}
+
 pub(crate) fn analyzed_problems<'occurrence>(
     occurrence: &'occurrence ExpressionOccurrence<'_>,
 ) -> &'occurrence [ExpressionProblem] {

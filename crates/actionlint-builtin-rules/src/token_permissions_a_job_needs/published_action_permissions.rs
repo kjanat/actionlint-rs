@@ -5,9 +5,10 @@ use actionlint_workflow_documents::model::PermissionScope::{
 
 use crate::permission_levels::AccessRank;
 use crate::token_permissions_a_job_needs::published_action_permissions::PermissionCondition::{
-    ConfigurationDecidesOnPullRequests, EveryUse, FirstInputIsGivenAndSecondIsMissing,
-    GitCredentialsHoldTheJobToken, InputHoldsNoneOf, InputIsGiven, InputIsMissing, InputIsTrue,
-    LabelsOfTheRepositoryDecide, WorkflowRunsOnPullRequests,
+    BuildOfTheRepositoryReadsAVariableWithTheJobToken, ConfigurationDecidesOnPullRequests,
+    EveryUse, FirstInputIsGivenAndSecondIsMissing, GitCredentialsHoldTheJobToken, InputHoldsNoneOf,
+    InputIsGiven, InputIsMissing, InputIsTrue, LabelsOfTheRepositoryDecide,
+    WorkflowRunsOnPullRequests,
 };
 
 /// When a permission counts for one use of an action.
@@ -25,6 +26,8 @@ pub(crate) enum PermissionCondition {
     GitCredentialsHoldTheJobToken,
     /// Always open, as no workflow file shows which labels exist.
     LabelsOfTheRepositoryDecide,
+    /// Never without such a variable, and open with one.
+    BuildOfTheRepositoryReadsAVariableWithTheJobToken,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -320,7 +323,16 @@ const PUBLISHED_ACTION_PERMISSIONS: &[PublishedActionPermissions] = &[
     )
     .with_token("token"),
     of("github/codeql-action/analyze", CODE_SCANNING).with_token("token"),
-    of("github/codeql-action/autobuild", CODE_SCANNING).with_token("token"),
+    of(
+        "github/codeql-action/autobuild",
+        &[
+            read(Actions),
+            read(Contents),
+            write(SecurityEvents),
+            read(Packages).when(BuildOfTheRepositoryReadsAVariableWithTheJobToken),
+        ],
+    )
+    .with_token("token"),
     of("github/codeql-action/init", CODE_SCANNING)
         .with_token("token")
         .can_need_more_with(&["config", "config-file", "packs"]),
@@ -330,6 +342,7 @@ const PUBLISHED_ACTION_PERMISSIONS: &[PublishedActionPermissions] = &[
         &[
             read(Contents),
             read(PullRequests).when(InputIsTrue("only-new-issues")),
+            read(Packages).when(BuildOfTheRepositoryReadsAVariableWithTheJobToken),
         ],
     )
     .with_token("github-token"),

@@ -788,6 +788,13 @@ fn a_property_that_only_other_events_carry_is_always_empty() {
             ),
         ),
         (
+            "github['event']['pull_request'].number || github.ref",
+            "'pull_request'",
+            format!(
+                "remove it and keep the value after ||, or run the workflow on one of {pull_request_events}"
+            ),
+        ),
+        (
             "github.event.action || 'x'",
             "action",
             "remove it and keep the value after ||, or run the workflow on one of \"branch_protection_rule\", \"check_run\", \"check_suite\", \"deployment\" and 20 more".to_owned(),

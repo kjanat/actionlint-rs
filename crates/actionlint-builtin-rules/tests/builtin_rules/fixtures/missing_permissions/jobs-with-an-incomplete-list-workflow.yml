@@ -142,6 +142,16 @@ jobs:
     steps:
       - uses: github/codeql-action/init@v4
         with: { packs: example/queries }
+  codeql-build-with-the-token:
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: github/codeql-action/autobuild@v4
+  lint-of-go-with-the-token:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: golangci/golangci-lint-action@v9
+        env: { GITHUB_TOKEN: "${{ github.token }}" }
   ruby-with-an-install:
     runs-on: ubuntu-latest
     steps:
@@ -210,6 +220,17 @@ jobs:
     runs-on: ubuntu-latest
     services:
       proxy: *proxy-with-the-token
+    steps:
+      - uses: actions/setup-node@v7
+  service-with-an-alias-on-the-next-line:
+    runs-on: ubuntu-latest
+    env: { TOKEN: &job-token "${{ github.token }}" }
+    services:
+      proxy:
+        image: example/proxy
+        env:
+          TOKEN:
+            *job-token
     steps:
       - uses: actions/setup-node@v7
   container-behind-an-alias:

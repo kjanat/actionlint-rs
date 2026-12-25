@@ -9,7 +9,7 @@ use actionlint_workflow_documents::model::{
     EnvironmentVariables, InterpolatedSegment, Templated, TemplatedMappingEntry,
 };
 
-use crate::expression_rule_support::receiver_and_span_of_a_named_property;
+use crate::expression_rule_support::path_of_a_named_value;
 
 /// `gh` reads the first of these variables that is set.
 ///
@@ -266,23 +266,4 @@ pub(crate) fn expressions_in(text: &str) -> Vec<(Range<usize>, Expression)> {
             Some((byte_range(template.delimited_span), expression.expression))
         })
         .collect()
-}
-
-/// The lower-case path of a value such as `steps.build.outputs['version']`, with a dot between its
-/// names.
-fn path_of_a_named_value(expression: &Expression) -> Option<String> {
-    if let ExpressionKind::ContextAccess(context) = &expression.kind {
-        return Some(context.case_insensitive_name());
-    }
-    let (receiver, _) = receiver_and_span_of_a_named_property(expression)?;
-    let name = if let ExpressionKind::PropertyDereference { property, .. } = &expression.kind {
-        property.case_insensitive_name()
-    } else if let ExpressionKind::IndexAccess { index, .. } = &expression.kind
-        && let ExpressionKind::StringLiteral(name) = &index.kind
-    {
-        name.to_lowercase()
-    } else {
-        return None;
-    };
-    Some(format!("{}.{name}", path_of_a_named_value(receiver)?))
 }

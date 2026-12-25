@@ -28,7 +28,7 @@ pub struct ShellCommandAssignment {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShellCommandInput {
-    /// The command directly before the pipe.
+    /// The command directly before the pipe, when no `<<<` replaces its output.
     Pipe {
         byte_range_of_the_printing_command: Range<usize>,
     },
@@ -66,6 +66,13 @@ pub fn read_shell_commands(
         if let Some(command) = commands
             .iter_mut()
             .find(|command| command.byte_range.start == first_byte_of_the_statement)
+            && !matches!(
+                (&command.standard_input, &input),
+                (
+                    Some(ShellCommandInput::HereString { .. }),
+                    ShellCommandInput::Pipe { .. }
+                )
+            )
         {
             command.standard_input = Some(input);
         }

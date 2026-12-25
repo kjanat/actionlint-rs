@@ -113,6 +113,10 @@ fn a_command_reads_the_pipe_or_the_here_string_that_reaches_it() {
             ],
         ),
         ("a < file > output", vec![("a", None)]),
+        (
+            r#"a | b <<< "$X""#,
+            vec![("a", None), ("b", Some(("here-string", r#""$X""#)))],
+        ),
     ] {
         similar_asserts::assert_eq!(actual: inputs(script), expected: expected, "{script}");
     }

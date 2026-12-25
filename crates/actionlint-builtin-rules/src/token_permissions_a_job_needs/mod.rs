@@ -146,7 +146,7 @@ pub(crate) fn token_permissions_a_job_needs(
                 JobTokenHolders::of_workflow(starts_from(workflow, &[TriggerEvent::WorkflowCall]))
                     .with_environment(workflow.environment_variables.as_ref())
                     .with_environment(step_running.environment_variables.as_ref());
-            reading.read_containers(document, step_running, &holders);
+            reading.read_containers(document, job, step_running, &holders);
             reading.read_steps(document, StepSequenceOwner::Job { workflow, job }, &holders);
         }
         JobKind::ReusableWorkflowCall(call) => reading.read_reusable_workflow_call(document, call),
@@ -249,16 +249,22 @@ impl<'project> JobReading<'project> {
     fn read_containers(
         &mut self,
         document: &ProjectDocument,
-        job: &StepRunningJob,
+        job: &Job,
+        step_running: &StepRunningJob,
         holders: &JobTokenHolders,
     ) {
-        let container = job.container.as_ref().map(Templated::span);
-        let services = job.services.as_ref().map(Templated::span);
+        let container = step_running.container.as_ref().map(Templated::span);
+        let services = step_running.services.as_ref().map(Templated::span);
         let can_get_the_job_token = container.into_iter().chain(services).any(|span| {
-            document.source().slice(span).is_none_or(|declaration| {
-                let uses_an_alias = declaration.contains(": *");
-                uses_an_alias || holders.text_can_hold_the_job_token(declaration)
-            })
+            let uses_an_alias = job
+                .alias_uses
+                .iter()
+                .any(|site| span.contains_span(site.alias));
+            uses_an_alias
+                || document
+                    .source()
+                    .slice(span)
+                    .is_none_or(|declaration| holders.text_can_hold_the_job_token(declaration))
         });
         if can_get_the_job_token {
             self.needs
@@ -423,8 +429,8 @@ impl<'project> JobReading<'project> {
     /// Only a login with a password other than the job token is known to need no permission. The
     /// README names none for a login on `ghcr.io` with the job token.
     ///
-    /// - `id-token: write` without a password: [`README.md`, lines 62 to 66][open-id-connect]
-    /// - the job token as the password of `ghcr.io`: [`README.md`, lines 94 to 115][login]
+    /// - [`README.md`, lines 62 to 66][open-id-connect]: `id-token: write` without a password
+    /// - [`README.md`, lines 94 to 115][login]: the job token as the password of `ghcr.io`
     ///
     /// [open-id-connect]: https://github.com/docker/login-action/blob/be95718e9f639f05753fc571b0211d34cd48e08b/README.md#L62-L66
     /// [login]: https://github.com/docker/login-action/blob/be95718e9f639f05753fc571b0211d34cd48e08b/README.md#L94-L115
@@ -532,6 +538,14 @@ impl<'project> JobReading<'project> {
                 Some(GitCredentials::NotShownByTheFile) => None,
             },
             PermissionCondition::LabelsOfTheRepositoryDecide => None,
+            PermissionCondition::BuildOfTheRepositoryReadsAVariableWithTheJobToken => {
+                let has_none = inputs
+                    .holders
+                    .variables_with_the_job_token()
+                    .next()
+                    .is_none();
+                has_none.then_some(false)
+            }
         }
     }
 
