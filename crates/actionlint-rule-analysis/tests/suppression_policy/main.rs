@@ -1,5 +1,6 @@
 use indoc::{formatdoc, indoc};
 mod directives_of_workflows_reached_only_through_calls;
+mod findings_on_the_calling_line;
 mod findings_under_constant_false_conditions;
 mod legacy_rule_names;
 mod remote_call_chains;
@@ -14,6 +15,9 @@ use actionlint_diagnostic::{
     RuleId, Severity, UnevaluatedPlace,
 };
 use actionlint_glob_matching::{FilterPatternKind, parse_filter_pattern};
+use actionlint_project_model::host_ports::{
+    RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
+};
 use actionlint_project_model::{
     DocumentRole, Project, ProjectBuilder, ReferenceUnavailability, UnavailableReference,
 };
@@ -32,6 +36,21 @@ use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::model::DocumentKind;
 
 use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
+
+fn file_on_github(repository: &str, path: &str, git_ref: &str) -> RemoteFileLocation {
+    let (owner, name) = repository.split_once('/').unwrap();
+    RemoteFileLocation {
+        revision: RemoteRevision {
+            repository: RemoteRepository {
+                host: RemoteRepositoryHost::GitHubDotCom,
+                owner: owner.to_owned(),
+                name: name.to_owned(),
+            },
+            git_ref: git_ref.to_owned(),
+        },
+        path: path.to_owned(),
+    }
+}
 
 const CLEAN_JOB: &str = concat!(
     "    runs-on: ubuntu-latest\n",

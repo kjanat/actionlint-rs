@@ -88,8 +88,10 @@ impl Rule for RuntimeLifecycle {
         else {
             return;
         };
-        let Some(lifecycle) =
-            node_lifecycle(version.value.trim(), as_of, self.repository_service.kind())
+        let Some(lifecycle) = version
+            .value
+            .text_that_the_action_receives()
+            .and_then(|text| node_lifecycle(text.trim(), as_of, self.repository_service.kind()))
         else {
             return;
         };

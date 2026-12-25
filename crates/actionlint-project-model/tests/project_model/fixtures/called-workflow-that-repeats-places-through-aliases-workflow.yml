@@ -1,0 +1,40 @@
+on: workflow_call
+permissions: {}
+jobs:
+  windows:
+    runs-on: windows-latest
+    env: &Environment
+      NAME: environment-of-a-running-and-a-skipped-job
+    steps: &StepsForWindows
+      - if: runner.os == 'Windows'
+        run: script-of-windows-steps
+  linux:
+    runs-on: ubuntu-latest
+    env: &EnvironmentOfRunningJobs
+      NAME: environment-of-two-running-jobs
+    steps: *StepsForWindows
+  first:
+    runs-on: ubuntu-latest
+    env: *EnvironmentOfRunningJobs
+    steps:
+      - &StepOfRunningJobs
+        run: script-of-two-running-jobs
+      - run: &Script script-value-of-a-running-and-a-skipped-step
+      - if: false
+        run: *Script
+  second:
+    runs-on: ubuntu-latest
+    steps:
+      - *StepOfRunningJobs
+  skipped:
+    if: false
+    runs-on: ubuntu-latest
+    env: *Environment
+    steps:
+      - &StepOfSkippedJobs
+        run: script-of-two-skipped-jobs
+  after-skipped:
+    needs: skipped
+    runs-on: ubuntu-latest
+    steps:
+      - *StepOfSkippedJobs

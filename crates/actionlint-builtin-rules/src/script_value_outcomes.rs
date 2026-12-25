@@ -243,7 +243,7 @@ pub(crate) fn pasted_script_expressions(step: &Step) -> Vec<&Expression> {
         .collect()
 }
 
-pub(crate) fn embedded_expressions(value: &Templated<String>) -> Vec<&EmbeddedExpression> {
+pub(crate) fn embedded_expressions<T>(value: &Templated<T>) -> Vec<&EmbeddedExpression> {
     match value {
         Templated::SingleExpression(expression) => vec![expression],
         Templated::Interpolated(text) => text

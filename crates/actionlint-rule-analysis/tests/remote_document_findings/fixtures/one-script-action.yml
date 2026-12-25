@@ -1,0 +1,7 @@
+name: Shared
+description: Run a script
+runs:
+  using: composite
+  steps:
+    - run: echo
+      shell: bash

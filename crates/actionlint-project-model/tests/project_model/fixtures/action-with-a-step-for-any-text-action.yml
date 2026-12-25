@@ -1,0 +1,11 @@
+name: Setup
+description: d
+inputs:
+  text:
+    description: d
+runs:
+  using: composite
+  steps:
+    - if: inputs.text
+      run: echo
+      shell: bash

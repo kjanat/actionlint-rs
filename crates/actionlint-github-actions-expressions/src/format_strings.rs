@@ -74,20 +74,59 @@ pub fn scan_format_string(format: &str, supplied_argument_count: usize) -> Forma
     }
 }
 
+/// The memory that the runner gives an expression.
+///
+/// - [`EvaluationContext.cs`, lines 27 to 31][expression-memory]
+///
+/// [expression-memory]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Sdk/DTExpressions2/Expressions2/Sdk/EvaluationContext.cs#L27-L31
+const EXPRESSION_MEMORY_IN_BYTES: usize = 1_048_576;
+
+/// The runner counts the memory of each text between two placeholders and of each argument apart.
+///
+/// - the size of a text: [`MemoryCounter.cs`, line 55][text-size]
+/// - the texts of a `format` result: [`Format.cs`, lines 215 to 271][format-segments]
+///
+/// [text-size]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Sdk/DTExpressions2/Expressions2/Sdk/MemoryCounter.cs#L55
+/// [format-segments]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/Format.cs#L215-L271
+#[derive(Default)]
+struct RenderedText {
+    text: String,
+    memory_in_bytes: usize,
+}
+
+impl RenderedText {
+    fn append(&mut self, segment: &str) -> Option<()> {
+        const MEMORY_OF_AN_EMPTY_TEXT_IN_BYTES: usize = 26;
+        const MEMORY_OF_A_CODE_UNIT_IN_BYTES: usize = 2;
+        if segment.is_empty() {
+            return Some(());
+        }
+        self.memory_in_bytes += MEMORY_OF_AN_EMPTY_TEXT_IN_BYTES
+            + MEMORY_OF_A_CODE_UNIT_IN_BYTES * segment.encode_utf16().count();
+        if self.memory_in_bytes > EXPRESSION_MEMORY_IN_BYTES {
+            return None;
+        }
+        self.text.push_str(segment);
+        Some(())
+    }
+}
+
 /// The rendering follows `Format.EvaluateCore` in the runner, for placeholders without a format
-/// specifier.
+/// specifier. A larger text than the runner has memory for gives `None`.
 ///
 /// - [`DTExpressions2` `Format.cs`, line 12][format-evaluation]
 ///
 /// [format-evaluation]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/Format.cs#L12
 pub(crate) fn render_format_string(format: &str, arguments: &[String]) -> Option<String> {
     let characters: Vec<char> = format.chars().collect();
-    let mut rendered = String::new();
+    let mut rendered = RenderedText::default();
+    let mut segment = String::new();
     let mut index = 0;
     while let Some(character) = characters.get(index).copied() {
         match (character, characters.get(index + 1).copied()) {
             ('{', Some('{')) | ('}', Some('}')) => {
-                rendered.push(character);
+                segment.push(character);
+                rendered.append(&std::mem::take(&mut segment))?;
                 index += 2;
             }
             ('{', _) => {
@@ -95,17 +134,19 @@ pub(crate) fn render_format_string(format: &str, arguments: &[String]) -> Option
                 if !placeholder.specifier.is_empty() {
                     return None;
                 }
-                rendered.push_str(arguments.get(placeholder.argument_index)?);
+                rendered.append(&std::mem::take(&mut segment))?;
+                rendered.append(arguments.get(placeholder.argument_index)?)?;
                 index = placeholder.closing_brace + 1;
             }
             ('}', _) => return None,
             (other, _) => {
-                rendered.push(other);
+                segment.push(other);
                 index += 1;
             }
         }
     }
-    Some(rendered)
+    rendered.append(&segment)?;
+    Some(rendered.text)
 }
 
 fn read_placeholder(characters: &[char], start: usize) -> Option<Placeholder> {

@@ -187,9 +187,13 @@ pub struct SerializedDiagnostic {
     pub code: String,
     pub severity: SerializedSeverity,
     pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub help: Option<String>,
     pub location: SerializedLocation,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub found_inside: Vec<SerializedLocation>,
     pub reported_through: Vec<SerializedLocation>,
     pub fixes: Vec<SerializedFix>,
     #[serde(default, skip_serializing_if = "SerializedBlocking::blocks_the_check")]
@@ -209,8 +213,14 @@ impl SerializedDiagnostic {
             code: diagnostic.code().to_string(),
             severity: diagnostic.severity().into(),
             message: diagnostic.message().to_owned(),
+            cause: diagnostic.cause().map(str::to_owned),
             help: diagnostic.help().map(str::to_owned),
             location: SerializedLocation::new(diagnostic.origin(), column_unit, source_text_of),
+            found_inside: serialized_locations(
+                diagnostic.found_inside(),
+                column_unit,
+                source_text_of,
+            ),
             reported_through: serialized_locations(
                 diagnostic.reported_through(),
                 column_unit,
@@ -422,8 +432,11 @@ mod tests {
         let source_text_of = |source| (source == workflow.id()).then_some(&workflow);
         let with_every_part = sample_diagnostic(
             Severity::Error,
-            DiagnosticWording::stating("statement").with_help("help text"),
+            DiagnosticWording::stating("statement")
+                .with_cause("cause")
+                .with_help("help text"),
         )
+        .with_place_found_inside(location_of(SourceId::new(0), "b"))
         .with_reported_through(location_of(SourceId::new(0), "a"))
         .with_reported_through(location_of(SourceId::new(9), "a"))
         .with_fix(fix(FixApplicability::Safe))

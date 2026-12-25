@@ -37,6 +37,7 @@ struct WhatFindingsOfOneGroupShare<'report> {
     severity: Severity,
     blocking: Blocking,
     wording: &'report DiagnosticWording,
+    found_inside: &'report [Location],
     reported_through: &'report [Location],
     lifecycle: Option<&'report LifecycleReport>,
 }
@@ -50,6 +51,7 @@ impl<'report> WhatFindingsOfOneGroupShare<'report> {
             severity: diagnostic.severity(),
             blocking: diagnostic.blocking(),
             wording: diagnostic.wording(),
+            found_inside: diagnostic.found_inside(),
             reported_through: diagnostic.reported_through(),
             lifecycle: diagnostic.lifecycle(),
         }

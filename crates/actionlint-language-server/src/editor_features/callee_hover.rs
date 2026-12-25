@@ -126,10 +126,11 @@ fn described_action(
                 .required
                 .as_ref()
                 .is_some_and(|required| required.value),
-            default: input
-                .default
-                .as_ref()
-                .and_then(|default| written_default(default, source, |text| Some(text.clone()))),
+            default: input.default.as_ref().and_then(|default| {
+                written_default(default, source, |input| {
+                    Some(input.text_in_the_file().to_owned())
+                })
+            }),
             description: input.description.as_ref().map(words_of),
             deprecation_message: input.deprecation_message.as_ref().map(words_of),
         })

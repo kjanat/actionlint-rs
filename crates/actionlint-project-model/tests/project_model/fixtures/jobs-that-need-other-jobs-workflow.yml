@@ -1,0 +1,109 @@
+on: push
+permissions: {}
+jobs:
+  runs:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+  skipped:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+  possibly-skipped:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+  runs-after-the-skipped-job:
+    needs: skipped
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+  calls-a-workflow-that-runs-its-job:
+    uses: ./.github/workflows/runs-its-job.yml
+  calls-a-workflow-that-can-skip-its-job:
+    uses: ./.github/workflows/can-skip-its-job.yml
+  calls-an-unknown-workflow:
+    uses: octo/unknown/.github/workflows/build.yml@v1
+  after-a-job-that-runs:
+    needs: runs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1
+  after-a-skipped-job:
+    needs: [runs, Skipped]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1
+  after-a-skipped-job-with-success:
+    needs: skipped
+    if: success()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1
+  after-a-skipped-job-with-always:
+    needs: skipped
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1
+  after-a-skipped-job-with-failure:
+    needs: skipped
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1
+  after-a-skipped-job-with-cancelled:
+    needs: skipped
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1
+  after-a-skipped-job-with-text-around-always:
+    needs: skipped
+    if: run ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1
+  after-a-job-after-a-skipped-job:
+    needs: after-a-skipped-job
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1
+  after-a-job-that-runs-after-a-skipped-job:
+    needs: runs-after-the-skipped-job
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1
+  after-a-possibly-skipped-job:
+    needs: possibly-skipped
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1
+  after-a-possibly-skipped-and-a-skipped-job:
+    needs: [possibly-skipped, skipped]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1
+  after-a-job-that-the-workflow-lacks:
+    needs: missing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1
+  after-a-workflow-that-runs-its-job:
+    needs: calls-a-workflow-that-runs-its-job
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1
+  after-a-workflow-that-can-skip-its-job:
+    needs: calls-a-workflow-that-can-skip-its-job
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1
+  after-an-unknown-workflow:
+    needs: calls-an-unknown-workflow
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1

@@ -81,12 +81,6 @@ fn shell_name_validation_example_from_the_go_implementation() {
                 "shell \"fish\" is not a built-in shell on macOS or Linux",
                 mac_os_or_linux
             ),
-            (
-                "shell \"sh\" is not a built-in shell on Windows",
-                Some(
-                    "use one of \"bash\", \"cmd\", \"powershell\", \"pwsh\", \"python\" or a command with {0} for the script path"
-                )
-            ),
         ]
     );
 }
@@ -744,42 +738,57 @@ fn a_composite_shell_that_picks_a_windows_name_at_run_time_is_unreported_on_linu
     similar_asserts::assert_eq!(actual: findings(&fixture.build(), RULE), expected: []);
 }
 
+/// A step of an action with `shell: sh` ran and succeeded on the image `windows-2025-vs2026` in
+/// [run 51182310311][run].
+///
+/// [run]: https://github.com/codecov/codecov-action/actions/runs/51182310311/job/158079684208
+#[test]
+fn sh_is_a_built_in_shell_on_windows() {
+    let reported = |shell: &str| {
+        workflow_findings(
+            &include_str!("testdata/shell_name/step-with-a-shell-on-windows-workflow.yml")
+                .replace("SHELL", shell),
+            RULE,
+        )
+        .into_iter()
+        .map(|finding| (finding.message, finding.help))
+        .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: [reported("sh"), reported("dash")],
+        expected: [
+            Vec::new(),
+            vec![(
+                "shell \"dash\" is not a built-in shell on Windows".to_owned(),
+                Some(
+                    "use one of \"bash\", \"cmd\", \"powershell\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path".to_owned()
+                ),
+            )],
+        ]
+    );
+}
+
 #[test]
 fn composite_steps_take_the_platform_of_their_caller() {
     let mut fixture = ProjectFixture::new();
     let workflow = fixture.workflow(
         "workflow.yml",
-        indoc! {r#"
-            on: push
-            jobs:
-              test:
-                runs-on: windows-2022
-                steps:
-                  - uses: ./local
-        "#},
+        include_str!("testdata/shell_name/caller-of-a-local-action-on-ubuntu-workflow.yml"),
     );
     let caller = fixture.caller_steps(workflow, "./local")[0];
     fixture.manifest_called_by(
         "local/action.yml",
-        indoc! {r#"
-            name: n
-            description: d
-            runs:
-              using: composite
-              steps:
-                - run: echo
-                  shell: sh
-        "#},
+        include_str!("testdata/shell_name/local-action-with-a-windows-shell-action.yml"),
         caller,
     );
     let findings = findings(&fixture.build(), RULE);
     similar_asserts::assert_eq!(
         actual: texts(&findings),
-        expected: [("local/action.yml", "unknown-shell-name", "sh")]
+        expected: [("local/action.yml", "unknown-shell-name", "cmd")]
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "shell \"sh\" is not a built-in shell on Windows"
+        expected: "shell \"cmd\" is not a built-in shell on macOS or Linux"
     );
 }
 

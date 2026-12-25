@@ -1,3 +1,4 @@
+use actionlint_github_actions_expressions::runner_values::runner_text_of_yaml_number;
 use actionlint_github_actions_expressions::syntax::{Expression, SyntaxError};
 use actionlint_source_text::Span;
 
@@ -77,6 +78,41 @@ pub enum ScalarValue {
     Boolean(bool),
     Number(f64),
     String(String),
+}
+
+/// A value of `with` on a step, or the default of an action input. GitHub gives the action a text,
+/// and writes a plain YAML number in a spelling of its own.
+///
+/// ```yaml
+/// with:
+///   python-version: 3.10 # the action receives 3.1
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub enum LiteralActionInput {
+    Text(String),
+    Number {
+        text_in_the_file: String,
+        value: f64,
+    },
+}
+
+impl LiteralActionInput {
+    pub fn text_in_the_file(&self) -> &str {
+        match self {
+            Self::Text(text)
+            | Self::Number {
+                text_in_the_file: text,
+                ..
+            } => text,
+        }
+    }
+
+    pub fn text_that_the_action_receives(&self) -> Option<String> {
+        match self {
+            Self::Text(text) => Some(text.clone()),
+            Self::Number { value, .. } => runner_text_of_yaml_number(*value),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

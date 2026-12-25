@@ -201,17 +201,28 @@ package call it.
 ## Diagnostics
 
 A `Diagnostic` has a `RuleId`, a `DiagnosticCode`, one origin location and the
-locations of the calls it was reported through. An incomplete analysis is a
-`Completeness`, a value of its own.
+locations of the calls it was reported through. A finding on a `uses:` line
+about the called file also holds the places of the problem there, as
+`found_inside`. An incomplete analysis is a `Completeness`, a value of its own.
 
 Suppression is evaluated at the origin, and then at each call the finding was
 reported through. A directive or configured ignore at a call removes that call
-from the finding, and the finding is suppressed when no call is left.
+from the finding. The finding is suppressed when no call of a project file is
+left. A finding in a remote file is suppressed when none is left of the
+`uses:` lines of the project that call into other repositories.
 
-A finding in a remote file blocks the check when its code fails the run and the
-calls that reach it establish the failure. `actionlint-project-model` computes
-the `EvaluationPoint` of the finding and the `call_chain_outcome`, and
-`finding_completion` of `actionlint-rule-analysis` decides the blocking.
+A finding in a remote file whose code fails the run moves to each `uses:` line
+of the project that calls into another repository, as one finding for each line,
+called file and code. So does a finding of a code that declares a
+`severity_on_the_calling_line`.
+`findings_on_the_calling_line` of `actionlint-rule-analysis` writes them after
+suppression. Other findings in a remote file stay there and never block.
+
+A failure blocks the check when the calls that reach it establish it.
+`actionlint-project-model` computes the `EvaluationPoint` of the finding and the
+outcome of its call chain. The inputs of a call and the operating system of its
+runner decide the conditions in the files of other repositories, as far as they
+are known before a run. For a finding in a project file, constants alone decide.
 
 ## Rules
 
@@ -292,7 +303,9 @@ built-in rules. A check in the browser runs no plugin and uses
 - **YAML:** `actionlint-yaml-syntax` has its own scanner and parser. Comments,
   exact spans and the file dialects depend on it.
 - **Aliases:** a finding behind a YAML alias is reported once at the anchor,
-  with each alias use as a reported-through location.
+  with each alias use as a reported-through location. A finding about one call,
+  such as a missing input, stands at the `uses:` value of that call, or at the
+  alias that repeats that value, its step, its list of steps or its job.
 - **Alias budget:** a reader that replaces aliases by their anchored nodes
   stops when they add more nodes or source bytes than the maximums of
   `measure_alias_expansion`. A workflow or an action manifest past them has no

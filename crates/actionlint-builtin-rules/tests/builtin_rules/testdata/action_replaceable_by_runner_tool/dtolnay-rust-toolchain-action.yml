@@ -1,0 +1,17 @@
+name: rustup toolchain install
+description: Install the Rust toolchain
+inputs:
+  toolchain:
+    required: false
+    default: stable
+  targets:
+    required: false
+  target:
+    required: false
+  components:
+    required: false
+runs:
+  using: composite
+  steps:
+    - run: rustup toolchain install
+      shell: bash

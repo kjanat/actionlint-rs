@@ -1,0 +1,6 @@
+name: n
+description: d
+runs:
+  using: docker
+  image: IMAGE
+  pre-entrypoint: before.sh

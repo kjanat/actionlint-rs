@@ -4,6 +4,7 @@ use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_problems::{
     ConfigurationVariableNameDefect, ExpressionProblemKind,
 };
+use actionlint_github_actions_expressions::known_references::reference_path;
 use actionlint_github_actions_expressions::syntax::{
     Expression as SyntaxExpression, ExpressionKind,
 };
@@ -26,7 +27,7 @@ use actionlint_yaml_syntax::{ScalarStyle, YamlStream};
 
 use crate::expression_rule_support::{
     analyzed_problems, character_name, owning_job, owning_workflow, quoted_list,
-    receiver_of_property_at, reference_path, source_span,
+    receiver_of_property_at, source_span,
 };
 use crate::repository_name_references::{
     RepositoryNameCheck, RepositoryNameKind, RepositoryNames, UnlistedRepositoryName,

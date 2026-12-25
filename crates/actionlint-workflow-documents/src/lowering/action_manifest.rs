@@ -148,9 +148,9 @@ impl Lowerer {
             required: fields.value("required").and_then(|value| {
                 self.value_the_runner_never_reads(|lowerer| lowerer.plain(value, Self::boolean))
             }),
-            default: fields.value("default").and_then(|value| {
-                self.templated_text(value, Expressions::Allowed, Emptiness::Allowed)
-            }),
+            default: fields
+                .value("default")
+                .and_then(|value| self.templated_action_input(value, Expressions::Allowed)),
             deprecation_message: fields
                 .value("deprecationMessage")
                 .and_then(|value| self.plain_text(value, Emptiness::Allowed)),

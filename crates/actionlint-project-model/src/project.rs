@@ -14,6 +14,7 @@ use crate::actions::{Action, ActionDeclaration, ActionId};
 use crate::documents::{
     DocumentId, DocumentLayout, DocumentOrigin, DocumentProblems, DocumentRole, ProjectDocument,
 };
+use crate::host_ports::{RemoteFileLocation, RemoteRevision};
 use crate::repository_files::{
     RepositoryFileMode, RepositoryFileModes, RepositoryFileScope, RepositoryPathPresence,
     UnknownRepositoryPathPresence,
@@ -37,6 +38,7 @@ pub struct Project {
     repository_file_modes: RepositoryFileModes,
     repository_path_presences: BTreeMap<String, RepositoryPathPresence>,
     document_repository_paths: BTreeMap<DocumentId, String>,
+    remote_document_revisions: BTreeMap<DocumentId, RemoteRevision>,
     local_action_sources: BTreeMap<String, String>,
     workflow_name_inventory: WorkflowNameInventory,
     assessment_date: Option<CalendarDate>,
@@ -137,6 +139,11 @@ impl Project {
         self.document_repository_paths
             .get(&document)
             .map(String::as_str)
+    }
+
+    /// The repository and the ref that a remote document was read from.
+    pub fn remote_document_revision(&self, document: DocumentId) -> Option<&RemoteRevision> {
+        self.remote_document_revisions.get(&document)
     }
 
     pub fn local_action_source(&self, action_directory: &str) -> Option<&str> {
@@ -268,12 +275,22 @@ impl ProjectBuilder {
 
     pub fn add_remote_document(
         &mut self,
-        name: impl Into<String>,
+        location: &RemoteFileLocation,
         text: impl Into<String>,
         kind: DocumentKind,
         role: DocumentRole,
     ) -> Result<DocumentId, ProjectBuilderError> {
-        self.add_document_from(name, text, kind, role, DocumentOrigin::RemoteRepositoryFile)
+        let document = self.add_document_from(
+            location.to_string(),
+            text,
+            kind,
+            role,
+            DocumentOrigin::RemoteRepositoryFile,
+        )?;
+        self.project
+            .remote_document_revisions
+            .insert(document, location.revision.clone());
+        Ok(document)
     }
 
     fn add_document_from(
@@ -443,6 +460,10 @@ impl ProjectBuilder {
             .document_repository_paths
             .insert(document, path.into());
         Ok(())
+    }
+
+    pub(crate) fn remote_document_revision(&self, document: DocumentId) -> Option<&RemoteRevision> {
+        self.project.remote_document_revision(document)
     }
 
     pub fn document(&self, id: DocumentId) -> Option<&ProjectDocument> {

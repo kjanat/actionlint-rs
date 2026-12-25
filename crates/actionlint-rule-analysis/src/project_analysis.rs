@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use actionlint_diagnostic::{
     Completeness, Diagnostic, IncompleteRuleAnalysis, Location, RuleId, Severity, UnevaluatedPlace,
 };
@@ -7,11 +9,13 @@ use actionlint_project_model::typed_expressions::{
     unavailable_references_behind_output_reads,
 };
 use actionlint_project_model::{
-    ActionDeclaration, DocumentId, DocumentOrigin, Project, ProjectCallGraph, ProjectDocument,
-    ReferenceUnavailability, UnavailableReference, UsesResolution, UsesSiteId,
+    ActionDeclaration, DocumentId, DocumentOrigin, InvocationKind, Project, ProjectCallGraph,
+    ProjectDocument, ReferenceUnavailability, UnavailableReference, UsesResolution, UsesSite,
+    UsesSiteId, calls_at,
 };
 
 use crate::analysis_report::AnalysisReport;
+use crate::finding_completion::document_of;
 use crate::rule_interface::{Subject, UnevaluatedRulePlace};
 use crate::rule_runner::{RuleSet, is_the_same_finding};
 use crate::subjects::{Condition, Expression};
@@ -191,6 +195,9 @@ pub fn sort_diagnostics(diagnostics: &mut [Diagnostic]) {
     });
 }
 
+/// A finding in an action names the calls from the job that holds the first step on. When that job
+/// is in a workflow of another repository, the calls of that workflow come before them. A finding
+/// that names no call holds for every call of its file.
 fn with_calls_into_dependency(
     call_graph: &ProjectCallGraph<'_>,
     diagnostic: Diagnostic,
@@ -207,20 +214,32 @@ fn with_calls_into_dependency(
     else {
         return diagnostic;
     };
-    let reported_through_an_invocation_from_the_project =
-        diagnostic.reported_through().iter().any(|location| {
-            project
-                .documents()
-                .iter()
-                .find(|document| document.source().id() == location.source)
-                .is_some_and(|document| document.origin() == DocumentOrigin::ProjectFile)
-        });
-    if reported_through_an_invocation_from_the_project {
-        return diagnostic;
+    let calls_that_the_finding_names: Vec<UsesSite<'_>> = diagnostic
+        .reported_through()
+        .iter()
+        .filter(|call| call.source != dependency.source().id())
+        .flat_map(|call| calls_at(project, *call))
+        .collect();
+    let mut files_without_their_callers: BTreeSet<DocumentId> = calls_that_the_finding_names
+        .iter()
+        .filter(|call| call.id.invocation == InvocationKind::StepCallsAction)
+        .filter_map(|call| project.document(call.id.document))
+        .filter(|document| {
+            document.origin() == DocumentOrigin::RemoteRepositoryFile
+                && document.workflow().is_some()
+        })
+        .map(ProjectDocument::id)
+        .collect();
+    let names_a_place_in_the_project = diagnostic.reported_through().iter().any(|place| {
+        document_of(project, *place)
+            .is_some_and(|document| document.origin() == DocumentOrigin::ProjectFile)
+    });
+    if files_without_their_callers.is_empty() && !names_a_place_in_the_project {
+        files_without_their_callers.insert(dependency.id());
     }
-    let calls: Vec<Location> = call_graph
-        .calls_from_project_files_reaching(dependency.id())
+    let calls: BTreeSet<Location> = files_without_their_callers
         .into_iter()
+        .flat_map(|file| call_graph.calls_from_project_files_reaching(file))
         .map(|call| Location {
             source: call.document.source(),
             span: call.span,

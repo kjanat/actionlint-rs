@@ -1,6 +1,7 @@
 pub mod analysis_report;
 pub mod external_rule_providers;
 pub mod finding_completion;
+mod findings_on_the_calling_line;
 pub mod legacy_rule_names;
 pub mod project_analysis;
 pub mod rule_declarations;

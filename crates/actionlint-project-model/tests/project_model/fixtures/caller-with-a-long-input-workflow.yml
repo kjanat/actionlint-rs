@@ -1,0 +1,8 @@
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: octo/setup@v1
+        with:
+          text: ${{ format('FORMAT', '0123456789') }}

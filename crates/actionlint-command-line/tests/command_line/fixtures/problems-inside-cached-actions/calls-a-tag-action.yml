@@ -1,0 +1,7 @@
+name: Calls a tag
+description: d
+runs:
+  using: composite
+  steps:
+    - uses: docker://alpine:3
+    - uses: octo-org/not-in-the-cache@v2

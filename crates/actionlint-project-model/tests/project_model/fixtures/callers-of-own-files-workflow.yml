@@ -1,0 +1,16 @@
+on: push
+permissions: {}
+jobs:
+  always:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./tools/always-called
+      - if: github.ref_type == 'tag'
+        uses: ./tools/always-called
+      - if: github.ref_type == 'tag'
+        uses: ./tools/called-on-a-tag
+      - continue-on-error: true
+        uses: ./tools/called-with-tolerance
+  called-on-a-tag:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/called.yml

@@ -100,7 +100,7 @@ impl Rule for UnpinnedReference {
                 }
             }
             UsesReferenceKind::ContainerImage { image } => {
-                if image.is_empty() || image.ends_with(':') || is_pinned_to_digest(image) {
+                if !can_change_under_its_name(image) {
                     return;
                 }
                 report.report(
@@ -137,6 +137,10 @@ fn written_ref_span(written: Option<&str>, value_span: Span, git_ref: &str) -> O
         ByteOffset::from_usize(start)?,
         ByteOffset::from_usize(start + git_ref.len())?,
     )
+}
+
+pub(crate) fn can_change_under_its_name(image: &str) -> bool {
+    !(image.is_empty() || image.ends_with(':') || is_pinned_to_digest(image))
 }
 
 /// The OCI digest grammar is algorithm ":" encoded, with algorithm components [a-z0-9]+ joined by

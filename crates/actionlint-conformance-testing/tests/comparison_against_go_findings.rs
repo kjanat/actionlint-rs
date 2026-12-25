@@ -98,10 +98,23 @@ fn if_condition_position(line: u32, column: u32) -> FindingPosition {
 /// Go says that whitespace at an end of a workflow `if` makes the condition true. GitHub skipped a
 /// step under `${{ false }}` with such whitespace in runs 51732406199, 51735185057 and
 /// 51735185138.
+///
+/// Go says that Windows has no `sh`. A step with `shell: sh` succeeded on a hosted Windows runner
+/// in job 158079684208 of run 51182310311 of codecov/codecov-action.
 fn differences_that_github_decided(input: &ComparisonInputIdentifier) -> FindingDifferences {
     const WHITESPACE_AROUND_A_FALSE_EXPRESSION: &str = "internal/development/tests/integration/workflow/testdata/err/if_cond_edge_cases_trailing_leading_chars.yaml";
     const WHITESPACE_AFTER_A_RUNTIME_EXPRESSION: &str = "internal/development/tests/integration/workflow/testdata/examples/if_cond_always_true.yaml";
+    const SH_ON_WINDOWS: &str = "internal/development/tests/integration/workflow/testdata/examples/shell_name_validation.yaml";
     match input.as_str() {
+        SH_ON_WINDOWS => FindingDifferences {
+            only_go: vec![FindingPosition {
+                file: None,
+                line: 27,
+                column: 16,
+                rule: "shell-name".to_owned(),
+            }],
+            only_rust: Vec::new(),
+        },
         WHITESPACE_AROUND_A_FALSE_EXPRESSION => FindingDifferences {
             only_go: [(8, 13), (11, 13), (13, 13)]
                 .map(|(line, column)| if_condition_position(line, column))

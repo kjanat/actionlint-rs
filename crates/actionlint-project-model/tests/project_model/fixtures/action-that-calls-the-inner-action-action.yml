@@ -1,0 +1,6 @@
+name: Outer
+description: d
+runs:
+  using: composite
+  steps:
+    - uses: octo/inner@v1
