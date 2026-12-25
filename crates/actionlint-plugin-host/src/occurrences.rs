@@ -119,13 +119,13 @@ impl<'project> SubjectOccurrences<'project> {
                 let view = occurrence.view();
                 let scope = occurrence.scope();
                 let settings = occurrence.inherited();
-                let (composite, job) = match scope.owner {
-                    ScopeOwner::Steps(StepSequenceOwner::CompositeAction { .. }) => (true, None),
-                    ScopeOwner::Steps(StepSequenceOwner::Job { job, .. }) => (false, Some(job)),
-                    ScopeOwner::DocumentFile
+                let composite = match scope.owner {
+                    ScopeOwner::Steps(StepSequenceOwner::CompositeAction { .. }) => true,
+                    ScopeOwner::Steps(StepSequenceOwner::Job { .. })
+                    | ScopeOwner::DocumentFile
                     | ScopeOwner::Workflow { .. }
                     | ScopeOwner::Job { .. }
-                    | ScopeOwner::ActionManifest { .. } => (false, None),
+                    | ScopeOwner::ActionManifest { .. } => false,
                 };
                 let source = scope.document.source();
                 let script = ScriptWithoutShell::of(
@@ -135,26 +135,23 @@ impl<'project> SubjectOccurrences<'project> {
                     settings,
                     composite,
                 );
-                let outcomes = shell_outcomes(
-                    settings.shell,
-                    settings.runner.platform,
-                    job,
-                    source,
-                    shells,
-                )
-                .into_iter()
-                .map(|outcome| match outcome {
-                    ShellOutcome::Command { language, shell } => ScriptShellOutcome::Language {
-                        occurrence: Box::new(Occurrence::RunScript(
-                            script.with_shell(&language, plugin_shell_command(shell)),
-                        )),
-                        language,
-                    },
-                    ShellOutcome::ScriptLanguageUnknown(reason) => {
-                        ScriptShellOutcome::ScriptLanguageUnknown(reason)
-                    }
-                })
-                .collect();
+                let outcomes =
+                    shell_outcomes(settings.shell, &settings.possible_shells, source, shells)
+                        .into_iter()
+                        .map(|outcome| match outcome {
+                            ShellOutcome::Command { language, shell } => {
+                                ScriptShellOutcome::Language {
+                                    occurrence: Box::new(Occurrence::RunScript(
+                                        script.with_shell(&language, plugin_shell_command(shell)),
+                                    )),
+                                    language,
+                                }
+                            }
+                            ShellOutcome::ScriptLanguageUnknown(reason) => {
+                                ScriptShellOutcome::ScriptLanguageUnknown(reason)
+                            }
+                        })
+                        .collect();
                 RunScriptOccurrence {
                     document: scope.document.id(),
                     alias_uses: scope.alias_uses,
@@ -420,9 +417,7 @@ fn script_templates(text: &str) -> Vec<types::ScriptTemplate> {
 fn written_shell_span(shell: EffectiveShell<'_>) -> Option<Span> {
     match shell {
         EffectiveShell::Selected { selection, .. } => Some(selection.span()),
-        EffectiveShell::RunnerDefault { .. }
-        | EffectiveShell::JobContainerDefault
-        | EffectiveShell::Undetermined(_) => None,
+        EffectiveShell::Default(_) | EffectiveShell::Undetermined(_) => None,
     }
 }
 

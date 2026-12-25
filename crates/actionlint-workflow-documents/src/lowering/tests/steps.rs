@@ -437,6 +437,46 @@ fn step_problems() {
     );
 }
 
+/// GitHub loaded an action with `shell: ''` and ran the step.
+///
+/// - [run 51735184906][empty-literal]
+///
+/// [empty-literal]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184906
+#[test]
+fn a_composite_step_takes_an_empty_shell_and_a_job_step_takes_none() {
+    let (_, manifest) = manifest_without_problems(indoc! {r#"
+        runs:
+          using: composite
+          steps:
+            - run: echo
+              shell: ''
+    "#});
+    let crate::model::ActionExecution::Composite(composite) =
+        &manifest.runs.as_ref().unwrap().execution
+    else {
+        panic!()
+    };
+    let StepExecution::RunScript(run) = &composite.steps.as_ref().unwrap().value[0].execution
+    else {
+        panic!()
+    };
+    similar_asserts::assert_eq!(actual: text(run.shell.as_ref().unwrap()), expected: "");
+    let fixture = Fixture::new(indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+                shell: ''
+    "#});
+    let lowered = fixture.workflow();
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [("''", LoweringProblemKind::EmptyString)]
+    );
+}
+
 #[test]
 fn composite_steps_allow_shell_expressions_and_only_run_or_uses() {
     let (_, manifest) = manifest_without_problems(indoc! {r#"

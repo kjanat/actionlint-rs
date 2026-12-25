@@ -329,3 +329,39 @@ fn a_shell_that_reads_the_script_without_running_it_writes_no_record() {
         )]
     );
 }
+
+#[test]
+fn a_script_is_read_once_for_each_value_of_its_shell() {
+    let reported_under = |shells: &str| {
+        reported(&format!(
+            indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    strategy:
+                      matrix:
+                        shell: {shells}
+                    runs-on: ubuntu-latest
+                    defaults:
+                      run:
+                        shell: ${{{{ matrix.shell }}}}
+                    steps:
+                      - run: echo 'available' >> "$GITHUB_OUTPUT"
+            "#},
+            shells = shells
+        ))
+    };
+    let one_finding = vec![finding(
+        "line-without-a-record-form",
+        "GITHUB_OUTPUT receives the line \"available\", which is neither NAME=value nor NAME<<DELIMITER",
+    )];
+    similar_asserts::assert_eq!(
+        actual: [
+            "[bash, sh]",
+            "['bash -n {0}', sh]",
+            "['bash -n {0}', 'fish {0}']",
+        ]
+        .map(reported_under),
+        expected: [one_finding.clone(), one_finding, Vec::new()]
+    );
+}

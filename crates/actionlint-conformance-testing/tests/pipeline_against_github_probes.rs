@@ -46,6 +46,8 @@ enum GithubVerdict {
     RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
     /// GitHub loaded the file, and its job still waits in the queue for a runner.
     RunQueuedWhileItsJobWaitsForARunner,
+    /// GitHub ran the script, and the script failed on its own check of the shell that ran it.
+    ScriptFailedItsOwnCheckOfItsShell,
 }
 
 /// A probe file and what GitHub did with it.
@@ -432,7 +434,8 @@ fn run_verdict_of_github(verdict: GithubVerdict) -> RunVerdict {
         | GithubVerdict::JobFailedOnARunnerGroupTheProbeRepositoryLacks
         | GithubVerdict::LoadedWithoutARun
         | GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake
-        | GithubVerdict::RunQueuedWhileItsJobWaitsForARunner => RunVerdict::Runs,
+        | GithubVerdict::RunQueuedWhileItsJobWaitsForARunner
+        | GithubVerdict::ScriptFailedItsOwnCheckOfItsShell => RunVerdict::Runs,
     }
 }
 
@@ -4539,6 +4542,147 @@ const NUMBER_INPUT_OVERFLOW: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
+/// GitHub printed the command of each shell in the `shell:` line of its log. Every file names its
+/// branch in the `push` trigger, as GitHub ran it.
+///
+/// - [`probe/2026-12-25-which-shell-runs`][first-branch]
+/// - [`probe/2026-12-25-conditions-and-shells-follow-up`][second-branch]
+///
+/// [first-branch]: https://github.com/kjanat/action-ref-lab/tree/508bf061a5e7c6f290e91f1688f114be0155944f
+/// [second-branch]: https://github.com/kjanat/action-ref-lab/tree/0ba2b4e915cdb0b7ec8a16a3cec8937baa54f68b
+const STEP_SHELLS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-25-step-shells",
+    &[
+        ProbeFile::new(
+            "probe-control-default-shell-on-linux.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new("probe-shell-bash-on-linux.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-control-job-defaults-shell-over-workflow-defaults-shell.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-job-defaults-run-without-shell-under-workflow-defaults-shell.yml",
+            GithubVerdict::ScriptFailedItsOwnCheckOfItsShell,
+        ),
+        ProbeFile::new(
+            "probe-job-defaults-shell-under-workflow-defaults-working-directory.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-job-defaults-run-empty-mapping-under-workflow-defaults-shell.yml",
+            GithubVerdict::Ran,
+        )
+        .with_findings_github_contradicts(&[(
+            Severity::Warning,
+            "empty-defaults/defaults-without-setting",
+        )]),
+        ProbeFile::new(
+            "probe-job-defaults-empty-mapping-under-workflow-defaults-shell.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-job-defaults-shell-from-matrix.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-job-defaults-shell-with-matrix-value-between-text.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-action-composite-step-shell-from-logical-expression.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-control-step-shell-from-string-literal-expression.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-step-shell-from-matrix.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/expression-not-allowed")]),
+        ProbeFile::new(
+            "probe-step-shell-with-text-before-string-literal-expression.yml",
+            GithubVerdict::RejectedAtLoad,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/expression-not-allowed")]),
+        ProbeFile::new(
+            "probe-job-defaults-shell-empty-from-matrix.yml",
+            GithubVerdict::JobFailedBeforeItsSteps,
+        )
+        .with_required_findings(RESULT_TYPE_THAT_GITHUB_REJECTS),
+        ProbeFile::new(
+            "probe-action-composite-step-shell-empty-under-job-defaults-shell.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-action-composite-step-shell-empty-literal.yml",
+            GithubVerdict::Ran,
+        )
+        .with_findings_github_contradicts(&[(Severity::Error, "syntax-check/empty-string")]),
+        ProbeFile::new(
+            "probe-action-composite-step-shell-empty-on-windows.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-action-composite-step-shell-empty-in-job-container.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-action-composite-step-without-shell-under-job-defaults-shell.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/missing-required-key")]),
+        ProbeFile::new(
+            "probe-default-shell-in-job-container-with-bash.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new("probe-default-shell-on-macos.yml", GithubVerdict::Ran),
+        ProbeFile::new("probe-default-shell-on-windows.yml", GithubVerdict::Ran),
+        ProbeFile::new(
+            "probe-default-shell-on-windows-without-pwsh.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-control-shell-pwsh-on-windows.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-step-shell-uppercase-bash-on-linux.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[(Severity::Error, "shell-name/unknown-shell-name")]),
+    ],
+)
+.with_files_outside_the_workflows_directory(&[
+    (
+        "probe-composite-step-shell-from-logical-expression/action.yml",
+        ".github/actions/probe-composite-step-shell-from-logical-expression/action.yml",
+    ),
+    (
+        "probe-composite-step-shell-empty/action.yml",
+        ".github/actions/probe-composite-step-shell-empty/action.yml",
+    ),
+    (
+        "probe-composite-step-without-shell/action.yml",
+        ".github/actions/probe-composite-step-without-shell/action.yml",
+    ),
+    (
+        "probe-composite-step-shell-empty-literal/action.yml",
+        ".github/actions/probe-composite-step-shell-empty-literal/action.yml",
+    ),
+    (
+        "probe-composite-step-shell-empty-on-windows/action.yml",
+        ".github/actions/probe-composite-step-shell-empty-on-windows/action.yml",
+    ),
+    (
+        "probe-composite-step-shell-empty-in-job-container/action.yml",
+        ".github/actions/probe-composite-step-shell-empty-in-job-container/action.yml",
+    ),
+]);
+
 /// GitHub starts no job for a combination that an `exclude` entry matches. An entry matches by the
 /// loose equality of expressions on each scalar it holds.
 ///
@@ -4644,7 +4788,7 @@ const MATRIX_EXCLUDE_MATCHING: ProbeDirectory = ProbeDirectory::new(
 const EXCLUDE_THAT_TAKES_NOTHING_OUT: &[(Severity, &str)] =
     &[(Severity::Warning, "matrix/exclude-matches-no-combination")];
 
-const PROBE_DIRECTORIES: [&ProbeDirectory; 98] = [
+const PROBE_DIRECTORIES: [&ProbeDirectory; 99] = [
     &CONSTANT_CONDITIONS,
     &CONDITION_FOLLOW_UPS,
     &MATRIX_EXCLUDE_MATCHING,
@@ -4743,6 +4887,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 98] = [
     &NAN_LITERAL,
     &TIMEOUT_OVERFLOW,
     &NUMBER_INPUT_OVERFLOW,
+    &STEP_SHELLS,
 ];
 
 fn probe_workflows_that_github_ran() -> BTreeSet<String> {
@@ -4755,7 +4900,8 @@ fn probe_workflows_that_github_ran() -> BTreeSet<String> {
                     directory
                         .repository_path(file)
                         .starts_with(".github/workflows/")
-                        && text.contains("branches: ['probe/**']")
+                        && (text.contains("branches: ['probe/")
+                            || text.contains("branches: [\"probe/"))
                 })
                 .map(|(file, _)| format!("{}/{file}", directory.name))
         })
@@ -5282,4 +5428,9 @@ fn the_pipeline_agrees_with_github_where_go_and_rust_report_a_finding_at_another
 #[test]
 fn the_pipeline_agrees_with_github_on_event_keys() {
     assert_the_pipeline_agrees_with_github(&EVENT_KEY_MEASUREMENTS);
+}
+
+#[test]
+fn the_pipeline_agrees_with_github_on_the_shells_of_steps() {
+    assert_the_pipeline_agrees_with_github(&STEP_SHELLS);
 }

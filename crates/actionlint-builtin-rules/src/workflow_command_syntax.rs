@@ -48,53 +48,51 @@ impl Rule for WorkflowCommandSyntax {
             return;
         };
         let settings = context.inherited();
-        let choice = script_reader_choice(
-            settings.shell,
-            settings.runner.platform,
-            &self.custom_shells,
-        );
-        if shell_command_options_stop_the_script_commands(settings) {
-            return;
-        }
-        let Some(reading) =
-            read_run_script_or_report_the_unevaluated_place(subject, script, choice, report)
-        else {
-            return;
-        };
-        let mut reader = WorkflowCommandReader::default();
-        let mut reported_ranges = Vec::new();
-        for line in literal_standard_output_lines(&reading.standard_output) {
-            let Some(problem) = reader.read_line(&line.text) else {
-                continue;
-            };
-            if reported_ranges.contains(&line.byte_range) {
+        for shell in &settings.possible_shells {
+            if shell_command_options_stop_the_script_commands(shell) {
                 continue;
             }
-            let (code, statement) = match problem {
-                WorkflowCommandLineProblem::UnknownCommand { name } => (
-                    &UNKNOWN_WORKFLOW_COMMAND,
-                    format!(
-                        "the runner knows no workflow command \"{name}\", so it prints this line as text"
-                    ),
-                ),
-                WorkflowCommandLineProblem::CommandWithoutClosingSeparator { name } => (
-                    &WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR,
-                    format!(
-                        "workflow command \"{name}\" has no \"::\" after its name and properties, so the runner prints this line as text"
-                    ),
-                ),
+            let choice = script_reader_choice(shell, &self.custom_shells);
+            let Some(reading) =
+                read_run_script_or_report_the_unevaluated_place(subject, script, choice, report)
+            else {
+                continue;
             };
-            report.report(
-                code,
-                source_span_of_run_script_bytes(
-                    subject.step,
-                    subject.run,
-                    script,
-                    line.byte_range.clone(),
-                ),
-                DiagnosticWording::stating(statement).with_help(HELP),
-            );
-            reported_ranges.push(line.byte_range);
+            let mut reader = WorkflowCommandReader::default();
+            let mut reported_ranges = Vec::new();
+            for line in literal_standard_output_lines(&reading.standard_output) {
+                let Some(problem) = reader.read_line(&line.text) else {
+                    continue;
+                };
+                if reported_ranges.contains(&line.byte_range) {
+                    continue;
+                }
+                let (code, statement) = match problem {
+                    WorkflowCommandLineProblem::UnknownCommand { name } => (
+                        &UNKNOWN_WORKFLOW_COMMAND,
+                        format!(
+                            "the runner knows no workflow command \"{name}\", so it prints this line as text"
+                        ),
+                    ),
+                    WorkflowCommandLineProblem::CommandWithoutClosingSeparator { name } => (
+                        &WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR,
+                        format!(
+                            "workflow command \"{name}\" has no \"::\" after its name and properties, so the runner prints this line as text"
+                        ),
+                    ),
+                };
+                report.report(
+                    code,
+                    source_span_of_run_script_bytes(
+                        subject.step,
+                        subject.run,
+                        script,
+                        line.byte_range.clone(),
+                    ),
+                    DiagnosticWording::stating(statement).with_help(HELP),
+                );
+                reported_ranges.push(line.byte_range);
+            }
         }
     }
 }

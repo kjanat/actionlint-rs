@@ -7,8 +7,9 @@ use actionlint_github_actions_expressions::expression_problems::ExpressionProble
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_github_actions_expressions::value_types::ValueType;
+use actionlint_project_model::step_shells::default_shell_that_the_matrix_of_the_job_leaves_empty;
 use actionlint_project_model::typed_expressions::{
-    ExpressionMeaning, ExpressionOccurrence, FilledValueDefinition,
+    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner, FilledValueDefinition,
 };
 use actionlint_rule_analysis::rule_interface::{
     GithubReading, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -20,6 +21,7 @@ use crate::context_availability::site_description;
 use crate::expression_rule_support::{
     analyzed_problems, quoted_short_visible_text, receiver_of_property_at, source_span,
 };
+use crate::script_value_outcomes::embedded_expressions;
 
 pub struct ExpressionType;
 
@@ -355,6 +357,20 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
     if !analysis.problems.is_empty() {
         return;
     }
+    if fills_a_default_shell_that_is_empty_in_a_matrix_combination(subject) {
+        let reading = field_reading(subject.site);
+        report.report_github_reading(
+            &RESULT_TYPE_MISMATCH,
+            subject.expression.delimited_span,
+            reading.github_reading(),
+            DiagnosticWording::stating(format!(
+                "this ${{{{ }}}} yields an empty shell for a matrix combination, and {}",
+                reading.consequence()
+            ))
+            .with_help("give the shell a text in every matrix combination"),
+        );
+        return;
+    }
     let found = &analysis.value_type;
     if matches!(
         (subject.fills, found),
@@ -476,6 +492,19 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
         ))
         .with_help(wrong.help),
     );
+}
+
+fn fills_a_default_shell_that_is_empty_in_a_matrix_combination(
+    subject: &ExpressionOccurrence<'_>,
+) -> bool {
+    let (ExpressionSite::JobDefaultsRun, ExpressionOwner::Job { job, .. }) =
+        (subject.site, subject.owner)
+    else {
+        return false;
+    };
+    default_shell_that_the_matrix_of_the_job_leaves_empty(job)
+        .and_then(|shell| embedded_expressions(shell).first().copied())
+        .is_some_and(|first| first.delimited_span == subject.expression.delimited_span)
 }
 
 /// The runner validates the keys and items of an evaluated object or array against the workflow

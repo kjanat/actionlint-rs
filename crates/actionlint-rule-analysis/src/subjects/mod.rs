@@ -42,7 +42,7 @@ pub use crate::subjects::reusable_workflow_call::{
 pub use crate::subjects::run_step::{RunStep, RunStepView};
 pub use crate::subjects::schedule_trigger::ScheduleTrigger;
 pub use crate::subjects::shell_selection::{
-    ShellSelection, ShellSelectionSite, ShellSelectionView,
+    ShellSelection, ShellSelectionSettings, ShellSelectionSite, ShellSelectionView,
 };
 pub use crate::subjects::step_context::{PrecedingSteps, StepSettings};
 pub use crate::subjects::step_with::{StepWith, StepWithView};

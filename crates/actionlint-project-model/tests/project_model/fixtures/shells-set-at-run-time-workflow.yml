@@ -1,6 +1,6 @@
 on: push
 jobs:
-  matrix:
+  more-than-the-limit:
     strategy:
       matrix:
         first: [a, b, c, d, e, f]
@@ -10,14 +10,68 @@ jobs:
           - first: a
             extra: bash
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: ${{ matrix.first }} ${{ matrix.second }}
     steps:
       - run: echo 1
-        shell: ${{ matrix.first }} ${{ matrix.second }}
-      - run: echo 2
+  number:
+    strategy:
+      matrix:
+        first: [a, b, c, d, e, f]
+        second: [a, b, c, d, e, f]
+        number: [1, 2]
+        include:
+          - first: a
+            extra: bash
+    runs-on: ubuntu-latest
+    defaults:
+      run:
         shell: ${{ matrix.number }}
-      - run: echo 3
+    steps:
+      - run: echo 2
+  only-in-an-include:
+    strategy:
+      matrix:
+        first: [a, b, c, d, e, f]
+        second: [a, b, c, d, e, f]
+        number: [1, 2]
+        include:
+          - first: a
+            extra: bash
+    runs-on: ubuntu-latest
+    defaults:
+      run:
         shell: ${{ matrix.extra }}
-      - run: echo 4
+    steps:
+      - run: echo 3
+  missing-key:
+    strategy:
+      matrix:
+        first: [a, b, c, d, e, f]
+        second: [a, b, c, d, e, f]
+        number: [1, 2]
+        include:
+          - first: a
+            extra: bash
+    runs-on: ubuntu-latest
+    defaults:
+      run:
         shell: ${{ matrix.missing }}
-      - run: echo 5
+    steps:
+      - run: echo 4
+  computed:
+    strategy:
+      matrix:
+        first: [a, b, c, d, e, f]
+        second: [a, b, c, d, e, f]
+        number: [1, 2]
+        include:
+          - first: a
+            extra: bash
+    runs-on: ubuntu-latest
+    defaults:
+      run:
         shell: ${{ fromJSON(inputs.shells).first }}
+    steps:
+      - run: echo 5

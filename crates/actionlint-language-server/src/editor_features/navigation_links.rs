@@ -5,21 +5,19 @@ use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::typed_expressions::{CallGraphAndTypedExpressions, ExpressionOwner};
 use actionlint_project_model::{
-    ActionDeclaration, DocumentOrigin, Project, ProjectDocument, StepSite, UsesCaller,
-    UsesResolution, UsesSite, UsesSiteId, workflow_call_configuration,
+    ActionDeclaration, DocumentOrigin, Project, ProjectCallGraph, ProjectDocument, StepSite,
+    UsesCaller, UsesResolution, UsesSite, UsesSiteId, workflow_call_configuration,
 };
 use actionlint_run_script_reading::{
-    RunnerFile, RunnerFileWriteMode, ScriptReaderChoice, WrittenText, read_script,
-    script_reader_choice,
+    RunnerFile, RunnerFileWriteMode, ScriptReaderChoice, ScriptReaderLanguage, WrittenText,
+    distinct_script_reader_choices, read_script,
 };
 use actionlint_source_text::{ByteOffset, SourceId, Span};
 use actionlint_workflow_documents::model::{
     ActionManifest, CalledWorkflowSecrets, Condition, EmbeddedExpression, Job, JobKind,
     StepExecution, StepSequenceOwner, Templated, TemplatedMapping, TemplatedMappingEntry,
-    TriggerConfiguration, TriggerEvent, TriggerEventName, Workflow, WorkflowDispatchInputs,
-};
-use actionlint_workflow_documents::model_queries::{
-    RunnerPlatform, UndeterminedRunnerPlatform, runner_knowledge_of_job,
+    TextWithSourceMap, TriggerConfiguration, TriggerEvent, TriggerEventName, Workflow,
+    WorkflowDispatchInputs,
 };
 
 use crate::editor_features::callee_hover::with_keys_of_the_caller;
@@ -277,24 +275,36 @@ fn byte_span(range: &Range<usize>) -> Option<Span> {
     )
 }
 
-fn output_write_spans(site: &StepSite<'_>, name: &str) -> Vec<Span> {
+fn output_write_spans<'project>(
+    call_graph: &ProjectCallGraph<'project>,
+    site: &StepSite<'project>,
+    name: &str,
+) -> Vec<Span> {
     let StepExecution::RunScript(run) = &site.step.execution else {
         return Vec::new();
     };
     let Some(script) = &run.script_text else {
         return Vec::new();
     };
-    let platform = match site.owner {
-        StepSequenceOwner::Job { job, .. } => runner_knowledge_of_job(job).platform,
-        StepSequenceOwner::CompositeAction { .. } => RunnerPlatform::Undetermined(
-            UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
-        ),
-    };
-    let ScriptReaderChoice::ReadsTheScriptAs(language) =
-        script_reader_choice(site.effective_shell(), platform, &CustomShells::default())
-    else {
-        return Vec::new();
-    };
+    let possible_shells = call_graph.possible_shells_of_step(site);
+    let mut spans = Vec::new();
+    for choice in distinct_script_reader_choices(&possible_shells, &CustomShells::default()) {
+        if let ScriptReaderChoice::ReadsTheScriptAs(language) = choice {
+            for span in output_write_spans_in(script, language, name) {
+                if !spans.contains(&span) {
+                    spans.push(span);
+                }
+            }
+        }
+    }
+    spans
+}
+
+fn output_write_spans_in(
+    script: &TextWithSourceMap,
+    language: ScriptReaderLanguage,
+    name: &str,
+) -> Vec<Span> {
     let mut record_stream = OutputRecordStream::default();
     let mut records = Vec::new();
     for write in read_script(&script.text, language)
@@ -586,7 +596,7 @@ impl<'project> NavigationIndex<'project> {
                 if outputs.eq_ignore_ascii_case("outputs") =>
             {
                 for site in self.steps_with_id(scope, step_id) {
-                    let writes = output_write_spans(&site, output);
+                    let writes = output_write_spans(self.graph.call_graph(), &site, output);
                     if writes.is_empty() {
                         if let Some(id) = &site.step.id {
                             self.collector.link_all_through(

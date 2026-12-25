@@ -1,15 +1,13 @@
 use actionlint_project_model::step_shells::{
     CustomShell, CustomShells, ScriptLanguage, ShellDialect, ShellInputOtherThanTheScriptFile,
-    UncheckedScriptShell, UnsupportedShellInvocation,
+    UncheckedScriptShell, UnknownStepShell, UnsupportedShellInvocation,
 };
 use actionlint_project_model::{DocumentRole, ProjectBuilder, ProjectCallGraph, UndeterminedShell};
 use actionlint_run_script_reading::{
-    ScriptReaderChoice, ScriptReaderLanguage, script_reader_choice,
+    ScriptReaderChoice, ScriptReaderLanguage, distinct_script_reader_choices,
 };
-use actionlint_workflow_documents::model::{DocumentKind, StepSequenceOwner};
-use actionlint_workflow_documents::model_queries::{
-    RunnerPlatform, UndeterminedRunnerPlatform, runner_knowledge_of_job,
-};
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
 use indoc::indoc;
 
 fn add_workflow(builder: &mut ProjectBuilder, text: &str) {
@@ -34,19 +32,27 @@ fn add_action_manifest(builder: &mut ProjectBuilder, text: &str) {
         .unwrap();
 }
 
-fn choices(builder: ProjectBuilder, shells: &CustomShells) -> Vec<ScriptReaderChoice> {
+fn choices_of_each_step(
+    builder: ProjectBuilder,
+    shells: &CustomShells,
+) -> Vec<Vec<ScriptReaderChoice>> {
     let project = builder.build();
-    ProjectCallGraph::new(&project)
+    let call_graph = ProjectCallGraph::new(&project);
+    call_graph
         .step_sites()
-        .into_iter()
+        .iter()
         .map(|site| {
-            let platform = match site.owner {
-                StepSequenceOwner::Job { job, .. } => runner_knowledge_of_job(job).platform,
-                StepSequenceOwner::CompositeAction { .. } => RunnerPlatform::Undetermined(
-                    UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
-                ),
-            };
-            script_reader_choice(site.effective_shell(), platform, shells)
+            distinct_script_reader_choices(&call_graph.possible_shells_of_step(site), shells)
+        })
+        .collect()
+}
+
+fn choices(builder: ProjectBuilder, shells: &CustomShells) -> Vec<ScriptReaderChoice> {
+    choices_of_each_step(builder, shells)
+        .into_iter()
+        .map(|choices| {
+            let [choice] = choices.try_into().unwrap();
+            choice
         })
         .collect()
 }
@@ -76,7 +82,7 @@ fn the_shell_of_a_step_picks_the_reader_of_its_language() {
                   - run: a
                   - shell: python
                     run: b
-                  - shell: PowerShell -command ". '{0}'"
+                  - shell: powershell -command ". '{0}'"
                     run: c
                   - shell: node {0}
                     run: d
@@ -134,7 +140,7 @@ fn the_shell_of_a_step_picks_the_reader_of_its_language() {
         expected: [
             reads(ScriptReaderLanguage::PosixShell(ShellDialect::Bash)),
             reads(ScriptReaderLanguage::Python),
-            without_reader("PowerShell -command \". '{0}'\"", "powershell"),
+            without_reader("powershell -command \". '{0}'\"", "powershell"),
             reads(ScriptReaderLanguage::JavaScript),
             ScriptReaderChoice::LanguageWithoutReader {
                 command: "lua {0}".to_owned(),
@@ -148,16 +154,118 @@ fn the_shell_of_a_step_picks_the_reader_of_its_language() {
                     ShellInputOtherThanTheScriptFile::CommandStringOtherThanTheScriptPath
                 )
             ),
-            ScriptReaderChoice::Unread(UncheckedScriptShell::SelectedByExpression),
+            ScriptReaderChoice::Unread(UncheckedScriptShell::UnknownCommand(UnknownStepShell::SelectedByExpression)),
             without_reader("pwsh", "pwsh"),
             without_reader("cmd", "cmd"),
             reads(ScriptReaderLanguage::PosixShell(ShellDialect::Sh)),
-            ScriptReaderChoice::Unread(UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform(
-                UndeterminedRunnerPlatform::RunsOnFromAnExpression
-            )),
-            ScriptReaderChoice::Unread(UncheckedScriptShell::Undetermined(
-                UndeterminedShell::CompositeStepWithoutShell
-            )),
+            ScriptReaderChoice::Unread(UncheckedScriptShell::UnknownCommand(UnknownStepShell::RunnerDefaultOnUndeterminedPlatform(UndeterminedRunnerPlatform::RunsOnFromAnExpression))),
+            ScriptReaderChoice::Unread(UncheckedScriptShell::UnknownCommand(UnknownStepShell::Undetermined(UndeterminedShell::CompositeStepWithoutShell))),
+        ]
+    );
+}
+
+/// GitHub failed a step with `shell: BASH` on ubuntu-slim with "BASH: command not found".
+///
+/// - [run 51735185031][uppercase-bash]
+///
+/// [uppercase-bash]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185031
+#[test]
+fn a_built_in_shell_name_in_another_case_has_no_reader_on_a_linux_runner() {
+    let mut builder = ProjectBuilder::new();
+    add_workflow(
+        &mut builder,
+        indoc! {r#"
+            on: push
+            jobs:
+              linux:
+                runs-on: ubuntu-slim
+                steps:
+                  - run: a
+                    shell: BASH
+                  - run: b
+                    shell: BASH -e {0}
+                  - run: c
+                    shell: PYTHON
+              macos:
+                runs-on: macos-latest
+                steps:
+                  - run: d
+                    shell: BASH -e {0}
+              container:
+                runs-on: ubuntu-latest
+                container: node:22
+                steps:
+                  - run: e
+                    shell: BASH -e {0}
+        "#},
+    );
+    let shells = CustomShells::new(vec![CustomShell::new(
+        "PYTHON",
+        ScriptLanguage::new("python").unwrap(),
+    )]);
+    let bash = reads(ScriptReaderLanguage::PosixShell(ShellDialect::Bash));
+    let without_a_program = |command: &str| {
+        ScriptReaderChoice::Unread(UncheckedScriptShell::UnsupportedInvocation {
+            command: command.to_owned(),
+            reason: UnsupportedShellInvocation::UnrecognizedInterpreter,
+        })
+    };
+    similar_asserts::assert_eq!(
+        actual: choices(builder, &shells),
+        expected: [
+            without_a_program("BASH"),
+            without_a_program("BASH -e {0}"),
+            reads(ScriptReaderLanguage::Python),
+            bash.clone(),
+            bash,
+        ]
+    );
+}
+
+#[test]
+fn a_shell_expression_picks_one_reader_for_each_language_among_its_values() {
+    let mut builder = ProjectBuilder::new();
+    add_workflow(
+        &mut builder,
+        indoc! {r#"
+            on: push
+            jobs:
+              matrix:
+                strategy:
+                  matrix:
+                    shell: [bash, 'bash -x {0}', sh, python, pwsh]
+                runs-on: ubuntu-latest
+                defaults:
+                  run:
+                    shell: ${{ matrix.shell }}
+                steps:
+                  - run: a
+        "#},
+    );
+    add_action_manifest(
+        &mut builder,
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: b
+                  shell: ${{ inputs.posix == 'true' && 'sh' || 'bash' }}
+        "#},
+    );
+    let bash = reads(ScriptReaderLanguage::PosixShell(ShellDialect::Bash));
+    let sh = reads(ScriptReaderLanguage::PosixShell(ShellDialect::Sh));
+    similar_asserts::assert_eq!(
+        actual: choices_of_each_step(builder, &CustomShells::default()),
+        expected: [
+            vec![
+                bash.clone(),
+                sh.clone(),
+                reads(ScriptReaderLanguage::Python),
+                without_reader("pwsh", "pwsh"),
+            ],
+            vec![sh, bash],
         ]
     );
 }

@@ -1,9 +1,10 @@
 use indoc::{formatdoc, indoc};
 
+use actionlint_project_model::step_shells::{PossibleStepShell, StepShellOrigin, UnknownStepShell};
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentRole, EffectiveShell,
-    EffectiveWorkingDirectory, InheritedEnvironment, Project, ProjectBuilder, ProjectCallGraph,
-    SettingOrigin, StepPosition, StepReference, StepSequenceInvocation, StepSite,
+    Action, ActionDeclaration, ActionIdentity, DefaultShell, DocumentId, DocumentRole,
+    EffectiveShell, EffectiveWorkingDirectory, InheritedEnvironment, Project, ProjectBuilder,
+    ProjectCallGraph, SettingOrigin, StepPosition, StepReference, StepSequenceInvocation, StepSite,
     UndeterminedShell, UsesLocation, UsesResolution, UsesSiteId, WorkspaceCheckout,
 };
 use actionlint_workflow_documents::model::{
@@ -74,9 +75,7 @@ fn shells_and_directories_follow_step_job_workflow_and_runner_precedence() {
             EffectiveShell::Selected { selection, origin } => {
                 (Some(literal_text(selection)), Some(origin))
             }
-            EffectiveShell::RunnerDefault { .. }
-            | EffectiveShell::JobContainerDefault
-            | EffectiveShell::Undetermined(_) => (None, None),
+            EffectiveShell::Default(_) | EffectiveShell::Undetermined(_) => (None, None),
         })
         .collect();
     similar_asserts::assert_eq!(
@@ -106,6 +105,85 @@ fn shells_and_directories_follow_step_job_workflow_and_runner_precedence() {
     similar_asserts::assert_eq!(
         actual: sites[3].effective_working_directory(),
         expected: EffectiveWorkingDirectory::Undetermined
+    );
+}
+
+/// GitHub ran each of these jobs.
+///
+/// - a job `defaults.run` without `shell` gave `bash -e {0}`: [run 51732678262][without-shell]
+/// - a job `defaults.run` without `working-directory` gave the workspace, and `pwd` printed `/tmp`
+///   in the job without `defaults`: [run 51735184956][without-directory]
+/// - a job `defaults.run: {}` gave `bash -e {0}`: [run 51735185065][empty-run]
+/// - a job `defaults: {}` gave `sh -e {0}`: [run 51735184849][empty-defaults]
+///
+/// [without-shell]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678262
+/// [without-directory]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184956
+/// [empty-run]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185065
+/// [empty-defaults]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184849
+#[test]
+fn run_defaults_of_a_job_replace_those_of_the_workflow_as_a_whole() {
+    let project = workflow_project(indoc! {r#"
+            on: push
+            defaults:
+              run:
+                shell: sh
+                working-directory: /tmp
+            jobs:
+              only-a-directory:
+                runs-on: ubuntu-slim
+                defaults:
+                  run:
+                    working-directory: .
+                steps:
+                  - run: a
+              only-a-shell:
+                runs-on: ubuntu-slim
+                defaults:
+                  run:
+                    shell: bash
+                steps:
+                  - run: b
+              empty-run:
+                runs-on: ubuntu-slim
+                defaults:
+                  run: {}
+                steps:
+                  - run: c
+              empty-defaults:
+                runs-on: ubuntu-slim
+                defaults: {}
+                steps:
+                  - run: d
+        "#});
+    let call_graph = ProjectCallGraph::new(&project);
+    let shells_and_directories: Vec<(Option<&str>, Option<&str>)> = sites(&call_graph)
+        .iter()
+        .map(|site| {
+            let shell = match site.effective_shell() {
+                EffectiveShell::Selected { selection, .. } => Some(literal_text(selection)),
+                EffectiveShell::Default(DefaultShell::OfTheRunner { .. }) => None,
+                other @ (EffectiveShell::Default(_) | EffectiveShell::Undetermined(_)) => {
+                    panic!("{other:?}")
+                }
+            };
+            let directory = match site.effective_working_directory() {
+                EffectiveWorkingDirectory::Selected { directory, .. } => {
+                    Some(literal_text(directory))
+                }
+                EffectiveWorkingDirectory::Workspace => None,
+                EffectiveWorkingDirectory::Undetermined => panic!("{site:?}"),
+            };
+            (shell, directory)
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: shells_and_directories,
+        expected: [
+            (None, Some(".")),
+            (Some("bash"), None),
+            (None, None),
+            (Some("sh"), Some("/tmp")),
+        ]
     );
 }
 
@@ -155,9 +233,12 @@ fn job_containers_run_scripts_without_a_shell_through_sh_and_composite_steps_nee
                   - run: g
         "#});
     let call_graph = ProjectCallGraph::new(&project);
-    let host = EffectiveShell::RunnerDefault {
-        platform: RunnerPlatform::MacOsOrLinux,
-    };
+    let host = EffectiveShell::Default(DefaultShell::OfTheRunner {
+        runner: RunnerKnowledge {
+            platform: RunnerPlatform::MacOsOrLinux,
+            hosting: RunnerHosting::GitHubHosted,
+        },
+    });
     let shells: Vec<EffectiveShell<'_>> = sites(&call_graph)
         .iter()
         .map(|site| site.effective_shell())
@@ -165,12 +246,12 @@ fn job_containers_run_scripts_without_a_shell_through_sh_and_composite_steps_nee
     similar_asserts::assert_eq!(
         actual: shells,
         expected: [
-            EffectiveShell::JobContainerDefault,
-            EffectiveShell::JobContainerDefault,
+            EffectiveShell::Default(DefaultShell::OfTheJobContainer),
+            EffectiveShell::Default(DefaultShell::OfTheJobContainer),
             host,
-            EffectiveShell::Undetermined(UndeterminedShell::JobContainerUndetermined),
-            EffectiveShell::Undetermined(UndeterminedShell::JobContainerUndetermined),
-            EffectiveShell::Undetermined(UndeterminedShell::JobContainerUndetermined),
+            EffectiveShell::Default(DefaultShell::OfTheRunnerOrTheJobContainer),
+            EffectiveShell::Default(DefaultShell::OfTheRunnerOrTheJobContainer),
+            EffectiveShell::Default(DefaultShell::OfTheRunnerOrTheJobContainer),
             host,
         ]
     );
@@ -225,9 +306,12 @@ fn runner_defaults_and_workspace_directories_apply_without_settings() {
             )
         })
         .collect();
-    let runner_default = EffectiveShell::RunnerDefault {
-        platform: RunnerPlatform::MacOsOrLinux,
-    };
+    let runner_default = EffectiveShell::Default(DefaultShell::OfTheRunner {
+        runner: RunnerKnowledge {
+            platform: RunnerPlatform::MacOsOrLinux,
+            hosting: RunnerHosting::GitHubHosted,
+        },
+    });
     similar_asserts::assert_eq!(
         actual: described,
         expected: [
@@ -390,6 +474,10 @@ fn resolve_local_action(builder: &mut ProjectBuilder, uses: &str, manifest: Docu
 }
 
 fn composite_project(workflow: Option<&str>) -> Project {
+    project_of_composite_action(COMPOSITE_MANIFEST, workflow)
+}
+
+fn project_of_composite_action(manifest: &str, workflow: Option<&str>) -> Project {
     let mut builder = ProjectBuilder::new();
     if let Some(workflow) = workflow {
         builder
@@ -404,7 +492,7 @@ fn composite_project(workflow: Option<&str>) -> Project {
     let manifest = builder
         .add_document(
             "local/action.yml",
-            COMPOSITE_MANIFEST,
+            manifest,
             DocumentKind::ActionManifest,
             DocumentRole::ActionManifestByFileName,
         )
@@ -738,6 +826,134 @@ fn callers_with_different_runners_give_one_invocation_each_and_equal_callers_mer
     similar_asserts::assert_eq!(
         actual: call_graph.step_sequence_invocations(composite.document, composite.owner),
         expected: invocations
+    );
+}
+
+type CommandWithOrigin = Result<(String, StepShellOrigin), UnknownStepShell>;
+
+/// GitHub ran a composite step with an empty shell under `bash -e {0}` on Linux, pwsh on Windows
+/// and `sh -e {0}` in a job container. The run defaults of each calling job named another shell.
+///
+/// - Linux: [run 51732678392][on-linux], and with `shell: ''`: [run 51735184906][literal]
+/// - Windows: [run 51735185094][on-windows]
+/// - a job container: [run 51735184915][in-a-container]
+///
+/// [on-linux]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678392
+/// [literal]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184906
+/// [on-windows]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185094
+/// [in-a-container]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184915
+#[test]
+fn an_empty_shell_of_a_composite_step_is_the_default_shell_where_the_calling_job_runs() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          linux:
+            runs-on: ubuntu-slim
+            defaults: {run: {shell: sh}}
+            steps:
+              - uses: ./local
+          windows:
+            runs-on: windows-latest
+            defaults: {run: {shell: bash}}
+            steps:
+              - uses: ./local
+          container:
+            runs-on: ubuntu-slim
+            container: buildpack-deps:24.04-scm
+            defaults: {run: {shell: bash}}
+            steps:
+              - uses: ./local
+          container-from-an-expression:
+            runs-on: ubuntu-slim
+            container: ${{ inputs.image }}
+            steps:
+              - uses: ./local
+    "#};
+    let shells_under = |shell: &str, workflow: Option<&str>| -> Vec<Vec<CommandWithOrigin>> {
+        let manifest = formatdoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: echo
+                  shell: {shell}
+        "#};
+        let project = project_of_composite_action(&manifest, workflow);
+        let call_graph = ProjectCallGraph::new(&project);
+        let step = sites(&call_graph).pop().unwrap();
+        call_graph
+            .step_sequence_invocations(step.document, step.owner)
+            .iter()
+            .map(|invocation| {
+                step.possible_shells(invocation)
+                    .into_iter()
+                    .map(|shell| match shell {
+                        PossibleStepShell::Command(command) => Ok((command.text, command.origin)),
+                        PossibleStepShell::Unknown(unknown) => Err(unknown),
+                    })
+                    .collect()
+            })
+            .collect()
+    };
+    let defaults: [CommandWithOrigin; 4] = [
+        Ok(("bash".to_owned(), StepShellOrigin::RunnerDefault)),
+        Ok(("pwsh".to_owned(), StepShellOrigin::RunnerDefault)),
+        Ok(("sh".to_owned(), StepShellOrigin::JobContainerDefault)),
+        Err(UnknownStepShell::DefaultInAnUndeterminedJobContainer),
+    ];
+    similar_asserts::assert_eq!(
+        actual: shells_under("''", Some(workflow)),
+        expected: defaults.clone().map(|default| vec![default])
+    );
+    let written_sh = Ok((
+        "sh".to_owned(),
+        StepShellOrigin::Selected(SettingOrigin::Step),
+    ));
+    similar_asserts::assert_eq!(
+        actual: shells_under("${{ inputs.posix == 'true' && 'sh' || '' }}", Some(workflow)),
+        expected: defaults.map(|default| vec![written_sh.clone(), default])
+    );
+    similar_asserts::assert_eq!(
+        actual: shells_under("''", None),
+        expected: [vec![Err(UnknownStepShell::RunnerDefaultOnUndeterminedPlatform(
+            UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller
+        ))]]
+    );
+}
+
+/// GitHub failed a job with an empty shell in its run defaults at "Set up job".
+///
+/// - [run 51732678213][empty-from-matrix]
+///
+/// [empty-from-matrix]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678213
+#[test]
+fn an_empty_shell_in_the_run_defaults_of_a_job_runs_no_script() {
+    let command_lines_with = |shells: &str| -> Vec<String> {
+        let project = workflow_project(&formatdoc! {r#"
+            on: push
+            jobs:
+              probe:
+                strategy: {{matrix: {{shell: {shells}}}}}
+                runs-on: ubuntu-slim
+                defaults: {{run: {{shell: "${{{{ matrix.shell }}}}"}}}}
+                steps:
+                  - run: echo probe
+        "#});
+        let call_graph = ProjectCallGraph::new(&project);
+        let step = sites(&call_graph).pop().unwrap();
+        call_graph
+            .possible_shells_of_step(&step)
+            .into_iter()
+            .map(|shell| match shell {
+                PossibleStepShell::Command(command) => command.text,
+                PossibleStepShell::Unknown(unknown) => panic!("{unknown:?}"),
+            })
+            .collect()
+    };
+    similar_asserts::assert_eq!(
+        actual: ["['']", "['', sh]"].map(command_lines_with),
+        expected: [Vec::new(), vec!["sh".to_owned()]]
     );
 }
 
