@@ -96,7 +96,7 @@ impl FilesOfTheReport {
             None => statement,
         };
         let diagnostic = Diagnostic::new(
-            RuleId::new(&serialized.rule).unwrap(),
+            RuleId::from_text_with_optional_namespace(&serialized.rule).unwrap(),
             DiagnosticCode::new(&serialized.code).unwrap(),
             severity,
             self.location(&serialized.location),
@@ -142,10 +142,15 @@ fn the_fixes_of_a_json_report_apply_to_the_files_the_report_names() {
         .collect();
 
     let fixed_action = ACTION.replace("node16", "node24");
-    let fixed_workflow = WORKFLOW.replace("'refs/tags/', github.ref", "github.ref, 'refs/tags/'");
+    let workflow_with_safe_fixes = WORKFLOW.replace("ubuntu-latest", "ubuntu-24.04");
+    let workflow_with_every_fix =
+        workflow_with_safe_fixes.replace("'refs/tags/', github.ref", "github.ref, 'refs/tags/'");
     similar_asserts::assert_eq!(
         actual: files.changed_texts(&diagnostics, FixSelection::SafeFixes),
-        expected: BTreeMap::from([("greet/action.yml", fixed_action.clone())])
+        expected: BTreeMap::from([
+            (".github/workflows/ci.yml", workflow_with_safe_fixes),
+            ("greet/action.yml", fixed_action.clone()),
+        ])
     );
     similar_asserts::assert_eq!(
         actual: files.changed_texts(
@@ -153,7 +158,7 @@ fn the_fixes_of_a_json_report_apply_to_the_files_the_report_names() {
             FixSelection::SafeFixesAndFixesThatNeedReview
         ),
         expected: BTreeMap::from([
-            (".github/workflows/ci.yml", fixed_workflow),
+            (".github/workflows/ci.yml", workflow_with_every_fix),
             ("greet/action.yml", fixed_action),
         ])
     );

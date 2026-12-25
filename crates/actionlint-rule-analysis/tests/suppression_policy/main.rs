@@ -11,7 +11,7 @@ mod unused_selector_removal;
 
 use actionlint_diagnostic::{
     Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, IncompletenessNote, Location,
-    RuleId, RuleNamespace, Severity, UnevaluatedPlace,
+    RuleId, Severity, UnevaluatedPlace,
 };
 use actionlint_glob_matching::{FilterPatternKind, parse_filter_pattern};
 use actionlint_project_model::{
@@ -704,13 +704,7 @@ fn a_disabled_rule_leaves_no_unevaluated_place_and_a_shared_note_keeps_its_enabl
         "rshellcheck",
         "rshellcheck:errexit-status",
     ];
-    let rule_id = |text: &str| match text.split_once(':') {
-        Some((plugin, local)) => RuleId::in_namespace(
-            &RuleNamespace::new(plugin).unwrap(),
-            &RuleId::new(local).unwrap(),
-        ),
-        None => RuleId::new(text).unwrap(),
-    };
+    let rule_id = |text: &str| RuleId::from_text_with_optional_namespace(text).unwrap();
     let completeness = script_rules
         .iter()
         .fold(Completeness::complete(), |completeness, rule| {

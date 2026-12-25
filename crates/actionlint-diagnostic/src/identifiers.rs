@@ -69,6 +69,16 @@ impl RuleId {
         }
     }
 
+    pub fn from_text_with_optional_namespace(text: &str) -> Result<Self, InvalidIdentifier> {
+        match text.split_once(NAMESPACE_SEPARATOR) {
+            Some((namespace, local)) => Ok(Self::in_namespace(
+                &RuleNamespace::new(namespace)?,
+                &Self::new(local)?,
+            )),
+            None => Self::new(text),
+        }
+    }
+
     pub fn in_namespace(namespace: &RuleNamespace, local: &Self) -> Self {
         Self(format!("{namespace}{NAMESPACE_SEPARATOR}{local}").into())
     }
@@ -176,6 +186,35 @@ mod tests {
             similar_asserts::assert_eq!(actual: error.kind, expected: "rule namespace");
             similar_asserts::assert_eq!(actual: error.text, expected: invalid);
         }
+    }
+
+    #[test]
+    fn a_rule_id_reads_back_from_its_text_with_or_without_a_namespace() {
+        let namespace = RuleNamespace::new("example").unwrap();
+        let local = RuleId::new("step-name-required").unwrap();
+        let invalid = |kind, text: &str| InvalidIdentifier {
+            kind,
+            text: text.to_owned(),
+        };
+        let texts = [
+            "step-name-required",
+            "example:step-name-required",
+            "",
+            "Example:step-name-required",
+            "example:",
+            "example:other:step-name-required",
+        ];
+        similar_asserts::assert_eq!(
+            actual: texts.map(RuleId::from_text_with_optional_namespace),
+            expected: [
+                Ok(local.clone()),
+                Ok(RuleId::in_namespace(&namespace, &local)),
+                Err(invalid("rule id", "")),
+                Err(invalid("rule namespace", "Example")),
+                Err(invalid("rule id", "")),
+                Err(invalid("rule id", "other:step-name-required")),
+            ]
+        );
     }
 
     #[test]

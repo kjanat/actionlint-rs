@@ -4,6 +4,37 @@
 	"reasons_for_incompleteness": [],
 	"diagnostics": [
 		{
+			"rule": "company:runner-image-version",
+			"code": "latest-runner-image",
+			"severity": "error",
+			"message": "runner label \"ubuntu-latest\" names no image version",
+			"help": "use ubuntu-24.04",
+			"location": {
+				"file": ".github/workflows/ci.yml",
+				"byte_span": { "start": 75, "end": 88 },
+				"start": { "line": 6, "column": 14 },
+				"end": { "line": 6, "column": 27 }
+			},
+			"reported_through": [],
+			"fixes": [
+				{
+					"title": "Replace \"ubuntu-latest\" with \"ubuntu-24.04\"",
+					"applicability": "safe",
+					"edits": [
+						{
+							"location": {
+								"file": ".github/workflows/ci.yml",
+								"byte_span": { "start": 75, "end": 88 },
+								"start": { "line": 6, "column": 14 },
+								"end": { "line": 6, "column": 27 }
+							},
+							"replacement": "ubuntu-24.04"
+						}
+					]
+				}
+			]
+		},
+		{
 			"rule": "swapped-startswith-endswith-arguments",
 			"code": "literal-searched-for-computed-affix",
 			"severity": "warning",
