@@ -1,3 +1,4 @@
+use std::ptr;
 use std::sync::Arc;
 
 use actionlint_diagnostic::{Diagnostic, Location, RuleId, RuleNamespace};
@@ -8,13 +9,13 @@ use actionlint_rule_analysis::external_rule_providers::{
     UncheckedScript, UncheckedScriptReason,
 };
 use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
-use actionlint_rule_analysis::rule_runner::merged_by_origin;
+use actionlint_rule_analysis::rule_runner::MergedFindings;
 use actionlint_workflow_documents::model::AliasUseSite;
 
 use crate::bindings::actionlint::plugin::types::Occurrence;
 use crate::host::{LoadedPlugin, PluginHost, PluginRuleSubject};
 use crate::occurrences::{ScriptShellOutcome, SubjectOccurrences, plugin_document};
-use crate::report_conversion::{diagnostics_from_reports, unevaluated_places_from};
+use crate::report_conversion::{findings_from_reports, unevaluated_places_from};
 
 pub(crate) struct WasmtimeRuleProvider {
     pub(crate) host: Arc<PluginHost>,
@@ -47,6 +48,7 @@ impl ExternalRuleProvider for WasmtimeRuleProvider {
 struct InvocationGroup<'found> {
     called_through: &'found [UsesLocation],
     occurrences: Vec<Occurrence>,
+    alias_scopes: Vec<&'found [AliasUseSite]>,
     alias_uses: Vec<AliasUseSite>,
 }
 
@@ -112,15 +114,22 @@ pub fn run_plugin(
                         groups.push(InvocationGroup {
                             called_through: found.called_through,
                             occurrences: Vec::new(),
+                            alias_scopes: Vec::new(),
                             alias_uses: Vec::new(),
                         });
                         groups.len() - 1
                     }
                 };
-                groups[index].occurrences.push(found.occurrence.clone());
-                groups[index].alias_uses.extend_from_slice(found.alias_uses);
+                let group = &mut groups[index];
+                group.occurrences.push(found.occurrence.clone());
+                let same_scope = |scope: &&[AliasUseSite]| ptr::eq(*scope, found.alias_uses);
+                if !group.alias_scopes.iter().rev().any(same_scope) {
+                    group.alias_scopes.push(found.alias_uses);
+                    group.alias_uses.extend_from_slice(found.alias_uses);
+                }
             }
-            for group in groups {
+            let mut merged_findings = MergedFindings::default();
+            for group in &groups {
                 let failure = |cause| PluginFailure {
                     plugin: plugin.name().clone(),
                     rule: rule.declaration.id().clone(),
@@ -135,21 +144,21 @@ pub fn run_plugin(
                         continue;
                     }
                 };
-                let converted = diagnostics_from_reports(
+                let converted = findings_from_reports(
                     &rule.declaration,
                     document.source(),
                     &group.alias_uses,
                     result.reports,
                 )
-                .and_then(|diagnostics| {
+                .and_then(|reported_findings| {
                     unevaluated_places_from(
                         &rule.declaration,
                         document.source(),
                         result.unevaluated,
                     )
-                    .map(|notes| (diagnostics, notes))
+                    .map(|notes| (reported_findings, notes))
                 });
-                let (diagnostics, notes) = match converted {
+                let (reported_findings, notes) = match converted {
                     Ok(converted) => converted,
                     Err(violation) => {
                         run.failures
@@ -165,13 +174,13 @@ pub fn run_plugin(
                         span: call.span,
                     })
                     .collect();
-                run.diagnostics
-                    .extend(diagnostics.into_iter().map(|diagnostic| {
-                        calls
-                            .iter()
-                            .copied()
-                            .fold(diagnostic, Diagnostic::with_reported_through)
-                    }));
+                for mut finding in reported_findings {
+                    finding.diagnostic = calls
+                        .iter()
+                        .copied()
+                        .fold(finding.diagnostic, Diagnostic::with_reported_through);
+                    merged_findings.add(finding);
+                }
                 for note in notes {
                     if !run.unevaluated_places.contains(&note) {
                         run.unevaluated_places.push(note);
@@ -183,8 +192,8 @@ pub fn run_plugin(
                     )));
                 }
             }
+            run.diagnostics.extend(merged_findings.into_diagnostics());
         }
     }
-    run.diagnostics = merged_by_origin(run.diagnostics);
     run
 }

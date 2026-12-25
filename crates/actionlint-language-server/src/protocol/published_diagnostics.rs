@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use actionlint::CheckedProject;
 use actionlint_diagnostic::{
@@ -29,6 +30,10 @@ use crate::protocol::remote_document_files::RemoteDocumentFiles;
 const DIAGNOSTIC_SOURCE: &str = "actionlint";
 const REPORTED_THROUGH_MESSAGE: &str = "the finding is reported through this location";
 pub const RELATED_LOCATION_MESSAGE: &str = "the finding refers to this location";
+/// A finding behind many aliases is reported through each of them, and an editor keeps every
+/// related location of every diagnostic.
+const MOST_RELATED_LOCATIONS_OF_ONE_DIAGNOSTIC: usize = 100;
+const MOST_RELATED_LOCATIONS_OF_ONE_DOCUMENT: usize = 2000;
 pub const NEEDS_REVIEW_FIX_KIND: &str = "quickfix.needs-review";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,7 +89,8 @@ pub struct PublishedDiagnostic {
     pub diagnostic: lsp_types::Diagnostic,
     pub fixes: Vec<PublishedFix>,
     pub origin_text: String,
-    pub syntax_context: FindingSyntaxContext,
+    /// Neighbouring findings in one YAML node share it. It holds the source text of a scalar.
+    pub syntax_context: Arc<FindingSyntaxContext>,
     pub depends_on: BTreeSet<PathBuf>,
     pub validity: PublishedValidity,
 }
@@ -492,9 +498,17 @@ fn published_diagnostic(
     project: &Project,
     diagnostic: &Diagnostic,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
+    related_locations_by_document: &mut BTreeMap<PathBuf, usize>,
 ) -> Result<(PathBuf, Uri, PublishedDiagnostic), UnplacedLocationReason> {
     let origin = place(project, diagnostic.origin(), uri_of)?;
-    let related_information = diagnostic
+    let already_in_the_document = related_locations_by_document
+        .get(&origin.path)
+        .copied()
+        .unwrap_or_default();
+    let most_related_locations = MOST_RELATED_LOCATIONS_OF_ONE_DOCUMENT
+        .saturating_sub(already_in_the_document)
+        .min(MOST_RELATED_LOCATIONS_OF_ONE_DIAGNOSTIC);
+    let mut related_information = diagnostic
         .reported_through()
         .iter()
         .map(|location| (location, REPORTED_THROUGH_MESSAGE))
@@ -504,6 +518,7 @@ fn published_diagnostic(
                 .iter()
                 .map(|location| (location, RELATED_LOCATION_MESSAGE)),
         )
+        .take(most_related_locations)
         .map(|(location, message)| {
             place(project, *location, uri_of).map(|placed| DiagnosticRelatedInformation {
                 location: lsp_types::Location {
@@ -514,11 +529,27 @@ fn published_diagnostic(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
+    let published_related_locations = related_information.len();
+    let left_out = diagnostic.reported_through().len() + diagnostic.related_locations().len()
+        - published_related_locations;
+    if left_out > 0 {
+        related_information.push(DiagnosticRelatedInformation {
+            location: lsp_types::Location {
+                uri: origin.uri.clone(),
+                range: origin.range,
+            },
+            message: format!("more related locations of this finding: {left_out}"),
+        });
+    }
     let fixes = diagnostic
         .fixes()
         .iter()
         .map(|fix| published_fix(project, fix, uri_of))
         .collect::<Result<Vec<_>, _>>()?;
+    related_locations_by_document.insert(
+        origin.path.clone(),
+        already_in_the_document + published_related_locations,
+    );
     let rule = diagnostic.rule().to_string();
     let code = diagnostic.code().to_string();
     let depends_on = files_the_finding_depends_on(project, diagnostic, &origin.path);
@@ -549,7 +580,7 @@ fn published_diagnostic(
             diagnostic: lsp_diagnostic,
             fixes,
             origin_text: origin.text,
-            syntax_context: syntax_context_of(project, diagnostic.origin()),
+            syntax_context: Arc::new(syntax_context_of(project, diagnostic.origin())),
             depends_on,
             validity: PublishedValidity::MatchesTheCurrentText,
         },
@@ -576,6 +607,7 @@ pub fn published_analysis(
     let mut rewrites: Vec<PublishedRewrite> = Vec::new();
     let mut links: Vec<PublishedNavigationLink> = Vec::new();
     let mut unplaced = Vec::new();
+    let mut related_locations_by_document = BTreeMap::new();
     for checked in projects {
         for described in described_uses_locations(&checked.project) {
             let Ok(placed) = place(&checked.project, described.location, uri_of) else {
@@ -649,16 +681,29 @@ pub fn published_analysis(
             }
         }
         for diagnostic in &checked.analysis.diagnostics {
-            match published_diagnostic(&checked.project, diagnostic, uri_of) {
-                Ok((path, uri, published)) => files
-                    .entry(path.clone())
-                    .or_insert_with(|| PublishedFile {
-                        path,
-                        uri,
-                        diagnostics: Vec::new(),
-                    })
-                    .diagnostics
-                    .push(published),
+            let published = published_diagnostic(
+                &checked.project,
+                diagnostic,
+                uri_of,
+                &mut related_locations_by_document,
+            );
+            match published {
+                Ok((path, uri, mut published)) => {
+                    let in_this_file = &mut files
+                        .entry(path.clone())
+                        .or_insert_with(|| PublishedFile {
+                            path,
+                            uri,
+                            diagnostics: Vec::new(),
+                        })
+                        .diagnostics;
+                    if let Some(previous) = in_this_file.last()
+                        && previous.syntax_context == published.syntax_context
+                    {
+                        published.syntax_context = Arc::clone(&previous.syntax_context);
+                    }
+                    in_this_file.push(published);
+                }
                 Err(reason) => unplaced.push(UnplacedDiagnostic {
                     rule: diagnostic.rule().to_string(),
                     message: editor_message_of(diagnostic),
@@ -687,9 +732,10 @@ mod tests {
     use actionlint_diagnostic::{
         Completeness, DiagnosticCode, DiagnosticWording, RuleId, TextEdit as FixEdit,
     };
-    use actionlint_project_model::ProjectBuilder;
+    use actionlint_project_model::{DocumentRole, ProjectBuilder};
     use actionlint_rule_analysis::analysis_report::AnalysisReport;
     use actionlint_source_text::{ByteOffset, SourceId, Span};
+    use actionlint_workflow_documents::model::DocumentKind;
 
     fn location(source: SourceId, start: u32, end: u32) -> Location {
         Location {
@@ -834,7 +880,9 @@ mod tests {
                         validity: PublishedValidity::MatchesTheCurrentText,
                     }],
                     origin_text: "a".to_owned(),
-                    syntax_context: FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
+                    syntax_context: Arc::new(
+                        FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
+                    ),
                     depends_on: BTreeSet::from([PathBuf::from("/repository/b.yml")]),
                     validity: PublishedValidity::MatchesTheCurrentText,
                 }],
@@ -866,6 +914,157 @@ mod tests {
             expected: unplaced(UnplacedLocationReason::PathHasNoFileUri(PathBuf::from(
                 "/repository/a.yml"
             )))
+        );
+    }
+
+    #[test]
+    fn a_finding_publishes_its_first_hundred_related_locations_and_the_number_of_the_others() {
+        let mut builder = ProjectBuilder::new();
+        let source = builder.add_source("/repository/a.yml", "aé\n").unwrap();
+        let project = builder.build();
+        let origin = location(source, 0, 1);
+        let behind_150_aliases = (0..150).fold(diagnostic(origin), |diagnostic, _| {
+            diagnostic.with_reported_through(origin)
+        });
+        let uri_of = |path: &Path| Uri::from_str(&format!("file://{}", path.display())).ok();
+        let (_, _, published) =
+            published_diagnostic(&project, &behind_150_aliases, &uri_of, &mut BTreeMap::new())
+                .unwrap();
+        let related = published.diagnostic.related_information.unwrap();
+        let messages = related.iter().map(|related| related.message.as_str());
+        let mut messages: Vec<&str> = messages.collect();
+        let about_the_others = messages.pop();
+        similar_asserts::assert_eq!(
+            actual: (
+                messages,
+                about_the_others,
+                related.last().map(|last| last.location.range)
+            ),
+            expected: (
+                vec![REPORTED_THROUGH_MESSAGE; 100],
+                Some("more related locations of this finding: 50"),
+                Some(published.diagnostic.range)
+            )
+        );
+    }
+
+    #[test]
+    fn a_document_publishes_two_thousand_related_locations_and_then_the_number_of_each_finding() {
+        let mut builder = ProjectBuilder::new();
+        let crowded = builder.add_source("/repository/a.yml", "aé\n").unwrap();
+        let other = builder.add_source("/repository/b.yml", "bb\n").unwrap();
+        let project = builder.build();
+        let behind = |aliases: usize, source: SourceId| {
+            let origin = location(source, 0, 1);
+            (0..aliases).fold(diagnostic(origin), |diagnostic, _| {
+                diagnostic.with_reported_through(origin)
+            })
+        };
+        let mut diagnostics = vec![behind(100, crowded); 19];
+        diagnostics.extend([
+            behind(60, crowded),
+            behind(50, crowded),
+            behind(3, crowded),
+            behind(0, crowded),
+            behind(3, other),
+        ]);
+        let checked = CheckedProject {
+            project,
+            analysis: AnalysisReport::new(Completeness::complete()).with_diagnostics(diagnostics),
+            plugin_failures: Vec::new(),
+            unavailable_plugins: Vec::new(),
+            hidden_remote_findings: 0,
+            cache_directory: None,
+        };
+        let published = published_analysis(
+            &[checked],
+            &|path| Uri::from_str(&format!("file://{}", path.display())).ok(),
+            &WithoutRemoteDocumentFiles,
+            PathConvention::Posix,
+        );
+        let places_and_number_of_the_others = |published: &PublishedDiagnostic| {
+            let related = published.diagnostic.related_information.iter().flatten();
+            let (places, others): (Vec<&str>, Vec<&str>) = related
+                .map(|related| related.message.as_str())
+                .partition(|message| *message == REPORTED_THROUGH_MESSAGE);
+            (places.len(), others.join(", "))
+        };
+        let by_file: Vec<Vec<(usize, String)>> = published
+            .files
+            .iter()
+            .map(|file| {
+                file.diagnostics
+                    .iter()
+                    .map(places_and_number_of_the_others)
+                    .collect()
+            })
+            .collect();
+        let mut in_the_crowded_document = vec![(100, String::new()); 19];
+        in_the_crowded_document.extend([
+            (60, String::new()),
+            (40, "more related locations of this finding: 10".to_owned()),
+            (0, "more related locations of this finding: 3".to_owned()),
+            (0, String::new()),
+        ]);
+        similar_asserts::assert_eq!(
+            actual: by_file,
+            expected: [in_the_crowded_document, vec![(3, String::new())]]
+        );
+    }
+
+    #[test]
+    fn neighbouring_findings_in_one_scalar_share_its_syntax_context_and_a_finding_in_another_does_not()
+     {
+        let text = indoc! {r#"
+            on: push
+            name: first second
+        "#};
+        let mut builder = ProjectBuilder::new();
+        builder
+            .add_document(
+                "/repository/ci.yml",
+                text,
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+        let project = builder.build();
+        let source = project.documents()[0].source().id();
+        let finding_at = |found: &str| {
+            let start = text.find(found).unwrap();
+            let span = Span::new(
+                ByteOffset::from_usize(start).unwrap(),
+                ByteOffset::from_usize(start + found.len()).unwrap(),
+            );
+            diagnostic(Location {
+                source,
+                span: span.unwrap(),
+            })
+        };
+        let checked = CheckedProject {
+            project,
+            analysis: AnalysisReport::new(Completeness::complete())
+                .with_diagnostics(["push", "first", "second"].map(finding_at).to_vec()),
+            plugin_failures: Vec::new(),
+            unavailable_plugins: Vec::new(),
+            hidden_remote_findings: 0,
+            cache_directory: None,
+        };
+        let published = published_analysis(
+            &[checked],
+            &|path| Uri::from_str(&format!("file://{}", path.display())).ok(),
+            &WithoutRemoteDocumentFiles,
+            PathConvention::Posix,
+        );
+        let [on, first_in_name, second_in_name] = published.files[0].diagnostics.as_slice() else {
+            panic!("{:?}", published.files);
+        };
+        similar_asserts::assert_eq!(
+            actual: (
+                Arc::ptr_eq(&on.syntax_context, &first_in_name.syntax_context),
+                Arc::ptr_eq(&first_in_name.syntax_context, &second_in_name.syntax_context),
+            ),
+            expected: (false, true)
         );
     }
 

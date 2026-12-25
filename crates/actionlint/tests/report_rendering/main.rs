@@ -7,6 +7,7 @@ mod json_report;
 mod line_reports;
 mod pretty_report;
 mod report_format_names;
+mod report_written_while_rendered;
 mod sarif_report;
 
 use actionlint::report_rendering::{
