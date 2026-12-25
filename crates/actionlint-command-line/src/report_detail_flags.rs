@@ -11,9 +11,11 @@ fujo::flags! {
 
 pub fn report_detail_flags() -> ReportDetailFlags {
     ReportDetailFlags {
-        verbose: flag::boolean("verbose").describe("Show information findings too"),
+        verbose: flag::boolean("verbose").describe(
+            "Show information findings too, and count the hidden findings in remote files",
+        ),
         debug: flag::boolean("debug").describe(
-            "Show information findings, and a note for each value or script that a rule could not check",
+            "Show what --verbose shows, and a note for each value or script that a rule could not check",
         ),
     }
 }

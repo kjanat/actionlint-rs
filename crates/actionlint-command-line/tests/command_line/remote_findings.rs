@@ -1,8 +1,8 @@
 use indoc::{formatdoc, indoc};
 
 use crate::command_line_test_support::{
-    JsonCheckReport, ScratchTree, file_at_commit, finding, findings_of_json_report,
-    github_repository, json_check_report_of, offline_json_check, parsed_json,
+    JsonCheckReport, ScratchTree, actionlint_in, file_at_commit, finding, findings_of_json_report,
+    github_repository, json_check_report_of, offline_json_check, parsed_json, text,
 };
 
 const REMOTE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -38,9 +38,8 @@ fn warm_cache_with_shared_file(tree: &ScratchTree, path: &str, text: &str) {
     );
 }
 
-#[test]
-fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_remote_findings_is_all() {
-    let tree = ScratchTree::git_repository_in_target_directory("remote-findings-hidden");
+fn repository_with_a_hidden_remote_finding(name: &str) -> ScratchTree {
+    let tree = ScratchTree::git_repository_in_target_directory(name);
     tree.write(
         ".github/workflows/ci.yml",
         &formatdoc! {r#"
@@ -54,6 +53,12 @@ fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_remote_findi
         "#},
     );
     warm_cache_with_shared_file(&tree, "action.yml", DEPRECATED_COMMAND_ACTION);
+    tree
+}
+
+#[test]
+fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_remote_findings_is_all() {
+    let tree = repository_with_a_hidden_remote_finding("remote-findings-hidden");
     let check = |arguments: &[&str]| {
         json_check_report_of(&offline_json_check(
             tree.root(),
@@ -84,6 +89,28 @@ fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_remote_findi
             complete: true,
             exit_code: Some(0),
         },
+    );
+}
+
+#[test]
+fn check_and_fix_name_the_flag_that_shows_a_hidden_remote_finding_under_verbose() {
+    let tree = repository_with_a_hidden_remote_finding("remote-findings-verbose");
+    let names_the_flag = |command: &str, arguments: &[&str]| {
+        let output = actionlint_in(tree.root())
+            .args([command, "--no-config", "--offline", "--cache-directory"])
+            .arg(tree.cache_directory())
+            .args(arguments)
+            .output()
+            .unwrap();
+        text(&output.stderr).contains("--remote-findings all")
+    };
+    similar_asserts::assert_eq!(
+        actual: ["check", "fix"].map(|command| [
+            names_the_flag(command, &[]),
+            names_the_flag(command, &["--verbose"]),
+            names_the_flag(command, &["--verbose", "--remote-findings", "all"]),
+        ]),
+        expected: [[false, true, false], [false, true, false]],
     );
 }
 

@@ -45,6 +45,13 @@ pub fn analyses_shown_to_a_person(
         .collect()
 }
 
+pub fn count_of_hidden_remote_findings(checked: &[CheckedProject]) -> usize {
+    checked
+        .iter()
+        .map(|checked| checked.hidden_remote_findings)
+        .sum()
+}
+
 pub fn projects_with_analyses<'report>(
     checked: &'report [CheckedProject],
     analyses: &'report [AnalysisReport],
@@ -157,12 +164,9 @@ pub fn check_command() -> Command {
             let checked = run_check(values.paths, &values.project, &values.runners, context.out)?;
             let analyses: Vec<ProjectAnalysis<'_>> =
                 checked.iter().map(CheckedProject::view).collect();
-            let shown = analyses_shown_to_a_person(&checked, report_detail(&values.detail));
+            let detail = report_detail(&values.detail);
+            let shown = analyses_shown_to_a_person(&checked, detail);
             let shown_to_a_person = projects_with_analyses(&checked, &shown);
-            let hidden_remote_findings = checked
-                .iter()
-                .map(|checked| checked.hidden_remote_findings)
-                .sum();
             write_reports_and_check_summary(
                 context.out,
                 &targets,
@@ -171,7 +175,8 @@ pub fn check_command() -> Command {
                     shown_to_a_person: &shown_to_a_person,
                 },
                 terminal_colors_for(context.out.options().color),
-                hidden_remote_findings,
+                count_of_hidden_remote_findings(&checked),
+                detail,
             )?;
             context
                 .out

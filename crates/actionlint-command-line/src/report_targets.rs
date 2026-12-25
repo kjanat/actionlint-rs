@@ -11,6 +11,7 @@ use actionlint::report_rendering::{
 use fujo::{CliError, Output};
 
 use crate::operational_failure::{operational_failure, with_help};
+use crate::terminal_output::{ReportDetail, hidden_remote_findings_lines};
 
 const STANDARD_OUTPUT: &str = "-";
 
@@ -277,6 +278,7 @@ pub fn write_reports_and_check_summary(
     analyses: ReportedAnalyses<'_>,
     standard_output_colors: TerminalColors,
     hidden_remote_findings: usize,
+    detail: ReportDetail,
 ) -> Result<(), CliError> {
     let mut written_to_standard_output = Ok(());
     for target in targets {
@@ -312,6 +314,10 @@ pub fn write_reports_and_check_summary(
     output.raw_stderr(&render_check_summary(
         analyses.in_format(counted_format),
         counted_format,
+    ));
+    output.raw_stderr(&hidden_remote_findings_lines(
+        hidden_remote_findings,
+        detail,
     ));
     Ok(written_to_standard_output?)
 }
