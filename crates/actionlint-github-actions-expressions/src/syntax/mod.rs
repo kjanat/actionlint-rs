@@ -14,9 +14,7 @@ mod syntax_tree_tests;
 #[cfg(test)]
 mod template_scanner_tests;
 
-pub use parser::{
-    ParsedExpression, parse_expression, parse_expression_terminated_by_closing_braces,
-};
+pub use parser::{ParsedExpression, parse_expression};
 pub use syntax_errors::{
     PARSER_NESTING_DEPTH_LIMIT, RUNNER_EXPRESSION_DEPTH_LIMIT, RUNNER_EXPRESSION_LENGTH_LIMIT,
     SyntaxError, SyntaxErrorKind, UnexpectedInput, runner_expression_length,

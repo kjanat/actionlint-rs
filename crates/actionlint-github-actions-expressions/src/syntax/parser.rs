@@ -1,7 +1,7 @@
 use actionlint_source_text::Span;
 
 use crate::runner_values::parse_runner_number;
-use crate::syntax::lexer::{ExpressionTermination, Lexer};
+use crate::syntax::lexer::Lexer;
 use crate::syntax::syntax_errors::{
     PARSER_NESTING_DEPTH_LIMIT, RUNNER_EXPRESSION_DEPTH_LIMIT, SyntaxError, SyntaxErrorKind,
 };
@@ -17,11 +17,7 @@ pub struct ParsedExpression {
 }
 
 pub fn parse_expression(text: &str) -> ParsedExpression {
-    Parser::new(text, ExpressionTermination::EndOfText).parse()
-}
-
-pub fn parse_expression_terminated_by_closing_braces(text: &str) -> ParsedExpression {
-    Parser::new(text, ExpressionTermination::ClosingBraces).parse()
+    Parser::new(text).parse()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -57,8 +53,8 @@ struct Parser<'text> {
 }
 
 impl<'text> Parser<'text> {
-    fn new(text: &'text str, termination: ExpressionTermination) -> Self {
-        let mut lexer = Lexer::new(text, termination);
+    fn new(text: &'text str) -> Self {
+        let mut lexer = Lexer::new(text);
         let current = lexer.next_token();
         Self {
             text,

@@ -182,7 +182,6 @@ fn syntax_error_wording(
 fn syntax_error_message(error: &SyntaxError, written: &str, refusal: &str) -> String {
     match &error.kind {
         SyntaxErrorKind::NulCharacter => "the expression contains U+0000".to_owned(),
-        SyntaxErrorKind::UnexpectedEndOfInput => "the expression ends too early".to_owned(),
         SyntaxErrorKind::UnexpectedCharacterInExpression { found } => format!(
             "{} isn't valid inside ${{{{ }}}}, {refusal}",
             character_name(*found)

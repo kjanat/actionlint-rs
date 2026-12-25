@@ -1,7 +1,4 @@
-use crate::syntax::parser::{
-    ParsedExpression, parse_expression, parse_expression_terminated_by_closing_braces,
-    parse_integer_literal,
-};
+use crate::syntax::parser::{parse_expression, parse_integer_literal};
 use crate::syntax::syntax_errors::SyntaxErrorKind;
 use crate::syntax::syntax_tree::{
     ComparisonOperator, Expression, ExpressionKind, Identifier, LogicalOperator,
@@ -72,10 +69,6 @@ fn comparison_symbol(operator: ComparisonOperator) -> &'static str {
         ComparisonOperator::Equal => "==",
         ComparisonOperator::NotEqual => "!=",
     }
-}
-
-fn parse_like_go(input: &str) -> ParsedExpression {
-    parse_expression_terminated_by_closing_braces(&format!("{input}}}}}"))
 }
 
 fn start_and_end(span: actionlint_source_text::Span) -> (usize, usize) {
@@ -252,7 +245,7 @@ fn go_test_parse_expression_syntax_ok() {
         ),
     ];
     for (what, input, expected) in cases {
-        let parsed = parse_like_go(input);
+        let parsed = parse_expression(input);
         similar_asserts::assert_eq!(actual: parsed.errors, expected: [], "{GO_PARSER_TESTS}: {what}");
         similar_asserts::assert_eq!(
             actual: shape(&parsed.expression),
@@ -474,7 +467,7 @@ fn go_test_parse_expression_syntax_error() {
         ),
     ];
     for (what, input, kind, start) in cases {
-        let parsed = parse_like_go(input);
+        let parsed = parse_expression(input);
         similar_asserts::assert_eq!(actual: parsed.errors.len(), expected: 1, "{GO_PARSER_TESTS}: {what}");
         similar_asserts::assert_eq!(actual: parsed.errors[0].kind, expected: kind, "{GO_PARSER_TESTS}: {what}");
         similar_asserts::assert_eq!(
@@ -517,7 +510,7 @@ fn go_test_parse_expression_token_position() {
         ("|| op", "true || false", 0),
     ];
     for (what, input, offset) in cases {
-        let parsed = parse_like_go(&format!("  {input}"));
+        let parsed = parse_expression(&format!("  {input}"));
         similar_asserts::assert_eq!(actual: parsed.errors, expected: [], "{GO_PARSER_TESTS}: {what}");
         similar_asserts::assert_eq!(
             actual: parsed.expression.leading_token_span().start().to_usize(),
@@ -529,7 +522,7 @@ fn go_test_parse_expression_token_position() {
 
 #[test]
 fn go_test_parse_return_first_error_on_multiple_errors() {
-    let parsed = parse_like_go(".");
+    let parsed = parse_expression(".");
     similar_asserts::assert_eq!(actual: parsed.errors.len(), expected: 1, "{GO_PARSER_TESTS}");
     similar_asserts::assert_eq!(
         actual: parsed.errors[0].kind,
@@ -537,14 +530,14 @@ fn go_test_parse_return_first_error_on_multiple_errors() {
         "{GO_PARSER_TESTS}"
     );
     similar_asserts::assert_eq!(actual: start_and_end(parsed.errors[0].span), expected: (0, 1));
-    let parsed = parse_like_go("(.)");
+    let parsed = parse_expression("(.)");
     similar_asserts::assert_eq!(
         actual: parsed.errors[0].kind,
         expected: SyntaxErrorKind::UnrecognizedNumber,
         "{GO_PARSER_TESTS}"
     );
     similar_asserts::assert_eq!(actual: start_and_end(parsed.errors[0].span), expected: (1, 2));
-    let parsed = parse_like_go("a.)");
+    let parsed = parse_expression("a.)");
     similar_asserts::assert_eq!(
         actual: parsed.errors[0].kind,
         expected: SyntaxErrorKind::UnexpectedTokenAfterDot {
@@ -622,7 +615,7 @@ fn go_test_schema_audit_expression_depth() {
         ),
     ];
     for (what, input, expected_error_kinds) in cases {
-        let parsed = parse_like_go(&input);
+        let parsed = parse_expression(&input);
         similar_asserts::assert_eq!(
             actual: parsed
                 .errors
@@ -638,13 +631,13 @@ fn go_test_schema_audit_expression_depth() {
 #[test]
 fn the_runner_depth_error_points_at_the_first_token_of_the_deepest_node() {
     let input = format!("{}false", "!".repeat(50));
-    let parsed = parse_like_go(&input);
+    let parsed = parse_expression(&input);
     similar_asserts::assert_eq!(actual: start_and_end(parsed.errors[0].span), expected: (50, 55));
     let input = format!("github{}", ".x".repeat(50));
-    let parsed = parse_like_go(&input);
+    let parsed = parse_expression(&input);
     similar_asserts::assert_eq!(actual: start_and_end(parsed.errors[0].span), expected: (0, 6));
     let input = format!("{}false", "!(".repeat(50));
-    let parsed = parse_like_go(&format!("{input}{}", ")".repeat(50)));
+    let parsed = parse_expression(&format!("{input}{}", ")".repeat(50)));
     similar_asserts::assert_eq!(
         actual: parsed.errors[0].kind,
         expected: SyntaxErrorKind::ExpressionDepthExceedsRunnerLimit { limit: 50 }
@@ -864,7 +857,7 @@ fn number_literals_take_the_runner_value() {
 
 #[test]
 fn lexer_errors_take_priority_over_parser_errors() {
-    let parsed = parse_like_go("foo( 1 ?");
+    let parsed = parse_expression("foo( 1 ?");
     similar_asserts::assert_eq!(actual: parsed.errors.len(), expected: 1);
     similar_asserts::assert_eq!(
         actual: parsed.errors[0].kind,
@@ -875,7 +868,7 @@ fn lexer_errors_take_priority_over_parser_errors() {
 
 #[test]
 fn trailing_tokens_are_counted_up_to_a_lexer_error() {
-    let parsed = parse_like_go("a b c ?");
+    let parsed = parse_expression("a b c ?");
     similar_asserts::assert_eq!(
         actual: parsed.errors[0].kind,
         expected: SyntaxErrorKind::TokensAfterExpression {
@@ -982,14 +975,14 @@ fn long_logical_chains_stay_flat() {
 #[test]
 fn a_lexer_error_is_the_first_error_of_the_parsed_expression() {
     use crate::syntax::syntax_errors::UnexpectedInput;
-    let lexed = parse_like_go("1.x");
+    let lexed = parse_expression("1.x");
     similar_asserts::assert_eq!(actual: lexed.errors[0].kind, expected: SyntaxErrorKind::UnrecognizedNumber);
-    let lexed = parse_like_go("'a");
+    let lexed = parse_expression("'a");
     similar_asserts::assert_eq!(
         actual: lexed.errors[0].kind,
         expected: SyntaxErrorKind::UnterminatedStringLiteral
     );
-    let lexed = parse_like_go("a &b");
+    let lexed = parse_expression("a &b");
     similar_asserts::assert_eq!(
         actual: lexed.errors[0].kind,
         expected: SyntaxErrorKind::UnexpectedInputInAndOperator {

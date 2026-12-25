@@ -4,23 +4,16 @@ use crate::runner_values::parse_runner_number;
 use crate::syntax::syntax_errors::{SyntaxError, SyntaxErrorKind, UnexpectedInput};
 use crate::syntax::tokens::{Token, TokenKind};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ExpressionTermination {
-    EndOfText,
-    ClosingBraces,
-}
-
 pub(crate) struct Lexer<'text> {
     text: &'text str,
     position: usize,
     token_start: usize,
-    termination: ExpressionTermination,
     first_error: Option<SyntaxError>,
     previous_token: Option<TokenKind>,
 }
 
 impl<'text> Lexer<'text> {
-    pub(crate) fn new(text: &'text str, termination: ExpressionTermination) -> Self {
+    pub(crate) fn new(text: &'text str) -> Self {
         let position = if text.starts_with('\u{feff}') {
             '\u{feff}'.len_utf8()
         } else {
@@ -30,7 +23,6 @@ impl<'text> Lexer<'text> {
             text,
             position,
             token_start: position,
-            termination,
             first_error: None,
             previous_token: None,
         }
@@ -60,16 +52,7 @@ impl<'text> Lexer<'text> {
         }
         self.token_start = self.position;
         let Some(byte) = self.peek() else {
-            return match self.termination {
-                ExpressionTermination::EndOfText => self.finish(TokenKind::EndOfExpression),
-                ExpressionTermination::ClosingBraces => {
-                    self.record_error(
-                        SyntaxErrorKind::UnexpectedEndOfInput,
-                        Span::between_offsets_saturating(self.position, self.position),
-                    );
-                    self.failed_token()
-                }
-            };
+            return self.finish(TokenKind::EndOfExpression);
         };
         match byte {
             b'a'..=b'z' | b'A'..=b'Z' | b'_' => self.lex_identifier(),
@@ -134,20 +117,19 @@ impl<'text> Lexer<'text> {
     /// - [`LexicalAnalyzer.cs`, lines 296 to 316][token-boundary]
     ///
     /// [token-boundary]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Tokens/LexicalAnalyzer.cs#L296-L316
-    fn is_token_boundary(&self, character: char) -> bool {
+    fn is_token_boundary(character: char) -> bool {
         character.is_whitespace()
             || matches!(
                 character,
                 '(' | '[' | ')' | ']' | ',' | '.' | '!' | '>' | '<' | '=' | '&' | '|'
             )
-            || (character == '}' && self.termination == ExpressionTermination::ClosingBraces)
     }
 
     fn end_of_unexpected_token(&self) -> usize {
         let rest = self.text.get(self.position..).unwrap_or_default();
         let length = rest
             .char_indices()
-            .find(|(_, character)| self.is_token_boundary(*character))
+            .find(|(_, character)| Self::is_token_boundary(*character))
             .map_or(rest.len(), |(index, _)| index);
         self.position + length
     }
@@ -214,7 +196,7 @@ impl<'text> Lexer<'text> {
         ) {}
         let illegal_character = self
             .peek_character()
-            .filter(|character| *character != '}' && !self.is_token_boundary(*character));
+            .filter(|character| *character != '}' && !Self::is_token_boundary(*character));
         let Some(found) = illegal_character else {
             return self.finish(TokenKind::Identifier);
         };
@@ -265,7 +247,7 @@ impl<'text> Lexer<'text> {
     fn lex_number(&mut self) -> Token {
         self.eat();
         while let Some(character) = self.peek_character() {
-            if character != '.' && self.is_token_boundary(character) {
+            if character != '.' && Self::is_token_boundary(character) {
                 break;
             }
             self.advance(character.len_utf8());
@@ -338,12 +320,10 @@ impl<'text> Lexer<'text> {
                 Span::between_offsets_saturating(self.position, self.position + 1),
             );
         }
-        if self.termination == ExpressionTermination::EndOfText {
-            self.record_error(
-                SyntaxErrorKind::ClosingBracesBeforeEndOfText,
-                Span::between_offsets_saturating(self.token_start, self.text.len()),
-            );
-        }
+        self.record_error(
+            SyntaxErrorKind::ClosingBracesBeforeEndOfText,
+            Span::between_offsets_saturating(self.token_start, self.text.len()),
+        );
         self.finish(TokenKind::EndOfExpression)
     }
 

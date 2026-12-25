@@ -29,7 +29,6 @@ pub enum UnexpectedInput {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SyntaxErrorKind {
     NulCharacter,
-    UnexpectedEndOfInput,
     UnexpectedCharacterInExpression { found: char },
     IllegalCharacterInName { found: char },
     UnrecognizedNumber,
