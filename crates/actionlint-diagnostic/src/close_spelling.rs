@@ -217,9 +217,9 @@ impl<Candidate: AsRef<str> + Ord> SpellingCandidates<Candidate> {
             .any(|candidate| candidate.candidate.as_ref() == written)
     }
 
-    /// Gives each candidate that at most `most_edits` edits turn into the wanted spelling, in order,
-    /// until the caller has enough. The result is the number of characters that it compared with
-    /// the wanted spelling.
+    /// Gives each candidate that at most `most_edits` edits turn into the wanted spelling, in
+    /// order, until the caller has enough. The result is the number of characters that it compared
+    /// with the wanted spelling.
     ///
     /// Neighbours share their first characters, so the edit counts of those are kept. Where the
     /// first characters already need too many edits, every candidate that starts with them is

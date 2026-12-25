@@ -303,8 +303,9 @@ impl<'project> CallChains<'project> {
     }
 
     /// The first of the calls at one place that reaches the finding with the worst effect on the
-    /// run. Its outcome goes through the conditions that guard the finding. The finding can be about
-    /// one of several jobs that hold the place, so the outcome is known only when those jobs agree.
+    /// run. Its outcome goes through the conditions that guard the finding. The finding can be
+    /// about one of several jobs that hold the place, so the outcome is known only when those jobs
+    /// agree.
     pub fn call_that_reaches_a_finding(
         &self,
         calls: &[UsesSite<'project>],
@@ -414,8 +415,8 @@ impl<'project> CallChains<'project> {
             .unwrap_or(CallChainOutcome::EveryCallInTheChainRuns)
     }
 
-    /// The file that `entry` calls and the files behind it, the nearest first. The walk goes on into
-    /// the file that a call reaches when `continues_into` says so.
+    /// The file that `entry` calls and the files behind it, the nearest first. The walk goes on
+    /// into the file that a call reaches when `continues_into` says so.
     pub fn files_behind_call(
         &self,
         entry: UsesSiteId,
@@ -476,16 +477,16 @@ impl<'project> CallChains<'project> {
     }
 
     /// The outcome of a call chain through the step or job that holds the finding. Several steps or
-    /// jobs hold a place that a YAML alias repeats, and the finding can be about one of them, so the
-    /// outcome is known only when they agree.
+    /// jobs hold a place that a YAML alias repeats, and the finding can be about one of them, so
+    /// the outcome is known only when they agree.
     ///
     /// The runner evaluates the `env` of a step before its `if` and fails the step on an error
-    /// there without applying its `continue-on-error`. An error while it evaluates the `if` fails the
-    /// step the same way. Only the job guards a finding whose evaluation point is a step `env` or
-    /// `if`. The runner evaluates the `if` of a job whatever it yields, so nothing guards a finding
-    /// in it. A finding in the workflow `env` or `defaults` fails the run when any job of the
-    /// workflow that runs steps runs. A job that calls a reusable workflow passes it no `env`. No
-    /// condition guards a finding at any other place outside every job.
+    /// there without applying its `continue-on-error`. An error while it evaluates the `if` fails
+    /// the step the same way. Only the job guards a finding whose evaluation point is a step `env`
+    /// or `if`. The runner evaluates the `if` of a job whatever it yields, so nothing guards a
+    /// finding in it. A finding in the workflow `env` or `defaults` fails the run when any job of
+    /// the workflow that runs steps runs. A job that calls a reusable workflow passes it no `env`.
+    /// No condition guards a finding at any other place outside every job.
     ///
     /// - [`StepsRunner.cs`, lines 113 to 135][steps-runner]
     /// - [`StepsRunner.cs`, lines 217 to 242][steps-runner-condition]

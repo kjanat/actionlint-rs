@@ -3,6 +3,5 @@ jobs:
   test:
     strategy:
       matrix:
-        value:
-          - VALUES
+        value: [VALUES]
     runs-on: ubuntu-latest

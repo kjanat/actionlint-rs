@@ -387,13 +387,11 @@ mod tests {
     #[test]
     fn a_filter_is_compared_with_one_of_many_values_with_the_same_types() {
         let compared = [10, 1000].map(|count| {
-            let entries: String = (0..count)
-                .map(|number| {
-                    format!("          - {{ name: v{number}, number: {number} }}\n          - {number}\n")
-                })
+            let written: Vec<String> = (0..count)
+                .map(|number| format!("{{ name: v{number}, number: {number} }}, {number}"))
                 .collect();
             let workflow = include_str!("fixtures/matrix-vector-to-fill-workflow.yml")
-                .replace("          - VALUES\n", &entries);
+                .replace("VALUES", &written.join(", "));
             let values = values_of_the_only_vector(&workflow);
             (
                 values.len(),

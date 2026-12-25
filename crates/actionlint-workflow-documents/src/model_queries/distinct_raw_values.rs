@@ -90,15 +90,13 @@ mod tests {
     /// Values that differ in their hash are never compared with each other.
     #[test]
     fn a_thousand_different_values_share_few_hashes_and_nan_is_not_kept() {
-        let entries: String = (0..250)
+        let written: Vec<String> = (0..250)
             .map(|number| {
-                format!(
-                    "          - v{number}\n          - {number}\n          - [v{number}, a]\n          - {{ name: v{number} }}\n          - .nan\n"
-                )
+                format!("v{number}, {number}, [v{number}, a], {{ name: v{number} }}, .nan")
             })
             .collect();
         let text = include_str!("fixtures/matrix-key-to-fill-workflow.yml")
-            .replace("          - VALUES\n", &entries);
+            .replace("VALUES", &written.join(", "));
         let source = SourceText::new(SourceId::new(0), "ci.yml", text).unwrap();
         let Some(Document::WorkflowFile(workflow)) =
             read_document(&source, DocumentKind::Workflow).model

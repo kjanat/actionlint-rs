@@ -340,7 +340,8 @@ fn presence(is_in_every_combination: bool) -> MatrixKeyPresence {
     }
 }
 
-/// The known values, and after them each other value of an `include` entry that a combination holds.
+/// The known values, and after them each other value of an `include` entry that a combination
+/// holds.
 fn with_included_values<'project>(
     mut known: Vec<&'project RawValue>,
     name: &str,

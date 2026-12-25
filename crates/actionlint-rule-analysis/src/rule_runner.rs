@@ -352,7 +352,7 @@ impl<'scope> MergedFindings<'scope> {
             alias_uses,
         } = finding;
         let view = ReaderViewOfAFinding::of(&diagnostic);
-        let hash = self.hasher.hash_one(&view);
+        let hash = self.hasher.hash_one(view);
         let positions = self.positions_by_hash.entry(hash).or_default();
         let earlier = positions.iter().copied().find(|position| {
             ReaderViewOfAFinding::of(self.findings[*position].diagnostic.first_report()) == view
