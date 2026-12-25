@@ -413,6 +413,108 @@ for (const [item, lines] of Object.entries(armsAndFieldsWithAShiftForTestsOnly))
 	});
 }
 
+const statementsAndArmsWithABodyForTestsOnly = {
+	'a match arm with a range pattern': ['match runs {', '#[cfg(test)]', '1..=3 => {', 'std::fs::read("x");', '}'],
+	'a match arm with an if let guard': [
+		'match runs {',
+		'#[cfg(test)]',
+		'count if let Some(probe) = probe(count) => {',
+		'std::fs::read("x");',
+		'}',
+	],
+	'a match arm with an if let guard and a labelled block': [
+		'match runs {',
+		'#[cfg(test)]',
+		"count if let Some(probe) = probe(count) => 'probe: {",
+		'std::fs::read("x");',
+		'}',
+	],
+	'a match arm with a struct pattern': [
+		'match runs {',
+		'#[cfg(test)]',
+		'Probe { runs } | Fixture { runs } if runs > 3 => {',
+		'std::fs::read("x");',
+		'}',
+	],
+	'an if let statement': ['{', '#[cfg(test)]', 'if let Some(probe) = probe() {', 'std::fs::read("x");', '}'],
+	'an if let statement with a struct pattern': [
+		'{',
+		'#[cfg(test)]',
+		'if let Probe { runs } = probe() {',
+		'std::fs::read("x");',
+		'}',
+	],
+	'an if let statement with an else block': [
+		'{',
+		'#[cfg(test)]',
+		'if let Some(probe) = unsafe { probe() } {',
+		'} else { std::fs::read("x");',
+		'}',
+	],
+	'a while let statement with a label': [
+		'{',
+		'#[cfg(test)]',
+		"'probe: while let Some(probe) = probe() {",
+		'std::fs::read("x");',
+		'}',
+	],
+	'a for statement over a range': ['{', '#[cfg(test)]', 'for run in 0..=3 {', 'std::fs::read("x");', '}'],
+	'an if statement with a closure that assigns': [
+		'{',
+		'#[cfg(test)]',
+		'if runs.any(|run| { seen = run; true }) {',
+		'std::fs::read("x");',
+		'}',
+	],
+};
+for (const [item, lines] of Object.entries(statementsAndArmsWithABodyForTestsOnly)) {
+	test(`an effect in product code is reported after the body of ${item} for tests only`, () => {
+		const productCode = lines[0] === '{' ? 'std::env::vars();' : '_ => std::env::vars(),';
+		assert.deepEqual(
+			standardLibraryEffectsOutsideTestsIn(rustSource('fn product() {', ...lines, productCode, '}', '}')),
+			[{ line: 7, effect: 'std::env' }],
+		);
+	});
+}
+
+const otherItemsForTestsOnly = {
+	'a function below an attribute with nested brackets': [
+		'#[cfg(test)]',
+		'#[probe(runs = [[1], [2]], count = 3)]',
+		'fn probe() {}',
+		'fn product() { std::env::vars(); }',
+	],
+	'a field with the name union': ['struct Probe {', '#[cfg(test)]', 'union: u8,', 'variables: std::env::Vars,', '}'],
+	'a tuple field with a function pointer': [
+		'struct Probe(',
+		'#[cfg(test)]',
+		'pub unsafe extern "C" fn(u8, u8) -> u8,',
+		'std::env::Vars,',
+		');',
+	],
+	'a macro call in an array': ['const PROBES: [Probe; 2] = [', '#[cfg(test)]', 'probe![1],', 'std::env::vars(),', '];'],
+	'a match arm with a macro call as its pattern': [
+		'fn product() { match runs {',
+		'#[cfg(test)]',
+		'probe!() => 1 >> 4,',
+		'_ => std::env::vars(),',
+		'} }',
+	],
+	'a generic parameter': ['', '', 'fn product<#[cfg(test)] Probe>() {', 'std::env::vars();', '}'],
+	'a generic parameter with a default': [
+		'',
+		'',
+		'struct Probe<#[cfg(test)] Runs = Vec<Vec<u8>>>(',
+		'std::env::Vars,',
+		');',
+	],
+};
+for (const [item, lines] of Object.entries(otherItemsForTestsOnly)) {
+	test(`an effect in product code is reported after ${item} for tests only`, () => {
+		assert.deepEqual(standardLibraryEffectsOutsideTestsIn(rustSource(...lines)), [{ line: 4, effect: 'std::env' }]);
+	});
+}
+
 test('std under another name is reported', () => {
 	const source = rustSource(
 		'use std as standard;',

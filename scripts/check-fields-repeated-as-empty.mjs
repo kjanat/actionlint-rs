@@ -106,30 +106,51 @@ function predicateRequiresTest(predicate) {
 	return topLevelEntriesBetween(all[1], 0, all[1].length).some((entry) => predicateRequiresTest(entry.text));
 }
 
-/** A field, a variant, a match arm or an argument starts with none of these, and a comma ends it. */
+/**
+ * A field, a variant, a match arm or an argument starts with none of these, and a comma ends it. A
+ * tuple field can start with the type of a function pointer, and a field can have the name `union`.
+ */
 const startOfAnItemOrStatement =
-	/^\s*(?:#!?\[[^\]]*\]\s*)*(?:pub\b\s*(?:\([^)]*\)\s*)?)?(?:(?:fn|impl|struct|enum|union|mod|trait|const|static|use|type|let|async|unsafe|extern|macro_rules)\b|\w+(?:::\w+)*!)/;
+	/^\s*(?:pub\b\s*(?:\([^)]*\)\s*)?)?(?!(?:unsafe\s+)?(?:extern\s+(?:"[^"]*"\s*)?)?fn\s*\()(?:(?:fn|impl|struct|enum|mod|trait|const|static|use|type|let|async|unsafe|extern|macro_rules)\b|union\s+\w)/;
+
+/** The block after one of these is a body, whatever the condition or the pattern before it holds. */
+const startOfAStatementWithABody = /^\s*(?:'\w+\s*:\s*)?(?:if|while|for|match)\b/;
+const endsInTheArrowOfAMatchArm = /=>\s*(?:'\w+\s*:\s*)?$/;
+
+/** The braces of a struct pattern, of a block in a condition and of an `if` with an `else` end no item. */
+const restOfAnItemAfterABlock = /^(?:\s*(?:else\b|=|\|\s)|[ \t]+(?:\{|if\b))/;
 
 /**
  * The formatter puts spaces around a `<` that compares and a `<<` that shifts, and none before a
  * `<` that opens arguments. A `<` that stays in the result opens arguments that `code` leaves open.
  */
 export function withoutOperatorsAndGenericArguments(code) {
-	let text = code.replace(/->|=>|==|<<=|<=|>=|!=|\s<<?\s/g, '');
+	let text = code.replace(/->|=>|\.\.=|==|<<=|<=|>=|!=|\s<<?\s/g, '');
 	for (let shorter = text.replace(/<[^<>]*>/g, ''); shorter !== text; shorter = text.replace(/<[^<>]*>/g, '')) {
 		text = shorter;
 	}
 	return text;
 }
 
+function blockIsTheBodyOfAnItem(before) {
+	return startOfAStatementWithABody.test(before) || endsInTheArrowOfAMatchArm.test(before)
+		|| !withoutOperatorsAndGenericArguments(before).includes('=');
+}
+
+/** The formatter puts whitespace before a `>` that compares or shifts, and none before one that closes arguments. */
+function closesTheParametersOfTheParent(before) {
+	return !/(?:[-=\s]|\s>)$/.test(before) && !withoutOperatorsAndGenericArguments(before).includes('<');
+}
+
+/** `code` holds spaces in place of its attributes. */
 function endOfItem(code, start) {
 	const endsAtAComma = !startOfAnItemOrStatement.test(code.slice(start));
 	let depth = 0;
 	for (let index = start; index < code.length; index++) {
 		const character = code[index];
-		if (character === '{' && depth === 0) {
-			const before = code.slice(start, index).replace(/#!?\[[^\]]*\]/g, '');
-			if (!withoutOperatorsAndGenericArguments(before).includes('=')) return closingBraceOf(code, index);
+		if (character === '{' && depth === 0 && blockIsTheBodyOfAnItem(code.slice(start, index))) {
+			const closingBrace = closingBraceOf(code, index);
+			if (!restOfAnItemAfterABlock.test(code.slice(closingBrace + 1))) return closingBrace;
 		}
 		if ('([{'.includes(character)) depth++;
 		else if (')]}'.includes(character)) {
@@ -140,18 +161,39 @@ function endOfItem(code, start) {
 			character === ',' && depth === 0 && endsAtAComma
 			&& !withoutOperatorsAndGenericArguments(code.slice(start, index)).includes('<')
 		) return index;
+		else if (
+			character === '>' && depth === 0 && endsAtAComma && closesTheParametersOfTheParent(code.slice(start, index))
+		) return index - 1;
 	}
 	return code.length;
 }
 
+/** The code at the same offsets, with spaces in place of each attribute. */
+function codeWithoutAttributes(code) {
+	let text = '';
+	let end = 0;
+	for (const attribute of code.matchAll(/#!?\[/g)) {
+		if (attribute.index < end) continue;
+		text += code.slice(end, attribute.index);
+		end = attribute.index + attribute[0].length;
+		for (let depth = 1; depth > 0 && end < code.length; end++) {
+			if (code[end] === '[') depth++;
+			else if (code[end] === ']') depth--;
+		}
+		text += code.slice(attribute.index, end).replace(/\S/g, ' ');
+	}
+	return text + code.slice(end);
+}
+
 export function rangesOfTestItems(code) {
+	const items = codeWithoutAttributes(code);
 	const ranges = [];
 	for (const attribute of code.matchAll(/#\[cfg\(([^\]]*)\)\]/g)) {
 		if (!predicateRequiresTest(attribute[1])) continue;
-		ranges.push([attribute.index, endOfItem(code, attribute.index + attribute[0].length)]);
+		ranges.push([attribute.index, endOfItem(items, attribute.index + attribute[0].length)]);
 	}
 	for (const attribute of code.matchAll(/#\[(?:\w+::)*test\]/g)) {
-		ranges.push([attribute.index, endOfItem(code, attribute.index + attribute[0].length)]);
+		ranges.push([attribute.index, endOfItem(items, attribute.index + attribute[0].length)]);
 	}
 	return ranges;
 }
