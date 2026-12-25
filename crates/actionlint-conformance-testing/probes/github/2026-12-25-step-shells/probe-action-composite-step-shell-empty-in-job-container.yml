@@ -1,0 +1,20 @@
+name: probe action composite step shell empty in job container
+on:
+  push:
+    branches: ["probe/2026-12-25-conditions-and-shells-follow-up"]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: buildpack-deps:24.04-scm
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git init --quiet .
+          git fetch --quiet --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout --quiet FETCH_HEAD
+      - uses: ./.github/actions/probe-composite-step-shell-empty-in-job-container

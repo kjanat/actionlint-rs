@@ -1,6 +1,7 @@
 use actionlint_github_actions_expressions::string_alternatives::template_string_alternatives;
 use actionlint_workflow_documents::model::{
-    EmbeddedExpression, InterpolatedSegment, Job, RawValue, RawValueKind, ScalarValue, Templated,
+    EmbeddedExpression, InterpolatedSegment, Job, JobKind, RawValue, RawValueKind, ScalarValue,
+    Templated,
 };
 use actionlint_workflow_documents::model_queries::{
     MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, RunnerPlatform,
@@ -10,7 +11,7 @@ use actionlint_workflow_documents::model_queries::{
 use crate::step_shells::shell_invocation::{
     ShellArgumentPlatform, ShellCommandOrigin, ShellInvocation, analyze_shell_invocation,
 };
-use crate::step_site_settings::{EffectiveShell, SettingOrigin, UndeterminedShell};
+use crate::step_site_settings::{DefaultShell, EffectiveShell, SettingOrigin, UndeterminedShell};
 
 const MAXIMUM_COMMAND_LINES: usize = 32;
 
@@ -43,7 +44,15 @@ pub enum StepShellOrigin {
 pub enum UnknownStepShell {
     SelectedByExpression,
     RunnerDefaultOnUndeterminedPlatform(UndeterminedRunnerPlatform),
+    DefaultInAnUndeterminedJobContainer,
     Undetermined(UndeterminedShell),
+}
+
+/// Where the step of a shell stands, which decides what an empty shell means.
+#[derive(Debug, Clone, Copy)]
+pub enum StepShellPlace<'project> {
+    JobStep { job: &'project Job },
+    CompositeActionStep { default_shell: DefaultShell },
 }
 
 impl StepShellCommandLine {
@@ -76,69 +85,143 @@ impl StepShellCommandLine {
 /// [from-matrix]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678376
 /// [between-text]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678530
 /// [logical]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678302
+///
+/// A composite step with an empty shell runs under the default shell of the place where the
+/// calling job runs. The run defaults of that job stay out of it.
+///
+/// - an empty text on Linux gave `bash -e {0}`: [run 51732678392][empty-on-linux]
+/// - an empty text on Windows gave pwsh: [run 51735185094][empty-on-windows]
+/// - an empty text in a job container gave `sh -e {0}`: [run 51735184915][empty-in-a-container]
+/// - `shell: ''` gave `bash -e {0}`: [run 51735184906][empty-literal]
+///
+/// [empty-on-linux]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678392
+/// [empty-on-windows]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185094
+/// [empty-in-a-container]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184915
+/// [empty-literal]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184906
+///
+/// A job whose run defaults give an empty shell fails before its first step, so an empty text
+/// there adds no shell to the list.
 pub fn possible_step_shells(
     shell: EffectiveShell<'_>,
     runner_platform: RunnerPlatform,
-    job: Option<&Job>,
+    place: StepShellPlace<'_>,
 ) -> Vec<PossibleStepShell> {
-    let command = |text: &str, origin, argument_platform| {
-        PossibleStepShell::Command(StepShellCommandLine {
-            text: text.to_owned(),
-            origin,
-            argument_platform,
-        })
-    };
-    let argument_platform = shell_argument_platform(runner_platform);
-    match shell {
-        EffectiveShell::Selected { selection, origin } => {
-            match possible_command_lines(selection, job) {
-                Some(command_lines) => command_lines
-                    .iter()
-                    .map(|text| command(text, StepShellOrigin::Selected(origin), argument_platform))
-                    .collect(),
-                None => vec![PossibleStepShell::Unknown(
-                    UnknownStepShell::SelectedByExpression,
-                )],
-            }
+    let (selection, origin) = match shell {
+        EffectiveShell::Selected { selection, origin } => (selection, origin),
+        EffectiveShell::Default(default_shell) => {
+            return vec![possible_default_shell(default_shell)];
         }
+        EffectiveShell::Undetermined(reason) => {
+            return vec![PossibleStepShell::Unknown(UnknownStepShell::Undetermined(
+                reason,
+            ))];
+        }
+    };
+    let job = match place {
+        StepShellPlace::JobStep { job } => Some(job),
+        StepShellPlace::CompositeActionStep { .. } => None,
+    };
+    let Some(command_lines) = possible_command_lines(selection, job) else {
+        return vec![PossibleStepShell::Unknown(
+            UnknownStepShell::SelectedByExpression,
+        )];
+    };
+    command_lines
+        .into_iter()
+        .filter_map(|text| match (text.is_empty(), place, origin) {
+            (true, StepShellPlace::CompositeActionStep { default_shell }, _) => {
+                Some(possible_default_shell(default_shell))
+            }
+            (true, StepShellPlace::JobStep { .. }, SettingOrigin::JobDefaults) => None,
+            (true, StepShellPlace::JobStep { .. }, _) | (false, _, _) => {
+                Some(PossibleStepShell::Command(StepShellCommandLine {
+                    text,
+                    origin: StepShellOrigin::Selected(origin),
+                    argument_platform: shell_argument_platform(runner_platform),
+                }))
+            }
+        })
+        .collect()
+}
+
+fn possible_default_shell(default_shell: DefaultShell) -> PossibleStepShell {
+    let (text, origin, argument_platform) = match default_shell {
         // The runner runs a script without a shell through bash on Linux and macOS.
         //
         // - [`ScriptHandler.cs`, line 201][default-shell]
+        // - Linux: [run 51732678334][on-linux]
         //
         // [default-shell]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandler.cs#L201
-        EffectiveShell::RunnerDefault {
-            platform: RunnerPlatform::MacOsOrLinux,
-        } => vec![command(
+        // [on-linux]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678334
+        DefaultShell::OfTheRunner {
+            platform: platform @ RunnerPlatform::MacOsOrLinux,
+        } => (
             DEFAULT_SHELL_COMMAND_ON_LINUX_AND_MACOS,
             StepShellOrigin::RunnerDefault,
-            argument_platform,
-        )],
+            shell_argument_platform(platform),
+        ),
         // The runner runs a script without a shell through pwsh on Windows.
         //
         // - [`ScriptHandler.cs`, line 190][windows-default-shell]
         //
         // [windows-default-shell]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/Handlers/ScriptHandler.cs#L190
-        EffectiveShell::RunnerDefault {
-            platform: RunnerPlatform::Windows,
-        } => vec![command(
+        DefaultShell::OfTheRunner {
+            platform: platform @ RunnerPlatform::Windows,
+        } => (
             DEFAULT_SHELL_COMMAND_ON_WINDOWS,
             StepShellOrigin::RunnerDefault,
-            argument_platform,
-        )],
-        EffectiveShell::RunnerDefault {
-            platform: RunnerPlatform::Undetermined(reason),
-        } => vec![PossibleStepShell::Unknown(
-            UnknownStepShell::RunnerDefaultOnUndeterminedPlatform(reason),
-        )],
-        EffectiveShell::JobContainerDefault => vec![command(
+            shell_argument_platform(platform),
+        ),
+        DefaultShell::OfTheJobContainer => (
             DEFAULT_SHELL_COMMAND_IN_A_JOB_CONTAINER,
             StepShellOrigin::JobContainerDefault,
             ShellArgumentPlatform::Unix,
-        )],
-        EffectiveShell::Undetermined(reason) => vec![PossibleStepShell::Unknown(
-            UnknownStepShell::Undetermined(reason),
-        )],
-    }
+        ),
+        DefaultShell::OfTheRunner {
+            platform: RunnerPlatform::Undetermined(reason),
+        } => {
+            return PossibleStepShell::Unknown(
+                UnknownStepShell::RunnerDefaultOnUndeterminedPlatform(reason),
+            );
+        }
+        DefaultShell::OfTheRunnerOrTheJobContainer => {
+            return PossibleStepShell::Unknown(
+                UnknownStepShell::DefaultInAnUndeterminedJobContainer,
+            );
+        }
+    };
+    PossibleStepShell::Command(StepShellCommandLine {
+        text: text.to_owned(),
+        origin,
+        argument_platform,
+    })
+}
+
+/// The `defaults.run.shell` of a job whose matrix gives it the empty text in a combination.
+///
+/// ```yaml
+/// strategy: {matrix: {shell: ['']}}
+/// defaults: {run: {shell: '${{ matrix.shell }}'}}
+/// ```
+///
+/// The job failed at "Set up job" with "Unexpected value ''" at the shell.
+///
+/// - [run 51732678213][empty-from-matrix]
+///
+/// [empty-from-matrix]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678213
+pub fn default_shell_that_the_matrix_of_the_job_leaves_empty(
+    job: &Job,
+) -> Option<&Templated<String>> {
+    let JobKind::StepRunning(step_running) = &job.kind else {
+        return None;
+    };
+    let run = step_running.defaults.as_ref()?.run.as_ref()?.literal()?;
+    let selection = run.shell.as_ref()?;
+    let empty_in_a_combination = !matrix_keys_in(selection).is_empty()
+        && possible_command_lines(selection, Some(job))?
+            .iter()
+            .any(String::is_empty);
+    empty_in_a_combination.then_some(selection)
 }
 
 pub fn shell_argument_platform(platform: RunnerPlatform) -> ShellArgumentPlatform {

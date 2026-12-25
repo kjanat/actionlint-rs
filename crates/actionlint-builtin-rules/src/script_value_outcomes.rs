@@ -9,8 +9,8 @@ use actionlint_github_actions_expressions::constant_evaluation::{
 use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
-use actionlint_project_model::step_shells::{CustomShells, possible_step_shells};
-use actionlint_project_model::{EffectiveShell, SettingOrigin};
+use actionlint_project_model::step_shells::{CustomShells, StepShellPlace, possible_step_shells};
+use actionlint_project_model::{DefaultShell, EffectiveShell, SettingOrigin};
 use actionlint_run_script_reading::{
     RunnerFile, ScriptReaderChoice, distinct_script_reader_choices, literal_runner_file_contents,
     read_script,
@@ -424,15 +424,18 @@ pub(crate) fn values_of_written_output<'step>(
     let StepExecution::RunScript(run) = &step.execution else {
         return None;
     };
+    let platform = RunnerPlatform::Undetermined(
+        UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
+    );
     let possible_shells = possible_step_shells(
         EffectiveShell::Selected {
             selection: run.shell.as_ref()?,
             origin: SettingOrigin::Step,
         },
-        RunnerPlatform::Undetermined(
-            UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
-        ),
-        None,
+        platform,
+        StepShellPlace::CompositeActionStep {
+            default_shell: DefaultShell::OfTheRunner { platform },
+        },
     );
     let (text, values) = marked_script_text(run.script.as_ref()?)?;
     let mut written_values = Vec::new();

@@ -8,8 +8,9 @@ mod shell_invocation;
 mod shell_outcomes;
 
 pub use crate::step_shells::possible_step_shells::{
-    PossibleStepShell, StepShellCommandLine, StepShellOrigin, UnknownStepShell,
-    possible_step_shells, shell_argument_platform,
+    PossibleStepShell, StepShellCommandLine, StepShellOrigin, StepShellPlace, UnknownStepShell,
+    default_shell_that_the_matrix_of_the_job_leaves_empty, possible_step_shells,
+    shell_argument_platform,
 };
 pub use crate::step_shells::run_script_environment_names::{
     RUNTIME_ENVIRONMENT_NAMES, RunScriptEnvironmentNames, run_script_environment_names,

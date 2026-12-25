@@ -15,7 +15,7 @@ use actionlint_workflow_documents::model_queries::{
 
 use crate::inherited_environment::InheritedEnvironment;
 use crate::project_call_graph::StepSequenceInvocation;
-use crate::step_shells::{PossibleStepShell, possible_step_shells};
+use crate::step_shells::{PossibleStepShell, StepShellPlace, possible_step_shells};
 use crate::step_sites::{StepPosition, StepSite};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -31,18 +31,22 @@ pub enum EffectiveShell<'project> {
         selection: &'project Templated<String>,
         origin: SettingOrigin,
     },
-    RunnerDefault {
-        platform: RunnerPlatform,
-    },
-    JobContainerDefault,
+    Default(DefaultShell),
     Undetermined(UndeterminedShell),
+}
+
+/// The shell of a script for which the workflow and the action name none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefaultShell {
+    OfTheRunner { platform: RunnerPlatform },
+    OfTheJobContainer,
+    OfTheRunnerOrTheJobContainer,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum UndeterminedShell {
     CompositeStepWithoutShell,
     RunDefaultsWrittenAsExpression,
-    JobContainerUndetermined,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,33 +101,14 @@ impl<'project> StepSite<'project> {
         let StepSequenceOwner::Job { workflow, job } = self.owner else {
             return EffectiveShell::Undetermined(UndeterminedShell::CompositeStepWithoutShell);
         };
-        let platform = runner_knowledge_of_job(job).platform;
         match run_default_of_job(workflow, job, |run| run.shell.as_ref()) {
-            RunDefault::Absent => {}
-            RunDefault::Selected { value, origin } => {
-                return EffectiveShell::Selected {
-                    selection: value,
-                    origin,
-                };
-            }
+            RunDefault::Absent => EffectiveShell::Default(default_shell_of_job(job)),
+            RunDefault::Selected { value, origin } => EffectiveShell::Selected {
+                selection: value,
+                origin,
+            },
             RunDefault::Undetermined => {
-                return EffectiveShell::Undetermined(
-                    UndeterminedShell::RunDefaultsWrittenAsExpression,
-                );
-            }
-        }
-        // A job container runs a script without a shell through `sh`.
-        //
-        // - The default shell `sh`: [`ScriptHandler.cs`, line 200][default-shell]
-        // - The container runs `sh` by name: [`ScriptHandler.cs`, line 303][container-shell]
-        //
-        // [default-shell]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandler.cs#L200
-        // [container-shell]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandler.cs#L303
-        match job_container_use(job) {
-            JobContainerUse::RunsOnTheRunner => EffectiveShell::RunnerDefault { platform },
-            JobContainerUse::RunsInAContainer => EffectiveShell::JobContainerDefault,
-            JobContainerUse::Undetermined => {
-                EffectiveShell::Undetermined(UndeterminedShell::JobContainerUndetermined)
+                EffectiveShell::Undetermined(UndeterminedShell::RunDefaultsWrittenAsExpression)
             }
         }
     }
@@ -132,11 +117,13 @@ impl<'project> StepSite<'project> {
         &self,
         invocation: &StepSequenceInvocation<'project>,
     ) -> Vec<PossibleStepShell> {
-        let job = match self.owner {
-            StepSequenceOwner::Job { job, .. } => Some(job),
-            StepSequenceOwner::CompositeAction { .. } => None,
+        let place = match self.owner {
+            StepSequenceOwner::Job { job, .. } => StepShellPlace::JobStep { job },
+            StepSequenceOwner::CompositeAction { .. } => StepShellPlace::CompositeActionStep {
+                default_shell: invocation.default_shell,
+            },
         };
-        possible_step_shells(self.effective_shell(), invocation.runner.platform, job)
+        possible_step_shells(self.effective_shell(), invocation.runner.platform, place)
     }
 
     pub fn effective_working_directory(&self) -> EffectiveWorkingDirectory<'project> {
@@ -342,6 +329,25 @@ fn run_default_of_job<'project>(
             RunDefault::Selected { value, origin }
         }),
         Templated::SingleExpression(_) | Templated::Interpolated(_) => RunDefault::Undetermined,
+    }
+}
+
+/// A job container runs a script without a shell through `sh`.
+///
+/// - The default shell `sh`: [`ScriptHandler.cs`, line 200][default-shell]
+/// - The container runs `sh` by name: [`ScriptHandler.cs`, line 303][container-shell]
+/// - A container with bash: [run 51732678343][container-with-bash]
+///
+/// [default-shell]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandler.cs#L200
+/// [container-shell]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandler.cs#L303
+/// [container-with-bash]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678343
+pub(crate) fn default_shell_of_job(job: &Job) -> DefaultShell {
+    match job_container_use(job) {
+        JobContainerUse::RunsOnTheRunner => DefaultShell::OfTheRunner {
+            platform: runner_knowledge_of_job(job).platform,
+        },
+        JobContainerUse::RunsInAContainer => DefaultShell::OfTheJobContainer,
+        JobContainerUse::Undetermined => DefaultShell::OfTheRunnerOrTheJobContainer,
     }
 }
 

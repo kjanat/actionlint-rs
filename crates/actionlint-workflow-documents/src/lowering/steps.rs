@@ -97,6 +97,18 @@ impl StepOwner {
             Self::CompositeAction => Expressions::Allowed,
         }
     }
+
+    /// GitHub loads an action with `shell: ''` on a run step and runs the step.
+    ///
+    /// - [run 51735184906][empty-literal]
+    ///
+    /// [empty-literal]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184906
+    fn shell_emptiness(self) -> Emptiness {
+        match self {
+            Self::Job => Emptiness::Forbidden,
+            Self::CompositeAction => Emptiness::Allowed,
+        }
+    }
 }
 
 /// GitHub rejects a step with `wait` and `wait-all` at the `wait-all` key: "Unexpected value
@@ -297,7 +309,7 @@ impl Lowerer {
                     .value("working-directory")
                     .and_then(|value| self.templated_text(value, allowed, Emptiness::Forbidden)),
                 shell: fields.value("shell").and_then(|value| {
-                    self.templated_text(value, owner.shell_expressions(), Emptiness::Forbidden)
+                    self.templated_text(value, owner.shell_expressions(), owner.shell_emptiness())
                 }),
                 background: background(self),
             }),

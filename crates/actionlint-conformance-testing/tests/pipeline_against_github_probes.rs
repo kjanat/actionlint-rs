@@ -4235,12 +4235,65 @@ const STEP_SHELLS: ProbeDirectory = ProbeDirectory::new(
             GithubVerdict::RejectedAtLoad,
         )
         .with_required_findings(&[(Severity::Error, "syntax-check/expression-not-allowed")]),
+        ProbeFile::new(
+            "probe-job-defaults-shell-empty-from-matrix.yml",
+            GithubVerdict::JobFailedBeforeItsSteps,
+        )
+        .with_required_findings(RESULT_TYPE_THAT_GITHUB_REJECTS),
+        ProbeFile::new(
+            "probe-action-composite-step-shell-empty-under-job-defaults-shell.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-action-composite-step-shell-empty-literal.yml",
+            GithubVerdict::Ran,
+        )
+        .with_findings_github_contradicts(&[(Severity::Error, "syntax-check/empty-string")]),
+        ProbeFile::new(
+            "probe-action-composite-step-shell-empty-on-windows.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-action-composite-step-shell-empty-in-job-container.yml",
+            GithubVerdict::Ran,
+        ),
+        ProbeFile::new(
+            "probe-action-composite-step-without-shell-under-job-defaults-shell.yml",
+            GithubVerdict::StepFailed,
+        )
+        .with_required_findings(&[(Severity::Error, "syntax-check/missing-required-key")]),
+        ProbeFile::new(
+            "probe-default-shell-in-job-container-with-bash.yml",
+            GithubVerdict::Ran,
+        ),
     ],
 )
-.with_files_outside_the_workflows_directory(&[(
-    "probe-composite-step-shell-from-logical-expression/action.yml",
-    ".github/actions/probe-composite-step-shell-from-logical-expression/action.yml",
-)]);
+.with_files_outside_the_workflows_directory(&[
+    (
+        "probe-composite-step-shell-from-logical-expression/action.yml",
+        ".github/actions/probe-composite-step-shell-from-logical-expression/action.yml",
+    ),
+    (
+        "probe-composite-step-shell-empty/action.yml",
+        ".github/actions/probe-composite-step-shell-empty/action.yml",
+    ),
+    (
+        "probe-composite-step-without-shell/action.yml",
+        ".github/actions/probe-composite-step-without-shell/action.yml",
+    ),
+    (
+        "probe-composite-step-shell-empty-literal/action.yml",
+        ".github/actions/probe-composite-step-shell-empty-literal/action.yml",
+    ),
+    (
+        "probe-composite-step-shell-empty-on-windows/action.yml",
+        ".github/actions/probe-composite-step-shell-empty-on-windows/action.yml",
+    ),
+    (
+        "probe-composite-step-shell-empty-in-job-container/action.yml",
+        ".github/actions/probe-composite-step-shell-empty-in-job-container/action.yml",
+    ),
+]);
 
 const PROBE_DIRECTORIES: [&ProbeDirectory; 96] = [
     &ANCHORS_AND_EVENTS,

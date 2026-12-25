@@ -91,6 +91,9 @@ pub enum RefusalReason {
     ScriptShellStopsBeforeTheScript {
         line: u32,
     },
+    JobFailsOnItsEmptyDefaultShell {
+        line: u32,
+    },
     ScriptReadsNamesItCannotList {
         line: u32,
         form: UnlistedEnvironmentReadForm,
@@ -317,6 +320,7 @@ struct ScopedObstacle<'project> {
 enum Obstacle {
     ScriptShellIsUnchecked(UncheckedScriptShell),
     ScriptShellStopsBeforeTheScript,
+    JobFailsOnItsEmptyDefaultShell,
     ScriptReadsNamesItCannotList(UnlistedEnvironmentReadForm),
     ScriptLanguageWithoutReader(String),
     ScriptComesFromAnExpression,
@@ -699,6 +703,14 @@ impl<'project> EnvironmentIndex<'project> {
                 .unwrap_or(script_span)
         };
         let possible_shells = call_graph.possible_shells_of_step(site);
+        if possible_shells.is_empty() {
+            self.obstacles.push(ScopedObstacle {
+                chain,
+                span: script_span,
+                obstacle: Obstacle::JobFailsOnItsEmptyDefaultShell,
+            });
+            return;
+        }
         for choice in distinct_script_reader_choices(&possible_shells, &CustomShells::default()) {
             let language = match choice {
                 ScriptReaderChoice::ReadsTheScriptAs(language) => language,
@@ -1086,6 +1098,9 @@ impl<'project> EnvironmentIndex<'project> {
             Obstacle::ScriptShellStopsBeforeTheScript => {
                 RefusalReason::ScriptShellStopsBeforeTheScript { line }
             }
+            Obstacle::JobFailsOnItsEmptyDefaultShell => {
+                RefusalReason::JobFailsOnItsEmptyDefaultShell { line }
+            }
             Obstacle::ScriptReadsNamesItCannotList(form) => {
                 RefusalReason::ScriptReadsNamesItCannotList {
                     line,
@@ -1269,9 +1284,9 @@ fn unchecked_shell_description(shell: &UncheckedScriptShell) -> String {
         UncheckedScriptShell::UnknownCommand(UnknownStepShell::Undetermined(
             UndeterminedShell::RunDefaultsWrittenAsExpression,
         )) => "runs under run defaults written as an expression".to_owned(),
-        UncheckedScriptShell::UnknownCommand(UnknownStepShell::Undetermined(
-            UndeterminedShell::JobContainerUndetermined,
-        )) => "runs in a job whose container image is an expression or missing".to_owned(),
+        UncheckedScriptShell::UnknownCommand(
+            UnknownStepShell::DefaultInAnUndeterminedJobContainer,
+        ) => "runs in a job whose container image is an expression or missing".to_owned(),
         UncheckedScriptShell::UnknownCommand(UnknownStepShell::Undetermined(
             UndeterminedShell::CompositeStepWithoutShell,
         )) => "belongs to a composite action step without a shell".to_owned(),
@@ -1404,6 +1419,12 @@ fn refusal_wording(refusal: &RenameRefusal) -> DiagnosticWording {
         RefusalReason::ScriptShellStopsBeforeTheScript { line } => {
             DiagnosticWording::stating(format!(
                 "the run script on line {line} runs under a shell whose arguments stop it before it reads the script"
+            ))
+            .with_help("fix the shell, then rename again")
+        }
+        RefusalReason::JobFailsOnItsEmptyDefaultShell { line } => {
+            DiagnosticWording::stating(format!(
+                "the run script on line {line} never runs, and its job fails on an empty default shell"
             ))
             .with_help("fix the shell, then rename again")
         }

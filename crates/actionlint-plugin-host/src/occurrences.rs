@@ -417,9 +417,7 @@ fn script_templates(text: &str) -> Vec<types::ScriptTemplate> {
 fn written_shell_span(shell: EffectiveShell<'_>) -> Option<Span> {
     match shell {
         EffectiveShell::Selected { selection, .. } => Some(selection.span()),
-        EffectiveShell::RunnerDefault { .. }
-        | EffectiveShell::JobContainerDefault
-        | EffectiveShell::Undetermined(_) => None,
+        EffectiveShell::Default(_) | EffectiveShell::Undetermined(_) => None,
     }
 }
 

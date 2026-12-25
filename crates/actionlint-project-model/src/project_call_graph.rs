@@ -15,7 +15,9 @@ use crate::call_graph::{
 };
 use crate::inherited_environment::InheritedEnvironment;
 use crate::step_shells::PossibleStepShell;
-use crate::step_site_settings::{WorkspaceCheckout, initial_workspace_of_job};
+use crate::step_site_settings::{
+    DefaultShell, WorkspaceCheckout, default_shell_of_job, initial_workspace_of_job,
+};
 use crate::step_sites::{StepSite, index_step_sites};
 use crate::{DocumentId, DocumentOrigin, Project, ProjectDocument, StepReference, UsesLocation};
 
@@ -28,6 +30,7 @@ const GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS: CallerGrants<'static> = CallerGran
 pub struct StepSequenceInvocation<'project> {
     pub runner: RunnerKnowledge,
     pub operating_system: RunnerOperatingSystem,
+    pub default_shell: DefaultShell,
     pub environment: InheritedEnvironment<'project>,
     pub workspace_at_start: WorkspaceCheckout,
     pub called_through: Vec<UsesLocation>,
@@ -37,6 +40,7 @@ pub struct StepSequenceInvocation<'project> {
 struct SettingsGivenByCaller<'project> {
     runner: RunnerKnowledge,
     operating_system: RunnerOperatingSystem,
+    default_shell: DefaultShell,
     environment: InheritedEnvironment<'project>,
     workspace_at_start: WorkspaceCheckout,
 }
@@ -46,6 +50,7 @@ impl<'project> SettingsGivenByCaller<'project> {
         StepSequenceInvocation {
             runner: self.runner,
             operating_system: self.operating_system,
+            default_shell: self.default_shell,
             environment: self.environment,
             workspace_at_start: self.workspace_at_start,
             called_through,
@@ -194,6 +199,7 @@ impl<'project> ProjectCallGraph<'project> {
                 let given = SettingsGivenByCaller {
                     runner: caller_invocation.runner,
                     operating_system: caller_invocation.operating_system,
+                    default_shell: caller_invocation.default_shell,
                     environment: caller.inherited_environment(&caller_invocation),
                     workspace_at_start: caller.workspace_when_caller_runs(&caller_invocation),
                 };
@@ -386,6 +392,7 @@ fn job_invocation<'project>(
     StepSequenceInvocation {
         runner: runner_knowledge_of_job(job),
         operating_system: runner_operating_system_of_job(job),
+        default_shell: default_shell_of_job(job),
         environment: InheritedEnvironment::Known {
             blocks: workflow
                 .environment_variables
@@ -399,11 +406,15 @@ fn job_invocation<'project>(
 }
 
 fn invocation_by_unknown_caller<'project>() -> StepSequenceInvocation<'project> {
+    let runner = RunnerKnowledge::undetermined(
+        UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
+    );
     StepSequenceInvocation {
-        runner: RunnerKnowledge::undetermined(
-            UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
-        ),
+        runner,
         operating_system: RunnerOperatingSystem::Undetermined,
+        default_shell: DefaultShell::OfTheRunner {
+            platform: runner.platform,
+        },
         environment: InheritedEnvironment::IncludesUnknownCallerEnvironment { blocks: Vec::new() },
         workspace_at_start: WorkspaceCheckout::Undetermined,
         called_through: Vec::new(),

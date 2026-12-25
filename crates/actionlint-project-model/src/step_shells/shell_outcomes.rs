@@ -74,14 +74,14 @@ pub fn shell_outcomes(
                 PossibleStepShell::Unknown(
                     UnknownStepShell::RunnerDefaultOnUndeterminedPlatform(reason),
                 ) => UnknownScriptLanguageReason::RunnerPlatformUnknown { reason: *reason },
+                PossibleStepShell::Unknown(
+                    UnknownStepShell::DefaultInAnUndeterminedJobContainer,
+                ) => UnknownScriptLanguageReason::JobContainerUnknown,
                 PossibleStepShell::Unknown(UnknownStepShell::Undetermined(reason)) => {
                     match reason {
                         UndeterminedShell::CompositeStepWithoutShell => return None,
                         UndeterminedShell::RunDefaultsWrittenAsExpression => {
                             UnknownScriptLanguageReason::RunDefaultsSetAtRunTime
-                        }
-                        UndeterminedShell::JobContainerUndetermined => {
-                            UnknownScriptLanguageReason::JobContainerUnknown
                         }
                     }
                 }
@@ -97,9 +97,7 @@ fn written_shell<'source>(
 ) -> Option<&'source str> {
     match shell {
         EffectiveShell::Selected { selection, .. } => source.slice(selection.span()),
-        EffectiveShell::RunnerDefault { .. }
-        | EffectiveShell::JobContainerDefault
-        | EffectiveShell::Undetermined(_) => None,
+        EffectiveShell::Default(_) | EffectiveShell::Undetermined(_) => None,
     }
 }
 

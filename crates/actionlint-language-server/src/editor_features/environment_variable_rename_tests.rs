@@ -1322,10 +1322,12 @@ fn a_script_under_a_shell_from_a_matrix_renames_when_every_value_has_a_reader() 
     };
     let readable = text("[bash, sh]");
     let partly_readable = text("[bash, 'fish {0}']");
+    let empty = text("['']");
     similar_asserts::assert_eq!(
         actual: [
             renamed(&readable, "      HEAD_", "SOURCE_BRANCH"),
             renamed(&partly_readable, "      HEAD_", "SOURCE_BRANCH"),
+            renamed(&empty, "      HEAD_", "SOURCE_BRANCH"),
         ],
         expected: [
             with_occurrences_renamed(&readable, "HEAD_REF", &[0, 1], "SOURCE_BRANCH"),
@@ -1333,6 +1335,13 @@ fn a_script_under_a_shell_from_a_matrix_renames_when_every_value_has_a_reader() 
                 the run script on line 15 runs under shell "fish {{0}}", whose script language the server does not know
 
                 help: {BY_HAND}"#}),
+            RenameAnswer::Refused(
+                indoc! {"
+                    the run script on line 15 never runs, and its job fails on an empty default shell
+
+                    help: fix the shell, then rename again"}
+                .to_owned()
+            ),
         ]
     );
 }

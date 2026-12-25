@@ -254,7 +254,7 @@ fn preconditions_hold(
             ));
         }
         ScriptShell::Unchecked(UncheckedScriptShell::UnknownCommand(
-            UnknownStepShell::Undetermined(UndeterminedShell::JobContainerUndetermined),
+            UnknownStepShell::DefaultInAnUndeterminedJobContainer,
         )) => {
             return Err(Unevaluated::WithReason(
                 "in a job whose container image is an expression or missing".to_owned(),
