@@ -1,3 +1,7 @@
+use actionlint_github_actions_expressions::builtin_context_types::{
+    github_context_type, github_context_type_with_event, job_context_type, runner_context_type,
+    secrets_context_type, strategy_context_type, string_map_type,
+};
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
@@ -20,10 +24,6 @@ use crate::documents::ProjectDocument;
 use crate::github_event_payloads::documented_event_payload_type;
 use crate::project::Project;
 use crate::step_sites::{StepPosition, StepSite};
-use crate::typed_expressions::context_property_tables::{
-    github_context_type, github_context_type_with_event, job_context_type, runner_context_type,
-    secrets_context_type, strategy_context_type, string_map_type,
-};
 use crate::uses_sites::{UsesResolution, UsesSiteId};
 
 fn base_context_types() -> ContextTypes {

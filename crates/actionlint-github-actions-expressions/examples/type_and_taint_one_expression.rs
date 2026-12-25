@@ -1,3 +1,4 @@
+use actionlint_github_actions_expressions::builtin_context_types::github_context_type;
 use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_github_actions_expressions::syntax::parse_expression;
@@ -5,7 +6,6 @@ use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_i
 use actionlint_github_actions_expressions::type_inference::{
     ContextTypes, ExpressionEnvironment, analyze_expression,
 };
-use actionlint_github_actions_expressions::value_types::ObjectType;
 
 const EXPRESSION_OF_A_RUN_SCRIPT: &str =
     "format('{0} by {1}', github.event.pull_request.title, github.actor)";
@@ -17,8 +17,8 @@ fn main() {
 fn type_and_taint_of_the_expression() -> String {
     let parsed = parse_expression(EXPRESSION_OF_A_RUN_SCRIPT);
 
-    let context_types = ContextTypes::new()
-        .with_context(ContextName::Github, ObjectType::loose().into_value_type());
+    let context_types =
+        ContextTypes::new().with_context(ContextName::Github, github_context_type());
     let environment = ExpressionEnvironment {
         availability: ExpressionSite::JobStepRunScript.availability(),
         context_types: &context_types,

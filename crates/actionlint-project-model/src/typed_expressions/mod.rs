@@ -1,5 +1,4 @@
 mod call_graph_and_typed_expressions;
-mod context_property_tables;
 mod context_typing;
 mod expression_occurrences;
 mod outputs_of_unavailable_callees;

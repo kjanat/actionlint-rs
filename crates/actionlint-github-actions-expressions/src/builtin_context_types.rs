@@ -1,4 +1,4 @@
-use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
+use crate::value_types::{ObjectType, ValueType};
 
 /// The property tables follow `BuiltinGlobalVariableTypes` in the Go implementation.
 ///
@@ -76,11 +76,11 @@ fn string_properties(object: ObjectType, names: &[&'static str]) -> ObjectType {
     object.with_properties(names.iter().map(|name| (*name, ValueType::String)))
 }
 
-pub(crate) fn github_context_type() -> ValueType {
+pub fn github_context_type() -> ValueType {
     github_context_type_with_event(ObjectType::loose().into_value_type())
 }
 
-pub(crate) fn github_context_type_with_event(event: ValueType) -> ValueType {
+pub fn github_context_type_with_event(event: ValueType) -> ValueType {
     string_properties(ObjectType::strict(), GITHUB_STRING_PROPERTIES)
         .with_property("artifact_cache_size_limit", ValueType::Number)
         .with_property("ref_protected", ValueType::Boolean)
@@ -88,11 +88,11 @@ pub(crate) fn github_context_type_with_event(event: ValueType) -> ValueType {
         .into_value_type()
 }
 
-pub(crate) fn runner_context_type() -> ValueType {
+pub fn runner_context_type() -> ValueType {
     string_properties(ObjectType::strict(), RUNNER_STRING_PROPERTIES).into_value_type()
 }
 
-pub(crate) fn job_context_type() -> ValueType {
+pub fn job_context_type() -> ValueType {
     let container = string_properties(ObjectType::strict(), &["id", "network"]);
     let service = string_properties(ObjectType::strict(), &["id", "network"]).with_property(
         "ports",
@@ -108,7 +108,7 @@ pub(crate) fn job_context_type() -> ValueType {
         .into_value_type()
 }
 
-pub(crate) fn strategy_context_type() -> ValueType {
+pub fn strategy_context_type() -> ValueType {
     ObjectType::loose()
         .with_property("fail-fast", ValueType::Boolean)
         .with_property("job-index", ValueType::Number)
@@ -117,7 +117,7 @@ pub(crate) fn strategy_context_type() -> ValueType {
         .into_value_type()
 }
 
-pub(crate) fn secrets_context_type() -> ValueType {
+pub fn secrets_context_type() -> ValueType {
     string_properties(
         ObjectType::map_of(ValueType::String),
         GITHUB_SUPPLIED_SECRETS,
@@ -125,6 +125,6 @@ pub(crate) fn secrets_context_type() -> ValueType {
     .into_value_type()
 }
 
-pub(crate) fn string_map_type() -> ValueType {
+pub fn string_map_type() -> ValueType {
     ObjectType::map_of(ValueType::String).into_value_type()
 }
