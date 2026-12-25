@@ -183,11 +183,12 @@ pub fn shell_language<'shells>(
         })
 }
 
-/// A built-in shell name written in another case, such as `BASH`.
-pub fn is_a_built_in_shell_name_in_another_case(command_line: &str) -> bool {
+/// The program is a built-in shell name written in another case, such as `BASH` in `BASH -e {0}`.
+pub fn program_is_a_built_in_shell_name_in_another_case(command_line: &str) -> bool {
+    let program = shell_program(command_line);
     BUILTIN_SHELL_LANGUAGES
         .into_iter()
-        .any(|name| name.eq_ignore_ascii_case(command_line) && name != command_line)
+        .any(|name| name.eq_ignore_ascii_case(program) && name != program)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -308,12 +309,27 @@ mod tests {
     }
 
     #[test]
-    fn only_a_whole_built_in_shell_name_in_another_case_counts_as_one() {
-        let in_another_case: Vec<&str> = ["bash", "BASH", "Pwsh", "BASH -e {0}", "DASH", ""]
-            .into_iter()
-            .filter(|command_line| is_a_built_in_shell_name_in_another_case(command_line))
-            .collect();
-        similar_asserts::assert_eq!(actual: in_another_case, expected: ["BASH", "Pwsh"]);
+    fn a_program_that_is_a_built_in_shell_name_in_another_case_counts_with_and_without_arguments() {
+        let in_another_case: Vec<&str> = [
+            "bash",
+            "BASH",
+            "Pwsh",
+            "bash -E {0}",
+            "BASH -e {0}",
+            "Bash --noprofile {0}",
+            "env BASH {0}",
+            "/usr/bin/BASH {0}",
+            "BASH5 {0}",
+            "DASH",
+            "",
+        ]
+        .into_iter()
+        .filter(|command_line| program_is_a_built_in_shell_name_in_another_case(command_line))
+        .collect();
+        similar_asserts::assert_eq!(
+            actual: in_another_case,
+            expected: ["BASH", "Pwsh", "BASH -e {0}", "Bash --noprofile {0}"]
+        );
     }
 
     #[test]

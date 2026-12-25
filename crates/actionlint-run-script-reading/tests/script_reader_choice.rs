@@ -82,7 +82,7 @@ fn the_shell_of_a_step_picks_the_reader_of_its_language() {
                   - run: a
                   - shell: python
                     run: b
-                  - shell: PowerShell -command ". '{0}'"
+                  - shell: powershell -command ". '{0}'"
                     run: c
                   - shell: node {0}
                     run: d
@@ -140,7 +140,7 @@ fn the_shell_of_a_step_picks_the_reader_of_its_language() {
         expected: [
             reads(ScriptReaderLanguage::PosixShell(ShellDialect::Bash)),
             reads(ScriptReaderLanguage::Python),
-            without_reader("PowerShell -command \". '{0}'\"", "powershell"),
+            without_reader("powershell -command \". '{0}'\"", "powershell"),
             reads(ScriptReaderLanguage::JavaScript),
             ScriptReaderChoice::LanguageWithoutReader {
                 command: "lua {0}".to_owned(),
@@ -183,18 +183,20 @@ fn a_built_in_shell_name_in_another_case_has_no_reader_on_a_linux_runner() {
                   - run: a
                     shell: BASH
                   - run: b
+                    shell: BASH -e {0}
+                  - run: c
                     shell: PYTHON
               macos:
                 runs-on: macos-latest
                 steps:
-                  - run: c
-                    shell: BASH
+                  - run: d
+                    shell: BASH -e {0}
               container:
                 runs-on: ubuntu-latest
                 container: node:22
                 steps:
-                  - run: d
-                    shell: BASH
+                  - run: e
+                    shell: BASH -e {0}
         "#},
     );
     let shells = CustomShells::new(vec![CustomShell::new(
@@ -202,13 +204,17 @@ fn a_built_in_shell_name_in_another_case_has_no_reader_on_a_linux_runner() {
         ScriptLanguage::new("python").unwrap(),
     )]);
     let bash = reads(ScriptReaderLanguage::PosixShell(ShellDialect::Bash));
+    let without_a_program = |command: &str| {
+        ScriptReaderChoice::Unread(UncheckedScriptShell::UnsupportedInvocation {
+            command: command.to_owned(),
+            reason: UnsupportedShellInvocation::UnrecognizedInterpreter,
+        })
+    };
     similar_asserts::assert_eq!(
         actual: choices(builder, &shells),
         expected: [
-            ScriptReaderChoice::Unread(UncheckedScriptShell::UnsupportedInvocation {
-                command: "BASH".to_owned(),
-                reason: UnsupportedShellInvocation::UnrecognizedInterpreter,
-            }),
+            without_a_program("BASH"),
+            without_a_program("BASH -e {0}"),
             reads(ScriptReaderLanguage::Python),
             bash.clone(),
             bash,

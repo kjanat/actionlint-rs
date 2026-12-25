@@ -405,6 +405,82 @@ fn a_built_in_shell_name_in_another_case_is_unknown_on_a_linux_runner() {
     );
 }
 
+/// The runner looks up the text before the first space of a shell, and only then reads the
+/// arguments.
+///
+/// - the lookup: [`ScriptHandler.cs`, lines 224 to 227][lookup]
+/// - the check for `{0}`: [`ScriptHandler.cs`, line 243][placeholder]
+///
+/// [lookup]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/ScriptHandler.cs#L224-L227
+/// [placeholder]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/ScriptHandler.cs#L243
+#[test]
+fn a_built_in_shell_name_in_another_case_before_arguments_is_unknown_on_a_linux_runner() {
+    let reported = |workflow: &str| -> Vec<(String, String, Option<String>)> {
+        workflow_findings(workflow, RULE)
+            .into_iter()
+            .map(|finding| (finding.text, finding.message, finding.help))
+            .collect()
+    };
+    let without_a_program = |program: &str, help: &str| {
+        vec![(
+            program.to_owned(),
+            format!("a Linux runner finds no program \"{program}\" and fails the step"),
+            Some(help.to_owned()),
+        )]
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            "BASH -e {0}",
+            "BASH -e",
+            "Bash --nrc {0}",
+            "Cmd /C {0}",
+            "bash -E {0}",
+        ]
+        .map(|shell| reported(&workflow_with_shell(shell))),
+        expected: [
+            without_a_program("BASH", "write bash"),
+            without_a_program("BASH", "write bash"),
+            without_a_program("Bash", "write bash"),
+            without_a_program(
+                "Cmd",
+                "use one of \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path",
+            ),
+            Vec::new(),
+        ]
+    );
+    let workflow_default = |shell: &str| {
+        formatdoc! {r#"
+            on: push
+            defaults: {{run: {{shell: "{shell}"}}}}
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#}
+    };
+    for (written, fixed) in [
+        (
+            workflow_with_shell("BASH -e {0}"),
+            workflow_with_shell("bash -e {0}"),
+        ),
+        (
+            workflow_default("BASH -e {0}"),
+            workflow_default("bash -e {0}"),
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: applied_workflow_fixes(&written, RULE),
+            expected: [applied_fix(
+                "Rename \"BASH\" to \"bash\"",
+                FixApplicability::Safe,
+                &fixed,
+                &[],
+            )]
+        );
+    }
+}
+
 #[test]
 fn a_default_shell_in_another_case_is_unknown_on_the_linux_runner_of_its_job() {
     let workflow = indoc! {r#"

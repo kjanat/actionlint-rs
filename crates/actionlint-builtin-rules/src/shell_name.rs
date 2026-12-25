@@ -97,6 +97,35 @@ impl Rule for ShellName {
         // [split-shell]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandlerHelpers.cs#L72
         // [reject-arguments]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandler.cs#L245
         let (command, arguments) = text.split_once(' ').unwrap_or((text, ""));
+        if context
+            .inherited()
+            .program_lookup
+            .misses_the_program_of(text)
+        {
+            let program_span = source_span_of_command_bytes(
+                context.scope().document.source().slice(selection.span),
+                selection,
+                0..command.len(),
+            );
+            let on_linux = SHELLS_ON_MAC_OS_OR_LINUX;
+            let name = command.to_ascii_lowercase();
+            let help = if on_linux.contains(&name.as_str()) {
+                format!("write {name}")
+            } else {
+                shells_to_use_instead(on_linux)
+            };
+            report_with_fix_when_available(
+                report,
+                &UNKNOWN_SHELL_NAME,
+                program_span,
+                DiagnosticWording::stating(format!(
+                    "a Linux runner finds no program \"{command}\" and fails the step"
+                ))
+                .with_help(help),
+                close_spelling_rename(context, program_span, command, on_linux.iter().copied()),
+            );
+            return;
+        }
         let arguments = arguments.trim_start();
         if !arguments.is_empty() {
             if !arguments.contains(SCRIPT_PATH_PLACEHOLDER) {
@@ -129,30 +158,7 @@ impl Rule for ShellName {
         }
         let platform = context.inherited().runner.platform;
         let available = shells_on(platform);
-        let name = command.to_ascii_lowercase();
-        if available.contains(&name.as_str()) {
-            if context
-                .inherited()
-                .program_lookup
-                .misses_the_program_of(command)
-            {
-                let on_linux = SHELLS_ON_MAC_OS_OR_LINUX;
-                let help = if on_linux.contains(&name.as_str()) {
-                    format!("write {name}")
-                } else {
-                    shells_to_use_instead(on_linux)
-                };
-                report_with_fix_when_available(
-                    report,
-                    &UNKNOWN_SHELL_NAME,
-                    selection.span,
-                    DiagnosticWording::stating(format!(
-                        "a Linux runner finds no program \"{command}\" and fails the step"
-                    ))
-                    .with_help(help),
-                    close_spelling_rename(context, selection.span, text, on_linux.iter().copied()),
-                );
-            }
+        if available.contains(&command.to_ascii_lowercase().as_str()) {
             return;
         }
         let platform_clause = match platform {

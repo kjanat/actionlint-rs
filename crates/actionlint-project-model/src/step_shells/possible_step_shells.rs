@@ -10,7 +10,7 @@ use actionlint_workflow_documents::model_queries::{
 };
 
 use crate::step_shells::script_languages::{
-    CustomShells, ShellLanguage, is_a_built_in_shell_name_in_another_case, shell_language,
+    CustomShells, ShellLanguage, program_is_a_built_in_shell_name_in_another_case, shell_language,
 };
 use crate::step_shells::shell_invocation::{
     ShellArgumentPlatform, ShellCommandOrigin, ShellInvocation, UnsupportedShellInvocation,
@@ -46,9 +46,11 @@ pub struct StepShellCommandLine {
 ///
 /// - [run 51735185031][uppercase-bash]
 /// - the lookup of the name as written: [`WhichUtil.cs`, line 98][lookup]
+/// - the same lookup for a shell with arguments: [`ScriptHandler.cs`, lines 224 to 227][split]
 ///
 /// [uppercase-bash]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185031
 /// [lookup]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Sdk/Util/WhichUtil.cs#L98
+/// [split]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/ScriptHandler.cs#L224-L227
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShellProgramLookup {
     AsWritten,
@@ -76,7 +78,7 @@ impl ShellProgramLookup {
     }
 
     pub fn misses_the_program_of(self, command_line: &str) -> bool {
-        self == Self::AsWritten && is_a_built_in_shell_name_in_another_case(command_line)
+        self == Self::AsWritten && program_is_a_built_in_shell_name_in_another_case(command_line)
     }
 }
 
