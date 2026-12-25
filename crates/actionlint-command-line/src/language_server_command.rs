@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use actionlint::{CalendarDate, CheckEnvironment, CommandLineSettings, ConfigurationChoice};
 use actionlint_language_server::{LanguageServerHost, ServerExit, serve};
+use actionlint_native_host_implementations::clock::{SystemClock, today_in_utc};
 use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
 use fujo::{Command, Flag, Required};
 use lsp_server::Connection;
@@ -12,7 +13,7 @@ use crate::project_input_flags::{
     with_downloaded_enforced_policies,
 };
 use crate::runner_input_flags::{
-    RunnerInputFlags, read_runner_snapshot, runner_host_inputs, runner_input_flags, today_in_utc,
+    RunnerInputFlags, read_runner_snapshot, runner_host_inputs, runner_input_flags,
 };
 
 fujo::inputs! {
@@ -37,7 +38,7 @@ impl LanguageServerHost for NativeCheckHost {
     }
 
     fn today(&self) -> CalendarDate {
-        today_in_utc()
+        today_in_utc(&SystemClock)
     }
 }
 

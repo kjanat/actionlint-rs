@@ -2,10 +2,15 @@ mod actions;
 mod call_chain_outcome;
 mod call_graph;
 pub mod cancellation;
+mod document_classification;
 mod documents;
 mod evaluation_points;
 pub mod github_event_payloads;
+pub mod github_remote_files;
+pub mod host_ports;
+pub mod hosts_without_effects;
 mod inherited_environment;
+pub mod loading;
 mod project;
 mod project_call_graph;
 mod repository_files;
@@ -29,6 +34,7 @@ pub use crate::call_graph::{
     PermissionGrant, WorkflowCallSite, WorkflowCallTrigger, WorkflowInvocation,
     workflow_call_configuration, workflow_call_sites_of,
 };
+pub use crate::document_classification::{classify_discovered_file, classify_named_file};
 pub use crate::documents::{
     DocumentId, DocumentLayout, DocumentOrigin, DocumentProblems, DocumentRole, JobReference,
     ProjectDocument, StepReference,
@@ -46,9 +52,7 @@ pub use crate::step_site_settings::{
     EffectiveShell, EffectiveWorkingDirectory, SettingOrigin, StepCheckout, UndeterminedShell,
     WorkspaceCheckout, step_checkout,
 };
-pub use crate::step_sites::{
-    StepPosition, StepSite, step_site_at, step_sites_of, steps_of_sequence_owner,
-};
+pub use crate::step_sites::{StepPosition, StepSite, step_sites_of, steps_of_sequence_owner};
 pub use crate::unavailable_references::{
     CachedAnswerAfterRefetchFailure, ReferenceUnavailability, UnavailableReference,
 };

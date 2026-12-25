@@ -17,13 +17,12 @@ use actionlint::{
     CheckEnvironment, CommandLineSettings, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
     PluginSupport, RemoteFileCachePolicy, RemoteRepositoryFiles, RepositoryFileScope,
 };
-use actionlint_host_interfaces::{
-    FileSystem, GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
-};
 use actionlint_language_server::{
     AnalysisNote, AnalysisSnapshot, ClientMessageOutcome, JsonRpcMessage, LanguageServerSession,
     RemoteDocumentFiles, ServerExit, WithoutRemoteDocumentFiles, analyze_snapshot,
 };
+use actionlint_project_model::host_ports::{FileSystem, GitRepository};
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
 use serde_json::{Value, json};
 
 pub(crate) const WORKSPACE_URI: &str = "file:///workspace";
@@ -38,22 +37,6 @@ pub(crate) fn disk(files: &[(&str, &str)]) -> InMemoryFileSystem {
         .fold(InMemoryFileSystem::new(), |disk, (path, text)| {
             disk.with_file(&format!("/workspace/{path}"), *text)
         })
-}
-
-pub(crate) struct NoGitRepository;
-
-impl GitRepository for NoGitRepository {
-    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
-        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
-    }
-
-    fn paths_matched_by_ignore_files(
-        &self,
-        _directory: &Path,
-        _paths: &[String],
-    ) -> Result<GitIgnoreFileMatches, GitError> {
-        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
-    }
 }
 
 pub(crate) fn no_remote_files(

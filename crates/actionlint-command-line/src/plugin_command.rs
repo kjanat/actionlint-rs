@@ -14,7 +14,7 @@ use actionlint::{
 };
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
 use actionlint_native_host_implementations::user_cache_directory::default_cache_directory;
-use actionlint_project_discovery::display_path_from_working_directory;
+use actionlint_project_model::host_ports::display_path_from_working_directory;
 use fujo::{CliError, Command, arg, flag, group};
 use serde::Serialize;
 

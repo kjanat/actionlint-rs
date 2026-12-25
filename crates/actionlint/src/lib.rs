@@ -57,13 +57,6 @@ pub use crate::enforced_lifecycle_policies::{
     DownloadedPolicyDocuments, EnforcedLifecyclePolicyError, EnforcedLifecyclePolicyProblem,
 };
 pub use actionlint_analysis_engine::{AnalysisReport, analyze, unavailability_reason};
-pub use actionlint_host_interfaces::{
-    CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS, FileSystem, GitRepository,
-    HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody, InMemoryFileSystem,
-    InMemoryRemoteRepositoryFiles, NamedReferenceFreshness, NetworkAccess, RemoteFileCachePolicy,
-    RemoteFileContent, RemoteFileLocation, RemoteRepositoryFiles, RemoteRetrievalFailure,
-    RemoteRevision, RevisionResolution,
-};
 #[cfg(not(target_arch = "wasm32"))]
 pub use actionlint_plugin_host::{
     PluginCallFailure, PluginFailureCause, PluginLoadError, PluginProtocolViolation,
@@ -73,6 +66,16 @@ pub use actionlint_plugin_registry::{PluginReference, PluginResolutionError};
 pub use actionlint_project_model::RepositoryFileScope;
 pub use actionlint_project_model::cancellation::{
     AnalysisCancellation, AnalysisCancellationRequester, AnalysisCancelled,
+};
+pub use actionlint_project_model::host_ports::{
+    CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS, FileSystem, GitRepository,
+    HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody,
+    NamedReferenceFreshness, NetworkAccess, RemoteFileCachePolicy, RemoteFileContent,
+    RemoteFileLocation, RemoteRepositoryFiles, RemoteRetrievalFailure, RemoteRevision,
+    RevisionResolution,
+};
+pub use actionlint_project_model::hosts_without_effects::{
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
 };
 pub use actionlint_report_rendering::{
     JsonIncompletenessNote, JsonReport, ProjectAnalysis, TerminalColors, json_report,

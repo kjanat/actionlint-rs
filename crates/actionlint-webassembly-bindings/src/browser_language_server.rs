@@ -10,15 +10,15 @@ use actionlint::{
     CalendarDate, CheckEnvironment, CommandLineSettings, PluginSupport, RemoteFileCachePolicy,
     RemoteRepositoryFiles, RepositoryFileScope, RunnerHostInputs,
 };
-use actionlint_host_interfaces::{
-    DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure,
-    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
-};
 use actionlint_language_server::{
     AnalysisNote, AnalysisSnapshot, ClientMessageOutcome, JsonRpcMessage, JsonRpcNotification,
     JsonRpcRequest, JsonRpcResponse, LanguageServerSession, LanguageServerSessionError, RequestId,
     ResponseOutcome, WithoutRemoteDocumentFiles, analyze_snapshot,
 };
+use actionlint_project_model::host_ports::{
+    DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure,
+};
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
 use serde::{Deserialize, Serialize};
 
 use crate::lint_result::{
@@ -73,22 +73,6 @@ struct LogMessageParams {
     #[serde(rename = "type")]
     kind: i32,
     message: String,
-}
-
-struct NoGitRepository;
-
-impl GitRepository for NoGitRepository {
-    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
-        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
-    }
-
-    fn paths_matched_by_ignore_files(
-        &self,
-        _directory: &Path,
-        _paths: &[String],
-    ) -> Result<GitIgnoreFileMatches, GitError> {
-        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
-    }
 }
 
 struct EmptyWorkspaceFolders<'roots> {

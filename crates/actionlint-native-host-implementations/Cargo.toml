@@ -12,19 +12,16 @@ layer          = 3
 compile-target = "native"
 
 [dependencies]
-actionlint-host-interfaces = { workspace = true }
-dirs                       = { workspace = true }
-serde                      = { workspace = true }
-serde_json                 = { workspace = true }
-sha2                       = { workspace = true }
-ureq                       = { workspace = true }
+actionlint-project-model = { workspace = true }
+dirs                     = { workspace = true }
+serde                    = { workspace = true }
+serde_json               = { workspace = true }
+sha2                     = { workspace = true }
+ureq                     = { workspace = true }
 
 [dev-dependencies]
-actionlint-project-discovery    = { workspace = true }
-actionlint-project-model        = { workspace = true }
-actionlint-reference-resolution = { workspace = true }
-indoc                           = { workspace = true }
-similar-asserts.workspace       = true
+indoc                     = { workspace = true }
+similar-asserts.workspace = true
 
 [lints]
 workspace = true

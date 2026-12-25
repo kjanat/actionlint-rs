@@ -47,7 +47,7 @@ pub(crate) fn index_step_sites(project: &Project) -> Vec<StepSite<'_>> {
         .collect()
 }
 
-pub fn step_site_at(document: &ProjectDocument, step_span: Span) -> Option<StepSite<'_>> {
+pub(crate) fn step_site_at(document: &ProjectDocument, step_span: Span) -> Option<StepSite<'_>> {
     step_sites_of_document(document)
         .into_iter()
         .find(|site| site.step.span == step_span)

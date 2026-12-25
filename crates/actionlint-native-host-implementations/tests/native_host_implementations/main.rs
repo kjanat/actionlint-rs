@@ -3,18 +3,20 @@ mod remote_file_disk_cache;
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-#[cfg(unix)]
-use actionlint_host_interfaces::GitError;
-use actionlint_host_interfaces::{
-    DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
-    FileSystemFailure, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode,
-    GitRepository, GitWorkingTreeListing,
-};
-use actionlint_native_host_implementations::clock::{Clock, SystemClock};
+use actionlint_native_host_implementations::clock::{Clock, SystemClock, today_in_utc};
 use actionlint_native_host_implementations::git_command_line::GitCommandLine;
+use actionlint_native_host_implementations::github_remote_files_with_disk_cache::github_token_from_environment;
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
+#[cfg(unix)]
+use actionlint_project_model::host_ports::GitError;
+use actionlint_project_model::host_ports::{
+    BearerToken, DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem,
+    FileSystemError, FileSystemFailure, GitFileMode, GitIgnoreFileMatches, GitListedFile,
+    GitRecordedMode, GitRepository, GitWorkingTreeListing,
+};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use std::collections::BTreeSet;
 
 #[cfg(unix)]
@@ -424,4 +426,44 @@ fn a_failed_ignore_check_is_an_error_with_the_git_output() {
 fn the_system_clock_reads_the_current_time() {
     let before = SystemTime::now();
     assert!(SystemClock.now() >= before);
+}
+
+struct FixedClock(SystemTime);
+
+impl Clock for FixedClock {
+    fn now(&self) -> SystemTime {
+        self.0
+    }
+}
+
+#[test]
+fn today_changes_at_midnight_in_utc_and_a_clock_before_1970_reads_as_the_first_day_of_1970() {
+    let midnight = UNIX_EPOCH + Duration::from_secs(20_000 * 24 * 60 * 60);
+    let second = Duration::from_secs(1);
+    similar_asserts::assert_eq!(
+        actual: [midnight - second, midnight, UNIX_EPOCH, UNIX_EPOCH - second]
+            .map(|time| Some(today_in_utc(&FixedClock(time)))),
+        expected: ["2024-10-03", "2024-10-04", "1970-01-01", "1970-01-01"].map(CalendarDate::parse)
+    );
+}
+
+#[test]
+fn tokens_come_from_gh_token_then_github_token() {
+    let environment = |gh: &'static str, github: &'static str| {
+        move |name: &str| match name {
+            "GH_TOKEN" => Some(gh.to_owned()),
+            "GITHUB_TOKEN" => Some(github.to_owned()),
+            _ => None,
+        }
+    };
+    similar_asserts::assert_eq!(
+        actual: github_token_from_environment(environment("first", "second")),
+        expected: BearerToken::new("first")
+    );
+    similar_asserts::assert_eq!(
+        actual: github_token_from_environment(environment("", "second")),
+        expected: BearerToken::new("second")
+    );
+    similar_asserts::assert_eq!(actual: github_token_from_environment(environment("", "")), expected: None);
+    similar_asserts::assert_eq!(actual: github_token_from_environment(|_| None), expected: None);
 }

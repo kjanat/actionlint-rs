@@ -1,12 +1,12 @@
 use std::path::PathBuf;
 
 use actionlint::InMemoryRemoteRepositoryFiles;
-use actionlint_host_interfaces::{
-    CommitId, CommittedFileLocation, RemoteCommit, RemoteRepository, RemoteRepositoryHost,
-    RemoteRevision,
-};
 use actionlint_language_server::{
     RemoteDocumentFilesBelowTheProjectCache, RemoteDocumentFilesInDirectory, file_uri_of_path,
+};
+use actionlint_project_model::host_ports::{
+    CommitId, CommittedFileLocation, RemoteCommit, RemoteRepository, RemoteRepositoryHost,
+    RemoteRevision,
 };
 use serde_json::{Value, json};
 

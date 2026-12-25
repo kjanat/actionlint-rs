@@ -10,25 +10,7 @@ use actionlint::{
 use actionlint_diagnostic::{
     FixApplicability, FixSelection, SourceEditability, apply_text_edits, plan_fixes,
 };
-use actionlint_host_interfaces::{
-    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
-};
-
-struct OutsideGit;
-
-impl GitRepository for OutsideGit {
-    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
-        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
-    }
-
-    fn paths_matched_by_ignore_files(
-        &self,
-        _directory: &Path,
-        _paths: &[String],
-    ) -> Result<GitIgnoreFileMatches, GitError> {
-        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
-    }
-}
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
 
 fn no_remote_files(
     _policy: RemoteFileCachePolicy,
@@ -52,7 +34,7 @@ fn check(path: &str, text: &str) -> CheckedProject {
     let mut checked = check_paths_with_configuration(
         &CheckEnvironment {
             file_system: &file_system,
-            git: &OutsideGit,
+            git: &NoGitRepository,
             platform_cache_directory: Some(PathBuf::from("cache")),
             remote_files: &no_remote_files,
             plugins: PluginSupport::RunComponents(PluginRuntime::new(

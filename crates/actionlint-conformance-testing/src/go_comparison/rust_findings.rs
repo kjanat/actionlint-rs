@@ -9,11 +9,11 @@ use actionlint::{
     RepositoryFileScope, RunnerHostInputs, RunnerProviderChoice, RunnerTarget, WorkflowService,
     WorkflowServiceProblem, check_paths_with_configuration, json_report,
 };
-use actionlint_host_interfaces::{
-    CommittedFileLocation, GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
-    RemoteFileContent, RemoteRepositoryFiles, RemoteRetrievalFailure, RemoteRevision,
-    RevisionResolution,
+use actionlint_project_model::host_ports::{
+    CommittedFileLocation, RemoteFileContent, RemoteRepositoryFiles, RemoteRetrievalFailure,
+    RemoteRevision, RevisionResolution,
 };
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
 
 use super::finding_differences::FindingPosition;
 use super::recorded_go_findings::{
@@ -283,22 +283,6 @@ pub enum RustFindingsError {
     },
 }
 
-struct WorkingTreeOutsideGit;
-
-impl GitRepository for WorkingTreeOutsideGit {
-    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
-        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
-    }
-
-    fn paths_matched_by_ignore_files(
-        &self,
-        _directory: &Path,
-        _paths: &[String],
-    ) -> Result<GitIgnoreFileMatches, GitError> {
-        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
-    }
-}
-
 struct OfflineWithEmptyCache;
 
 impl RemoteRepositoryFiles for OfflineWithEmptyCache {
@@ -501,7 +485,7 @@ pub fn observe_rust_findings(
     }
     let environment = CheckEnvironment {
         file_system: &file_system,
-        git: &WorkingTreeOutsideGit,
+        git: &NoGitRepository,
         platform_cache_directory: Some(PathBuf::from(CACHE_DIRECTORY)),
         remote_files: &offline_with_empty_cache,
         plugins: match &check_inputs.plugins {

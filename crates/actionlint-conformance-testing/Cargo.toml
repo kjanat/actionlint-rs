@@ -17,7 +17,7 @@ name    = "comparison_against_go_findings"
 
 [dependencies]
 actionlint                    = { workspace = true }
-actionlint-host-interfaces    = { workspace = true }
+actionlint-project-model      = { workspace = true }
 actionlint-rule-api           = { workspace = true }
 actionlint-source-text        = { workspace = true }
 actionlint-suppression-policy = { workspace = true }

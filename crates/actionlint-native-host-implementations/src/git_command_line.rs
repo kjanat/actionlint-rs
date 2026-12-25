@@ -3,7 +3,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use actionlint_host_interfaces::{
+use actionlint_project_model::host_ports::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
 };
 

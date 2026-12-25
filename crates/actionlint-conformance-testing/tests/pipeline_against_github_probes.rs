@@ -7,7 +7,7 @@ use actionlint::source_text::SourceId;
 use actionlint::{
     InMemoryFileSystem, InMemoryRemoteRepositoryFiles, check_paths, evaluation_point_of,
 };
-use actionlint_host_interfaces::{
+use actionlint_project_model::host_ports::{
     GitError, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
     GitWorkingTreeListing, RemoteFileLocation, RemoteRepository, RemoteRepositoryHost,
     RemoteRevision,

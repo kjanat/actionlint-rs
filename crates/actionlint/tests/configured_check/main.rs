@@ -31,15 +31,15 @@ use actionlint::{
 };
 use actionlint::{PolicyNetworkAccess, acquire_enforced_lifecycle_policies};
 use actionlint_glob_matching::parse_runner_label_pattern;
-use actionlint_host_interfaces::{
-    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, HttpClient, HttpFailure,
-    HttpGetRequest, HttpResponse, HttpResponseBody, RemoteFileLocation, RemoteRepository,
-    RemoteRepositoryHost, RemoteRevision,
-};
 use actionlint_plugin_host::compiled_plugins_for_tests::{
     host_protocol_probe_plugin_component, rshellcheck_plugin_component,
     step_name_required_plugin_component,
 };
+use actionlint_project_model::host_ports::{
+    HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody, RemoteFileLocation,
+    RemoteRepository, RemoteRepositoryHost, RemoteRevision,
+};
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleRuleLevel,
     LifecycleSubject, NotificationSeverity, NotificationStart, ServerVersion, WorkflowService,
@@ -60,22 +60,6 @@ use located_text::{
     rules_and_located_texts_of_each_incompleteness_note,
     text_before_on_the_line_and_text_under_the_span,
 };
-
-struct OutsideGit;
-
-impl GitRepository for OutsideGit {
-    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
-        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
-    }
-
-    fn paths_matched_by_ignore_files(
-        &self,
-        _directory: &Path,
-        _paths: &[String],
-    ) -> Result<GitIgnoreFileMatches, GitError> {
-        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
-    }
-}
 
 const WORKFLOW: &str = indoc! {r#"
     on: push
@@ -139,7 +123,7 @@ fn environment<'host>(
 ) -> CheckEnvironment<'host> {
     CheckEnvironment {
         file_system,
-        git: &OutsideGit,
+        git: &NoGitRepository,
         platform_cache_directory,
         remote_files,
         plugins: PluginSupport::RunComponents(PluginRuntime::new(

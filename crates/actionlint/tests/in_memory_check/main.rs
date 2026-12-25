@@ -6,10 +6,10 @@ use actionlint::{
     InMemoryRemoteRepositoryFiles, PluginReference, RemoteFileCachePolicy, RemoteRepositoryFiles,
     check_in_memory_files,
 };
-use actionlint_host_interfaces::{
+use actionlint_project_model::DocumentOrigin;
+use actionlint_project_model::host_ports::{
     RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
 };
-use actionlint_project_model::DocumentOrigin;
 
 #[path = "../shared_support/located_text.rs"]
 mod located_text;

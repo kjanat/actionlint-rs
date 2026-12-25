@@ -2,15 +2,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
 
 use actionlint::{CommandLineSettings, InMemoryFileSystem, RemoteRepositoryFiles};
-use actionlint_host_interfaces::{
+use actionlint_project_model::host_ports::{
     CommittedFileLocation, RemoteFileContent, RemoteRetrievalFailure, RemoteRevision,
     RevisionResolution,
 };
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
 
 use crate::{
-    NoGitRepository, RECEIVE_DEADLINE, RemoteFilesForCheck, SWAPPED_ARGUMENTS, ServerExit,
-    TestHost, WORKFLOW_URI, WORKFLOW_WITH_SWAPPED_ARGUMENTS, publication, run_server,
-    workspace_parameters,
+    RECEIVE_DEADLINE, RemoteFilesForCheck, SWAPPED_ARGUMENTS, ServerExit, TestHost, WORKFLOW_URI,
+    WORKFLOW_WITH_SWAPPED_ARGUMENTS, publication, run_server, workspace_parameters,
 };
 
 const REMOTE_STEP: &str = "      - uses: actions/checkout@v4\n";

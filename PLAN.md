@@ -148,8 +148,8 @@ pub struct StepSequence<'p> {
 }
 ```
 
-- `actionlint-project-discovery` and `actionlint-reference-resolution` are the
-  only crates that create a `DocumentRole`.
+- Only the modules `document_classification` and `loading` of
+  `actionlint-project-model` create a `DocumentRole`.
 - A project file has the role its path gives, whether discovery or resolution
   loads it. `ActionReferencedByUses` and `ReusableWorkflowReferencedByUses` mark
   a remote file.
@@ -476,16 +476,13 @@ that `actionlint-webassembly-bindings` depends on.
 | 1     | `actionlint-github-actions-expressions`  | expression parser, .NET value rules, types, constants, taint tracing   |
 | 1     | `actionlint-glob-matching`               | syntax and matching of filter patterns and runner label patterns       |
 | 1     | `actionlint-workflow-documents`          | `read_document`, template tree, model and queries, lowering, dialects  |
-| 2     | `actionlint-project-model`               | `Project`, call graph, step shells, typed expressions, runner support  |
+| 2     | `actionlint-project-model`               | host traits, loading, `Project`, call graph, shells, typed expressions |
 | 2     | `actionlint-rule-api`                    | `Rule`, `Subject`, `RuleContext`, `Reporter`                           |
 | 2     | `actionlint-builtin-rules`               | the rules, workflow command lines and environment file records         |
 | 2     | `actionlint-suppression-policy`          | inline directives, configured ignores, thresholds                      |
 | 2     | `actionlint-run-script-reading`          | environment variables, output lines and runner file writes of a script |
 | 2     | `actionlint-analysis-engine`             | `analyze(&Project, &Settings, &ScriptProviders) -> AnalysisReport`     |
-| 3     | `actionlint-host-interfaces`             | `FileSystem`, `GitRepository`, `HttpClient`, `ProcessRunner`           |
 | 3     | `actionlint-native-host-implementations` | native file system, Git, HTTPS, the remote file cache on disk          |
-| 3     | `actionlint-project-discovery`           | finds documents and assigns roles                                      |
-| 3     | `actionlint-reference-resolution`        | local and remote actions, reusable workflows                           |
 | 3     | `actionlint-configuration`               | settings types, layered loading, schema generation                     |
 | 3     | `actionlint-configuration-editing`       | lossless edits of TOML, YAML and JSONC                                 |
 | 3     | `actionlint-plugin-host`                 | wasmtime host, plugin interface versions, compiled plugins for tests   |
@@ -547,10 +544,10 @@ Each step ends when its exit condition holds in CI.
   `crates/actionlint-conformance-testing/probes/github/<date>-<topic>/` that
   varies one thing and triggers on `push` to `probe/**`. GitHub's verdict goes
   into `tests/pipeline_against_github_probes.rs`.
-- **Browser build:** the facade and the host crates build for
-  `wasm32-unknown-unknown`. Native HTTP, Git and file system code lives in
-  `actionlint-native-host-implementations`. Plugin hosting is native-only
-  through `cfg(not(target_arch = "wasm32"))`.
+- **Browser build:** the facade and the host traits of
+  `actionlint-project-model` build for `wasm32-unknown-unknown`. Native HTTP,
+  Git and file system code lives in `actionlint-native-host-implementations`.
+  Plugin hosting is native-only through `cfg(not(target_arch = "wasm32"))`.
 - **Project root:** the root of an input path is the nearest directory, the
   input included, that holds `.git` or `.github`. The Go implementation looks
   for `.git` alone. Every input of that root shares one project and one

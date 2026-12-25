@@ -12,7 +12,7 @@ use actionlint_project_model::cancellation::{AnalysisCancellation, AnalysisCance
 use crate::configuration_messages::{
     runner_snapshot_problem_help, runner_snapshot_problem_statement,
 };
-use crate::configured_check::{ConfigurationLoadError, project_inputs_in_located_roots};
+use crate::configured_check::ConfigurationLoadError;
 use actionlint_builtin_rules::builtin_rule_set;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 use actionlint_configuration::NO_PLUGIN_OPTIONS;
@@ -20,7 +20,6 @@ use actionlint_configuration::RunnerSnapshotProblem;
 use actionlint_diagnostic::{Completeness, Diagnostic, InvalidIdentifier};
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_diagnostic::{IncompleteRuleAnalysis, Location, RuleId, Severity, UnevaluatedPlace};
-use actionlint_host_interfaces::{FileSystem, GitRepository, RemoteRepositoryFiles};
 #[cfg(not(target_arch = "wasm32"))]
 pub use actionlint_plugin_host::{CompiledComponentStorage, PluginFailure, PluginLimits};
 #[cfg(not(target_arch = "wasm32"))]
@@ -31,13 +30,16 @@ use actionlint_plugin_host::{
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_plugin_registry::resolve_plugin;
 use actionlint_plugin_registry::{PluginReference, PluginResolutionError};
-use actionlint_project_discovery::{
-    DiscoveredProject, DiscoveryError, SkippedRepositoryEntry, discover_requested_paths,
-    inspect_action_execution_files, location_name, read_workflow_name_inventory,
+use actionlint_project_model::host_ports::{
+    FileSystem, GitRepository, RemoteRepositoryFiles, location_name,
+};
+use actionlint_project_model::loading::{
+    DiscoveredProject, DiscoveryError, ResolutionError, SkippedRepositoryEntry,
+    discover_requested_paths, inspect_action_execution_files, project_inputs_in_located_roots,
+    read_workflow_name_inventory, resolve_references_in_discovered_project,
 };
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::{DocumentOrigin, Project, RepositoryFileScope};
-use actionlint_reference_resolution::{ResolutionError, resolve_references_in_discovered_project};
 use actionlint_report_rendering::ProjectAnalysis;
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleDeclaration, RuleSet};
 #[cfg(not(target_arch = "wasm32"))]
@@ -583,7 +585,9 @@ pub fn check_paths_with_plugins(
     };
     let cancellation = AnalysisCancellation::never_cancelled();
     let mut discovered = Vec::new();
-    for input in project_inputs_in_located_roots(file_system, paths)? {
+    for input in
+        project_inputs_in_located_roots(file_system, paths).map_err(CheckError::of_discovery)?
+    {
         discovered.push(
             discover_requested_paths(
                 file_system,

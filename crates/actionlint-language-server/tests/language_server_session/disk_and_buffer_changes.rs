@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use actionlint::InMemoryFileSystem;
-use actionlint_host_interfaces::{
+use actionlint_project_model::host_ports::{
     DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, GitError,
     GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
 };

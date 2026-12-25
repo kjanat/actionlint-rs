@@ -7,7 +7,6 @@ use actionlint::source_text::{ByteOffset, SourceText, Span};
 use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
-use actionlint_project_discovery::classify_named_file;
 use actionlint_project_model::step_shells::{
     CustomShells, ShellInputOtherThanTheScriptFile, UncheckedScriptShell,
     UndeterminedShellArguments, UnsupportedShellInvocation,
@@ -16,7 +15,7 @@ use actionlint_project_model::typed_expressions::{
     CallGraphAndTypedExpressions, ExpressionOccurrence, ExpressionOwner,
 };
 use actionlint_project_model::{
-    Project, ProjectBuilder, ProjectDocument, StepSite, UndeterminedShell,
+    Project, ProjectBuilder, ProjectDocument, StepSite, UndeterminedShell, classify_named_file,
 };
 use actionlint_run_script_reading::{
     EnvironmentVariableAccess, ScriptReaderChoice, ShellVariableName, UNCLOSED_OPENING_BRACE_LIMIT,

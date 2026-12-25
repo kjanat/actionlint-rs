@@ -1,7 +1,7 @@
 use std::thread;
 use std::time::Duration;
 
-use actionlint_host_interfaces::{
+use actionlint_project_model::host_ports::{
     HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody,
 };
 use ureq::Agent;
@@ -132,7 +132,7 @@ mod tests {
         similar_asserts::assert_eq!(actual: request_headers(&bare), expected: []);
         let full = HttpGetRequest {
             accepted_media_type: Some("application/vnd.github.sha".to_owned()),
-            authorization: actionlint_host_interfaces::BearerToken::new("token"),
+            authorization: actionlint_project_model::host_ports::BearerToken::new("token"),
             ..bare
         };
         similar_asserts::assert_eq!(

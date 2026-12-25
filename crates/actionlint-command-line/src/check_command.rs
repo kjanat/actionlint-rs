@@ -4,6 +4,7 @@ use actionlint::{
     AnalysisReport, CheckVerdict, CheckedProject, CommandLineSettings, ProjectAnalysis,
     TerminalColors, check_paths_with_configuration, check_verdict, render_check_summary,
 };
+use actionlint_native_host_implementations::clock::{SystemClock, today_in_utc};
 use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
 use fujo::{Arg, CliError, Command, Flag, Optional, Output, Required, arg, flag, value};
 
@@ -18,7 +19,7 @@ use crate::report_targets::{
 };
 use crate::runner_input_flags::{
     RunnerInputFlags, RunnerInputValues, read_runner_snapshot, runner_host_inputs,
-    runner_input_flags, today_in_utc,
+    runner_input_flags,
 };
 use actionlint::report_rendering::{ReportDetail, ReportFormat, analysis_shown_to_a_person};
 
@@ -88,7 +89,7 @@ pub fn run_check(
     let mut runner_host_inputs = runner_host_inputs(runner_inputs, &read_runner_snapshot)?;
     runner_host_inputs
         .assessment_date
-        .get_or_insert_with(today_in_utc);
+        .get_or_insert_with(|| today_in_utc(&SystemClock));
     let settings = with_downloaded_enforced_policies(
         CommandLineSettings {
             runner_host_inputs,

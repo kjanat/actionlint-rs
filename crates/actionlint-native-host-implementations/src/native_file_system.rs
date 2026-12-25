@@ -2,7 +2,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use actionlint_host_interfaces::{
+use actionlint_project_model::host_ports::{
     DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
     FileSystemFailure,
 };

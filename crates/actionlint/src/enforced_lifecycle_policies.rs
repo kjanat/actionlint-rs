@@ -7,8 +7,9 @@ use actionlint_configuration::{
     ConfigurationFormat, ConfigurationProblemKind, DeclaredLifecyclePolicies,
     parse_enforced_lifecycle_policy_layer,
 };
-use actionlint_host_interfaces::{FileSystem, FileSystemError};
-use actionlint_project_discovery::lexically_normalized_path;
+use actionlint_project_model::host_ports::{
+    FileSystem, FileSystemError, lexically_normalized_path,
+};
 use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
 use actionlint_source_text::{ColumnUnit, SourceId, SourceText};
 use url::Url;
@@ -428,7 +429,9 @@ mod download {
     use std::process;
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use actionlint_host_interfaces::{FileSystem, HttpClient, HttpGetRequest, HttpResponseBody};
+    use actionlint_project_model::host_ports::{
+        FileSystem, HttpClient, HttpGetRequest, HttpResponseBody,
+    };
     use sha2::{Digest, Sha256};
 
     use super::{

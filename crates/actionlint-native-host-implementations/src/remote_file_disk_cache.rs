@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use actionlint_host_interfaces::{
+use actionlint_project_model::host_ports::{
     CachedRevisionResolution, CommitId, CommittedFileLocation, NamedReferenceFreshness,
     NetworkAccess, RemoteFileCachePolicy, RemoteFileContent, RemoteRepository,
     RemoteRepositoryFiles, RemoteRetrievalFailure, RemoteRevision, RevisionResolution,

@@ -4,12 +4,9 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use actionlint_diagnostic::Completeness;
-use actionlint_host_interfaces::{
-    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, InMemoryFileSystem,
-    RemoteFileCachePolicy, RemoteRepositoryFiles,
-};
-use actionlint_project_discovery::classify_discovered_file;
-use actionlint_project_model::RepositoryFileScope;
+use actionlint_project_model::host_ports::{RemoteFileCachePolicy, RemoteRepositoryFiles};
+use actionlint_project_model::hosts_without_effects::{InMemoryFileSystem, NoGitRepository};
+use actionlint_project_model::{RepositoryFileScope, classify_discovered_file};
 
 use crate::check::{CheckError, CheckedProject, PluginSupport};
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
@@ -94,22 +91,6 @@ impl InMemoryCheckError {
 }
 
 impl Error for InMemoryCheckError {}
-
-struct NoGitRepository;
-
-impl GitRepository for NoGitRepository {
-    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
-        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
-    }
-
-    fn paths_matched_by_ignore_files(
-        &self,
-        _directory: &Path,
-        _paths: &[String],
-    ) -> Result<GitIgnoreFileMatches, GitError> {
-        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
-    }
-}
 
 fn path_problem(path: &str) -> Option<InMemoryFilePathProblem> {
     if path.is_empty() {

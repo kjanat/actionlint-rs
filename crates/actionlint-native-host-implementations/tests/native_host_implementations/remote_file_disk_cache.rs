@@ -8,36 +8,20 @@ use std::sync::Barrier;
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use actionlint_host_interfaces::{
-    CachedRevisionResolution, CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS,
-    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, InMemoryFileSystem,
-    InMemoryRemoteRepositoryFiles, NamedReferenceFreshness, NetworkAccess, RemoteCommit,
-    RemoteFileCachePolicy, RemoteFileContent, RemoteFileLocation, RemoteRepository,
-    RemoteRepositoryFiles, RemoteRepositoryHost, RemoteRetrievalFailure, RemoteRevision,
-    RevisionResolution,
-};
 use actionlint_native_host_implementations::clock::{Clock, SystemClock};
 use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
 use actionlint_native_host_implementations::user_cache_directory::default_cache_directory;
-use actionlint_project_discovery::discover_directory_selecting;
 use actionlint_project_model::ReferenceUnavailability;
-use actionlint_reference_resolution::resolve_references;
-
-struct OutsideGit;
-
-impl GitRepository for OutsideGit {
-    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
-        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
-    }
-
-    fn paths_matched_by_ignore_files(
-        &self,
-        _directory: &Path,
-        _paths: &[String],
-    ) -> Result<GitIgnoreFileMatches, GitError> {
-        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
-    }
-}
+use actionlint_project_model::host_ports::{
+    CachedRevisionResolution, CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS,
+    NamedReferenceFreshness, NetworkAccess, RemoteCommit, RemoteFileCachePolicy, RemoteFileContent,
+    RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles, RemoteRepositoryHost,
+    RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
+};
+use actionlint_project_model::hosts_without_effects::{
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
+};
+use actionlint_project_model::loading::{discover_directory_selecting, resolve_references};
 
 fn location(owner: &str, repository: &str, git_ref: &str, path: &str) -> RemoteFileLocation {
     RemoteFileLocation {
@@ -448,7 +432,7 @@ fn an_offline_analysis_resolves_cached_references_and_reports_the_others() {
         "#},
     );
     let discovered =
-        discover_directory_selecting(&file_system, &OutsideGit, Path::new("repo"), &|_| true)
+        discover_directory_selecting(&file_system, &NoGitRepository, Path::new("repo"), &|_| true)
             .unwrap();
     let project = resolve_references(discovered, &file_system, &offline).unwrap();
     similar_asserts::assert_eq!(
@@ -692,7 +676,7 @@ fn a_moved_tag_keeps_every_file_of_one_analysis_at_the_commit_the_cache_recorded
         "#},
     );
     let discovered =
-        discover_directory_selecting(&file_system, &OutsideGit, Path::new("repo"), &|_| true)
+        discover_directory_selecting(&file_system, &NoGitRepository, Path::new("repo"), &|_| true)
             .unwrap();
     let project = resolve_references(discovered, &file_system, &moved).unwrap();
     let inner_texts: Vec<&str> = project

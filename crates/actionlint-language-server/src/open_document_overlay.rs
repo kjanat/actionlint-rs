@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use actionlint_host_interfaces::{
+use actionlint_project_model::host_ports::{
     DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
     GitError, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
     GitWorkingTreeListing,
@@ -159,7 +159,8 @@ impl GitRepository for OpenDocumentGitOverlay<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint_host_interfaces::{FileSystemFailure, GitFileMode, InMemoryFileSystem};
+    use actionlint_project_model::host_ports::{FileSystemFailure, GitFileMode};
+    use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
 
     fn entry(name: &str, kind: DirectoryEntryKind) -> DirectoryEntry {
         DirectoryEntry {

@@ -10,10 +10,11 @@ use actionlint::{
     InMemoryRemoteRepositoryFiles, PluginSupport, RemoteFileCachePolicy, RemoteRepositoryFiles,
     RepositoryFileScope, RunnerHostInputs, WorkflowService,
 };
-use actionlint_host_interfaces::{
+use actionlint_language_server::{LanguageServerError, LanguageServerHost, ServerExit, serve};
+use actionlint_project_model::host_ports::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
 };
-use actionlint_language_server::{LanguageServerError, LanguageServerHost, ServerExit, serve};
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
 use indoc::indoc;
 use lsp_server::{Connection, Message, Notification, Request, RequestId};
 use serde_json::{Value, json};
@@ -48,22 +49,6 @@ const WORKFLOW_WITH_A_REPOSITORY_URL_AND_SWAPPED_ARGUMENTS: &str = indoc! {r#"
 
 const SWAPPED_ARGUMENTS: &str = "literal-searched-for-computed-affix";
 const REPOSITORY_URL: &str = "repository-url-in-uses";
-
-struct NoGitRepository;
-
-impl GitRepository for NoGitRepository {
-    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
-        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
-    }
-
-    fn paths_matched_by_ignore_files(
-        &self,
-        _directory: &Path,
-        _paths: &[String],
-    ) -> Result<GitIgnoreFileMatches, GitError> {
-        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
-    }
-}
 
 struct GatedGitRepository {
     started: mpsc::Sender<()>,

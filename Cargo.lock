@@ -12,13 +12,10 @@ dependencies = [
  "actionlint-configuration-editing",
  "actionlint-diagnostic",
  "actionlint-glob-matching",
- "actionlint-host-interfaces",
  "actionlint-native-host-implementations",
  "actionlint-plugin-host",
  "actionlint-plugin-registry",
- "actionlint-project-discovery",
  "actionlint-project-model",
- "actionlint-reference-resolution",
  "actionlint-report-rendering",
  "actionlint-rule-api",
  "actionlint-source-text",
@@ -74,11 +71,10 @@ version = "0.0.0"
 dependencies = [
  "actionlint",
  "actionlint-diagnostic",
- "actionlint-host-interfaces",
  "actionlint-language-server",
  "actionlint-native-host-implementations",
  "actionlint-plugin-host",
- "actionlint-project-discovery",
+ "actionlint-project-model",
  "fujo",
  "indoc",
  "lsp-server",
@@ -123,8 +119,8 @@ version = "0.0.0"
 dependencies = [
  "actionlint",
  "actionlint-github-actions-expressions",
- "actionlint-host-interfaces",
  "actionlint-plugin-host",
+ "actionlint-project-model",
  "actionlint-rule-api",
  "actionlint-source-text",
  "actionlint-suppression-policy",
@@ -175,22 +171,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-host-interfaces"
-version = "0.0.0"
-dependencies = [
- "similar-asserts",
-]
-
-[[package]]
 name = "actionlint-language-server"
 version = "0.0.0"
 dependencies = [
  "actionlint",
  "actionlint-github-actions-expressions",
- "actionlint-host-interfaces",
  "actionlint-native-host-implementations",
  "actionlint-plugin-host",
- "actionlint-project-discovery",
  "actionlint-project-model",
  "actionlint-run-script-reading",
  "actionlint-workflow-documents",
@@ -207,10 +194,7 @@ dependencies = [
 name = "actionlint-native-host-implementations"
 version = "0.0.0"
 dependencies = [
- "actionlint-host-interfaces",
- "actionlint-project-discovery",
  "actionlint-project-model",
- "actionlint-reference-resolution",
  "dirs",
  "indoc",
  "serde",
@@ -276,17 +260,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-project-discovery"
-version = "0.0.0"
-dependencies = [
- "actionlint-host-interfaces",
- "actionlint-project-model",
- "actionlint-source-text",
- "indoc",
- "similar-asserts",
-]
-
-[[package]]
 name = "actionlint-project-model"
 version = "0.0.0"
 dependencies = [
@@ -295,18 +268,6 @@ dependencies = [
  "actionlint-source-text",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
- "indoc",
- "similar-asserts",
-]
-
-[[package]]
-name = "actionlint-reference-resolution"
-version = "0.0.0"
-dependencies = [
- "actionlint-host-interfaces",
- "actionlint-project-discovery",
- "actionlint-project-model",
- "actionlint-workflow-documents",
  "indoc",
  "similar-asserts",
 ]
@@ -397,8 +358,8 @@ name = "actionlint-webassembly-bindings"
 version = "0.0.0"
 dependencies = [
  "actionlint",
- "actionlint-host-interfaces",
  "actionlint-language-server",
+ "actionlint-project-model",
  "indoc",
  "js-sys",
  "serde",
