@@ -50,50 +50,53 @@ pub(crate) fn is_github_hosted_runner_label(label: &str) -> bool {
     github_hosted_runner_architecture(label).is_some()
 }
 
-/// The labels follow `allGitHubHostedRunnerLabels` and the architectures follow
-/// `githubHostedArchitectures` in the Go implementation.
+/// Each GitHub-hosted label with its architecture. The labels follow `allGitHubHostedRunnerLabels`
+/// and the architectures follow `githubHostedArchitectures` in the Go implementation.
 ///
 /// - `allGitHubHostedRunnerLabels`: [`labels.go`, line 48][hosted-labels]
 /// - `githubHostedArchitectures`: [`provider.go`, lines 17 to 26][hosted-architectures]
 ///
 /// [hosted-labels]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/runners/labels.go#L48
 /// [hosted-architectures]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/runners/provider.go#L17-L26
+pub const GITHUB_HOSTED_RUNNER_LABELS: &[(&str, &str)] = &[
+    ("ubuntu-slim", "x64"),
+    ("ubuntu-latest", "x64"),
+    ("ubuntu-latest-4-cores", "x64"),
+    ("ubuntu-latest-8-cores", "x64"),
+    ("ubuntu-latest-16-cores", "x64"),
+    ("ubuntu-22.04", "x64"),
+    ("ubuntu-24.04", "x64"),
+    ("ubuntu-26.04", "x64"),
+    ("windows-latest", "x64"),
+    ("windows-latest-8-cores", "x64"),
+    ("windows-2022", "x64"),
+    ("windows-2025", "x64"),
+    ("windows-2025-vs2026", "x64"),
+    ("macos-15-intel", "x64"),
+    ("macos-26-intel", "x64"),
+    ("macos-latest-large", "x64"),
+    ("macos-15-large", "x64"),
+    ("macos-26-large", "x64"),
+    ("ubuntu-22.04-arm", "arm64"),
+    ("ubuntu-24.04-arm", "arm64"),
+    ("ubuntu-26.04-arm", "arm64"),
+    ("windows-11-arm", "arm64"),
+    ("windows-11-vs2026-arm", "arm64"),
+    ("macos-latest", "arm64"),
+    ("macos-15", "arm64"),
+    ("macos-26", "arm64"),
+    ("xcode-27", "arm64"),
+    ("macos-latest-xlarge", "arm64"),
+    ("macos-15-xlarge", "arm64"),
+    ("macos-26-xlarge", "arm64"),
+    ("xcode-27-xlarge", "arm64"),
+];
+
 pub fn github_hosted_runner_architecture(label: &str) -> Option<&'static str> {
-    let architecture = match label.to_ascii_lowercase().as_str() {
-        "ubuntu-slim"
-        | "ubuntu-latest"
-        | "ubuntu-latest-4-cores"
-        | "ubuntu-latest-8-cores"
-        | "ubuntu-latest-16-cores"
-        | "ubuntu-22.04"
-        | "ubuntu-24.04"
-        | "ubuntu-26.04"
-        | "windows-latest"
-        | "windows-latest-8-cores"
-        | "windows-2022"
-        | "windows-2025"
-        | "windows-2025-vs2026"
-        | "macos-15-intel"
-        | "macos-26-intel"
-        | "macos-latest-large"
-        | "macos-15-large"
-        | "macos-26-large" => "x64",
-        "ubuntu-22.04-arm"
-        | "ubuntu-24.04-arm"
-        | "ubuntu-26.04-arm"
-        | "windows-11-arm"
-        | "windows-11-vs2026-arm"
-        | "macos-latest"
-        | "macos-15"
-        | "macos-26"
-        | "xcode-27"
-        | "macos-latest-xlarge"
-        | "macos-15-xlarge"
-        | "macos-26-xlarge"
-        | "xcode-27-xlarge" => "arm64",
-        _ => return None,
-    };
-    Some(architecture)
+    GITHUB_HOSTED_RUNNER_LABELS
+        .iter()
+        .find(|(hosted_label, _)| hosted_label.eq_ignore_ascii_case(label))
+        .map(|(_, architecture)| *architecture)
 }
 
 pub fn runner_knowledge_of_job(job: &Job) -> RunnerKnowledge {

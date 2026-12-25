@@ -10,9 +10,9 @@ pub use matrix_domains::{
     matrix_domains_of, raw_values_equal,
 };
 pub use runner_knowledge::{
-    RunnerHosting, RunnerKnowledge, RunnerOperatingSystem, RunnerPlatform,
-    UndeterminedRunnerPlatform, github_hosted_runner_architecture, runner_knowledge_of_job,
-    runner_operating_system_of_job,
+    GITHUB_HOSTED_RUNNER_LABELS, RunnerHosting, RunnerKnowledge, RunnerOperatingSystem,
+    RunnerPlatform, UndeterminedRunnerPlatform, github_hosted_runner_architecture,
+    runner_knowledge_of_job, runner_operating_system_of_job,
 };
 pub use scheduled_job_runners::{
     MatrixCombinationValues, RunnerLabelsOfCombination, ScheduledJobRunner, matrix_key_name,
