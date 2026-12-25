@@ -155,7 +155,7 @@ impl Rule for ActionReplaceableByRunnerTool {
             });
         report.report(
             &RUNNER_TOOL_DOES_THE_SAME,
-            subject.uses.text.span,
+            subject.uses.occurrence_span(),
             DiagnosticWording::stating(format!(
                 "{} on the runner image does the work of action \"{}\" in one run step",
                 replaced.tool,

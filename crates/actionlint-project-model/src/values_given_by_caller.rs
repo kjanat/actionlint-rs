@@ -6,6 +6,7 @@ use actionlint_github_actions_expressions::constant_evaluation::{
 use actionlint_github_actions_expressions::known_references::substituted;
 use actionlint_github_actions_expressions::runner_values::{
     RunnerExpressionValue, StringConversion, convert_to_predicate_string,
+    runner_text_of_yaml_number,
 };
 use actionlint_workflow_documents::model::{
     ActionManifest, Job, LiteralActionInput, ScalarValue, StepInputs, Templated, TemplatedMapping,
@@ -165,28 +166,32 @@ impl ValuesGivenByCaller {
         }
     }
 
+    /// A `string` input takes a string, a number, a boolean or `null`, which reads as empty text.
+    /// Each other type takes its own values. `probe-null-literal-for-string-input.yml` of the
+    /// probes `2026-12-08-reusable-workflow-calls` ran.
     fn typed_value_of(
         &self,
         value: &Templated<ScalarValue>,
         input_type: WorkflowCallInputType,
     ) -> Option<RunnerExpressionValue> {
-        let value = match value.literal() {
-            Some(ScalarValue::String(text)) => RunnerExpressionValue::String(text.clone()),
-            Some(ScalarValue::Boolean(value)) => RunnerExpressionValue::Boolean(*value),
-            Some(ScalarValue::Number(value)) => RunnerExpressionValue::Number(*value),
-            Some(ScalarValue::Null) => RunnerExpressionValue::Null,
-            None => self.evaluated(value)?,
+        let value = match (value.literal(), input_type) {
+            (Some(ScalarValue::Number(number)), WorkflowCallInputType::String) => {
+                RunnerExpressionValue::String(runner_text_of_yaml_number(*number)?)
+            }
+            (Some(ScalarValue::Number(number)), _) => RunnerExpressionValue::Number(*number),
+            (Some(ScalarValue::String(text)), _) => RunnerExpressionValue::String(text.clone()),
+            (Some(ScalarValue::Boolean(value)), _) => RunnerExpressionValue::Boolean(*value),
+            (Some(ScalarValue::Null), _) => RunnerExpressionValue::Null,
+            (None, _) => self.evaluated(value)?,
         };
         match (input_type, &value) {
-            (WorkflowCallInputType::String, RunnerExpressionValue::String(_))
-            | (WorkflowCallInputType::Boolean, RunnerExpressionValue::Boolean(_))
+            (WorkflowCallInputType::String, _) => match convert_to_predicate_string(&value) {
+                StringConversion::Determined(text) => Some(RunnerExpressionValue::String(text)),
+                StringConversion::Undetermined => None,
+            },
+            (WorkflowCallInputType::Boolean, RunnerExpressionValue::Boolean(_))
             | (WorkflowCallInputType::Number, RunnerExpressionValue::Number(_)) => Some(value),
-            (
-                WorkflowCallInputType::String
-                | WorkflowCallInputType::Boolean
-                | WorkflowCallInputType::Number,
-                _,
-            ) => None,
+            (WorkflowCallInputType::Boolean | WorkflowCallInputType::Number, _) => None,
         }
     }
 }

@@ -89,9 +89,10 @@ fn every_call_that_starts_a_chain_is_among(
     !starting.is_empty() && starting.iter().all(|call| calls.contains(call))
 }
 
-/// GitHub skips a step or job whose `if` is constant false, and the run succeeds. A finding that
-/// fails such a step or job when it runs never happens, also one that every call reaches only
-/// through such a step or job. A finding at workflow load still does.
+/// GitHub skips a step or job whose `if` is constant false and each job that needs a skipped job,
+/// and the run succeeds. A finding that fails such a step or job when it runs never happens, also
+/// one that every call reaches only through such a step or job. A finding at workflow load still
+/// does.
 ///
 /// The project can change the runner and the inputs of its own calls, so they skip only what stands
 /// in a file of another repository.

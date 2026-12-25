@@ -1,7 +1,7 @@
 use crate::runner_values::RunnerExpressionValue;
 use crate::syntax::{Expression, ExpressionKind};
 
-/// The lower-case names of a reference such as `github.event_name`.
+/// The lower-case names of a reference such as `github.event_name` or `github['event_name']`.
 pub fn reference_path(expression: &Expression) -> Option<Vec<String>> {
     match &expression.kind {
         ExpressionKind::ContextAccess(context) => Some(vec![context.case_insensitive_name()]),
@@ -10,12 +10,20 @@ pub fn reference_path(expression: &Expression) -> Option<Vec<String>> {
             path.push(property.case_insensitive_name());
             Some(path)
         }
+        ExpressionKind::IndexAccess { operand, index } => {
+            let ExpressionKind::StringLiteral(name) = &index.without_enclosing_parentheses().kind
+            else {
+                return None;
+            };
+            let mut path = reference_path(operand)?;
+            path.push(name.to_ascii_lowercase());
+            Some(path)
+        }
         ExpressionKind::NullLiteral
         | ExpressionKind::BooleanLiteral(_)
         | ExpressionKind::IntegerLiteral(_)
         | ExpressionKind::FloatLiteral(_)
         | ExpressionKind::StringLiteral(_)
-        | ExpressionKind::IndexAccess { .. }
         | ExpressionKind::ObjectFilter { .. }
         | ExpressionKind::FunctionCall { .. }
         | ExpressionKind::LogicalNot { .. }
@@ -135,8 +143,16 @@ mod tests {
                 truth("inputs.Mode == 'FAST'"),
                 truth("inputs.count > 1"),
                 truth("inputs.other == 'x'"),
+                truth("inputs['publish']"),
+                truth("inputs['Mode'] == 'fast'"),
+                truth("inputs[('count')] > 1"),
+                truth("inputs[inputs.mode]"),
             ],
             expected: [
+                boolean(false),
+                boolean(true),
+                boolean(true),
+                ConstantValue::DependsOnRuntime,
                 boolean(false),
                 boolean(true),
                 boolean(true),

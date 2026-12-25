@@ -142,18 +142,49 @@ fn static_condition_of_an_interpolated_text(text: &InterpolatedText) -> StaticCo
 }
 
 fn calls_a_status_function_other_than_always(expression: &Expression) -> bool {
+    calls_one_of(
+        expression,
+        &[
+            BuiltinFunction::Success,
+            BuiltinFunction::Failure,
+            BuiltinFunction::Cancelled,
+        ],
+    )
+}
+
+/// A job after a skipped need runs only when its `if` calls one of these functions.
+pub fn calls_a_status_function_that_can_be_true_after_a_skipped_need(
+    condition: &Condition,
+) -> bool {
+    let calls_one = |expression: &EmbeddedExpression| {
+        calls_one_of(
+            &expression.expression,
+            &[
+                BuiltinFunction::Always,
+                BuiltinFunction::Failure,
+                BuiltinFunction::Cancelled,
+            ],
+        )
+    };
+    match condition {
+        Condition::Implicit(expression) | Condition::SingleExpression(expression) => {
+            calls_one(expression)
+        }
+        Condition::Interpolated(text) => text.segments.iter().any(|segment| match segment {
+            InterpolatedSegment::Expression(expression) => calls_one(expression),
+            InterpolatedSegment::Text(_) => false,
+        }),
+        Condition::Empty { .. } => false,
+    }
+}
+
+fn calls_one_of(expression: &Expression, functions: &[BuiltinFunction]) -> bool {
     expression.self_and_descendants_in_preorder().any(|node| {
         matches!(
             &node.kind,
             ExpressionKind::FunctionCall { function, .. }
-                if matches!(
-                    BuiltinFunction::from_spelling(&function.spelling),
-                    Some(
-                        BuiltinFunction::Success
-                            | BuiltinFunction::Failure
-                            | BuiltinFunction::Cancelled
-                    )
-                )
+                if BuiltinFunction::from_spelling(&function.spelling)
+                    .is_some_and(|called| functions.contains(&called))
         )
     })
 }

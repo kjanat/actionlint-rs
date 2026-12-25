@@ -50,6 +50,15 @@ fn action<'text>(
 }
 
 fn project_calling(workflow: &str, files: &[RemoteFile<'_>]) -> Project {
+    project_with_an_own_action(workflow, None, files)
+}
+
+/// The workflow calls the own action as `./tools/setup`.
+fn project_with_an_own_action(
+    workflow: &str,
+    own_action: Option<&str>,
+    files: &[RemoteFile<'_>],
+) -> Project {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -60,6 +69,25 @@ fn project_calling(workflow: &str, files: &[RemoteFile<'_>]) -> Project {
         )
         .unwrap();
     let mut resolutions = Vec::new();
+    if let Some(own_action) = own_action {
+        let manifest = builder
+            .add_document(
+                "tools/setup/action.yml",
+                own_action,
+                DocumentKind::ActionManifest,
+                DocumentRole::ActionReferencedByUses,
+            )
+            .unwrap();
+        let action = builder
+            .add_action(Action {
+                identity: ActionIdentity::DirectoryInProject {
+                    path: "tools/setup".to_owned(),
+                },
+                declaration: ActionDeclaration::ManifestFile { manifest },
+            })
+            .unwrap();
+        resolutions.push(("./tools/setup", UsesResolution::Action(action)));
+    }
     for file in files {
         let is_a_manifest = file.path == "action.yml";
         let (kind, role) = if is_a_manifest {
@@ -306,7 +334,8 @@ const ACTION_WITH_STEPS_FOR_ONE_INPUT_AND_FOR_ONE_SYSTEM: &str = indoc! {r#"
 "#};
 
 /// Each entry is what a finding in the step for one input, and one in the step for one runner,
-/// becomes: the consequence it states, whether it blocks, and whether other inputs help.
+/// becomes: the consequence it states, its severity, whether it blocks, and whether other inputs
+/// help.
 #[test]
 fn a_failure_behind_a_condition_exists_only_for_the_calls_that_can_reach_it() {
     let outcomes_of = |runner: &str, inputs: &str| {
@@ -337,6 +366,7 @@ fn a_failure_behind_a_condition_exists_only_for_the_calls_that_can_reach_it() {
                         .to_owned();
                     (
                         consequence,
+                        finding.severity(),
                         finding.blocking(),
                         finding
                             .help()
@@ -349,6 +379,7 @@ fn a_failure_behind_a_condition_exists_only_for_the_calls_that_can_reach_it() {
     let can_fail = || {
         Some((
             "can fail the run".to_owned(),
+            Severity::Information,
             Blocking::ReportedWithoutBlocking,
             false,
         ))
@@ -363,7 +394,12 @@ fn a_failure_behind_a_condition_exists_only_for_the_calls_that_can_reach_it() {
         expected: [
             [None, None],
             [
-                Some(("fails the run".to_owned(), Blocking::BlocksTheCheck, true)),
+                Some((
+                    "fails the run".to_owned(),
+                    Severity::Error,
+                    Blocking::BlocksTheCheck,
+                    true,
+                )),
                 None,
             ],
             [can_fail(), can_fail()],
@@ -483,6 +519,7 @@ fn a_failure_that_continue_on_error_tolerates_never_says_that_the_run_can_fail()
                 (
                     finding.message().to_owned(),
                     finding.cause().unwrap().to_owned(),
+                    finding.severity(),
                     finding.blocking(),
                 )
             })
@@ -492,6 +529,7 @@ fn a_failure_that_continue_on_error_tolerates_never_says_that_the_run_can_fail()
         vec![(
             format!("action \"octo/setup@v1\" {consequence}"),
             cause.to_owned(),
+            Severity::Information,
             Blocking::ReportedWithoutBlocking,
         )]
     };
@@ -677,19 +715,142 @@ fn a_failure_of_an_action_inside_an_action_names_both_repositories() {
     );
 }
 
+/// The comment after a call names it.
+fn comment_after(project: &Project, place: Location) -> &str {
+    project.source(place.source).unwrap().text()[place.span.end().to_usize()..]
+        .lines()
+        .next()
+        .unwrap()
+        .trim_start_matches(" # ")
+}
+
 #[test]
-fn a_call_behind_an_alias_is_reported_at_the_anchor_through_the_alias() {
+fn a_failure_is_an_error_only_on_a_call_that_every_run_reaches() {
     let project = project_calling(
-        indoc! {r#"
-            on: push
-            permissions: {}
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - uses: &Setup octo/setup@v1
-                  - uses: *Setup
-        "#},
+        include_str!("findings_on_the_calling_line/steps-that-the-run-can-skip-workflow.yml"),
+        &[action(
+            "octo/setup@v1",
+            "setup",
+            ACTION_WITH_TWO_WRONG_SCRIPTS,
+        )],
+    );
+    let found = kept(
+        &project,
+        vec![finding(&project, &FAILURE, "setup", "first-script")],
+    );
+    let described: Vec<_> = found
+        .iter()
+        .map(|finding| {
+            (
+                comment_after(&project, finding.origin()),
+                finding.message(),
+                finding.severity(),
+                finding.blocking(),
+            )
+        })
+        .collect();
+    let fails = |call| {
+        (
+            call,
+            "action \"octo/setup@v1\" fails the run",
+            Severity::Error,
+            Blocking::BlocksTheCheck,
+        )
+    };
+    let can_fail = |call| {
+        (
+            call,
+            "action \"octo/setup@v1\" can fail the run",
+            Severity::Information,
+            Blocking::ReportedWithoutBlocking,
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: described,
+        expected: [
+            fails("every run"),
+            can_fail("one event"),
+            can_fail("status of the run"),
+            (
+                "tolerated",
+                "action \"octo/setup@v1\" has a mistake, and continue-on-error keeps the run going",
+                Severity::Information,
+                Blocking::ReportedWithoutBlocking,
+            ),
+            can_fail("tolerated in one combination"),
+            can_fail("one combination"),
+            can_fail("needed job on a condition"),
+        ]
+    );
+}
+
+#[test]
+fn a_failure_behind_an_own_action_is_an_error_only_when_a_run_of_the_project_reaches_it() {
+    let outcome = |workflow: &str| {
+        let project = project_with_an_own_action(
+            workflow,
+            Some(include_str!(
+                "findings_on_the_calling_line/own-action-that-calls-another-action.yml"
+            )),
+            &[action(
+                "octo/setup@v1",
+                "setup",
+                ACTION_WITH_TWO_WRONG_SCRIPTS,
+            )],
+        );
+        kept(
+            &project,
+            vec![finding(&project, &FAILURE, "setup", "first-script")],
+        )
+        .iter()
+        .map(|finding| {
+            (
+                finding.message().to_owned(),
+                finding.severity(),
+                finding.blocking(),
+            )
+        })
+        .collect::<Vec<_>>()
+    };
+    let expected = |consequence: &str, severity, blocking| {
+        vec![(
+            format!("action \"octo/setup@v1\" {consequence}"),
+            severity,
+            blocking,
+        )]
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            outcome(include_str!(
+                "findings_on_the_calling_line/caller-of-an-own-action-on-every-run-workflow.yml"
+            )),
+            outcome(include_str!(
+                "findings_on_the_calling_line/caller-of-an-own-action-on-one-event-workflow.yml"
+            )),
+            outcome(include_str!(
+                "findings_on_the_calling_line/caller-of-an-own-action-that-tolerates-it-workflow.yml"
+            )),
+        ],
+        expected: [
+            expected("fails the run", Severity::Error, Blocking::BlocksTheCheck),
+            expected(
+                "can fail the run",
+                Severity::Information,
+                Blocking::ReportedWithoutBlocking,
+            ),
+            expected(
+                "has a mistake, and continue-on-error keeps the run going",
+                Severity::Information,
+                Blocking::ReportedWithoutBlocking,
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_call_through_an_alias_has_its_own_finding_at_the_alias() {
+    let project = project_calling(
+        include_str!("findings_on_the_calling_line/call-through-an-alias-workflow.yml"),
         &[action(
             "octo/setup@v1",
             "setup",
@@ -705,15 +866,50 @@ fn a_call_behind_an_alias_is_reported_at_the_anchor_through_the_alias() {
             .iter()
             .map(|finding| (
                 texts(&project, &[finding.origin()]),
+                finding.severity(),
                 texts(&project, finding.reported_through()),
                 texts(&project, finding.found_inside()),
             ))
             .collect::<Vec<_>>(),
-        expected: [(
-            vec!["&Setup octo/setup@v1".to_owned()],
-            vec!["*Setup".to_owned()],
-            vec!["first-script".to_owned()],
-        )]
+        expected: [
+            (
+                vec!["&Setup octo/setup@v1".to_owned()],
+                Severity::Error,
+                Vec::new(),
+                vec!["first-script".to_owned()],
+            ),
+            (
+                vec!["*Setup".to_owned()],
+                Severity::Information,
+                Vec::new(),
+                vec!["first-script".to_owned()],
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_directive_beside_an_alias_removes_the_finding_of_that_call() {
+    let project = project_calling(
+        include_str!(
+            "findings_on_the_calling_line/call-through-an-alias-with-a-directive-workflow.yml"
+        ),
+        &[action(
+            "octo/setup@v1",
+            "setup",
+            ACTION_WITH_TWO_WRONG_SCRIPTS,
+        )],
+    );
+    let found = kept(
+        &project,
+        vec![finding(&project, &FAILURE, "setup", "first-script")],
+    );
+    similar_asserts::assert_eq!(
+        actual: found
+            .iter()
+            .map(|finding| texts(&project, &[finding.origin()]))
+            .collect::<Vec<_>>(),
+        expected: [["&Setup octo/setup@v1"]]
     );
 }
 
@@ -777,5 +973,43 @@ fn the_cause_of_a_load_failure_takes_the_place_of_the_finding_that_only_names_th
             )],
             [("the called workflow fails to load".to_owned(), None)],
         ]
+    );
+}
+
+#[test]
+fn the_cause_at_an_alias_takes_the_place_of_the_finding_that_names_the_failure_at_its_anchor() {
+    const CALLED: &str = "octo/flows/.github/workflows/build.yml@v1";
+    let project = project_calling(
+        include_str!(
+            "findings_on_the_calling_line/workflow-call-through-an-alias-of-another-value-workflow.yml"
+        ),
+        &[RemoteFile {
+            uses: CALLED,
+            repository: "flows",
+            path: ".github/workflows/build.yml",
+            text: include_str!("findings_on_the_calling_line/called-workflow.yml"),
+        }],
+    );
+    let cause = finding(&project, &LOAD_FAILURE, "flows", "runs-on");
+    let site = project.uses_sites()[0];
+    let failure = Diagnostic::new(
+        RuleId::new("sample-rule").unwrap(),
+        DiagnosticCode::new(FAILURE_OF_THE_CALLED_FILE.name).unwrap(),
+        Severity::Error,
+        Location {
+            source: site.location.document.source(),
+            span: site.location.span,
+        },
+        "the called workflow fails to load",
+    )
+    .with_github_rejection(FAILURE_OF_THE_CALLED_FILE.github_rejection)
+    .with_related_location(cause.origin())
+    .with_reported_through(cause.reported_through()[0]);
+    similar_asserts::assert_eq!(
+        actual: kept(&project, vec![failure, cause])
+            .iter()
+            .map(|finding| (texts(&project, &[finding.origin()]), finding.cause()))
+            .collect::<Vec<_>>(),
+        expected: [(vec!["*Called".to_owned()], Some("runs-on is wrong"))]
     );
 }

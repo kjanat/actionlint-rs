@@ -271,6 +271,20 @@ fn the_inputs_of_a_job_decide_the_conditions_of_the_workflow_it_calls_by_their_t
         ("{ retries: 1 }", "inputs.retries > 2", SKIPPED),
         ("{}", "inputs.channel", SKIPPED),
         ("{ channel: stable }", "inputs.channel == 'stable'", RUNS),
+        ("{ channel: null }", "inputs.channel", SKIPPED),
+        ("{ channel: \"${{ null }}\" }", "inputs.channel", SKIPPED),
+        ("{ channel: true }", "inputs.channel == 'true'", RUNS),
+        ("{ channel: false }", "inputs.channel", RUNS),
+        (
+            "{ channel: \"${{ false }}\" }",
+            "inputs.channel == 'false'",
+            RUNS,
+        ),
+        ("{ channel: 1.20 }", "inputs.channel == '1.2'", RUNS),
+        ("{ channel: 1.20 }", "inputs.channel == '1.20'", SKIPPED),
+        ("{ channel: 1e15 }", "inputs.channel == '1e15'", UNKNOWN),
+        ("{ channel: \"${{ 7 }}\" }", "inputs.channel == '7'", RUNS),
+        ("{ publish: null }", "inputs.publish", UNKNOWN),
     ] {
         similar_asserts::assert_eq!(
             actual: outcome(with, condition),
@@ -278,6 +292,37 @@ fn the_inputs_of_a_job_decide_the_conditions_of_the_workflow_it_calls_by_their_t
             "with: {with}, if: {condition}"
         );
     }
+}
+
+#[test]
+fn a_job_of_the_called_workflow_that_needs_a_job_is_skipped_with_it_for_the_inputs_of_the_call() {
+    let outcome = |publish: &str| {
+        CallingProject::new(
+            &formatdoc! {r#"
+                on: push
+                jobs:
+                  call:
+                    uses: octo/flows/.github/workflows/build.yml@v1
+                    with: {{ publish: {publish} }}
+            "#},
+            &[CalledFile {
+                uses: "octo/flows/.github/workflows/build.yml@v1",
+                kind: DocumentKind::Workflow,
+                text: include_str!(
+                    "fixtures/called-workflow-with-a-job-after-an-optional-job-workflow.yml"
+                ),
+            }],
+        )
+        .outcome_at("echo", ValuesThatDecideConditions::RunnerAndInputsOfTheCall)
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            outcome("false"),
+            outcome("true"),
+            outcome("\"${{ github.ref_type == 'tag' }}\""),
+        ],
+        expected: [SKIPPED, RUNS, UNKNOWN]
+    );
 }
 
 const OUTER_ACTION: &str = indoc! {r#"

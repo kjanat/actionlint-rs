@@ -3,7 +3,8 @@ use actionlint_workflow_documents::model::{
     ActionExecution, JobKind, Step, StepExecution, StepSequenceItem,
 };
 use actionlint_workflow_documents::model_queries::{
-    StaticCondition, static_condition, static_condition_with_known_references,
+    StaticCondition, calls_a_status_function_that_can_be_true_after_a_skipped_need,
+    static_condition, static_condition_with_known_references,
 };
 
 use crate::{lowered_action_manifest, lowered_workflow};
@@ -273,6 +274,33 @@ fn a_known_value_decides_a_condition_that_reads_it_and_a_false_operand_decides_a
             actual: static_condition_with_known_references(
                 workflow.jobs.as_ref().unwrap().jobs[0].condition.as_ref(),
                 &known_value,
+            ),
+            expected: expected,
+            "{condition}"
+        );
+    }
+}
+
+#[test]
+fn only_always_failure_and_cancelled_can_be_true_after_a_skipped_need() {
+    for (condition, expected) in [
+        ("always()", true),
+        ("${{ !Cancelled() }}", true),
+        ("github.ref && failure()", true),
+        ("run ${{ always() }}", true),
+        ("success()", false),
+        ("needs.build.result == 'skipped'", false),
+        ("run ${{ github.ref }}", false),
+        ("''", false),
+    ] {
+        let workflow = lowered_workflow(
+            &include_str!("fixtures/job-under-a-condition-workflow.yml")
+                .replace("if: CONDITION", &condition_entry(Some(condition))),
+        );
+        let job = &workflow.jobs.as_ref().unwrap().jobs[0];
+        similar_asserts::assert_eq!(
+            actual: calls_a_status_function_that_can_be_true_after_a_skipped_need(
+                job.condition.as_ref().unwrap(),
             ),
             expected: expected,
             "{condition}"

@@ -3,6 +3,7 @@ mod action_lifecycle_condition;
 mod action_replaceable_by_runner_tool;
 mod action_runtime;
 mod cache_operation;
+mod calls_through_an_alias;
 mod common;
 mod composite_action_callers;
 mod cron_schedule;

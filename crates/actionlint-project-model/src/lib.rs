@@ -31,7 +31,7 @@ pub use crate::call_chain_outcome::{
     CallChainOutcome, CallInsideACalledFile, FileBehindACall, OriginGuards,
     ValuesThatDecideConditions, call_chain_outcome, called_document,
     caller_establishes_the_failure, files_behind_call, outcome_of_a_finding_behind_a_call,
-    outcome_through_the_origin_step,
+    outcome_of_reaching_the_file_of_a_call, outcome_through_the_origin_step,
 };
 pub use crate::call_graph::{
     CacheModeGrant, CallableInput, CallableInterface, CallableSecret, CallerGrants,

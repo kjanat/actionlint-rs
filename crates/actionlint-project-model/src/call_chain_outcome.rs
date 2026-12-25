@@ -1,27 +1,30 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 
 use actionlint_diagnostic::Location;
 use actionlint_github_actions_expressions::constant_condition_truth::ConditionTruth;
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
-use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
+use actionlint_github_actions_expressions::runner_values::{
+    RunnerExpressionValue, equals_ordinal_ignore_case,
+};
 use actionlint_workflow_documents::model::{
     Condition, Document, Job, JobKind, Step, StepExecution, StepSequenceOwner, Templated,
-    UsesReference, step_sequences_of, steps_in_sequence,
+    UsesReference, Workflow, step_sequences_of, steps_in_sequence,
 };
 use actionlint_workflow_documents::model_queries::{
-    StaticCondition, static_condition_with_known_references,
+    StaticCondition, calls_a_status_function_that_can_be_true_after_a_skipped_need,
+    static_condition_with_known_references,
 };
 
 use crate::actions::ActionDeclaration;
-use crate::documents::DocumentId;
+use crate::documents::{DocumentId, DocumentOrigin};
 use crate::evaluation_points::EvaluationPoint;
 use crate::project::Project;
 use crate::uses_sites::{UsesCaller, UsesResolution, UsesSite, UsesSiteId};
 use crate::values_given_by_caller::ValuesGivenByCaller;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum CallChainOutcome {
     EveryCallInTheChainRuns,
     FailureToleratedByContinueOnErrorOfStep,
@@ -151,6 +154,59 @@ pub fn outcome_of_a_finding_behind_a_call(
         None => reading.outcome,
     })
     .max_by_key(|outcome| outcome.certainty_that_the_call_fails_the_run())
+}
+
+/// The outcome of the calls in the project that lead to the file of `call`, the best one of
+/// several. An event starts a workflow with another trigger than `workflow_call`, and nothing is
+/// known about the callers of a file that no call in the project reaches, so both count as running.
+pub fn outcome_of_reaching_the_file_of_a_call(
+    project: &Project,
+    call: Location,
+    point: EvaluationPoint,
+) -> CallChainOutcome {
+    let sites = project.uses_sites();
+    let Some(entry) = uses_site_of_call(&sites, call) else {
+        return CallChainOutcome::EveryCallInTheChainRuns;
+    };
+    let mut outcomes = Vec::new();
+    let mut visited = BTreeSet::new();
+    let mut pending = vec![(entry.id.document, CallChainOutcome::EveryCallInTheChainRuns)];
+    while let Some((file, outcome)) = pending.pop() {
+        if !visited.insert((file, outcome)) {
+            continue;
+        }
+        let callers: Vec<&UsesSite<'_>> = sites
+            .iter()
+            .filter(|site| called_document(project, site) == Some(file))
+            .filter(|site| {
+                project
+                    .document(site.id.document)
+                    .is_some_and(|document| document.origin() == DocumentOrigin::ProjectFile)
+            })
+            .collect();
+        let starts_without_a_call = project
+            .document(file)
+            .and_then(|document| document.workflow())
+            .is_some_and(Workflow::starts_from_an_event_other_than_workflow_call);
+        if starts_without_a_call || callers.is_empty() {
+            outcomes.push(outcome);
+            continue;
+        }
+        pending.extend(callers.into_iter().map(|site| {
+            let outcome_of_the_caller = outcome_of_call(
+                project,
+                site,
+                point,
+                &ValuesGivenByCaller::default(),
+                ValuesThatDecideConditions::RunnerOfTheCall,
+            );
+            (site.id.document, outcome.followed_by(outcome_of_the_caller))
+        }));
+    }
+    outcomes
+        .into_iter()
+        .max_by_key(|outcome| outcome.certainty_that_the_call_fails_the_run())
+        .unwrap_or(CallChainOutcome::EveryCallInTheChainRuns)
 }
 
 fn uses_site_of_call<'sites, 'project>(
@@ -353,7 +409,7 @@ fn values_given_by_call(
             }
             _ => unknown,
         },
-        CallingStepOrJob::Job(job) => match (&job.kind, target.workflow()) {
+        CallingStepOrJob::Job(job) => match (&job.job.kind, target.workflow()) {
             (JobKind::ReusableWorkflowCall(call), Some(workflow)) => {
                 values_of_the_caller.given_to_a_workflow(call.inputs.as_ref(), workflow)
             }
@@ -405,19 +461,145 @@ fn continue_on_error_truth(continue_on_error: Option<&Templated<bool>>) -> Condi
     }
 }
 
-struct CallConditions<'model> {
-    step_condition: Option<&'model Condition>,
-    step_continue_on_error: Option<&'model Templated<bool>>,
-    job: Option<&'model Job>,
+struct CallConditions<'project> {
+    step_condition: Option<&'project Condition>,
+    step_continue_on_error: Option<&'project Templated<bool>>,
+    job: Option<JobInItsWorkflow<'project>>,
+}
+
+#[derive(Clone, Copy)]
+struct JobInItsWorkflow<'project> {
+    document: DocumentId,
+    workflow: &'project Workflow,
+    job: &'project Job,
+}
+
+impl<'project> JobInItsWorkflow<'project> {
+    /// Each needed job, and `None` for a name that no job of the workflow has.
+    fn needed_jobs(self) -> impl Iterator<Item = Option<Self>> {
+        let needs = self.job.needs.iter().flat_map(|needs| &needs.job_ids);
+        needs.map(move |name| {
+            let job = self
+                .workflow
+                .jobs
+                .iter()
+                .flat_map(|jobs| &jobs.jobs)
+                .find(|job| equals_ordinal_ignore_case(&job.id.value, &name.value))?;
+            Some(Self { job, ..self })
+        })
+    }
+
+    /// The jobs of the workflow that the job calls, and `None` when that workflow is unknown.
+    fn jobs_of_the_called_workflow(self, project: &'project Project) -> Option<Vec<Self>> {
+        let JobKind::ReusableWorkflowCall(call) = &self.job.kind else {
+            return Some(Vec::new());
+        };
+        let site = UsesSiteId::job(self.document, call.uses.as_ref()?);
+        let UsesResolution::ReusableWorkflow(document) = project.uses_resolution(site)? else {
+            return None;
+        };
+        let workflow = project.document(document)?.workflow()?;
+        let jobs = workflow.jobs.iter().flat_map(|jobs| &jobs.jobs);
+        Some(
+            jobs.map(|job| Self {
+                document,
+                workflow,
+                job,
+            })
+            .collect(),
+        )
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum EffectOfASkippedNeed {
+    SkipsTheJob,
+    CanSkipTheJob,
+}
+
+/// Whether GitHub runs a job of a workflow that runs.
+///
+/// GitHub skips a job after a skipped need, with `success()` as its `if` and without one:
+/// [run 51732406241][skipped-need]. `always()`, `failure()` and `cancelled()` replace that check.
+///
+/// A skip reaches [every job in the chain of needs][needs]. No run shows what it does past a job
+/// with `always()` that ran after it, or when a workflow that a needed job calls skips a job of its
+/// own.
+///
+/// [skipped-need]: https://github.com/kjanat/action-ref-lab/actions/runs/51732406241
+/// [needs]: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds
+fn truth_that_a_job_runs(
+    project: &Project,
+    job: JobInItsWorkflow<'_>,
+    values: &ValuesGivenByCaller,
+) -> ConditionTruth {
+    let ignores_a_skipped_need = |job: &Job| {
+        job.condition
+            .as_ref()
+            .is_some_and(calls_a_status_function_that_can_be_true_after_a_skipped_need)
+    };
+    let own_truth = condition_truth(job.job.condition.as_ref(), values);
+    if own_truth == ConditionTruth::AlwaysFalse || ignores_a_skipped_need(job.job) {
+        return own_truth;
+    }
+    let mut truth = own_truth;
+    let mut visited = BTreeSet::new();
+    let mut pending: Vec<(Option<JobInItsWorkflow<'_>>, EffectOfASkippedNeed)> = job
+        .needed_jobs()
+        .map(|needed| (needed, EffectOfASkippedNeed::SkipsTheJob))
+        .collect();
+    while let Some((needed, effect)) = pending.pop() {
+        let Some(needed) = needed else {
+            truth = ConditionTruth::DecidedAtRuntime;
+            continue;
+        };
+        if !visited.insert((needed.document, needed.job.span, effect)) {
+            continue;
+        }
+        let truth_of_the_need = if needed.document == job.document {
+            condition_truth(needed.job.condition.as_ref(), values)
+        } else {
+            condition_truth(
+                needed.job.condition.as_ref(),
+                &ValuesGivenByCaller::default(),
+            )
+        };
+        match (truth_of_the_need, effect) {
+            (ConditionTruth::AlwaysTrue, _) => {}
+            (ConditionTruth::AlwaysFalse, EffectOfASkippedNeed::SkipsTheJob) => {
+                return ConditionTruth::AlwaysFalse;
+            }
+            (ConditionTruth::AlwaysFalse, EffectOfASkippedNeed::CanSkipTheJob)
+            | (ConditionTruth::DecidedAtRuntime, _) => truth = ConditionTruth::DecidedAtRuntime,
+        }
+        let effect_of_its_needs = if ignores_a_skipped_need(needed.job) {
+            EffectOfASkippedNeed::CanSkipTheJob
+        } else {
+            effect
+        };
+        pending.extend(
+            needed
+                .needed_jobs()
+                .map(|further| (further, effect_of_its_needs)),
+        );
+        match needed.jobs_of_the_called_workflow(project) {
+            Some(jobs) => pending.extend(
+                jobs.into_iter()
+                    .map(|job| (Some(job), EffectOfASkippedNeed::CanSkipTheJob)),
+            ),
+            None => truth = ConditionTruth::DecidedAtRuntime,
+        }
+    }
+    truth
 }
 
 #[derive(Clone, Copy)]
 enum CallingStepOrJob<'project> {
     Step {
         step: &'project Step,
-        job: Option<&'project Job>,
+        job: Option<JobInItsWorkflow<'project>>,
     },
-    Job(&'project Job),
+    Job(JobInItsWorkflow<'project>),
 }
 
 impl<'project> CallingStepOrJob<'project> {
@@ -439,7 +621,7 @@ impl<'project> CallingStepOrJob<'project> {
     fn values_known_there(self, given_to_the_file: &ValuesGivenByCaller) -> ValuesGivenByCaller {
         let values = given_to_the_file.clone();
         match self {
-            Self::Step { job: Some(job), .. } => values.on_the_runner_of(job),
+            Self::Step { job: Some(job), .. } => values.on_the_runner_of(job.job),
             Self::Step { job: None, .. } | Self::Job(_) => values,
         }
     }
@@ -449,26 +631,47 @@ fn calling_step_or_job<'project>(
     project: &'project Project,
     site: &UsesSite<'_>,
 ) -> Option<CallingStepOrJob<'project>> {
-    let model = project.document(site.id.document)?.model()?;
+    let document = site.id.document;
+    let model = project.document(document)?.model()?;
     match site.caller {
         UsesCaller::Step(step) => step_sequences_of(model).into_iter().find_map(|sequence| {
             let found = steps_in_sequence(sequence.items)
                 .into_iter()
                 .find(|candidate| candidate.span == step.step_span)?;
-            let job = match sequence.owner {
-                StepSequenceOwner::Job { job, .. } => Some(job),
-                StepSequenceOwner::CompositeAction { .. } => None,
-            };
-            Some(CallingStepOrJob::Step { step: found, job })
+            Some(CallingStepOrJob::Step {
+                step: found,
+                job: job_of_a_step_sequence(document, sequence.owner),
+            })
         }),
-        UsesCaller::Job(job) => project
-            .document(site.id.document)?
-            .workflow()?
-            .jobs
-            .iter()
-            .flat_map(|jobs| &jobs.jobs)
-            .find(|candidate| candidate.span == job.job_span)
-            .map(CallingStepOrJob::Job),
+        UsesCaller::Job(calling) => {
+            let workflow = project.document(document)?.workflow()?;
+            workflow
+                .jobs
+                .iter()
+                .flat_map(|jobs| &jobs.jobs)
+                .find(|candidate| candidate.span == calling.job_span)
+                .map(|job| {
+                    CallingStepOrJob::Job(JobInItsWorkflow {
+                        document,
+                        workflow,
+                        job,
+                    })
+                })
+        }
+    }
+}
+
+fn job_of_a_step_sequence(
+    document: DocumentId,
+    owner: StepSequenceOwner<'_>,
+) -> Option<JobInItsWorkflow<'_>> {
+    match owner {
+        StepSequenceOwner::Job { workflow, job } => Some(JobInItsWorkflow {
+            document,
+            workflow,
+            job,
+        }),
+        StepSequenceOwner::CompositeAction { .. } => None,
     }
 }
 
@@ -492,6 +695,7 @@ fn outcome_of_call(
         conditions.step_continue_on_error = None;
     }
     outcome_of_conditions(
+        project,
         &conditions,
         &deciding.among(caller.values_known_there(values_of_the_caller)),
     )
@@ -574,9 +778,9 @@ fn outcome_through_the_guards_of_a_finding(
     given: &ValuesGivenByCaller,
     deciding: ValuesThatDecideConditions,
 ) -> CallChainOutcome {
-    let on_the_runner_of = |job: Option<&Job>| {
+    let on_the_runner_of = |job: Option<JobInItsWorkflow<'_>>| {
         deciding.among(match job {
-            Some(job) => given.clone().on_the_runner_of(job),
+            Some(job) => given.clone().on_the_runner_of(job.job),
             None => given.clone(),
         })
     };
@@ -590,10 +794,7 @@ fn outcome_through_the_guards_of_a_finding(
         let step = steps_in_sequence(sequence.items)
             .into_iter()
             .find(|step| step.span.contains_span(origin.span))?;
-        let job = match sequence.owner {
-            StepSequenceOwner::Job { job, .. } => Some(job),
-            StepSequenceOwner::CompositeAction { .. } => None,
-        };
+        let job = job_of_a_step_sequence(origin_document, sequence.owner);
         Some(match guards {
             OriginGuards::StepAndJob => CallConditions {
                 step_condition: step_condition(step),
@@ -623,11 +824,16 @@ fn outcome_through_the_guards_of_a_finding(
                     .condition
                     .as_ref()
                     .is_some_and(|condition| condition.span().contains_span(origin.span)))
-                .then_some(job),
+                .then_some(JobInItsWorkflow {
+                    document: origin_document,
+                    workflow,
+                    job,
+                }),
             })
     };
     if let Some(conditions) = holding_step.or_else(holding_job) {
         return chain.followed_by(outcome_of_conditions(
+            project,
             &conditions,
             &on_the_runner_of(conditions.job),
         ));
@@ -652,10 +858,15 @@ fn outcome_through_the_guards_of_a_finding(
         .filter(|job| matches!(job.kind, JobKind::StepRunning(_)))
         .map(|job| {
             outcome_of_conditions(
+                project,
                 &CallConditions {
                     step_condition: None,
                     step_continue_on_error: None,
-                    job: Some(job),
+                    job: Some(JobInItsWorkflow {
+                        document: origin_document,
+                        workflow,
+                        job,
+                    }),
                 },
                 given,
             )
@@ -668,19 +879,19 @@ fn outcome_through_the_guards_of_a_finding(
 }
 
 fn outcome_of_conditions(
+    project: &Project,
     conditions: &CallConditions<'_>,
     values: &ValuesGivenByCaller,
 ) -> CallChainOutcome {
-    let job_continue_on_error = conditions.job.and_then(|job| match &job.kind {
+    let job_continue_on_error = conditions.job.and_then(|job| match &job.job.kind {
         JobKind::StepRunning(step_running) => step_running.continue_on_error.as_ref(),
         JobKind::ReusableWorkflowCall(_) => None,
     });
     let condition_truths = [
         condition_truth(conditions.step_condition, values),
-        condition_truth(
-            conditions.job.and_then(|job| job.condition.as_ref()),
-            values,
-        ),
+        conditions.job.map_or(ConditionTruth::AlwaysTrue, |job| {
+            truth_that_a_job_runs(project, job, values)
+        }),
     ];
     if condition_truths.contains(&ConditionTruth::AlwaysFalse) {
         return CallChainOutcome::CallSkippedByConstantCondition;

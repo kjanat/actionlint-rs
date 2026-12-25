@@ -6,6 +6,7 @@ use actionlint_project_model::{
     CallChainOutcome, DocumentId, DocumentOrigin, EvaluationPoint, InvocationKind, Project,
     UsesSite, ValuesThatDecideConditions, call_chain_outcome, called_document,
     caller_establishes_the_failure, outcome_of_a_finding_behind_a_call,
+    outcome_of_reaching_the_file_of_a_call,
 };
 use actionlint_workflow_documents::model::UsesReference;
 
@@ -39,7 +40,7 @@ pub(crate) fn finding_on_each_calling_line(
                 .iter()
                 .find(|site| calls_another_repository_at(project, site, *call))?;
             let effect = problem.effect_through(project, *call, origin, diagnostic.origin())?;
-            let finding = finding_on_the_line_of(site, *call, repository, diagnostic, effect);
+            let finding = finding_on_the_line_of(site, repository, diagnostic, effect);
             Some(FindingOnACallingLine { finding, effect })
         })
         .collect();
@@ -67,8 +68,11 @@ pub(crate) fn joined_with_findings_on_calling_lines(
         })
         .map(Diagnostic::origin)
         .collect();
-    let has_no_cause_on_its_line =
-        |finding: &Diagnostic| !lines_with_the_cause.contains(&finding.origin());
+    let has_no_cause_on_its_line = |finding: &Diagnostic| {
+        !lines_with_the_cause
+            .iter()
+            .any(|line| *line == finding.origin() || finding.reported_through().contains(line))
+    };
     findings
         .into_iter()
         .filter(|finding| {
@@ -141,6 +145,29 @@ enum EffectOnTheCall {
 }
 
 impl EffectOnTheCall {
+    /// An error says that the run fails, so a failure that the run decides, or that
+    /// `continue-on-error` tolerates, is information.
+    fn severity_and_blocking(self, severity_of_the_failure: Severity) -> (Severity, Blocking) {
+        match self {
+            Self::Fails { .. } => (severity_of_the_failure, Blocking::BlocksTheCheck),
+            Self::CanFail | Self::FailsWithoutFailingTheRun => {
+                (Severity::Information, Blocking::ReportedWithoutBlocking)
+            }
+            Self::RunsWithTheProblem { severity } => (severity, Blocking::BlocksTheCheck),
+        }
+    }
+
+    fn consequence(self) -> &'static str {
+        match self {
+            Self::Fails { .. } => "fails the run",
+            Self::CanFail => "can fail the run",
+            Self::FailsWithoutFailingTheRun => {
+                "has a mistake, and continue-on-error keeps the run going"
+            }
+            Self::RunsWithTheProblem { .. } => "has a mistake",
+        }
+    }
+
     fn is_worse_than(self, other: Self) -> bool {
         let rank = |effect| match effect {
             Self::Fails {
@@ -192,8 +219,13 @@ impl ProblemInTheCalledFile {
                         project, call, origin, place, point, deciding,
                     )
                 };
-                let establishes =
-                    |outcome: &CallChainOutcome| caller_establishes_the_failure(point, *outcome);
+                let outcome_before_the_call =
+                    outcome_of_reaching_the_file_of_a_call(project, call, point);
+                let establishes = |outcome: &CallChainOutcome| {
+                    [outcome_before_the_call, *outcome]
+                        .into_iter()
+                        .all(|outcome| caller_establishes_the_failure(point, outcome))
+                };
                 Some(
                     match outcome(ValuesThatDecideConditions::RunnerAndInputsOfTheCall) {
                         Some(known) if establishes(&known) => EffectOnTheCall::Fails {
@@ -206,16 +238,14 @@ impl ProblemInTheCalledFile {
                                 DecisionByInputs::TheInputsOfTheCallTurnItOn
                             },
                         },
-                        Some(
-                            CallChainOutcome::FailureToleratedByContinueOnErrorOfStep
-                            | CallChainOutcome::FailureToleratedByContinueOnErrorOfJob,
-                        ) => EffectOnTheCall::FailsWithoutFailingTheRun,
-                        Some(
-                            CallChainOutcome::EveryCallInTheChainRuns
-                            | CallChainOutcome::CallDependsOnConditionDecidedAtRuntime
-                            | CallChainOutcome::CallSkippedByConstantCondition,
-                        )
-                        | None => EffectOnTheCall::CanFail,
+                        Some(known)
+                            if [outcome_before_the_call, known]
+                                .iter()
+                                .any(is_tolerated_by_continue_on_error) =>
+                        {
+                            EffectOnTheCall::FailsWithoutFailingTheRun
+                        }
+                        Some(_) | None => EffectOnTheCall::CanFail,
                     },
                 )
             }
@@ -225,6 +255,16 @@ impl ProblemInTheCalledFile {
                     .then_some(EffectOnTheCall::RunsWithTheProblem { severity })
             }
         }
+    }
+}
+
+fn is_tolerated_by_continue_on_error(outcome: &CallChainOutcome) -> bool {
+    match outcome {
+        CallChainOutcome::FailureToleratedByContinueOnErrorOfStep
+        | CallChainOutcome::FailureToleratedByContinueOnErrorOfJob => true,
+        CallChainOutcome::EveryCallInTheChainRuns
+        | CallChainOutcome::CallDependsOnConditionDecidedAtRuntime
+        | CallChainOutcome::CallSkippedByConstantCondition => false,
     }
 }
 
@@ -239,40 +279,20 @@ fn calls_another_repository_at(project: &Project, site: &UsesSite<'_>, call: Loc
 
 fn finding_on_the_line_of(
     site: &UsesSite<'_>,
-    call: Location,
     repository: &RemoteRepository,
     diagnostic: &Diagnostic,
     effect: EffectOnTheCall,
 ) -> Diagnostic {
     let line = Location {
         source: site.location.document.source(),
-        span: site.location.span,
+        span: site.specification.occurrence_span(),
     };
-    let (consequence, severity, blocking) = match effect {
-        EffectOnTheCall::Fails { .. } => (
-            "fails the run",
-            diagnostic.severity(),
-            Blocking::BlocksTheCheck,
-        ),
-        EffectOnTheCall::CanFail => (
-            "can fail the run",
-            diagnostic.severity(),
-            Blocking::ReportedWithoutBlocking,
-        ),
-        EffectOnTheCall::FailsWithoutFailingTheRun => (
-            "has a mistake, and continue-on-error keeps the run going",
-            diagnostic.severity(),
-            Blocking::ReportedWithoutBlocking,
-        ),
-        EffectOnTheCall::RunsWithTheProblem { severity } => {
-            ("has a mistake", severity, Blocking::BlocksTheCheck)
-        }
-    };
+    let (severity, blocking) = effect.severity_and_blocking(diagnostic.severity());
     let kind = match site.id.invocation {
         InvocationKind::StepCallsAction => "action",
         InvocationKind::JobCallsReusableWorkflow => "reusable workflow",
     };
-    let statement = format!("{kind} \"{}\" {consequence}", called_name(site));
+    let statement = format!("{kind} \"{}\" {}", called_name(site), effect.consequence());
     let finding = Diagnostic::new(
         diagnostic.rule().clone(),
         diagnostic.code().clone(),
@@ -285,16 +305,11 @@ fn finding_on_the_line_of(
     .with_github_rejection(diagnostic.github_rejection())
     .with_blocking(blocking)
     .with_place_found_inside(diagnostic.origin());
-    let finding = diagnostic
+    diagnostic
         .related_locations()
         .iter()
         .copied()
-        .fold(finding, Diagnostic::with_related_location);
-    if call == line {
-        finding
-    } else {
-        finding.with_reported_through(call)
-    }
+        .fold(finding, Diagnostic::with_related_location)
 }
 
 fn called_name(site: &UsesSite<'_>) -> String {

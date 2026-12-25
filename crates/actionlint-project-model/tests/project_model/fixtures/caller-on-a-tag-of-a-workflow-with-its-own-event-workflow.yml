@@ -1,0 +1,6 @@
+on: push
+permissions: {}
+jobs:
+  call:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/push-and-call.yml

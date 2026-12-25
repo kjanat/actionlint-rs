@@ -1,0 +1,17 @@
+on:
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+permissions: {}
+jobs:
+  publish:
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    steps:
+      - run: publish
+  announce:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo

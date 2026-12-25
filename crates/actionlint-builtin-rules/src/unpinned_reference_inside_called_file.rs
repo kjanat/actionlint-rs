@@ -107,7 +107,7 @@ impl Rule for UnpinnedReferenceInsideCalledFile {
         let locations: Vec<Location> = places.iter().map(|place| place.location).collect();
         report.report_found_inside(
             code,
-            subject.specification.text.span,
+            subject.specification.occurrence_span(),
             &locations,
             DiagnosticWording::stating(statement)
                 .with_cause(cause)

@@ -1,0 +1,6 @@
+name: Own setup
+description: Call the setup action of another repository
+runs:
+  using: composite
+  steps:
+    - uses: octo/setup@v1

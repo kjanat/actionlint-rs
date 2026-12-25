@@ -498,7 +498,8 @@ fn decide(
     let mut first_suppression = None;
     for call in diagnostic.reported_through() {
         let is_call_site = call_sites.iter().any(|site| {
-            site.location.document.source() == call.source && site.location.span == call.span
+            site.location.document.source() == call.source
+                && site.specification.occurrence_span() == call.span
         });
         let Some(caller) = document_of(project, *call).filter(|_| is_call_site) else {
             continue;

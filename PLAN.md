@@ -301,7 +301,9 @@ built-in rules. A check in the browser runs no plugin and uses
 - **YAML:** `actionlint-yaml-syntax` has its own scanner and parser. Comments,
   exact spans and the file dialects depend on it.
 - **Aliases:** a finding behind a YAML alias is reported once at the anchor,
-  with each alias use as a reported-through location.
+  with each alias use as a reported-through location. A finding about one call,
+  such as a missing input, stands at the `uses:` value of that call, also when
+  that value is an alias.
 - **Alias budget:** a reader that replaces aliases by their anchored nodes
   stops when they add more nodes or source bytes than the maximums of
   `measure_alias_expansion`. A workflow or an action manifest past them has no
