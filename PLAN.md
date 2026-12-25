@@ -173,7 +173,8 @@ package call it.
 - `read_document` gives the model and typed problems with spans. The rule that
   reports a problem writes its message.
 - `loading` gives each document its `DocumentRole` from its path, or from the
-  `uses:` that reaches it. Lowering and rules receive the role.
+  `uses:` that reaches it. `read_document` receives the `DocumentKind`, and
+  rules read the role with `ProjectDocument::role`.
 - `lower_step_uses` and `lower_job_uses` read a `uses:` into a `UsesReference`.
   A step reads `./path` as `Workspace`, a job reads it as `SelfRepository`, and
   both read `$/path` as `SelfRepository`.

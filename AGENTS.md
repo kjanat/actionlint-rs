@@ -65,7 +65,7 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 <!-- rumdl-disable line-length -->
 
 - A document is a file: `WorkflowFile` or `ActionManifestFile`. An action is the target of a `uses:`.
-- Discovery and resolution assign a document's role. Lowering and rules receive it.
+- Discovery and resolution assign a document's role. `read_document` receives the document kind, and rules read the role.
 - A rule names one subject type. The engine runs the rule on every occurrence of that subject. Applicability comes from the subject.
 - A rule reads extra data through `scope()`, `inherited()`, `preceding()` and `callee()`.
 - Every rule owns the code that produces its diagnostics.
