@@ -2,12 +2,13 @@ mod enforced_lifecycle_findings;
 mod go_selectors;
 
 use actionlint_diagnostic::{Diagnostic, Location, RuleId};
-use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
+use actionlint_project_model::{DocumentRole, Project, ProjectBuilder};
 use actionlint_rule_analysis::rule_selectors::SuppressionSelector;
 use actionlint_rule_analysis::suppression::{
     ConfiguredIgnore, IgnoreLocation, PolicyOutcome, SuppressionSource,
 };
 use actionlint_source_text::{ByteOffset, SourceId, Span};
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::formatdoc;
 
 const CLEAN_JOB: &str = concat!(

@@ -8,13 +8,14 @@ use actionlint_plugin_host::{
 };
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
-    ProjectBuilder, StepReference, UsesCaller, UsesResolution,
+    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentRole, Project, ProjectBuilder,
+    StepReference, UsesCaller, UsesResolution,
 };
 use actionlint_rule_analysis::external_rule_providers::{
     ExternalRuleRun, PluginCallFailure, PluginFailureCause,
 };
 use actionlint_rule_analysis::rule_interface::RuleDefaultState;
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::{formatdoc, indoc};
 
 mod errexit_status;

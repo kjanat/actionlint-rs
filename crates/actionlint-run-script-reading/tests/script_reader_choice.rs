@@ -2,13 +2,11 @@ use actionlint_project_model::step_shells::{
     CustomShell, CustomShells, ScriptLanguage, ShellDialect, ShellInputOtherThanTheScriptFile,
     UncheckedScriptShell, UnsupportedShellInvocation,
 };
-use actionlint_project_model::{
-    DocumentKind, DocumentRole, ProjectBuilder, ProjectCallGraph, UndeterminedShell,
-};
+use actionlint_project_model::{DocumentRole, ProjectBuilder, ProjectCallGraph, UndeterminedShell};
 use actionlint_run_script_reading::{
     ScriptReaderChoice, ScriptReaderLanguage, script_reader_choice,
 };
-use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::{DocumentKind, StepSequenceOwner};
 use actionlint_workflow_documents::model_queries::{
     RunnerPlatform, UndeterminedRunnerPlatform, runner_knowledge_of_job,
 };

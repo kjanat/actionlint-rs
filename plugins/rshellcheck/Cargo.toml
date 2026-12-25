@@ -24,6 +24,7 @@ actionlint-diagnostic                           = { workspace = true }
 actionlint-plugin-host                          = { workspace = true }
 actionlint-project-model                        = { workspace = true }
 actionlint-rule-analysis                        = { workspace = true }
+actionlint-workflow-documents                   = { workspace = true }
 indoc                                           = { workspace = true }
 similar-asserts.workspace                       = true
 

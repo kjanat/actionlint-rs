@@ -3,9 +3,10 @@ use actionlint::report_rendering::{
     render_incompleteness_note_lines, render_report, render_rule_defect_lines,
 };
 use actionlint_diagnostic::{Completeness, RuleId};
-use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
+use actionlint_project_model::{DocumentRole, Project, ProjectBuilder};
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_rule_analysis::rule_defects::RuleDefect;
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 
 fn project_of_workflows(names: &[&str]) -> Project {

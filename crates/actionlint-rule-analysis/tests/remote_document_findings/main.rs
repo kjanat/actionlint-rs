@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{IncompletenessNote, Location, Severity};
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionId, ActionIdentity, DocumentKind, DocumentRole, Project,
-    ProjectBuilder, ProjectDocument, UsesResolution, UsesSiteId,
+    Action, ActionDeclaration, ActionId, ActionIdentity, DocumentRole, Project, ProjectBuilder,
+    ProjectDocument, UsesResolution, UsesSiteId,
 };
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_rule_analysis::project_analysis::analyze;
@@ -10,6 +10,7 @@ use actionlint_rule_analysis::rule_interface::{
 };
 use actionlint_rule_analysis::rule_runner::RuleSet;
 use actionlint_rule_analysis::subjects::DocumentFile;
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::{formatdoc, indoc};
 
 const REMOTE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";

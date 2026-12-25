@@ -2,14 +2,15 @@ use actionlint_diagnostic::{
     Blocking, Completeness, Diagnostic, DiagnosticCode, GithubRejection, Location, RuleId, Severity,
 };
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
-    ProjectBuilder, UsesResolution,
+    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentRole, Project, ProjectBuilder,
+    UsesResolution,
 };
 use actionlint_rule_analysis::finding_completion::RemoteFindingVisibility;
 use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
 use actionlint_rule_analysis::rule_declarations::{DeclaredCode, RuleDeclaration};
 use actionlint_rule_analysis::suppression::{SuppressionPolicy, apply_policy};
 use actionlint_source_text::{ByteOffset, Span};
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 
 use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;

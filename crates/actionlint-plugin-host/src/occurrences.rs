@@ -10,14 +10,14 @@ use actionlint_project_model::step_shells::{
 };
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_project_model::{
-    DocumentId, DocumentKind, EffectiveShell, Project, ProjectDocument, SettingOrigin, UsesLocation,
+    DocumentId, EffectiveShell, Project, ProjectDocument, SettingOrigin, UsesLocation,
 };
 use actionlint_rule_analysis::rule_interface::{ScopeOwner, Subject};
 use actionlint_rule_analysis::subjects::{RunScript, StepSettings};
 use actionlint_source_text::{SourceText, Span};
 use actionlint_workflow_documents::model::{
-    AliasUseSite, Job, JobKind, Spanned, Step, StepExecution, StepSequenceOwner, Templated,
-    TextSourceOrigin, TextWithSourceMap,
+    AliasUseSite, DocumentKind, Job, JobKind, Spanned, Step, StepExecution, StepSequenceOwner,
+    Templated, TextSourceOrigin, TextWithSourceMap,
 };
 use actionlint_workflow_documents::model_queries::RunnerPlatform;
 

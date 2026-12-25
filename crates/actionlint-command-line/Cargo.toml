@@ -34,6 +34,7 @@ sha2                                   = { workspace = true }
 
 [dev-dependencies]
 actionlint-compiled-plugin-components-for-tests = { workspace = true }
+actionlint-workflow-documents                   = { workspace = true }
 similar-asserts.workspace                       = true
 
 [lints]

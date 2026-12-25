@@ -15,10 +15,10 @@ use actionlint_project_model::loading::{
     discover_directory_selecting, discover_requested_paths, inspect_action_execution_files,
 };
 use actionlint_project_model::{
-    DocumentKind, DocumentRole, Project, RepositoryFileMode, RepositoryFileModes,
-    RepositoryFileScope, RepositoryPathPresence, UnavailableRepositoryFileModes,
-    UnknownRepositoryPathPresence,
+    DocumentRole, Project, RepositoryFileMode, RepositoryFileModes, RepositoryFileScope,
+    RepositoryPathPresence, UnavailableRepositoryFileModes, UnknownRepositoryPathPresence,
 };
+use actionlint_workflow_documents::model::DocumentKind;
 
 mod discovery_cancellation;
 mod project_inputs_in_located_roots;

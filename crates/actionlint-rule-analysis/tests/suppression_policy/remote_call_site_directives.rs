@@ -1,6 +1,6 @@
 use actionlint_diagnostic::{Blocking, Location};
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, Project, ProjectBuilder,
+    Action, ActionDeclaration, ActionIdentity, DocumentRole, Project, ProjectBuilder,
     UsesResolution, UsesSiteId,
 };
 use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
@@ -8,7 +8,7 @@ use actionlint_rule_analysis::project_analysis::analyze;
 use actionlint_rule_analysis::suppression::{
     PolicyOutcome, SuppressionPolicy, SuppressionSource, apply_policy,
 };
-use actionlint_workflow_documents::model::{ActionHost, RepositoryReference};
+use actionlint_workflow_documents::model::{ActionHost, DocumentKind, RepositoryReference};
 use indoc::{formatdoc, indoc};
 
 use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;

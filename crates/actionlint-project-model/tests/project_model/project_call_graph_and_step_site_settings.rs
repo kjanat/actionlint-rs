@@ -1,12 +1,14 @@
 use indoc::{formatdoc, indoc};
 
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole,
-    EffectiveShell, EffectiveWorkingDirectory, InheritedEnvironment, Project, ProjectBuilder,
-    ProjectCallGraph, SettingOrigin, StepPosition, StepReference, StepSequenceInvocation, StepSite,
+    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentRole, EffectiveShell,
+    EffectiveWorkingDirectory, InheritedEnvironment, Project, ProjectBuilder, ProjectCallGraph,
+    SettingOrigin, StepPosition, StepReference, StepSequenceInvocation, StepSite,
     UndeterminedShell, UsesLocation, UsesResolution, UsesSiteId, WorkspaceCheckout,
 };
-use actionlint_workflow_documents::model::{StepExecution, Templated, TemplatedMappingEntry};
+use actionlint_workflow_documents::model::{
+    DocumentKind, StepExecution, Templated, TemplatedMappingEntry,
+};
 use actionlint_workflow_documents::model_queries::{
     RunnerHosting, RunnerKnowledge, RunnerOperatingSystem, RunnerPlatform,
     UndeterminedRunnerPlatform,

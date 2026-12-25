@@ -1,5 +1,5 @@
 use actionlint_diagnostic::{Location, Severity};
-use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder, ProjectDocument};
+use actionlint_project_model::{DocumentRole, ProjectBuilder, ProjectDocument};
 use actionlint_rule_analysis::project_analysis::analyze;
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -7,6 +7,7 @@ use actionlint_rule_analysis::rule_interface::{
 use actionlint_rule_analysis::rule_runner::RuleSet;
 use actionlint_rule_analysis::subjects::DocumentFile;
 use actionlint_source_text::{ByteOffset, Span};
+use actionlint_workflow_documents::model::DocumentKind;
 
 const SHARED_CODE: RuleCode = RuleCode::new("shared", Severity::Warning);
 

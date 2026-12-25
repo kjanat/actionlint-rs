@@ -15,8 +15,7 @@ use actionlint_diagnostic::{
 };
 use actionlint_glob_matching::{FilterPatternKind, parse_filter_pattern};
 use actionlint_project_model::{
-    DocumentKind, DocumentRole, Project, ProjectBuilder, ReferenceUnavailability,
-    UnavailableReference,
+    DocumentRole, Project, ProjectBuilder, ReferenceUnavailability, UnavailableReference,
 };
 use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
 use actionlint_rule_analysis::project_analysis::analyze;
@@ -30,6 +29,7 @@ use actionlint_rule_analysis::suppression::{
     suppression_policy_rule_declarations,
 };
 use actionlint_source_text::{ByteOffset, Span};
+use actionlint_workflow_documents::model::DocumentKind;
 
 use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
 

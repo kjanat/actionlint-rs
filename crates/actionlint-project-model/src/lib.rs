@@ -64,4 +64,3 @@ pub use crate::workflow_names::{
     WorkflowNameInventory,
 };
 pub use crate::workspace_checkouts::{CheckoutBeforeStep, checkout_before_step};
-pub use actionlint_workflow_documents::model::DocumentKind;

@@ -6,10 +6,10 @@ use actionlint_project_model::step_shells::{
     shell_outcomes,
 };
 use actionlint_project_model::{
-    DocumentKind, DocumentRole, Project, ProjectBuilder, ProjectCallGraph, SettingOrigin,
-    StepSequenceInvocation, StepSite,
+    DocumentRole, Project, ProjectBuilder, ProjectCallGraph, SettingOrigin, StepSequenceInvocation,
+    StepSite,
 };
-use actionlint_workflow_documents::model::{StepExecution, StepSequenceOwner};
+use actionlint_workflow_documents::model::{DocumentKind, StepExecution, StepSequenceOwner};
 use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
 
 fn project_of_one_document(text: &str, kind: DocumentKind) -> Project {

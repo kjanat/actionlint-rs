@@ -1,9 +1,10 @@
 use actionlint_diagnostic::Location;
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, CallChainOutcome, DocumentId, DocumentKind,
-    DocumentRole, EvaluationPoint, Project, ProjectBuilder, UsesResolution, call_chain_outcome,
+    Action, ActionDeclaration, ActionIdentity, CallChainOutcome, DocumentId, DocumentRole,
+    EvaluationPoint, Project, ProjectBuilder, UsesResolution, call_chain_outcome,
     caller_establishes_the_failure,
 };
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 
 const CALLING_WORKFLOW: &str = indoc! {r#"

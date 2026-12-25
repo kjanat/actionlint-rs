@@ -1,14 +1,13 @@
 use actionlint_diagnostic::{
     Completeness, Diagnostic, DiagnosticCode, GithubRejection, Location, RuleId, Severity,
 };
-use actionlint_project_model::{
-    DocumentKind, DocumentRole, Project, ProjectBuilder, UsesResolution,
-};
+use actionlint_project_model::{DocumentRole, Project, ProjectBuilder, UsesResolution};
 use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
 use actionlint_rule_analysis::project_analysis::analyze;
 use actionlint_rule_analysis::rule_declarations::{DeclaredCode, RuleDeclaration};
 use actionlint_rule_analysis::suppression::{SuppressionPolicy, apply_policy};
 use actionlint_source_text::{ByteOffset, Span};
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 
 use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;

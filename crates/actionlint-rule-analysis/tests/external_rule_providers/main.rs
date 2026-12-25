@@ -4,7 +4,7 @@ use actionlint_diagnostic::{
 use actionlint_project_model::step_shells::{
     CustomShells, ScriptLanguage, UnknownScriptLanguageReason,
 };
-use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
+use actionlint_project_model::{DocumentRole, Project, ProjectBuilder};
 use actionlint_rule_analysis::external_rule_providers::{
     ExternalRuleProvider, ExternalRuleProviderLoader, ExternalRuleRun,
     LoaderThatReportsEachPluginAsUnavailable, PluginCallFailure, PluginFailure, PluginFailureCause,
@@ -12,6 +12,7 @@ use actionlint_rule_analysis::external_rule_providers::{
 };
 use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
 use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::DocumentKind;
 
 struct ProviderWithAFixedRun {
     name: RuleNamespace,

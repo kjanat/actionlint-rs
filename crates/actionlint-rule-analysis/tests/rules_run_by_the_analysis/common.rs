@@ -1,7 +1,8 @@
 use actionlint_diagnostic::{Location, Severity};
-use actionlint_project_model::{DocumentId, DocumentKind, DocumentRole, Project, ProjectBuilder};
+use actionlint_project_model::{DocumentId, DocumentRole, Project, ProjectBuilder};
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_workflow_documents::model::DocumentKind;
 
 pub const OBSERVED: RuleCode = RuleCode::new("observed", Severity::Warning);
 

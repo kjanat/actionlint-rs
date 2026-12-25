@@ -3,7 +3,7 @@ use crate::common::{
     rule_code_and_text_of_every_workflow_finding, workflow_findings,
 };
 use actionlint_diagnostic::{FixApplicability, GithubRejection};
-use actionlint_project_model::DocumentKind;
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::{formatdoc, indoc};
 
 const RULE: &str = "syntax-check";

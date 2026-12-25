@@ -1,8 +1,7 @@
 use actionlint_diagnostic::GithubRejection;
-use actionlint_project_model::{
-    DocumentKind, DocumentRole, EvaluationPoint, ProjectBuilder, evaluation_point,
-};
+use actionlint_project_model::{DocumentRole, EvaluationPoint, ProjectBuilder, evaluation_point};
 use actionlint_source_text::{ByteOffset, Span};
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 
 const WORKFLOW: &str = indoc! {r#"

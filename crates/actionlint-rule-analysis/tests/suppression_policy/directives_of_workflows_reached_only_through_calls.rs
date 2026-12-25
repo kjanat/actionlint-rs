@@ -1,6 +1,4 @@
-use actionlint_project_model::{
-    DocumentKind, DocumentRole, Project, ProjectBuilder, UsesResolution, UsesSiteId,
-};
+use actionlint_project_model::{DocumentRole, Project, ProjectBuilder, UsesResolution, UsesSiteId};
 use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
 use actionlint_rule_analysis::project_analysis::analyze;
 use actionlint_rule_analysis::rule_enablement::RuleEnablement;
@@ -8,6 +6,7 @@ use actionlint_rule_analysis::suppression::{
     IgnoreLocation, PolicyOutcome, SuppressionPolicy,
     apply_policy_counting_findings_withheld_from_the_report,
 };
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 
 use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;

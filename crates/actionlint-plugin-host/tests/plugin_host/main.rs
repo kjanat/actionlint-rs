@@ -11,11 +11,12 @@ use actionlint_plugin_host::{
     CompiledComponentStorage, LoadedPlugin, PluginComponent, PluginHost, PluginLimits, run_plugin,
 };
 use actionlint_project_model::step_shells::{CustomShell, CustomShells, ScriptLanguage};
-use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
+use actionlint_project_model::{DocumentRole, Project, ProjectBuilder};
 use actionlint_rule_analysis::external_rule_providers::{
     ExternalRuleRun, HostPluginInterface, PluginCallFailure, PluginFailureCause, PluginLoadError,
     PluginProtocolViolation, run_external_rule_providers,
 };
+use actionlint_workflow_documents::model::DocumentKind;
 
 fn host_with(limits: PluginLimits) -> PluginHost {
     PluginHost::new(limits, CompiledComponentStorage::ProcessMemory).unwrap()

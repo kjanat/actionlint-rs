@@ -1,8 +1,8 @@
 use actionlint_diagnostic::Severity;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
 use actionlint_project_model::{
-    DocumentKind, DocumentRole, ProjectBuilder, ProjectDocument, ReferenceUnavailability,
-    UnavailableReference, UsesSiteId,
+    DocumentRole, ProjectBuilder, ProjectDocument, ReferenceUnavailability, UnavailableReference,
+    UsesSiteId,
 };
 use actionlint_rule_analysis::project_analysis::analyze;
 use actionlint_rule_analysis::rule_interface::{
@@ -10,6 +10,7 @@ use actionlint_rule_analysis::rule_interface::{
 };
 use actionlint_rule_analysis::rule_runner::RuleSet;
 use actionlint_rule_analysis::subjects::{DocumentFile, Expression};
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 
 const NEVER_REPORTED: RuleCode = RuleCode::new("never-reported", Severity::Error);

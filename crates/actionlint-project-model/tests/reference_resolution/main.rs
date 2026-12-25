@@ -20,9 +20,10 @@ use actionlint_project_model::loading::{
     resolve_references, resolve_references_in_discovered_project,
 };
 use actionlint_project_model::{
-    ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, Project,
-    ReferenceUnavailability, UsesResolution,
+    ActionDeclaration, ActionIdentity, DocumentRole, Project, ReferenceUnavailability,
+    UsesResolution,
 };
+use actionlint_workflow_documents::model::DocumentKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Resolved {

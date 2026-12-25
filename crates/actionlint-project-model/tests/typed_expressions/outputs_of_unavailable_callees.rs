@@ -2,8 +2,9 @@ use actionlint_project_model::typed_expressions::{
     TypedProjectExpressions, unavailable_references_behind_output_reads,
 };
 use actionlint_project_model::{
-    DocumentKind, DocumentRole, ProjectBuilder, ReferenceUnavailability, UnavailableReference,
+    DocumentRole, ProjectBuilder, ReferenceUnavailability, UnavailableReference,
 };
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 
 const READS_OF_OUTPUTS: &str = indoc! {r#"

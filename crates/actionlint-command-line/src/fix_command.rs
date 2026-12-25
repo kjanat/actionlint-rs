@@ -212,8 +212,9 @@ mod tests {
     use actionlint_diagnostic::{
         Diagnostic, DiagnosticCode, Fix, FixApplicability, Location, RuleId, Severity, TextEdit,
     };
-    use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder};
+    use actionlint_project_model::{DocumentRole, ProjectBuilder};
     use actionlint_source_text::{ByteOffset, SourceId, Span};
+    use actionlint_workflow_documents::model::DocumentKind;
 
     use super::*;
 

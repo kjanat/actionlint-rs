@@ -1,9 +1,10 @@
 use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
 use actionlint_project_model::typed_expressions::{ExpressionMeaning, TypedProjectExpressions};
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
-    ProjectBuilder, UsesResolution,
+    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentRole, Project, ProjectBuilder,
+    UsesResolution,
 };
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::{formatdoc, indoc};
 
 fn workflow_builder(workflow: &str) -> (ProjectBuilder, DocumentId) {

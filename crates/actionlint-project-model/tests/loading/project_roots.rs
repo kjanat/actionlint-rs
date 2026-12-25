@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use actionlint_project_model::DocumentRole;
 use actionlint_project_model::cancellation::AnalysisCancellation;
 use actionlint_project_model::host_ports::{
     display_path_from_working_directory, lexically_normalized_path,
@@ -9,7 +10,7 @@ use actionlint_project_model::loading::{
     LocatedProjectRoot, RequestedFileInProjectRoot, RequestedPathsInProjectRoot,
     discover_requested_paths, locate_project_root,
 };
-use actionlint_project_model::{DocumentKind, DocumentRole};
+use actionlint_workflow_documents::model::DocumentKind;
 
 use crate::{built, documents, workflow};
 

@@ -8,7 +8,7 @@ use actionlint_diagnostic::{
 use actionlint_project_model::cancellation::{AnalysisCancellationRequester, AnalysisCancelled};
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, Project, ProjectBuilder,
+    Action, ActionDeclaration, ActionIdentity, DocumentRole, Project, ProjectBuilder,
     ProjectDocument, ReferenceUnavailability, UnavailableReference, UsesLocation, UsesResolution,
     UsesSiteId,
 };
@@ -23,6 +23,7 @@ use actionlint_rule_analysis::rule_interface::{
 use actionlint_rule_analysis::rule_runner::RuleSet;
 use actionlint_rule_analysis::subject_descriptions::{SUBJECTS, subject_description};
 use actionlint_rule_analysis::subjects::{DocumentFile, Step, UsesStep, UsesStepView};
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 
 const FIRST: RuleCode = RuleCode::new("first-code", Severity::Warning)

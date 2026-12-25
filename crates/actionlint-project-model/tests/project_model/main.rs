@@ -5,16 +5,16 @@ mod shell_outcomes_and_environment_names;
 
 use actionlint_diagnostic::{IncompletenessNote, Location};
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionExecutionFileKey, ActionIdentity, DocumentKind,
-    DocumentOrigin, DocumentRole, InvocationKind, JobReference, Project, ProjectBuilder,
-    ProjectBuilderError, ProjectCallGraph, ReferenceUnavailability, RepositoryFileMode,
-    RepositoryFileScope, RepositoryPathPresence, StepReference, UnavailableReference,
-    UnknownRepositoryPathPresence, UsesCaller, UsesResolution, UsesSiteId, action_execution_files,
+    Action, ActionDeclaration, ActionExecutionFileKey, ActionIdentity, DocumentOrigin,
+    DocumentRole, InvocationKind, JobReference, Project, ProjectBuilder, ProjectBuilderError,
+    ProjectCallGraph, ReferenceUnavailability, RepositoryFileMode, RepositoryFileScope,
+    RepositoryPathPresence, StepReference, UnavailableReference, UnknownRepositoryPathPresence,
+    UsesCaller, UsesResolution, UsesSiteId, action_execution_files,
     repository_path_in_action_directory,
 };
 use actionlint_source_text::{ByteOffset, SourceId, SourceText, Span};
 use actionlint_workflow_documents::lowering::{LoweringProblem, LoweringProblemKind};
-use actionlint_workflow_documents::model::{Document, UsesOccurrenceIndex};
+use actionlint_workflow_documents::model::{Document, DocumentKind, UsesOccurrenceIndex};
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 use indoc::{formatdoc, indoc};
 

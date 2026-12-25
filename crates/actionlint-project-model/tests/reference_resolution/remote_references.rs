@@ -15,10 +15,10 @@ use actionlint_project_model::loading::{
     resolve_references_in_discovered_project,
 };
 use actionlint_project_model::{
-    ActionDeclaration, ActionIdentity, DocumentKind, DocumentOrigin, DocumentRole, Project,
+    ActionDeclaration, ActionIdentity, DocumentOrigin, DocumentRole, Project,
     ReferenceUnavailability, UsesResolution,
 };
-use actionlint_workflow_documents::model::{ActionHost, RepositoryReference};
+use actionlint_workflow_documents::model::{ActionHost, DocumentKind, RepositoryReference};
 
 fn location(owner: &str, repository: &str, git_ref: &str, path: &str) -> RemoteFileLocation {
     RemoteFileLocation {

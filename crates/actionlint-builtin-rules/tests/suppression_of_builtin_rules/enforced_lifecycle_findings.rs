@@ -7,12 +7,13 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleSubject,
     NotificationSeverity, NotificationStart,
 };
-use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
+use actionlint_project_model::{DocumentRole, Project, ProjectBuilder};
 use actionlint_rule_analysis::project_analysis::analyze;
 use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
 use actionlint_rule_analysis::suppression::{
     IgnoreLocation, PolicyOutcome, SuppressionPolicy, apply_policy,
 };
+use actionlint_workflow_documents::model::DocumentKind;
 
 use super::{ignore, whole};
 

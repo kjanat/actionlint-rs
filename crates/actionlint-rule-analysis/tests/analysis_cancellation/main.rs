@@ -3,15 +3,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use actionlint_diagnostic::Severity;
 use actionlint_project_model::cancellation::AnalysisCancellationRequester;
-use actionlint_project_model::{
-    DocumentKind, DocumentRole, Project, ProjectBuilder, ProjectDocument,
-};
+use actionlint_project_model::{DocumentRole, Project, ProjectBuilder, ProjectDocument};
 use actionlint_rule_analysis::project_analysis::{analyze, analyze_until_cancelled};
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_rule_analysis::rule_runner::RuleSet;
 use actionlint_rule_analysis::subjects::DocumentFile;
+use actionlint_workflow_documents::model::DocumentKind;
 
 const CHECKED_CODE: RuleCode = RuleCode::new("checked", Severity::Information);
 

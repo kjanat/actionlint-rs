@@ -1,6 +1,5 @@
-use actionlint_project_model::{
-    DocumentKind, DocumentRole, Project, ProjectBuilder, UsesResolution, UsesSiteId,
-};
+use actionlint_project_model::{DocumentRole, Project, ProjectBuilder, UsesResolution, UsesSiteId};
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::{formatdoc, indoc};
 
 use crate::common::{Finding, ProjectFixture, findings, findings_with_related_location_texts};

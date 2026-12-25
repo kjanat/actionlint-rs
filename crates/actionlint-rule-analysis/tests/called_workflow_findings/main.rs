@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{Diagnostic, Severity};
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, PermissionGrant,
-    Project, ProjectBuilder, ProjectDocument, UsesResolution, UsesSiteId,
+    Action, ActionDeclaration, ActionIdentity, DocumentRole, PermissionGrant, Project,
+    ProjectBuilder, ProjectDocument, UsesResolution, UsesSiteId,
 };
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_rule_analysis::project_analysis::analyze;
@@ -12,6 +12,7 @@ use actionlint_rule_analysis::rule_runner::RuleSet;
 use actionlint_rule_analysis::subjects::{
     DocumentFile, ReusableWorkflowCall, ReusableWorkflowCallView,
 };
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 
 const DOCUMENT_SEEN: RuleCode = RuleCode::new("document-seen", Severity::Error);

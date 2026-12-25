@@ -1,6 +1,5 @@
-use actionlint_project_model::{
-    DocumentKind, DocumentRole, ProjectBuilder, ReferenceUnavailability,
-};
+use actionlint_project_model::{DocumentRole, ProjectBuilder, ReferenceUnavailability};
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::{formatdoc, indoc};
 
 use crate::common::{

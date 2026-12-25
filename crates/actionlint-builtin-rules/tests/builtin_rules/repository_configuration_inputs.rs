@@ -5,11 +5,12 @@ use actionlint_builtin_rules::{
 use actionlint_diagnostic::{FixApplicability, IncompletenessNote};
 use actionlint_glob_matching::parse_runner_label_pattern;
 use actionlint_project_model::{
-    DocumentKind, DocumentRole, Project, ProjectBuilder, ReferenceUnavailability,
-    UnavailableReference, UsesSiteId,
+    DocumentRole, Project, ProjectBuilder, ReferenceUnavailability, UnavailableReference,
+    UsesSiteId,
 };
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_rule_analysis::project_analysis::analyze;
+use actionlint_workflow_documents::model::DocumentKind;
 use indoc::{formatdoc, indoc};
 
 use crate::common::{ProjectFixture, applied_fix, applied_fixes_of_rule_set};
