@@ -1,0 +1,11 @@
+on: push
+permissions: {}
+jobs:
+  first:
+    runs-on: ubuntu-latest
+    steps: &Steps
+      - uses: octo/setup@v1 # first setup
+      - uses: octo/other@v1 # first other
+  second:
+    runs-on: ubuntu-latest
+    steps: *Steps # list of both

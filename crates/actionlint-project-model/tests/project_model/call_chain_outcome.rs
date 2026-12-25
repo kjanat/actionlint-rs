@@ -5,98 +5,9 @@ use actionlint_project_model::{
     call_chain_outcome, caller_establishes_the_failure,
 };
 use actionlint_workflow_documents::model::DocumentKind;
-use indoc::indoc;
 
-const CALLING_WORKFLOW: &str = indoc! {r#"
-    on: push
-    permissions: {}
-    jobs:
-      ordinary:
-        runs-on: windows-latest
-        steps:
-          - uses: octo/inner@v1
-      skipped-job:
-        if: ${{ false }}
-        runs-on: windows-latest
-        steps:
-          - uses: octo/inner@v1
-      skipped-step:
-        runs-on: windows-latest
-        steps:
-          - if: false
-            uses: octo/inner@v1
-      empty-string-condition:
-        runs-on: windows-latest
-        steps:
-          - if: ${{ '' }}
-            uses: octo/inner@v1
-      text-condition:
-        runs-on: windows-latest
-        steps:
-          - if: ${{ 'always' }}
-            uses: octo/inner@v1
-      tolerated-step:
-        runs-on: windows-latest
-        steps:
-          - continue-on-error: true
-            uses: octo/inner@v1
-      tolerated-step-by-expression:
-        runs-on: windows-latest
-        steps:
-          - continue-on-error: ${{ true }}
-            uses: octo/inner@v1
-      untolerated-step:
-        runs-on: windows-latest
-        steps:
-          - continue-on-error: false
-            uses: octo/inner@v1
-      tolerated-step-with-a-runtime-condition:
-        runs-on: windows-latest
-        steps:
-          - if: github.event_name == 'push'
-            continue-on-error: true
-            uses: octo/inner@v1
-      tolerated-job:
-        runs-on: windows-latest
-        continue-on-error: true
-        steps:
-          - uses: octo/inner@v1
-      runtime-condition:
-        if: github.event_name == 'push'
-        runs-on: windows-latest
-        steps:
-          - uses: octo/inner@v1
-      interpolated-condition:
-        runs-on: windows-latest
-        steps:
-          - if: event ${{ github.event_name }}
-            uses: octo/inner@v1
-      condition-with-syntax-error:
-        runs-on: windows-latest
-        steps:
-          - if: ${{ ( }}
-            uses: octo/inner@v1
-      runtime-continue-on-error:
-        runs-on: windows-latest
-        steps:
-          - continue-on-error: ${{ github.event_name == 'push' }}
-            uses: octo/inner@v1
-      through-outer:
-        runs-on: windows-latest
-        steps:
-          - uses: octo/outer@v1
-      through-skipping-outer:
-        runs-on: windows-latest
-        steps:
-          - uses: octo/skipping-outer@v1
-      unresolved:
-        runs-on: windows-latest
-        steps:
-          - uses: octo/unresolved@v1
-      skipped-reusable-workflow-call:
-        if: ${{ false }}
-        uses: octo/flows/.github/workflows/called.yml@v1
-"#};
+const CALLING_WORKFLOW: &str =
+    include_str!("fixtures/calls-under-each-kind-of-condition-workflow.yml");
 
 const EXPECTED_OUTCOMES: [(&str, Option<CallChainOutcome>); 18] = [
     ("ordinary", Some(CallChainOutcome::EveryCallInTheChainRuns)),
@@ -167,43 +78,14 @@ const EXPECTED_OUTCOMES: [(&str, Option<CallChainOutcome>); 18] = [
     ),
 ];
 
-const INNER_ACTION: &str = indoc! {r#"
-    name: Inner
-    description: d
-    runs:
-      using: composite
-      steps:
-        - uses: docker://alpine:3
-"#};
+const INNER_ACTION: &str = include_str!("fixtures/action-with-one-container-step-action.yml");
 
-const OUTER_ACTION: &str = indoc! {r#"
-        name: Outer
-        description: d
-        runs:
-          using: composite
-          steps:
-            - uses: octo/inner@v1
-    "#};
+const OUTER_ACTION: &str = include_str!("fixtures/action-that-calls-the-inner-action-action.yml");
 
-const SKIPPING_OUTER_ACTION: &str = indoc! {r#"
-    name: Skipping outer
-    description: d
-    runs:
-      using: composite
-      steps:
-        - if: ${{ false }}
-          uses: octo/inner@v1
-"#};
+const SKIPPING_OUTER_ACTION: &str =
+    include_str!("fixtures/action-that-skips-its-call-of-the-inner-action-action.yml");
 
-const CALLED_WORKFLOW: &str = indoc! {r#"
-    on: workflow_call
-    permissions: {}
-    jobs:
-      build:
-        runs-on: ubuntu-latest
-        steps:
-          - run: echo
-"#};
+const CALLED_WORKFLOW: &str = include_str!("fixtures/called-workflow-with-one-script-workflow.yml");
 
 struct CallingProject {
     project: Project,

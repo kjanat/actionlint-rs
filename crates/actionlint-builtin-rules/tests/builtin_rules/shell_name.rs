@@ -773,27 +773,12 @@ fn composite_steps_take_the_platform_of_their_caller() {
     let mut fixture = ProjectFixture::new();
     let workflow = fixture.workflow(
         "workflow.yml",
-        indoc! {r#"
-            on: push
-            jobs:
-              test:
-                runs-on: ubuntu-latest
-                steps:
-                  - uses: ./local
-        "#},
+        include_str!("testdata/shell_name/caller-of-a-local-action-on-ubuntu-workflow.yml"),
     );
     let caller = fixture.caller_steps(workflow, "./local")[0];
     fixture.manifest_called_by(
         "local/action.yml",
-        indoc! {r#"
-            name: n
-            description: d
-            runs:
-              using: composite
-              steps:
-                - run: echo
-                  shell: cmd
-        "#},
+        include_str!("testdata/shell_name/local-action-with-a-windows-shell-action.yml"),
         caller,
     );
     let findings = findings(&fixture.build(), RULE);

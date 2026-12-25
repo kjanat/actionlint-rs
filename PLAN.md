@@ -207,11 +207,13 @@ about the called file also holds the places of the problem there, as
 
 Suppression is evaluated at the origin, and then at each call the finding was
 reported through. A directive or configured ignore at a call removes that call
-from the finding, and the finding is suppressed when no call is left.
+from the finding. The finding is suppressed when no call of a project file is
+left. A finding in a remote file is suppressed when none is left of the
+`uses:` lines of the project that call into other repositories.
 
 A finding in a remote file whose code fails the run moves to each `uses:` line
-of the project that calls into that repository, as one finding for each line and
-code. So does a finding of a code that declares a
+of the project that calls into another repository, as one finding for each line,
+called file and code. So does a finding of a code that declares a
 `severity_on_the_calling_line`.
 `findings_on_the_calling_line` of `actionlint-rule-analysis` writes them after
 suppression. Other findings in a remote file stay there and never block.

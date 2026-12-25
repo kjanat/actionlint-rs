@@ -8,7 +8,7 @@ use actionlint_project_model::{
 use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
 use actionlint_rule_analysis::rule_declarations::{DeclaredCode, RuleDeclaration};
 use actionlint_rule_analysis::rule_interface::RuleCode;
-use actionlint_rule_analysis::suppression::{SuppressionPolicy, apply_policy};
+use actionlint_rule_analysis::suppression::{PolicyOutcome, SuppressionPolicy, apply_policy};
 use actionlint_source_text::{ByteOffset, SourceId, Span};
 use actionlint_workflow_documents::model::{ActionHost, DocumentKind, RepositoryReference};
 
@@ -28,6 +28,7 @@ const MISTAKE: RuleCode = RuleCode::new("sample-mistake", Severity::Warning)
     .reported_on_the_calling_line_as(Severity::Error);
 
 /// A file of the repository `octo/<name>` at `v1`.
+#[derive(Clone, Copy)]
 struct RemoteFile<'text> {
     uses: &'static str,
     repository: &'static str,
@@ -199,7 +200,7 @@ fn finding_at(project: &Project, code: &RuleCode, origin: Location, text: &str) 
         )
 }
 
-fn kept(project: &Project, findings: Vec<Diagnostic>) -> Vec<Diagnostic> {
+fn policy_outcome(project: &Project, findings: Vec<Diagnostic>) -> PolicyOutcome {
     let rule = RuleDeclaration::new(
         RuleId::new("sample-rule").unwrap(),
         "test rule",
@@ -211,7 +212,7 @@ fn kept(project: &Project, findings: Vec<Diagnostic>) -> Vec<Diagnostic> {
         Vec::new(),
     )
     .unwrap();
-    let outcome = apply_policy(
+    apply_policy(
         project,
         &[rule],
         LegacyRuleNames::default(),
@@ -219,7 +220,11 @@ fn kept(project: &Project, findings: Vec<Diagnostic>) -> Vec<Diagnostic> {
         &Completeness::complete(),
         &SuppressionPolicy::default(),
     )
-    .unwrap();
+    .unwrap()
+}
+
+fn kept(project: &Project, findings: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    let outcome = policy_outcome(project, findings);
     similar_asserts::assert_eq!(actual: outcome.hidden_remote_findings, expected: 0);
     outcome.diagnostics
 }
@@ -705,6 +710,31 @@ fn a_failure_behind_an_own_action_is_an_error_only_when_a_run_of_the_project_rea
 }
 
 #[test]
+fn a_finding_behind_an_own_action_that_only_a_skipped_job_calls_is_dropped() {
+    let project = project_with_an_own_action(
+        include_str!(
+            "findings_on_the_calling_line/caller-of-an-own-action-after-a-skipped-job-workflow.yml"
+        ),
+        Some(include_str!(
+            "findings_on_the_calling_line/own-action-that-calls-another-action.yml"
+        )),
+        &[action(
+            "octo/setup@v1",
+            "setup",
+            ACTION_WITH_TWO_WRONG_SCRIPTS,
+        )],
+    );
+    let findings = vec![
+        finding(&project, &FAILURE, "setup", "first-script"),
+        finding(&project, &MISTAKE, "setup", "description"),
+    ];
+    similar_asserts::assert_eq!(
+        actual: policy_outcome(&project, findings).diagnostics,
+        expected: Vec::new()
+    );
+}
+
+#[test]
 fn a_call_through_an_alias_has_its_own_finding_at_the_alias() {
     let project = project_calling(
         include_str!("findings_on_the_calling_line/call-through-an-alias-workflow.yml"),
@@ -849,6 +879,51 @@ fn a_finding_at_an_alias_of_several_steps_names_the_action_that_has_the_problem(
 }
 
 #[test]
+fn each_action_behind_an_alias_of_a_list_of_steps_has_its_own_finding_there() {
+    let project = project_calling(
+        include_str!(
+            "findings_on_the_calling_line/steps-of-two-actions-behind-an-alias-workflow.yml"
+        ),
+        &[
+            action("octo/setup@v1", "setup", ACTION_WITH_TWO_WRONG_SCRIPTS),
+            action("octo/other@v1", "other", ACTION_WITH_TWO_WRONG_SCRIPTS),
+        ],
+    );
+    let findings = ["setup", "other"]
+        .into_iter()
+        .flat_map(|repository| {
+            ["first-script", "second-script"]
+                .map(|text| finding(&project, &FAILURE, repository, text))
+        })
+        .collect();
+    let of_the_action = |call, repository: &str| {
+        (
+            call,
+            format!("action \"octo/{repository}@v1\" fails the run"),
+            ["first-script", "second-script"]
+                .map(|text| place(&project, repository, text))
+                .to_vec(),
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: kept(&project, findings)
+            .iter()
+            .map(|finding| (
+                comment_after(&project, finding.origin()),
+                finding.message().to_owned(),
+                finding.found_inside().to_vec(),
+            ))
+            .collect::<Vec<_>>(),
+        expected: [
+            of_the_action("first setup", "setup"),
+            of_the_action("first other", "other"),
+            of_the_action("list of both", "other"),
+            of_the_action("list of both", "setup"),
+        ]
+    );
+}
+
+#[test]
 fn a_step_behind_an_alias_reaches_a_failure_only_on_the_system_of_its_own_job() {
     let project = project_calling(
         include_str!(
@@ -952,6 +1027,71 @@ fn a_directive_beside_an_alias_removes_the_finding_of_that_call() {
             .collect::<Vec<_>>(),
         expected: [["&Setup octo/setup@v1"]]
     );
+}
+
+/// The finding also names the call inside the other repository, which holds no directive.
+#[test]
+fn a_directive_on_the_line_that_calls_another_repository_suppresses_what_stands_behind_it() {
+    let setup = action(
+        "octo/setup@v1",
+        "setup",
+        include_str!("findings_on_the_calling_line/action-with-a-step-for-tags-action.yml"),
+    );
+    let behind_an_action_of_another_repository = project_calling(
+        include_str!(
+            "findings_on_the_calling_line/call-of-an-action-that-calls-another-with-a-directive-workflow.yml"
+        ),
+        &[
+            action(
+                "octo/outer@v1",
+                "outer",
+                include_str!("findings_on_the_calling_line/action-that-calls-another-action.yml"),
+            ),
+            setup,
+        ],
+    );
+    let behind_an_own_action = project_with_an_own_action(
+        include_str!(
+            "findings_on_the_calling_line/caller-of-an-own-action-on-every-run-workflow.yml"
+        ),
+        Some(include_str!(
+            "findings_on_the_calling_line/own-action-that-calls-another-with-a-directive-action.yml"
+        )),
+        &[setup],
+    );
+    let kept_and_suppressed = |project: &Project, text: &str| {
+        let finding = project
+            .uses_sites()
+            .iter()
+            .map(|site| Location {
+                source: site.location.document.source(),
+                span: site.location.span,
+            })
+            .fold(
+                Diagnostic::with_reported_through_replaced_by(
+                    finding(project, &FAILURE, "setup", text),
+                    Vec::new(),
+                ),
+                Diagnostic::with_reported_through,
+            );
+        let outcome = policy_outcome(project, vec![finding]);
+        (
+            outcome.diagnostics,
+            outcome
+                .suppressed
+                .iter()
+                .map(|suppressed| suppressed.diagnostic.message().to_owned())
+                .collect::<Vec<_>>(),
+        )
+    };
+    for project in [behind_an_action_of_another_repository, behind_an_own_action] {
+        similar_asserts::assert_eq!(
+            actual: ["script-of-every-run", "script-of-some-runs"]
+                .map(|text| kept_and_suppressed(&project, text)),
+            expected: ["script-of-every-run", "script-of-some-runs"]
+                .map(|text| (Vec::new(), vec![format!("{text} is wrong")]))
+        );
+    }
 }
 
 #[test]

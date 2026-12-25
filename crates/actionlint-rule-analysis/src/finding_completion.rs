@@ -2,7 +2,8 @@ use actionlint_diagnostic::{Blocking, Diagnostic, Location};
 use actionlint_project_model::{
     CallChainOutcome, DocumentOrigin, EvaluationPoint, FindingBehindCalls, OriginGuards, Project,
     ProjectDocument, ValuesThatDecideConditions, call_that_reaches_a_finding,
-    caller_establishes_the_failure, calls_at, evaluation_point, outcome_through_the_origin_step,
+    caller_establishes_the_failure, calls_at, evaluation_point, outcome_of_reaching_a_project_file,
+    outcome_through_the_origin_step,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -71,22 +72,20 @@ pub fn evaluation_point_of(project: &Project, diagnostic: &Diagnostic) -> Option
 
 /// A call in a file of another repository runs only behind a call of the project, so the calls of
 /// the project decide for the finding when it names one.
-fn every_call_that_starts_a_chain_is_among(
+pub(crate) fn calls_that_start_a_chain(
     project: &Project,
     diagnostic: &Diagnostic,
-    calls: &[Location],
-) -> bool {
+) -> Vec<Location> {
     let (from_the_project, from_other_repositories): (Vec<Location>, Vec<Location>) =
         diagnostic.reported_through().iter().partition(|call| {
             document_of(project, **call)
                 .is_some_and(|document| document.origin() == DocumentOrigin::ProjectFile)
         });
-    let starting = if from_the_project.is_empty() {
+    if from_the_project.is_empty() {
         from_other_repositories
     } else {
         from_the_project
-    };
-    !starting.is_empty() && starting.iter().all(|call| calls.contains(call))
+    }
 }
 
 /// GitHub skips a step or job whose `if` is constant false and each job that needs a skipped job,
@@ -135,16 +134,27 @@ pub(crate) fn without_what_a_constant_false_condition_skips(
         point,
         reported_through: diagnostic.reported_through(),
     };
+    let is_in_another_repository = document.origin() == DocumentOrigin::RemoteRepositoryFile;
     let skipped_calls: Vec<Location> = diagnostic
         .reported_through()
         .iter()
         .copied()
         .filter(|call| {
             call_that_reaches_a_finding(project, &calls_at(project, *call), finding, deciding)
-                .is_some_and(|reaching| skipped(reaching.outcome))
+                .is_some_and(|reaching| {
+                    skipped(reaching.outcome)
+                        || is_in_another_repository
+                            && skipped(outcome_of_reaching_a_project_file(
+                                project,
+                                reaching.site.id.document,
+                                finding.reported_through,
+                                point,
+                            ))
+                })
         })
         .collect();
-    if every_call_that_starts_a_chain_is_among(project, &diagnostic, &skipped_calls) {
+    let starting = calls_that_start_a_chain(project, &diagnostic);
+    if !starting.is_empty() && starting.iter().all(|call| skipped_calls.contains(call)) {
         return None;
     }
     Some(diagnostic.without_reported_through(&skipped_calls))

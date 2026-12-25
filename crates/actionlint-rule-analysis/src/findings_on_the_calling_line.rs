@@ -3,17 +3,19 @@ use actionlint_diagnostic::{
 };
 use actionlint_project_model::host_ports::RemoteRepository;
 use actionlint_project_model::{
-    CallChainOutcome, DocumentOrigin, EvaluationPoint, FindingBehindCalls, InvocationKind, Project,
-    UsesSite, ValuesThatDecideConditions, call_chain_outcome, call_that_reaches_a_finding,
-    called_document, caller_establishes_the_failure, calls_at, outcome_of_reaching_a_project_file,
+    CallChainOutcome, DocumentId, DocumentOrigin, EvaluationPoint, FindingBehindCalls,
+    InvocationKind, Project, UsesSite, ValuesThatDecideConditions, call_chain_outcome,
+    call_that_reaches_a_finding, called_document, caller_establishes_the_failure, calls_at,
+    outcome_of_reaching_a_project_file,
 };
 use actionlint_workflow_documents::model::UsesReference;
 
-use crate::finding_completion::{document_of, evaluation_point_of};
+use crate::finding_completion::{calls_that_start_a_chain, document_of, evaluation_point_of};
 use crate::rule_declarations::RuleDeclaration;
 
 pub(crate) struct FindingOnACallingLine {
     finding: Diagnostic,
+    called_file: Option<DocumentId>,
     effect: EffectOnTheCall,
 }
 
@@ -40,14 +42,45 @@ pub(crate) fn finding_on_each_calling_line(
                 .collect();
             let (site, effect) = problem.effect_through(project, &calls, diagnostic)?;
             let finding = finding_on_the_line_of(&site, repository, diagnostic, effect);
-            Some(FindingOnACallingLine { finding, effect })
+            Some(FindingOnACallingLine {
+                finding,
+                called_file: called_document(project, &site),
+                effect,
+            })
         })
         .collect();
     (!findings.is_empty()).then_some(findings)
 }
 
+/// The calls that directives and configured ignores must cover to suppress a finding. A finding in
+/// another repository stands on the lines of the project that call into other repositories. Those
+/// lines decide.
+pub(crate) fn calls_that_decide_the_suppression(
+    project: &Project,
+    diagnostic: &Diagnostic,
+) -> Vec<Location> {
+    let is_in_another_repository = document_of(project, diagnostic.origin())
+        .is_some_and(|document| document.origin() == DocumentOrigin::RemoteRepositoryFile);
+    let calling_lines: Vec<Location> = diagnostic
+        .reported_through()
+        .iter()
+        .copied()
+        .filter(|line| {
+            is_in_another_repository
+                && calls_at(project, *line)
+                    .iter()
+                    .any(|site| calls_another_repository_from_the_project(project, site))
+        })
+        .collect();
+    if calling_lines.is_empty() {
+        calls_that_start_a_chain(project, diagnostic)
+    } else {
+        calling_lines
+    }
+}
+
 /// Joins the findings of the project files with the ones that stand on calling lines, one for each
-/// line and problem.
+/// line, called file and problem.
 ///
 /// A finding such as "the called workflow fails to load" repeats, without the cause, what a finding
 /// of the called file says on the same line. It goes when that one stands there.
@@ -59,7 +92,7 @@ pub(crate) fn joined_with_findings_on_calling_lines(
     let (repeating, naming_the_cause): (Vec<_>, Vec<_>) = on_calling_lines
         .into_iter()
         .partition(|on_a_line| says_only_that_a_called_file_fails(project, &on_a_line.finding));
-    let naming_the_cause = one_finding_for_each_line_and_code(naming_the_cause);
+    let naming_the_cause = one_finding_for_each_line_called_file_and_code(naming_the_cause);
     let lines_with_the_cause: Vec<Location> = naming_the_cause
         .iter()
         .filter(|finding| {
@@ -78,7 +111,7 @@ pub(crate) fn joined_with_findings_on_calling_lines(
             !says_only_that_a_called_file_fails(project, finding)
                 || has_no_cause_on_its_line(finding)
         })
-        .chain(one_finding_for_each_line_and_code(
+        .chain(one_finding_for_each_line_called_file_and_code(
             repeating
                 .into_iter()
                 .filter(|on_a_line| has_no_cause_on_its_line(&on_a_line.finding))
@@ -102,12 +135,15 @@ fn says_only_that_a_called_file_fails(project: &Project, finding: &Diagnostic) -
 }
 
 /// The first place of a finding is the one that its wording is about, so the place with the worst
-/// effect on the run comes first.
-fn one_finding_for_each_line_and_code(findings: Vec<FindingOnACallingLine>) -> Vec<Diagnostic> {
+/// effect on the run comes first. An alias of a list of steps is one line that calls several files.
+fn one_finding_for_each_line_called_file_and_code(
+    findings: Vec<FindingOnACallingLine>,
+) -> Vec<Diagnostic> {
     let mut kept: Vec<FindingOnACallingLine> = Vec::new();
     for later in findings {
         let same_problem = kept.iter_mut().find(|earlier| {
             earlier.finding.origin() == later.finding.origin()
+                && earlier.called_file == later.called_file
                 && earlier.finding.rule() == later.finding.rule()
                 && earlier.finding.code() == later.finding.code()
         });
@@ -115,7 +151,7 @@ fn one_finding_for_each_line_and_code(findings: Vec<FindingOnACallingLine>) -> V
             Some(earlier) if later.effect.is_worse_than(earlier.effect) => {
                 *earlier = FindingOnACallingLine {
                     finding: later.finding.merged_with(&earlier.finding),
-                    effect: later.effect,
+                    ..later
                 };
             }
             Some(earlier) => {
@@ -258,10 +294,16 @@ impl ProblemInTheCalledFile {
             Self::RunsWithTheProblem { severity } => calls
                 .iter()
                 .find(|call| {
-                    call_chain_outcome(project, call, document, EvaluationPoint::StepRun)
-                        .is_some_and(|outcome| {
-                            outcome != CallChainOutcome::CallSkippedByConstantCondition
-                        })
+                    let point = EvaluationPoint::StepRun;
+                    let can_run =
+                        |outcome| outcome != CallChainOutcome::CallSkippedByConstantCondition;
+                    call_chain_outcome(project, call, document, point).is_some_and(can_run)
+                        && can_run(outcome_of_reaching_a_project_file(
+                            project,
+                            call.id.document,
+                            diagnostic.reported_through(),
+                            point,
+                        ))
                 })
                 .map(|call| (*call, EffectOnTheCall::RunsWithTheProblem { severity })),
         }

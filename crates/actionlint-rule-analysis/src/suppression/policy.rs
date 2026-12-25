@@ -18,7 +18,8 @@ use crate::finding_completion::{
     without_what_a_constant_false_condition_skips,
 };
 use crate::findings_on_the_calling_line::{
-    finding_on_each_calling_line, joined_with_findings_on_calling_lines,
+    calls_that_decide_the_suppression, finding_on_each_calling_line,
+    joined_with_findings_on_calling_lines,
 };
 use crate::legacy_rule_names::LegacyRuleNames;
 use crate::project_analysis::sort_diagnostics;
@@ -537,8 +538,7 @@ fn decide(
     }
     match first_suppression {
         Some(suppression) if suppressible => {
-            if diagnostic
-                .reported_through()
+            if calls_that_decide_the_suppression(project, &diagnostic)
                 .iter()
                 .all(|call| suppressed_calls.contains(call))
             {
