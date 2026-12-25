@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use actionlint::project_model::{DocumentOrigin, Project};
 use actionlint::report_rendering::{
-    ReportDetail, TerminalColors, render_incompleteness_note_lines, render_rule_defect_lines,
+    TerminalColors, render_incompleteness_note_lines, render_rule_defect_lines,
 };
 use actionlint::source_text::{ColumnUnit, SourceId};
 use actionlint::{CheckedProject, check_verdict, render_check_summary, render_pretty_report};
@@ -21,7 +21,7 @@ use crate::fixed_file_replacement::{FixedFile, commit_replacements, stage_replac
 use crate::operational_failure::operational_failure;
 use crate::project_input_flags::{ProjectInputFlags, project_input_flags};
 use crate::runner_input_flags::{RunnerInputFlags, runner_input_flags};
-use crate::terminal_output::unified_diff;
+use crate::terminal_output::{ReportDetail, unified_diff};
 
 fujo::inputs! {
     pub struct FixInputs => FixValues {

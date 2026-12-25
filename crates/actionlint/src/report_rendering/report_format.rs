@@ -1,17 +1,13 @@
 use std::fmt;
 use std::str::FromStr;
 
-use serde::Serialize;
-
-use crate::ProjectAnalysis;
-use crate::github_annotations_report::render_github_annotations_report;
-use crate::json_report::{
-    JsonColumnUnit, JsonDiagnostic, JsonIncompletenessNote, JsonRuleDefect, json_diagnostic,
-    json_report, json_rule_defect,
-};
-use crate::line_report::{LineReportKind, render_line_report};
-use crate::pretty_report::{TerminalColors, render_pretty_report};
-use crate::sarif_report::render_sarif_report;
+use crate::report_rendering::ProjectAnalysis;
+use crate::report_rendering::github_annotations_report::render_github_annotations_report;
+use crate::report_rendering::json_lines_report::render_json_lines_report;
+use crate::report_rendering::json_report::render_json_report;
+use crate::report_rendering::line_report::{LineReportKind, render_line_report};
+use crate::report_rendering::pretty_report::{TerminalColors, render_pretty_report};
+use crate::report_rendering::sarif_report::render_sarif_report;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ReportFormat {
@@ -108,55 +104,6 @@ pub struct ReportOptions<'tool> {
     pub hidden_remote_findings: usize,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "type", rename_all = "kebab-case")]
-enum JsonLinesRecord {
-    Diagnostic(JsonDiagnostic),
-    Summary {
-        column_unit: JsonColumnUnit,
-        complete: bool,
-        reasons_for_incompleteness: Vec<JsonIncompletenessNote>,
-        rule_defects: Vec<JsonRuleDefect>,
-        checked_files: usize,
-        hidden_remote_findings: usize,
-    },
-}
-
-fn render_json_lines_report(
-    projects: &[ProjectAnalysis<'_>],
-    hidden_remote_findings: usize,
-) -> Result<String, serde_json::Error> {
-    let report = json_report(projects, hidden_remote_findings);
-    let mut text = String::new();
-    let diagnostics = projects.iter().flat_map(|checked| {
-        checked
-            .analysis
-            .diagnostics
-            .iter()
-            .map(|diagnostic| json_diagnostic(checked.project, diagnostic))
-    });
-    for diagnostic in diagnostics {
-        text.push_str(&serde_json::to_string(&JsonLinesRecord::Diagnostic(
-            diagnostic,
-        ))?);
-        text.push('\n');
-    }
-    let summary = JsonLinesRecord::Summary {
-        column_unit: report.column_unit,
-        complete: report.complete,
-        reasons_for_incompleteness: report.reasons_for_incompleteness,
-        rule_defects: projects
-            .iter()
-            .flat_map(|checked| checked.analysis.rule_defects.iter().map(json_rule_defect))
-            .collect(),
-        checked_files: report.checked_files,
-        hidden_remote_findings: report.hidden_remote_findings,
-    };
-    text.push_str(&serde_json::to_string(&summary)?);
-    text.push('\n');
-    Ok(text)
-}
-
 pub fn render_report(
     format: ReportFormat,
     projects: &[ProjectAnalysis<'_>],
@@ -167,9 +114,7 @@ pub fn render_report(
         ReportFormat::Text => Ok(render_line_report(projects, LineReportKind::Text)),
         ReportFormat::OneLine => Ok(render_line_report(projects, LineReportKind::OneLine)),
         ReportFormat::Gcc => Ok(render_line_report(projects, LineReportKind::Gcc)),
-        ReportFormat::Json => {
-            crate::json_report::render_json_report(projects, options.hidden_remote_findings)
-        }
+        ReportFormat::Json => render_json_report(projects, options.hidden_remote_findings),
         ReportFormat::JsonLines => {
             render_json_lines_report(projects, options.hidden_remote_findings)
         }

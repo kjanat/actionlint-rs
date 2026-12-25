@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use actionlint::report_rendering::ReportFormat;
 use actionlint::{
     AnalysisReport, CheckSettings, CheckVerdict, CheckedProject, ProjectAnalysis, TerminalColors,
     check_paths_with_configuration, check_verdict, render_check_summary,
@@ -22,7 +23,7 @@ use crate::runner_input_flags::{
     RunnerInputFlags, RunnerInputValues, read_runner_snapshot, runner_host_inputs,
     runner_input_flags,
 };
-use actionlint::report_rendering::{ReportDetail, ReportFormat, analysis_shown_to_a_person};
+use crate::terminal_output::{ReportDetail, analysis_shown_to_a_person};
 
 pub fn exit_status_of(verdict: CheckVerdict) -> i32 {
     match verdict {

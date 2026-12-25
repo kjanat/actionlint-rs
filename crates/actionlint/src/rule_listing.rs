@@ -3,11 +3,13 @@ use std::fmt::{self, Write};
 
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
-use actionlint_diagnostic::{GithubRejection, Severity};
+use actionlint_diagnostic::GithubRejection;
 use actionlint_rule_analysis::rule_declarations::{InvalidRuleDeclaration, RuleDeclaration};
 use actionlint_rule_analysis::rule_interface::RuleDefaultState;
 use actionlint_rule_analysis::subject_descriptions::subject_description;
 use serde::Serialize;
+
+use crate::severity_name::severity_name;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RuleCodeListing {
@@ -54,14 +56,6 @@ impl fmt::Display for RuleListingError {
 }
 
 impl Error for RuleListingError {}
-
-pub fn severity_name(severity: Severity) -> &'static str {
-    match severity {
-        Severity::Error => "error",
-        Severity::Warning => "warning",
-        Severity::Information => "information",
-    }
-}
 
 pub(crate) fn github_rejection_name(rejection: Option<GithubRejection>) -> &'static str {
     match rejection {

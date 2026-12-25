@@ -1,8 +1,8 @@
 use actionlint_diagnostic::Diagnostic;
 use actionlint_project_model::Project;
 
-use crate::ProjectAnalysis;
-use crate::located_text::locate;
+use crate::report_rendering::ProjectAnalysis;
+use crate::report_rendering::located_text::locate;
 
 /// The findings of one rule code with the same words in the same file, which a report for a
 /// person prints once.

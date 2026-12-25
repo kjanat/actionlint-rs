@@ -1,5 +1,5 @@
+use actionlint::report_rendering::{ProjectAnalysis, ReportFormat, render_check_summary};
 use actionlint_diagnostic::{Diagnostic, DiagnosticWording, Severity};
-use actionlint_report_rendering::{ProjectAnalysis, ReportFormat, render_check_summary};
 use indoc::indoc;
 
 use crate::{ProjectWithOneSourceFile, complete_report_of, finding, rendered_findings};

@@ -16,16 +16,17 @@ actionlint-builtin-rules      = { workspace = true }
 actionlint-diagnostic         = { workspace = true }
 actionlint-glob-matching      = { workspace = true }
 actionlint-project-model      = { workspace = true }
-actionlint-report-rendering   = { workspace = true }
 actionlint-rule-analysis      = { workspace = true }
 actionlint-source-text        = { workspace = true }
 actionlint-workflow-documents = { workspace = true }
 actionlint-yaml-syntax        = { workspace = true }
+actions-rs                    = { workspace = true }
 indoc                         = { workspace = true }
 jsonc-parser                  = { workspace = true }
 serde                         = { workspace = true }
 serde_json                    = { workspace = true }
 toml_edit                     = { workspace = true }
+unicode-width                 = { workspace = true }
 url                           = { workspace = true }
 
 [dev-dependencies]

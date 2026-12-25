@@ -4,9 +4,9 @@ use actionlint_source_text::{LineColumn, SourceText};
 use actions_rs::{Annotation, AnnotationKind};
 use unicode_width::UnicodeWidthStr;
 
-use crate::ProjectAnalysis;
-use crate::line_report::NON_BLOCKING_MARK;
-use crate::located_text::locate;
+use crate::report_rendering::ProjectAnalysis;
+use crate::report_rendering::line_report::NON_BLOCKING_MARK;
+use crate::report_rendering::located_text::locate;
 
 /// GitHub's diff view shows a message in a fixed-width font, keeps its line breaks and
 /// indentation, and scrolls sideways from about 155 columns on.

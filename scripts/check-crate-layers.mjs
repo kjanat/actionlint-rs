@@ -38,11 +38,10 @@ export const portablePackageTakesSourceFromANamedFile = 'path attribute or inclu
 
 /** The normal dependencies from outside the workspace that each portable package may have. */
 export const externalDependenciesAllowedInAPortablePackage = {
-	'actionlint': ['indoc', 'jsonc-parser', 'serde', 'serde_json', 'toml_edit', 'url'],
+	'actionlint': ['actions-rs', 'indoc', 'jsonc-parser', 'serde', 'serde_json', 'toml_edit', 'unicode-width', 'url'],
 	'actionlint-builtin-rules': ['jiff-tzdb', 'unicode-width'],
 	'actionlint-diagnostic': ['strsim'],
 	'actionlint-language-server': ['indoc', 'lsp-types', 'serde', 'serde_json'],
-	'actionlint-report-rendering': ['actions-rs', 'serde', 'serde_json', 'unicode-width'],
 	'actionlint-run-script-reading': [
 		'oxc_allocator',
 		'oxc_ast',

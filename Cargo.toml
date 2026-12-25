@@ -22,7 +22,6 @@ actionlint-native-host-implementations = { path = "crates/actionlint-native-host
 actionlint-plugin-host                 = { path = "crates/actionlint-plugin-host" }
 actionlint-plugin-sdk                  = { path = "crates/actionlint-plugin-sdk" }
 actionlint-project-model               = { path = "crates/actionlint-project-model" }
-actionlint-report-rendering            = { path = "crates/actionlint-report-rendering" }
 actionlint-rule-analysis               = { path = "crates/actionlint-rule-analysis" }
 actionlint-run-script-reading          = { path = "crates/actionlint-run-script-reading" }
 actionlint-source-text                 = { path = "crates/actionlint-source-text" }

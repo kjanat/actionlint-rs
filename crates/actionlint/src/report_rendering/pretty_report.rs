@@ -1,16 +1,18 @@
 use actionlint_diagnostic::{
-    Blocking, IncompletenessNote, LifecyclePolicyEnforcement, LifecycleReport, Location, RuleId,
-    Severity,
+    Blocking, IncompletenessNote, LifecyclePolicyEnforcement, LifecycleReport, Location, Severity,
 };
 use actionlint_project_model::Project;
-use actionlint_rule_analysis::rule_defects::{PanicPayload, RuleDefect};
+use actionlint_rule_analysis::rule_defects::RuleDefect;
 use actionlint_source_text::{SourceText, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-use crate::ProjectAnalysis;
-use crate::findings_grouped_by_wording::{FindingsWithTheSameWording, findings_grouped_by_wording};
-use crate::line_report::NON_BLOCKING_MARK;
-use crate::located_text::locate;
+use crate::report_rendering::ProjectAnalysis;
+use crate::report_rendering::findings_grouped_by_wording::{
+    FindingsWithTheSameWording, findings_grouped_by_wording,
+};
+use crate::report_rendering::line_report::NON_BLOCKING_MARK;
+use crate::report_rendering::located_text::locate;
+use crate::severity_name::severity_name;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TerminalColors {
@@ -60,14 +62,6 @@ impl TerminalColors {
     }
 }
 
-fn severity_name(severity: Severity) -> &'static str {
-    match severity {
-        Severity::Error => "error",
-        Severity::Warning => "warning",
-        Severity::Information => "information",
-    }
-}
-
 fn location_label(project: &Project, location: Location) -> String {
     let located = locate(project, location);
     let file = located.source.map_or_else(
@@ -88,7 +82,7 @@ struct SourceExcerpt<'source> {
 }
 
 fn source_excerpt(source: &SourceText, span: Span) -> Option<SourceExcerpt<'_>> {
-    let start = source.line_column(span.start(), crate::REPORT_COLUMN_UNIT)?;
+    let start = source.line_column(span.start(), crate::report_rendering::REPORT_COLUMN_UNIT)?;
     let line_span = source.line_span(start.one_based_line)?;
     let line_text = source.slice(line_span)?;
     let highlight_start = span.start().to_usize() - line_span.start().to_usize();
@@ -210,39 +204,8 @@ fn lifecycle_lines(lifecycle: &LifecycleReport) -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn rule_defect_sentence(defect: &RuleDefect) -> String {
-    match defect {
-        RuleDefect::UndeclaredCode { rule, code } => {
-            format!("rule {rule} reported code {code}, which it does not declare")
-        }
-        RuleDefect::InvalidFix { rule, defect } => {
-            format!("rule {rule} proposed an invalid fix: {defect}")
-        }
-        RuleDefect::Panicked {
-            rule,
-            payload: PanicPayload::Text(message),
-        } => format!("rule {rule} panicked: {message}"),
-        RuleDefect::Panicked {
-            rule,
-            payload: PanicPayload::NotText,
-        } => format!("rule {rule} panicked"),
-    }
-}
-
-pub(crate) fn rule_of_defect(defect: &RuleDefect) -> &RuleId {
-    match defect {
-        RuleDefect::UndeclaredCode { rule, .. }
-        | RuleDefect::InvalidFix { rule, .. }
-        | RuleDefect::Panicked { rule, .. } => rule,
-    }
-}
-
 fn rule_defect_line(defect: &RuleDefect, colors: TerminalColors) -> String {
-    format!(
-        "{}: {}",
-        colors.paint(Style::Error, "rule defect"),
-        rule_defect_sentence(defect)
-    )
+    format!("{}: {defect}", colors.paint(Style::Error, "rule defect"))
 }
 
 pub fn render_pretty_report(projects: &[ProjectAnalysis<'_>], colors: TerminalColors) -> String {

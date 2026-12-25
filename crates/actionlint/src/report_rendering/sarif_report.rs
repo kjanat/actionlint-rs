@@ -5,10 +5,9 @@ use actionlint_project_model::Project;
 use actionlint_rule_analysis::rule_defects::RuleDefect;
 use serde_json::{Value, json};
 
-use crate::ProjectAnalysis;
-use crate::json_report::json_lifecycle;
-use crate::located_text::locate;
-use crate::pretty_report::{rule_defect_sentence, rule_of_defect};
+use crate::report_rendering::ProjectAnalysis;
+use crate::report_rendering::json_report::json_lifecycle;
+use crate::report_rendering::located_text::locate;
 
 const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 const SARIF_VERSION: &str = "2.1.0";
@@ -164,8 +163,8 @@ fn result(project: &Project, diagnostic: &Diagnostic, rule_index: usize) -> Valu
 fn rule_defect_notification(defect: &RuleDefect) -> Value {
     json!({
         "level": "error",
-        "message": { "text": rule_defect_sentence(defect) },
-        "properties": { "rules": [rule_of_defect(defect).as_str()] },
+        "message": { "text": defect.to_string() },
+        "properties": { "rules": [defect.rule().as_str()] },
     })
 }
 

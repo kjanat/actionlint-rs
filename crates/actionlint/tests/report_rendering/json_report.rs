@@ -1,12 +1,12 @@
+use actionlint::report_rendering::{
+    JsonByteSpan, JsonColumnUnit, JsonLocation, JsonPosition, JsonReport, ProjectAnalysis,
+    ReportFormat, json_report,
+};
 use actionlint_diagnostic::{
     Blocking, Completeness, Diagnostic, DiagnosticWording, Fix, FixApplicability, InvalidFix,
     LifecycleReport, RuleId, Severity, TextEdit, UnevaluatedPlace, UnevaluatedReason,
 };
 use actionlint_project_model::{Project, ProjectBuilder};
-use actionlint_report_rendering::{
-    JsonByteSpan, JsonColumnUnit, JsonLocation, JsonPosition, JsonReport, ProjectAnalysis,
-    ReportFormat, json_report,
-};
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_rule_analysis::rule_defects::{PanicPayload, RuleDefect};
 use indoc::indoc;

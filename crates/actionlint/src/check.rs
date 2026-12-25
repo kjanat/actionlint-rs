@@ -6,6 +6,7 @@ use actionlint_project_model::cancellation::{AnalysisCancellation, AnalysisCance
 
 use crate::check_settings::ConfigurationLoadError;
 use crate::configuration::{RunnerSnapshotProblem, runner_snapshot_problem_statement};
+use crate::report_rendering::ProjectAnalysis;
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
 use actionlint_diagnostic::{
@@ -22,7 +23,6 @@ use actionlint_project_model::loading::{
 };
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::{DocumentOrigin, Project, RepositoryFileScope};
-use actionlint_report_rendering::ProjectAnalysis;
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_rule_analysis::external_rule_providers::{
     ConfiguredPlugin, ConfiguredPluginComponent, ExternalRuleProvider, ExternalRuleProviderLoader,

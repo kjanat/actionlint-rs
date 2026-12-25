@@ -12,17 +12,18 @@ dependencies = [
  "actionlint-native-host-implementations",
  "actionlint-plugin-host",
  "actionlint-project-model",
- "actionlint-report-rendering",
  "actionlint-rule-analysis",
  "actionlint-source-text",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
+ "actions-rs",
  "indoc",
  "jsonc-parser",
  "serde",
  "serde_json",
  "similar-asserts",
  "toml_edit",
+ "unicode-width",
  "url",
 ]
 
@@ -57,6 +58,7 @@ dependencies = [
  "actionlint-plugin-host",
  "actionlint-project-model",
  "actionlint-rule-analysis",
+ "actionlint-source-text",
  "fujo",
  "indoc",
  "lsp-server",
@@ -217,22 +219,6 @@ dependencies = [
  "actionlint-yaml-syntax",
  "indoc",
  "similar-asserts",
-]
-
-[[package]]
-name = "actionlint-report-rendering"
-version = "0.0.0"
-dependencies = [
- "actionlint-diagnostic",
- "actionlint-project-model",
- "actionlint-rule-analysis",
- "actionlint-source-text",
- "actions-rs",
- "indoc",
- "serde",
- "serde_json",
- "similar-asserts",
- "unicode-width",
 ]
 
 [[package]]

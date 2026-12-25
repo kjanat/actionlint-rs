@@ -1,9 +1,9 @@
 use actionlint_diagnostic::{Blocking, Severity};
 
-use crate::ProjectAnalysis;
-use crate::findings_grouped_by_wording::findings_grouped_by_wording;
-use crate::json_report::checked_file_count;
-use crate::line_report::NON_BLOCKING_MARK;
+use crate::report_rendering::ProjectAnalysis;
+use crate::report_rendering::findings_grouped_by_wording::findings_grouped_by_wording;
+use crate::report_rendering::json_report::checked_file_count;
+use crate::report_rendering::line_report::NON_BLOCKING_MARK;
 
 fn counted(count: usize, singular: &str, plural: &str) -> String {
     if count == 1 {

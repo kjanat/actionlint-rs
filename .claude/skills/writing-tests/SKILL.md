@@ -78,10 +78,10 @@ that meeting point and nothing below it. Examples:
 4. **A rendered text is tested by the crate that renders it.** That crate
    passes typed values and compares the text, in memory. Each format test has
    its own small input.
-   - `actionlint-report-rendering`: every report format, and the line
-     `config validate` prints.
    - `actionlint-diagnostic`: the sentence of an incompleteness note.
-   - `actionlint`: the rule listing.
+   - `actionlint-rule-analysis`: the sentence of a rule defect.
+   - `actionlint`: every report format, the line `config validate` prints
+     and the rule listing.
    - `actionlint-language-server`: the editor message and the hover Markdown.
    - `actionlint-command-line`: its own help texts, operational messages and
      unified diffs.

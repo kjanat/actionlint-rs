@@ -1,6 +1,6 @@
+use actionlint::report_rendering::{ProjectAnalysis, render_check_summary};
 use actionlint_diagnostic::{Blocking, Diagnostic, Severity};
 use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
-use actionlint_report_rendering::{ProjectAnalysis, render_check_summary};
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use indoc::indoc;
 

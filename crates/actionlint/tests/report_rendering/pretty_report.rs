@@ -1,11 +1,11 @@
+use actionlint::report_rendering::{
+    ProjectAnalysis, ReportFormat, TerminalColors, render_incompleteness_note_lines,
+    render_pretty_report, render_rule_defect_lines,
+};
 use actionlint_diagnostic::{
     Blocking, Completeness, DiagnosticWording, InvalidFix, RuleId, Severity, UnevaluatedPlace,
 };
 use actionlint_project_model::ProjectBuilder;
-use actionlint_report_rendering::{
-    ProjectAnalysis, ReportFormat, TerminalColors, render_incompleteness_note_lines,
-    render_pretty_report, render_rule_defect_lines,
-};
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_rule_analysis::rule_defects::{PanicPayload, RuleDefect};
 use indoc::indoc;

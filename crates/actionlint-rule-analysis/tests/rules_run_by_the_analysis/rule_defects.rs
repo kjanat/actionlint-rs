@@ -112,6 +112,50 @@ fn rule_id(id: &str) -> RuleId {
 }
 
 #[test]
+fn a_rule_defect_names_its_rule_and_says_what_the_rule_did() {
+    let defects = [
+        RuleDefect::UndeclaredCode {
+            rule: rule_id("sample-rule"),
+            code: "missing-code".to_owned(),
+        },
+        RuleDefect::InvalidFix {
+            rule: rule_id("other-rule"),
+            defect: InvalidFix::NoEdits,
+        },
+        RuleDefect::Panicked {
+            rule: rule_id("loud-rule"),
+            payload: PanicPayload::Text("index out of bounds".to_owned()),
+        },
+        RuleDefect::Panicked {
+            rule: rule_id("quiet-rule"),
+            payload: PanicPayload::NotText,
+        },
+    ];
+    let words_of_the_fix_defect = InvalidFix::NoEdits.to_string();
+    similar_asserts::assert_eq!(
+        actual: defects
+            .iter()
+            .map(|defect| (defect.rule().as_str(), defect.to_string()))
+            .collect::<Vec<_>>(),
+        expected: [
+            (
+                "sample-rule",
+                "rule sample-rule reported code missing-code, which it does not declare".to_owned(),
+            ),
+            (
+                "other-rule",
+                format!("rule other-rule proposed an invalid fix: {words_of_the_fix_defect}"),
+            ),
+            (
+                "loud-rule",
+                "rule loud-rule panicked: index out of bounds".to_owned(),
+            ),
+            ("quiet-rule", "rule quiet-rule panicked".to_owned()),
+        ]
+    );
+}
+
+#[test]
 fn a_rule_after_a_rule_with_defects_still_reports() {
     let project = three_workflows();
     let rules = RuleSet::new()

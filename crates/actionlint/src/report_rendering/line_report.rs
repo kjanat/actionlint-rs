@@ -1,9 +1,10 @@
 use actionlint_diagnostic::{Blocking, Diagnostic, Severity};
 use actionlint_project_model::Project;
 
-use crate::ProjectAnalysis;
-use crate::findings_grouped_by_wording::findings_grouped_by_wording;
-use crate::located_text::locate;
+use crate::report_rendering::ProjectAnalysis;
+use crate::report_rendering::findings_grouped_by_wording::findings_grouped_by_wording;
+use crate::report_rendering::located_text::locate;
+use crate::severity_name::severity_name;
 
 pub(crate) const NON_BLOCKING_MARK: &str = "non-blocking";
 
@@ -16,26 +17,29 @@ pub(crate) enum LineReportKind {
     Gcc,
 }
 
-fn severity_name(severity: Severity, names: LineReportKind) -> &'static str {
-    match (severity, names) {
-        (Severity::Error, _) => "error",
-        (Severity::Warning, _) => "warning",
-        (Severity::Information, LineReportKind::Text | LineReportKind::OneLine) => "information",
-        (Severity::Information, LineReportKind::Gcc) => "note",
+fn gcc_severity_name(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Error | Severity::Warning => severity_name(severity),
+        Severity::Information => "note",
     }
 }
 
 fn severity_label(diagnostic: &Diagnostic, names: LineReportKind) -> String {
     match (diagnostic.blocking(), names) {
-        (Blocking::BlocksTheCheck, _) => severity_name(diagnostic.severity(), names).to_owned(),
+        (Blocking::BlocksTheCheck, LineReportKind::Text | LineReportKind::OneLine) => {
+            severity_name(diagnostic.severity()).to_owned()
+        }
+        (Blocking::BlocksTheCheck, LineReportKind::Gcc) => {
+            gcc_severity_name(diagnostic.severity()).to_owned()
+        }
         (Blocking::ReportedWithoutBlocking, LineReportKind::Text | LineReportKind::OneLine) => {
             format!(
                 "{} ({NON_BLOCKING_MARK})",
-                severity_name(diagnostic.severity(), names)
+                severity_name(diagnostic.severity())
             )
         }
         (Blocking::ReportedWithoutBlocking, LineReportKind::Gcc) => {
-            severity_name(diagnostic.severity().min(Severity::Warning), names).to_owned()
+            gcc_severity_name(diagnostic.severity().min(Severity::Warning)).to_owned()
         }
     }
 }

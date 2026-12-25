@@ -490,8 +490,7 @@ that `actionlint-webassembly-bindings` depends on.
 | 3     | `actionlint-native-host-implementations` | native file system, Git, HTTPS, the remote file cache on disk          |
 | 3     | `actionlint-plugin-host`                 | wasmtime host, plugin interface versions, compiled plugins for tests   |
 | 3     | `actionlint-plugin-sdk`                  | the WIT package, guest bindings for plugin authors                     |
-| 4     | `actionlint-report-rendering`            | the report formats                                                     |
-| 4     | `actionlint`                             | check pipeline, check settings, configuration file and its edits       |
+| 4     | `actionlint`                             | check pipeline, settings, configuration file and edits, report formats |
 | 4     | `actionlint-language-server`             | LSP                                                                    |
 | 4     | `actionlint-command-line`                | commands, terminal output, policy cache on disk, `actionlint` binary   |
 | 4     | `actionlint-webassembly-bindings`        | the browser package                                                    |

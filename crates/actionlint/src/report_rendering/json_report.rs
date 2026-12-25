@@ -7,8 +7,8 @@ use actionlint_rule_analysis::rule_defects::RuleDefect;
 use actionlint_source_text::LineColumn;
 use serde::Serialize;
 
-use crate::ProjectAnalysis;
-use crate::located_text::locate;
+use crate::report_rendering::ProjectAnalysis;
+use crate::report_rendering::located_text::locate;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
