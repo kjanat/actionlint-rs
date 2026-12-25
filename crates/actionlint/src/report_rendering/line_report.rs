@@ -58,6 +58,10 @@ fn rule_label(diagnostic: &Diagnostic, names: LineReportKind) -> String {
     }
 }
 
+fn on_one_line(text: &str) -> String {
+    text.lines().collect::<Vec<_>>().join(" ")
+}
+
 fn diagnostic_line(
     project: &Project,
     diagnostic: &Diagnostic,
@@ -75,25 +79,19 @@ fn diagnostic_line(
     });
     let severity = severity_label(diagnostic, names);
     let rule = rule_label(diagnostic, names);
-    let statement = diagnostic.message();
-    match (names, diagnostic.help()) {
-        (LineReportKind::OneLine, _) => {
-            let statement_on_one_line = statement.lines().collect::<Vec<_>>().join(" ");
-            format!("{file}{position}: {severity}: {statement_on_one_line}{other_lines} {rule}\n")
+    let statement = match names {
+        LineReportKind::Text => diagnostic.message().to_owned(),
+        LineReportKind::OneLine | LineReportKind::Gcc => on_one_line(diagnostic.message()),
+    };
+    let finding_line = format!("{file}{position}: {severity}: {statement}{other_lines} {rule}\n");
+    let help_line = match (names, diagnostic.help()) {
+        (LineReportKind::OneLine, _) | (_, None) => String::new(),
+        (LineReportKind::Gcc, Some(help)) => {
+            format!("{file}{position}: note: {}\n", on_one_line(help))
         }
-        (LineReportKind::Text | LineReportKind::Gcc, help) => {
-            let finding_line =
-                format!("{file}{position}: {severity}: {statement}{other_lines} {rule}\n");
-            let help_line = match (names, help) {
-                (_, None) => String::new(),
-                (LineReportKind::Gcc, Some(help)) => format!("{file}{position}: note: {help}\n"),
-                (LineReportKind::Text | LineReportKind::OneLine, Some(help)) => {
-                    format!("{HELP_LINE_INDENTATION}help: {help}\n")
-                }
-            };
-            finding_line + &help_line
-        }
-    }
+        (LineReportKind::Text, Some(help)) => format!("{HELP_LINE_INDENTATION}help: {help}\n"),
+    };
+    finding_line + &help_line
 }
 
 pub(crate) fn render_line_report(

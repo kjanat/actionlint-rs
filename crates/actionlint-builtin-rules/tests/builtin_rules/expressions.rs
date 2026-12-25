@@ -264,6 +264,7 @@ fn a_job_read_through_needs_and_missing_from_needs_is_named_with_the_fix() {
                 runs-on: ubuntu-latest
                 steps:
                   - run: echo ${{ needs.lint.result }} ${{ needs.deploy.result }}
+                  - run: echo ${{ (needs).lint.result }}
         "#},
     );
     let found = findings(&fixture.build(), "expression-reference");
@@ -280,6 +281,10 @@ fn a_job_read_through_needs_and_missing_from_needs_is_named_with_the_fix() {
             (
                 "property \"deploy\" does not exist",
                 Some("the properties are \"test\"")
+            ),
+            (
+                "\"needs.lint\" is always empty, \"Lint\" is missing from the needs of this job",
+                Some("add \"Lint\" to needs")
             ),
         ]
     );

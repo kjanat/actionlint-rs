@@ -3,37 +3,40 @@ use crate::model::{
     StepSequenceOwner,
 };
 
+impl<'model> StepSequenceOwner<'model> {
+    pub fn step_sequence(self) -> Option<StepSequence<'model>> {
+        let items = match self {
+            Self::Job { job, .. } => match &job.kind {
+                JobKind::StepRunning(step_running) => {
+                    StepSequenceItems::WithParallelGroups(&step_running.steps.as_ref()?.items)
+                }
+                JobKind::ReusableWorkflowCall(_) => return None,
+            },
+            Self::CompositeAction { manifest } => match &manifest.runs.as_ref()?.execution {
+                ActionExecution::Composite(composite) => {
+                    StepSequenceItems::StepsOnly(&composite.steps.as_ref()?.value)
+                }
+                ActionExecution::JavaScript(_)
+                | ActionExecution::Container(_)
+                | ActionExecution::Plugin(_)
+                | ActionExecution::Undetermined => return None,
+            },
+        };
+        Some(StepSequence { owner: self, items })
+    }
+}
+
 pub fn step_sequences_of(document: &Document) -> Vec<StepSequence<'_>> {
     match document {
         Document::WorkflowFile(workflow) => workflow
             .jobs
             .iter()
             .flat_map(|jobs| jobs.jobs.iter())
-            .filter_map(|job| match &job.kind {
-                JobKind::StepRunning(step_running) => {
-                    step_running.steps.as_ref().map(|steps| StepSequence {
-                        owner: StepSequenceOwner::Job { workflow, job },
-                        items: StepSequenceItems::WithParallelGroups(&steps.items),
-                    })
-                }
-                JobKind::ReusableWorkflowCall(_) => None,
-            })
+            .filter_map(|job| StepSequenceOwner::Job { workflow, job }.step_sequence())
             .collect(),
-        Document::ActionManifestFile(manifest) => manifest
-            .runs
-            .iter()
-            .filter_map(|runs| match &runs.execution {
-                ActionExecution::Composite(composite) => {
-                    composite.steps.as_ref().map(|steps| StepSequence {
-                        owner: StepSequenceOwner::CompositeAction { manifest },
-                        items: StepSequenceItems::StepsOnly(&steps.value),
-                    })
-                }
-                ActionExecution::JavaScript(_)
-                | ActionExecution::Container(_)
-                | ActionExecution::Plugin(_)
-                | ActionExecution::Undetermined => None,
-            })
+        Document::ActionManifestFile(manifest) => StepSequenceOwner::CompositeAction { manifest }
+            .step_sequence()
+            .into_iter()
             .collect(),
     }
 }

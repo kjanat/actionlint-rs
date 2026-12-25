@@ -1,4 +1,5 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity, single_close_spelling};
+use actionlint_github_actions_expressions::builtin_functions::BuiltinFunction;
 use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_problems::{
     ConfigurationVariableNameDefect, ExpressionProblemKind,
@@ -11,14 +12,16 @@ use actionlint_project_model::github_event_payloads::{
     EventPayloadCoverage, UntypedEventPayload, declared_event_names, event_payload_coverage,
     events_that_alone_carry_the_property,
 };
-use actionlint_project_model::typed_expressions::{ExpressionMeaning, ExpressionOccurrence};
+use actionlint_project_model::typed_expressions::{
+    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
+};
 use actionlint_rule_analysis::rule_interface::{
     ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_rule_analysis::subjects::Expression;
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::model::{
-    ExpressionDelimiters, Job, TriggerEvent, activity_types_of,
+    ExpressionDelimiters, Job, Step, TriggerEvent, activity_types_of, steps_in_sequence,
 };
 use actionlint_yaml_syntax::{ScalarStyle, YamlStream};
 
@@ -117,6 +120,11 @@ impl Rule for ExpressionReference {
                     job_missing_from_needs(subject, problem.span, property)
                         .unwrap_or_else(|| unknown_property_message(property, receiver)),
                     match receiver {
+                        ValueType::Object(_)
+                            if names_an_existing_job_or_step(subject, problem.span, property) =>
+                        {
+                            None
+                        }
                         ValueType::Object(object) => property_rename(
                             context,
                             subject.expression.delimiters,
@@ -153,7 +161,7 @@ impl Rule for ExpressionReference {
                         format!(
                             "the functions are {}",
                             quoted_list(
-                                actionlint_github_actions_expressions::builtin_functions::BuiltinFunction::ALL
+                                BuiltinFunction::ALL
                                     .iter()
                                     .map(|function| function.canonical_name())
                             )
@@ -161,7 +169,7 @@ impl Rule for ExpressionReference {
                     ),
                     rename(
                         spelling,
-                        actionlint_github_actions_expressions::builtin_functions::BuiltinFunction::ALL
+                        BuiltinFunction::ALL
                             .iter()
                             .map(|function| function.canonical_name().to_owned())
                             .collect(),
@@ -512,13 +520,90 @@ fn job_and_every_job_it_needs<'workflow>(
     found
 }
 
+fn steps_beside<'project>(owner: ExpressionOwner<'project>) -> Vec<&'project Step> {
+    match owner {
+        ExpressionOwner::Step(site) => site
+            .owner
+            .step_sequence()
+            .map(|sequence| steps_in_sequence(sequence.items))
+            .unwrap_or_default(),
+        ExpressionOwner::Workflow { .. }
+        | ExpressionOwner::Job { .. }
+        | ExpressionOwner::ActionManifest { .. } => Vec::new(),
+    }
+}
+
+/// `(a)` gives the value of `a`, `a || b` and `a && b` that of `a` or `b`, and `case()` that of
+/// one of its arguments.
+fn expressions_whose_value_the_expression_can_give(
+    expression: &SyntaxExpression,
+) -> Vec<&SyntaxExpression> {
+    let expression = expression.without_enclosing_parentheses();
+    let alternatives = match &expression.kind {
+        ExpressionKind::LogicalChain { operands, .. } => operands,
+        ExpressionKind::FunctionCall {
+            function,
+            arguments,
+        } if BuiltinFunction::from_spelling(&function.spelling) == Some(BuiltinFunction::Case) => {
+            arguments
+        }
+        ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::ContextAccess(_)
+        | ExpressionKind::PropertyDereference { .. }
+        | ExpressionKind::IndexAccess { .. }
+        | ExpressionKind::ObjectFilter { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::Grouping { .. }
+        | ExpressionKind::MissingAfterSyntaxError => return vec![expression],
+    };
+    alternatives
+        .iter()
+        .flat_map(expressions_whose_value_the_expression_can_give)
+        .collect()
+}
+
+/// `needs` holds only the needed jobs and `steps` only the earlier steps, so an absent name can
+/// still be the correct name of another job or step.
+fn names_an_existing_job_or_step(
+    subject: &ExpressionOccurrence<'_>,
+    property_span: Span,
+    property: &str,
+) -> bool {
+    let contexts: Vec<Vec<String>> =
+        receiver_of_property_at(&subject.expression.expression, property_span)
+            .map(expressions_whose_value_the_expression_can_give)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(reference_path)
+            .collect();
+    let reads = |context: &str| contexts.iter().any(|path| *path == [context]);
+    let names_a_job = || {
+        owning_workflow(subject.owner)
+            .and_then(|workflow| workflow.jobs.as_ref())
+            .is_some_and(|jobs| job_named(&jobs.jobs, property).is_some())
+    };
+    let names_a_step = || {
+        steps_beside(subject.owner)
+            .iter()
+            .filter_map(|step| step.id.as_ref())
+            .any(|id| id.value.eq_ignore_ascii_case(property))
+    };
+    (reads("needs") && names_a_job()) || (reads("steps") && names_a_step())
+}
+
 fn job_missing_from_needs(
     subject: &ExpressionOccurrence<'_>,
     property_span: Span,
     property: &str,
 ) -> Option<DiagnosticWording> {
     let receiver = receiver_of_property_at(&subject.expression.expression, property_span)?;
-    if reference_path(receiver)? != ["needs"] {
+    if reference_path(receiver.without_enclosing_parentheses())? != ["needs"] {
         return None;
     }
     let jobs = &owning_workflow(subject.owner)?.jobs.as_ref()?.jobs;

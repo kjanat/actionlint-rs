@@ -1,0 +1,7 @@
+name: Deprecated command
+description: Print a deprecated command
+runs:
+  using: composite
+  steps:
+    - run: echo "::set-output name=answer::42"
+      shell: bash
