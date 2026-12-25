@@ -65,4 +65,5 @@ pub use triggers::{
 pub use uses_reference::{
     ActionHost, HostScheme, RepositoryReference, RepositoryReferenceDefect, UnknownUsesReason,
     UnresolvableRepositoryReference, UsesOccurrenceIndex, UsesReference, UsesSpecification,
+    is_full_commit_object_id,
 };

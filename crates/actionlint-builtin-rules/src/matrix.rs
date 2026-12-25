@@ -230,12 +230,12 @@ fn report_duplicate_values(vector: &Vector<'_>, report: &mut Reporter) {
         return;
     };
     for (index, value) in values.iter().enumerate() {
-        if !is_known(value) {
+        if !value.holds_only_literal_values() {
             continue;
         }
         let repeated = values[..index]
             .iter()
-            .any(|earlier| is_known(earlier) && values_equal(earlier, value));
+            .any(|earlier| earlier.holds_only_literal_values() && values_equal(earlier, value));
         if repeated {
             report.report(
                 &DUPLICATE_MATRIX_VALUE,
@@ -262,19 +262,6 @@ fn vector_list(vectors: &[Vector<'_>]) -> String {
             .collect::<Vec<_>>()
             .join(", ")
     )
-}
-
-fn is_known(value: &RawValue) -> bool {
-    match &value.kind {
-        RawValueKind::Scalar(_) => true,
-        RawValueKind::Sequence(items) => items.iter().all(is_known),
-        RawValueKind::Mapping(entries) => entries
-            .iter()
-            .all(|entry| matches!(entry.key, MappingKey::Literal(_)) && is_known(&entry.value)),
-        RawValueKind::SingleExpression(_)
-        | RawValueKind::Interpolated(_)
-        | RawValueKind::Unavailable => false,
-    }
 }
 
 fn values_equal(left: &RawValue, right: &RawValue) -> bool {

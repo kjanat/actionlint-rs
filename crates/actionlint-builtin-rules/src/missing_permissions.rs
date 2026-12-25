@@ -3,7 +3,7 @@ use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_rule_analysis::subjects::WorkflowFile;
-use actionlint_workflow_documents::model::{TriggerEvent, TriggerEventName, Workflow};
+use actionlint_workflow_documents::model::Workflow;
 
 pub struct MissingPermissions {
     pub requirement: PermissionRequirement,
@@ -80,7 +80,9 @@ impl Rule for MissingPermissions {
         let (consequence, help) = match self.requirement {
             PermissionRequirement::Workflow => return,
             PermissionRequirement::WorkflowOrEveryJob => {
-                if workflow.permissions.is_some() || !started_by_an_event(workflow) {
+                if workflow.permissions.is_some()
+                    || !workflow.starts_from_an_event_other_than_workflow_call()
+                {
                     return;
                 }
                 (
@@ -110,12 +112,4 @@ impl Rule for MissingPermissions {
             );
         }
     }
-}
-
-fn started_by_an_event(workflow: &Workflow) -> bool {
-    workflow
-        .triggers
-        .iter()
-        .flat_map(|triggers| &triggers.triggers)
-        .any(|trigger| trigger.event.value != TriggerEventName::Known(TriggerEvent::WorkflowCall))
 }

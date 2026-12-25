@@ -9,7 +9,7 @@ use actionlint_rule_analysis::rule_interface::{
 use actionlint_rule_analysis::subjects::{Expression, ExpressionSettings};
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
-    Defaults, EnvironmentVariables, Step, StepExecution, StepSequenceOwner, Templated,
+    Defaults, EnvironmentVariables, StepExecution, StepSequenceOwner, Templated,
     TemplatedMappingEntry, steps_in_sequence,
 };
 use actionlint_workflow_documents::model_queries::RunnerPlatform;
@@ -181,7 +181,7 @@ impl<'project> EarlierStepEnvironment<'project> {
         for environment in [
             workflow.environment_variables.as_ref(),
             step_running.environment_variables.as_ref(),
-            step_environment(site.step),
+            site.step.environment_variables(),
         ] {
             shared_and_own.extend(complete_names(environment)?);
             if mentions_export(document, environment.map(Templated::span)) {
@@ -222,7 +222,7 @@ impl<'project> EarlierStepEnvironment<'project> {
                     None => {}
                 }
             }
-            if let Some(Templated::Literal(environment)) = step_environment(step) {
+            if let Some(Templated::Literal(environment)) = step.environment_variables() {
                 for entry in &environment.value.entries {
                     if let TemplatedMappingEntry::Named { name, value } = entry
                         && !earlier.iter().any(|known| known.name == name.value)
@@ -273,18 +273,6 @@ impl<'project> EarlierStepEnvironment<'project> {
                     .iter()
                     .find(|declaration| may_name(declaration.name))
             })
-    }
-}
-
-fn step_environment(step: &Step) -> Option<&Templated<EnvironmentVariables>> {
-    match &step.execution {
-        StepExecution::RunScript(run) => run.environment_variables.as_ref(),
-        StepExecution::UsesAction(uses) => uses.environment_variables.as_ref(),
-        StepExecution::WaitForBackgroundSteps(_)
-        | StepExecution::WaitForAllBackgroundSteps(_)
-        | StepExecution::CancelBackgroundStep(_)
-        | StepExecution::Ambiguous(_)
-        | StepExecution::Undetermined => None,
     }
 }
 

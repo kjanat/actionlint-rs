@@ -30,6 +30,21 @@ pub struct Step {
     pub alias_uses: Vec<AliasUseSite>,
 }
 
+impl Step {
+    /// The `env` of a step with `run` or `uses`. A step of another kind has none.
+    pub fn environment_variables(&self) -> Option<&Templated<EnvironmentVariables>> {
+        match &self.execution {
+            StepExecution::RunScript(run) => run.environment_variables.as_ref(),
+            StepExecution::UsesAction(uses) => uses.environment_variables.as_ref(),
+            StepExecution::WaitForBackgroundSteps(_)
+            | StepExecution::WaitForAllBackgroundSteps(_)
+            | StepExecution::CancelBackgroundStep(_)
+            | StepExecution::Ambiguous(_)
+            | StepExecution::Undetermined => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum StepExecution {
     RunScript(RunScriptStep),

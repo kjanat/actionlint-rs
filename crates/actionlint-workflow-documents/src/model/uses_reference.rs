@@ -49,6 +49,15 @@ pub struct RepositoryReference {
     pub git_ref: Option<String>,
 }
 
+/// Git object ids are 40 hexadecimal digits for SHA-1 and 64 for SHA-256.
+///
+/// - [the hash function transition of Git][hash-function-transition]
+///
+/// [hash-function-transition]: https://git-scm.com/docs/hash-function-transition
+pub fn is_full_commit_object_id(git_ref: &str) -> bool {
+    matches!(git_ref.len(), 40 | 64) && git_ref.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnresolvableRepositoryReference {
     pub host: ActionHost,

@@ -11,7 +11,7 @@ use actionlint_workflow_documents::model_queries::{
 
 use crate::call_graph::{
     CacheModeGrant, CallEdges, CallerGrants, PermissionGrant, WorkflowCallSite, WorkflowInvocation,
-    effective_caller_grants, merge_invocation, starts_from_events, workflow_call_sites_of,
+    effective_caller_grants, merge_invocation, workflow_call_sites_of,
 };
 use crate::inherited_environment::InheritedEnvironment;
 use crate::step_site_settings::{WorkspaceCheckout, initial_workspace_of_job};
@@ -240,7 +240,9 @@ impl<'project> ProjectCallGraph<'project> {
         let mut cut_short = false;
         let callers = self.callers_that_invoke(document.id());
         let mut merged: Vec<(CallerGrants<'project>, Vec<UsesLocation>)> = Vec::new();
-        let starts_by_itself = document.workflow().is_none_or(starts_from_events);
+        let starts_by_itself = document
+            .workflow()
+            .is_none_or(Workflow::starts_from_an_event_other_than_workflow_call);
         if starts_by_itself || callers.is_empty() {
             merged.push((GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS, Vec::new()));
         }

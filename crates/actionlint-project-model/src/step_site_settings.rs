@@ -5,9 +5,9 @@ use actionlint_github_actions_expressions::runner_values::{
     StringConversion, convert_to_predicate_string,
 };
 use actionlint_workflow_documents::model::{
-    ActionHost, Container, Defaults, EnvironmentVariables, Job, JobKind, RunDefaults, Step,
-    StepExecution, StepRunningJob, StepSequenceItem, StepSequenceItems, StepSequenceOwner,
-    Templated, TemplatedMappingEntry, UsesActionStep, UsesReference,
+    ActionHost, Container, Defaults, Job, JobKind, RunDefaults, Step, StepExecution,
+    StepRunningJob, StepSequenceItem, StepSequenceItems, StepSequenceOwner, Templated,
+    TemplatedMappingEntry, UsesActionStep, UsesReference,
 };
 use actionlint_workflow_documents::model_queries::{
     RunnerHosting, RunnerPlatform, StaticCondition, runner_knowledge_of_job, static_condition,
@@ -173,7 +173,7 @@ impl<'project> StepSite<'project> {
         invocation: &StepSequenceInvocation<'project>,
     ) -> InheritedEnvironment<'project> {
         let mut environment = invocation.environment.clone();
-        if let Some(block) = step_environment(self.step) {
+        if let Some(block) = self.step.environment_variables() {
             match &mut environment {
                 InheritedEnvironment::Known { blocks }
                 | InheritedEnvironment::IncludesUnknownCallerEnvironment { blocks } => {
@@ -311,18 +311,6 @@ fn run_default<'project>(
             pick(&run.value).map_or(DefaultValue::Absent, DefaultValue::Selected)
         }
         Templated::SingleExpression(_) | Templated::Interpolated(_) => DefaultValue::Undetermined,
-    }
-}
-
-fn step_environment(step: &Step) -> Option<&Templated<EnvironmentVariables>> {
-    match &step.execution {
-        StepExecution::RunScript(run) => run.environment_variables.as_ref(),
-        StepExecution::UsesAction(uses_step) => uses_step.environment_variables.as_ref(),
-        StepExecution::WaitForBackgroundSteps(_)
-        | StepExecution::WaitForAllBackgroundSteps(_)
-        | StepExecution::CancelBackgroundStep(_)
-        | StepExecution::Ambiguous(_)
-        | StepExecution::Undetermined => None,
     }
 }
 

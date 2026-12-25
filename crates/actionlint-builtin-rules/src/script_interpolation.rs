@@ -273,15 +273,7 @@ impl<'project> StepEnvironment<'project> {
     /// [step-env]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/workflow.go#L232
     fn of(subject: &ExpressionOccurrence<'project>, settings: &ExpressionSettings<'_>) -> Self {
         let block = match subject.owner {
-            ExpressionOwner::Step(site) => match &site.step.execution {
-                StepExecution::RunScript(run) => run.environment_variables.as_ref(),
-                StepExecution::UsesAction(uses_step) => uses_step.environment_variables.as_ref(),
-                StepExecution::WaitForBackgroundSteps(_)
-                | StepExecution::WaitForAllBackgroundSteps(_)
-                | StepExecution::CancelBackgroundStep(_)
-                | StepExecution::Ambiguous(_)
-                | StepExecution::Undetermined => None,
-            },
+            ExpressionOwner::Step(site) => site.step.environment_variables(),
             ExpressionOwner::Workflow { .. }
             | ExpressionOwner::Job { .. }
             | ExpressionOwner::ActionManifest { .. } => None,

@@ -95,6 +95,23 @@ pub struct RawValue {
     pub kind: RawValueKind,
 }
 
+impl RawValue {
+    /// Whether the file spells out the whole value: every scalar, item, key and entry.
+    pub fn holds_only_literal_values(&self) -> bool {
+        match &self.kind {
+            RawValueKind::Scalar(_) => true,
+            RawValueKind::Sequence(items) => items.iter().all(Self::holds_only_literal_values),
+            RawValueKind::Mapping(entries) => entries.iter().all(|entry| {
+                matches!(entry.key, MappingKey::Literal(_))
+                    && entry.value.holds_only_literal_values()
+            }),
+            RawValueKind::SingleExpression(_)
+            | RawValueKind::Interpolated(_)
+            | RawValueKind::Unavailable => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum RawValueKind {
     Scalar(ScalarValue),

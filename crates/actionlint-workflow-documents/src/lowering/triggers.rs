@@ -195,9 +195,7 @@ impl Lowerer {
         key: &str,
         node: &TemplateNode<'_>,
     ) -> TriggerConfiguration {
-        let exact_key = TRIGGER_EVENT_NAMES
-            .iter()
-            .any(|(known, name)| TriggerEventName::Known(*known) == *event && *name == key);
+        let exact_key = matches!(event, TriggerEventName::Known(known) if known.name() == key);
         let configuration = match event {
             TriggerEventName::Known(TriggerEvent::Schedule) if exact_key => {
                 self.sequence(node, Self::schedule_entry).map(|entries| {

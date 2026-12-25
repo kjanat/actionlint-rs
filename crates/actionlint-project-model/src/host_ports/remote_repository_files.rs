@@ -1,6 +1,8 @@
 use std::error::Error;
 use std::fmt;
 
+use actionlint_workflow_documents::model::is_full_commit_object_id;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum RemoteRepositoryHost {
     GitHubDotCom,
@@ -53,9 +55,7 @@ pub struct CommitId(String);
 
 impl CommitId {
     pub fn parse(text: &str) -> Option<Self> {
-        let full =
-            matches!(text.len(), 40 | 64) && text.bytes().all(|byte| byte.is_ascii_hexdigit());
-        full.then(|| Self(text.to_ascii_lowercase()))
+        is_full_commit_object_id(text).then(|| Self(text.to_ascii_lowercase()))
     }
 
     pub fn as_str(&self) -> &str {

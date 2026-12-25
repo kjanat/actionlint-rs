@@ -87,6 +87,16 @@ pub const TRIGGER_EVENT_NAMES: [(TriggerEvent, &str); 37] = [
     (TriggerEvent::WorkflowRun, "workflow_run"),
 ];
 
+impl TriggerEvent {
+    /// The key of the event under `on`, in the spelling of the GitHub documentation.
+    pub fn name(self) -> &'static str {
+        TRIGGER_EVENT_NAMES
+            .iter()
+            .find(|(known, _)| *known == self)
+            .map_or("", |(_, name)| name)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ActivityType {
     Answered,

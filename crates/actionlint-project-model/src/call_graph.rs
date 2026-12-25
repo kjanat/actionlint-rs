@@ -288,14 +288,6 @@ impl<'project> WorkflowCallTrigger<'project> {
     }
 }
 
-pub(crate) fn starts_from_events(workflow: &Workflow) -> bool {
-    workflow
-        .triggers
-        .iter()
-        .flat_map(|triggers| &triggers.triggers)
-        .any(|trigger| trigger.event.value != TriggerEventName::Known(TriggerEvent::WorkflowCall))
-}
-
 fn effective_permissions<'project>(
     workflow: &'project Workflow,
     job: &'project Job,

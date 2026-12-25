@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
 use actionlint_workflow_documents::model::{
-    TRIGGER_EVENT_NAMES, TriggerConfiguration, TriggerEvent, TriggerEventName, Workflow,
+    TriggerConfiguration, TriggerEvent, TriggerEventName, Workflow,
 };
 
 use crate::github_event_payloads::event_payload_shapes::{
@@ -12,20 +12,13 @@ use crate::github_event_payloads::event_payload_table::{
     EVENT_PAYLOADS, PAYLOAD_OBJECTS, PAYLOAD_SHAPES, PROPERTY_NAMES,
 };
 
-fn trigger_event_name(event: TriggerEvent) -> &'static str {
-    TRIGGER_EVENT_NAMES
-        .iter()
-        .find(|(known, _)| *known == event)
-        .map_or("", |(_, name)| name)
-}
-
 pub fn declared_event_names(workflow: &Workflow) -> Vec<&'static str> {
     let mut names: Vec<&'static str> = workflow
         .triggers
         .iter()
         .flat_map(|triggers| &triggers.triggers)
         .filter_map(|trigger| match &trigger.event.value {
-            TriggerEventName::Known(event) => Some(trigger_event_name(*event)),
+            TriggerEventName::Known(event) => Some(event.name()),
             TriggerEventName::Unrecognized(_) => None,
         })
         .collect();
@@ -182,7 +175,7 @@ fn typed_event_payload(workflow: &Workflow) -> Result<ObjectType, Vec<UntypedEve
             untyped.push(UntypedEventPayload::CallersEvent);
             continue;
         }
-        let name = trigger_event_name(event);
+        let name = event.name();
         let Some(payload) = EVENT_PAYLOADS.iter().find(|payload| payload.event == name) else {
             untyped.push(UntypedEventPayload::EventOutsideTheCatalogue { event, name });
             continue;

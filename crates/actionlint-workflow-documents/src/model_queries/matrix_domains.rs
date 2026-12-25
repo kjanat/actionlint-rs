@@ -289,7 +289,10 @@ fn surviving_original_combinations<'project>(
         let MatrixKeyValues::Enumerated(values) = &axis.values else {
             return None;
         };
-        if values.iter().any(|value| !is_known(value)) {
+        if values
+            .iter()
+            .any(|value| !value.holds_only_literal_values())
+        {
             return None;
         }
         let mut next = Vec::new();
@@ -308,7 +311,7 @@ fn surviving_original_combinations<'project>(
     if exclude
         .iter()
         .flatten()
-        .any(|(_, filter)| !is_known(filter))
+        .any(|(_, filter)| !filter.holds_only_literal_values())
     {
         return None;
     }
@@ -367,19 +370,6 @@ fn value_matches_filter(value: &RawValue, filter: &RawValue) -> bool {
             })
         }
         _ => raw_values_equal(value, filter),
-    }
-}
-
-fn is_known(value: &RawValue) -> bool {
-    match &value.kind {
-        RawValueKind::Scalar(_) => true,
-        RawValueKind::Sequence(items) => items.iter().all(is_known),
-        RawValueKind::Mapping(entries) => entries
-            .iter()
-            .all(|entry| matches!(entry.key, MappingKey::Literal(_)) && is_known(&entry.value)),
-        RawValueKind::SingleExpression(_)
-        | RawValueKind::Interpolated(_)
-        | RawValueKind::Unavailable => false,
     }
 }
 

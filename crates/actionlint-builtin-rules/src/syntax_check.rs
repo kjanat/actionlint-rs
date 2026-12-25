@@ -351,10 +351,7 @@ fn lowering_problem_fix(
                 .into_iter()
                 .flat_map(|triggers| &triggers.triggers)
                 .filter_map(|trigger| match &trigger.event.value {
-                    TriggerEventName::Known(event) => TRIGGER_EVENT_NAMES
-                        .iter()
-                        .find(|(known, _)| known == event)
-                        .map(|(_, event_name)| *event_name),
+                    TriggerEventName::Known(event) => Some(event.name()),
                     TriggerEventName::Unrecognized(_) => None,
                 })
                 .collect();

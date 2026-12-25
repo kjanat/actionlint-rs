@@ -22,8 +22,8 @@ use actionlint_run_script_reading::{
     UnlistedEnvironmentReadForm, read_script, script_reader_choice,
 };
 use actionlint_workflow_documents::model::{
-    AliasUseSite, Container, EnvironmentVariables, Job, JobKind, RunScriptStep, Step,
-    StepExecution, StepRunningJob, StepSequenceOwner, Templated, TemplatedMappingEntry, Workflow,
+    AliasUseSite, Container, EnvironmentVariables, Job, JobKind, RunScriptStep, StepExecution,
+    StepRunningJob, StepSequenceOwner, Templated, TemplatedMappingEntry, Workflow,
 };
 use actionlint_workflow_documents::model_queries::{
     RunnerPlatform, UndeterminedRunnerPlatform, runner_knowledge_of_job,
@@ -423,18 +423,6 @@ fn project_of(path: &Path, text: &str) -> Option<Project> {
     Some(builder.build())
 }
 
-fn step_environment(step: &Step) -> Option<&Templated<EnvironmentVariables>> {
-    match &step.execution {
-        StepExecution::RunScript(run) => run.environment_variables.as_ref(),
-        StepExecution::UsesAction(uses) => uses.environment_variables.as_ref(),
-        StepExecution::WaitForBackgroundSteps(_)
-        | StepExecution::WaitForAllBackgroundSteps(_)
-        | StepExecution::CancelBackgroundStep(_)
-        | StepExecution::Ambiguous(_)
-        | StepExecution::Undetermined => None,
-    }
-}
-
 fn job_environment(job: &Job) -> Option<&Templated<EnvironmentVariables>> {
     match &job.kind {
         JobKind::StepRunning(step_running) => step_running.environment_variables.as_ref(),
@@ -501,7 +489,7 @@ fn step_expression_chain<'project>(
     site: &StepSite<'project>,
     evaluates_the_step_environment: bool,
 ) -> Vec<EnvironmentBlock<'project>> {
-    let own = block(BlockScope::Step, step_environment(site.step))
+    let own = block(BlockScope::Step, site.step.environment_variables())
         .filter(|_| !evaluates_the_step_environment);
     let outer = match site.owner {
         StepSequenceOwner::Job { workflow, job } => job_chain(workflow, job),
@@ -610,7 +598,7 @@ impl<'project> EnvironmentIndex<'project> {
         for site in &sites {
             index
                 .blocks
-                .extend(block(BlockScope::Step, step_environment(site.step)));
+                .extend(block(BlockScope::Step, site.step.environment_variables()));
             index.add_step(site);
         }
         for occurrence in graph_and_expressions.expressions().expression_occurrences() {

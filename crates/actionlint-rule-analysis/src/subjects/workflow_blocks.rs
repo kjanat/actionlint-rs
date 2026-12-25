@@ -2,7 +2,7 @@ use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_project_model::{ProjectCallGraph, ProjectDocument};
 use actionlint_workflow_documents::model::{
     ActionExecution, ActionManifest, CacheMode, Concurrency, Container, Defaults,
-    EnvironmentVariables, Job, JobKind, Permissions, Spanned, Step, StepExecution, Templated,
+    EnvironmentVariables, Job, JobKind, Permissions, Spanned, Step, Templated,
     TemplatedMappingEntry, Workflow,
 };
 
@@ -299,16 +299,7 @@ impl Subject for EnvironmentBlock {
             }
         }
         for site in call_graph.step_sites() {
-            let variables = match &site.step.execution {
-                StepExecution::RunScript(run) => run.environment_variables.as_ref(),
-                StepExecution::UsesAction(uses_step) => uses_step.environment_variables.as_ref(),
-                StepExecution::WaitForBackgroundSteps(_)
-                | StepExecution::WaitForAllBackgroundSteps(_)
-                | StepExecution::CancelBackgroundStep(_)
-                | StepExecution::Ambiguous(_)
-                | StepExecution::Undetermined => None,
-            };
-            if let Some(variables) = variables {
+            if let Some(variables) = site.step.environment_variables() {
                 occurrences.push(environment_occurrence(
                     variables,
                     EnvironmentBlockSite::Step { step: site.step },

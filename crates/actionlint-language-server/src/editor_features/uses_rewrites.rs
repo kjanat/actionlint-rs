@@ -1,7 +1,9 @@
 use actionlint::diagnostic::Location;
 use actionlint::project_model::{DocumentOrigin, Project, UsesSite};
 use actionlint::source_text::{ByteOffset, SourceText, Span};
-use actionlint_workflow_documents::model::{RepositoryReference, UsesReference};
+use actionlint_workflow_documents::model::{
+    RepositoryReference, UsesReference, is_full_commit_object_id,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RewriteEdit {
@@ -14,10 +16,6 @@ pub struct DescribedRewrite {
     pub location: Location,
     pub title: String,
     pub edits: Vec<RewriteEdit>,
-}
-
-fn is_full_commit_object_id(git_ref: &str) -> bool {
-    matches!(git_ref.len(), 40 | 64) && git_ref.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 fn span_at(start: usize, length: usize) -> Option<Span> {

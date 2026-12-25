@@ -9,9 +9,8 @@ use actionlint_rule_analysis::rule_interface::{
 };
 use actionlint_rule_analysis::subjects::WorkflowFile;
 use actionlint_workflow_documents::model::{
-    Concurrency, Condition, EmbeddedExpression, InterpolatedSegment, Job, RawValue,
-    TRIGGER_EVENT_NAMES, Templated, TemplatedMappingEntry, Trigger, TriggerConfiguration,
-    TriggerEvent, TriggerEventName, Workflow,
+    Concurrency, Condition, EmbeddedExpression, InterpolatedSegment, Job, RawValue, Templated,
+    TemplatedMappingEntry, Trigger, TriggerConfiguration, TriggerEvent, TriggerEventName, Workflow,
 };
 use actionlint_workflow_documents::model_queries::{
     RunnerHosting, RunnerOperatingSystem, ScheduledJobRunner, StaticCondition, raw_values_equal,
@@ -120,10 +119,7 @@ fn mac_os_jobs(workflow: &Workflow) -> Vec<MacOsJob<'_>> {
 
 fn event_name(trigger: &Trigger) -> &str {
     match &trigger.event.value {
-        TriggerEventName::Known(event) => TRIGGER_EVENT_NAMES
-            .iter()
-            .find(|(known, _)| known == event)
-            .map_or("", |(_, name)| name),
+        TriggerEventName::Known(event) => event.name(),
         TriggerEventName::Unrecognized(name) => name,
     }
 }

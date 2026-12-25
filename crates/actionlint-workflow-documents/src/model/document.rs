@@ -8,7 +8,7 @@ use crate::model::jobs::{Job, Jobs};
 use crate::model::positions::{AliasUseSite, UnrecognizedContent};
 use crate::model::source_values::{Spanned, Templated};
 use crate::model::steps::{Step, StepSequenceItem};
-use crate::model::triggers::Triggers;
+use crate::model::triggers::{TriggerEvent, TriggerEventName, Triggers};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DocumentKind {
@@ -37,6 +37,18 @@ pub struct Workflow {
     pub cache_mode: Option<Spanned<CacheMode>>,
     pub jobs: Option<Jobs>,
     pub unrecognized: UnrecognizedContent,
+}
+
+impl Workflow {
+    /// An unrecognized event name counts as another event.
+    pub fn starts_from_an_event_other_than_workflow_call(&self) -> bool {
+        self.triggers
+            .iter()
+            .flat_map(|triggers| &triggers.triggers)
+            .any(|trigger| {
+                trigger.event.value != TriggerEventName::Known(TriggerEvent::WorkflowCall)
+            })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
