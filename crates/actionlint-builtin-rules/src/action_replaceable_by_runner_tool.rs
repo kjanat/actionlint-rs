@@ -321,6 +321,25 @@ fn flags(flag: &str, values: &[&str]) -> String {
         .collect()
 }
 
+/// The action sets `CARGO_REGISTRIES_CRATES_IO_PROTOCOL` for Rust 1.66 to 1.69 and
+/// `CARGO_HTTP_MULTIPLEXING` for 1.70 and 1.71. Every beta and nightly from August 2023 on is a
+/// later version.
+///
+/// - [`action.yml`, lines 142 to 166][cargo-settings]
+///
+/// [cargo-settings]: https://github.com/dtolnay/rust-toolchain/blob/d915a31d3cb64096b97269d1c7dd6373c82e7d31/action.yml#L142-L166
+fn gets_cargo_settings_of_its_own(toolchain: &str) -> bool {
+    const FIRST_MONTH_WITHOUT_SETTINGS: &str = "2023-08";
+    if let Some((_, date)) = toolchain.split_once('-') {
+        return date < FIRST_MONTH_WITHOUT_SETTINGS;
+    }
+    let minor_version = toolchain
+        .split('.')
+        .nth(1)
+        .and_then(|minor| minor.parse::<u32>().ok());
+    minor_version.is_some_and(|minor| (66..=71).contains(&minor))
+}
+
 /// - "installs a Rust toolchain using rustup": [`README.md`, line 3][readme]
 /// - the inputs: [`README.md`, lines 31 to 56][inputs]
 /// - the flags of the install: [`action.yml`, lines 82 to 92][install]
@@ -336,6 +355,9 @@ fn command_of_dtolnay_rust_toolchain(inputs: &InputsOfTheStep<'_>) -> Option<Rep
     }
     let separator = |character: char| character == ',' || character.is_whitespace();
     let toolchain = inputs.toolchain()?;
+    if gets_cargo_settings_of_its_own(toolchain) {
+        return None;
+    }
     let mut targets = inputs.list("targets", separator)?;
     if targets.is_empty() {
         targets = inputs.list("target", separator)?;

@@ -121,6 +121,29 @@ fn the_command_does_what_dtolnay_rust_toolchain_does_for_the_inputs_of_the_step(
                 "rustup toolchain install nightly-2026-01-31 --target x86_64-pc-windows-msvc --profile minimal --no-self-update && rustup default nightly-2026-01-31",
             ),
         ),
+        (
+            "{ toolchain: 1.65.0 }",
+            Some(
+                "rustup toolchain install 1.65.0 --profile minimal --no-self-update && rustup default 1.65.0",
+            ),
+        ),
+        ("{ toolchain: '1.66' }", None),
+        ("{ toolchain: 1.68.0 }", None),
+        ("{ toolchain: 1.70.0 }", None),
+        ("{ toolchain: 1.71.1 }", None),
+        (
+            "{ toolchain: '1.72' }",
+            Some(
+                "rustup toolchain install 1.72 --profile minimal --no-self-update && rustup default 1.72",
+            ),
+        ),
+        ("{ toolchain: nightly-2023-07-31 }", None),
+        (
+            "{ toolchain: beta-2023-08-01 }",
+            Some(
+                "rustup toolchain install beta-2023-08-01 --profile minimal --no-self-update && rustup default beta-2023-08-01",
+            ),
+        ),
         ("{ toolchain: stable minus 8 releases }", None),
         ("{ toolchain: 1.9 }", None),
         ("{ toolchain: '1.10' }", None),
