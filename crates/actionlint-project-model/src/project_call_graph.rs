@@ -1,6 +1,8 @@
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 
+use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
     Job, JobKind, StepExecution, StepSequenceOwner, Workflow,
 };
@@ -10,10 +12,10 @@ use actionlint_workflow_documents::model_queries::{
 };
 
 use crate::call_graph::{
-    CacheModeGrant, CallEdges, CallerGrants, PermissionGrant, WorkflowCallSite, WorkflowInvocation,
-    effective_caller_grants, merge_invocation, workflow_call_sites_of,
+    CacheModeGrant, CallEdges, CallerGrants, MergedInvocations, PermissionGrant, WorkflowCallSite,
+    WorkflowInvocation, effective_caller_grants, workflow_call_sites_of,
 };
-use crate::inherited_environment::InheritedEnvironment;
+use crate::inherited_environment::{EnvironmentBlock, InheritedEnvironment};
 use crate::step_shells::{PossibleStepShell, ShellProgramLookup};
 use crate::step_site_settings::{
     DefaultShell, WorkspaceCheckout, default_shell_of_job, initial_workspace_of_job,
@@ -69,6 +71,10 @@ pub struct ProjectCallGraph<'project> {
     project: &'project Project,
     step_sites: Vec<StepSite<'project>>,
     edges: CallEdges,
+    workflow_call_sites: BTreeMap<DocumentId, Vec<WorkflowCallSite<'project>>>,
+    workflow_environments: RefCell<HashMap<DocumentId, Rc<EnvironmentBlock<'project>>>>,
+    /// The invocation of the steps of each job, by the place of its id.
+    job_invocations: RefCell<HashMap<(DocumentId, Span), StepSequenceInvocation<'project>>>,
     composite_invocations: RefCell<BTreeMap<DocumentId, Vec<StepSequenceInvocation<'project>>>>,
     workflow_invocations: RefCell<BTreeMap<DocumentId, Vec<WorkflowInvocation<'project>>>>,
     workflows_checked_alone: BTreeSet<DocumentId>,
@@ -92,6 +98,13 @@ impl<'project> ProjectCallGraph<'project> {
             project,
             step_sites,
             edges,
+            workflow_call_sites: project
+                .documents()
+                .iter()
+                .map(|document| (document.id(), workflow_call_sites_of(document)))
+                .collect(),
+            workflow_environments: RefCell::new(HashMap::new()),
+            job_invocations: RefCell::new(HashMap::new()),
             composite_invocations: RefCell::new(BTreeMap::new()),
             workflow_invocations: RefCell::new(BTreeMap::new()),
             workflows_checked_alone,
@@ -112,10 +125,9 @@ impl<'project> ProjectCallGraph<'project> {
     }
 
     pub fn step_site(&self, reference: StepReference) -> Option<StepSite<'project>> {
-        self.step_sites
-            .iter()
-            .find(|site| site.reference() == reference)
-            .copied()
+        self.project
+            .document(reference.document)?
+            .first_step_at(reference.step_span)
     }
 
     pub fn step_sites(&self) -> Vec<StepSite<'project>> {
@@ -148,7 +160,7 @@ impl<'project> ProjectCallGraph<'project> {
     ) -> Vec<StepSequenceInvocation<'project>> {
         match owner {
             StepSequenceOwner::Job { workflow, job } => {
-                vec![job_invocation(workflow, job)]
+                vec![self.invocation_of_job(document, workflow, job)]
             }
             StepSequenceOwner::CompositeAction { .. } => {
                 if let Some(known) = self.composite_invocations.borrow().get(&document.id()) {
@@ -165,6 +177,30 @@ impl<'project> ProjectCallGraph<'project> {
                 invocations
             }
         }
+    }
+
+    fn invocation_of_job(
+        &self,
+        document: &ProjectDocument,
+        workflow: &'project Workflow,
+        job: &'project Job,
+    ) -> StepSequenceInvocation<'project> {
+        self.job_invocations
+            .borrow_mut()
+            .entry((document.id(), job.id.span))
+            .or_insert_with(|| {
+                let workflow_environment =
+                    workflow.environment_variables.as_ref().map(|variables| {
+                        Rc::clone(
+                            self.workflow_environments
+                                .borrow_mut()
+                                .entry(document.id())
+                                .or_insert_with(|| Rc::new(EnvironmentBlock::new(variables))),
+                        )
+                    });
+                job_invocation(workflow_environment, job)
+            })
+            .clone()
     }
 
     /// The shells under which GitHub can run the script of a step in any of its invocations.
@@ -197,11 +233,12 @@ impl<'project> ProjectCallGraph<'project> {
             return (Vec::new(), true);
         }
         let mut cut_short = false;
-        let mut merged: Vec<(SettingsGivenByCaller<'project>, Vec<UsesLocation>)> = Vec::new();
+        let mut merged: MergedInvocations<SettingsGivenByCaller<'project>> =
+            MergedInvocations::default();
         for caller in callers {
             let caller_invocations = match caller.owner {
                 StepSequenceOwner::Job { workflow, job } => {
-                    vec![job_invocation(workflow, job)]
+                    vec![self.invocation_of_job(caller.document, workflow, job)]
                 }
                 StepSequenceOwner::CompositeAction { .. } => {
                     let (invocations, caller_cut_short) =
@@ -225,12 +262,18 @@ impl<'project> ProjectCallGraph<'project> {
                 };
                 let mut called_through = caller_invocation.called_through;
                 called_through.push(location);
-                merge_invocation(&mut merged, given, called_through);
+                let places = given
+                    .environment
+                    .blocks()
+                    .iter()
+                    .map(|block| block.variables().span())
+                    .collect();
+                merged.add(places, given, called_through);
             }
         }
         walk.visiting.remove(&document.id());
         let invocations: Vec<StepSequenceInvocation<'project>> = merged
-            .into_iter()
+            .into_invocations()
             .map(|(given, called_through)| given.called_through(called_through))
             .collect();
         if !cut_short {
@@ -243,8 +286,18 @@ impl<'project> ProjectCallGraph<'project> {
         self.project
             .documents()
             .iter()
-            .flat_map(workflow_call_sites_of)
+            .filter_map(|document| self.workflow_call_sites.get(&document.id()))
+            .flatten()
+            .copied()
             .collect()
+    }
+
+    fn workflow_call_site(
+        &self,
+        caller: DocumentId,
+        index: usize,
+    ) -> Option<WorkflowCallSite<'project>> {
+        self.workflow_call_sites.get(&caller)?.get(index).copied()
     }
 
     pub fn workflow_invocations(
@@ -279,12 +332,16 @@ impl<'project> ProjectCallGraph<'project> {
         }
         let mut cut_short = false;
         let callers = self.callers_that_invoke(document.id());
-        let mut merged: Vec<(CallerGrants<'project>, Vec<UsesLocation>)> = Vec::new();
+        let mut merged: MergedInvocations<CallerGrants<'project>> = MergedInvocations::default();
         let starts_by_itself = document
             .workflow()
             .is_none_or(Workflow::starts_from_an_event_other_than_workflow_call);
         if starts_by_itself || callers.is_empty() {
-            merged.push((GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS, Vec::new()));
+            merged.add(
+                GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS.places(),
+                GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS,
+                Vec::new(),
+            );
         }
         if !callers.is_empty() && !walk.visiting.insert(document.id()) {
             cut_short = true;
@@ -293,8 +350,7 @@ impl<'project> ProjectCallGraph<'project> {
                 let Some(caller_document) = self.project.document(*caller_document) else {
                     continue;
                 };
-                let Some(call) = workflow_call_sites_of(caller_document).get(*index).copied()
-                else {
+                let Some(call) = self.workflow_call_site(caller_document.id(), *index) else {
                     continue;
                 };
                 let (caller_invocations, caller_cut_short) =
@@ -305,13 +361,13 @@ impl<'project> ProjectCallGraph<'project> {
                         effective_caller_grants(call.workflow, call.job, caller_invocation.granted);
                     let mut called_through = caller_invocation.called_through;
                     called_through.push(call.location());
-                    merge_invocation(&mut merged, grant, called_through);
+                    merged.add(grant.places(), grant, called_through);
                 }
             }
             walk.visiting.remove(&document.id());
         }
         let invocations: Vec<WorkflowInvocation<'project>> = merged
-            .into_iter()
+            .into_invocations()
             .map(|(granted, called_through)| WorkflowInvocation {
                 granted,
                 called_through,
@@ -337,16 +393,12 @@ impl<'project> ProjectCallGraph<'project> {
                 .iter()
                 .filter_map(|index| self.step_sites.get(*index))
                 .filter_map(uses_location_of_step);
-            let job_calls =
-                self.edges
-                    .workflow_callers(callee)
-                    .iter()
-                    .filter_map(|(caller, index)| {
-                        let caller = self.project.document(*caller)?;
-                        workflow_call_sites_of(caller)
-                            .get(*index)
-                            .map(WorkflowCallSite::location)
-                    });
+            let job_calls = self
+                .edges
+                .workflow_callers(callee)
+                .iter()
+                .filter_map(|(caller, index)| self.workflow_call_site(*caller, *index))
+                .map(|call| call.location());
             for call in step_calls.chain(job_calls) {
                 let from_project_file = self
                     .project
@@ -371,12 +423,8 @@ impl<'project> ProjectCallGraph<'project> {
         self.edges
             .deepest_call_chain_to(workflow)
             .into_iter()
-            .filter_map(|(caller, index)| {
-                let caller = self.project.document(caller)?;
-                workflow_call_sites_of(caller)
-                    .get(index)
-                    .map(WorkflowCallSite::location)
-            })
+            .filter_map(|(caller, index)| self.workflow_call_site(caller, index))
+            .map(|call| call.location())
             .collect()
     }
 
@@ -402,7 +450,7 @@ impl<Invocation> Default for InvocationWalk<Invocation> {
 }
 
 fn job_invocation<'project>(
-    workflow: &'project Workflow,
+    workflow_environment: Option<Rc<EnvironmentBlock<'project>>>,
     job: &'project Job,
 ) -> StepSequenceInvocation<'project> {
     let job_environment = match &job.kind {
@@ -414,10 +462,9 @@ fn job_invocation<'project>(
         operating_system: runner_operating_system_of_job(job),
         default_shell: default_shell_of_job(job),
         environment: InheritedEnvironment::Known {
-            blocks: workflow
-                .environment_variables
-                .iter()
-                .chain(job_environment)
+            blocks: workflow_environment
+                .into_iter()
+                .chain(job_environment.map(|variables| Rc::new(EnvironmentBlock::new(variables))))
                 .collect(),
         },
         workspace_at_start: initial_workspace_of_job(job),

@@ -10,7 +10,7 @@ mod syntax_problems;
 mod syntax_tree;
 mod tokens;
 
-use actionlint_source_text::{SourceText, Span};
+use actionlint_source_text::{RangeLookup, SourceText, Span};
 
 pub use crate::alias_expansion::{
     AliasExpansion, MAXIMUM_NODES_ADDED_BY_ALIASES, MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES,
@@ -55,14 +55,15 @@ pub fn parse_yaml_with_limits(source: &SourceText, limits: ParseLimits) -> YamlS
             distinct_problems.push(problem);
         }
     }
-    let misread_texts: Vec<(Span, Span)> = distinct_problems
+    let (causes, misread_texts): (Vec<Span>, Vec<Span>) = distinct_problems
         .iter()
         .filter_map(|problem| Some((problem.span, problem.misread_text()?)))
-        .collect();
+        .unzip();
+    let misread_texts = RangeLookup::of_spans(misread_texts);
     distinct_problems.retain(|problem| {
         !misread_texts
-            .iter()
-            .any(|(cause, misread)| problem.span != *cause && misread.contains_span(problem.span))
+            .containing(problem.span)
+            .any(|number| causes[number] != problem.span)
     });
     YamlStream {
         byte_order_mark: scanner.byte_order_mark,

@@ -31,6 +31,8 @@ pub struct Project {
     uses_resolutions: BTreeMap<UsesSiteId, UsesResolution>,
     resolved_commits: BTreeMap<UsesSiteId, String>,
     unavailable_references: Vec<UnavailableReference>,
+    /// The positions of the unavailable references of each site.
+    unavailable_references_by_site: BTreeMap<UsesSiteId, Vec<usize>>,
     cached_answers_after_refetch_failure: BTreeSet<CachedAnswerAfterRefetchFailure>,
     repository_files: BTreeMap<String, RepositoryFileMode>,
     repository_file_scope: RepositoryFileScope,
@@ -90,8 +92,24 @@ impl Project {
 
     pub fn unavailable_reference(&self, site: UsesSiteId) -> Option<&UnavailableReference> {
         self.unavailable_references
-            .iter()
-            .find(|unavailable| unavailable.site == site)
+            .get(*self.unavailable_references_by_site.get(&site)?.first()?)
+    }
+
+    /// The unavailable references of these sites, in the order in which they were recorded.
+    pub(crate) fn unavailable_references_of_sites(
+        &self,
+        sites: impl IntoIterator<Item = UsesSiteId>,
+    ) -> Vec<&UnavailableReference> {
+        let positions: BTreeSet<usize> = sites
+            .into_iter()
+            .filter_map(|site| self.unavailable_references_by_site.get(&site))
+            .flatten()
+            .copied()
+            .collect();
+        positions
+            .into_iter()
+            .filter_map(|position| self.unavailable_references.get(position))
+            .collect()
     }
 
     pub fn uses_sites(&self) -> Vec<UsesSite<'_>> {
@@ -100,9 +118,7 @@ impl Project {
 
     pub fn uses_site(&self, id: UsesSiteId) -> Option<UsesSite<'_>> {
         self.document(id.document)
-            .into_iter()
-            .flat_map(uses_sites_of)
-            .find(|site| site.id == id)
+            .and_then(|document| document.uses_site(id))
     }
 
     pub fn unavailable_references(&self) -> &[UnavailableReference] {
@@ -363,6 +379,12 @@ impl ProjectBuilder {
         unavailable: UnavailableReference,
     ) -> Result<(), ProjectBuilderError> {
         self.require_uses_site(unavailable.site)?;
+        let position = self.project.unavailable_references.len();
+        self.project
+            .unavailable_references_by_site
+            .entry(unavailable.site)
+            .or_default()
+            .push(position);
         self.project.unavailable_references.push(unavailable);
         Ok(())
     }
@@ -379,15 +401,9 @@ impl ProjectBuilder {
     }
 
     fn require_uses_site(&self, site: UsesSiteId) -> Result<(), ProjectBuilderError> {
-        let known_site = self
-            .project
-            .uses_sites()
-            .iter()
-            .any(|known| known.id == site);
-        if known_site {
-            Ok(())
-        } else {
-            Err(ProjectBuilderError::UnknownUsesSite(site))
+        match self.project.uses_site(site) {
+            Some(_) => Ok(()),
+            None => Err(ProjectBuilderError::UnknownUsesSite(site)),
         }
     }
 

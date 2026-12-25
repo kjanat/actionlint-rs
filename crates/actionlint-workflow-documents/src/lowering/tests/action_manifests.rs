@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::lowering::action_manifest::container_image_source;
 use crate::lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblemKind, ValueDomain,
@@ -336,7 +338,7 @@ fn runs_problems_name_the_runtime_position() {
                     position: MappingPosition::ContainerActionRuns,
                     valid_keys: recognised_keys(MappingPosition::ContainerActionRuns),
                     valid_keys_in_the_mapping: vec!["using", "pre-if"],
-                    unknown_keys_in_the_mapping: vec!["main".to_owned()],
+                    unknown_keys_in_the_mapping: Arc::from(["main".to_owned()]),
                     acceptance: GithubAcceptance::Rejected,
                 }
             ),

@@ -72,9 +72,15 @@ impl YamlStream {
     }
 }
 
+/// The children of a collection stand in source order, so the first child that contains the span
+/// is the first one that ends at or after it.
 fn child_that_contains(node: &Node, span: Span) -> Option<(NodePathSegment<'_>, &Node)> {
     match &node.kind {
-        NodeKind::Mapping(mapping) => mapping.entries.iter().find_map(|entry| {
+        NodeKind::Mapping(mapping) => {
+            let index = mapping.entries.partition_point(|entry| {
+                entry.key.span.end().max(entry.value.span.end()) < span.end()
+            });
+            let entry = mapping.entries.get(index)?;
             if entry.key.span.contains_span(span) {
                 Some((NodePathSegment::KeyOfEntry { mapping, entry }, &entry.key))
             } else if entry.value.span.contains_span(span) {
@@ -85,21 +91,23 @@ fn child_that_contains(node: &Node, span: Span) -> Option<(NodePathSegment<'_>, 
             } else {
                 None
             }
-        }),
-        NodeKind::Sequence(sequence) => sequence
-            .items
-            .iter()
-            .enumerate()
-            .find(|(_, item)| item.span.contains_span(span))
-            .map(|(item_index, item)| {
-                (
-                    NodePathSegment::SequenceItem {
-                        sequence,
-                        item_index,
-                    },
-                    item,
-                )
-            }),
+        }
+        NodeKind::Sequence(sequence) => {
+            let item_index = sequence
+                .items
+                .partition_point(|item| item.span.end() < span.end());
+            let item = sequence
+                .items
+                .get(item_index)
+                .filter(|item| item.span.contains_span(span))?;
+            Some((
+                NodePathSegment::SequenceItem {
+                    sequence,
+                    item_index,
+                },
+                item,
+            ))
+        }
         NodeKind::Scalar(_) | NodeKind::Alias(_) | NodeKind::Omitted(_) => None,
     }
 }

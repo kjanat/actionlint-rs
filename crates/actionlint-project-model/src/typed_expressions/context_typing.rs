@@ -14,8 +14,8 @@ use actionlint_github_actions_expressions::type_inference::{
 use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
 use actionlint_workflow_documents::model::{
     ActionExecution, ActionManifest, Job, JobKind, Matrix, MatrixCombination, RawValue,
-    RawValueKind, ScalarValue, Step, StepExecution, StepSequenceItems, StepSequenceOwner, Strategy,
-    Templated, TemplatedMappingEntry, TriggerConfiguration, Workflow, WorkflowCallInputType,
+    RawValueKind, ScalarValue, Step, StepExecution, StepSequenceItems, Strategy, Templated,
+    TemplatedMappingEntry, TriggerConfiguration, Workflow, WorkflowCallInputType,
     WorkflowDispatchInputDefinition, WorkflowDispatchInputType, WorkflowDispatchInputs,
     steps_in_sequence,
 };
@@ -59,7 +59,6 @@ pub(crate) fn job_context_types(
     project: &Project,
     document: &ProjectDocument,
     workflow_contexts: &ContextTypes,
-    workflow: &Workflow,
     job: &Job,
 ) -> ContextTypes {
     let all_steps = match &job.kind {
@@ -69,27 +68,25 @@ pub(crate) fn job_context_types(
             .map_or(&[][..], |steps| steps.items.as_slice()),
         JobKind::ReusableWorkflowCall(_) => &[],
     };
-    job_context_types_without_steps(project, document, workflow_contexts, workflow, job)
-        .with_context(
-            ContextName::Steps,
-            steps_context_type(
-                project,
-                document,
-                StepSequenceItems::WithParallelGroups(all_steps),
-            ),
-        )
+    job_context_types_without_steps(project, document, workflow_contexts, job).with_context(
+        ContextName::Steps,
+        steps_context_type(
+            project,
+            document,
+            StepSequenceItems::WithParallelGroups(all_steps),
+        ),
+    )
 }
 
 pub(crate) fn job_context_types_without_steps(
     project: &Project,
     document: &ProjectDocument,
     workflow_contexts: &ContextTypes,
-    workflow: &Workflow,
     job: &Job,
 ) -> ContextTypes {
     let strategy_contexts = workflow_contexts.clone().with_context(
         ContextName::Needs,
-        needs_context_type(project, document, workflow, job),
+        needs_context_type(project, document, job),
     );
     let matrix = MatrixValueTyping {
         strategy_contexts: &strategy_contexts,
@@ -142,7 +139,6 @@ pub(crate) fn manifest_context_types_without_steps(manifest: &ActionManifest) ->
 pub(crate) struct StepSequenceContextTypes<'project> {
     project: &'project Project,
     document: &'project ProjectDocument,
-    owner: StepSequenceOwner<'project>,
     owner_contexts: ContextTypes,
     earlier_steps: ObjectType,
     typed_items: usize,
@@ -152,33 +148,14 @@ impl<'project> StepSequenceContextTypes<'project> {
     pub(crate) fn new(
         project: &'project Project,
         document: &'project ProjectDocument,
-        owner: StepSequenceOwner<'project>,
         owner_contexts: ContextTypes,
     ) -> Self {
         Self {
             project,
             document,
-            owner,
             owner_contexts,
             earlier_steps: ObjectType::strict(),
             typed_items: 0,
-        }
-    }
-
-    pub(crate) fn types_the_sequence_of(&self, site: &StepSite<'_>) -> bool {
-        match (self.owner, site.owner) {
-            (
-                StepSequenceOwner::Job { job: typed, .. },
-                StepSequenceOwner::Job { job: requested, .. },
-            ) => std::ptr::eq(typed, requested),
-            (
-                StepSequenceOwner::CompositeAction { manifest: typed },
-                StepSequenceOwner::CompositeAction {
-                    manifest: requested,
-                },
-            ) => std::ptr::eq(typed, requested),
-            (StepSequenceOwner::Job { .. }, StepSequenceOwner::CompositeAction { .. })
-            | (StepSequenceOwner::CompositeAction { .. }, StepSequenceOwner::Job { .. }) => false,
         }
     }
 
@@ -404,18 +381,11 @@ fn jobs_context_type(
         .into_value_type()
 }
 
-fn needs_context_type(
-    project: &Project,
-    document: &ProjectDocument,
-    workflow: &Workflow,
-    job: &Job,
-) -> ValueType {
-    let all_jobs: Vec<&Job> = workflow.jobs.iter().flat_map(|jobs| &jobs.jobs).collect();
+fn needs_context_type(project: &Project, document: &ProjectDocument, job: &Job) -> ValueType {
     let mut needs = ObjectType::strict();
     for needed in job.needs.iter().flat_map(|needs| &needs.job_ids) {
-        let outputs = all_jobs
-            .iter()
-            .find(|candidate| candidate.id.value.eq_ignore_ascii_case(&needed.value))
+        let outputs = document
+            .job_named(&needed.value)
             .map_or_else(string_map_type, |needed_job| {
                 job_outputs_type(project, document, needed_job)
             });
@@ -676,22 +646,12 @@ mod tests {
             panic!()
         };
         let workflow_contexts = workflow_context_types(&project, sites[0].document, workflow);
-        let owner_contexts = job_context_types_without_steps(
-            &project,
-            sites[0].document,
-            &workflow_contexts,
-            workflow,
-            job,
-        );
-        let mut sequence = StepSequenceContextTypes::new(
-            &project,
-            sites[0].document,
-            sites[0].owner,
-            owner_contexts,
-        );
+        let owner_contexts =
+            job_context_types_without_steps(&project, sites[0].document, &workflow_contexts, job);
+        let mut sequence =
+            StepSequenceContextTypes::new(&project, sites[0].document, owner_contexts);
         let mut typed_steps = 0;
         for site in &sites {
-            assert!(sequence.types_the_sequence_of(site));
             let StepPosition::Sequential { earlier } = site.position else {
                 panic!()
             };

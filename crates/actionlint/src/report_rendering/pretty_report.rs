@@ -1,3 +1,6 @@
+use std::io;
+use std::iter::repeat_n;
+
 use actionlint_diagnostic::{
     Blocking, IncompletenessNote, LifecyclePolicyEnforcement, LifecycleReport, Location, Severity,
 };
@@ -89,13 +92,13 @@ fn source_excerpt(source: &SourceText, span: Span) -> Option<SourceExcerpt<'_>> 
     let highlight_end = span.end().min(line_span.end()).to_usize() - line_span.start().to_usize();
     let before = line_text.get(..highlight_start)?;
     let highlighted = line_text.get(highlight_start..highlight_end.max(highlight_start))?;
-    let caret_prefix = before
-        .chars()
-        .map(|character| match character {
-            '\t' => "\t".to_owned(),
-            other => " ".repeat(other.width().unwrap_or(0)),
-        })
-        .collect();
+    let mut caret_prefix = String::with_capacity(before.len());
+    for character in before.chars() {
+        match character {
+            '\t' => caret_prefix.push('\t'),
+            other => caret_prefix.extend(repeat_n(' ', other.width().unwrap_or(0))),
+        }
+    }
     Some(SourceExcerpt {
         line_number: start.one_based_line,
         line_text,
@@ -208,17 +211,31 @@ fn rule_defect_line(defect: &RuleDefect, colors: TerminalColors) -> String {
     format!("{}: {defect}", colors.paint(Style::Error, "rule defect"))
 }
 
+fn pretty_report_lines<'report>(
+    projects: &'report [ProjectAnalysis<'report>],
+    colors: TerminalColors,
+) -> impl Iterator<Item = String> {
+    projects.iter().flat_map(move |checked| {
+        findings_grouped_by_wording(checked)
+            .into_iter()
+            .flat_map(move |group| diagnostic_lines(checked.project, &group, colors))
+    })
+}
+
 pub fn render_pretty_report(projects: &[ProjectAnalysis<'_>], colors: TerminalColors) -> String {
-    let lines: Vec<String> = projects
-        .iter()
-        .flat_map(|checked| {
-            findings_grouped_by_wording(checked)
-                .iter()
-                .flat_map(|group| diagnostic_lines(checked.project, group, colors))
-                .collect::<Vec<_>>()
-        })
-        .collect();
-    newline_terminated(lines)
+    newline_terminated(pretty_report_lines(projects, colors))
+}
+
+pub(crate) fn write_pretty_report(
+    projects: &[ProjectAnalysis<'_>],
+    colors: TerminalColors,
+    output: &mut dyn io::Write,
+) -> io::Result<()> {
+    for line in pretty_report_lines(projects, colors) {
+        output.write_all(line.as_bytes())?;
+        output.write_all(b"\n")?;
+    }
+    Ok(())
 }
 
 fn rule_defect_lines(checked: &ProjectAnalysis<'_>, colors: TerminalColors) -> Vec<String> {
@@ -258,7 +275,7 @@ fn incompleteness_note_lines(checked: &ProjectAnalysis<'_>, colors: TerminalColo
         .collect()
 }
 
-fn newline_terminated(lines: Vec<String>) -> String {
+fn newline_terminated(lines: impl IntoIterator<Item = String>) -> String {
     lines
         .into_iter()
         .map(|mut line| {
@@ -275,8 +292,7 @@ pub fn render_rule_defect_lines(
     newline_terminated(
         projects
             .iter()
-            .flat_map(|checked| rule_defect_lines(checked, colors))
-            .collect(),
+            .flat_map(|checked| rule_defect_lines(checked, colors)),
     )
 }
 
@@ -287,7 +303,6 @@ pub fn render_incompleteness_note_lines(
     newline_terminated(
         projects
             .iter()
-            .flat_map(|checked| incompleteness_note_lines(checked, colors))
-            .collect(),
+            .flat_map(|checked| incompleteness_note_lines(checked, colors)),
     )
 }

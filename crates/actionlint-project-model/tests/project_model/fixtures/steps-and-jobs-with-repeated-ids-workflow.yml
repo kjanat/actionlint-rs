@@ -1,0 +1,27 @@
+on: push
+jobs:
+  first:
+    runs-on: ubuntu-latest
+    steps:
+      - id: build
+        run: echo first build
+      - parallel:
+          - id: BUILD
+            run: echo parallel build
+          - uses: ./in-parallel
+      - id: test
+        run: echo first test
+      - id: build
+        run: echo last build
+  second:
+    needs: First
+    runs-on: ubuntu-latest
+    steps:
+      - id: build
+        uses: ./second
+  third:
+    needs: [second, fourth]
+    uses: ./.github/workflows/called.yml
+  fourth:
+    needs: third
+    runs-on: ubuntu-latest

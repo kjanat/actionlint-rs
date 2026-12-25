@@ -1,3 +1,4 @@
+use actionlint_diagnostic::DistinctValues;
 use actionlint_workflow_documents::model::{Templated, TemplatedMappingEntry};
 
 use crate::inherited_environment::InheritedEnvironment;
@@ -65,7 +66,7 @@ pub fn run_script_environment_names(
     let mut complete = matches!(environment, InheritedEnvironment::Known { .. });
     let mut names: Vec<String> = Vec::new();
     for block in environment.blocks() {
-        let Templated::Literal(mapping) = block else {
+        let Templated::Literal(mapping) = block.variables() else {
             complete = false;
             continue;
         };
@@ -83,14 +84,12 @@ pub fn run_script_environment_names(
             .filter(|_| in_a_composite_action),
     );
     names.extend(runtime.map(|name| (*name).to_owned()));
-    let mut unique: Vec<String> = Vec::with_capacity(names.len());
+    let mut unique = DistinctValues::default();
     for name in names {
-        if !unique.contains(&name) {
-            unique.push(name);
-        }
+        unique.add(name);
     }
     RunScriptEnvironmentNames {
-        names: unique,
+        names: unique.into_vec(),
         complete,
     }
 }

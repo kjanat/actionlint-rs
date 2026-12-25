@@ -1,5 +1,7 @@
+use std::collections::HashSet;
+
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
+use actionlint_github_actions_expressions::runner_values::ordinal_ignore_case_key;
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -34,7 +36,7 @@ impl Rule for RequiredInput {
         let Some(manifest) = context.project().manifest_of_action(action) else {
             return;
         };
-        let Some(supplied) = supplied_input_names(subject.inputs) else {
+        let Some(supplied) = keys_of_supplied_inputs(subject.inputs) else {
             return;
         };
         let declarations = manifest
@@ -43,10 +45,7 @@ impl Rule for RequiredInput {
             .flat_map(|inputs| &inputs.declarations);
         for input in declarations.filter(|input| requires_a_value(input)) {
             let name = input.id.value.as_str();
-            if supplied
-                .iter()
-                .any(|supplied| equals_ordinal_ignore_case(supplied, name))
-            {
+            if supplied.contains(&ordinal_ignore_case_key(name)) {
                 continue;
             }
             report.report(
@@ -75,9 +74,9 @@ fn requires_a_value(input: &ActionInput) -> bool {
         && input.default.is_none()
 }
 
-fn supplied_input_names(inputs: Option<&Templated<StepInputs>>) -> Option<Vec<&str>> {
+fn keys_of_supplied_inputs(inputs: Option<&Templated<StepInputs>>) -> Option<HashSet<String>> {
     let Some(inputs) = inputs else {
-        return Some(Vec::new());
+        return Some(HashSet::new());
     };
     let Templated::Literal(inputs) = inputs else {
         return None;
@@ -87,7 +86,7 @@ fn supplied_input_names(inputs: Option<&Templated<StepInputs>>) -> Option<Vec<&s
         .entries
         .iter()
         .map(|entry| match entry {
-            TemplatedMappingEntry::Named { name, .. } => Some(name.value.as_str()),
+            TemplatedMappingEntry::Named { name, .. } => Some(ordinal_ignore_case_key(&name.value)),
             TemplatedMappingEntry::ComputedName { .. } | TemplatedMappingEntry::Inserted { .. } => {
                 None
             }

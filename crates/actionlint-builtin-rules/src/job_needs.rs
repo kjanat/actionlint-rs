@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use actionlint_diagnostic::{GithubRejection, Severity};
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -5,7 +7,7 @@ use actionlint_rule_analysis::rule_interface::{
 use actionlint_rule_analysis::subjects::{JobNeeds, JobNeedsView};
 use actionlint_workflow_documents::model_queries::RejectedNeedReason;
 
-use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
+use crate::source_text_edits::{rename_to_close_spelling, report_with_fix_when_available};
 
 pub struct JobNeedsCheck;
 
@@ -32,26 +34,13 @@ impl Rule for JobNeedsCheck {
         report: &mut Reporter,
     ) {
         let job = &subject.job.id.value;
-        let job_ids_not_needed_yet: Vec<&str> = context
-            .scope()
-            .document
-            .workflow()
-            .and_then(|workflow| workflow.jobs.as_ref())
-            .map(|jobs| {
-                jobs.jobs
-                    .iter()
-                    .map(|other| other.id.value.as_str())
-                    .filter(|other| {
-                        other != job
-                            && !subject
-                                .needs
-                                .job_ids
-                                .iter()
-                                .any(|needed| needed.value == *other)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        let needed_job_ids: HashSet<&str> = subject
+            .needs
+            .job_ids
+            .iter()
+            .map(|needed| needed.value.as_str())
+            .collect();
+        let is_not_needed_yet = |other: &str| other != job && !needed_job_ids.contains(other);
         for rejected in &subject.rejected {
             let need = &rejected.need.value;
             let (code, message) = match rejected.reason {
@@ -69,12 +58,14 @@ impl Rule for JobNeedsCheck {
                 ),
             };
             let rename = match rejected.reason {
-                RejectedNeedReason::UnknownJob => close_spelling_rename(
-                    context,
-                    rejected.need.span,
-                    need,
-                    job_ids_not_needed_yet.iter().copied(),
-                ),
+                RejectedNeedReason::UnknownJob => context
+                    .scope()
+                    .document
+                    .job_ids_by_spelling()
+                    .single_close_spelling_among(need, is_not_needed_yet)
+                    .and_then(|close| {
+                        rename_to_close_spelling(context, rejected.need.span, need, close)
+                    }),
                 RejectedNeedReason::DependencyCycle => None,
             };
             report_with_fix_when_available(report, code, rejected.need.span, message, rename);

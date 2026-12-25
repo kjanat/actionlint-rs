@@ -873,3 +873,68 @@ fn a_composite_output_comes_from_the_caller_when_every_shell_of_its_producer_wri
         expected: [("action.yml", SYNTAX, "steps.partly-readable.outputs.label")]
     );
 }
+
+/// A parse of the whole script for each of its values takes minutes.
+#[test]
+fn every_value_of_a_script_with_two_thousand_values_is_judged_by_its_own_place() {
+    const VALUES_OF_EACH_KIND: usize = 1000;
+    let lines: String = (0..VALUES_OF_EACH_KIND)
+        .flat_map(|number| ["echo".to_owned(), format!("run-{number}")])
+        .map(|command| format!("          {command} ${{{{ github.sha }}}}\n"))
+        .collect();
+    let findings = codes_and_texts(&job_with_steps(&format!("      - run: |\n{lines}")));
+    let mut other_findings = findings.clone();
+    other_findings.retain(|finding| *finding != (SYNTAX.to_owned(), "github.sha".to_owned()));
+    similar_asserts::assert_eq!(
+        actual: (findings.len(), other_findings),
+        expected: (VALUES_OF_EACH_KIND, vec![])
+    );
+}
+
+/// A parse of the producing script for each read of its outputs takes minutes.
+#[test]
+fn every_output_of_a_composite_step_with_a_thousand_outputs_is_judged_by_its_own_record() {
+    const OUTPUT_COUNT: usize = 1000;
+    let writes: String = (0..OUTPUT_COUNT)
+        .map(|number| {
+            let value = if number % 2 == 0 {
+                "inputs.name"
+            } else {
+                "github.actor"
+            };
+            format!("        echo \"o{number}=${{{{ {value} }}}}\" >> \"$GITHUB_OUTPUT\"\n")
+        })
+        .collect();
+    let reads: String = (0..OUTPUT_COUNT)
+        .map(|number| format!("        run ${{{{ steps.write.outputs.o{number} }}}}\n"))
+        .collect();
+    let manifest = formatdoc!(
+        r#"
+            name: n
+            description: d
+            inputs:
+              name:
+                description: d
+            runs:
+              using: composite
+              steps:
+                - id: write
+                  shell: bash
+                  run: |
+            {writes}    - shell: bash
+                  run: |
+            {reads}"#
+    );
+    let reported: Vec<String> = manifest_findings(&manifest, RULE)
+        .into_iter()
+        .map(|finding| finding.text)
+        .filter(|text| text.starts_with("steps."))
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: reported,
+        expected: (0..OUTPUT_COUNT)
+            .filter(|number| number % 2 == 1)
+            .map(|number| format!("steps.write.outputs.o{number}"))
+            .collect::<Vec<_>>()
+    );
+}

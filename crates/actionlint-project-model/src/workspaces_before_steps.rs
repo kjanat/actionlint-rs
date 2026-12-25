@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
@@ -8,7 +9,7 @@ use actionlint_workflow_documents::model::{
 use actionlint_workflow_documents::model_queries::{StaticCondition, static_condition};
 
 use crate::DocumentId;
-use crate::inherited_environment::InheritedEnvironment;
+use crate::inherited_environment::{EnvironmentBlock, InheritedEnvironment};
 use crate::project_call_graph::StepSequenceInvocation;
 use crate::step_site_settings::{
     WorkspaceCheckout, checks_out_project_repository_unmodified, continue_on_error_is_off,
@@ -151,7 +152,11 @@ fn workspace_after(
         StaticCondition::Absent | StaticCondition::ConstantTrue
     ) && continue_on_error_is_off(step);
     let own_environment = InheritedEnvironment::Known {
-        blocks: step.environment_variables().into_iter().collect(),
+        blocks: step
+            .environment_variables()
+            .map(|variables| Rc::new(EnvironmentBlock::new(variables)))
+            .into_iter()
+            .collect(),
     };
     let unmodified_checkout = workspace != WorkspaceCheckout::Undetermined
         && completes

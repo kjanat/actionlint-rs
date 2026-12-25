@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::model::{DocumentKind, MappingPosition, PermissionScope, UnknownUsesReason};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_yaml_syntax::YamlStream;
@@ -57,7 +59,7 @@ pub enum LoweringProblemKind {
         position: MappingPosition,
         valid_keys: &'static [&'static str],
         valid_keys_in_the_mapping: Vec<&'static str>,
-        unknown_keys_in_the_mapping: Vec<String>,
+        unknown_keys_in_the_mapping: Arc<[String]>,
         acceptance: GithubAcceptance,
     },
     MissingRequiredKey {

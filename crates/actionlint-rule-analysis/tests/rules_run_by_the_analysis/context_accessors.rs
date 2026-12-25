@@ -123,7 +123,7 @@ impl Rule for ReportsTheInheritedEnvironmentNames {
             .environment
             .blocks()
             .iter()
-            .flat_map(|block| match block {
+            .flat_map(|block| match block.variables() {
                 Templated::Literal(mapping) => mapping.value.entries.as_slice(),
                 Templated::SingleExpression(_) | Templated::Interpolated(_) => &[],
             })

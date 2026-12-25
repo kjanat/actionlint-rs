@@ -7,8 +7,7 @@ use actionlint_github_actions_expressions::constant_evaluation::{
 };
 use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_workflow_documents::model::{
-    Condition, Document, Job, JobKind, Step, StepExecution, StepSequenceOwner, Templated,
-    UsesReference, step_sequences_of, steps_in_sequence,
+    Condition, Job, JobKind, Step, StepExecution, StepSequenceOwner, Templated, UsesReference,
 };
 use actionlint_workflow_documents::model_queries::{StaticCondition, static_condition};
 
@@ -16,7 +15,7 @@ use crate::actions::ActionDeclaration;
 use crate::documents::DocumentId;
 use crate::evaluation_points::EvaluationPoint;
 use crate::project::Project;
-use crate::uses_sites::{UsesCaller, UsesResolution, UsesSite};
+use crate::uses_sites::{UsesCaller, UsesResolution, UsesSite, uses_sites_of};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CallChainOutcome {
@@ -82,16 +81,16 @@ pub fn call_chain_outcome(
     origin: DocumentId,
     point: EvaluationPoint,
 ) -> Option<CallChainOutcome> {
-    let sites = project.uses_sites();
-    let entry = sites.iter().find(|site| {
-        site.location.document.source() == call.source && site.location.span == call.span
-    })?;
-    outcome_from(project, &sites, entry, origin, point, &mut BTreeSet::new())
+    let entry = project
+        .documents()
+        .iter()
+        .find(|document| document.id().source() == call.source)?
+        .first_uses_site_written_at(call.span)?;
+    outcome_from(project, &entry, origin, point, &mut BTreeSet::new())
 }
 
 fn outcome_from(
     project: &Project,
-    sites: &[UsesSite<'_>],
     site: &UsesSite<'_>,
     origin: DocumentId,
     point: EvaluationPoint,
@@ -105,10 +104,12 @@ fn outcome_from(
     if !visited.insert(target) {
         return None;
     }
-    let rest = sites
+    let rest = project
+        .document(target)
+        .map(uses_sites_of)
+        .unwrap_or_default()
         .iter()
-        .filter(|next| next.id.document == target)
-        .filter_map(|next| outcome_from(project, sites, next, origin, point, visited))
+        .filter_map(|next| outcome_from(project, next, origin, point, visited))
         .max_by_key(|outcome| outcome.certainty_that_the_call_fails_the_run());
     visited.remove(&target);
     rest.map(|rest| this_call.followed_by(rest))
@@ -166,34 +167,30 @@ fn call_conditions<'project>(
     project: &'project Project,
     site: &UsesSite<'project>,
 ) -> Option<CallConditions<'project>> {
-    let model = project.document(site.id.document)?.model()?;
+    let document = project.document(site.id.document)?;
     match site.caller {
-        UsesCaller::Step(step) => step_sequences_of(model).into_iter().find_map(|sequence| {
-            let found = steps_in_sequence(sequence.items)
-                .into_iter()
-                .find(|candidate| candidate.span == step.step_span)?;
-            let job = match sequence.owner {
-                StepSequenceOwner::Job { job, .. } => Some(job),
-                StepSequenceOwner::CompositeAction { .. } => None,
-            };
+        UsesCaller::Step(step) => {
+            let calling_step = document.first_step_at(step.step_span)?;
             Some(CallConditions {
-                step_condition: step_condition(found),
-                step_continue_on_error: found.continue_on_error.as_ref(),
-                job,
+                step_condition: step_condition(calling_step.step),
+                step_continue_on_error: calling_step.step.continue_on_error.as_ref(),
+                job: job_of_steps(calling_step.owner),
             })
-        }),
-        UsesCaller::Job(job) => project
-            .document(site.id.document)?
-            .workflow()?
-            .jobs
-            .iter()
-            .flat_map(|jobs| &jobs.jobs)
-            .find(|candidate| candidate.span == job.job_span)
+        }
+        UsesCaller::Job(job) => document
+            .first_job_at(job.job_span)
             .map(|job| CallConditions {
                 step_condition: None,
                 step_continue_on_error: None,
                 job: Some(job),
             }),
+    }
+}
+
+fn job_of_steps(owner: StepSequenceOwner<'_>) -> Option<&Job> {
+    match owner {
+        StepSequenceOwner::Job { job, .. } => Some(job),
+        StepSequenceOwner::CompositeAction { .. } => None,
     }
 }
 
@@ -259,42 +256,26 @@ pub fn outcome_through_the_origin_step(
     origin: Location,
     guards: OriginGuards,
 ) -> CallChainOutcome {
-    let Some(model) = project
-        .document(origin_document)
-        .and_then(|document| document.model())
-    else {
+    let Some(document) = project.document(origin_document) else {
         return chain;
     };
-    let holding_step = step_sequences_of(model).into_iter().find_map(|sequence| {
-        let step = steps_in_sequence(sequence.items)
-            .into_iter()
-            .find(|step| step.span.contains_span(origin.span))?;
-        let job = match sequence.owner {
-            StepSequenceOwner::Job { job, .. } => Some(job),
-            StepSequenceOwner::CompositeAction { .. } => None,
-        };
-        Some(match guards {
+    let holding_step = document
+        .first_step_around(origin.span)
+        .map(|site| match guards {
             OriginGuards::StepAndJob => CallConditions {
-                step_condition: step_condition(step),
-                step_continue_on_error: step.continue_on_error.as_ref(),
-                job,
+                step_condition: step_condition(site.step),
+                step_continue_on_error: site.step.continue_on_error.as_ref(),
+                job: job_of_steps(site.owner),
             },
             OriginGuards::JobOnly => CallConditions {
                 step_condition: None,
                 step_continue_on_error: None,
-                job,
+                job: job_of_steps(site.owner),
             },
-        })
-    });
+        });
     let holding_job = || {
-        let Document::WorkflowFile(workflow) = model else {
-            return None;
-        };
-        workflow
-            .jobs
-            .iter()
-            .flat_map(|jobs| &jobs.jobs)
-            .find(|job| job.span.contains_span(origin.span))
+        document
+            .first_job_around(origin.span)
             .map(|job| CallConditions {
                 step_condition: None,
                 step_continue_on_error: None,
@@ -308,7 +289,7 @@ pub fn outcome_through_the_origin_step(
     if let Some(conditions) = holding_step.or_else(holding_job) {
         return chain.followed_by(outcome_of_conditions(&conditions));
     }
-    let Document::WorkflowFile(workflow) = model else {
+    let Some(workflow) = document.workflow() else {
         return chain;
     };
     let read_by_the_jobs_that_run_steps = [

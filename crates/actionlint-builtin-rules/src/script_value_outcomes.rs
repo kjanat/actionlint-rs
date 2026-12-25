@@ -1,4 +1,6 @@
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 
 use actionlint_github_actions_expressions::constant_condition_truth::{
     ConditionTruth, constant_condition_truth,
@@ -19,7 +21,7 @@ use actionlint_run_script_reading::{
 };
 use actionlint_workflow_documents::model::{
     ActionExecution, ActionManifest, EmbeddedExpression, InterpolatedSegment, Step, StepExecution,
-    StepSequenceItems, Templated, TemplatedMappingEntry, steps_in_sequence,
+    Templated, TemplatedMappingEntry,
 };
 use actionlint_workflow_documents::model_queries::{RunnerKnowledge, UndeterminedRunnerPlatform};
 
@@ -172,22 +174,20 @@ pub(crate) fn every_outcome_is_written_in_the_file(expression: &Expression) -> b
         .all(|outcome| *outcome == Outcome::WrittenLiteral)
 }
 
-pub(crate) fn composite_steps(manifest: &ActionManifest) -> Vec<&Step> {
-    manifest
-        .runs
-        .iter()
-        .flat_map(|runs| match &runs.execution {
-            ActionExecution::Composite(composite) => composite
-                .steps
-                .as_ref()
-                .map(|steps| steps_in_sequence(StepSequenceItems::StepsOnly(&steps.value)))
-                .unwrap_or_default(),
+pub(crate) fn steps_of_composite_action(manifest: &ActionManifest) -> &[Step] {
+    match manifest.runs.as_ref().map(|runs| &runs.execution) {
+        Some(ActionExecution::Composite(composite)) => composite
+            .steps
+            .as_ref()
+            .map_or(&[], |steps| steps.value.as_slice()),
+        Some(
             ActionExecution::JavaScript(_)
             | ActionExecution::Container(_)
             | ActionExecution::Plugin(_)
-            | ActionExecution::Undetermined => Vec::new(),
-        })
-        .collect()
+            | ActionExecution::Undetermined,
+        )
+        | None => &[],
+    }
 }
 
 pub(crate) fn script_expressions(step: &Step) -> Vec<&Expression> {
@@ -333,24 +333,36 @@ pub(crate) fn environment_variables_reaching(expression: &Expression) -> BTreeSe
 /// such values.
 /// An input counts unless its default holds untrusted input or a secret, which reaches the script
 /// when a caller omits the input.
-pub(crate) struct CallerSuppliedValues<'manifest> {
-    steps: Vec<&'manifest Step>,
+#[derive(Debug)]
+pub(crate) struct CallerSuppliedValues {
+    first_step_by_lowercase_id: HashMap<String, usize>,
     inputs_with_untrusted_defaults: BTreeSet<String>,
-    verdicts_of_outputs: HashMap<(usize, String), bool>,
+    written_outputs_of_steps: RefCell<HashMap<usize, Rc<Option<WrittenOutputs>>>>,
+    verdicts_of_outputs: RefCell<HashMap<(usize, String), bool>>,
 }
 
-impl<'manifest> CallerSuppliedValues<'manifest> {
-    pub(crate) fn new(manifest: &'manifest ActionManifest) -> Self {
-        let inputs_with_untrusted_defaults = tainted_input_defaults(manifest).into_keys().collect();
+impl CallerSuppliedValues {
+    pub(crate) fn of(manifest: &ActionManifest) -> Self {
+        let mut first_step_by_lowercase_id = HashMap::new();
+        for (index, step) in steps_of_composite_action(manifest).iter().enumerate() {
+            if let Some(id) = &step.id {
+                first_step_by_lowercase_id
+                    .entry(id.value.to_ascii_lowercase())
+                    .or_insert(index);
+            }
+        }
         Self {
-            steps: composite_steps(manifest),
-            inputs_with_untrusted_defaults,
-            verdicts_of_outputs: HashMap::new(),
+            first_step_by_lowercase_id,
+            inputs_with_untrusted_defaults: tainted_input_defaults(manifest).into_keys().collect(),
+            written_outputs_of_steps: RefCell::new(HashMap::new()),
+            verdicts_of_outputs: RefCell::new(HashMap::new()),
         }
     }
 
+    /// `manifest` is the one that [`Self::of`] read.
     pub(crate) fn every_outcome_comes_from_the_file_or_the_caller(
-        &mut self,
+        &self,
+        manifest: &ActionManifest,
         expression: &Expression,
     ) -> bool {
         outcomes(expression).iter().all(|outcome| match outcome {
@@ -360,39 +372,64 @@ impl<'manifest> CallerSuppliedValues<'manifest> {
                 Some(input) => !self
                     .inputs_with_untrusted_defaults
                     .contains(input.split('.').next().unwrap_or(input)),
-                None => self.output_comes_from_the_file_or_the_caller(path),
+                None => self.output_comes_from_the_file_or_the_caller(manifest, path),
             },
         })
     }
 
-    fn output_comes_from_the_file_or_the_caller(&mut self, path: &str) -> bool {
+    fn output_comes_from_the_file_or_the_caller(
+        &self,
+        manifest: &ActionManifest,
+        path: &str,
+    ) -> bool {
         let Some(output) = self.output_read(path) else {
             return false;
         };
-        if let Some(verdict) = self.verdicts_of_outputs.get(&output) {
-            return *verdict;
+        let known = self.verdicts_of_outputs.borrow().get(&output).copied();
+        if let Some(verdict) = known {
+            return verdict;
         }
-        self.verdicts_of_outputs.insert(output.clone(), false);
-        let step = self.steps[output.0];
-        let verdict = match values_of_written_output(step, &output.1) {
-            Some(expressions) => expressions
-                .into_iter()
-                .all(|expression| self.every_outcome_comes_from_the_file_or_the_caller(expression)),
-            None => false,
-        };
-        self.verdicts_of_outputs.insert(output, verdict);
+        self.verdicts_of_outputs
+            .borrow_mut()
+            .insert(output.clone(), false);
+        let verdict = steps_of_composite_action(manifest)
+            .get(output.0)
+            .is_some_and(|step| {
+                let written = self.written_outputs_of(output.0, step);
+                written
+                    .as_ref()
+                    .as_ref()
+                    .and_then(|written| written.values_of(step, &output.1))
+                    .is_some_and(|expressions| {
+                        expressions.into_iter().all(|expression| {
+                            self.every_outcome_comes_from_the_file_or_the_caller(
+                                manifest, expression,
+                            )
+                        })
+                    })
+            });
+        self.verdicts_of_outputs
+            .borrow_mut()
+            .insert(output, verdict);
         verdict
+    }
+
+    fn written_outputs_of(&self, index: usize, step: &Step) -> Rc<Option<WrittenOutputs>> {
+        Rc::clone(
+            self.written_outputs_of_steps
+                .borrow_mut()
+                .entry(index)
+                .or_insert_with(|| Rc::new(WrittenOutputs::of(step))),
+        )
     }
 
     fn output_read(&self, path: &str) -> Option<(usize, String)> {
         let rest = path.strip_prefix(STEPS_PREFIX)?;
         let (id, name) = rest.split_once(OUTPUTS_SEPARATOR)?;
-        let index = self.steps.iter().position(|step| {
-            step.id
-                .as_ref()
-                .is_some_and(|step_id| step_id.value.eq_ignore_ascii_case(id))
-        })?;
-        Some((index, name.to_ascii_lowercase()))
+        let index = self
+            .first_step_by_lowercase_id
+            .get(&id.to_ascii_lowercase())?;
+        Some((*index, name.to_ascii_lowercase()))
     }
 }
 
@@ -416,58 +453,101 @@ pub(crate) fn tainted_input_defaults(
         .collect()
 }
 
-/// The template values in the last record of an output that a run step writes under any of its
-/// possible shells, or `None` when the reader cannot read every write of the step to
-/// `GITHUB_OUTPUT` under one of them.
-pub(crate) fn values_of_written_output<'step>(
-    step: &'step Step,
-    output: &str,
-) -> Option<Vec<&'step Expression>> {
-    let StepExecution::RunScript(run) = &step.execution else {
-        return None;
-    };
-    let runner = RunnerKnowledge::undetermined(
-        UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
-    );
-    let possible_shells = possible_step_shells(
-        EffectiveShell::Selected {
-            selection: run.shell.as_ref()?,
-            origin: SettingOrigin::Step,
-        },
-        runner.platform,
-        ShellProgramLookup::IgnoringCaseOrUnmeasured,
-        StepShellPlace::CompositeActionStep {
-            default_shell: DefaultShell::OfTheRunner { runner },
-        },
-    );
-    let (text, values) = marked_script_text(run.script.as_ref()?)?;
-    let mut written_values = Vec::new();
-    for choice in distinct_script_reader_choices(&possible_shells, &CustomShells::default()) {
-        let ScriptReaderChoice::ReadsTheScriptAs(language) = choice else {
-            return None;
-        };
-        let reading = read_script(&text, language);
-        let written = literal_runner_file_contents(&reading.runner_file_writes)
-            .into_iter()
-            .find(|contents| contents.file == RunnerFile::Output)?;
-        let records = runner_file_record_values(&written.text)?;
-        let (_, value) = records
-            .iter()
-            .rev()
-            .find(|(name, _)| name.eq_ignore_ascii_case(output))?;
-        written_values.extend(marked_values(value, &values)?);
-    }
-    Some(written_values)
+/// What a run step writes to `GITHUB_OUTPUT` under each of its possible shells, when the reader can
+/// read every one of those writes.
+#[derive(Debug)]
+pub(crate) struct WrittenOutputs {
+    /// For each shell the last record of each output, by its name in lower case.
+    records_of_each_shell: Vec<HashMap<String, RecordValue>>,
 }
 
-fn marked_script_text(script: &Templated<String>) -> Option<(String, Vec<&Expression>)> {
+/// The segments of the script whose template values the value of a record holds, or `None` when a
+/// record holds a part of a template value.
+type RecordValue = Option<Vec<usize>>;
+
+impl WrittenOutputs {
+    pub(crate) fn of(step: &Step) -> Option<Self> {
+        let StepExecution::RunScript(run) = &step.execution else {
+            return None;
+        };
+        let runner = RunnerKnowledge::undetermined(
+            UndeterminedRunnerPlatform::CompositeActionWithoutAKnownCaller,
+        );
+        let possible_shells = possible_step_shells(
+            EffectiveShell::Selected {
+                selection: run.shell.as_ref()?,
+                origin: SettingOrigin::Step,
+            },
+            runner.platform,
+            ShellProgramLookup::IgnoringCaseOrUnmeasured,
+            StepShellPlace::CompositeActionStep {
+                default_shell: DefaultShell::OfTheRunner { runner },
+            },
+        );
+        let text = marked_script_text(run.script.as_ref()?)?;
+        let records_of_each_shell =
+            distinct_script_reader_choices(&possible_shells, &CustomShells::default())
+                .into_iter()
+                .map(|choice| {
+                    let ScriptReaderChoice::ReadsTheScriptAs(language) = choice else {
+                        return None;
+                    };
+                    let reading = read_script(&text, language);
+                    let written = literal_runner_file_contents(&reading.runner_file_writes)
+                        .into_iter()
+                        .find(|contents| contents.file == RunnerFile::Output)?;
+                    Some(
+                        runner_file_record_values(&written.text)?
+                            .into_iter()
+                            .map(|(name, value)| (name.to_ascii_lowercase(), marked_values(&value)))
+                            .collect(),
+                    )
+                })
+                .collect::<Option<_>>()?;
+        Some(Self {
+            records_of_each_shell,
+        })
+    }
+
+    /// The template values in the last record of an output under any of the shells, or `None` when
+    /// the step writes no such record under one of them. `step` is the one that [`Self::of`] read.
+    pub(crate) fn values_of<'step>(
+        &self,
+        step: &'step Step,
+        output: &str,
+    ) -> Option<Vec<&'step Expression>> {
+        let StepExecution::RunScript(run) = &step.execution else {
+            return None;
+        };
+        let segments = match run.script.as_ref()? {
+            Templated::Interpolated(text) => text.segments.as_slice(),
+            Templated::Literal(_) | Templated::SingleExpression(_) => &[],
+        };
+        let name = output.to_ascii_lowercase();
+        let mut values = Vec::new();
+        for records in &self.records_of_each_shell {
+            for index in records.get(&name)?.as_ref()? {
+                match segments.get(*index)? {
+                    InterpolatedSegment::Expression(expression) => {
+                        values.push(&expression.expression);
+                    }
+                    InterpolatedSegment::Text(_) => return None,
+                }
+            }
+        }
+        Some(values)
+    }
+}
+
+/// The text of the script with the number of the segment, between two marks, in the place of each
+/// template value.
+fn marked_script_text(script: &Templated<String>) -> Option<String> {
     match script {
-        Templated::Literal(text) => Some((text.value.clone(), Vec::new())),
+        Templated::Literal(text) => Some(text.value.clone()),
         Templated::SingleExpression(_) => None,
         Templated::Interpolated(text) => {
             let mut marked = String::new();
-            let mut values = Vec::new();
-            for segment in &text.segments {
+            for (index, segment) in text.segments.iter().enumerate() {
                 match segment {
                     InterpolatedSegment::Text(text) => {
                         if text
@@ -478,30 +558,25 @@ fn marked_script_text(script: &Templated<String>) -> Option<(String, Vec<&Expres
                         }
                         marked.push_str(&text.value);
                     }
-                    InterpolatedSegment::Expression(expression) => {
+                    InterpolatedSegment::Expression(_) => {
                         marked.push(TEMPLATE_VALUE_START);
-                        marked.push_str(&values.len().to_string());
+                        marked.push_str(&index.to_string());
                         marked.push(TEMPLATE_VALUE_END);
-                        values.push(&expression.expression);
                     }
                 }
             }
-            Some((marked, values))
+            Some(marked)
         }
     }
 }
 
-fn marked_values<'step>(
-    value: &str,
-    values: &[&'step Expression],
-) -> Option<Vec<&'step Expression>> {
+fn marked_values(value: &str) -> RecordValue {
     let mut found = Vec::new();
     let mut rest = value;
     while let Some(start) = rest.find(TEMPLATE_VALUE_START) {
         let after_start = &rest[start + TEMPLATE_VALUE_START.len_utf8()..];
         let end = after_start.find(TEMPLATE_VALUE_END)?;
-        let index: usize = after_start[..end].parse().ok()?;
-        found.push(*values.get(index)?);
+        found.push(after_start[..end].parse().ok()?);
         rest = &after_start[end + TEMPLATE_VALUE_END.len_utf8()..];
     }
     if rest.contains(TEMPLATE_VALUE_END) {

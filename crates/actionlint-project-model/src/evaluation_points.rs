@@ -2,7 +2,7 @@ use actionlint_diagnostic::GithubRejection;
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
     Condition, DeploymentEnvironment, Document, DocumentKind, Job, JobKind, Snapshot, Step,
-    StepExecution, Templated, UsesReference, Workflow, step_sequences_of, steps_in_sequence,
+    StepExecution, Templated, UsesReference, Workflow,
 };
 
 use crate::documents::ProjectDocument;
@@ -47,23 +47,21 @@ pub fn evaluation_point(
     };
     match rejection {
         GithubRejection::WhenGithubLoadsTheFile => file_load,
-        GithubRejection::WhereGithubEvaluatesThePlace => document
-            .model()
-            .map_or(file_load, |model| evaluation_point_in_model(model, span)),
-    }
-}
-
-fn evaluation_point_in_model(model: &Document, span: Span) -> EvaluationPoint {
-    let holding_step = step_sequences_of(model)
-        .into_iter()
-        .flat_map(|sequence| steps_in_sequence(sequence.items))
-        .find(|step| step.span.contains_span(span));
-    if let Some(step) = holding_step {
-        return evaluation_point_in_step(step, span);
-    }
-    match model {
-        Document::WorkflowFile(workflow) => evaluation_point_in_workflow(workflow, span),
-        Document::ActionManifestFile(_) => EvaluationPoint::StepRun,
+        GithubRejection::WhereGithubEvaluatesThePlace => {
+            if let Some(site) = document.first_step_around(span) {
+                return evaluation_point_in_step(site.step, span);
+            }
+            if let Some(job) = document.first_job_around(span) {
+                return evaluation_point_in_job(job, span);
+            }
+            match document.model() {
+                Some(Document::WorkflowFile(workflow)) => {
+                    evaluation_point_outside_jobs(workflow, span)
+                }
+                Some(Document::ActionManifestFile(_)) => EvaluationPoint::StepRun,
+                None => file_load,
+            }
+        }
     }
 }
 
@@ -107,15 +105,7 @@ fn evaluation_point_in_step(step: &Step, span: Span) -> EvaluationPoint {
     }
 }
 
-fn evaluation_point_in_workflow(workflow: &Workflow, span: Span) -> EvaluationPoint {
-    let holding_job = workflow
-        .jobs
-        .iter()
-        .flat_map(|jobs| &jobs.jobs)
-        .find(|job| job.span.contains_span(span));
-    if let Some(job) = holding_job {
-        return evaluation_point_in_job(job, span);
-    }
+fn evaluation_point_outside_jobs(workflow: &Workflow, span: Span) -> EvaluationPoint {
     let workflow_call_outputs = crate::call_graph::workflow_call_configuration(workflow)
         .and_then(|trigger| trigger.configuration)
         .and_then(|configuration| configuration.outputs.as_ref())

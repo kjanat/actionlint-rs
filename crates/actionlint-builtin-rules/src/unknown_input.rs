@@ -1,6 +1,8 @@
+use std::collections::HashSet;
+
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_actions_expressions::runner_values::{
-    compare_ordinal_ignore_case, equals_ordinal_ignore_case,
+    compare_ordinal_ignore_case, equals_ordinal_ignore_case, ordinal_ignore_case_key,
 };
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -11,9 +13,8 @@ use actionlint_workflow_documents::model::{
     ActionExecution, ActionManifest, Templated, TemplatedMappingEntry,
 };
 
-use crate::source_text_edits::{
-    close_spelling_rename_of_unknown_key, report_with_fix_when_available,
-};
+use crate::expression_rule_support::quoted_list;
+use crate::source_text_edits::{UnknownKeysOfOneMapping, report_with_fix_when_available};
 
 pub struct UnknownInput;
 
@@ -52,12 +53,18 @@ impl Rule for UnknownInput {
             return;
         };
         let accepted = accepted_input_names(manifest);
-        let passed_names: Vec<&str> = inputs
+        let accepted_keys: HashSet<String> = accepted
+            .iter()
+            .map(|accepted| ordinal_ignore_case_key(accepted))
+            .collect();
+        let passed_keys: HashSet<String> = inputs
             .value
             .entries
             .iter()
             .filter_map(|entry| match entry {
-                TemplatedMappingEntry::Named { name, .. } => Some(name.value.as_str()),
+                TemplatedMappingEntry::Named { name, .. } => {
+                    Some(ordinal_ignore_case_key(&name.value))
+                }
                 TemplatedMappingEntry::ComputedName { .. }
                 | TemplatedMappingEntry::Inserted { .. } => None,
             })
@@ -65,11 +72,7 @@ impl Rule for UnknownInput {
         let accepted_names_not_passed: Vec<&str> = accepted
             .iter()
             .copied()
-            .filter(|accepted| {
-                !passed_names
-                    .iter()
-                    .any(|passed| equals_ordinal_ignore_case(accepted, passed))
-            })
+            .filter(|accepted| !passed_keys.contains(&ordinal_ignore_case_key(accepted)))
             .collect();
         // Input names compare without case in the runner.
         //
@@ -89,25 +92,17 @@ impl Rule for UnknownInput {
                 TemplatedMappingEntry::ComputedName { .. }
                 | TemplatedMappingEntry::Inserted { .. } => None,
             })
-            .filter(|(_, name)| {
-                !accepted
-                    .iter()
-                    .any(|accepted| equals_ordinal_ignore_case(accepted, name))
-            })
+            .filter(|(_, name)| !accepted_keys.contains(&ordinal_ignore_case_key(name)))
             .collect();
-        let undeclared_names: Vec<&str> = undeclared.iter().map(|&(_, name)| name).collect();
+        let undeclared_names = UnknownKeysOfOneMapping::new(
+            undeclared.iter().map(|&(_, name)| name),
+            accepted_names_not_passed,
+        );
+        let declared_list = match accepted.as_slice() {
+            [] => "it accepts no inputs".to_owned(),
+            names => format!("it accepts {}", quoted_list(names.iter().copied())),
+        };
         for &(span, name) in &undeclared {
-            let declared_list = match accepted.as_slice() {
-                [] => "it accepts no inputs".to_owned(),
-                names => format!(
-                    "it accepts {}",
-                    names
-                        .iter()
-                        .map(|name| format!("\"{name}\""))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-            };
             report_with_fix_when_available(
                 report,
                 &INPUT_NOT_DECLARED_BY_ACTION,
@@ -116,14 +111,8 @@ impl Rule for UnknownInput {
                     "input \"{name}\" is not declared by action \"{}\"",
                     subject.uses.text.value
                 ))
-                .with_help(declared_list),
-                close_spelling_rename_of_unknown_key(
-                    context,
-                    span,
-                    name,
-                    &undeclared_names,
-                    &accepted_names_not_passed,
-                ),
+                .with_help(declared_list.as_str()),
+                undeclared_names.close_spelling_rename(context, span, name),
             );
         }
     }

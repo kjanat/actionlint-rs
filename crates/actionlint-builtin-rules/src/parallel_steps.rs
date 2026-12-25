@@ -1,5 +1,10 @@
-use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
+use std::cell::OnceCell;
+use std::collections::{HashMap, HashSet};
+
+use crate::source_text_edits::{rename_to_close_spelling, report_with_fix_when_available};
+use actionlint_diagnostic::{
+    CloseSpelling, DiagnosticWording, GithubRejection, Severity, SpellingCandidates,
+};
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -78,22 +83,78 @@ enum Execution {
     InSequence,
 }
 
+#[derive(Clone, Copy)]
 struct EarlierStep<'project> {
     id: &'project str,
     execution: Execution,
 }
 
-struct StepsOfTheJob<'steps, 'project> {
-    all: &'steps [&'project Step],
-    earlier: &'steps [EarlierStep<'project>],
+struct StepsOfTheJob<'project> {
+    items: &'project [StepSequenceItem],
+    lowercase_ids: HashSet<String>,
+    ids_of_background_steps: OnceCell<SpellingCandidates<&'project str>>,
+    earlier_by_lowercase_id: HashMap<String, Vec<EarlierStep<'project>>>,
 }
 
-impl StepsOfTheJob<'_, '_> {
+impl<'project> StepsOfTheJob<'project> {
+    fn new(items: &'project [StepSequenceItem]) -> Self {
+        Self {
+            items,
+            lowercase_ids: steps_in_sequence(StepSequenceItems::WithParallelGroups(items))
+                .into_iter()
+                .filter_map(|step| step.id.as_ref())
+                .map(|id| id.value.to_ascii_lowercase())
+                .collect(),
+            ids_of_background_steps: OnceCell::new(),
+            earlier_by_lowercase_id: HashMap::new(),
+        }
+    }
+
     fn hold_the_id(&self, name: &str) -> bool {
-        self.all
-            .iter()
-            .filter_map(|step| step.id.as_ref())
-            .any(|id| id.value.eq_ignore_ascii_case(name))
+        self.lowercase_ids.contains(&name.to_ascii_lowercase())
+    }
+
+    fn add_earlier_step(&mut self, step: &'project Step, execution: Execution) {
+        let Some(id) = &step.id else {
+            return;
+        };
+        self.earlier_by_lowercase_id
+            .entry(id.value.to_ascii_lowercase())
+            .or_default()
+            .push(EarlierStep {
+                id: &id.value,
+                execution,
+            });
+    }
+
+    /// The id of an earlier background step that is the only close spelling of `name`.
+    fn earlier_background_step_spelled_like(&self, name: &str) -> Option<CloseSpelling<'_>> {
+        self.ids_of_background_steps
+            .get_or_init(|| {
+                SpellingCandidates::new(self.items.iter().filter_map(|item| match item {
+                    StepSequenceItem::Step(step)
+                        if execution_of(step) == Execution::InBackground =>
+                    {
+                        step.id.as_ref().map(|id| id.value.as_str())
+                    }
+                    StepSequenceItem::Step(_) | StepSequenceItem::Parallel(_) => None,
+                }))
+            })
+            .single_close_spelling_among(name, |id| {
+                self.latest_with_id_in_any_case(id)
+                    .any(|earlier| earlier.id == id && earlier.execution == Execution::InBackground)
+            })
+    }
+
+    /// The earlier steps whose id is `name` in any case, the last one first.
+    fn latest_with_id_in_any_case(
+        &self,
+        name: &str,
+    ) -> impl Iterator<Item = &EarlierStep<'project>> {
+        self.earlier_by_lowercase_id
+            .get(&name.to_ascii_lowercase())
+            .into_iter()
+            .flat_map(|earlier| earlier.iter().rev())
     }
 }
 
@@ -136,26 +197,16 @@ fn check_sequence(
     items: &[StepSequenceItem],
     report: &mut Reporter,
 ) {
-    let all = steps_in_sequence(StepSequenceItems::WithParallelGroups(items));
-    let mut earlier: Vec<EarlierStep<'_>> = Vec::new();
+    let mut steps = StepsOfTheJob::new(items);
     for item in items {
         match item {
             StepSequenceItem::Step(step) => {
-                let steps = StepsOfTheJob {
-                    all: &all,
-                    earlier: &earlier,
-                };
                 check_step_references(context, step, &steps, report);
-                if let Some(id) = &step.id {
-                    earlier.push(EarlierStep {
-                        id: &id.value,
-                        execution: execution_of(step),
-                    });
-                }
+                steps.add_earlier_step(step, execution_of(step));
             }
             StepSequenceItem::Parallel(group) => {
                 check_group(group, report);
-                push_children_of_group(group, &mut earlier);
+                add_children_of_group(group, &mut steps);
             }
         }
     }
@@ -172,21 +223,11 @@ fn check_sequence(
 ///
 /// GitHub ran `wait: inner` after the group, and it returned at once: run 49962079822. `cancel:
 /// inner` cancelled nothing: run 49962079790.
-fn push_children_of_group<'model>(
-    group: &'model ParallelGroup,
-    earlier: &mut Vec<EarlierStep<'model>>,
-) {
+fn add_children_of_group<'model>(group: &'model ParallelGroup, steps: &mut StepsOfTheJob<'model>) {
     for child in &group.steps {
         match child {
-            StepSequenceItem::Step(step) => {
-                if let Some(id) = &step.id {
-                    earlier.push(EarlierStep {
-                        id: &id.value,
-                        execution: Execution::InSequence,
-                    });
-                }
-            }
-            StepSequenceItem::Parallel(nested) => push_children_of_group(nested, earlier),
+            StepSequenceItem::Step(step) => steps.add_earlier_step(step, Execution::InSequence),
+            StepSequenceItem::Parallel(nested) => add_children_of_group(nested, steps),
         }
     }
 }
@@ -211,7 +252,7 @@ fn execution_of(step: &Step) -> Execution {
 fn check_step_references(
     context: &RuleContext<'_, Job>,
     step: &Step,
-    steps: &StepsOfTheJob<'_, '_>,
+    steps: &StepsOfTheJob<'_>,
     report: &mut Reporter,
 ) {
     match &step.execution {
@@ -260,10 +301,9 @@ fn check_reference(
     kind: ReferenceKind,
     target: &Spanned<String>,
     step: &Step,
-    steps: &StepsOfTheJob<'_, '_>,
+    steps: &StepsOfTheJob<'_>,
     report: &mut Reporter,
 ) {
-    let earlier = steps.earlier;
     let key = kind.key();
     let name = &target.value;
     if name.starts_with("__") {
@@ -288,11 +328,13 @@ fn check_reference(
         );
         return;
     }
-    let written_in_another_case = earlier
-        .iter()
-        .rev()
-        .find(|earlier| earlier.id != name && earlier.id.eq_ignore_ascii_case(name));
-    match earlier.iter().rev().find(|earlier| earlier.id == name) {
+    let written_in_another_case = steps
+        .latest_with_id_in_any_case(name)
+        .find(|earlier| earlier.id != name);
+    let written_in_this_case = steps
+        .latest_with_id_in_any_case(name)
+        .find(|earlier| earlier.id == name);
+    match written_in_this_case {
         None if let Some(EarlierStep { id, .. }) = written_in_another_case => report.report(
             &REFERENCE_TO_STEP_NOT_IN_BACKGROUND,
             target.span,
@@ -302,14 +344,12 @@ fn check_reference(
             .with_help(format!("write \"{id}\"")),
         ),
         None => {
-            let earlier_background_steps = earlier
-                .iter()
-                .filter(|earlier| earlier.execution == Execution::InBackground)
-                .map(|earlier| earlier.id);
             let rename = if steps.hold_the_id(name) {
                 None
             } else {
-                close_spelling_rename(context, target.span, name, earlier_background_steps)
+                steps
+                    .earlier_background_step_spelled_like(name)
+                    .and_then(|close| rename_to_close_spelling(context, target.span, name, close))
             };
             report_with_fix_when_available(
                 report,

@@ -14,19 +14,14 @@ pub const JOB_WITHOUT_STEPS: RuleCode = RuleCode::new("job-without-steps", Sever
     .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
 
 fn has_unreadable_content_within(document: &ProjectDocument, span: Span) -> bool {
-    let problems = document.problems();
-    let yaml_syntax_problem_within = problems
-        .yaml_syntax_problems
-        .iter()
-        .any(|problem| span.contains_span(problem.span));
-    let unread_content_within = problems.template_problems.iter().any(|problem| {
-        span.contains_span(problem.span)
-            && matches!(
-                problem.kind,
-                TemplateProblemKind::RecursiveAlias { .. }
-                    | TemplateProblemKind::RunnerYamlEventLimitExceeded { .. }
-                    | TemplateProblemKind::ExpandedNestingDepthLimitExceeded { .. }
-            )
+    let yaml_syntax_problem_within = document.yaml_syntax_problems_inside(span).next().is_some();
+    let unread_content_within = document.template_problems_inside(span).any(|problem| {
+        matches!(
+            problem.kind,
+            TemplateProblemKind::RecursiveAlias { .. }
+                | TemplateProblemKind::RunnerYamlEventLimitExceeded { .. }
+                | TemplateProblemKind::ExpandedNestingDepthLimitExceeded { .. }
+        )
     });
     yaml_syntax_problem_within || unread_content_within
 }

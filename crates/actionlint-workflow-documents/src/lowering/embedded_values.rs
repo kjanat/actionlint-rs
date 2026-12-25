@@ -44,12 +44,8 @@ fn text_source_segments(
     text_start: usize,
 ) -> Vec<TextSourceSegment> {
     scalar_source_map
-        .segments()
+        .segments_in_decoded_range(decoded.clone())
         .iter()
-        .filter(|segment| {
-            let range = segment.decoded_range();
-            range.start < decoded.end && decoded.start < range.end
-        })
         .map(|segment| {
             let range = segment.decoded_range();
             let start = range.start.max(decoded.start);

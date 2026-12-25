@@ -1,8 +1,8 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Location, Severity};
 use actionlint_github_actions_expressions::runner_values::{
-    compare_ordinal_ignore_case, equals_ordinal_ignore_case,
+    compare_ordinal_ignore_case, ordinal_ignore_case_key,
 };
 use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::typed_expressions::ExpressionInputValue;
@@ -25,8 +25,7 @@ use actionlint_workflow_documents::model::{
 use crate::cache_operation::{cache_access, cache_mode_spelling};
 use crate::permission_levels::{access_of, all_permission_scopes};
 use crate::source_text_edits::{
-    close_spelling_rename_of_unknown_key, expression_wrapped_in_function_fix,
-    report_with_fix_when_available,
+    UnknownKeysOfOneMapping, expression_wrapped_in_function_fix, report_with_fix_when_available,
 };
 use crate::workflow_call_interface::{expected_value_of_input_type, literal_matches_input_type};
 
@@ -583,6 +582,7 @@ fn check_input_types(
     interface: &CallableInterface<'_>,
     supplied: Option<&TemplatedMapping<Templated<ScalarValue>>>,
 ) {
+    let input_types = input_types_by_key(interface);
     for entry in supplied.iter().flat_map(|mapping| &mapping.entries) {
         let TemplatedMappingEntry::Named {
             name,
@@ -591,11 +591,10 @@ fn check_input_types(
         else {
             continue;
         };
-        let Some(input_type) = interface
-            .inputs
-            .iter()
-            .find(|input| equals_ordinal_ignore_case(&input.name.value, &name.value))
-            .and_then(|input| input.input_type)
+        let Some(input_type) = input_types
+            .get(&ordinal_ignore_case_key(&name.value))
+            .copied()
+            .flatten()
         else {
             continue;
         };
@@ -679,6 +678,18 @@ fn expression_type_converts_to_input_type(
     }
 }
 
+fn input_types_by_key(
+    interface: &CallableInterface<'_>,
+) -> HashMap<String, Option<WorkflowCallInputType>> {
+    let mut input_types = HashMap::new();
+    for input in &interface.inputs {
+        input_types
+            .entry(ordinal_ignore_case_key(&input.name.value))
+            .or_insert(input.input_type);
+    }
+    input_types
+}
+
 fn check_expression_input_types(
     context: &RuleContext<'_, ReusableWorkflowCall>,
     report: &mut Reporter,
@@ -686,12 +697,12 @@ fn check_expression_input_types(
     interface: &CallableInterface<'_>,
     supplied: &[ExpressionInputValue<'_>],
 ) {
+    let input_types = input_types_by_key(interface);
     for supplied in supplied {
-        let Some(input_type) = interface
-            .inputs
-            .iter()
-            .find(|input| equals_ordinal_ignore_case(&input.name.value, &supplied.name.value))
-            .and_then(|input| input.input_type)
+        let Some(input_type) = input_types
+            .get(&ordinal_ignore_case_key(&supplied.name.value))
+            .copied()
+            .flatten()
         else {
             continue;
         };
@@ -752,13 +763,14 @@ fn check_parameters(
 ) {
     let noun = kind.noun();
     let workflow = &uses.value;
+    let supplied_keys: HashSet<String> = supplied
+        .names
+        .iter()
+        .map(|name| ordinal_ignore_case_key(&name.value))
+        .collect();
     if supplied.every_name_is_literal {
         for parameter in declared.iter().filter(|parameter| parameter.required) {
-            let is_supplied = supplied
-                .names
-                .iter()
-                .any(|name| equals_ordinal_ignore_case(&name.value, parameter.name));
-            if !is_supplied {
+            if !supplied_keys.contains(&ordinal_ignore_case_key(parameter.name)) {
                 report.report(
                     kind.missing_code(),
                     uses.span,
@@ -771,6 +783,10 @@ fn check_parameters(
             }
         }
     }
+    let declared_keys: HashSet<String> = declared
+        .iter()
+        .map(|parameter| ordinal_ignore_case_key(parameter.name))
+        .collect();
     let mut declared_names: Vec<&str> = declared.iter().map(|parameter| parameter.name).collect();
     declared_names.sort_by(|left, right| compare_ordinal_ignore_case(left, right));
     let declared_list = match declared_names.as_slice() {
@@ -787,24 +803,18 @@ fn check_parameters(
     let declared_names_not_supplied: Vec<&str> = declared_names
         .iter()
         .copied()
-        .filter(|declared| {
-            !supplied
-                .names
-                .iter()
-                .any(|name| equals_ordinal_ignore_case(declared, &name.value))
-        })
+        .filter(|declared| !supplied_keys.contains(&ordinal_ignore_case_key(declared)))
         .collect();
     let undeclared: Vec<(Span, &str)> = supplied
         .names
         .iter()
-        .filter(|name| {
-            !declared_names
-                .iter()
-                .any(|declared| equals_ordinal_ignore_case(declared, &name.value))
-        })
+        .filter(|name| !declared_keys.contains(&ordinal_ignore_case_key(&name.value)))
         .map(|name| (name.span, name.value.as_str()))
         .collect();
-    let undeclared_names: Vec<&str> = undeclared.iter().map(|&(_, name)| name).collect();
+    let undeclared_names = UnknownKeysOfOneMapping::new(
+        undeclared.iter().map(|&(_, name)| name),
+        declared_names_not_supplied,
+    );
     for &(span, name) in &undeclared {
         report_with_fix_when_available(
             report,
@@ -814,13 +824,7 @@ fn check_parameters(
                 "{noun} \"{name}\" is not declared by reusable workflow \"{workflow}\""
             ))
             .with_help(declared_list.as_str()),
-            close_spelling_rename_of_unknown_key(
-                context,
-                span,
-                name,
-                &undeclared_names,
-                &declared_names_not_supplied,
-            ),
+            undeclared_names.close_spelling_rename(context, span, name),
         );
     }
 }

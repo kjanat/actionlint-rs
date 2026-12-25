@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
@@ -13,7 +15,7 @@ use actionlint_workflow_documents::model_queries::{
     RunnerHosting, RunnerKnowledge, runner_knowledge_of_job,
 };
 
-use crate::inherited_environment::InheritedEnvironment;
+use crate::inherited_environment::{EnvironmentBlock, InheritedEnvironment};
 use crate::project_call_graph::StepSequenceInvocation;
 use crate::step_shells::{PossibleStepShell, StepShellPlace, possible_step_shells};
 use crate::step_sites::StepSite;
@@ -167,7 +169,7 @@ impl<'project> StepSite<'project> {
             match &mut environment {
                 InheritedEnvironment::Known { blocks }
                 | InheritedEnvironment::IncludesUnknownCallerEnvironment { blocks } => {
-                    blocks.push(block);
+                    blocks.push(Rc::new(EnvironmentBlock::new(block)));
                 }
             }
         }

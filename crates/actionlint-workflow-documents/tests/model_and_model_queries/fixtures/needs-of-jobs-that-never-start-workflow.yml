@@ -1,0 +1,28 @@
+on: push
+jobs:
+  first:
+    runs-on: ubuntu-latest
+  after-first:
+    needs: FIRST
+    runs-on: ubuntu-latest
+  itself:
+    needs: [first, Itself]
+    runs-on: ubuntu-latest
+  left:
+    needs: right
+    runs-on: ubuntu-latest
+  right:
+    needs: [left, first]
+    runs-on: ubuntu-latest
+  behind-the-cycle:
+    needs: [left, after-first]
+    runs-on: ubuntu-latest
+  behind-the-one-behind-the-cycle:
+    needs: behind-the-cycle
+    runs-on: ubuntu-latest
+  behind-an-unknown-job:
+    needs: [missing, first]
+    runs-on: ubuntu-latest
+  behind-the-one-behind-an-unknown-job:
+    needs: [behind-an-unknown-job, behind-the-cycle]
+    runs-on: ubuntu-latest

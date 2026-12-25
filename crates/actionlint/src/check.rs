@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::error::Error;
 use std::fmt;
 use std::path::PathBuf;
@@ -6,6 +7,7 @@ use actionlint_project_model::cancellation::{AnalysisCancellation, AnalysisCance
 
 use crate::check_settings::ConfigurationLoadError;
 use crate::configuration::{RunnerSnapshotProblem, runner_snapshot_problem_statement};
+use crate::places_of_errors::PlacesOfErrors;
 use crate::plugin_components::{
     ConfiguredPlugin, PluginReference, PluginResolutionError, resolve_plugin,
 };
@@ -13,8 +15,8 @@ use crate::report_rendering::ProjectAnalysis;
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
 use actionlint_diagnostic::{
-    Completeness, Diagnostic, IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId,
-    Severity, UnevaluatedPlace,
+    Completeness, Diagnostic, DistinctValues, IncompleteRuleAnalysis, InvalidIdentifier, Location,
+    RuleId, Severity, UnevaluatedPlace,
 };
 use actionlint_project_model::host_ports::{
     FileSystem, GitRepository, RemoteRepositoryFiles, location_name,
@@ -149,10 +151,12 @@ impl NotesHiddenByAnError {
                 .iter()
                 .filter(|diagnostic| diagnostic.severity() == Severity::Error)
         };
+        let places_of_errors = PlacesOfErrors::new(errors().map(Diagnostic::origin));
+        let errors_by_plugin = places_of_errors_by_plugin(errors());
         let completeness = self
             .unchecked_scripts
             .into_iter()
-            .filter(|script| !errors().any(|error| stands_at_the_shell_of(error, script)))
+            .filter(|script| !places_of_errors.has_one_at_the_shell_of(script))
             .fold(completeness, |completeness, script| {
                 completeness.combined_with(Completeness::incomplete_for_rules_at(
                     script.reason.to_string(),
@@ -162,27 +166,34 @@ impl NotesHiddenByAnError {
             });
         self.skipped_rules
             .into_iter()
-            .filter(|note| !errors().any(|error| shows_an_error_of_its_plugin_there(note, error)))
+            .filter(|note| !shows_an_error_of_its_plugin_there(note, &errors_by_plugin))
             .fold(completeness, Completeness::with_unevaluated_place)
     }
 }
 
-fn shows_an_error_of_its_plugin_there(note: &UnevaluatedPlace, error: &Diagnostic) -> bool {
-    plugin_name_of_rule(error.rule()) == plugin_name_of_rule(&note.rule)
-        && lies_within(error.origin(), note.location)
-}
-
-fn stands_at_the_shell_of(error: &Diagnostic, script: &UncheckedScript) -> bool {
-    let has_a_written_shell = script.location != script.step_location;
-    if has_a_written_shell {
-        lies_within(error.origin(), script.location)
-    } else {
-        error.origin() == script.location
+fn places_of_errors_by_plugin<'diagnostic>(
+    errors: impl Iterator<Item = &'diagnostic Diagnostic>,
+) -> HashMap<String, PlacesOfErrors> {
+    let mut origins_by_plugin: HashMap<&str, Vec<Location>> = HashMap::new();
+    for error in errors {
+        origins_by_plugin
+            .entry(plugin_name_of_rule(error.rule()))
+            .or_default()
+            .push(error.origin());
     }
+    origins_by_plugin
+        .into_iter()
+        .map(|(plugin, origins)| (plugin.to_owned(), PlacesOfErrors::new(origins)))
+        .collect()
 }
 
-fn lies_within(inner: Location, outer: Location) -> bool {
-    inner.source == outer.source && outer.span.contains_span(inner.span)
+fn shows_an_error_of_its_plugin_there(
+    note: &UnevaluatedPlace,
+    errors_by_plugin: &HashMap<String, PlacesOfErrors>,
+) -> bool {
+    errors_by_plugin
+        .get(plugin_name_of_rule(&note.rule))
+        .is_some_and(|errors| errors.has_one_within(note.location))
 }
 
 fn is_shown_as_an_error(diagnostic: &Diagnostic, enablement: &RuleEnablement) -> bool {
@@ -208,12 +219,12 @@ fn run_check_plugins(
         return (Vec::new(), NotesHiddenByAnError::default());
     }
     let plugin_run = run_external_rule_providers(&plugins.providers, project, shells);
-    let errors_of_plugin_rules: Vec<Diagnostic> = plugin_run
-        .diagnostics
-        .iter()
-        .filter(|diagnostic| is_shown_as_an_error(diagnostic, enablement))
-        .cloned()
-        .collect();
+    let shown_errors_by_plugin = places_of_errors_by_plugin(
+        plugin_run
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| is_shown_as_an_error(diagnostic, enablement)),
+    );
     analysis.diagnostics.extend(plugin_run.diagnostics);
     sort_diagnostics(&mut analysis.diagnostics);
     let script_rule_ids: Vec<RuleId> = plugins
@@ -232,22 +243,22 @@ fn run_check_plugins(
             })
         })
         .collect();
-    let diagnostics = &analysis.diagnostics;
+    let places_of_shown_errors = PlacesOfErrors::new(
+        analysis
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| is_shown_as_an_error(diagnostic, enablement))
+            .map(Diagnostic::origin),
+    );
     let mut hidden = NotesHiddenByAnError::default();
     hidden.script_rules.clone_from(&script_rule_ids);
     let mut unchecked_scripts = Vec::new();
-    let mut noted_shells: Vec<(String, Location)> = Vec::new();
+    let mut noted_shells: DistinctValues<(String, Location)> = DistinctValues::default();
     for script in plugin_run.unchecked_scripts {
-        let noted = (script.reason.to_string(), script.location);
-        if noted_shells.contains(&noted) {
+        if !noted_shells.add((script.reason.to_string(), script.location)) {
             continue;
         }
-        noted_shells.push(noted);
-        let an_error_stands_there = diagnostics.iter().any(|diagnostic| {
-            is_shown_as_an_error(diagnostic, enablement)
-                && stands_at_the_shell_of(diagnostic, &script)
-        });
-        if an_error_stands_there {
+        if places_of_shown_errors.has_one_at_the_shell_of(&script) {
             hidden.unchecked_scripts.push(script);
         } else {
             unchecked_scripts.push(Completeness::incomplete_for_rules_at(
@@ -279,10 +290,7 @@ fn run_check_plugins(
                         rule: note.rule.clone(),
                         unchecked_location: note.location,
                     });
-                if errors_of_plugin_rules
-                    .iter()
-                    .any(|error| shows_an_error_of_its_plugin_there(&note, error))
-                {
+                if shows_an_error_of_its_plugin_there(&note, &shown_errors_by_plugin) {
                     hidden.skipped_rules.push(note);
                     completeness
                 } else {

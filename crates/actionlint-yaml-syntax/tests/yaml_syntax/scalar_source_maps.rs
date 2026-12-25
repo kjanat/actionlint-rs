@@ -755,3 +755,30 @@ fn a_backslash_at_the_end_of_input_is_an_invalid_escape() {
     );
     similar_asserts::assert_eq!(actual: first_root(&stream).as_scalar().unwrap().value, expected: "a\\");
 }
+
+#[test]
+fn a_decoded_range_in_a_text_of_many_lines_gives_only_the_segments_that_hold_it() {
+    let decoded_text_of_segments = |line_count: usize, decoded: std::ops::Range<usize>| {
+        let lines: String = (0..line_count).map(|_| "  abc\n").collect();
+        let (_, scalar, _) = only_value(&format!("run: |\n{lines}"));
+        scalar
+            .source_map
+            .segments_in_decoded_range(decoded)
+            .iter()
+            .map(|segment| scalar.value[segment.decoded_range()].to_owned())
+            .collect::<Vec<String>>()
+    };
+    for line_count in [10, 1000] {
+        let last_line = (line_count - 1) * "abc\n".len();
+        similar_asserts::assert_eq!(
+            actual: [
+                last_line + 1..last_line + 2,
+                last_line - 2..last_line + 1,
+                last_line..last_line,
+                0..0,
+            ]
+            .map(|decoded| decoded_text_of_segments(line_count, decoded)),
+            expected: [vec!["abc"], vec!["abc", "\n", "abc"], vec![], vec![]]
+        );
+    }
+}

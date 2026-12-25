@@ -379,6 +379,16 @@ pub(crate) fn template_ranges(script: &str) -> Vec<Range<usize>> {
     ranges
 }
 
+/// The templates that share a byte with `range`. The ranges stand in the order of the script.
+pub(crate) fn templates_in_range<'ranges>(
+    template_ranges: &'ranges [Range<usize>],
+    range: &Range<usize>,
+) -> &'ranges [Range<usize>] {
+    let first = template_ranges.partition_point(|template| template.end <= range.start);
+    let after = template_ranges.partition_point(|template| template.start < range.end);
+    template_ranges.get(first..after).unwrap_or_default()
+}
+
 pub(crate) fn script_with_templates_masked(
     script: &str,
     template_ranges: &[Range<usize>],
@@ -1088,6 +1098,42 @@ impl CommandReader<'_> {
         } = expansion
         {
             self.read_optional_word(operand_word_ast.as_deref());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_range_of_a_script_with_many_templates_gives_only_the_templates_in_it() {
+        const LINE: &str = "echo ${{ a }}\n";
+        const TEMPLATE: Range<usize> = 5..13;
+        for line_count in [10, 1000] {
+            let templates = template_ranges(&LINE.repeat(line_count));
+            let last_line = (line_count - 1) * LINE.len();
+            let last_template = last_line + TEMPLATE.start..last_line + TEMPLATE.end;
+            similar_asserts::assert_eq!(
+                actual: [
+                    last_line..last_line + 4,
+                    last_line..last_line + LINE.len(),
+                    last_template.start + 1..last_template.start + 1,
+                    last_template.end..last_template.end + 1,
+                    last_line - 5..last_template.start + 1,
+                ]
+                .map(|range| templates_in_range(&templates, &range).to_vec()),
+                expected: [
+                    vec![],
+                    vec![last_template.clone()],
+                    vec![last_template.clone()],
+                    vec![],
+                    vec![
+                        last_template.start - LINE.len()..last_template.end - LINE.len(),
+                        last_template.clone(),
+                    ],
+                ]
+            );
         }
     }
 }

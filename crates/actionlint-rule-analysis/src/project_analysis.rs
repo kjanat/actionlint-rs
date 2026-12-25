@@ -1,3 +1,5 @@
+use std::collections::{BTreeSet, HashSet};
+
 use actionlint_diagnostic::{
     Completeness, Diagnostic, IncompleteRuleAnalysis, Location, RuleId, Severity, UnevaluatedPlace,
 };
@@ -10,10 +12,11 @@ use actionlint_project_model::{
     ActionDeclaration, DocumentId, DocumentOrigin, Project, ProjectCallGraph, ProjectDocument,
     ReferenceUnavailability, UnavailableReference, UsesResolution, UsesSiteId,
 };
+use actionlint_source_text::SourceId;
 
 use crate::analysis_report::AnalysisReport;
 use crate::rule_interface::{Subject, UnevaluatedRulePlace};
-use crate::rule_runner::{RuleSet, is_the_same_finding};
+use crate::rule_runner::{ReaderViewOfAFinding, RuleSet};
 use crate::subjects::{Condition, Expression};
 
 pub fn analyze(project: &Project, rules: &RuleSet) -> AnalysisReport {
@@ -56,10 +59,17 @@ pub fn analyze_until_cancelled<C: CancellationCheckpoint>(
     };
     let diagnostics = with_calls(findings.reported);
     let withheld = with_calls(findings.withheld_until_the_called_workflow_is_checked);
+    let origins_of_errors: HashSet<Location> = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity() == Severity::Error)
+        .map(Diagnostic::origin)
+        .collect();
     let unavailability_notes = project
         .unavailable_references()
         .iter()
-        .filter(|unavailable| !an_error_is_reported_at(project, &diagnostics, unavailable.site))
+        .filter(|unavailable| {
+            !an_error_is_reported_at(project, &origins_of_errors, unavailable.site)
+        })
         .map(|unavailable| {
             located_reason(
                 project,
@@ -125,11 +135,10 @@ fn split_off_findings_that_a_check_of_each_called_workflow_reports_by_itself<
             withheld_until_the_called_workflow_is_checked: Vec::new(),
         });
     }
-    let lies_in_a_called_workflow = |diagnostic: &Diagnostic| {
-        called_workflows
-            .iter()
-            .any(|workflow| workflow.source() == diagnostic.origin().source)
-    };
+    let sources_of_called_workflows: HashSet<SourceId> = called_workflows
+        .iter()
+        .map(|workflow| workflow.source())
+        .collect();
     let checked_alone = CallGraphAndTypedExpressions::with_workflows_checked_alone(
         project,
         called_workflows.clone(),
@@ -138,13 +147,14 @@ fn split_off_findings_that_a_check_of_each_called_workflow_reports_by_itself<
         .run_until_cancelled(&checked_alone, cancellation)?
         .diagnostics
         .into_iter()
-        .filter(lies_in_a_called_workflow)
+        .filter(|diagnostic| sources_of_called_workflows.contains(&diagnostic.origin().source))
+        .collect();
+    let views_when_checked_alone: HashSet<ReaderViewOfAFinding<'_>> = reported_when_checked_alone
+        .iter()
+        .map(ReaderViewOfAFinding::of)
         .collect();
     let (withheld, reported) = diagnostics.into_iter().partition(|diagnostic| {
-        lies_in_a_called_workflow(diagnostic)
-            && reported_when_checked_alone
-                .iter()
-                .any(|alone| is_the_same_finding(alone, diagnostic))
+        views_when_checked_alone.contains(&ReaderViewOfAFinding::of(diagnostic))
     });
     Ok(FindingsSplitByTheCheckThatReportsThem {
         reported,
@@ -218,6 +228,8 @@ fn with_calls_into_dependency(
     if reported_through_an_invocation_from_the_project {
         return diagnostic;
     }
+    let reported_through: HashSet<Location> =
+        diagnostic.reported_through().iter().copied().collect();
     let calls: Vec<Location> = call_graph
         .calls_from_project_files_reaching(dependency.id())
         .into_iter()
@@ -225,7 +237,7 @@ fn with_calls_into_dependency(
             source: call.document.source(),
             span: call.span,
         })
-        .filter(|call| !diagnostic.reported_through().contains(call))
+        .filter(|call| !reported_through.contains(call))
         .collect();
     calls
         .into_iter()
@@ -236,16 +248,13 @@ fn with_calls_into_dependency(
 /// was not checked tells the reader nothing more.
 fn an_error_is_reported_at(
     project: &Project,
-    diagnostics: &[Diagnostic],
+    origins_of_errors: &HashSet<Location>,
     site: UsesSiteId,
 ) -> bool {
     project.uses_site(site).is_some_and(|site| {
-        let reference = Location {
+        origins_of_errors.contains(&Location {
             source: site.location.document.source(),
             span: site.location.span,
-        };
-        diagnostics.iter().any(|diagnostic| {
-            diagnostic.severity() == Severity::Error && diagnostic.origin() == reference
         })
     })
 }
@@ -264,7 +273,7 @@ fn located_reason(project: &Project, reason: String, site: UsesSiteId) -> Comple
 }
 
 fn unparsed_dependency_reasons(project: &Project) -> Vec<Completeness> {
-    let unparsed: Vec<DocumentId> = project
+    let unparsed: BTreeSet<DocumentId> = project
         .documents()
         .iter()
         .filter(|document| {

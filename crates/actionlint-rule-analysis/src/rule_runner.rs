@@ -6,7 +6,10 @@ use std::panic::{self, AssertUnwindSafe};
 use std::ptr;
 use std::rc::Rc;
 
-use actionlint_diagnostic::{Diagnostic, IncompleteRuleAnalysis, Location, RuleId};
+use actionlint_diagnostic::{
+    Diagnostic, DiagnosticCode, DiagnosticWording, DistinctValues, GithubRejection,
+    IncompleteRuleAnalysis, Location, ReportedText, RuleId, Severity,
+};
 use actionlint_project_model::cancellation::{CancellationCheckpoint, UncancellableAnalysis};
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_source_text::Span;
@@ -15,7 +18,8 @@ use actionlint_workflow_documents::model::AliasUseSite;
 use crate::rule_declarations::{InvalidRuleDeclaration, RuleDeclaration};
 use crate::rule_defects::{PanicPayload, RuleDefect};
 use crate::rule_interface::{
-    LoadRejectionsReportedByRules, Reporter, Rule, RuleContext, Subject, UnevaluatedRulePlace,
+    LoadRejectionsReportedByRules, Reporter, Rule, RuleContext, SharedReadings, Subject,
+    UnevaluatedRulePlace,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -31,8 +35,8 @@ struct OutputOfTheRules<'project> {
     findings: MergedFindings<'project>,
     load_rejections: LoadRejectionsReportedByRules,
     defects: Vec<RuleDefect>,
-    incomplete_rule_analyses: Vec<IncompleteRuleAnalysis>,
-    unevaluated_places: Vec<UnevaluatedRulePlace>,
+    incomplete_rule_analyses: DistinctValues<IncompleteRuleAnalysis>,
+    unevaluated_places: DistinctValues<UnevaluatedRulePlace>,
 }
 
 trait RegisteredRule {
@@ -61,6 +65,7 @@ impl<R: Rule> RegisteredRule for R {
         output: &mut OutputOfTheRules<'project>,
         stop_requested: &dyn Fn() -> bool,
     ) {
+        let shared_readings = Rc::new(SharedReadings::default());
         for occurrence in R::Subject::occurrences(graph_and_expressions) {
             if stop_requested() {
                 return;
@@ -71,6 +76,7 @@ impl<R: Rule> RegisteredRule for R {
                 graph_and_expressions.call_graph().project(),
                 occurrence,
                 Rc::clone(load_rejections_reported_by_rules),
+                Rc::clone(&shared_readings),
             );
             let mut reporter = Reporter::new(
                 rule.clone(),
@@ -88,15 +94,13 @@ impl<R: Rule> RegisteredRule for R {
                         .uses_site(unavailable.site)
                 })
             {
-                output
-                    .incomplete_rule_analyses
-                    .push(IncompleteRuleAnalysis {
-                        rule: rule.clone(),
-                        unchecked_location: Location {
-                            source: site.location.document.source(),
-                            span: site.location.span,
-                        },
-                    });
+                output.incomplete_rule_analyses.add(IncompleteRuleAnalysis {
+                    rule: rule.clone(),
+                    unchecked_location: Location {
+                        source: site.location.document.source(),
+                        span: site.location.span,
+                    },
+                });
             }
             let calls: Vec<Location> = context
                 .calls_behind_caller_dependent_values_that_were_read()
@@ -121,16 +125,11 @@ impl<R: Rule> RegisteredRule for R {
             }
             output.defects.extend(reported.defects);
             for skipped in reported.unevaluated_places {
-                let left_unchecked = IncompleteRuleAnalysis {
+                output.incomplete_rule_analyses.add(IncompleteRuleAnalysis {
                     rule: skipped.rule.clone(),
                     unchecked_location: skipped.location,
-                };
-                if !output.incomplete_rule_analyses.contains(&left_unchecked) {
-                    output.incomplete_rule_analyses.push(left_unchecked);
-                }
-                if !output.unevaluated_places.contains(&skipped) {
-                    output.unevaluated_places.push(skipped);
-                }
+                });
+                output.unevaluated_places.add(skipped);
             }
         }
     }
@@ -221,8 +220,8 @@ impl RuleSet {
         Ok(RuleRun {
             diagnostics: output.findings.into_diagnostics(),
             defects: output.defects,
-            incomplete_rule_analyses: output.incomplete_rule_analyses,
-            unevaluated_places: output.unevaluated_places,
+            incomplete_rule_analyses: output.incomplete_rule_analyses.into_vec(),
+            unevaluated_places: output.unevaluated_places.into_vec(),
         })
     }
 }
@@ -264,15 +263,30 @@ fn text_of_panic_payload(payload: &(dyn Any + Send)) -> PanicPayload {
         .map_or(PanicPayload::NotText, PanicPayload::Text)
 }
 
-/// Two diagnostics are one finding when a reader sees the same report at the same place.
-pub(crate) fn is_the_same_finding(one: &Diagnostic, other: &Diagnostic) -> bool {
-    one.rule() == other.rule()
-        && one.code() == other.code()
-        && one.severity() == other.severity()
-        && one.github_rejection() == other.github_rejection()
-        && one.reported_text() == other.reported_text()
-        && one.origin() == other.origin()
-        && one.wording() == other.wording()
+/// What a reader sees of a report. Two diagnostics with an equal view are one finding.
+#[derive(Debug, PartialEq, Eq, Hash)]
+pub(crate) struct ReaderViewOfAFinding<'diagnostic> {
+    rule: &'diagnostic RuleId,
+    code: &'diagnostic DiagnosticCode,
+    severity: Severity,
+    github_rejection: Option<GithubRejection>,
+    reported_text: Option<ReportedText>,
+    origin: Location,
+    wording: &'diagnostic DiagnosticWording,
+}
+
+impl<'diagnostic> ReaderViewOfAFinding<'diagnostic> {
+    pub(crate) fn of(diagnostic: &'diagnostic Diagnostic) -> Self {
+        Self {
+            rule: diagnostic.rule(),
+            code: diagnostic.code(),
+            severity: diagnostic.severity(),
+            github_rejection: diagnostic.github_rejection(),
+            reported_text: diagnostic.reported_text(),
+            origin: diagnostic.origin(),
+            wording: diagnostic.wording(),
+        }
+    }
 }
 
 /// One report of a rule or a plugin, without the aliases that lead to the reported value.
@@ -341,15 +355,11 @@ impl<'scope> MergedFindings<'scope> {
             use_sites,
             alias_uses,
         } = finding;
-        let hash = self.hasher.hash_one((
-            diagnostic.rule(),
-            diagnostic.code(),
-            diagnostic.origin(),
-            diagnostic.wording(),
-        ));
+        let view = ReaderViewOfAFinding::of(&diagnostic);
+        let hash = self.hasher.hash_one(&view);
         let positions = self.positions_by_hash.entry(hash).or_default();
         let earlier = positions.iter().copied().find(|position| {
-            is_the_same_finding(&self.findings[*position].diagnostic, &diagnostic)
+            ReaderViewOfAFinding::of(&self.findings[*position].diagnostic) == view
         });
         let Some(earlier) = earlier.map(|position| &mut self.findings[position]) else {
             positions.push(self.findings.len());

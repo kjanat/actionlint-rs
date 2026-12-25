@@ -81,8 +81,9 @@ impl Rule for WorkspaceRelativeUses {
             return;
         }
         let preceding = context.preceding();
-        let checkout_before = if let ScopeOwner::Steps(owner) = context.scope().owner {
-            checkout_before_step(owner, preceding.position, &directory)
+        let scope = context.scope();
+        let checkout_before = if let ScopeOwner::Steps(owner) = scope.owner {
+            checkout_before_step(scope.document, owner, preceding.position, &directory)
         } else {
             CheckoutBeforeStep::Undetermined
         };

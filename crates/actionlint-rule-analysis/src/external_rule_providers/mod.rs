@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use actionlint_diagnostic::{Diagnostic, RuleId, RuleNamespace, UnevaluatedPlace};
 use actionlint_project_model::Project;
 use actionlint_project_model::step_shells::CustomShells;
@@ -93,10 +95,14 @@ pub fn run_external_rule_providers(
             continue;
         }
         scripts_unchecked_by_every_reader = Some(match scripts_unchecked_by_every_reader {
-            Some(earlier) => earlier
-                .into_iter()
-                .filter(|script| run.unchecked_scripts.contains(script))
-                .collect(),
+            Some(earlier) => {
+                let unchecked: HashSet<UncheckedScript> =
+                    run.unchecked_scripts.into_iter().collect();
+                earlier
+                    .into_iter()
+                    .filter(|script| unchecked.contains(script))
+                    .collect()
+            }
             None => run.unchecked_scripts,
         });
     }

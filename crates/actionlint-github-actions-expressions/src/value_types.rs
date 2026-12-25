@@ -1,8 +1,7 @@
-use std::collections::BTreeMap;
 use std::fmt;
-use std::sync::Arc;
 
 use crate::runner_values::{RunnerExpressionValue, ordinal_ignore_case_key};
+use crate::shared_sorted_map::SharedSortedMap;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ValueType {
@@ -42,7 +41,7 @@ pub struct ObjectProperty {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ObjectType {
-    properties: Arc<BTreeMap<String, ObjectProperty>>,
+    properties: SharedSortedMap<ObjectProperty>,
     other_properties: OtherProperties,
 }
 
@@ -66,14 +65,14 @@ impl ArrayType {
 impl ObjectType {
     pub fn strict() -> Self {
         Self {
-            properties: Arc::default(),
+            properties: SharedSortedMap::default(),
             other_properties: OtherProperties::Rejected,
         }
     }
 
     pub fn documented_properties_only() -> Self {
         Self {
-            properties: Arc::default(),
+            properties: SharedSortedMap::default(),
             other_properties: OtherProperties::Undocumented,
         }
     }
@@ -84,13 +83,13 @@ impl ObjectType {
 
     pub fn map_of(value_type: ValueType) -> Self {
         Self {
-            properties: Arc::default(),
+            properties: SharedSortedMap::default(),
             other_properties: OtherProperties::Typed(Box::new(value_type)),
         }
     }
 
     pub fn with_property(mut self, spelling: &str, value_type: ValueType) -> Self {
-        Arc::make_mut(&mut self.properties).insert(
+        self.properties.insert(
             ordinal_ignore_case_key(spelling),
             ObjectProperty {
                 spelling: spelling.to_owned(),
@@ -116,7 +115,7 @@ impl ObjectType {
     }
 
     pub fn properties(&self) -> impl Iterator<Item = &ObjectProperty> {
-        self.properties.values()
+        self.properties.iter().map(|(_, property)| property)
     }
 
     pub fn other_properties(&self) -> &OtherProperties {
@@ -151,12 +150,14 @@ impl ObjectType {
         };
         let mut properties = self.properties.clone();
         for (key, property) in other.properties.iter() {
-            Arc::make_mut(&mut properties)
-                .entry(key.clone())
-                .and_modify(|existing| {
-                    existing.value_type = existing.value_type.merged_with(&property.value_type);
-                })
-                .or_insert_with(|| property.clone());
+            let merged = match self.properties.get(key) {
+                Some(existing) => ObjectProperty {
+                    spelling: existing.spelling.clone(),
+                    value_type: existing.value_type.merged_with(&property.value_type),
+                },
+                None => property.clone(),
+            };
+            properties.insert(key.to_owned(), merged);
         }
         Self {
             properties,
@@ -245,7 +246,7 @@ impl fmt::Display for ObjectType {
             OtherProperties::Undocumented => formatter.write_str("object"),
             OtherProperties::Typed(_) | OtherProperties::Rejected => {
                 formatter.write_str("{")?;
-                for (index, property) in self.properties.values().enumerate() {
+                for (index, property) in self.properties().enumerate() {
                     if index > 0 {
                         formatter.write_str("; ")?;
                     }

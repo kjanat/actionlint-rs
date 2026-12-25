@@ -1,6 +1,8 @@
+use std::collections::HashSet;
+
 use actionlint_github_actions_expressions::runner_values::{
-    ConditionComparison, RunnerExpressionValue, compare_condition_values,
-    equals_ordinal_ignore_case, parse_runner_number,
+    ConditionComparison, RunnerExpressionValue, coerce_to_number, compare_condition_values,
+    equals_ordinal_ignore_case, ordinal_ignore_case_key, parse_runner_number,
 };
 use actionlint_github_actions_expressions::syntax::ComparisonOperator;
 
@@ -40,6 +42,74 @@ enum FilterTarget<'value> {
 /// [matrix-filter-comparison]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs#L609
 pub fn matrix_value_matches_exclude_filter(value: &RawValue, filter: &RawValue) -> bool {
     matches_filter(FilterTarget::Value(value), filter)
+}
+
+/// The values of a matrix key, arranged for the comparison of many filters with all of them.
+#[derive(Debug)]
+pub struct ValuesOfAMatrixKey<'project> {
+    values: &'project [RawValue],
+    /// The string values without their case, as two strings are compared.
+    strings: HashSet<String>,
+    /// The number of each scalar value, as values of two types are compared.
+    numbers_of_strings: HashSet<u64>,
+    numbers_of_other_scalars: HashSet<u64>,
+    holds_an_expression: bool,
+}
+
+/// Equal numbers have equal bits, and a number that equals none, not even itself, has no bits.
+fn bits_of_number(number: f64) -> Option<u64> {
+    (!number.is_nan()).then(|| (number + 0.0).to_bits())
+}
+
+impl<'project> ValuesOfAMatrixKey<'project> {
+    pub fn new(values: &'project [RawValue]) -> Self {
+        let mut of_the_key = Self {
+            values,
+            strings: HashSet::new(),
+            numbers_of_strings: HashSet::new(),
+            numbers_of_other_scalars: HashSet::new(),
+            holds_an_expression: false,
+        };
+        for value in values {
+            match &value.kind {
+                RawValueKind::Scalar(scalar) => {
+                    let number = bits_of_number(coerce_to_number(&loose_json_scalar(scalar)));
+                    if let ScalarValue::String(text) = scalar {
+                        of_the_key.strings.insert(ordinal_ignore_case_key(text));
+                        of_the_key.numbers_of_strings.extend(number);
+                    } else {
+                        of_the_key.numbers_of_other_scalars.extend(number);
+                    }
+                }
+                RawValueKind::Sequence(_) | RawValueKind::Mapping(_) => {}
+                RawValueKind::SingleExpression(_)
+                | RawValueKind::Interpolated(_)
+                | RawValueKind::Unavailable => of_the_key.holds_an_expression = true,
+            }
+        }
+        of_the_key
+    }
+
+    /// Whether [`matrix_value_matches_exclude_filter`] is true for one of the values.
+    pub fn one_matches_the_exclude_filter(&self, filter: &RawValue) -> bool {
+        let RawValueKind::Scalar(literal) = &filter.kind else {
+            return self
+                .values
+                .iter()
+                .any(|value| matrix_value_matches_exclude_filter(value, filter));
+        };
+        let has = |numbers: &HashSet<u64>| {
+            bits_of_number(coerce_to_number(&loose_json_scalar(literal)))
+                .is_some_and(|number| numbers.contains(&number))
+        };
+        let equals_a_string = match literal {
+            ScalarValue::String(text) => self.strings.contains(&ordinal_ignore_case_key(text)),
+            ScalarValue::Null | ScalarValue::Boolean(_) | ScalarValue::Number(_) => {
+                has(&self.numbers_of_strings)
+            }
+        };
+        self.holds_an_expression || equals_a_string || has(&self.numbers_of_other_scalars)
+    }
 }
 
 fn matches_filter(target: FilterTarget<'_>, filter: &RawValue) -> bool {

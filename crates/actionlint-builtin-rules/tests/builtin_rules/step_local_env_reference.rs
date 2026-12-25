@@ -317,3 +317,14 @@ fn composite_action_steps_are_not_checked() {
     );
     similar_asserts::assert_eq!(actual: found, expected: []);
 }
+
+#[test]
+fn the_workflow_env_counts_in_every_job_and_a_job_env_in_its_own_job() {
+    similar_asserts::assert_eq!(
+        actual: reported(include_str!("fixtures/env-names-around-the-steps-of-two-jobs-workflow.yml"))
+            .into_iter()
+            .map(|(_, text, _, _)| text)
+            .collect::<Vec<_>>(),
+        expected: ["env.IN_SECOND_JOB", "env.IN_FIRST_JOB"]
+    );
+}

@@ -1,5 +1,6 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::hash::Hash;
 use std::rc::Rc;
 
 use actionlint_diagnostic::{GithubRejection, Location};
@@ -9,6 +10,9 @@ use actionlint_workflow_documents::model::{
     ActionManifest, AliasUseSite, Job, StepSequenceOwner, Workflow,
 };
 
+use actionlint_workflow_documents::model_queries::MatrixDomains;
+
+use crate::rule_interface::shared_readings::SharedReadings;
 use crate::rule_interface::subject::{
     Callee, CalleeAvailability, EffectiveSettings, Occurrence, Preceding, Subject,
 };
@@ -97,6 +101,7 @@ pub struct RuleContext<'project, S: Subject> {
     called_through: Vec<UsesLocation>,
     caller_dependent_value_read: Cell<bool>,
     load_rejections_reported_by_rules: Rc<LoadRejectionsReportedByRules>,
+    shared_readings: Rc<SharedReadings<'project>>,
 }
 
 impl<'project, S: Subject> RuleContext<'project, S> {
@@ -104,6 +109,7 @@ impl<'project, S: Subject> RuleContext<'project, S> {
         project: &'project Project,
         occurrence: Occurrence<'project, S>,
         load_rejections_reported_by_rules: Rc<LoadRejectionsReportedByRules>,
+        shared_readings: Rc<SharedReadings<'project>>,
     ) -> (S::View<'project>, Self) {
         let context = Self {
             project,
@@ -115,12 +121,32 @@ impl<'project, S: Subject> RuleContext<'project, S> {
             called_through: occurrence.called_through,
             caller_dependent_value_read: Cell::new(false),
             load_rejections_reported_by_rules,
+            shared_readings,
         };
         (occurrence.view, context)
     }
 
     pub fn project(&self) -> &'project Project {
         self.project
+    }
+
+    /// The matrix domains of a job in the document of the scope, which every occurrence shares.
+    pub fn matrix_domains_of(&self, job: &'project Job) -> Rc<MatrixDomains<'project>> {
+        self.shared_readings
+            .matrix_domains_of(self.scope.document.id(), job)
+    }
+
+    /// Reads something that several occurrences of the subject need, such as the script that holds
+    /// many expressions, once for each key.
+    ///
+    /// The reading depends on nothing but the key and the project. The rules read each key of a
+    /// `Key` and `Reading` pair with the same function.
+    pub fn shared_reading<Key: Eq + Hash + 'static, Reading: 'static>(
+        &self,
+        key: Key,
+        read: impl FnOnce() -> Reading,
+    ) -> Rc<Reading> {
+        self.shared_readings.get_or_read(key, read)
     }
 
     pub fn scope(&self) -> &Scope<'project> {

@@ -13,9 +13,7 @@ use actionlint_rule_analysis::subjects::Expression;
 use actionlint_workflow_documents::model::{
     Job, MappingKey, RawValue, RawValueKind, StepSequenceOwner,
 };
-use actionlint_workflow_documents::model_queries::{
-    MatrixDomains, MatrixKeyValues, matrix_domains_of,
-};
+use actionlint_workflow_documents::model_queries::{MatrixDomains, MatrixKeyValues};
 
 use crate::source_text_edits::{
     expression_wrapped_in_function_fix, report_with_fix_when_available,
@@ -59,7 +57,7 @@ impl Rule for ObjectRenderedAsText {
             ValueType::Object(_) => "Object",
             ValueType::Array(_) => "Array",
             ValueType::Any => {
-                if let Some(rendered) = kind_rendered_in_some_matrix_combination(subject) {
+                if let Some(rendered) = kind_rendered_in_some_matrix_combination(subject, context) {
                     report_with_fix_when_available(
                         report,
                         &OBJECT_OR_ARRAY_IN_TEXT,
@@ -95,13 +93,15 @@ enum MatrixPathStep<'expression> {
     Position(usize),
 }
 
-fn kind_rendered_in_some_matrix_combination(
-    subject: &ExpressionOccurrence<'_>,
+fn kind_rendered_in_some_matrix_combination<'project>(
+    subject: &ExpressionOccurrence<'project>,
+    context: &RuleContext<'project, Expression>,
 ) -> Option<&'static str> {
     let job = job_of(subject.owner)?;
     let mut steps = Vec::new();
     let key = matrix_path(&subject.expression.expression, &mut steps)?;
-    let MatrixDomains::Keys(keys) = matrix_domains_of(job) else {
+    let domains = context.matrix_domains_of(job);
+    let MatrixDomains::Keys(keys) = domains.as_ref() else {
         return None;
     };
     let domain = keys

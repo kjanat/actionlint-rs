@@ -87,7 +87,7 @@ A package of `crates/` lies in the directory with its name.
 
 | Crate                                                       | Class              | Holds                                                                                                    | Reason                 |
 | ----------------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `actionlint-source-text`                                    | `portable`         | source ids, spans, line index, column units                                                              | used alone             |
+| `actionlint-source-text`                                    | `portable`         | source ids, spans, lookup of the ranges around a place, line index, column units                         | used alone             |
 | `actionlint-yaml-syntax`                                    | `portable`         | YAML as GitHub reads it: tree with spans and comments, problems with GitHub's verdict                    | used alone             |
 | `actionlint-glob-matching`                                  | `portable`         | branch, tag and path filter patterns, runner label patterns                                              | used alone             |
 | `actionlint-github-actions-expressions`                     | `portable`         | the `${{ }}` language: parser, runner value rules, types, constants, taint                               | used alone             |

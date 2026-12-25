@@ -1,9 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_github_actions_expressions::type_inference::{
     ContextTypes, ExpressionAnalysis, ExpressionEnvironment, analyze_expression,
 };
+use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
     ActionExecution, ActionManifest, CalledWorkflowSecrets, ComputedKey, Concurrency, Condition,
     Container, ContainerCredentials, Defaults, DeploymentEnvironment, Document, EmbeddedExpression,
@@ -13,7 +14,7 @@ use actionlint_workflow_documents::model::{
     TriggerConfiguration, Workflow, WorkflowCallInputType,
 };
 
-use crate::documents::ProjectDocument;
+use crate::documents::{DocumentId, ProjectDocument};
 use crate::project::Project;
 use crate::step_sites::StepSite;
 use crate::typed_expressions::context_typing::{
@@ -191,38 +192,34 @@ pub(crate) fn collect_expressions<'project>(
             None => {}
         }
     }
-    let mut sequence: Option<StepSequenceContextTypes<'project>> = None;
+    let mut sequences: HashMap<(DocumentId, Option<Span>), StepSequenceContextTypes<'project>> =
+        HashMap::new();
     for site in step_sites {
-        if !sequence
-            .as_ref()
-            .is_some_and(|sequence| sequence.types_the_sequence_of(site))
-        {
-            let owner_contexts = match site.owner {
-                StepSequenceOwner::Job { workflow, job } => {
-                    let computed;
-                    let contexts = match workflow_contexts.get(&site.document.id()) {
-                        Some(contexts) => contexts,
-                        None => {
-                            computed = workflow_context_types(project, site.document, workflow);
-                            &computed
-                        }
-                    };
-                    job_context_types_without_steps(project, site.document, contexts, workflow, job)
-                }
-                StepSequenceOwner::CompositeAction { manifest } => {
-                    manifest_context_types_without_steps(manifest)
-                }
-            };
-            sequence = Some(StepSequenceContextTypes::new(
-                project,
-                site.document,
-                site.owner,
-                owner_contexts,
-            ));
-        }
-        let Some(sequence) = sequence.as_mut() else {
-            continue;
+        let job_id = match site.owner {
+            StepSequenceOwner::Job { job, .. } => Some(job.id.span),
+            StepSequenceOwner::CompositeAction { .. } => None,
         };
+        let sequence = sequences
+            .entry((site.document.id(), job_id))
+            .or_insert_with(|| {
+                let owner_contexts = match site.owner {
+                    StepSequenceOwner::Job { workflow, job } => {
+                        let computed;
+                        let contexts = match workflow_contexts.get(&site.document.id()) {
+                            Some(contexts) => contexts,
+                            None => {
+                                computed = workflow_context_types(project, site.document, workflow);
+                                &computed
+                            }
+                        };
+                        job_context_types_without_steps(project, site.document, contexts, job)
+                    }
+                    StepSequenceOwner::CompositeAction { manifest } => {
+                        manifest_context_types_without_steps(manifest)
+                    }
+                };
+                StepSequenceContextTypes::new(project, site.document, owner_contexts)
+            });
         let sites = match site.owner {
             StepSequenceOwner::Job { .. } => JOB_STEP_SITES,
             StepSequenceOwner::CompositeAction { .. } => COMPOSITE_STEP_SITES,
@@ -256,7 +253,7 @@ fn collect_workflow<'project>(
         let mut collector = Collector {
             document,
             owner: ExpressionOwner::Job { workflow, job },
-            context_types: job_context_types(project, document, workflow_contexts, workflow, job),
+            context_types: job_context_types(project, document, workflow_contexts, job),
             collected,
         };
         collector.job(job);

@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use actionlint_diagnostic::Severity;
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -70,11 +72,9 @@ impl Rule for WorkflowDispatchInputCheck {
                 );
                 return;
             };
-            for (index, option) in options.value.iter().enumerate() {
-                if options.value[..index]
-                    .iter()
-                    .any(|earlier| earlier.value == option.value)
-                {
+            let mut earlier_options = HashSet::new();
+            for option in &options.value {
+                if !earlier_options.insert(&option.value) {
                     report.report(
                         &DUPLICATE_CHOICE_OPTION,
                         option.span,

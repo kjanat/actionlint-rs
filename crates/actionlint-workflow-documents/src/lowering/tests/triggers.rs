@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblemKind, ValueDomain,
 };
@@ -213,7 +215,7 @@ fn event_names_match_without_case_and_unknown_ones_are_reported_in_every_form() 
                 position: MappingPosition::EventConfiguration,
                 valid_keys: recognised_keys(MappingPosition::EventConfiguration),
                 valid_keys_in_the_mapping: Vec::new(),
-                unknown_keys_in_the_mapping: vec!["typo".to_owned()],
+                unknown_keys_in_the_mapping: Arc::from(["typo".to_owned()]),
                 acceptance: GithubAcceptance::Ignored,
             }
         )]

@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
 use actionlint_project_model::{DocumentOrigin, ProjectDocument};
 use actionlint_rule_analysis::rule_interface::{
@@ -19,7 +21,7 @@ use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
 use crate::mapping_position_names::mapping_position_name;
 use crate::permissions::is_permissions_problem;
 use crate::source_text_edits::{
-    close_spelling_rename, close_spelling_rename_of_unknown_key, editable_source_text,
+    UnknownKeysOfOneMapping, close_spelling_rename, editable_source_text,
     report_github_reading_with_fix_when_available, report_with_fix_when_available,
     verbatim_scalar_replacement,
 };
@@ -270,6 +272,7 @@ impl Rule for SyntaxCheck {
             let (code, message) = template_problem(problem);
             report.report(code, problem.span, message);
         }
+        let unknown_names = UnknownNamesOfTheDocument::new(subject);
         for problem in problems
             .lowering_problems
             .iter()
@@ -290,7 +293,9 @@ impl Rule for SyntaxCheck {
                 _ => lowering_problem(problem, subject.kind()),
             };
             let fix = match subject.origin() {
-                DocumentOrigin::ProjectFile => lowering_problem_fix(context, subject, problem),
+                DocumentOrigin::ProjectFile => {
+                    lowering_problem_fix(context, &unknown_names, problem)
+                }
                 DocumentOrigin::RemoteRepositoryFile => None,
             };
             match reported.reading {
@@ -314,70 +319,81 @@ impl Rule for SyntaxCheck {
     }
 }
 
+/// The unknown keys and events of a document, read once for all the findings that name them.
+struct UnknownNamesOfTheDocument<'project> {
+    keys_by_first_key_of_the_mapping: HashMap<*const String, UnknownKeysOfOneMapping<'project>>,
+    events: UnknownKeysOfOneMapping<'project>,
+}
+
+impl<'project> UnknownNamesOfTheDocument<'project> {
+    fn new(document: &'project ProjectDocument) -> Self {
+        let mut keys_by_first_key_of_the_mapping = HashMap::new();
+        let mut unknown_events = Vec::new();
+        for problem in &document.problems().lowering_problems {
+            if let LoweringProblemKind::UnknownEvent { name } = &problem.kind {
+                unknown_events.push(name.as_str());
+            }
+            if let LoweringProblemKind::UnknownKey {
+                valid_keys,
+                valid_keys_in_the_mapping,
+                unknown_keys_in_the_mapping,
+                ..
+            } = &problem.kind
+            {
+                keys_by_first_key_of_the_mapping
+                    .entry(unknown_keys_in_the_mapping.as_ptr())
+                    .or_insert_with(|| {
+                        UnknownKeysOfOneMapping::new(
+                            unknown_keys_in_the_mapping.iter().map(String::as_str),
+                            valid_keys
+                                .iter()
+                                .copied()
+                                .filter(|valid| !valid_keys_in_the_mapping.contains(valid)),
+                        )
+                    });
+            }
+        }
+        let known_events: HashSet<&str> = document
+            .workflow()
+            .and_then(|workflow| workflow.triggers.as_ref())
+            .into_iter()
+            .flat_map(|triggers| &triggers.triggers)
+            .filter_map(|trigger| match &trigger.event.value {
+                TriggerEventName::Known(event) => Some(event.name()),
+                TriggerEventName::Unrecognized(_) => None,
+            })
+            .collect();
+        Self {
+            keys_by_first_key_of_the_mapping,
+            events: UnknownKeysOfOneMapping::new(
+                unknown_events,
+                TRIGGER_EVENT_NAMES
+                    .iter()
+                    .map(|(_, event_name)| *event_name)
+                    .filter(|event_name| !known_events.contains(event_name)),
+            ),
+        }
+    }
+}
+
 fn lowering_problem_fix(
     context: &RuleContext<'_, DocumentFile>,
-    document: &ProjectDocument,
+    unknown_names: &UnknownNamesOfTheDocument<'_>,
     problem: &LoweringProblem,
 ) -> Option<ProposedFix> {
     match &problem.kind {
         LoweringProblemKind::UnknownKey {
             key,
-            valid_keys,
-            valid_keys_in_the_mapping,
             unknown_keys_in_the_mapping,
             ..
-        } => {
-            let unknown_keys: Vec<&str> = unknown_keys_in_the_mapping
-                .iter()
-                .map(String::as_str)
-                .collect();
-            let absent_valid_keys: Vec<&str> = valid_keys
-                .iter()
-                .copied()
-                .filter(|valid| !valid_keys_in_the_mapping.contains(valid))
-                .collect();
-            close_spelling_rename_of_unknown_key(
-                context,
-                problem.span,
-                key,
-                &unknown_keys,
-                &absent_valid_keys,
-            )
-        }
+        } => unknown_names
+            .keys_by_first_key_of_the_mapping
+            .get(&unknown_keys_in_the_mapping.as_ptr())?
+            .close_spelling_rename(context, problem.span, key),
         LoweringProblemKind::UnknownEvent { name } => {
-            let events_in_the_workflow: Vec<&str> = document
-                .workflow()
-                .and_then(|workflow| workflow.triggers.as_ref())
-                .into_iter()
-                .flat_map(|triggers| &triggers.triggers)
-                .filter_map(|trigger| match &trigger.event.value {
-                    TriggerEventName::Known(event) => Some(event.name()),
-                    TriggerEventName::Unrecognized(_) => None,
-                })
-                .collect();
-            let unknown_events: Vec<&str> = document
-                .problems()
-                .lowering_problems
-                .iter()
-                .filter_map(|problem| {
-                    let LoweringProblemKind::UnknownEvent { name } = &problem.kind else {
-                        return None;
-                    };
-                    Some(name.as_str())
-                })
-                .collect();
-            let absent_events: Vec<&str> = TRIGGER_EVENT_NAMES
-                .iter()
-                .map(|(_, event_name)| *event_name)
-                .filter(|event_name| !events_in_the_workflow.contains(event_name))
-                .collect();
-            close_spelling_rename_of_unknown_key(
-                context,
-                problem.span,
-                name,
-                &unknown_events,
-                &absent_events,
-            )
+            unknown_names
+                .events
+                .close_spelling_rename(context, problem.span, name)
         }
         LoweringProblemKind::DisallowedValue { found, allowed, .. } => {
             close_spelling_rename(context, problem.span, found, allowed.iter().copied())

@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_rule_analysis::rule_interface::{
@@ -59,12 +61,12 @@ impl Rule for WorkflowCommandSyntax {
                 continue;
             };
             let mut reader = WorkflowCommandReader::default();
-            let mut reported_ranges = Vec::new();
+            let mut reported_ranges = HashSet::new();
             for line in literal_standard_output_lines(&reading.standard_output) {
                 let Some(problem) = reader.read_line(&line.text) else {
                     continue;
                 };
-                if reported_ranges.contains(&line.byte_range) {
+                if !reported_ranges.insert(line.byte_range.clone()) {
                     continue;
                 }
                 let (code, statement) = match problem {
@@ -87,11 +89,10 @@ impl Rule for WorkflowCommandSyntax {
                         subject.step,
                         subject.run,
                         script,
-                        line.byte_range.clone(),
+                        line.byte_range,
                     ),
                     DiagnosticWording::stating(statement).with_help(HELP),
                 );
-                reported_ranges.push(line.byte_range);
             }
         }
     }

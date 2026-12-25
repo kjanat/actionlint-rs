@@ -1,17 +1,17 @@
 use std::cell::OnceCell;
+use std::collections::HashMap;
 
 use actionlint_diagnostic::{
-    Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, Fix, FixApplicability,
-    IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId, Severity, TextEdit,
+    Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, DistinctValues, Fix,
+    FixApplicability, IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId, Severity,
+    TextEdit,
 };
 use actionlint_glob_matching::{
     FilterPattern, FilterPatternKind, FilterPatternProblems, parse_filter_pattern,
 };
-use actionlint_project_model::{DocumentOrigin, Project, ProjectDocument};
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{
-    Document, JobKind, StepExecution, Templated, step_sequences_of, steps_in_sequence,
-};
+use actionlint_project_model::{DocumentId, DocumentOrigin, Project, ProjectDocument};
+use actionlint_source_text::{ByteOffset, RangeLookup, SourceId, Span};
+use actionlint_workflow_documents::model::{JobKind, StepExecution, Templated};
 
 use crate::finding_completion::{
     RemoteFindingVisibility, document_of, remote_origin, with_dependency_blocking,
@@ -249,6 +249,95 @@ struct DirectiveUse<'project> {
     matches_per_selector: Vec<usize>,
 }
 
+/// The directives of all checked documents, in the order of the documents and the comments.
+#[derive(Default)]
+struct DirectiveUses<'project> {
+    uses: Vec<DirectiveUse<'project>>,
+    of_document: HashMap<DocumentId, DirectivesOfOneDocument>,
+}
+
+struct DirectivesOfOneDocument {
+    /// The position of the first of them in `uses`.
+    first: usize,
+    lines: RangeLookup,
+}
+
+impl<'project> DirectiveUses<'project> {
+    fn add(&mut self, document: &'project ProjectDocument, directives: Vec<SuppressionDirective>) {
+        self.of_document.insert(
+            document.id(),
+            DirectivesOfOneDocument {
+                first: self.uses.len(),
+                lines: RangeLookup::of_first_and_last(
+                    directives
+                        .iter()
+                        .map(|directive| (directive.lines.first, directive.lines.last)),
+                ),
+            },
+        );
+        self.uses
+            .extend(directives.into_iter().map(|directive| DirectiveUse {
+                document,
+                matches_per_selector: vec![0; directive.selectors.len()],
+                directive,
+            }));
+    }
+
+    /// The positions in `uses` of the directives that cover one of the lines.
+    fn covering(&self, document: DocumentId, lines: LineRange) -> Vec<usize> {
+        let Some(directives) = self.of_document.get(&document) else {
+            return Vec::new();
+        };
+        directives
+            .lines
+            .sharing_a_number_with(lines.first, lines.last)
+            .into_iter()
+            .map(|number| directives.first + number)
+            .collect()
+    }
+}
+
+/// The lines of the steps and jobs that a rule left unchecked, for each document and rule.
+struct LinesLeftUnchecked<'analyses> {
+    of_rule: HashMap<(SourceId, &'analyses RuleId), RangeLookup>,
+}
+
+impl<'analyses> LinesLeftUnchecked<'analyses> {
+    fn of(project: &Project, analyses: &'analyses [IncompleteRuleAnalysis]) -> Self {
+        let mut lines_of_rule: HashMap<(SourceId, &RuleId), Vec<(u32, u32)>> = HashMap::new();
+        for analysis in analyses {
+            let unchecked = analysis.unchecked_location;
+            let Some(document) = document_of(project, unchecked) else {
+                continue;
+            };
+            let region = enclosing_step_or_job(document, unchecked.span);
+            lines_of_rule
+                .entry((unchecked.source, &analysis.rule))
+                .or_default()
+                .push((
+                    line_of(document, region.start()),
+                    line_of(document, region.end()),
+                ));
+        }
+        Self {
+            of_rule: lines_of_rule
+                .into_iter()
+                .map(|(place, lines)| (place, RangeLookup::of_first_and_last(lines)))
+                .collect(),
+        }
+    }
+
+    fn overlap(&self, document: &ProjectDocument, rule: &RuleId, lines: LineRange) -> bool {
+        self.of_rule
+            .get(&(document.source().id(), rule))
+            .is_some_and(|unchecked| {
+                !unchecked
+                    .sharing_a_number_with(lines.first, lines.last)
+                    .is_empty()
+            })
+    }
+}
+
 enum Decision {
     Keep(Diagnostic),
     Suppress {
@@ -287,19 +376,15 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
 ) -> Result<PolicyOutcome, InvalidIdentifier> {
     let identifiers = PolicyIdentifiers::new()?;
     let mut outcome = PolicyOutcome::default();
-    let mut directives: Vec<DirectiveUse<'_>> = Vec::new();
+    let mut directives = DirectiveUses::default();
     for document in project
         .documents()
         .iter()
         .filter(|document| document.origin() == DocumentOrigin::ProjectFile)
     {
         let found = directives_of(document, rules, legacy_rule_names);
+        directives.add(document, found.directives);
         if project.is_reached_only_through_calls(document.id()) {
-            directives.extend(found.directives.into_iter().map(|directive| DirectiveUse {
-                document,
-                matches_per_selector: vec![0; directive.selectors.len()],
-                directive,
-            }));
             continue;
         }
         for invalid in found.invalid {
@@ -311,11 +396,6 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
                 defect_wording(&invalid.defect),
             ));
         }
-        directives.extend(found.directives.into_iter().map(|directive| DirectiveUse {
-            document,
-            matches_per_selector: vec![0; directive.selectors.len()],
-            directive,
-        }));
     }
     let mut configured_matches = vec![0_usize; policy.configured_ignores.len()];
     let is_decided = |diagnostic: &Diagnostic| {
@@ -375,14 +455,21 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
             }),
         }
     }
+    let analyses_that_directives_ask_for = if directives.uses.is_empty() {
+        &[]
+    } else {
+        completeness.incomplete_rule_analyses()
+    };
+    let lines_left_unchecked = LinesLeftUnchecked::of(project, analyses_that_directives_ask_for);
     for directive_use in directives
+        .uses
         .iter()
         .filter(|directive_use| !project.is_reached_only_through_calls(directive_use.document.id()))
     {
         report_directive_use(
             directive_use,
             policy,
-            completeness.incomplete_rule_analyses(),
+            &lines_left_unchecked,
             &identifiers,
             &mut outcome.diagnostics,
         );
@@ -426,7 +513,7 @@ fn decide(
     project: &Project,
     diagnostic: Diagnostic,
     policy: &SuppressionPolicy,
-    directives: &mut [DirectiveUse<'_>],
+    directives: &mut DirectiveUses<'_>,
     configured_matches: &mut [usize],
 ) -> Decision {
     if diagnostic.is_decided_by_an_enforced_policy() {
@@ -484,19 +571,17 @@ fn decide(
             suppression,
         };
     }
-    let call_sites = project.uses_sites();
-    let mut suppressed_calls = Vec::new();
+    let mut suppressed_calls = DistinctValues::default();
     let mut first_suppression = None;
     for call in diagnostic.reported_through() {
-        let is_call_site = call_sites.iter().any(|site| {
-            site.location.document.source() == call.source && site.location.span == call.span
-        });
-        let Some(caller) = document_of(project, *call).filter(|_| is_call_site) else {
+        let caller = document_of(project, *call)
+            .filter(|caller| caller.first_uses_site_written_at(call.span).is_some());
+        let Some(caller) = caller else {
             continue;
         };
         let comments = matching_directives(caller, call.span, &diagnostic, directives);
         if let Some(comment) = comments.first() {
-            suppressed_calls.push(*call);
+            suppressed_calls.add(*call);
             first_suppression
                 .get_or_insert(SuppressionSource::InlineDirective { comment: *comment });
             continue;
@@ -517,9 +602,7 @@ fn decide(
                 continue;
             }
             *count += 1;
-            if !suppressed_calls.contains(call) {
-                suppressed_calls.push(*call);
-            }
+            suppressed_calls.add(*call);
             first_suppression.get_or_insert(SuppressionSource::ConfiguredIgnore {
                 declared_at: ignore.declared_at,
             });
@@ -527,17 +610,16 @@ fn decide(
     }
     match first_suppression {
         Some(suppression) if suppressible => {
-            if diagnostic
-                .reported_through()
-                .iter()
-                .all(|call| suppressed_calls.contains(call))
-            {
+            let kept = diagnostic
+                .clone()
+                .without_reported_through(suppressed_calls.as_slice());
+            if kept.reported_through().is_empty() {
                 Decision::Suppress {
                     diagnostic,
                     suppression,
                 }
             } else {
-                Decision::Keep(diagnostic.without_reported_through(&suppressed_calls))
+                Decision::Keep(kept)
             }
         }
         Some(_) | None => Decision::Keep(diagnostic),
@@ -548,20 +630,15 @@ fn matching_directives(
     document: &ProjectDocument,
     span: Span,
     diagnostic: &Diagnostic,
-    directives: &mut [DirectiveUse<'_>],
+    directives: &mut DirectiveUses<'_>,
 ) -> Vec<Location> {
     let lines = LineRange {
         first: line_of(document, span.start()),
         last: line_of(document, span.end()),
     };
     let mut comments = Vec::new();
-    for directive_use in directives
-        .iter_mut()
-        .filter(|directive_use| directive_use.document.id() == document.id())
-    {
-        if !directive_use.directive.lines.overlaps(lines) {
-            continue;
-        }
+    for position in directives.covering(document.id(), lines) {
+        let directive_use = &mut directives.uses[position];
         for (index, written) in directive_use.directive.selectors.iter().enumerate() {
             if !written
                 .selector
@@ -617,27 +694,14 @@ fn enclosing_declarations(document: &ProjectDocument, span: Span) -> EnclosingDe
         step_name: None,
         uses: None,
     };
-    let Some(model) = document.model() else {
-        return enclosing;
-    };
-    if let Document::WorkflowFile(workflow) = model {
-        let job = workflow
-            .jobs
-            .iter()
-            .flat_map(|jobs| &jobs.jobs)
-            .find(|job| job.span.contains_span(span) || job.id.span.contains_span(span));
-        if let Some(job) = job {
-            enclosing.job = Some(&job.id.value);
-            if let JobKind::ReusableWorkflowCall(call) = &job.kind {
-                enclosing.uses = call.uses.as_ref().map(|uses| uses.text.value.as_str());
-            }
+    if let Some(job) = document.first_job_with_its_id_around(span) {
+        enclosing.job = Some(&job.id.value);
+        if let JobKind::ReusableWorkflowCall(call) = &job.kind {
+            enclosing.uses = call.uses.as_ref().map(|uses| uses.text.value.as_str());
         }
     }
-    let step = step_sequences_of(model)
-        .into_iter()
-        .flat_map(|sequence| steps_in_sequence(sequence.items))
-        .find(|step| step.span.contains_span(span));
-    if let Some(step) = step {
+    if let Some(site) = document.first_step_around(span) {
+        let step = site.step;
         enclosing.step_id = step.id.as_ref().map(|id| id.value.as_str());
         enclosing.step_name = step
             .name
@@ -682,7 +746,7 @@ fn ignore_matches(
 fn report_directive_use(
     directive_use: &DirectiveUse<'_>,
     policy: &SuppressionPolicy,
-    incomplete_rule_analyses: &[IncompleteRuleAnalysis],
+    lines_left_unchecked: &LinesLeftUnchecked<'_>,
     identifiers: &PolicyIdentifiers,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
@@ -690,11 +754,13 @@ fn report_directive_use(
     let unused = |selector: &SuppressionSelector, matches: usize| {
         matches == 0
             && selects_an_enabled_rule(policy, selector)
-            && !selected_rule_left_a_location_unchecked_under_directive(
-                directive_use,
-                selector,
-                incomplete_rule_analyses,
-            )
+            && !selector.rules().into_iter().any(|rule| {
+                lines_left_unchecked.overlap(
+                    directive_use.document,
+                    rule,
+                    directive_use.directive.lines,
+                )
+            })
     };
     let every_selector_unused = directive_use
         .directive
@@ -764,42 +830,11 @@ fn report_directive_use(
     }
 }
 
-fn selected_rule_left_a_location_unchecked_under_directive(
-    directive_use: &DirectiveUse<'_>,
-    selector: &SuppressionSelector,
-    incomplete_rule_analyses: &[IncompleteRuleAnalysis],
-) -> bool {
-    let document = directive_use.document;
-    let selected_rules = selector.rules();
-    incomplete_rule_analyses.iter().any(|analysis| {
-        let unchecked = analysis.unchecked_location;
-        if unchecked.source != document.source().id() || !selected_rules.contains(&&analysis.rule) {
-            return false;
-        }
-        let region = enclosing_step_or_job(document, unchecked.span);
-        directive_use.directive.lines.overlaps(LineRange {
-            first: line_of(document, region.start()),
-            last: line_of(document, region.end()),
-        })
-    })
-}
-
 fn enclosing_step_or_job(document: &ProjectDocument, span: Span) -> Span {
-    let steps = document
-        .model()
-        .into_iter()
-        .flat_map(step_sequences_of)
-        .flat_map(|sequence| steps_in_sequence(sequence.items))
-        .map(|step| step.span);
-    let jobs = document
-        .workflow()
-        .into_iter()
-        .flat_map(|workflow| &workflow.jobs)
-        .flat_map(|jobs| &jobs.jobs)
-        .map(|job| job.span);
-    steps
-        .chain(jobs)
-        .find(|region| region.contains_span(span))
+    document
+        .first_step_around(span)
+        .map(|site| site.step.span)
+        .or_else(|| document.first_job_around(span).map(|job| job.span))
         .unwrap_or(span)
 }
 

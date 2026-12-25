@@ -1,6 +1,6 @@
 use actionlint_diagnostic::{
-    Diagnostic, DiagnosticCode, DiagnosticWording, Fix, FixApplicability, LifecycleReport,
-    Location, ReportedText, RuleId, Severity, TextEdit,
+    Diagnostic, DiagnosticCode, DiagnosticWording, DistinctValues, Fix, FixApplicability,
+    LifecycleReport, Location, ReportedText, RuleId, Severity, TextEdit,
 };
 use actionlint_project_model::UsesLocation;
 use actionlint_source_text::{SourceId, Span};
@@ -21,7 +21,7 @@ pub struct ProposedFix {
     pub edits: Vec<ProposedEdit>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UnevaluatedRulePlace {
     pub rule: RuleId,
     pub location: Location,
@@ -44,7 +44,7 @@ pub struct Reporter {
     /// The use sites of each diagnostic, in the order of the diagnostics.
     use_sites: Vec<Vec<Span>>,
     defects: Vec<RuleDefect>,
-    unevaluated_places: Vec<UnevaluatedRulePlace>,
+    unevaluated_places: DistinctValues<UnevaluatedRulePlace>,
 }
 
 impl Reporter {
@@ -62,7 +62,7 @@ impl Reporter {
             diagnostics: Vec::new(),
             use_sites: Vec::new(),
             defects: Vec::new(),
-            unevaluated_places: Vec::new(),
+            unevaluated_places: DistinctValues::default(),
         }
     }
 
@@ -75,9 +75,7 @@ impl Reporter {
             },
             explanation: explanation.into(),
         };
-        if !self.unevaluated_places.contains(&skipped) {
-            self.unevaluated_places.push(skipped);
-        }
+        self.unevaluated_places.add(skipped);
     }
 
     pub fn report(
@@ -362,7 +360,7 @@ impl Reporter {
         ReporterOutput {
             diagnostics: self.diagnostics.into_iter().zip(self.use_sites).collect(),
             defects: self.defects,
-            unevaluated_places: self.unevaluated_places,
+            unevaluated_places: self.unevaluated_places.into_vec(),
         }
     }
 }

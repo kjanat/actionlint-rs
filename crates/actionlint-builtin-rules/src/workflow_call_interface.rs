@@ -1,5 +1,7 @@
+use std::collections::HashMap;
+
 use actionlint_diagnostic::{GithubRejection, Severity};
-use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
+use actionlint_github_actions_expressions::runner_values::ordinal_ignore_case_key;
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -46,11 +48,12 @@ impl Rule for WorkflowCallInterfaceCheck {
             .inputs
             .as_ref()
             .map_or(&[], |inputs| inputs.declarations.as_slice());
+        let positions = InputPositions::of(declarations);
         for (position, input) in declarations.iter().enumerate() {
             let Some(default) = &input.default else {
                 continue;
             };
-            report_reads_of_unset_inputs(input, default, &declarations[position + 1..], report);
+            report_reads_of_unset_inputs(declarations, &positions, position, default, report);
             let name = &input.name.value;
             if input
                 .required
@@ -124,6 +127,28 @@ pub(crate) fn expected_value_of_input_type(input_type: WorkflowCallInputType) ->
     }
 }
 
+/// The positions of the declared inputs by their name without its case.
+struct InputPositions(HashMap<String, Vec<usize>>);
+
+impl InputPositions {
+    fn of(declarations: &[WorkflowCallInput]) -> Self {
+        let mut positions: HashMap<String, Vec<usize>> = HashMap::new();
+        for (position, input) in declarations.iter().enumerate() {
+            positions
+                .entry(ordinal_ignore_case_key(&input.name.value))
+                .or_default()
+                .push(position);
+        }
+        Self(positions)
+    }
+
+    fn first_from(&self, name: &str, earliest: usize) -> Option<usize> {
+        let positions = self.0.get(&ordinal_ignore_case_key(name))?;
+        let first = positions.partition_point(|position| *position < earliest);
+        positions.get(first).copied()
+    }
+}
+
 /// GitHub gives an empty value to a default that reads a later input or itself.
 ///
 /// ```yaml
@@ -138,11 +163,13 @@ pub(crate) fn expected_value_of_input_type(input_type: WorkflowCallInputType) ->
 ///
 /// The workflow ran, and `inputs.second` read as empty in the default of `first`.
 fn report_reads_of_unset_inputs(
-    input: &WorkflowCallInput,
+    declarations: &[WorkflowCallInput],
+    positions: &InputPositions,
+    position_of_the_input: usize,
     default: &Templated<ScalarValue>,
-    later: &[WorkflowCallInput],
     report: &mut Reporter,
 ) {
+    let input = &declarations[position_of_the_input];
     let embedded: Vec<&EmbeddedExpression> = match default {
         Templated::Literal(_) => Vec::new(),
         Templated::SingleExpression(expression) => vec![expression],
@@ -160,18 +187,15 @@ fn report_reads_of_unset_inputs(
             let Some((name, name_span)) = input_reference(node) else {
                 continue;
             };
-            let reads = if equals_ordinal_ignore_case(name, &input.name.value) {
-                "the input itself".to_owned()
-            } else if let Some(later_input) = later
-                .iter()
-                .find(|later_input| equals_ordinal_ignore_case(name, &later_input.name.value))
-            {
-                format!(
+            let reads = match positions.first_from(name, position_of_the_input) {
+                Some(position) if position == position_of_the_input => {
+                    "the input itself".to_owned()
+                }
+                Some(position) => format!(
                     "input \"{}\", which is declared after it",
-                    later_input.name.value
-                )
-            } else {
-                continue;
+                    declarations[position].name.value
+                ),
+                None => continue,
             };
             report.report(
                 &DEFAULT_READS_UNSET_INPUT,

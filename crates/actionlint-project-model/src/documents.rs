@@ -7,6 +7,10 @@ use actionlint_workflow_documents::lowering::{LoweringProblem, LoweringProblemKi
 use actionlint_workflow_documents::model::{ActionManifest, Document, DocumentKind, Workflow};
 use actionlint_yaml_syntax::{YamlStream, YamlSyntaxProblem};
 
+use crate::problem_lookup::ProblemLookup;
+use crate::step_and_job_lookup::StepAndJobLookup;
+use crate::workspace_checkouts::CheckoutSteps;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DocumentId(SourceId);
 
@@ -70,7 +74,10 @@ pub struct ProjectDocument {
     origin: DocumentOrigin,
     model: Option<Document>,
     problems: DocumentProblems,
+    problem_lookup: ProblemLookup,
     layout: DocumentLayout,
+    step_and_job_lookup: StepAndJobLookup,
+    checkout_steps: CheckoutSteps,
 }
 
 impl ProjectDocument {
@@ -83,16 +90,22 @@ impl ProjectDocument {
         problems: DocumentProblems,
         layout: DocumentLayout,
     ) -> Self {
-        Self {
+        let mut document = Self {
             id: DocumentId::new(source.id()),
             source,
             kind,
             role,
             origin,
             model,
+            problem_lookup: ProblemLookup::of(&problems),
             problems,
             layout,
-        }
+            step_and_job_lookup: StepAndJobLookup::default(),
+            checkout_steps: CheckoutSteps::default(),
+        };
+        document.step_and_job_lookup = StepAndJobLookup::of(&document);
+        document.checkout_steps = CheckoutSteps::of(&document);
+        document
     }
 
     pub fn id(&self) -> DocumentId {
@@ -154,5 +167,17 @@ impl ProjectDocument {
 
     pub fn layout(&self) -> &DocumentLayout {
         &self.layout
+    }
+
+    pub(crate) fn problem_lookup(&self) -> &ProblemLookup {
+        &self.problem_lookup
+    }
+
+    pub(crate) fn step_and_job_lookup(&self) -> &StepAndJobLookup {
+        &self.step_and_job_lookup
+    }
+
+    pub(crate) fn checkout_steps(&self) -> &CheckoutSteps {
+        &self.checkout_steps
     }
 }

@@ -57,6 +57,7 @@ pub(crate) fn receiver_of_property_at(
     expression
         .children()
         .into_iter()
+        .filter(|child| child.span.contains_span(property_span))
         .find_map(|child| receiver_of_property_at(child, property_span))
 }
 
@@ -70,11 +71,16 @@ pub(crate) fn analyzed_problems<'occurrence>(
 }
 
 pub(crate) fn quoted_list<'item>(items: impl IntoIterator<Item = &'item str>) -> String {
-    items
-        .into_iter()
-        .map(|item| format!("\"{item}\""))
-        .collect::<Vec<_>>()
-        .join(", ")
+    let mut list = String::new();
+    for item in items {
+        if !list.is_empty() {
+            list.push_str(", ");
+        }
+        list.push('"');
+        list.push_str(item);
+        list.push('"');
+    }
+    list
 }
 
 pub(crate) fn context_list(contexts: &[ContextName]) -> String {

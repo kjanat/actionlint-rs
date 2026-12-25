@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::lowering::{
     ExpectedShape, FoundShape, GithubAcceptance, LoweringProblemKind, ValueDomain,
 };
@@ -224,7 +226,7 @@ fn job_problems() {
                     position: MappingPosition::ReusableWorkflowCallJob,
                     valid_keys: recognised_keys(MappingPosition::ReusableWorkflowCallJob),
                     valid_keys_in_the_mapping: vec!["uses", "secrets"],
-                    unknown_keys_in_the_mapping: vec!["steps".to_owned()],
+                    unknown_keys_in_the_mapping: Arc::from(["steps".to_owned()]),
                     acceptance: GithubAcceptance::Rejected,
                 }
             ),

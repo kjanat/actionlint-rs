@@ -1,5 +1,9 @@
+use std::collections::{HashMap, HashSet};
+
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
+use actionlint_github_actions_expressions::runner_values::{
+    equals_ordinal_ignore_case, ordinal_ignore_case_key,
+};
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -50,21 +54,23 @@ impl Rule for MixedTypeMatrixFilters {
         let Some(vectors) = literal_vectors(&matrix.value) else {
             return;
         };
+        let mut vectors_by_name: HashMap<String, (&str, ValuesOfAVector<'_>)> = HashMap::new();
+        for (name, values) in vectors {
+            vectors_by_name
+                .entry(ordinal_ignore_case_key(name))
+                .or_insert_with(|| (name, ValuesOfAVector::new(values)));
+        }
         for filter in literal_filters(&matrix.value) {
             for pair in filter {
                 let TemplatedMappingEntry::Named { name, value } = pair else {
                     continue;
                 };
-                let Some((vector_name, values)) = vectors
-                    .iter()
-                    .find(|(vector_name, _)| equals_ordinal_ignore_case(vector_name, &name.value))
+                let Some((vector_name, values)) =
+                    vectors_by_name.get(&ordinal_ignore_case_key(&name.value))
                 else {
                     continue;
                 };
-                if values
-                    .iter()
-                    .any(|candidate| filter_may_compare_different_types(candidate, value))
-                {
+                if values.one_may_differ_in_type_from(value) {
                     report.report(
                         &MATRIX_FILTER_COMPARES_DIFFERENT_TYPES,
                         value.span,
@@ -130,7 +136,59 @@ fn is_unknown(value: &RawValue) -> bool {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ValuesOfAVector<'project> {
+    values: &'project [RawValue],
+    scalar_kinds: HashSet<ScalarKind>,
+    hold_an_expression: bool,
+}
+
+impl<'project> ValuesOfAVector<'project> {
+    fn new(values: &'project [RawValue]) -> Self {
+        let mut scalar_kinds = HashSet::new();
+        let mut hold_an_expression = false;
+        for value in values {
+            match &value.kind {
+                RawValueKind::Scalar(scalar) => {
+                    scalar_kinds.insert(scalar_kind(scalar));
+                }
+                RawValueKind::SingleExpression(_) | RawValueKind::Interpolated(_) => {
+                    hold_an_expression = true;
+                }
+                RawValueKind::Sequence(_)
+                | RawValueKind::Mapping(_)
+                | RawValueKind::Unavailable => {}
+            }
+        }
+        Self {
+            values,
+            scalar_kinds,
+            hold_an_expression,
+        }
+    }
+
+    /// Whether [`filter_may_compare_different_types`] is true for one of the values.
+    fn one_may_differ_in_type_from(&self, filter: &RawValue) -> bool {
+        match &filter.kind {
+            RawValueKind::Scalar(scalar) => {
+                self.hold_an_expression && unknown_type_mismatch(filter)
+                    || self
+                        .scalar_kinds
+                        .iter()
+                        .any(|kind| *kind != scalar_kind(scalar))
+            }
+            RawValueKind::Sequence(_)
+            | RawValueKind::Mapping(_)
+            | RawValueKind::SingleExpression(_)
+            | RawValueKind::Interpolated(_)
+            | RawValueKind::Unavailable => self
+                .values
+                .iter()
+                .any(|value| filter_may_compare_different_types(value, filter)),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum ScalarKind {
     Null,
     Boolean,

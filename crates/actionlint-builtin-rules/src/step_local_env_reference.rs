@@ -1,19 +1,12 @@
-use std::cell::LazyCell;
-
 use actionlint_diagnostic::{DiagnosticWording, Location, Severity};
-use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
 use actionlint_github_actions_expressions::syntax::{Expression as ExpressionNode, ExpressionKind};
-use actionlint_project_model::StepSite;
 use actionlint_project_model::typed_expressions::{ExpressionOccurrence, ExpressionOwner};
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_rule_analysis::subjects::{
     EarlierStepEnvironments, Expression, ExpressionSettings, StepEnvironmentVariable,
-    StepsBeforeAnExpression, text_may_export_variables,
-};
-use actionlint_workflow_documents::model::{
-    EnvironmentVariables, JobKind, StepSequenceOwner, Templated, TemplatedMappingEntry,
+    StepsBeforeAnExpression,
 };
 use actionlint_workflow_documents::model_queries::RunnerPlatform;
 
@@ -55,7 +48,6 @@ impl Rule for StepLocalEnvReference {
             return;
         };
         let platform = settings.runner.platform;
-        let around_the_step = LazyCell::new(|| VariablesAroundAStep::of(&site));
         for node in evaluated_subexpressions(&subject.expression.expression) {
             let Some(name) = environment_reference(node) else {
                 continue;
@@ -63,7 +55,7 @@ impl Rule for StepLocalEnvReference {
             let Some(declaration) = variable_of_an_earlier_step(&earlier, name, platform) else {
                 continue;
             };
-            if around_the_step.may_declare(name, platform) {
+            if earlier.may_be_declared_around_the_step(site.step, name, platform) {
                 continue;
             }
             let span = source_span(subject.expression, node.span);
@@ -162,70 +154,4 @@ fn variable_of_an_earlier_step<'project>(
     let set_for_later_steps =
         earlier.may_set_unlisted_variables() || earlier.passes_action_input(reference);
     (!set_for_later_steps).then_some(variable)
-}
-
-/// The variables that the `env` of the workflow, the job and the step itself declare.
-enum VariablesAroundAStep<'project> {
-    Listed(Vec<&'project str>),
-    /// The file leaves some of the names open, or the `env` or `defaults` may export more.
-    NotAllListed,
-}
-
-impl<'project> VariablesAroundAStep<'project> {
-    fn of(site: &StepSite<'project>) -> Self {
-        let StepSequenceOwner::Job { workflow, job } = site.owner else {
-            return Self::NotAllListed;
-        };
-        let JobKind::StepRunning(step_running) = &job.kind else {
-            return Self::NotAllListed;
-        };
-        let environments = [
-            workflow.environment_variables.as_ref(),
-            step_running.environment_variables.as_ref(),
-            site.step.environment_variables(),
-        ];
-        let defaults = [workflow.defaults.as_ref(), step_running.defaults.as_ref()];
-        let mut spans = environments
-            .into_iter()
-            .flatten()
-            .map(Templated::span)
-            .chain(defaults.into_iter().flatten().map(|defaults| defaults.span));
-        if spans.any(|span| text_may_export_variables(site.document, span)) {
-            return Self::NotAllListed;
-        }
-        environments
-            .into_iter()
-            .flatten()
-            .map(listed_names)
-            .collect::<Option<Vec<_>>>()
-            .map_or(Self::NotAllListed, |names| Self::Listed(names.concat()))
-    }
-
-    fn may_declare(&self, reference: &str, platform: RunnerPlatform) -> bool {
-        match self {
-            Self::Listed(names) => names.iter().any(|name| {
-                *name == reference
-                    || (platform == RunnerPlatform::Windows
-                        && equals_ordinal_ignore_case(name, reference))
-            }),
-            Self::NotAllListed => true,
-        }
-    }
-}
-
-fn listed_names(environment: &Templated<EnvironmentVariables>) -> Option<Vec<&str>> {
-    let Templated::Literal(environment) = environment else {
-        return None;
-    };
-    environment
-        .value
-        .entries
-        .iter()
-        .map(|entry| match entry {
-            TemplatedMappingEntry::Named { name, .. } => Some(name.value.as_str()),
-            TemplatedMappingEntry::ComputedName { .. } | TemplatedMappingEntry::Inserted { .. } => {
-                None
-            }
-        })
-        .collect()
 }

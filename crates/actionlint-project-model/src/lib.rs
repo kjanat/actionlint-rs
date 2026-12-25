@@ -11,10 +11,12 @@ pub mod host_ports;
 pub mod hosts_without_effects;
 mod inherited_environment;
 pub mod loading;
+mod problem_lookup;
 mod project;
 mod project_call_graph;
 mod repository_files;
 pub mod runner_inventory_and_support_lifecycle;
+mod step_and_job_lookup;
 pub mod step_shells;
 mod step_site_settings;
 mod step_sites;
@@ -41,7 +43,7 @@ pub use crate::documents::{
     ProjectDocument, StepReference,
 };
 pub use crate::evaluation_points::{EvaluationPoint, evaluation_point};
-pub use crate::inherited_environment::InheritedEnvironment;
+pub use crate::inherited_environment::{EnvironmentBlock, InheritedEnvironment};
 pub use crate::project::{Project, ProjectBuilder, ProjectBuilderError, RunnerProvider};
 pub use crate::project_call_graph::{ProjectCallGraph, StepSequenceInvocation};
 pub use crate::repository_files::{
@@ -53,7 +55,7 @@ pub use crate::step_site_settings::{
     DefaultShell, EffectiveShell, EffectiveWorkingDirectory, SettingOrigin, StepCheckout,
     UndeterminedShell, WorkspaceCheckout, step_checkout,
 };
-pub use crate::step_sites::{StepPosition, StepSite, step_sites_of, steps_of_sequence_owner};
+pub use crate::step_sites::{StepPosition, StepSite, step_sites_of};
 pub use crate::unavailable_references::{
     CachedAnswerAfterRefetchFailure, ReferenceUnavailability, UnavailableReference,
 };

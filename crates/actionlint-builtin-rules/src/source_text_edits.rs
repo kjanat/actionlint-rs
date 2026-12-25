@@ -1,4 +1,9 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, single_close_spelling};
+use std::cell::OnceCell;
+use std::collections::HashMap;
+
+use actionlint_diagnostic::{
+    CloseSpelling, DiagnosticWording, FixApplicability, SpellingCandidates, single_close_spelling,
+};
 use actionlint_project_model::ProjectDocument;
 use actionlint_rule_analysis::rule_interface::{
     GithubReading, ProposedEdit, ProposedFix, Reporter, RuleCode, RuleContext, Subject,
@@ -80,7 +85,21 @@ pub(crate) fn close_spelling_rename<'candidate, S: Subject>(
     written: &str,
     candidates: impl IntoIterator<Item = &'candidate str>,
 ) -> Option<ProposedFix> {
-    let close = single_close_spelling(written, candidates)?;
+    rename_to_close_spelling(
+        context,
+        span,
+        written,
+        single_close_spelling(written, candidates)?,
+    )
+}
+
+/// [`close_spelling_rename`] to a candidate that the caller found.
+pub(crate) fn rename_to_close_spelling<S: Subject>(
+    context: &RuleContext<'_, S>,
+    span: Span,
+    written: &str,
+    close: CloseSpelling<'_>,
+) -> Option<ProposedFix> {
     if !is_plain_yaml_word(close.candidate) {
         return None;
     }
@@ -92,27 +111,58 @@ pub(crate) fn close_spelling_rename<'candidate, S: Subject>(
     })
 }
 
-pub(crate) fn close_spelling_rename_of_unknown_key<S: Subject>(
-    context: &RuleContext<'_, S>,
-    span: Span,
-    written: &str,
-    unknown_keys_of_the_mapping: &[&str],
-    candidates: &[&str],
-) -> Option<ProposedFix> {
-    let mut fix = close_spelling_rename(context, span, written, candidates.iter().copied())?;
-    let destination = single_close_spelling(written, candidates.iter().copied())?.candidate;
-    let mut other_unknown_keys = unknown_keys_of_the_mapping.to_vec();
-    if let Some(own) = other_unknown_keys.iter().position(|key| *key == written) {
-        other_unknown_keys.remove(own);
+/// The unknown keys of one mapping, with the known keys that the mapping lacks.
+pub(crate) struct UnknownKeysOfOneMapping<'keys> {
+    unknown_keys: Vec<&'keys str>,
+    absent_known_keys: SpellingCandidates<&'keys str>,
+    /// How many of the unknown keys are a close spelling of each absent known key.
+    close_spelling_counts: OnceCell<HashMap<String, usize>>,
+}
+
+impl<'keys> UnknownKeysOfOneMapping<'keys> {
+    pub(crate) fn new(
+        unknown_keys: impl IntoIterator<Item = &'keys str>,
+        absent_known_keys: impl IntoIterator<Item = &'keys str>,
+    ) -> Self {
+        Self {
+            unknown_keys: unknown_keys.into_iter().collect(),
+            absent_known_keys: SpellingCandidates::new(absent_known_keys),
+            close_spelling_counts: OnceCell::new(),
+        }
     }
-    let another_key_takes_the_destination = other_unknown_keys.iter().any(|other| {
-        single_close_spelling(other, candidates.iter().copied())
-            .is_some_and(|close| close.candidate == destination)
-    });
-    if another_key_takes_the_destination {
-        fix.applicability = FixApplicability::NeedsReview;
+
+    fn count_of_close_spellings(&self, known_key: &str) -> usize {
+        self.close_spelling_counts
+            .get_or_init(|| {
+                let mut counts = HashMap::new();
+                for unknown_key in &self.unknown_keys {
+                    if let Some(close) = self.absent_known_keys.single_close_spelling(unknown_key) {
+                        *counts.entry(close.candidate.to_owned()).or_default() += 1;
+                    }
+                }
+                counts
+            })
+            .get(known_key)
+            .copied()
+            .unwrap_or_default()
     }
-    Some(fix)
+
+    /// A fix that renames `written`, one of the unknown keys, to the known key it is close to.
+    ///
+    /// The fix needs review when another unknown key is close to the same known key.
+    pub(crate) fn close_spelling_rename<S: Subject>(
+        &self,
+        context: &RuleContext<'_, S>,
+        span: Span,
+        written: &str,
+    ) -> Option<ProposedFix> {
+        let close = self.absent_known_keys.single_close_spelling(written)?;
+        let mut fix = rename_to_close_spelling(context, span, written, close)?;
+        if self.count_of_close_spellings(close.candidate) > 1 {
+            fix.applicability = FixApplicability::NeedsReview;
+        }
+        Some(fix)
+    }
 }
 
 pub(crate) fn report_with_fix_when_available(

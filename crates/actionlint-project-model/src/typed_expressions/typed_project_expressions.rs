@@ -1,4 +1,5 @@
 use std::cell::OnceCell;
+use std::collections::HashMap;
 
 use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_workflow_documents::model::{
@@ -22,6 +23,8 @@ pub struct ExpressionInputValue<'project> {
 pub struct TypedProjectExpressions<'project> {
     project: &'project Project,
     collected: OnceCell<CollectedExpressions<'project>>,
+    /// The first occurrence of each expression, by the address of the expression.
+    first_occurrences: OnceCell<HashMap<*const EmbeddedExpression, usize>>,
 }
 
 impl<'project> TypedProjectExpressions<'project> {
@@ -29,6 +32,7 @@ impl<'project> TypedProjectExpressions<'project> {
         Self {
             project,
             collected: OnceCell::new(),
+            first_occurrences: OnceCell::new(),
         }
     }
 
@@ -55,10 +59,7 @@ impl<'project> TypedProjectExpressions<'project> {
                     return None;
                 };
                 let expression: &'project EmbeddedExpression = expression;
-                let occurrence = self
-                    .expression_occurrences()
-                    .iter()
-                    .find(|occurrence| std::ptr::eq(occurrence.expression, expression))?;
+                let occurrence = self.first_occurrence_of(expression)?;
                 let ExpressionMeaning::Analyzed(analysis) = &occurrence.meaning else {
                     return None;
                 };
@@ -69,6 +70,23 @@ impl<'project> TypedProjectExpressions<'project> {
                 })
             })
             .collect()
+    }
+
+    fn first_occurrence_of(
+        &self,
+        expression: &'project EmbeddedExpression,
+    ) -> Option<&ExpressionOccurrence<'project>> {
+        let first_occurrences = self.first_occurrences.get_or_init(|| {
+            let mut positions = HashMap::new();
+            for (position, occurrence) in self.expression_occurrences().iter().enumerate() {
+                positions
+                    .entry(std::ptr::from_ref(occurrence.expression))
+                    .or_insert(position);
+            }
+            positions
+        });
+        self.expression_occurrences()
+            .get(*first_occurrences.get(&std::ptr::from_ref(expression))?)
     }
 
     fn collected(&self) -> &CollectedExpressions<'project> {

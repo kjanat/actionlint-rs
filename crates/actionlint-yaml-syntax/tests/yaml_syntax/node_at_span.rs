@@ -144,3 +144,34 @@ fn a_node_is_inside_a_flow_collection_when_any_collection_around_it_has_flow_sty
         expected: ["key", "nested", "listed"]
     );
 }
+
+#[test]
+fn each_key_value_and_item_of_a_long_collection_is_found_by_its_own_span() {
+    const LENGTH: usize = 300;
+    let mapping: String = (0..LENGTH)
+        .map(|number| format!("key{number}: {{a: value{number}, b}}\n"))
+        .collect();
+    let items: String = (0..LENGTH)
+        .map(|number| format!("- item{number}\n"))
+        .collect();
+    let not_found: Vec<String> = ["key", "value"]
+        .map(|kind| (kind, &mapping))
+        .into_iter()
+        .chain([("item", &items)])
+        .flat_map(|(kind, text)| {
+            let (source, stream, _) = parse(text);
+            (0..LENGTH)
+                .map(|number| format!("{kind}{number}"))
+                .filter(|wanted| {
+                    let end = if kind == "key" { ":" } else { "" };
+                    let start = text.find(&format!("{wanted}{end}")).unwrap();
+                    let span = Span::between_offsets_saturating(start, start + wanted.len());
+                    stream
+                        .node_at_span(span)
+                        .is_none_or(|found| slice(&source, found.node.span) != wanted)
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    similar_asserts::assert_eq!(actual: not_found, expected: Vec::<String>::new());
+}

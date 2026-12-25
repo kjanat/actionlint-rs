@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
 use actionlint_glob_matching::{
     FilterPattern, FilterPatternKind, FilterPatternProblemKind, parse_filter_pattern,
@@ -84,7 +86,7 @@ fn trigger_event_named(name: String) -> TriggerEventName {
 /// follow as a name that ends in `:`. GitHub run 49687104971 rejected
 /// `on: {push: {}, pull_request:}` at `pull_request:` as an unknown event.
 fn workflow_service_reading_of_event_key(
-    colons_inside_flow_plain_scalars: &[ByteOffset],
+    colons_inside_flow_plain_scalars: &HashSet<ByteOffset>,
     key: Spanned<String>,
 ) -> Spanned<String> {
     let colon = key.span.end();

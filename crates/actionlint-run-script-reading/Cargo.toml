@@ -13,6 +13,7 @@ compile-target = "portable"
 [dependencies]
 actionlint-github-actions-expressions = { workspace = true }
 actionlint-project-model              = { workspace = true }
+actionlint-source-text                = { workspace = true }
 actionlint-workflow-documents         = { workspace = true }
 oxc_allocator                         = { workspace = true }
 oxc_ast                               = { workspace = true }

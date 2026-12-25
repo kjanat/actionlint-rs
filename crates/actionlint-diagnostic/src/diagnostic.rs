@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use actionlint_source_text::{SourceId, Span};
 
 use crate::{DiagnosticCode, Fix, LifecyclePolicyEnforcement, LifecycleReport, RuleId};
@@ -174,6 +176,7 @@ impl Diagnostic {
     }
 
     pub fn without_reported_through(mut self, removed: &[Location]) -> Self {
+        let removed: HashSet<&Location> = removed.iter().collect();
         self.reported_through
             .retain(|location| !removed.contains(location));
         self

@@ -42,7 +42,7 @@ pub enum ShFamilyShellInput {
     Unsupported(UnsupportedShellInvocation),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum UnknownScriptLanguageReason {
     UnknownShell { command: String },
     ShellSetAtRunTime { shell: String },

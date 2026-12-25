@@ -51,6 +51,17 @@ impl ScalarSourceMap {
         &self.segments
     }
 
+    /// The segments that hold a part of the decoded range.
+    pub fn segments_in_decoded_range(&self, decoded: Range<usize>) -> &[ScalarSourceSegment] {
+        let first = self
+            .segments
+            .partition_point(|segment| segment.decoded_end <= decoded.start);
+        let after = self
+            .segments
+            .partition_point(|segment| segment.decoded_start < decoded.end);
+        self.segments.get(first..after).unwrap_or_default()
+    }
+
     pub fn verbatim_source_span(&self) -> Option<Span> {
         match self.segments.as_slice() {
             [] => Some(Span::empty_at(self.source_start)),

@@ -516,6 +516,7 @@ fn environment_names(environment: &InheritedEnvironment<'_>) -> Vec<String> {
         .iter()
         .flat_map(|block| {
             block
+                .variables()
                 .literal()
                 .unwrap()
                 .entries

@@ -7,6 +7,7 @@ pub mod expression_problems;
 pub mod expression_sites;
 pub mod format_strings;
 pub mod runner_values;
+mod shared_sorted_map;
 pub mod string_alternatives;
 pub mod syntax;
 pub mod taint;

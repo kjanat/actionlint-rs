@@ -19,9 +19,7 @@ use actionlint_rule_analysis::rule_interface::{
 };
 use actionlint_rule_analysis::subjects::Expression;
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{
-    ExpressionDelimiters, Job, Step, TriggerEvent, activity_types_of, steps_in_sequence,
-};
+use actionlint_workflow_documents::model::{ExpressionDelimiters, TriggerEvent, activity_types_of};
 use actionlint_yaml_syntax::{ScalarStyle, YamlStream};
 
 use crate::expression_rule_support::{
@@ -382,40 +380,16 @@ fn is_github_event(expression: &SyntaxExpression) -> bool {
     context.case_insensitive_name() == "github" && property.case_insensitive_name() == "event"
 }
 
-fn job_named<'workflow>(jobs: &'workflow [Job], name: &str) -> Option<&'workflow Job> {
-    jobs.iter()
-        .find(|job| job.id.value.eq_ignore_ascii_case(name))
-}
-
-fn job_and_every_job_it_needs<'workflow>(
-    jobs: &'workflow [Job],
-    job: &'workflow Job,
-) -> Vec<&'workflow Job> {
-    let mut found = vec![job];
-    let mut next = 0;
-    while let Some(job) = found.get(next).copied() {
-        next += 1;
-        for needed in job.needs.iter().flat_map(|needs| &needs.job_ids) {
-            if let Some(needed) = job_named(jobs, &needed.value)
-                && !found.iter().any(|known| known.id.value == needed.id.value)
-            {
-                found.push(needed);
-            }
-        }
-    }
-    found
-}
-
-fn steps_beside<'project>(owner: ExpressionOwner<'project>) -> Vec<&'project Step> {
+fn a_step_beside_has_the_id(owner: ExpressionOwner<'_>, id: &str) -> bool {
     match owner {
         ExpressionOwner::Step(site) => site
-            .owner
-            .step_sequence()
-            .map(|sequence| steps_in_sequence(sequence.items))
-            .unwrap_or_default(),
+            .document
+            .steps_of_sequence_with_id(site.owner, id)
+            .filter_map(|step| step.id.as_ref())
+            .any(|step_id| step_id.value.eq_ignore_ascii_case(id)),
         ExpressionOwner::Workflow { .. }
         | ExpressionOwner::Job { .. }
-        | ExpressionOwner::ActionManifest { .. } => Vec::new(),
+        | ExpressionOwner::ActionManifest { .. } => false,
     }
 }
 
@@ -469,18 +443,9 @@ fn names_an_existing_job_or_step(
             .filter_map(reference_path)
             .collect();
     let reads = |context: &str| contexts.iter().any(|path| *path == [context]);
-    let names_a_job = || {
-        owning_workflow(subject.owner)
-            .and_then(|workflow| workflow.jobs.as_ref())
-            .is_some_and(|jobs| job_named(&jobs.jobs, property).is_some())
-    };
-    let names_a_step = || {
-        steps_beside(subject.owner)
-            .iter()
-            .filter_map(|step| step.id.as_ref())
-            .any(|id| id.value.eq_ignore_ascii_case(property))
-    };
-    (reads("needs") && names_a_job()) || (reads("steps") && names_a_step())
+    let names_a_job = || subject.document.job_named(property).is_some();
+    (reads("needs") && names_a_job())
+        || (reads("steps") && a_step_beside_has_the_id(subject.owner, property))
 }
 
 fn job_missing_from_needs(
@@ -492,13 +457,9 @@ fn job_missing_from_needs(
     if reference_path(receiver.without_enclosing_parentheses())? != ["needs"] {
         return None;
     }
-    let jobs = &owning_workflow(subject.owner)?.jobs.as_ref()?.jobs;
-    let job = job_named(jobs, property)?;
+    let job = subject.document.job_named(property)?;
     let reading_job = owning_job(subject.owner)?;
-    if job_and_every_job_it_needs(jobs, job)
-        .iter()
-        .any(|needed| needed.id.value == reading_job.id.value)
-    {
+    if subject.document.is_or_needs_the_job(job, reading_job) {
         return None;
     }
     Some(
@@ -515,14 +476,15 @@ fn unknown_property_message(property: &str, receiver: &ValueType) -> DiagnosticW
     let ValueType::Object(object) = receiver else {
         return statement;
     };
-    let known = known_property_names(object);
+    let known = quoted_list(
+        object
+            .properties()
+            .map(|property| property.spelling.as_str()),
+    );
     if known.is_empty() {
         statement.with_help("this object has no properties")
     } else {
-        statement.with_help(format!(
-            "the properties are {}",
-            quoted_list(known.iter().map(String::as_str))
-        ))
+        statement.with_help(format!("the properties are {known}"))
     }
 }
 
