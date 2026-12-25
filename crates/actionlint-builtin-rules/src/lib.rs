@@ -93,6 +93,7 @@ mod trigger_trust;
 mod uncancellable_condition;
 mod unknown_input;
 mod unpinned_reference;
+mod unpinned_reference_inside_called_file;
 mod unreadable_local_file;
 mod unsound_ternary;
 mod untrusted_action_input;
@@ -310,6 +311,10 @@ pub use crate::unpinned_reference::{
     ACTION_NOT_PINNED_TO_COMMIT, CONTAINER_IMAGE_NOT_PINNED_TO_DIGEST,
     REUSABLE_WORKFLOW_NOT_PINNED_TO_COMMIT, UnpinnedReference,
 };
+pub use crate::unpinned_reference_inside_called_file::{
+    PINNED_CALL_RUNS_UNPINNED_ACTION, UNPINNED_CALL_RUNS_UNPINNED_ACTION,
+    UnpinnedReferenceInsideCalledFile,
+};
 pub use crate::unreadable_local_file::{
     LOCAL_ACTION_UNREADABLE, LOCAL_WORKFLOW_UNREADABLE, UnreadableLocalFile,
 };
@@ -381,6 +386,7 @@ pub fn builtin_rule_set_with_inputs(
     RuleSet::new()
         .with_rule(SyntaxCheck)?
         .with_rule(UnpinnedReference)?
+        .with_rule(UnpinnedReferenceInsideCalledFile)?
         .with_rule(CronSchedule)?
         .with_rule(ShellName)?
         .with_rule(UnknownInput)?

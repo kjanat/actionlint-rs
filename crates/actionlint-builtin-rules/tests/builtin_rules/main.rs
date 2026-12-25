@@ -45,6 +45,7 @@ mod triggers_and_calls;
 mod uncancellable_condition;
 mod unknown_input;
 mod unpinned_reference;
+mod unpinned_reference_inside_called_file;
 mod unreadable_local_file;
 mod untrusted_action_input;
 mod uses_reference;

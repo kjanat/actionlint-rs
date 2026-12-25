@@ -1,5 +1,8 @@
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_diagnostic::{FixApplicability, ReportedText, Severity};
+use actionlint_project_model::host_ports::{
+    RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
+};
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentRole, EvaluationPoint, Project,
@@ -19,6 +22,17 @@ pub struct Finding {
     pub text: String,
     pub message: String,
     pub help: Option<String>,
+}
+
+fn github_revision(owner: &str, repository: &str, git_ref: &str) -> RemoteRevision {
+    RemoteRevision {
+        repository: RemoteRepository {
+            host: RemoteRepositoryHost::GitHubDotCom,
+            owner: owner.to_owned(),
+            name: repository.to_owned(),
+        },
+        git_ref: git_ref.to_owned(),
+    }
 }
 
 pub struct ProjectFixture {
@@ -90,6 +104,67 @@ impl ProjectFixture {
             .resolve_uses(sites[0], UsesResolution::Action(action))
             .unwrap();
         manifest
+    }
+
+    fn remote_document(
+        &mut self,
+        revision: RemoteRevision,
+        path: &str,
+        text: &str,
+        kind: DocumentKind,
+        role: DocumentRole,
+    ) -> DocumentId {
+        let name = RemoteFileLocation {
+            revision: revision.clone(),
+            path: path.to_owned(),
+        }
+        .to_string();
+        let document = self
+            .builder
+            .add_remote_document(name, text, kind, role)
+            .unwrap();
+        self.builder
+            .record_remote_document_revision(document, revision)
+            .unwrap();
+        document
+    }
+
+    /// Adds the `action.yml` of a repository on github.com, which each step with this `uses` calls.
+    pub fn remote_manifest(
+        &mut self,
+        owner: &str,
+        repository: &str,
+        git_ref: &str,
+        uses: &str,
+        text: &str,
+    ) {
+        let manifest = self.remote_document(
+            github_revision(owner, repository, git_ref),
+            "action.yml",
+            text,
+            DocumentKind::ActionManifest,
+            DocumentRole::ActionReferencedByUses,
+        );
+        self.resolve_all_to_manifest(uses, manifest, repository);
+    }
+
+    /// Adds the workflow of a repository on github.com, which each job with this `uses` calls.
+    pub fn remote_workflow(
+        &mut self,
+        owner: &str,
+        repository: &str,
+        git_ref: &str,
+        uses: &str,
+        text: &str,
+    ) {
+        let workflow = self.remote_document(
+            github_revision(owner, repository, git_ref),
+            ".github/workflows/called.yml",
+            text,
+            DocumentKind::Workflow,
+            DocumentRole::ReusableWorkflowReferencedByUses,
+        );
+        self.resolve_jobs_to_workflow(uses, workflow);
     }
 
     pub fn caller_steps(&self, document: DocumentId, uses: &str) -> Vec<StepReference> {
