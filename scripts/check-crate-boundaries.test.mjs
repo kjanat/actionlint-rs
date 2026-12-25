@@ -11,11 +11,11 @@ import {
 	exampleOfAStandalonePackageRunsInNoTest,
 	findCompileTargetViolationsInManifests,
 	findCratesNamedInADirectoryTheyAreKeptOutOf,
-	findQuestionsForTheTargetInSources,
+	findQuestionsForATargetAFeatureOrASourceFile,
 	findViolationsOfStandaloneUse,
 	guestPackageDependsOnPackageOfAnotherClass,
 	packagesWithoutACompileTarget,
-	portablePackageAsksForItsTargetOrAFeature,
+	portablePackageAsksForItsTargetAFeatureOrASourceFile,
 	portablePackageDependsOnGuestBrowserOrDevelopmentPackage,
 	portablePackageDependsOnNativePackage,
 	portablePackageHasExternalDependencyOutsideItsAllowList,
@@ -239,17 +239,36 @@ for (
 		'fn separators() { cfg![windows]; }',
 		'#[cfg(any(',
 		'#[cfg(',
+		'#[cfg',
+		'#[cfg(any(test, /* why */ unix))]',
+		'#[cfg(any(test, // why',
+		'#[cfg /* why */ (unix)]',
+		'#[cfg(any(target_pointer_width = r"64", unix))]',
+		'cfg! {all(target_pointer_width="64",unix)}',
+		'($predicate:meta) => { #[cfg($predicate)] mod files; };',
 		'cfg_select! { test => 1, unix => 2 }',
 		'let system = std::env::consts::OS;',
 		'use std::env::{self, consts::OS};',
+		'const SYSTEM: &str = environment::consts::OS;',
+		'const SYSTEM: &str = consts::OS;',
+		'consts::{ARCH, OS},',
+		'consts,',
+		'#[path = "../native/files.rs"]',
+		'#![path = "../native/files.rs"]',
+		'#[/* why */ path = "../native/files.rs"]',
+		'#[',
+		'include!("../native/files.rs");',
+		'std::include!["../native/files.rs"];',
+		'include!(',
+		'include!(concat!(env!("CARGO_MANIFEST_DIR"), "/native/files.rs"));',
 		'/// `#[cfg(windows)]` in a comment',
 	]
 ) {
-	test(`a line that asks for a target or a feature is reported: ${line}`, () => {
+	test(`a line that asks for a target, a feature or a source file is reported: ${line}`, () => {
 		const rustFiles = [{ path: 'crates/cache/src/lib.rs', text: rustSource('mod files;', line, 'mod more_files;') }];
-		assert.deepEqual(findQuestionsForTheTargetInSources(rustFiles), [
+		assert.deepEqual(findQuestionsForATargetAFeatureOrASourceFile(rustFiles), [
 			{
-				rule: portablePackageAsksForItsTargetOrAFeature,
+				rule: portablePackageAsksForItsTargetAFeatureOrASourceFile,
 				place: 'crates/cache/src/lib.rs',
 				line: 2,
 				subject: line,
@@ -258,7 +277,7 @@ for (
 	});
 }
 
-test('a cfg predicate of test and target_pointer_width is accepted', () => {
+test('a line that asks for neither a target, a feature nor a source file is accepted', () => {
 	const text = rustSource(
 		'#[cfg(test)]',
 		'mod tests;',
@@ -267,9 +286,15 @@ test('a cfg predicate of test and target_pointer_width is accepted', () => {
 		'#[cfg(all(test, not(target_pointer_width = "16")))]',
 		'mod wide_tests;',
 		'const RUNS: u8 = if cfg!(test) { 1 } else { 2 };',
-		'fn configure(cfg: Settings) { let unix = f64::consts::PI; }',
+		'#[cfg(any(test,target_pointer_width="64"))]',
+		'fn configure(cfg: Settings, path: &str) { let unix = f64::consts::PI; }',
+		'const TAU: f32 = std::f32::consts::TAU;',
+		'include!(concat!(env!("OUT_DIR"), "/names.rs"));',
+		'const NAMES: &str = include_str!("../names.txt");',
+		'const IMAGE: &[u8] = include_bytes!("../image.png");',
+		'fn replaces(include: bool) -> bool { include!=false }',
 	);
-	assert.deepEqual(findQuestionsForTheTargetInSources([{ path: 'crates/cache/src/lib.rs', text }]), []);
+	assert.deepEqual(findQuestionsForATargetAFeatureOrASourceFile([{ path: 'crates/cache/src/lib.rs', text }]), []);
 });
 
 test('Clippy reports count once, and a warning about a build script is left out', () => {
@@ -347,7 +372,7 @@ test('the check prints the violations of every rule, then the entries to delete'
 	assert.deepEqual(describeEveryViolation(workspacePackages, rustFiles, allowed, keptOut, ['globs']), [
 		'unlabelled: [package.metadata.actionlint] compile-target is missing or is none of portable, native, wasip2-guest, browser-artefact, development',
 		'syntax: normal dependency of a portable package on a native package: host',
-		'crates/syntax/src/lib.rs:1: portable package asks for its target or a feature: #[cfg(unix)]',
+		'crates/syntax/src/lib.rs:1: portable package asks for its target, for a feature or for a source file by its path: #[cfg(unix)]',
 		'crates/syntax/src/lib.rs:2: crate kept out of this directory: fn mode() {}',
 		'globs: example of a standalone package is missing: examples/',
 		'syntax: the allow-list of external dependencies names serde, a normal dependency that the manifest lacks; delete the entry in scripts/check-crate-boundaries.mjs',

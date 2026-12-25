@@ -181,10 +181,11 @@ A `portable` crate is one source for `wasm32-unknown-unknown` and for the host.
 - a Clippy warning or a build failure for WebAssembly or for the host
 - a normal dependency on a crate of another class
 - a call or a type of the standard library that touches files, processes, threads, the network,
-  environment variables or the clock, outside tests.
+  environment variables or the clock, outside tests, also below an `allow` attribute.
   `scripts/clippy-for-portable-crates/clippy.toml` lists them for Clippy and says where such code goes
 - a `cfg` predicate with a name other than `test` and `target_pointer_width`, a `cfg_attr`, a
   `cfg_select!` or `std::env::consts`, in a comment or a test too
+- a `#[path]` attribute, or an `include!` of a file other than the output of the build script
 - a dependency under a `[target.…]` table
 - an external dependency outside the list that `scripts/check-crate-boundaries.mjs` keeps for that crate
 

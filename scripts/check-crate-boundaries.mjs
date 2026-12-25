@@ -23,7 +23,8 @@ export const guestPackageDependsOnPackageOfAnotherClass =
 export const portablePackageHasTargetSpecificDependency = 'target-specific dependency of a portable package';
 export const portablePackageHasExternalDependencyOutsideItsAllowList =
 	'external dependency of a portable package outside its allow-list';
-export const portablePackageAsksForItsTargetOrAFeature = 'portable package asks for its target or a feature';
+export const portablePackageAsksForItsTargetAFeatureOrASourceFile =
+	'portable package asks for its target, for a feature or for a source file by its path';
 export const directoryNamesACrateKeptOutOfIt = 'crate kept out of this directory';
 
 export const standalonePackageHasNoExample = 'example of a standalone package is missing';
@@ -76,13 +77,21 @@ export const cratesKeptOutOfADirectory = {
 	'crates/actionlint-language-server/src/editor_features': ['lsp_types'],
 };
 
-/**
- * A `cfg` that names more than `test` and `target_pointer_width`, or a constant of
- * `std::env::consts`. A `cfg` whose predicate starts on the next line counts, and so does every
- * `cfg_attr` and `cfg_select!`.
- */
-const lineThatAsksForATargetOrAFeature =
-	/\bcfg_(?:attr|select)\b|\benv::.*\bconsts\b|\bcfg(?:\s*!)?\s*[([{](?:[\s,()]|(?:all|any|not|test)\b|target_pointer_width = "\d+")*(?:$|(?!(?:all|any|not|test|target_pointer_width)\b)\w)/;
+/** What Clippy lets pass in a portable package. The search reads one line at a time. */
+const lineThatAsksForATargetAFeatureOrASourceFile = new RegExp(
+	[
+		/\bcfg_(?:attr|select)\b/,
+		// A cfg with a name other than test and target_pointer_width, with a comment before the last
+		// name, with a macro variable, or with a line end where a name can follow.
+		/\bcfg(?:\s*!)?\s*(?:$|\/|[([{](?:[\s,()]|(?:all|any|not|test)\b|target_pointer_width\s*=\s*"\d+")*(?:$|[/$]|(?!(?:all|any|not|test)\b|target_pointer_width\s*=\s*"\d+")\w))/,
+		// std::env::consts under any name. The modules of f32 and f64 hold numbers only.
+		/(?<!\bf(?:16|32|64|128)::)\bconsts\b/,
+		// A path attribute, also after a comment or a line end inside the attribute.
+		/#\s*!?\s*\[\s*(?:$|\/|path\b)/,
+		// An include! of anything but the output of the build script.
+		/\binclude\s*!(?!=|\s*\(\s*concat!\(\s*env!\(\s*"OUT_DIR"\s*\)\s*,)/,
+	].map((pattern) => pattern.source).join('|'),
+);
 
 export function compileTargetOf(workspacePackage) {
 	const compileTarget = workspacePackage.metadata?.actionlint?.['compile-target'];
@@ -233,11 +242,11 @@ function violationOnEachLineThatMatches(rustFiles, pattern, rule) {
 }
 
 /** `rustFiles` holds every file under `src/` of the portable packages. */
-export function findQuestionsForTheTargetInSources(rustFiles) {
+export function findQuestionsForATargetAFeatureOrASourceFile(rustFiles) {
 	return violationOnEachLineThatMatches(
 		rustFiles,
-		lineThatAsksForATargetOrAFeature,
-		portablePackageAsksForItsTargetOrAFeature,
+		lineThatAsksForATargetAFeatureOrASourceFile,
+		portablePackageAsksForItsTargetAFeatureOrASourceFile,
 	);
 }
 
@@ -299,7 +308,7 @@ export function describeEveryViolation(
 ) {
 	const violations = [
 		...findCompileTargetViolationsInManifests(workspacePackages, allowedExternalDependencies),
-		...findQuestionsForTheTargetInSources(rustFiles),
+		...findQuestionsForATargetAFeatureOrASourceFile(rustFiles),
 		...findCratesNamedInADirectoryTheyAreKeptOutOf(rustFiles, keptOut),
 		...findViolationsOfStandaloneUse(workspacePackages, packageNames),
 	];
@@ -332,7 +341,11 @@ export function clippyReportsAboutLibraries(cargoOutput) {
 	return [...new Set(reports)];
 }
 
-/** Clippy runs for a target with 32-bit pointers and for the host, where `target_pointer_width` is 64. */
+/**
+ * Clippy runs for a target with 32-bit pointers and for the host, where `target_pointer_width` is 64.
+ * `--no-deps` leaves out the packages that only a build script uses. `--force-warn` reports an effect
+ * below an `allow` or `expect` attribute too.
+ */
 export function main() {
 	const workspacePackages = readWorkspacePackages();
 	const violations = describeEveryViolation(workspacePackages, readRustFilesOfPortablePackages(workspacePackages));
@@ -353,6 +366,12 @@ export function main() {
 			'json',
 			...crateNames.flatMap((crateName) => ['-p', crateName]),
 			'--lib',
+			'--',
+			'--no-deps',
+			'--force-warn',
+			'clippy::disallowed_methods',
+			'--force-warn',
+			'clippy::disallowed_types',
 		],
 		{
 			cwd: root,
