@@ -957,6 +957,55 @@ fn an_index_folds_with_the_runner_index_conversion() {
 }
 
 #[test]
+fn every_kind_of_expression_has_the_truth_of_its_constant_value_or_one_decided_at_runtime() {
+    for (text, expected) in [
+        ("null", ConditionTruth::AlwaysFalse),
+        ("false", ConditionTruth::AlwaysFalse),
+        ("true", ConditionTruth::AlwaysTrue),
+        ("0", ConditionTruth::AlwaysFalse),
+        ("-1", ConditionTruth::AlwaysTrue),
+        ("0.0", ConditionTruth::AlwaysFalse),
+        ("0.5", ConditionTruth::AlwaysTrue),
+        ("NaN", ConditionTruth::AlwaysFalse),
+        ("''", ConditionTruth::AlwaysFalse),
+        ("'0'", ConditionTruth::AlwaysTrue),
+        ("github", ConditionTruth::DecidedAtRuntime),
+        ("github.ref", ConditionTruth::DecidedAtRuntime),
+        ("fromJSON('[0]')[0]", ConditionTruth::AlwaysFalse),
+        ("github['ref']", ConditionTruth::DecidedAtRuntime),
+        ("github.*", ConditionTruth::DecidedAtRuntime),
+        ("contains('ab', 'c')", ConditionTruth::AlwaysFalse),
+        ("startsWith('ab', 'a')", ConditionTruth::AlwaysTrue),
+        ("endsWith('ab', 'a')", ConditionTruth::AlwaysFalse),
+        ("format('{0}', '')", ConditionTruth::AlwaysFalse),
+        ("join(fromJSON('[]'))", ConditionTruth::AlwaysFalse),
+        ("fromJSON('{}')", ConditionTruth::AlwaysTrue),
+        ("fromJSON('false')", ConditionTruth::AlwaysFalse),
+        (
+            "contains(github.ref, 'a')",
+            ConditionTruth::DecidedAtRuntime,
+        ),
+        ("always()", ConditionTruth::DecidedAtRuntime),
+        ("!''", ConditionTruth::AlwaysTrue),
+        ("!github.ref", ConditionTruth::DecidedAtRuntime),
+        ("1 == 2", ConditionTruth::AlwaysFalse),
+        ("'A' == 'a'", ConditionTruth::AlwaysTrue),
+        ("github.ref == 'a'", ConditionTruth::DecidedAtRuntime),
+        ("false && github.ref", ConditionTruth::AlwaysFalse),
+        ("1 == 1 && 'a'", ConditionTruth::AlwaysTrue),
+        ("github.ref && false", ConditionTruth::DecidedAtRuntime),
+        ("(1 == 2)", ConditionTruth::AlwaysFalse),
+        ("(", ConditionTruth::DecidedAtRuntime),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: constant_condition_truth(&parse_expression(text).expression),
+            expected: expected,
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn a_status_call_has_a_constant_truth_as_the_whole_condition_and_a_constant_has_one_everywhere() {
     for (text, truth, truth_of_the_whole_condition) in [
         (

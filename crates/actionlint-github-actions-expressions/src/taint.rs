@@ -1,5 +1,6 @@
 use actionlint_source_text::Span;
 
+use crate::constant_condition_truth::{ConditionTruth, constant_condition_truth};
 use crate::syntax::{Expression, ExpressionKind, LogicalOperator};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -358,40 +359,6 @@ fn tainted_values_of_access(expression: &Expression, value: AccessValue) -> Vec<
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ConstantTruthiness {
-    Truthy,
-    Falsy,
-    Unknown,
-}
-
-fn constant_truthiness(expression: &Expression) -> ConstantTruthiness {
-    match &expression.kind {
-        ExpressionKind::NullLiteral | ExpressionKind::BooleanLiteral(false) => {
-            ConstantTruthiness::Falsy
-        }
-        ExpressionKind::BooleanLiteral(true) => ConstantTruthiness::Truthy,
-        ExpressionKind::IntegerLiteral(value) if *value == 0 => ConstantTruthiness::Falsy,
-        ExpressionKind::IntegerLiteral(_) => ConstantTruthiness::Truthy,
-        ExpressionKind::FloatLiteral(value) if *value == 0.0 || value.is_nan() => {
-            ConstantTruthiness::Falsy
-        }
-        ExpressionKind::FloatLiteral(_) => ConstantTruthiness::Truthy,
-        ExpressionKind::StringLiteral(text) if text.is_empty() => ConstantTruthiness::Falsy,
-        ExpressionKind::StringLiteral(_) => ConstantTruthiness::Truthy,
-        ExpressionKind::Grouping { inner } => constant_truthiness(inner),
-        ExpressionKind::ContextAccess(_)
-        | ExpressionKind::PropertyDereference { .. }
-        | ExpressionKind::IndexAccess { .. }
-        | ExpressionKind::ObjectFilter { .. }
-        | ExpressionKind::FunctionCall { .. }
-        | ExpressionKind::LogicalNot { .. }
-        | ExpressionKind::Comparison { .. }
-        | ExpressionKind::LogicalChain { .. }
-        | ExpressionKind::MissingAfterSyntaxError => ConstantTruthiness::Unknown,
-    }
-}
-
 fn rendered_as_text(values: Vec<TaintedValue>) -> Vec<TaintedValue> {
     values
         .into_iter()
@@ -451,13 +418,13 @@ fn function_result(name: &str, arguments: &[Expression]) -> Vec<TaintedValue> {
             let mut values = Vec::new();
             let (pairs, remainder) = arguments.as_chunks::<2>();
             for [condition, value] in pairs {
-                match constant_truthiness(condition) {
-                    ConstantTruthiness::Falsy => continue,
-                    ConstantTruthiness::Truthy => {
+                match constant_condition_truth(condition) {
+                    ConditionTruth::AlwaysFalse => continue,
+                    ConditionTruth::AlwaysTrue => {
                         values.extend(tainted_values_reaching_result(value));
                         return values;
                     }
-                    ConstantTruthiness::Unknown => {
+                    ConditionTruth::DecidedAtRuntime => {
                         values.extend(tainted_values_reaching_result(value));
                     }
                 }
@@ -497,7 +464,7 @@ pub fn tainted_values_reaching_result(expression: &Expression) -> Vec<TaintedVal
             let mut values = Vec::new();
             for operand in operands {
                 values.extend(tainted_values_reaching_result(operand));
-                if constant_truthiness(operand) == ConstantTruthiness::Truthy {
+                if constant_condition_truth(operand) == ConditionTruth::AlwaysTrue {
                     break;
                 }
             }
@@ -509,7 +476,7 @@ pub fn tainted_values_reaching_result(expression: &Expression) -> Vec<TaintedVal
         } => {
             if operands
                 .iter()
-                .any(|operand| constant_truthiness(operand) == ConstantTruthiness::Falsy)
+                .any(|operand| constant_condition_truth(operand) == ConditionTruth::AlwaysFalse)
             {
                 return Vec::new();
             }
