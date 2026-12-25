@@ -235,7 +235,7 @@ pub(crate) fn parse_shell_script(
     dialect: ShellDialect,
 ) -> Result<ParsedShellScript, RunScriptReadingFailure> {
     let template_ranges = template_ranges(script);
-    let source = script_with_templates_masked(script, &template_ranges);
+    let source = script_with_templates_masked(script, &template_ranges, TEMPLATE_BYTE_STAND_IN);
     if let Some(byte_range) = opening_brace_past_the_limit(&source) {
         return Err(RunScriptReadingFailure::UnclosedOpeningBracesPastTheLimit { byte_range });
     }
@@ -379,11 +379,15 @@ pub(crate) fn template_ranges(script: &str) -> Vec<Range<usize>> {
     ranges
 }
 
-fn script_with_templates_masked(script: &str, template_ranges: &[Range<usize>]) -> String {
+pub(crate) fn script_with_templates_masked(
+    script: &str,
+    template_ranges: &[Range<usize>],
+    stand_in: u8,
+) -> String {
     let mut bytes = script.as_bytes().to_vec();
     for range in template_ranges {
         if let Some(template) = bytes.get_mut(range.clone()) {
-            template.fill(TEMPLATE_BYTE_STAND_IN);
+            template.fill(stand_in);
         }
     }
     String::from_utf8(bytes).unwrap_or_else(|_| script.to_owned())
