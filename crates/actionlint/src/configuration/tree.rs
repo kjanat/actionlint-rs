@@ -1,7 +1,7 @@
 use actionlint_source_text::{ByteOffset, SourceText, Span};
 use actionlint_yaml_syntax::{
     CoreSchemaScalarKind, GithubYamlVerdict, Node, NodeKind, ScalarStyle, YamlDocument,
-    classify_plain_scalar, parse_yaml,
+    classify_plain_scalar, measure_alias_expansion, parse_yaml,
 };
 use jsonc_parser::ast::{ObjectPropName, Value as JsonValue};
 use jsonc_parser::{CollectOptions, ParseOptions, parse_to_ast};
@@ -97,24 +97,27 @@ fn parse_yaml_tree(source: &SourceText) -> ParsedConfigurationTree {
             kind: ConfigurationProblemKind::MoreThanOneYamlDocument,
         });
     }
-    let root = stream.documents.first().map(|document| {
+    let root = stream.documents.first().and_then(|document| {
+        if let Some(alias) = measure_alias_expansion(document).first_alias_past_the_budget {
+            problems.push(ConfigurationProblem {
+                span: alias,
+                kind: ConfigurationProblemKind::YamlAliasExpansionBudgetExceeded,
+            });
+            return None;
+        }
         let mut reader = YamlTreeReader {
             document,
             problems: &mut problems,
-            depth: 0,
         };
-        reader.read(&document.root)
+        Some(reader.read(&document.root))
     });
     let root = root.filter(|root| root.value != ConfigurationNodeValue::Null);
     ParsedConfigurationTree { root, problems }
 }
 
-const MAXIMUM_ALIAS_DEPTH: usize = 32;
-
 struct YamlTreeReader<'document, 'problems> {
     document: &'document YamlDocument,
     problems: &'problems mut Vec<ConfigurationProblem>,
-    depth: usize,
 }
 
 impl YamlTreeReader<'_, '_> {
@@ -186,13 +189,8 @@ impl YamlTreeReader<'_, '_> {
                     .alias_target(alias)
                     .and_then(|definition| find_node(&self.document.root, definition.node_span));
                 match target {
-                    Some(target) if self.depth < MAXIMUM_ALIAS_DEPTH => {
-                        self.depth += 1;
-                        let resolved = self.read(target);
-                        self.depth -= 1;
-                        resolved.value
-                    }
-                    Some(_) | None => {
+                    Some(target) => self.read(target).value,
+                    None => {
                         self.problems.push(ConfigurationProblem {
                             span: node.span,
                             kind: ConfigurationProblemKind::UnresolvableYamlAlias {

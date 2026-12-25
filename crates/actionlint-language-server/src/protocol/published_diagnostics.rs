@@ -29,6 +29,9 @@ use crate::protocol::remote_document_files::RemoteDocumentFiles;
 const DIAGNOSTIC_SOURCE: &str = "actionlint";
 const REPORTED_THROUGH_MESSAGE: &str = "the finding is reported through this location";
 pub const RELATED_LOCATION_MESSAGE: &str = "the finding refers to this location";
+/// A finding behind many aliases is reported through each of them, and an editor keeps every
+/// related location of every diagnostic.
+const MOST_RELATED_LOCATIONS_OF_ONE_DIAGNOSTIC: usize = 100;
 pub const NEEDS_REVIEW_FIX_KIND: &str = "quickfix.needs-review";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -494,7 +497,7 @@ fn published_diagnostic(
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
 ) -> Result<(PathBuf, Uri, PublishedDiagnostic), UnplacedLocationReason> {
     let origin = place(project, diagnostic.origin(), uri_of)?;
-    let related_information = diagnostic
+    let mut related_information = diagnostic
         .reported_through()
         .iter()
         .map(|location| (location, REPORTED_THROUGH_MESSAGE))
@@ -504,6 +507,7 @@ fn published_diagnostic(
                 .iter()
                 .map(|location| (location, RELATED_LOCATION_MESSAGE)),
         )
+        .take(MOST_RELATED_LOCATIONS_OF_ONE_DIAGNOSTIC)
         .map(|(location, message)| {
             place(project, *location, uri_of).map(|placed| DiagnosticRelatedInformation {
                 location: lsp_types::Location {
@@ -514,6 +518,18 @@ fn published_diagnostic(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
+    let related_locations =
+        diagnostic.reported_through().len() + diagnostic.related_locations().len();
+    if related_locations > MOST_RELATED_LOCATIONS_OF_ONE_DIAGNOSTIC {
+        let left_out = related_locations - MOST_RELATED_LOCATIONS_OF_ONE_DIAGNOSTIC;
+        related_information.push(DiagnosticRelatedInformation {
+            location: lsp_types::Location {
+                uri: origin.uri.clone(),
+                range: origin.range,
+            },
+            message: format!("more related locations of this finding: {left_out}"),
+        });
+    }
     let fixes = diagnostic
         .fixes()
         .iter()
@@ -866,6 +882,36 @@ mod tests {
             expected: unplaced(UnplacedLocationReason::PathHasNoFileUri(PathBuf::from(
                 "/repository/a.yml"
             )))
+        );
+    }
+
+    #[test]
+    fn a_finding_publishes_its_first_hundred_related_locations_and_the_number_of_the_others() {
+        let mut builder = ProjectBuilder::new();
+        let source = builder.add_source("/repository/a.yml", "aé\n").unwrap();
+        let project = builder.build();
+        let origin = location(source, 0, 1);
+        let behind_150_aliases = (0..150).fold(diagnostic(origin), |diagnostic, _| {
+            diagnostic.with_reported_through(origin)
+        });
+        let uri_of = |path: &Path| Uri::from_str(&format!("file://{}", path.display())).ok();
+        let (_, _, published) =
+            published_diagnostic(&project, &behind_150_aliases, &uri_of).unwrap();
+        let related = published.diagnostic.related_information.unwrap();
+        let messages = related.iter().map(|related| related.message.as_str());
+        let mut messages: Vec<&str> = messages.collect();
+        let about_the_others = messages.pop();
+        similar_asserts::assert_eq!(
+            actual: (
+                messages,
+                about_the_others,
+                related.last().map(|last| last.location.range)
+            ),
+            expected: (
+                vec![REPORTED_THROUGH_MESSAGE; 100],
+                Some("more related locations of this finding: 50"),
+                Some(published.diagnostic.range)
+            )
         );
     }
 

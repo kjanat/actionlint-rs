@@ -13,8 +13,8 @@ use actionlint::configuration::{
     ConfigurationProblemSeverity, ExpectedValue, ForbiddenSuppressionOptions,
     ForbiddenSuppressionReport, LocalActionDirectoryDefect, ParsedConfigurationFile, RuleLevel,
     RuleOptions, RulePreset, SettingPath, UnsupportedSettingReason,
-    default_configuration_file_path, duration_text, parse_configuration_file, parse_duration,
-    resolve_lint_settings,
+    default_configuration_file_path, duration_text, parse_configuration_file,
+    parse_configuration_tree, parse_duration, resolve_lint_settings,
 };
 use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
 use actionlint_builtin_rules::{
@@ -554,6 +554,7 @@ fn unknown_keys_warn_at_the_top_level_and_fail_below_it() {
             | ConfigurationProblemKind::MoreThanOneYamlDocument
             | ConfigurationProblemKind::UnresolvableYamlAlias { .. }
             | ConfigurationProblemKind::TruncatedYamlTree
+            | ConfigurationProblemKind::YamlAliasExpansionBudgetExceeded
             | ConfigurationProblemKind::KeyIsNotText { .. }
             | ConfigurationProblemKind::DuplicateKey { .. }
             | ConfigurationProblemKind::UnsupportedSetting { .. }
@@ -678,6 +679,7 @@ fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
             | ConfigurationProblemKind::MoreThanOneYamlDocument
             | ConfigurationProblemKind::UnresolvableYamlAlias { .. }
             | ConfigurationProblemKind::TruncatedYamlTree
+            | ConfigurationProblemKind::YamlAliasExpansionBudgetExceeded
             | ConfigurationProblemKind::KeyIsNotText { .. }
             | ConfigurationProblemKind::DuplicateKey { .. }
             | ConfigurationProblemKind::UnknownKey { .. }
@@ -820,6 +822,7 @@ fn invalid_values_name_the_setting_and_the_expected_value() {
                 | ConfigurationProblemKind::MoreThanOneYamlDocument
                 | ConfigurationProblemKind::UnresolvableYamlAlias { .. }
                 | ConfigurationProblemKind::TruncatedYamlTree
+                | ConfigurationProblemKind::YamlAliasExpansionBudgetExceeded
                 | ConfigurationProblemKind::KeyIsNotText { .. }
                 | ConfigurationProblemKind::DuplicateKey { .. }
                 | ConfigurationProblemKind::UnknownKey { .. }
@@ -1985,6 +1988,35 @@ fn a_local_action_directory_needs_a_prefix_and_one_declaration() {
             ),
         ]
     );
+}
+
+#[test]
+fn yaml_aliases_past_the_expansion_budget_are_one_problem_and_no_setting_is_read() {
+    let inside_its_own_anchor = indoc! {r#"
+        ignores:
+          - &ignore
+            rule: job-id
+            job: *ignore
+    "#};
+    let parsed = parse(inside_its_own_anchor, ConfigurationFormat::Yaml);
+    let past_the_budget = ConfigurationProblemKind::YamlAliasExpansionBudgetExceeded;
+    similar_asserts::assert_eq!(
+        actual: problems_under_their_text(&parsed, inside_its_own_anchor),
+        expected: [("*ignore", past_the_budget)]
+    );
+    similar_asserts::assert_eq!(actual: parsed.configuration.ignores, expected: []);
+}
+
+#[test]
+fn a_chain_of_forty_nested_yaml_aliases_resolves_without_a_problem() {
+    let mut text = "level-0: &level-0 innermost\n".to_owned();
+    for level in 1..40 {
+        let below = level - 1;
+        text.push_str(&format!("level-{level}: &level-{level} [*level-{below}]\n"));
+    }
+    let source = SourceText::new(SourceId::new(7), "actionlint.config", &text).unwrap();
+    let tree = parse_configuration_tree(&source, ConfigurationFormat::Yaml);
+    similar_asserts::assert_eq!(actual: tree.problems, expected: Vec::new());
 }
 
 #[test]

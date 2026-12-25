@@ -113,6 +113,7 @@ pub enum ConfigurationProblemKind {
         name: String,
     },
     TruncatedYamlTree,
+    YamlAliasExpansionBudgetExceeded,
     KeyIsNotText {
         found: &'static str,
     },
@@ -271,6 +272,7 @@ impl ConfigurationProblemKind {
             | Self::MoreThanOneYamlDocument
             | Self::UnresolvableYamlAlias { .. }
             | Self::TruncatedYamlTree
+            | Self::YamlAliasExpansionBudgetExceeded
             | Self::KeyIsNotText { .. }
             | Self::DuplicateKey { .. }
             | Self::UnknownKey { .. }
@@ -307,6 +309,7 @@ impl ConfigurationProblemKind {
             | Self::MoreThanOneYamlDocument
             | Self::UnresolvableYamlAlias { .. }
             | Self::TruncatedYamlTree
+            | Self::YamlAliasExpansionBudgetExceeded
             | Self::KeyIsNotText { .. }
             | Self::DuplicateKey { .. } => "invalid-configuration-syntax",
             Self::UnknownKey { .. } => "unknown-configuration-key",

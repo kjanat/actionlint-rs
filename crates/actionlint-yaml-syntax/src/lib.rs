@@ -1,3 +1,4 @@
+mod alias_expansion;
 mod comments;
 mod core_schema;
 mod node_at_span;
@@ -11,6 +12,10 @@ mod tokens;
 
 use actionlint_source_text::{SourceText, Span};
 
+pub use crate::alias_expansion::{
+    AliasExpansion, MAXIMUM_NODES_ADDED_BY_ALIASES, MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES,
+    measure_alias_expansion,
+};
 pub use crate::comments::{Comment, CommentPlacement};
 pub use crate::core_schema::{CoreSchemaScalarKind, classify_plain_scalar};
 pub use crate::node_at_span::{NodeAtSpan, NodePathSegment};

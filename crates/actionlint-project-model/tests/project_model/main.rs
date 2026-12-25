@@ -15,7 +15,9 @@ use actionlint_project_model::{
 use actionlint_source_text::{ByteOffset, SourceId, SourceText, Span};
 use actionlint_workflow_documents::lowering::{LoweringProblem, LoweringProblemKind};
 use actionlint_workflow_documents::model::{Document, DocumentKind, UsesOccurrenceIndex};
-use actionlint_yaml_syntax::YamlSyntaxProblemKind;
+use actionlint_yaml_syntax::{
+    MAXIMUM_NODES_ADDED_BY_ALIASES, MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES, YamlSyntaxProblemKind,
+};
 use indoc::{formatdoc, indoc};
 
 const WORKFLOW: &str = indoc! {r#"
@@ -464,6 +466,31 @@ fn a_document_beyond_a_limit_of_this_linter_is_incomplete_at_the_start_of_its_so
             locations: &[Location {
                 source: deep.source(),
                 span: Span::empty_at(ByteOffset::new(0)),
+            }],
+        }]
+    );
+}
+
+#[test]
+fn a_document_past_the_alias_expansion_budget_is_incomplete_at_the_alias_that_passes_it() {
+    let aliases = vec!["*written"; MAXIMUM_NODES_ADDED_BY_ALIASES + 1].join(", ");
+    let text = format!("[&written x, {aliases}]\n");
+    let mut builder = ProjectBuilder::new();
+    let role = DocumentRole::WorkflowInWorkflowsDirectory;
+    let file = builder.add_document("file.yml", text.as_str(), DocumentKind::Workflow, role);
+    let file = file.unwrap();
+    let project = builder.build();
+    let last_alias = text.rfind("*written").unwrap();
+    let last_alias = ByteOffset::from_usize(last_alias).zip(ByteOffset::from_usize(text.len() - 2));
+    similar_asserts::assert_eq!(
+        actual: project.document(file).unwrap().problems().completeness.notes(),
+        expected: [IncompletenessNote::Reason {
+            reason: &format!(
+                "the YAML aliases add more than {MAXIMUM_NODES_ADDED_BY_ALIASES} nodes or {MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES} source bytes"
+            ),
+            locations: &[Location {
+                source: file.source(),
+                span: last_alias.and_then(|(start, end)| Span::new(start, end)).unwrap(),
             }],
         }]
     );
