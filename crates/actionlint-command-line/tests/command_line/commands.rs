@@ -242,6 +242,65 @@ fn each_output_flag_writes_its_report_to_its_file_and_standard_output_stays_empt
     );
 }
 
+#[derive(Debug, PartialEq)]
+struct SummaryCounts {
+    errors: usize,
+    warnings: usize,
+    information: usize,
+}
+
+fn summary_counts_on_standard_error(output: &Output) -> SummaryCounts {
+    let summary = text(&output.stderr)
+        .lines()
+        .find(|line| line.starts_with("Checked "))
+        .unwrap();
+    let words: Vec<&str> = summary
+        .split([' ', ',', ':'])
+        .filter(|word| !word.is_empty())
+        .collect();
+    let count_before = |names: &[&str]| {
+        words
+            .windows(2)
+            .find(|pair| names.contains(&pair[1]))
+            .map_or(0, |pair| pair[0].parse().unwrap())
+    };
+    SummaryCounts {
+        errors: count_before(&["error", "errors"]),
+        warnings: count_before(&["warning", "warnings"]),
+        information: count_before(&["information"]),
+    }
+}
+
+#[test]
+fn the_summary_of_check_counts_the_findings_of_the_selected_report() {
+    let tree = ScratchTree::git_repository_in_target_directory("commands-summary-counts");
+    tree.write(
+        WORKFLOW,
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo "::set-output name=a::b"
+                  - run: echo "::set-output name=a::b"
+                  - run: &unused echo build
+        "#},
+    );
+    let counts_for = |format: &str| {
+        summary_counts_on_standard_error(&offline_check_with_outputs(&tree, &["-o", format]))
+    };
+    similar_asserts::assert_eq!(
+        actual: ["text", "gcc", "json"].map(counts_for),
+        expected: [
+            SummaryCounts { errors: 1, warnings: 0, information: 0 },
+            SummaryCounts { errors: 2, warnings: 0, information: 0 },
+            SummaryCounts { errors: 2, warnings: 0, information: 1 },
+        ],
+    );
+}
+
 #[test]
 fn an_existing_report_file_is_replaced_only_with_force() {
     let tree = repository_with_a_deprecated_command("commands-existing-report-file");

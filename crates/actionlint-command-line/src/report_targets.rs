@@ -194,7 +194,7 @@ pub struct ReportedAnalyses<'report> {
 }
 
 impl<'report> ReportedAnalyses<'report> {
-    pub fn in_format(self, format: ReportFormat) -> &'report [ProjectAnalysis<'report>] {
+    fn in_format(self, format: ReportFormat) -> &'report [ProjectAnalysis<'report>] {
         if format.is_structured() {
             self.everything
         } else {
@@ -205,7 +205,7 @@ impl<'report> ReportedAnalyses<'report> {
 
 /// The summary counts the findings of the first report on standard output, or of the first
 /// report file when standard output gets none.
-pub fn format_the_summary_counts(targets: &[ReportTarget]) -> ReportFormat {
+fn report_format_whose_findings_the_summary_counts(targets: &[ReportTarget]) -> ReportFormat {
     targets
         .iter()
         .find(|target| target.destination == ReportDestination::StandardOutput)
@@ -310,7 +310,7 @@ pub fn write_reports_and_check_summary(
         targets,
         analyses.shown_to_a_person,
     ));
-    let counted_format = format_the_summary_counts(targets);
+    let counted_format = report_format_whose_findings_the_summary_counts(targets);
     output.raw_stderr(&render_check_summary(
         analyses.in_format(counted_format),
         counted_format,
@@ -584,7 +584,7 @@ mod tests {
             (Vec::new(), ReportFormat::Pretty),
         ] {
             similar_asserts::assert_eq!(
-                actual: format_the_summary_counts(&targets),
+                actual: report_format_whose_findings_the_summary_counts(&targets),
                 expected: expected,
                 "{targets:?}"
             );
