@@ -247,6 +247,9 @@ for (
 		'cfg! {all(target_pointer_width="64",unix)}',
 		'($predicate:meta) => { #[cfg($predicate)] mod files; };',
 		'cfg_select! { test => 1, unix => 2 }',
+		'on!(cfg, unix);',
+		'use std::cfg as ask;',
+		'fn configure(cfg: Settings) {}',
 		'let system = std::env::consts::OS;',
 		'use std::env::{self, consts::OS};',
 		'const SYSTEM: &str = environment::consts::OS;',
@@ -257,9 +260,21 @@ for (
 		'#![path = "../native/files.rs"]',
 		'#[/* why */ path = "../native/files.rs"]',
 		'#[',
+		'#/* why */[path = "../native/files.rs"]',
+		'#[$attribute = $file]',
+		'#$attribute',
+		'# $attribute',
 		'include!("../native/files.rs");',
 		'std::include!["../native/files.rs"];',
 		'include!(',
+		'include /* why */ !("../native/files.rs");',
+		'use std::include as bring;',
+		'!("../native/files.rs");',
+		'!(r#"../native/files.rs"#);',
+		'!(concat!(env!("CARGO_MANIFEST_DIR"), "/native/files.rs"));',
+		'!(',
+		'$name!($file);',
+		'$name /* why */ !($file);',
 		'include!(concat!(env!("CARGO_MANIFEST_DIR"), "/native/files.rs"));',
 		'/// `#[cfg(windows)]` in a comment',
 	]
@@ -287,12 +302,17 @@ test('a line that asks for neither a target, a feature nor a source file is acce
 		'mod wide_tests;',
 		'const RUNS: u8 = if cfg!(test) { 1 } else { 2 };',
 		'#[cfg(any(test,target_pointer_width="64"))]',
-		'fn configure(cfg: Settings, path: &str) { let unix = f64::consts::PI; }',
+		'fn configure(settings: Settings, path: &str) { let unix = f64::consts::PI; }',
 		'const TAU: f32 = std::f32::consts::TAU;',
 		'include!(concat!(env!("OUT_DIR"), "/names.rs"));',
 		'const NAMES: &str = include_str!("../names.txt");',
 		'const IMAGE: &[u8] = include_bytes!("../image.png");',
 		'fn replaces(include: bool) -> bool { include!=false }',
+		'let merges = include',
+		'!(character.is_ascii_lowercase()',
+		'"#;',
+		'# $HEAD_REF',
+		'($left:expr, $right:expr) => { $left!=$right };',
 	);
 	assert.deepEqual(findQuestionsForATargetAFeatureOrASourceFile([{ path: 'crates/cache/src/lib.rs', text }]), []);
 });
@@ -315,12 +335,13 @@ test('Clippy reports count once, and a warning about a build script is left out'
 	]);
 });
 
-test('a crate that is kept out of a directory is reported in each file below it, tests included', () => {
+test('a crate that is kept out of a directory is reported in each file below it, comments and tests included', () => {
 	const keptOut = { 'crates/server/src/editor_features': ['lsp_types'] };
 	const rustFiles = [
 		{
 			path: 'crates/server/src/editor_features/hover.rs',
 			text: rustSource(
+				'/// `lsp_types::Hover` stays in the protocol modules.',
 				'use crate::protocol::lsp_types_of_a_hover;',
 				'#[cfg(test)]',
 				'mod tests { use lsp_types::Hover; }',
@@ -333,7 +354,13 @@ test('a crate that is kept out of a directory is reported in each file below it,
 		{
 			rule: directoryNamesACrateKeptOutOfIt,
 			place: 'crates/server/src/editor_features/hover.rs',
-			line: 3,
+			line: 1,
+			subject: '/// `lsp_types::Hover` stays in the protocol modules.',
+		},
+		{
+			rule: directoryNamesACrateKeptOutOfIt,
+			place: 'crates/server/src/editor_features/hover.rs',
+			line: 4,
 			subject: 'mod tests { use lsp_types::Hover; }',
 		},
 		{
