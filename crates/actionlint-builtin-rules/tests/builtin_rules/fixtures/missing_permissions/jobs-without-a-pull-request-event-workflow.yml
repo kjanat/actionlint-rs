@@ -1,0 +1,15 @@
+on: push
+jobs:
+  declared:
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  release-draft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: release-drafter/release-drafter@v6
+  paths-filter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: dorny/paths-filter@v4

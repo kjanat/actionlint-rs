@@ -216,6 +216,28 @@ impl JobTokenHolders {
         }
     }
 
+    /// Whether the value has text, or `None` when an expression can give an empty one. A secret
+    /// counts as set.
+    pub(crate) fn has_text(&self, value: &Templated<String>) -> Option<bool> {
+        let can_be_empty = match value {
+            Templated::Literal(text) => return Some(!text.value.trim().is_empty()),
+            Templated::SingleExpression(expression) => {
+                !path_of_a_named_value(&expression.expression)
+                    .is_some_and(|path| path.starts_with("secrets."))
+                    && !matches!(
+                        self.value_of(value),
+                        HeldValue::JobToken | HeldValue::OwnRepository
+                    )
+            }
+            Templated::Interpolated(interpolated) => {
+                !interpolated.segments.iter().any(|segment| {
+                    matches!(segment, InterpolatedSegment::Text(text) if !text.value.trim().is_empty())
+                })
+            }
+        };
+        (!can_be_empty).then_some(true)
+    }
+
     /// Whether an expression in a text of the file can give the job token.
     pub(crate) fn text_can_hold_the_job_token(&self, text: &str) -> bool {
         expressions_in(text)

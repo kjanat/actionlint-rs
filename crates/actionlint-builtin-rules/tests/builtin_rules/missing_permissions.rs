@@ -175,7 +175,14 @@ fn a_job_of_known_actions_gets_the_complete_list_of_its_permissions() {
             "contents: write",
         ),
         ("commit-without-credentials", "contents: read"),
-        ("login-on-ghcr", "packages: read"),
+        (
+            "changesets-without-a-script",
+            "contents: write, pull-requests: write",
+        ),
+        (
+            "category-with-a-text",
+            "contents: write, discussions: write",
+        ),
         ("login-on-another-registry", ""),
         ("service-without-the-token", ""),
     ]
@@ -212,10 +219,22 @@ fn a_job_with_a_part_that_can_need_more_gets_the_certain_permissions_and_no_fix(
             ("inputs-from-an-expression", "add permissions to this job or the workflow for what \"actions/labeler\" can need"),
             ("input-that-an-expression-decides", "the job needs at least permissions: {pages: read}, and \"actions/configure-pages\" can need more"),
             ("four-unknown-actions", "add permissions to this job or the workflow for what \"example/a\", \"example/b\", \"example/c\" and 1 other can need"),
-            ("image-build-after-a-login-on-two-registries", "the job needs at least permissions: {packages: read}, and \"aws-actions/amazon-ecr-login\" and \"docker/build-push-action\" can need more"),
+            ("image-build-after-a-login-on-two-registries", "add permissions to this job or the workflow for what \"aws-actions/amazon-ecr-login\", \"docker/build-push-action\" and \"docker/login-action\" can need"),
             ("login-with-a-list-of-registries", "add permissions to this job or the workflow for what \"docker/login-action\" can need"),
             ("commit-after-checkouts-with-two-tokens", "the job needs at least permissions: {contents: read}, and \"stefanzweifel/git-auto-commit-action\" can need more"),
+            ("login-on-ghcr", "add permissions to this job or the workflow for what \"docker/login-action\" can need"),
+            ("login-with-open-id-connect", "add permissions to this job or the workflow for what \"docker/login-action\" can need"),
             ("registry-from-an-expression", "add permissions to this job or the workflow for what \"docker/login-action\" can need"),
+            ("changesets-with-a-script", "the job needs at least permissions: {contents: write, pull-requests: write}, and \"changesets/action\" can need more"),
+            ("changesets-with-a-script-for-the-version", "the job needs at least permissions: {contents: write, pull-requests: write}, and \"changesets/action\" can need more"),
+            ("release-draft-on-a-pull-request", "the job needs at least permissions: {contents: write, pull-requests: read}, and \"release-drafter/release-drafter\" can need more"),
+            ("password-that-can-be-empty", "add permissions to this job or the workflow for what \"pypa/gh-action-pypi-publish\" can need"),
+            ("key-that-can-be-empty", "add permissions to this job or the workflow for what \"jamesives/github-pages-deploy-action\" can need"),
+            ("category-that-can-be-empty", "the job needs at least permissions: {contents: write}, and \"softprops/action-gh-release\" can need more"),
+            ("role-that-can-be-empty", "add permissions to this job or the workflow for what \"aws-actions/configure-aws-credentials\" can need"),
+            ("role-with-earlier-credentials", "add permissions to this job or the workflow for what \"aws-actions/configure-aws-credentials\" can need"),
+            ("managed-identity", "add permissions to this job or the workflow for what \"azure/login\" can need"),
+            ("commit-after-a-checkout-with-a-key-that-can-be-empty", "the job needs at least permissions: {contents: read}, and \"stefanzweifel/git-auto-commit-action\" can need more"),
             ("service-with-the-token", "the job needs at least permissions: {contents: read}, and its containers can need more"),
             ("service-behind-an-alias", "add permissions to this job or the workflow for what its containers can need"),
             ("container-behind-an-alias", "add permissions to this job or the workflow for what its containers can need"),
@@ -227,13 +246,31 @@ fn a_job_with_a_part_that_can_need_more_gets_the_certain_permissions_and_no_fix(
 }
 
 #[test]
-fn a_secret_that_a_caller_passes_can_be_its_job_token() {
-    let workflow = include_str!("fixtures/missing_permissions/secrets-from-a-caller-workflow.yml");
+fn an_action_that_labels_or_reads_pull_requests_depends_on_the_events() {
+    let workflow =
+        include_str!("fixtures/missing_permissions/jobs-without-a-pull-request-event-workflow.yml");
+    similar_asserts::assert_eq!(
+        actual: help_texts(&project_with(workflow)),
+        expected: pairs(&[
+            (
+                "release-draft",
+                "add permissions: {contents: write, pull-requests: read} to this job or the workflow",
+            ),
+            ("paths-filter", "add permissions: {} to this job or the workflow"),
+        ])
+    );
+}
+
+#[test]
+fn a_secret_or_an_event_of_a_caller_leaves_the_list_incomplete() {
+    let workflow =
+        include_str!("fixtures/missing_permissions/workflow-with-another-caller-workflow.yml");
     similar_asserts::assert_eq!(
         actual: help_texts(&project_with(workflow)),
         expected: pairs(&[
             ("secret-from-a-caller", "add permissions to this job or the workflow for what \"softprops/action-gh-release\" can need"),
             ("own-job-token", "add permissions: {contents: write} to this job or the workflow"),
+            ("event-of-a-caller", "add permissions to this job or the workflow for what \"dorny/paths-filter\" can need"),
         ])
     );
 }
@@ -259,11 +296,17 @@ fn a_github_command_adds_the_permission_of_its_endpoint_in_the_own_repository() 
             ("token-before-the-command", "issues: write"),
             ("own-repository-in-a-variable", "issues: write"),
             ("token-for-open-id-connect", "id-token: write"),
+            ("runs-of-one-workflow", "actions: read"),
             ("outside-the-table", ""),
             ("without-the-usual-request", ""),
             ("another-repository", ""),
             ("another-repository-in-a-variable", ""),
             ("another-repository-in-the-workspace", "actions: read"),
+            ("after-another-remote", ""),
+            ("after-a-remote-in-the-configuration", ""),
+            ("after-another-default-repository", ""),
+            ("after-a-fork", ""),
+            ("after-a-clone", ""),
             ("another-token-in-an-env", ""),
             ("another-token-in-the-script", ""),
             ("a-wrapper-without-the-variables", ""),
@@ -317,7 +360,7 @@ fn a_push_or_pull_after_a_login_on_ghcr_with_the_job_token_adds_packages() {
             ("push-after-the-login-of-an-action", "packages: write"),
             ("login-only", ""),
             ("push-to-another-registry", ""),
-            ("image-from-a-variable", "id-token: write, packages: read"),
+            ("image-from-a-variable", "id-token: write"),
             ("push-after-a-login-with-another-token", ""),
             ("push-after-a-login-on-a-registry-from-a-variable", ""),
             ("login-with-another-token", ""),

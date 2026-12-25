@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: git fetch --tags && git remote --verbose && echo git push
+      - run: git fetch --tags && git remote --verbose && echo git push && git push --help
   push-without-credentials:
     runs-on: ubuntu-latest
     steps:

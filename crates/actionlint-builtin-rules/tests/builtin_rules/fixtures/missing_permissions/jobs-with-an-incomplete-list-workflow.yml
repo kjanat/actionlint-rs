@@ -96,11 +96,74 @@ jobs:
       - uses: actions/checkout@v7
         with: { token: "${{ secrets.OTHER }}", path: other }
       - uses: stefanzweifel/git-auto-commit-action@v7
+  login-on-ghcr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/login-action@v4
+        with: { registry: ghcr.io, username: x, password: "${{ secrets.GITHUB_TOKEN }}" }
+  login-with-open-id-connect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/login-action@v4
+        with: { username: organization }
+        env: { DOCKERHUB_OIDC_CONNECTIONID: "${{ vars.CONNECTION }}" }
   registry-from-an-expression:
     runs-on: ubuntu-latest
     steps:
       - uses: docker/login-action@v4
         with: { registry: "${{ vars.REGISTRY }}", username: x, password: "${{ github.token }}" }
+  changesets-with-a-script:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: changesets/action@v1
+        with: { publish: pnpm release }
+  changesets-with-a-script-for-the-version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: changesets/action@v2
+        with: { version-script: pnpm bump }
+  release-draft-on-a-pull-request:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: release-drafter/release-drafter@v6
+  password-that-can-be-empty:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with: { password: "${{ inputs.password }}" }
+  key-that-can-be-empty:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: jamesives/github-pages-deploy-action@v4
+        with: { ssh-key: "${{ inputs.key }}" }
+  category-that-can-be-empty:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: softprops/action-gh-release@v3
+        with: { discussion_category_name: "${{ inputs.category }}" }
+  role-that-can-be-empty:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v6
+        with: { role-to-assume: "${{ vars.ROLE }}" }
+  role-with-earlier-credentials:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v6
+        with: { role-to-assume: role, role-chaining: true }
+  managed-identity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: azure/login@v3
+        with: { client-id: "${{ secrets.CLIENT }}", auth-type: IDENTITY }
+  commit-after-a-checkout-with-a-key-that-can-be-empty:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { ssh-key: "${{ inputs.key }}" }
+      - uses: stefanzweifel/git-auto-commit-action@v7
   service-with-the-token:
     runs-on: ubuntu-latest
     services:

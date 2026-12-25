@@ -112,7 +112,16 @@ enum GitCredentials {
 struct CredentialsOfAJob {
     /// `None` before the first checkout.
     git: Option<GitCredentials>,
-    another_repository_can_be_in_the_workspace: bool,
+    /// Without a repository in its options or variables, `gh` takes the default that
+    /// `gh repo set-default` wrote, and then the first remote. A remote named `upstream` comes
+    /// before `origin`.
+    ///
+    /// - [`context.go`, lines 70 to 86][default-and-first-remote]
+    /// - [`remote.go`, lines 60 to 78][order-of-the-remotes]
+    ///
+    /// [default-and-first-remote]: https://github.com/cli/cli/blob/fdd9e7646b7b8ce1d77f738e412ffc608c2f0545/context/context.go#L70-L86
+    /// [order-of-the-remotes]: https://github.com/cli/cli/blob/fdd9e7646b7b8ce1d77f738e412ffc608c2f0545/context/remote.go#L60-L78
+    github_command_line_can_work_on_another_repository: bool,
     job_token_opens_the_github_container_registry: bool,
 }
 
@@ -124,15 +133,7 @@ pub(crate) fn token_permissions_a_job_needs(
 ) -> TokenPermissionsAJobNeeds {
     let mut reading = JobReading {
         project,
-        workflow_runs_on_pull_requests: starts_from(
-            workflow,
-            &[
-                TriggerEvent::PullRequest,
-                TriggerEvent::PullRequestReview,
-                TriggerEvent::PullRequestReviewComment,
-                TriggerEvent::PullRequestTarget,
-            ],
-        ),
+        workflow_runs_on_pull_requests: runs_on_pull_requests(workflow),
         invocation_of_the_job: StepSequenceInvocation::of_job(workflow, job),
         credentials: CredentialsOfAJob::default(),
         words_of_scripts_that_set_variables: BTreeSet::new(),
@@ -153,6 +154,24 @@ pub(crate) fn token_permissions_a_job_needs(
     reading.needs
 }
 
+/// `None` when only a caller of the workflow can decide it. A called workflow runs on the event of
+/// its caller.
+fn runs_on_pull_requests(workflow: &Workflow) -> Option<bool> {
+    let events_of_pull_requests = [
+        TriggerEvent::PullRequest,
+        TriggerEvent::PullRequestReview,
+        TriggerEvent::PullRequestReviewComment,
+        TriggerEvent::PullRequestTarget,
+    ];
+    if starts_from(workflow, &events_of_pull_requests) {
+        Some(true)
+    } else if starts_from(workflow, &[TriggerEvent::WorkflowCall]) {
+        None
+    } else {
+        Some(false)
+    }
+}
+
 fn starts_from(workflow: &Workflow, events: &[TriggerEvent]) -> bool {
     workflow
         .triggers
@@ -165,7 +184,7 @@ fn starts_from(workflow: &Workflow, events: &[TriggerEvent]) -> bool {
 
 struct JobReading<'project> {
     project: &'project Project,
-    workflow_runs_on_pull_requests: bool,
+    workflow_runs_on_pull_requests: Option<bool>,
     invocation_of_the_job: StepSequenceInvocation<'project>,
     credentials: CredentialsOfAJob,
     /// The words of the scripts that write to the file in `GITHUB_ENV`. Each can be the name of a
@@ -369,7 +388,7 @@ impl<'project> JobReading<'project> {
     /// [persisted-credentials]: https://github.com/actions/checkout/blob/f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a/README.md#L33
     fn read_checkout(&mut self, uses: &UsesSpecification, inputs: &GivenInputs<'_>) {
         let token = inputs.token_in("token");
-        let is_the_own_repository = !inputs.is_given("repository")
+        let is_the_own_repository = inputs.is_given("repository") == Some(false)
             || inputs.value_of("repository").is_some_and(|repository| {
                 inputs.holders.value_of(repository) == HeldValue::OwnRepository
             });
@@ -379,15 +398,17 @@ impl<'project> JobReading<'project> {
             token,
             is_the_own_repository.then_some(true),
         );
-        self.credentials.another_repository_can_be_in_the_workspace |= !is_the_own_repository;
+        self.credentials
+            .github_command_line_can_work_on_another_repository |= !is_the_own_repository;
         let keeps_credentials = inputs.is_true("persist-credentials", true);
+        let has_a_key = inputs.is_given("ssh-key");
         let kept = if token == HeldValue::Other
             || keeps_credentials == Some(false)
-            || inputs.is_given("ssh-key")
+            || has_a_key == Some(true)
         {
             GitCredentials::WithoutTheJobToken
-        } else if (token, is_the_own_repository, keeps_credentials)
-            == (HeldValue::JobToken, true, Some(true))
+        } else if (token, is_the_own_repository, keeps_credentials, has_a_key)
+            == (HeldValue::JobToken, true, Some(true), Some(false))
         {
             GitCredentials::JobTokenForTheOwnRepository
         } else {
@@ -399,9 +420,14 @@ impl<'project> JobReading<'project> {
         };
     }
 
-    /// - the job token as the password of `ghcr.io`: [`README.md`, lines 95 to 115][login]
+    /// Only a login with a password other than the job token is known to need no permission. The
+    /// README names none for a login on `ghcr.io` with the job token.
     ///
-    /// [login]: https://github.com/docker/login-action/blob/be95718e9f639f05753fc571b0211d34cd48e08b/README.md#L95-L115
+    /// - `id-token: write` without a password: [`README.md`, lines 62 to 66][open-id-connect]
+    /// - the job token as the password of `ghcr.io`: [`README.md`, lines 94 to 115][login]
+    ///
+    /// [open-id-connect]: https://github.com/docker/login-action/blob/be95718e9f639f05753fc571b0211d34cd48e08b/README.md#L62-L66
+    /// [login]: https://github.com/docker/login-action/blob/be95718e9f639f05753fc571b0211d34cd48e08b/README.md#L94-L115
     fn read_container_registry_login(
         &mut self,
         uses: &UsesSpecification,
@@ -409,20 +435,16 @@ impl<'project> JobReading<'project> {
     ) {
         let password = inputs
             .value_of("password")
-            .map_or(HeldValue::Other, |value| inputs.holders.value_of(value));
+            .map_or(HeldValue::NotShownByTheFile, |value| {
+                inputs.holders.value_of(value)
+            });
+        if password.can_be_the_job_token() || inputs.is_given("password") != Some(true) {
+            self.needs.add_unknown_needs_of(uses);
+        }
         let is_the_github_registry = match inputs.value_of("registry") {
             None => Some(false),
             Some(registry) => registry.literal().map(|name| name.trim() == "ghcr.io"),
         };
-        self.needs.add_need_of_an_action(
-            uses,
-            (PermissionScope::Packages, AccessRank::Read),
-            password,
-            is_the_github_registry,
-        );
-        if inputs.is_given("registry-auth") {
-            self.needs.add_unknown_needs_of(uses);
-        }
         if is_the_github_registry != Some(false) {
             self.credentials
                 .job_token_opens_the_github_container_registry =
@@ -449,7 +471,17 @@ impl<'project> JobReading<'project> {
             None if another_token_can_be_in_the_environment => HeldValue::NotShownByTheFile,
             None => HeldValue::JobToken,
         };
-        for permission in published.permissions {
+        let can_need_more = published
+            .inputs_that_change_the_needs
+            .iter()
+            .any(|input| inputs.is_given(input) != Some(false));
+        if can_need_more {
+            self.needs.add_unknown_needs_of(uses);
+        }
+        let permissions = published.permissions.iter().filter(|permission| {
+            !can_need_more || permission.condition == PermissionCondition::EveryUse
+        });
+        for permission in permissions {
             self.needs.add_need_of_an_action(
                 uses,
                 (permission.scope, permission.access),
@@ -472,20 +504,27 @@ impl<'project> JobReading<'project> {
         match condition {
             PermissionCondition::EveryUse => Some(true),
             PermissionCondition::InputIsTrue(input) => inputs.is_true(input, false),
-            PermissionCondition::InputIsGiven(input) => Some(inputs.is_given(input)),
-            PermissionCondition::InputIsMissing(input) => Some(!inputs.is_given(input)),
+            PermissionCondition::InputIsGiven(input) => inputs.is_given(input),
+            PermissionCondition::InputIsMissing(input) => {
+                inputs.is_given(input).map(|is_given| !is_given)
+            }
             PermissionCondition::InputHoldsNoneOf(input, values) => {
-                if !inputs.is_given(input) {
+                if inputs.is_given(input) == Some(false) {
                     return Some(false);
                 }
                 let text = inputs.value_of(input)?.literal()?;
                 Some(!values.contains(&text.trim()))
             }
             PermissionCondition::FirstInputIsGivenAndSecondIsMissing(first, second) => {
-                Some(inputs.is_given(first) && !inputs.is_given(second))
+                match (inputs.is_given(first), inputs.is_given(second)) {
+                    (Some(false), _) | (_, Some(true)) => Some(false),
+                    (Some(true), Some(false)) => Some(true),
+                    (None, _) | (_, None) => None,
+                }
             }
-            PermissionCondition::WorkflowRunsOnPullRequests => {
-                Some(self.workflow_runs_on_pull_requests)
+            PermissionCondition::WorkflowRunsOnPullRequests => self.workflow_runs_on_pull_requests,
+            PermissionCondition::ConfigurationDecidesOnPullRequests => {
+                (self.workflow_runs_on_pull_requests == Some(false)).then_some(false)
             }
             PermissionCondition::GitCredentialsHoldTheJobToken => match self.credentials.git {
                 None | Some(GitCredentials::WithoutTheJobToken) => Some(false),
@@ -635,14 +674,15 @@ impl<'step> GivenInputs<'step> {
         })
     }
 
-    fn is_given(&self, input: &str) -> bool {
+    /// Whether the input has a value, or `None` when an expression can leave it empty.
+    fn is_given(&self, input: &str) -> Option<bool> {
         self.value_of(input)
-            .is_some_and(|value| value.literal().is_none_or(|text| !text.trim().is_empty()))
+            .map_or(Some(false), |value| self.holders.has_text(value))
     }
 
     /// Whether the input is `true`, or `None` when an expression gives its value.
     fn is_true(&self, input: &str, default: bool) -> Option<bool> {
-        if !self.is_given(input) {
+        if self.is_given(input) == Some(false) {
             return Some(default);
         }
         let text = self.value_of(input)?.literal()?;
@@ -653,7 +693,7 @@ impl<'step> GivenInputs<'step> {
     fn token_in(&self, input: &str) -> HeldValue {
         match self.value_of(input) {
             None => HeldValue::JobToken,
-            Some(_) if !self.is_given(input) => HeldValue::NotShownByTheFile,
+            Some(_) if self.is_given(input) == Some(false) => HeldValue::NotShownByTheFile,
             Some(value) => self.holders.value_of(value),
         }
     }

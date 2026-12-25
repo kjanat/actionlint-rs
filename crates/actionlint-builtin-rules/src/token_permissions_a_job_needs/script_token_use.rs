@@ -108,6 +108,12 @@ impl<'step> ScriptReading<'step> {
         let Some((first_word, arguments)) = command.words.split_first() else {
             return;
         };
+        let only_prints_its_help = arguments
+            .iter()
+            .any(|word| matches!(word.static_text.as_deref(), Some("--help" | "-h")));
+        if only_prints_its_help {
+            return;
+        }
         match first_word.static_text.as_deref() {
             Some("gh") => self.read_github_command(command, arguments),
             Some("git") => self.read_git_command(command, arguments),
@@ -150,9 +156,19 @@ impl<'step> ScriptReading<'step> {
         let (Some(group), Some(subcommand)) = (&group.static_text, &subcommand.static_text) else {
             return;
         };
+        match (group.as_str(), subcommand.as_str()) {
+            ("repo", "fork") => self.doubt_the_remotes(),
+            ("repo", "set-default") => {
+                self.credentials
+                    .github_command_line_can_work_on_another_repository = true;
+            }
+            _ => {}
+        }
+        let filters_by_workflow = group == "run" && matches!(subcommand.as_str(), "list" | "ls");
         let makes_another_request = options.iter().any(|option| {
             let option = self.text(&option.byte_range);
-            matches!(option, "--dry-run" | "--help" | "--web")
+            matches!(option, "--dry-run" | "--web")
+                || option == "-w" && !filters_by_workflow
                 || group == "attestation"
                     && ["--bundle", "--owner", "-b", "-o"]
                         .iter()
@@ -213,7 +229,9 @@ impl<'step> ScriptReading<'step> {
             Some(held) => held == HeldValue::OwnRepository,
             None => {
                 self.is_in_the_workspace
-                    && !self.credentials.another_repository_can_be_in_the_workspace
+                    && !self
+                        .credentials
+                        .github_command_line_can_work_on_another_repository
             }
         }
     }
@@ -261,17 +279,25 @@ impl<'step> ScriptReading<'step> {
                                 && remote.static_text.as_deref() == Some("origin")
                                 && self.is_the_own_repository_with_the_job_token(address)
                     );
-                self.credentials.git = Some(if origin_gets_the_job_token {
-                    GitCredentials::JobTokenForTheOwnRepository
+                if origin_gets_the_job_token {
+                    self.credentials.git = Some(GitCredentials::JobTokenForTheOwnRepository);
                 } else {
-                    GitCredentials::NotShownByTheFile
-                });
+                    self.doubt_the_remotes();
+                }
             }
-            "config" | "credential" if configures_a_connection => {
-                self.credentials.git = Some(GitCredentials::NotShownByTheFile);
+            "config" | "credential" if configures_a_connection => self.doubt_the_remotes(),
+            "clone" => {
+                self.credentials
+                    .github_command_line_can_work_on_another_repository = true;
             }
             _ => {}
         }
+    }
+
+    fn doubt_the_remotes(&mut self) {
+        self.credentials.git = Some(GitCredentials::NotShownByTheFile);
+        self.credentials
+            .github_command_line_can_work_on_another_repository = true;
     }
 
     fn is_the_own_repository_with_the_job_token(&self, address: &ShellCommandWord) -> bool {

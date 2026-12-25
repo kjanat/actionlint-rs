@@ -19,3 +19,7 @@ jobs:
     steps:
       - uses: softprops/action-gh-release@v3
         with: { token: "${{ secrets.GITHUB_TOKEN }}" }
+  event-of-a-caller:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: dorny/paths-filter@v4

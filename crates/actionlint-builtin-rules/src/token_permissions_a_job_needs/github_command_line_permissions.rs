@@ -21,6 +21,16 @@ const WRITE_CONTENTS_AND_PULL_REQUESTS: &[Permission] = &[
     (PermissionScope::Contents, AccessRank::Write),
     (PermissionScope::PullRequests, AccessRank::Write),
 ];
+/// The query asks for the check runs, the statuses and the workflow of each check run. With
+/// `checks: read` and `statuses: read` the command `gh pr checks` failed with "Resource not
+/// accessible by integration" at `checkSuite.workflowRun`.
+///
+/// - the query: [`query_builder.go`, lines 232 to 262][query]
+/// - the failed run: [run 50063867462][failed-run] in [camunda/pr-review-agent#65][report]
+///
+/// [query]: https://github.com/cli/cli/blob/0c8853fe5d5b5ec65e967daaf026b1f8ea130771/api/query_builder.go#L232-L262
+/// [failed-run]: https://github.com/camunda/pr-review-agent-sandbox/actions/runs/50063867462
+/// [report]: https://github.com/camunda/pr-review-agent/issues/65
 const READ_THE_CHECKS_OF_A_PULL_REQUEST: &[Permission] = &[
     (PermissionScope::Actions, AccessRank::Read),
     (PermissionScope::Checks, AccessRank::Read),

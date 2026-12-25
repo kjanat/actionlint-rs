@@ -5,8 +5,9 @@ use actionlint_workflow_documents::model::PermissionScope::{
 
 use crate::permission_levels::AccessRank;
 use crate::token_permissions_a_job_needs::published_action_permissions::PermissionCondition::{
-    EveryUse, FirstInputIsGivenAndSecondIsMissing, GitCredentialsHoldTheJobToken, InputHoldsNoneOf,
-    InputIsGiven, InputIsMissing, InputIsTrue, WorkflowRunsOnPullRequests,
+    ConfigurationDecidesOnPullRequests, EveryUse, FirstInputIsGivenAndSecondIsMissing,
+    GitCredentialsHoldTheJobToken, InputHoldsNoneOf, InputIsGiven, InputIsMissing, InputIsTrue,
+    WorkflowRunsOnPullRequests,
 };
 
 /// When a permission counts for one use of an action.
@@ -19,6 +20,8 @@ pub(crate) enum PermissionCondition {
     InputHoldsNoneOf(&'static str, &'static [&'static str]),
     FirstInputIsGivenAndSecondIsMissing(&'static str, &'static str),
     WorkflowRunsOnPullRequests,
+    /// Never without a run on a pull request, and open with one.
+    ConfigurationDecidesOnPullRequests,
     GitCredentialsHoldTheJobToken,
 }
 
@@ -51,10 +54,14 @@ impl PublishedPermission {
 }
 
 /// The permissions that one action asks for, and the input that can hold another token.
+///
+/// With one of `inputs_that_change_the_needs`, only the permissions of every use are certain and
+/// the action can need more.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PublishedActionPermissions {
     pub(crate) action: &'static str,
     pub(crate) token_input: Option<&'static str>,
+    pub(crate) inputs_that_change_the_needs: &'static [&'static str],
     pub(crate) permissions: &'static [PublishedPermission],
 }
 
@@ -65,6 +72,7 @@ const fn of(
     PublishedActionPermissions {
         action,
         token_input: None,
+        inputs_that_change_the_needs: &[],
         permissions,
     }
 }
@@ -73,6 +81,13 @@ impl PublishedActionPermissions {
     const fn with_token(self, input: &'static str) -> Self {
         Self {
             token_input: Some(input),
+            ..self
+        }
+    }
+
+    const fn can_need_more_with(self, inputs: &'static [&'static str]) -> Self {
+        Self {
+            inputs_that_change_the_needs: inputs,
             ..self
         }
     }
@@ -144,9 +159,13 @@ const ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY: &[&str] = &[
 /// - `actions/first-interaction`: [`README.md`, lines 39 to 41][first-interaction]
 /// - `actions/labeler`: [`README.md`, lines 261 to 263][labeler]
 /// - `actions/stale`: [`README.md`, lines 32 to 36][stale]
-/// - `aws-actions/configure-aws-credentials`: [`README.md`, lines 56 to 58][aws]
-/// - `azure/login`: [`README.md`, line 329][azure-login]
-/// - `changesets/action`: [`README.md`, lines 25 to 28][changesets]
+/// - `aws-actions/configure-aws-credentials`: [`README.md`, lines 56 to 58][aws], and
+///   [`index.ts`, lines 106 to 131][aws-inputs] for the inputs that replace OpenID Connect
+/// - `azure/login`: [`README.md`, line 329][azure-login], and [line 275][azure-auth-type] for the
+///   login with a managed identity
+/// - `changesets/action`: [`README.md`, lines 25 to 28][changesets], and
+///   [lines 56 to 57][changesets-scripts] for the inputs that hold commands. Version 1 calls them
+///   `publish` and `version`: [`action.yml`, lines 11 to 16][changesets-1]
 /// - `codecov/codecov-action`: [`README.md`, lines 123 to 127][codecov]
 /// - `dorny/paths-filter`: [`README.md`, line 23][paths-filter]
 /// - `github/codeql-action`: [`README.md`, line 41][codeql-action], and for the analysis
@@ -161,7 +180,8 @@ const ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY: &[&str] = &[
 /// - `peter-evans/create-or-update-comment`: [`README.md`, line 54][create-comment]
 /// - `peter-evans/create-pull-request`: [`README.md`, lines 84 to 88][create-pull-request]
 /// - `pypa/gh-action-pypi-publish`: [`README.md`, lines 58 to 70][pypi-publish]
-/// - `release-drafter/release-drafter`: [`README.md`, lines 27 to 30][release-drafter]
+/// - `release-drafter/release-drafter`: [`README.md`, lines 27 to 30][release-drafter].
+///   Version 6 also labels pull requests: [`README.md`, lines 23 to 41][release-drafter-6]
 /// - `rust-lang/crates-io-auth-action`: [`README.md`, lines 37 to 41][crates-io-auth]
 /// - `softprops/action-gh-release`: [`README.md`, lines 544 to 549][gh-release]
 /// - `stefanzweifel/git-auto-commit-action`: [`README.md`, line 23][git-auto-commit]
@@ -181,7 +201,11 @@ const ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY: &[&str] = &[
 /// [stale]: https://github.com/actions/stale/blob/ec121ca3e788b11c50bc075404c40757da46c68b/README.md#L32-L36
 /// [aws]: https://github.com/aws-actions/configure-aws-credentials/blob/d862ab49705287480520a58d4b84bba8051c1a21/README.md#L56-L58
 /// [azure-login]: https://github.com/Azure/login/blob/3c9cd905ed9691489eaacc9398f496d73ab95864/README.md#L329
+/// [aws-inputs]: https://github.com/aws-actions/configure-aws-credentials/blob/d862ab49705287480520a58d4b84bba8051c1a21/src/index.ts#L106-L131
+/// [azure-auth-type]: https://github.com/Azure/login/blob/3c9cd905ed9691489eaacc9398f496d73ab95864/README.md#L275
 /// [changesets]: https://github.com/changesets/action/blob/d348dfa6b55e6682dbb0b6032f6eb5fda63ff73b/README.md#L25-L28
+/// [changesets-scripts]: https://github.com/changesets/action/blob/d348dfa6b55e6682dbb0b6032f6eb5fda63ff73b/README.md#L56-L57
+/// [changesets-1]: https://github.com/changesets/action/blob/a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d/action.yml#L11-L16
 /// [codecov]: https://github.com/codecov/codecov-action/blob/84b928902c8a96b3233d9019a0c1384c2a593d32/README.md#L123-L127
 /// [paths-filter]: https://github.com/dorny/paths-filter/blob/f3360c560367c9daf72b88c0e6164162034c5721/README.md#L23
 /// [codeql-action]: https://github.com/github/codeql-action/blob/43823006c2d6e078f030f23b810e689de02a1268/README.md#L41
@@ -197,6 +221,7 @@ const ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY: &[&str] = &[
 /// [create-pull-request]: https://github.com/peter-evans/create-pull-request/blob/e5b5aa8e18f676760a46ca8f5678522165749f77/README.md#L84-L88
 /// [pypi-publish]: https://github.com/pypa/gh-action-pypi-publish/blob/291acab77c1c711c0667da4695ad2f428dcf00f3/README.md#L58-L70
 /// [release-drafter]: https://github.com/release-drafter/release-drafter/blob/cce41fd68732e511269b4d713cc9000d8c09e3de/README.md#L27-L30
+/// [release-drafter-6]: https://github.com/release-drafter/release-drafter/blob/b1476f6e6eb133afa41ed8589daba6dc69b4d3f5/README.md#L23-L41
 /// [crates-io-auth]: https://github.com/rust-lang/crates-io-auth-action/blob/1c0b74064207b121c656e503307dd9efbf11d4b3/README.md#L37-L41
 /// [gh-release]: https://github.com/softprops/action-gh-release/blob/68548d16fef1848a358cdd0ebde4a2d4e623b261/README.md#L544-L549
 /// [git-auto-commit]: https://github.com/stefanzweifel/git-auto-commit-action/blob/f62d71e9bfe19036a90be3d1bf7230c28609d267/README.md#L23
@@ -249,12 +274,20 @@ const PUBLISHED_ACTION_PERMISSIONS: &[PublishedActionPermissions] = &[
             "role-to-assume",
             "aws-access-key-id",
         ))],
-    ),
+    )
+    .can_need_more_with(&[
+        "force-skip-oidc",
+        "role-chaining",
+        "web-identity-token-file",
+    ]),
     of(
         "azure/login",
         &[write(IdToken).when(FirstInputIsGivenAndSecondIsMissing("client-id", "creds"))],
-    ),
-    of("changesets/action", CONTENTS_AND_PULL_REQUESTS).with_token("github-token"),
+    )
+    .can_need_more_with(&["auth-type"]),
+    of("changesets/action", CONTENTS_AND_PULL_REQUESTS)
+        .with_token("github-token")
+        .can_need_more_with(&["publish", "publish-script", "version", "version-script"]),
     of(
         "codecov/codecov-action",
         &[write(IdToken).when(InputIsTrue("use_oidc"))],
@@ -324,7 +357,11 @@ const PUBLISHED_ACTION_PERMISSIONS: &[PublishedActionPermissions] = &[
     ),
     of(
         "release-drafter/release-drafter",
-        &[write(Contents), read(PullRequests)],
+        &[
+            write(Contents),
+            read(PullRequests),
+            write(PullRequests).when(ConfigurationDecidesOnPullRequests),
+        ],
     )
     .with_token("token"),
     of("rust-lang/crates-io-auth-action", &[write(IdToken)]),
