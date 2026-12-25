@@ -11,11 +11,17 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::atomic_file_write::write_file_atomically;
+use crate::atomic_file_write::{
+    AtomicFileWriteOptions, TemporaryFileNaming, write_file_atomically,
+};
 use crate::clock::Clock;
 
 const CACHE_FORMAT_DIRECTORY: &str = "remote-repository-files-v2";
 const KEY_SEPARATOR: &str = "\u{0}";
+const ENTRY_WRITE_OPTIONS: AtomicFileWriteOptions<'static> = AtomicFileWriteOptions {
+    unix_mode_of_new_directories: 0o777,
+    temporary_file_naming: TemporaryFileNaming::AfterTheTarget,
+};
 
 pub struct CachedRemoteRepositoryFiles<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock> {
     upstream: Upstream,
@@ -203,7 +209,8 @@ impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock>
         entry: &CacheEntry<Record::Key, Record>,
     ) -> Result<(), RemoteRetrievalFailure> {
         let text = serde_json::to_string(entry).map_err(|error| cache_failure(&error))?;
-        write_file_atomically(path, &text).map_err(|error| cache_failure(&error))
+        write_file_atomically(path, &text, ENTRY_WRITE_OPTIONS)
+            .map_err(|error| cache_failure(&error))
     }
 
     fn cached<Record: CacheRecord>(

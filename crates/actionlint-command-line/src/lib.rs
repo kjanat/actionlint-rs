@@ -1,5 +1,6 @@
 mod check_command;
 mod config_command;
+pub mod downloaded_policy_document_disk_cache;
 mod fix_command;
 mod fixed_file_replacement;
 mod language_server_command;

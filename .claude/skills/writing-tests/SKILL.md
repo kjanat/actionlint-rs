@@ -20,8 +20,9 @@ is fine.
 
 A crate whose logic is a native implementation tests it on the real thing:
 `actionlint-native-host-implementations` runs `NativeFileSystem` and `git` on a
-directory the test makes and writes the files of the remote file cache, and
-`actionlint-plugin-host` compiles a real component.
+directory the test makes and writes the files of the remote file cache,
+`actionlint-command-line` writes the downloaded policy documents and the fixed
+files, and `actionlint-plugin-host` compiles a real component.
 
 **An integration test** covers what only exists when parts meet. It asserts
 that meeting point and nothing below it. Examples:

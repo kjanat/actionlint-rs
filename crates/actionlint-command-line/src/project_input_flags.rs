@@ -4,16 +4,18 @@ use std::path::PathBuf;
 
 use actionlint::{
     CONFIGURATION_VARIABLE, CheckEnvironment, CommandLineSettings, ConfigurationChoice,
-    EnforcedLifecyclePolicyError, HttpClient, NetworkAccess, PluginLimits, PluginRuntime,
-    PluginSupport, PolicyNetworkAccess, REMOTE_FINDING_VISIBILITY_NAMES, RemoteFileCachePolicy,
-    RemoteFindingVisibility, RemoteRepositoryFiles, acquire_enforced_lifecycle_policies,
-    configuration_choice_with_variable,
+    DownloadedDocumentCache, EnforcedLifecyclePolicyError, HttpClient, NetworkAccess, PluginLimits,
+    PluginRuntime, PluginSupport, PolicyNetworkAccess, REMOTE_FINDING_VISIBILITY_NAMES,
+    RemoteFileCachePolicy, RemoteFindingVisibility, RemoteRepositoryFiles,
+    acquire_enforced_lifecycle_policies, configuration_choice_with_variable,
 };
 use actionlint_native_host_implementations::git_command_line::GitCommandLine;
 use actionlint_native_host_implementations::github_remote_files_with_disk_cache::github_remote_files_with_policy;
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
 use actionlint_native_host_implementations::user_cache_directory::default_cache_directory;
 use fujo::{Flag, Output, Required, flag, value};
+
+use crate::downloaded_policy_document_disk_cache::DownloadedPolicyDocumentDiskCache;
 
 pub const GIT_PROGRAM: &str = "git";
 
@@ -121,14 +123,17 @@ pub fn with_downloaded_enforced_policies(
         Some(NetworkAccess::Offline) => PolicyNetworkAccess::Offline,
         Some(NetworkAccess::Online) | None => PolicyNetworkAccess::Online(http_client),
     };
-    let cache_directory = settings
+    let cache = settings
         .cache_directory
         .clone()
-        .or_else(default_cache_directory);
+        .or_else(default_cache_directory)
+        .map(|directory| DownloadedPolicyDocumentDiskCache::in_cache_directory(&directory));
     let acquired = acquire_enforced_lifecycle_policies(
         &NativeFileSystem,
         network_access,
-        cache_directory.as_deref(),
+        cache
+            .as_ref()
+            .map(|cache| -> &dyn DownloadedDocumentCache { cache }),
         &settings.enforced_lifecycle_policy_files,
     )?;
     for warning in &acquired.cache_warnings {

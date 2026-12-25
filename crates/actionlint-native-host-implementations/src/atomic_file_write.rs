@@ -1,5 +1,5 @@
 use std::ffi::OsString;
-use std::fs::{self, OpenOptions, Permissions};
+use std::fs::{self, DirBuilder, OpenOptions, Permissions};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process;
@@ -81,14 +81,49 @@ impl Drop for StagedFile {
     }
 }
 
-pub fn write_file_atomically(path: &Path, text: &str) -> io::Result<()> {
-    fs::create_dir_all(path.parent().unwrap_or(Path::new("")))?;
-    let mut temporary_file_name = path.file_name().unwrap_or_default().to_owned();
-    temporary_file_name.push(format!(
-        ".{}.{}.tmp",
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TemporaryFileNaming<'prefix> {
+    /// `<target file name>.<process id>.<number>.tmp`
+    AfterTheTarget,
+    /// `<prefix><process id>-<number>`
+    WithPrefix(&'prefix str),
+}
+
+impl TemporaryFileNaming<'_> {
+    fn file_name(self, target: &Path, process_id: u32, number: u64) -> OsString {
+        match self {
+            Self::AfterTheTarget => {
+                let mut name = target.file_name().unwrap_or_default().to_owned();
+                name.push(format!(".{process_id}.{number}.tmp"));
+                name
+            }
+            Self::WithPrefix(prefix) => format!("{prefix}{process_id}-{number}").into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AtomicFileWriteOptions<'prefix> {
+    pub unix_mode_of_new_directories: u32,
+    pub temporary_file_naming: TemporaryFileNaming<'prefix>,
+}
+
+/// Creates the missing directories above `path` and replaces the file at `path` in one rename.
+pub fn write_file_atomically(
+    path: &Path,
+    text: &str,
+    options: AtomicFileWriteOptions<'_>,
+) -> io::Result<()> {
+    let mut directories = DirBuilder::new();
+    directories.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut directories, options.unix_mode_of_new_directories);
+    directories.create(path.parent().unwrap_or(Path::new("")))?;
+    let temporary_file_name = options.temporary_file_naming.file_name(
+        path,
         process::id(),
-        TEMPORARY_FILES_WRITTEN.fetch_add(1, Ordering::Relaxed)
-    ));
+        TEMPORARY_FILES_WRITTEN.fetch_add(1, Ordering::Relaxed),
+    );
     StagedFile::stage(
         path,
         text.as_bytes(),
@@ -100,4 +135,21 @@ pub fn write_file_atomically(path: &Path, text: &str) -> io::Result<()> {
         },
     )?
     .replace_target()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_temporary_file_is_named_after_its_target_or_with_the_prefix_of_the_caller() {
+        let target = Path::new("cache/entry.json");
+        similar_asserts::assert_eq!(
+            actual: [
+                TemporaryFileNaming::AfterTheTarget.file_name(target, 41, 7),
+                TemporaryFileNaming::WithPrefix(".config-").file_name(target, 41, 7),
+            ],
+            expected: ["entry.json.41.7.tmp", ".config-41-7"].map(OsString::from),
+        );
+    }
 }

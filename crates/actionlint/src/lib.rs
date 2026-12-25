@@ -49,12 +49,10 @@ pub use crate::configured_check::{
     configuration_choice_with_variable, effective_settings, load_configuration,
     project_root_of_the_working_directory, resolved_lint_settings,
 };
-#[cfg(not(target_arch = "wasm32"))]
 pub use crate::enforced_lifecycle_policies::{
-    AcquiredPolicyDocuments, PolicyNetworkAccess, acquire_enforced_lifecycle_policies,
-};
-pub use crate::enforced_lifecycle_policies::{
-    DownloadedPolicyDocuments, EnforcedLifecyclePolicyError, EnforcedLifecyclePolicyProblem,
+    AcquiredPolicyDocuments, CachedDocument, DownloadedDocumentCache,
+    DownloadedDocumentCacheFailure, DownloadedPolicyDocuments, EnforcedLifecyclePolicyError,
+    EnforcedLifecyclePolicyProblem, PolicyNetworkAccess, acquire_enforced_lifecycle_policies,
 };
 pub use actionlint_analysis_engine::{AnalysisReport, analyze, unavailability_reason};
 #[cfg(not(target_arch = "wasm32"))]

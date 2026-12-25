@@ -70,18 +70,16 @@ export const violationsThatExistToday = {
 		'actionlint': ['actionlint-plugin-host'],
 	},
 	[portablePackageHasTargetSpecificDependency]: {
-		'actionlint': ['actionlint-plugin-host', 'sha2'],
+		'actionlint': ['actionlint-plugin-host'],
 		'actionlint-language-server': ['lsp-server'],
 	},
 	[portablePackageHasExternalDependencyOutsideItsAllowList]: {
-		'actionlint': ['sha2'],
 		'actionlint-language-server': ['lsp-server'],
 	},
 	[portablePackageUsesStandardLibraryEffect]: {
 		'crates/actionlint-language-server/src/language_server.rs': ['std::thread', 'std::env'],
 		'crates/actionlint-language-server/src/remote_document_files_in_directory.rs': ['std::fs', 'std::process'],
 		'crates/actionlint-plugin-registry/src/lib.rs': ['std::fs'],
-		'crates/actionlint/src/enforced_lifecycle_policies.rs': ['std::fs', 'std::process'],
 	},
 	[portablePackageUsesCfgPredicate]: {
 		'crates/actionlint-language-server/src/file_uri.rs': ['windows'],
@@ -93,7 +91,6 @@ export const violationsThatExistToday = {
 			'target_arch = "wasm32"',
 		],
 		'crates/actionlint/src/configured_check.rs': ['not(target_arch = "wasm32")'],
-		'crates/actionlint/src/enforced_lifecycle_policies.rs': ['not(target_arch = "wasm32")', 'unix'],
 		'crates/actionlint/src/lib.rs': ['not(target_arch = "wasm32")'],
 	},
 };

@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
@@ -8,7 +9,8 @@ use actionlint_configuration::{
     parse_enforced_lifecycle_policy_layer,
 };
 use actionlint_project_model::host_ports::{
-    FileSystem, FileSystemError, lexically_normalized_path,
+    FileSystem, FileSystemError, HttpClient, HttpGetRequest, HttpResponseBody,
+    lexically_normalized_path,
 };
 use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
 use actionlint_source_text::{ColumnUnit, SourceId, SourceText};
@@ -28,7 +30,6 @@ const DEEPEST_EXTENDS_LEVEL: usize = 32;
 /// - [`reader.go`, line 20][limit]
 ///
 /// [limit]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/reader.go#L20
-#[cfg(not(target_arch = "wasm32"))]
 const DOWNLOADED_POLICY_BYTE_LIMIT: u64 = 4 << 20;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -419,220 +420,174 @@ fn layered(
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-mod download {
-    use std::cell::RefCell;
-    use std::collections::BTreeMap;
-    use std::fs;
-    use std::io::{self, Read};
-    use std::path::{Path, PathBuf};
-    use std::process;
-    use std::sync::atomic::{AtomicU64, Ordering};
+/// The network access of the policy acquisition: online through an HTTP client, or offline
+/// from the cache only.
+pub enum PolicyNetworkAccess<'host> {
+    Online(&'host dyn HttpClient),
+    Offline,
+}
 
-    use actionlint_project_model::host_ports::{
-        FileSystem, HttpClient, HttpGetRequest, HttpResponseBody,
+/// The policy texts that the check reads, and a warning for each download the cache could not
+/// keep.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AcquiredPolicyDocuments {
+    pub documents: DownloadedPolicyDocuments,
+    pub cache_warnings: Vec<String>,
+}
+
+/// Keeps the bytes of each downloaded HTTPS policy under the text of its address, so a later
+/// check reads them offline.
+pub trait DownloadedDocumentCache {
+    fn read(
+        &self,
+        address: &str,
+        limit_in_bytes: u64,
+    ) -> Result<CachedDocument, DownloadedDocumentCacheFailure>;
+
+    fn write(&self, address: &str, text: &str) -> Result<(), DownloadedDocumentCacheFailure>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CachedDocument {
+    Found(Vec<u8>),
+    ExceedsLimit,
+    NotCached,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadedDocumentCacheFailure {
+    pub detail: String,
+}
+
+/// An address as Go names it in a cache message: without its query or fragment. A policy
+/// address holds no credentials.
+///
+/// - [`session.go`, lines 75 to 81][missing]
+///
+/// [missing]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/integrations/network/session.go#L75-L81
+fn displayed_address(address: &HttpsAddress) -> String {
+    let text = address.text.as_str();
+    let end = text.find(['?', '#']).unwrap_or(text.len());
+    text[..end].to_owned()
+}
+
+/// An offline read takes the cached copy and fails without one, as `readCachedConfig` of the
+/// Go implementation does.
+///
+/// - [`disk_cache.go`, lines 24 to 45][read-cached]
+///
+/// [read-cached]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/disk_cache.go#L24-L45
+fn read_cache(
+    cache: Option<&dyn DownloadedDocumentCache>,
+    address: &HttpsAddress,
+) -> Result<String, EnforcedLifecyclePolicyProblem> {
+    let not_cached =
+        || EnforcedLifecyclePolicyProblem::NotCachedWhileOffline(displayed_address(address));
+    let Some(cache) = cache else {
+        return Err(not_cached());
     };
-    use sha2::{Digest, Sha256};
-
-    use super::{
-        DOWNLOADED_POLICY_BYTE_LIMIT, DownloadedPolicyDocuments, EnforcedLifecyclePolicyError,
-        EnforcedLifecyclePolicyProblem, HttpsAddress, PolicyDocumentSource, read_from,
-    };
-
-    static TEMPORARY_FILES_WRITTEN: AtomicU64 = AtomicU64::new(0);
-
-    /// The network access of the policy acquisition: online through an HTTP client, or offline
-    /// from the cache only.
-    pub enum PolicyNetworkAccess<'host> {
-        Online(&'host dyn HttpClient),
-        Offline,
-    }
-
-    /// The policy texts that the check reads, and a warning for each download the cache could not
-    /// keep.
-    #[derive(Debug, Clone, PartialEq, Eq)]
-    pub struct AcquiredPolicyDocuments {
-        pub documents: DownloadedPolicyDocuments,
-        pub cache_warnings: Vec<String>,
-    }
-
-    /// An address as Go names it in a cache message: without its query or fragment. A policy
-    /// address holds no credentials.
-    ///
-    /// - [`session.go`, lines 75 to 81][missing]
-    ///
-    /// [missing]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/integrations/network/session.go#L75-L81
-    fn displayed_address(address: &HttpsAddress) -> String {
-        let text = address.text.as_str();
-        let end = text.find(['?', '#']).unwrap_or(text.len());
-        text[..end].to_owned()
-    }
-
-    /// The Go implementation keeps a downloaded configuration under `configs` of the cache
-    /// directory, named by the SHA-256 digest of its address in lower-case hexadecimal.
-    ///
-    /// - [`disk_cache.go`, lines 16 to 22][cache-path]
-    ///
-    /// [cache-path]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/disk_cache.go#L16-L22
-    pub(super) fn cache_path(cache_directory: &Path, address: &HttpsAddress) -> PathBuf {
-        let digest = Sha256::digest(address.text.as_bytes());
-        let name: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-        cache_directory.join("configs").join(name)
-    }
-
-    fn write_cache(path: &Path, text: &str) -> io::Result<()> {
-        let directory = path.parent().unwrap_or_else(|| Path::new(""));
-        let mut builder = fs::DirBuilder::new();
-        builder.recursive(true);
-        #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-        builder.create(directory)?;
-        let temporary = directory.join(format!(
-            ".config-{}-{}",
-            process::id(),
-            TEMPORARY_FILES_WRITTEN.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::write(&temporary, text)?;
-        fs::rename(&temporary, path).inspect_err(|_| {
-            let _ = fs::remove_file(&temporary);
-        })
-    }
-
-    /// An offline read takes the cached copy and fails without one, as `readCachedConfig` of the
-    /// Go implementation does.
-    ///
-    /// - [`disk_cache.go`, lines 24 to 45][read-cached]
-    ///
-    /// [read-cached]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/disk_cache.go#L24-L45
-    fn read_cache(
-        cache_directory: Option<&Path>,
-        address: &HttpsAddress,
-    ) -> Result<String, EnforcedLifecyclePolicyProblem> {
-        let not_cached =
-            || EnforcedLifecyclePolicyProblem::NotCachedWhileOffline(displayed_address(address));
-        let Some(cache_directory) = cache_directory else {
-            return Err(not_cached());
-        };
-        let file = match fs::File::open(cache_path(cache_directory, address)) {
-            Ok(file) => file,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(not_cached()),
-            Err(error) => {
-                return Err(EnforcedLifecyclePolicyProblem::CacheUnreadable(
-                    error.to_string(),
-                ));
-            }
-        };
-        let mut bytes = Vec::new();
-        file.take(DOWNLOADED_POLICY_BYTE_LIMIT + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|error| EnforcedLifecyclePolicyProblem::CacheUnreadable(error.to_string()))?;
-        if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > DOWNLOADED_POLICY_BYTE_LIMIT {
-            return Err(EnforcedLifecyclePolicyProblem::CachedTooLarge);
+    let document = cache
+        .read(&address.text, DOWNLOADED_POLICY_BYTE_LIMIT)
+        .map_err(|failure| EnforcedLifecyclePolicyProblem::CacheUnreadable(failure.detail))?;
+    match document {
+        CachedDocument::Found(bytes) => {
+            String::from_utf8(bytes).map_err(|_| EnforcedLifecyclePolicyProblem::NotText)
         }
-        String::from_utf8(bytes).map_err(|_| EnforcedLifecyclePolicyProblem::NotText)
-    }
-
-    struct AcquiringPolicySource<'host> {
-        file_system: &'host dyn FileSystem,
-        network_access: PolicyNetworkAccess<'host>,
-        cache_directory: Option<&'host Path>,
-        acquired: RefCell<BTreeMap<String, String>>,
-        cache_warnings: RefCell<Vec<String>>,
-    }
-
-    impl AcquiringPolicySource<'_> {
-        fn download(
-            &self,
-            http_client: &dyn HttpClient,
-            address: &HttpsAddress,
-        ) -> Result<String, EnforcedLifecyclePolicyProblem> {
-            let response = http_client
-                .get(&HttpGetRequest {
-                    url: address.text.clone(),
-                    accepted_media_type: None,
-                    authorization: None,
-                    body_limit_in_bytes: DOWNLOADED_POLICY_BYTE_LIMIT,
-                })
-                .map_err(|failure| {
-                    EnforcedLifecyclePolicyProblem::DownloadFailed(failure.detail)
-                })?;
-            if response.status != 200 {
-                return Err(EnforcedLifecyclePolicyProblem::DownloadStatus(
-                    response.status,
-                ));
-            }
-            let HttpResponseBody::Received(bytes) = response.body else {
-                return Err(EnforcedLifecyclePolicyProblem::DownloadTooLarge);
-            };
-            let text =
-                String::from_utf8(bytes).map_err(|_| EnforcedLifecyclePolicyProblem::NotText)?;
-            if let Some(cache_directory) = self.cache_directory
-                && let Err(error) = write_cache(&cache_path(cache_directory, address), &text)
-            {
-                self.cache_warnings.borrow_mut().push(format!(
-                    "Could not cache configuration {}: {error}",
-                    displayed_address(address)
-                ));
-            }
-            Ok(text)
-        }
-    }
-
-    impl PolicyDocumentSource for AcquiringPolicySource<'_> {
-        fn file_system(&self) -> &dyn FileSystem {
-            self.file_system
-        }
-
-        fn read_https(
-            &self,
-            address: &HttpsAddress,
-        ) -> Result<String, EnforcedLifecyclePolicyProblem> {
-            if let Some(text) = self.acquired.borrow().get(&address.text) {
-                return Ok(text.clone());
-            }
-            let text = match self.network_access {
-                PolicyNetworkAccess::Online(http_client) => self.download(http_client, address)?,
-                PolicyNetworkAccess::Offline => read_cache(self.cache_directory, address)?,
-            };
-            self.acquired
-                .borrow_mut()
-                .insert(address.text.clone(), text.clone());
-            Ok(text)
-        }
-    }
-
-    /// Acquires every HTTPS address of the `--enforce-policy` addresses and their `extends`
-    /// chains before the check. Online, a download that answers 200 is kept in the cache
-    /// directory. Offline, the cached copy stands in for the download. This follows `readHTTPS`
-    /// and `cacheConfig` of the Go implementation.
-    ///
-    /// - [`reader.go`, lines 125 to 156][read-https]
-    /// - [`disk_cache.go`, lines 47 to 70][cache-config]
-    ///
-    /// [read-https]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/reader.go#L125-L156
-    /// [cache-config]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/disk_cache.go#L47-L70
-    pub fn acquire_enforced_lifecycle_policies(
-        file_system: &dyn FileSystem,
-        network_access: PolicyNetworkAccess<'_>,
-        cache_directory: Option<&Path>,
-        addresses: &[PathBuf],
-    ) -> Result<AcquiredPolicyDocuments, EnforcedLifecyclePolicyError> {
-        let source = AcquiringPolicySource {
-            file_system,
-            network_access,
-            cache_directory,
-            acquired: RefCell::new(BTreeMap::new()),
-            cache_warnings: RefCell::new(Vec::new()),
-        };
-        read_from(&source, addresses)?;
-        Ok(AcquiredPolicyDocuments {
-            documents: DownloadedPolicyDocuments(source.acquired.into_inner()),
-            cache_warnings: source.cache_warnings.into_inner(),
-        })
+        CachedDocument::ExceedsLimit => Err(EnforcedLifecyclePolicyProblem::CachedTooLarge),
+        CachedDocument::NotCached => Err(not_cached()),
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-pub use download::{
-    AcquiredPolicyDocuments, PolicyNetworkAccess, acquire_enforced_lifecycle_policies,
-};
+struct AcquiringPolicySource<'host> {
+    file_system: &'host dyn FileSystem,
+    network_access: PolicyNetworkAccess<'host>,
+    cache: Option<&'host dyn DownloadedDocumentCache>,
+    acquired: RefCell<BTreeMap<String, String>>,
+    cache_warnings: RefCell<Vec<String>>,
+}
+
+impl AcquiringPolicySource<'_> {
+    fn download(
+        &self,
+        http_client: &dyn HttpClient,
+        address: &HttpsAddress,
+    ) -> Result<String, EnforcedLifecyclePolicyProblem> {
+        let response = http_client
+            .get(&HttpGetRequest {
+                url: address.text.clone(),
+                accepted_media_type: None,
+                authorization: None,
+                body_limit_in_bytes: DOWNLOADED_POLICY_BYTE_LIMIT,
+            })
+            .map_err(|failure| EnforcedLifecyclePolicyProblem::DownloadFailed(failure.detail))?;
+        if response.status != 200 {
+            return Err(EnforcedLifecyclePolicyProblem::DownloadStatus(
+                response.status,
+            ));
+        }
+        let HttpResponseBody::Received(bytes) = response.body else {
+            return Err(EnforcedLifecyclePolicyProblem::DownloadTooLarge);
+        };
+        let text = String::from_utf8(bytes).map_err(|_| EnforcedLifecyclePolicyProblem::NotText)?;
+        if let Some(cache) = self.cache
+            && let Err(failure) = cache.write(&address.text, &text)
+        {
+            self.cache_warnings.borrow_mut().push(format!(
+                "Could not cache configuration {}: {}",
+                displayed_address(address),
+                failure.detail
+            ));
+        }
+        Ok(text)
+    }
+}
+
+impl PolicyDocumentSource for AcquiringPolicySource<'_> {
+    fn file_system(&self) -> &dyn FileSystem {
+        self.file_system
+    }
+
+    fn read_https(&self, address: &HttpsAddress) -> Result<String, EnforcedLifecyclePolicyProblem> {
+        if let Some(text) = self.acquired.borrow().get(&address.text) {
+            return Ok(text.clone());
+        }
+        let text = match self.network_access {
+            PolicyNetworkAccess::Online(http_client) => self.download(http_client, address)?,
+            PolicyNetworkAccess::Offline => read_cache(self.cache, address)?,
+        };
+        self.acquired
+            .borrow_mut()
+            .insert(address.text.clone(), text.clone());
+        Ok(text)
+    }
+}
+
+/// Acquires every HTTPS address of the `--enforce-policy` addresses and their `extends`
+/// chains before the check. Online, a download that answers 200 is kept in the cache. Offline,
+/// the cached copy stands in for the download. This follows `readHTTPS` and `cacheConfig` of the
+/// Go implementation.
+///
+/// - [`reader.go`, lines 125 to 156][read-https]
+/// - [`disk_cache.go`, lines 47 to 70][cache-config]
+///
+/// [read-https]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/reader.go#L125-L156
+/// [cache-config]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/disk_cache.go#L47-L70
+pub fn acquire_enforced_lifecycle_policies(
+    file_system: &dyn FileSystem,
+    network_access: PolicyNetworkAccess<'_>,
+    cache: Option<&dyn DownloadedDocumentCache>,
+    addresses: &[PathBuf],
+) -> Result<AcquiredPolicyDocuments, EnforcedLifecyclePolicyError> {
+    let source = AcquiringPolicySource {
+        file_system,
+        network_access,
+        cache,
+        acquired: RefCell::new(BTreeMap::new()),
+        cache_warnings: RefCell::new(Vec::new()),
+    };
+    read_from(&source, addresses)?;
+    Ok(AcquiredPolicyDocuments {
+        documents: DownloadedPolicyDocuments(source.acquired.into_inner()),
+        cache_warnings: source.cache_warnings.into_inner(),
+    })
+}
