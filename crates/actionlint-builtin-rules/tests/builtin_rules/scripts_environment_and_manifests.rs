@@ -393,11 +393,15 @@ fn empty_defaults_skips_a_job_that_clears_the_run_defaults_of_its_workflow() {
         actual: [
             "{run: {shell: sh}}",
             "{run: {working-directory: /tmp}}",
+            "{run: '${{ fromJSON(vars.RUN_DEFAULTS) }}'}",
+            "{run: '${{ vars.RUN }}-${{ vars.DEFAULTS }}'}",
             "{run: {}}",
             "{}",
         ]
         .map(reported_in_a_job_under),
         expected: [
+            Vec::new(),
+            Vec::new(),
             Vec::new(),
             Vec::new(),
             vec!["{run: {}}".to_owned(), job_block.clone()],
